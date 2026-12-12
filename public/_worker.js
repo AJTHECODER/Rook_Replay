@@ -1,0 +1,313 @@
+// Rook_Replay — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
+// Needs a D1 binding named DB (Pages project > Settings > Bindings).
+
+const SESSION_COOKIE = 'rr_session';
+const SESSION_DAYS = 30;
+const PBKDF2_ITERATIONS = 100000;
+const MAX_FAILED = 10;
+const LOCK_MINUTES = 15;
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+// ------------------------------------------------------------ helpers
+const now = () => Date.now();
+const json = (data, status = 200, headers = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } });
+const err = (message, status = 400) => json({ error: message }, status);
+const redirect = (to, headers = {}) => new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store', ...headers } });
+
+function b64(bytes) { let s = ''; for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b); return btoa(s); }
+function unb64(str) { return Uint8Array.from(atob(str), c => c.charCodeAt(0)); }
+function randomBytes(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
+async function sha256(text) { return b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))); }
+function safeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let r = 0; for (let i = 0; i < a.length; i++) r |= a[i] ^ b[i]; return r === 0;
+}
+async function hashPassword(password, saltB64) {
+  const salt = saltB64 ? unb64(saltB64) : randomBytes(16);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: PBKDF2_ITERATIONS }, key, 256);
+  return { hash: b64(bits), salt: b64(salt) };
+}
+function makeCode() {
+  const r = randomBytes(8);
+  let s = ''; for (const b of r) s += CODE_ALPHABET[b % CODE_ALPHABET.length];
+  return s.slice(0, 4) + '-' + s.slice(4);
+}
+const normCode = c => String(c || '').trim().toUpperCase().replace(/\s+/g, '');
+
+function getCookie(request, name) {
+  const h = request.headers.get('cookie') || '';
+  for (const part of h.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return v.join('=');
+  }
+  return null;
+}
+function sessionCookie(token, maxAgeSec) {
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSec}`;
+}
+
+async function readJson(request) {
+  const ct = request.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) throw new Error('Expected JSON');
+  return await request.json();
+}
+// Blocks cross-site form posts: JSON content type + same-origin check.
+function sameOrigin(request) {
+  const origin = request.headers.get('origin');
+  if (!origin) return true;
+  return origin === new URL(request.url).origin;
+}
+
+// ------------------------------------------------------------ sessions
+async function currentUser(request, env) {
+  const token = getCookie(request, SESSION_COOKIE);
+  if (!token) return null;
+  const th = await sha256(token);
+  const row = await env.DB.prepare(
+    `SELECT u.id, u.username, u.role, u.disabled, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`
+  ).bind(th).first();
+  if (!row) return null;
+  if (row.disabled || row.expires_at < now()) {
+    await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(th).run();
+    return null;
+  }
+  return { id: row.id, username: row.username, role: row.role };
+}
+async function startSession(env, userId) {
+  const token = b64(randomBytes(32)).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(t),
+    env.DB.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+      .bind(await sha256(token), userId, t, t + SESSION_DAYS * 86400000),
+  ]);
+  return sessionCookie(token, SESSION_DAYS * 86400);
+}
+
+// ------------------------------------------------------------ API: accounts
+async function signup(request, env) {
+  const body = await readJson(request);
+  const username = String(body.username || '').trim();
+  const password = String(body.password || '');
+  const code = normCode(body.code);
+  if (!/^[A-Za-z0-9_-]{3,20}$/.test(username)) return err('Username must be 3–20 letters, numbers, _ or -.');
+  if (password.length < 8 || password.length > 200) return err('Password must be at least 8 characters.');
+  if (!code) return err('An invite code is required.');
+
+  const taken = await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first();
+  if (taken) return err('That username is already taken.');
+
+  const t = now();
+  const invite = await env.DB.prepare('SELECT role FROM invite_codes WHERE code = ?').bind(code).first();
+  // Claim one use of the code atomically.
+  const claim = await env.DB.prepare(
+    `UPDATE invite_codes SET uses = uses + 1 WHERE code = ? AND revoked = 0 AND uses < max_uses AND (expires_at IS NULL OR expires_at > ?)`
+  ).bind(code, t).run();
+  if (!invite || !claim.meta || claim.meta.changes !== 1) return err('That invite code is not valid, already used, or expired.');
+
+  const { hash, salt } = await hashPassword(password);
+  let userId;
+  try {
+    const res = await env.DB.prepare(
+      'INSERT INTO users (username, password_hash, password_salt, role, invite_code, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).bind(username, hash, salt, invite.role, code, t, t).run();
+    userId = res.meta.last_row_id;
+  } catch (e) {
+    await env.DB.prepare('UPDATE invite_codes SET uses = uses - 1 WHERE code = ? AND uses > 0').bind(code).run();
+    return err('That username is already taken.');
+  }
+  const cookie = await startSession(env, userId);
+  return json({ ok: true, user: { username, role: invite.role } }, 200, { 'set-cookie': cookie });
+}
+
+async function login(request, env) {
+  const body = await readJson(request);
+  const username = String(body.username || '').trim();
+  const password = String(body.password || '');
+  const generic = 'Wrong username or password.';
+  if (!username || !password) return err(generic, 401);
+  const u = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
+  if (!u) { await hashPassword(password); return err(generic, 401); }
+  const t = now();
+  if (u.locked_until && u.locked_until > t) return err('Too many attempts. Try again in a few minutes.', 429);
+  const { hash } = await hashPassword(password, u.password_salt);
+  if (!safeEqual(unb64(hash), unb64(u.password_hash))) {
+    const fails = u.failed_logins + 1;
+    if (fails >= MAX_FAILED) {
+      await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = ? WHERE id = ?').bind(t + LOCK_MINUTES * 60000, u.id).run();
+    } else {
+      await env.DB.prepare('UPDATE users SET failed_logins = ? WHERE id = ?').bind(fails, u.id).run();
+    }
+    return err(generic, 401);
+  }
+  if (u.disabled) return err('This account has been disabled.', 403);
+  await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?').bind(t, u.id).run();
+  const cookie = await startSession(env, u.id);
+  return json({ ok: true, user: { username: u.username, role: u.role } }, 200, { 'set-cookie': cookie });
+}
+
+async function logout(request, env) {
+  const token = getCookie(request, SESSION_COOKIE);
+  if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
+  return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
+}
+
+async function changePassword(request, env, user) {
+  const body = await readJson(request);
+  const current = String(body.current || ''), next = String(body.next || '');
+  if (next.length < 8 || next.length > 200) return err('New password must be at least 8 characters.');
+  const u = await env.DB.prepare('SELECT password_hash, password_salt FROM users WHERE id = ?').bind(user.id).first();
+  const { hash } = await hashPassword(current, u.password_salt);
+  if (!safeEqual(unb64(hash), unb64(u.password_hash))) return err('Current password is wrong.', 401);
+  const fresh = await hashPassword(next);
+  await env.DB.prepare('UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?').bind(fresh.hash, fresh.salt, user.id).run();
+  return json({ ok: true });
+}
+
+// ------------------------------------------------------------ API: admin
+async function adminListCodes(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT c.code, c.role, c.note, c.max_uses, c.uses, c.revoked, c.expires_at, c.created_at,
+            (SELECT group_concat(u.username, ', ') FROM users u WHERE u.invite_code = c.code) AS used_by
+     FROM invite_codes c ORDER BY c.created_at DESC LIMIT 500`
+  ).all();
+  return json({ codes: results });
+}
+async function adminCreateCodes(request, env, user) {
+  const body = await readJson(request);
+  const count = Math.min(50, Math.max(1, parseInt(body.count, 10) || 1));
+  const maxUses = Math.min(1000, Math.max(1, parseInt(body.max_uses, 10) || 1));
+  const days = parseInt(body.expires_days, 10);
+  const expires = days > 0 ? now() + Math.min(days, 3650) * 86400000 : null;
+  const role = body.role === 'admin' ? 'admin' : 'player';
+  const note = String(body.note || '').slice(0, 120) || null;
+  const t = now();
+  const codes = [];
+  const stmts = [];
+  for (let i = 0; i < count; i++) {
+    const code = makeCode();
+    codes.push(code);
+    stmts.push(env.DB.prepare(
+      'INSERT INTO invite_codes (code, role, note, max_uses, uses, revoked, expires_at, created_by, created_at) VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?)'
+    ).bind(code, role, note, maxUses, expires, user.id, t));
+  }
+  await env.DB.batch(stmts);
+  return json({ ok: true, codes });
+}
+async function adminRevokeCode(env, code) {
+  await env.DB.prepare('UPDATE invite_codes SET revoked = 1 WHERE code = ?').bind(normCode(code)).run();
+  return json({ ok: true });
+}
+async function adminListUsers(env) {
+  const { results } = await env.DB.prepare(
+    'SELECT id, username, role, disabled, invite_code, created_at, last_login_at FROM users ORDER BY created_at DESC LIMIT 1000'
+  ).all();
+  return json({ users: results });
+}
+async function adminUpdateUser(request, env, admin, id) {
+  const body = await readJson(request);
+  const uid = parseInt(id, 10);
+  if (uid === admin.id) return err("You can't change your own account here.");
+  const target = await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(uid).first();
+  if (!target) return err('User not found.', 404);
+  const stmts = [];
+  if (typeof body.disabled === 'boolean') {
+    stmts.push(env.DB.prepare('UPDATE users SET disabled = ? WHERE id = ?').bind(body.disabled ? 1 : 0, uid));
+    if (body.disabled) stmts.push(env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid));
+  }
+  if (body.role === 'admin' || body.role === 'player') {
+    stmts.push(env.DB.prepare('UPDATE users SET role = ? WHERE id = ?').bind(body.role, uid));
+  }
+  if (typeof body.new_password === 'string') {
+    if (body.new_password.length < 8) return err('Password must be at least 8 characters.');
+    const fresh = await hashPassword(body.new_password);
+    stmts.push(env.DB.prepare('UPDATE users SET password_hash = ?, password_salt = ?, failed_logins = 0, locked_until = NULL WHERE id = ?').bind(fresh.hash, fresh.salt, uid));
+    stmts.push(env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid));
+  }
+  if (!stmts.length) return err('Nothing to change.');
+  await env.DB.batch(stmts);
+  return json({ ok: true });
+}
+async function adminDeleteUser(env, admin, id) {
+  const uid = parseInt(id, 10);
+  if (uid === admin.id) return err("You can't delete your own account.");
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid),
+    env.DB.prepare('DELETE FROM users WHERE id = ?').bind(uid),
+  ]);
+  return json({ ok: true });
+}
+
+// ------------------------------------------------------------ router
+async function handleApi(request, env, path) {
+  const method = request.method;
+  if (method !== 'GET' && !sameOrigin(request)) return err('Bad origin.', 403);
+
+  if (path === '/api/signup' && method === 'POST') return signup(request, env);
+  if (path === '/api/login' && method === 'POST') return login(request, env);
+  if (path === '/api/logout' && method === 'POST') return logout(request, env);
+
+  const user = await currentUser(request, env);
+  if (path === '/api/me' && method === 'GET') return user ? json({ user }) : err('Not logged in.', 401);
+  if (!user) return err('Not logged in.', 401);
+  if (path === '/api/password' && method === 'POST') return changePassword(request, env, user);
+
+  if (path.startsWith('/api/admin/')) {
+    if (user.role !== 'admin') return err('Admins only.', 403);
+    if (path === '/api/admin/codes' && method === 'GET') return adminListCodes(env);
+    if (path === '/api/admin/codes' && method === 'POST') return adminCreateCodes(request, env, user);
+    let m = path.match(/^\/api\/admin\/codes\/([A-Za-z0-9-]+)$/);
+    if (m && method === 'DELETE') return adminRevokeCode(env, m[1]);
+    if (path === '/api/admin/users' && method === 'GET') return adminListUsers(env);
+    m = path.match(/^\/api\/admin\/users\/(\d+)$/);
+    if (m && method === 'POST') return adminUpdateUser(request, env, user, m[1]);
+    if (m && method === 'DELETE') return adminDeleteUser(env, user, m[1]);
+  }
+  return err('Not found.', 404);
+}
+
+function page(env, request, name) {
+  const url = new URL(request.url);
+  url.pathname = name;
+  url.search = '';
+  return env.ASSETS.fetch(new Request(url.toString(), { method: 'GET', headers: request.headers }));
+}
+function noDbPage() {
+  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<body style="font-family:system-ui;background:#1b1e23;color:#e8e6e3;padding:32px;max-width:560px;margin:auto">
+<h2>Almost there: database not connected</h2>
+<p>In Cloudflare, open this Pages project → <b>Settings</b> → <b>Bindings</b> → <b>Add</b> → <b>D1 database</b>.
+Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save, then upload the zip again.</p></body>`,
+    { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    let path = url.pathname;
+
+    if (path.startsWith('/api/')) {
+      if (!env.DB) return err('Database not connected.', 503);
+      try { return await handleApi(request, env, path); }
+      catch (e) { return err(e && e.message === 'Expected JSON' ? 'Expected JSON.' : 'Something went wrong.', 500); }
+    }
+
+    // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
+    const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
+    const isPage = clean === '/' || clean === '/login' || clean === '/admin';
+    if (!isPage) {
+      // Only the three pages exist; block direct access to anything else except the favicon.
+      if (clean === '/favicon.ico') return new Response(null, { status: 204 });
+      return new Response('Not found', { status: 404 });
+    }
+    if (!env.DB) return noDbPage();
+
+    const user = await currentUser(request, env);
+    if (clean === '/login') return user ? redirect('/') : page(env, request, '/login');
+    if (!user) return redirect('/login');
+    if (clean === '/admin') return user.role === 'admin' ? page(env, request, '/admin') : redirect('/');
+    return page(env, request, '/');
+  },
+};

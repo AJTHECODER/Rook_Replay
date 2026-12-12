@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1e23">
+<title>Rook_Replay · Chess vs Stockfish</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #1b1e23; --panel: #24282f; --panel2: #2c313a; --text: #e8e6e3; --muted: #9aa0a8;
+  --accent: #7fb069; --light: #eeeed2; --dark: #769656; --line: #3a404a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.app { max-width: 1040px; margin: 0 auto; padding: 14px 12px 28px; display: grid; gap: 16px;
+  grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 860px) { .app { grid-template-columns: minmax(0, 560px) minmax(300px, 1fr); align-items: start; padding-top: 22px; } }
+h1 { font-size: 18px; margin: 0 0 2px; letter-spacing: .2px; }
+.sub { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+.status { font-weight: 600; padding: 8px 10px; background: var(--panel); border-radius: 8px; margin-bottom: 8px; }
+.status.over { background: #3b3320; color: #ffd98a; }
+.capline { display: flex; align-items: center; gap: 2px; min-height: 24px; font-size: 13px; color: var(--muted); }
+.capline .who { margin-right: 8px; color: var(--text); font-weight: 600; }
+.capline .cp { width: 18px; height: 18px; background-size: contain; display: inline-block; margin-right: -4px; }
+.capline b { margin-left: 8px; color: var(--text); }
+#board { display: grid; grid-template-columns: repeat(8, 1fr); width: 100%; aspect-ratio: 1; border-radius: 6px;
+  overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+.sq { position: relative; cursor: pointer; }
+.sq.light { background: var(--light); } .sq.dark { background: var(--dark); }
+.sq.last.light { background: #f6f68a; } .sq.last.dark { background: #baca44; }
+.sq.sel { box-shadow: inset 0 0 0 4px rgba(20, 85, 30, .75); }
+.sq.hint { box-shadow: inset 0 0 0 4px #3d8bfd; }
+.sq.check { background: radial-gradient(circle, #ff3b30 0%, rgba(255,59,48,.55) 45%, transparent 75%), var(--dark); }
+.sq.light.check { background: radial-gradient(circle, #ff3b30 0%, rgba(255,59,48,.55) 45%, transparent 75%), var(--light); }
+.pc { position: absolute; inset: 0; background-size: 100%; background-repeat: no-repeat; background-position: center; z-index: 1; }
+.sq.dot::after { content: ""; position: absolute; left: 36%; top: 36%; width: 28%; height: 28%; border-radius: 50%;
+  background: rgba(20, 85, 30, .45); z-index: 2; }
+.sq.cap::after { content: ""; position: absolute; inset: 4%; border-radius: 50%; border: 5px solid rgba(20, 85, 30, .45); z-index: 2; }
+.coord { position: absolute; font-size: 10px; font-weight: 700; z-index: 3; pointer-events: none; }
+.coord.r { left: 3px; top: 2px; } .coord.f { right: 3px; bottom: 1px; }
+.sq.light .coord { color: var(--dark); } .sq.dark .coord { color: var(--light); }
+.under { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+button, select, input { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 12px; }
+button { cursor: pointer; } button:hover:not(:disabled) { border-color: #59606b; }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #102010; font-weight: 700; }
+.card { background: var(--panel); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+.card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 0 0 10px; }
+.row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+.row label { min-width: 80px; color: var(--muted); font-size: 13px; }
+.row select, .row input { flex: 1; min-width: 0; }
+#pos-id { width: 110px; flex: 0 0 110px; }
+.check-row { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; }
+#moves { max-height: 180px; overflow-y: auto; display: flex; flex-wrap: wrap; gap: 2px 6px; font-size: 14px; }
+#moves .num { color: var(--muted); margin-left: 4px; } #moves .mv.cur { background: var(--panel2); border-radius: 4px; padding: 0 4px; }
+.muted { color: var(--muted); }
+.evalbar { height: 14px; background: #3a3f47; border-radius: 7px; overflow: hidden; margin: 4px 0 8px; }
+#eval-fill { height: 100%; background: #f2f2f2; width: 50%; transition: width .4s; }
+.evalhead { display: flex; justify-content: space-between; align-items: baseline; }
+#eval-num { font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
+#eval-desc { color: var(--muted); font-size: 13px; }
+.line { display: flex; gap: 10px; font-size: 13px; padding: 4px 0; border-top: 1px solid var(--line); }
+.line .ev { width: 52px; flex: 0 0 52px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.line .pv { color: var(--muted); }
+#pgn-box { width: 100%; height: 120px; margin-top: 8px; background: var(--bg); }
+#flash { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #111; padding: 10px 16px;
+  border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.4); z-index: 20; }
+#promo { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 10; }
+#pos-row[hidden], #promo[hidden], #flash[hidden], #pgn-box[hidden], #eval-wrap[hidden] { display: none; }
+.promo-card { background: var(--panel); padding: 16px; border-radius: 12px; text-align: center; }
+#promo-row { display: flex; gap: 8px; margin: 10px 0; }
+.promo-btn { width: 64px; height: 64px; background-color: var(--light); background-size: 90%; background-position: center; background-repeat: no-repeat; }
+footer { color: var(--muted); font-size: 11px; margin-top: 6px; }
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.userbar { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.userbar a { color: var(--accent); font-weight: 600; text-decoration: none; }
+button.link { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; font-size: 13px; }
+#userbar[hidden], #ub-admin[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <main>
+    <div class="topbar"><h1>♜ Rook_Replay</h1>
+      <div class="userbar" id="userbar" hidden><span id="ub-name"></span><a id="ub-admin" href="/admin" hidden>Admin</a><button id="ub-pw" class="link">Password</button><button id="ub-logout" class="link">Log out</button></div></div>
+    <div class="sub" id="pos-label"></div>
+    <div class="status" id="status">Loading…</div>
+    <div class="capline" id="cap-top"></div>
+    <div id="board" aria-label="Chess board"></div>
+    <div class="capline" id="cap-bot"></div>
+    <div class="under">
+      <button id="undo">Take back</button>
+      <button id="hint">Hint</button>
+      <button id="flip">Flip board</button>
+      <button id="pgn">Copy PGN</button>
+    </div>
+    <textarea id="pgn-box" hidden readonly></textarea>
+  </main>
+  <aside>
+    <section class="card">
+      <h2>New game</h2>
+      <div class="row"><label for="variant">Variant</label><select id="variant"><option value="standard">Normal chess</option><option value="chess960">Chess960</option></select></div>
+      <div class="row" id="pos-row"><label for="pos-id">Position #</label><input id="pos-id" type="number" min="0" max="959" inputmode="numeric" placeholder="random"><button id="random-id" title="Pick a random number">🎲</button></div>
+      <div class="row"><label for="color">Play as</label><select id="color"><option value="white">White</option><option value="black">Black</option><option value="random">Random</option></select></div>
+      <button class="primary" id="new-game" style="width:100%">Start new game</button>
+      <div class="muted" style="font-size:12px;margin-top:8px">Chess960: leave the number empty for a random starting position (0–959).</div>
+    </section>
+    <section class="card">
+      <h2>Stockfish</h2>
+      <div class="row"><label for="difficulty">Strength</label><select id="difficulty"></select></div>
+      <div class="row"><label for="variety">Style</label><select id="variety"></select></div>
+      <label class="check-row"><input type="checkbox" id="show-eval"> Show evaluation &amp; top lines</label>
+    </section>
+    <section class="card" id="eval-wrap">
+      <h2>Evaluation</h2>
+      <div class="evalhead"><span id="eval-num">…</span><span id="eval-desc"></span></div>
+      <div class="evalbar"><div id="eval-fill"></div></div>
+      <div id="lines"></div>
+    </section>
+    <section class="card">
+      <h2>Moves</h2>
+      <div id="moves"></div>
+    </section>
+    <footer>Engine: Stockfish 10 (stockfish.js, GPL) running in your browser. Pieces: cburnett (CC BY-SA 3.0). Strength labels are approximate. Your game is saved on this device.</footer>
+  </aside>
+</div>
+<div id="promo" hidden><div class="promo-card"><div>Promote to</div><div id="promo-row"></div><button id="promo-cancel">Cancel</button></div></div>
+<div id="flash" hidden></div>
+<script type="text/plain" id="sf-src">/*__STOCKFISH__*/</script>
+<script>/*__APP__*/</script>
+</body>
+</html>

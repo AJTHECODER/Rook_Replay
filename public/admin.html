@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>Rook_Replay · Admin</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --bad:#ff7b72; --warn:#ffd98a; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:1000px; margin:0 auto; padding:16px 12px 40px; }
+header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+h1 { font-size:20px; margin:0; } a { color:var(--accent); }
+.card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:14px; }
+.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 12px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+input, select, button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:9px 10px; }
+input, select { width:100%; }
+button { cursor:pointer; } button.primary { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; }
+button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--bad); }
+.new { margin-top:12px; padding:10px; background:var(--bg); border-radius:8px; }
+.new code { display:inline-block; font-size:17px; font-weight:700; letter-spacing:1px; margin:3px 10px 3px 0; }
+.tbl { width:100%; border-collapse:collapse; font-size:14px; }
+.tbl th { text-align:left; color:var(--muted); font-weight:600; font-size:12px; padding:6px 8px; border-bottom:1px solid var(--line); }
+.tbl td { padding:8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+.scroll { overflow-x:auto; }
+.tag { font-size:12px; padding:2px 7px; border-radius:10px; background:var(--panel2); white-space:nowrap; }
+.tag.ok { color:var(--accent); } .tag.off { color:var(--bad); } .tag.adm { color:var(--warn); }
+.mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:700; letter-spacing:.5px; white-space:nowrap; }
+.muted { color:var(--muted); } .actions { display:flex; gap:6px; flex-wrap:wrap; }
+.tbl .actions { flex-wrap:nowrap; } .tbl td { white-space:nowrap; }
+#flash { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#111; padding:10px 16px; border-radius:8px; z-index:9; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>♜ Rook_Replay · Admin</h1>
+    <div class="actions"><a href="/">← Back to chess</a> · <span class="muted" id="me"></span></div>
+  </header>
+
+  <section class="card">
+    <h2>Create invite codes</h2>
+    <form id="f-codes">
+      <div class="grid">
+        <div><label for="c-count">How many codes</label><input id="c-count" type="number" min="1" max="50" value="1"></div>
+        <div><label for="c-uses">People per code</label><input id="c-uses" type="number" min="1" max="1000" value="1"></div>
+        <div><label for="c-days">Expires after (days)</label><input id="c-days" type="number" min="0" max="3650" placeholder="never"></div>
+        <div><label for="c-role">Account type</label><select id="c-role"><option value="player">Player</option><option value="admin">Admin</option></select></div>
+        <div style="grid-column:1/-1"><label for="c-note">Note (who is it for?)</label><input id="c-note" maxlength="120" placeholder="e.g. Ravi, YouTube giveaway"></div>
+      </div>
+      <button class="primary" type="submit" style="margin-top:12px">Create code</button>
+    </form>
+    <div class="new" id="new-codes" hidden></div>
+  </section>
+
+  <section class="card">
+    <h2>Invite codes</h2>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Code</th><th>Status</th><th>Used</th><th>Used by</th><th>Note</th><th>Type</th><th>Expires</th><th></th></tr></thead><tbody id="codes"></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Accounts</h2>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Username</th><th>Status</th><th>Type</th><th>Joined</th><th>Last login</th><th>Code used</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+  </section>
+</div>
+<div id="flash" hidden></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const fmt = ms => ms ? new Date(Number(ms)).toLocaleDateString(undefined, { day:'numeric', month:'short', year:'numeric' }) : '—';
+let flashT;
+function flash(m) { const f = $('flash'); f.textContent = m; f.hidden = false; clearTimeout(flashT); flashT = setTimeout(() => f.hidden = true, 2500); }
+async function api(url, method = 'GET', body) {
+  const opt = { method, credentials: 'same-origin', headers: {} };
+  if (body !== undefined) { opt.headers['content-type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  const r = await fetch(url, opt);
+  if (r.status === 401) { location.href = '/login'; throw new Error('logged out'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { flash(data.error || 'Something went wrong.'); throw new Error(data.error); }
+  return data;
+}
+function signupLink(code) { return location.origin + '/login?code=' + encodeURIComponent(code); }
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); flash('Copied'); }
+  catch (e) { prompt('Copy this:', text); }
+}
+
+async function loadCodes() {
+  const { codes } = await api('/api/admin/codes');
+  const nowMs = Date.now();
+  $('codes').innerHTML = codes.map(c => {
+    const expired = c.expires_at && Number(c.expires_at) < nowMs;
+    const full = Number(c.uses) >= Number(c.max_uses);
+    const status = c.revoked ? '<span class="tag off">Cancelled</span>' : expired ? '<span class="tag off">Expired</span>' : full ? '<span class="tag">Used up</span>' : '<span class="tag ok">Active</span>';
+    const live = !c.revoked && !expired && !full;
+    return `<tr><td class="mono">${esc(c.code)}</td><td>${status}</td><td>${c.uses} / ${c.max_uses}</td><td>${esc(c.used_by || '—')}</td>
+      <td>${esc(c.note || '')}</td><td>${c.role === 'admin' ? '<span class="tag adm">Admin</span>' : 'Player'}</td><td>${c.expires_at ? fmt(c.expires_at) : 'Never'}</td>
+      <td><div class="actions">${live ? `<button class="small" data-copy="${esc(c.code)}">Copy code</button><button class="small" data-link="${esc(c.code)}">Copy link</button><button class="small danger" data-revoke="${esc(c.code)}">Cancel</button>` : ''}</div></td></tr>`;
+  }).join('') || '<tr><td colspan="8" class="muted">No codes yet.</td></tr>';
+}
+async function loadUsers() {
+  const { users } = await api('/api/admin/users');
+  $('users').innerHTML = users.map(u => `<tr><td><b>${esc(u.username)}</b></td>
+    <td>${u.disabled ? '<span class="tag off">Disabled</span>' : '<span class="tag ok">Active</span>'}</td>
+    <td>${u.role === 'admin' ? '<span class="tag adm">Admin</span>' : 'Player'}</td>
+    <td>${fmt(u.created_at)}</td><td>${fmt(u.last_login_at)}</td><td class="mono">${esc(u.invite_code || '—')}</td>
+    <td>${u.username === window.ME ? '<span class="muted">You</span>' : `<div class="actions">
+      <button class="small" data-toggle="${u.id}" data-disabled="${u.disabled ? 0 : 1}">${u.disabled ? 'Enable' : 'Disable'}</button>
+      <button class="small" data-reset="${u.id}" data-name="${esc(u.username)}">Reset password</button>
+      <button class="small danger" data-del="${u.id}" data-name="${esc(u.username)}">Delete</button></div>`}</td></tr>`).join('')
+    || '<tr><td colspan="7" class="muted">No accounts yet.</td></tr>';
+}
+
+$('f-codes').onsubmit = async e => {
+  e.preventDefault();
+  const days = $('c-days').value.trim();
+  const res = await api('/api/admin/codes', 'POST', {
+    count: $('c-count').value, max_uses: $('c-uses').value, expires_days: days || 0,
+    role: $('c-role').value, note: $('c-note').value,
+  });
+  const box = $('new-codes');
+  box.hidden = false;
+  box.innerHTML = '<div class="muted" style="margin-bottom:6px">New code' + (res.codes.length > 1 ? 's' : '') + ' — give these to people you choose:</div>' +
+    res.codes.map(c => `<div><code>${esc(c)}</code><button class="small" data-copy="${esc(c)}">Copy code</button> <button class="small" data-link="${esc(c)}">Copy sign-up link</button></div>`).join('');
+  $('c-note').value = '';
+  loadCodes();
+};
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.copy) return copy(b.dataset.copy);
+  if (b.dataset.link) return copy(signupLink(b.dataset.link));
+  if (b.dataset.revoke) { if (!confirm('Cancel code ' + b.dataset.revoke + '? Nobody will be able to use it.')) return; await api('/api/admin/codes/' + encodeURIComponent(b.dataset.revoke), 'DELETE'); flash('Code cancelled'); return loadCodes(); }
+  if (b.dataset.toggle) { await api('/api/admin/users/' + b.dataset.toggle, 'POST', { disabled: b.dataset.disabled === '1' }); return loadUsers(); }
+  if (b.dataset.reset) {
+    const pw = prompt('New password for ' + b.dataset.name + ' (at least 8 characters):'); if (!pw) return;
+    await api('/api/admin/users/' + b.dataset.reset, 'POST', { new_password: pw }); flash('Password changed — tell ' + b.dataset.name); return;
+  }
+  if (b.dataset.del) { if (!confirm('Delete the account ' + b.dataset.name + '? This cannot be undone.')) return; await api('/api/admin/users/' + b.dataset.del, 'DELETE'); flash('Account deleted'); return loadUsers(); }
+});
+
+(async () => {
+  const { user } = await api('/api/me');
+  window.ME = user.username;
+  $('me').textContent = 'Signed in as ' + user.username;
+  await Promise.all([loadCodes(), loadUsers()]);
+})();
+</script>
+</body>
+</html>
