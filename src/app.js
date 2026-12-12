@@ -3,9 +3,10 @@ import { normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan, parseSan } from 'chessops/san';
 import { defaultPosition, setupPosition } from 'chessops/variant';
-import { makeSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
+import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
 import PIECES from './pieces.json';
-import { OPENINGS, bookNode, cleanSan, openingById } from './openings.js';
+import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './openings.js';
+import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
 
 // ---------------------------------------------------------------- presets
@@ -67,6 +68,44 @@ const VARIANT_END = {
 const VALUES = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
 const ROLE_ORDER = ['queen', 'rook', 'bishop', 'knight', 'pawn', 'king'];
 const STORE_KEY = 'chess960-vs-stockfish-v1';
+const SETTINGS_KEY = 'rook-replay-settings';
+const THEMES = {
+  green:  { label: 'Green',  light: '#eeeed2', dark: '#769656' },
+  brown:  { label: 'Brown',  light: '#f0d9b5', dark: '#b58863' },
+  blue:   { label: 'Blue',   light: '#dee3e6', dark: '#8ca2ad' },
+  grey:   { label: 'Grey',   light: '#e3e3e3', dark: '#a3a3a3' },
+  purple: { label: 'Purple', light: '#ece4f7', dark: '#9f87c4' },
+  coral:  { label: 'Coral',  light: '#f6e4d8', dark: '#d58a6e' },
+  night:  { label: 'Night',  light: '#a5adb8', dark: '#4f5966' },
+};
+const settings = { theme: 'green', sound: true, autoFlip: false };
+function loadSettings() { try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {} if (!THEMES[settings.theme]) settings.theme = 'green'; }
+function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
+function applyTheme() { const t = THEMES[settings.theme]; document.documentElement.style.setProperty('--light', t.light); document.documentElement.style.setProperty('--dark', t.dark); }
+
+// ---------------------------------------------------------------- sounds (synthesised, no files)
+let actx = null;
+function audio() {
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function tone(freq, dur, type = 'sine', gain = 0.12, delay = 0) {
+  const a = audio(); if (!a) return;
+  const t0 = a.currentTime + delay;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  g.gain.setValueAtTime(gain, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function playSound(kind) {
+  if (!settings.sound) return;
+  if (kind === 'move') { tone(330, 0.07, 'triangle', 0.14); }
+  else if (kind === 'capture') { tone(180, 0.1, 'square', 0.08); tone(120, 0.12, 'triangle', 0.12, 0.02); }
+  else if (kind === 'check') { tone(660, 0.09, 'triangle', 0.12); tone(880, 0.12, 'triangle', 0.12, 0.09); }
+  else if (kind === 'end') { tone(523, 0.3, 'sine', 0.1); tone(659, 0.3, 'sine', 0.08, 0.08); tone(784, 0.4, 'sine', 0.08, 0.16); }
+  else if (kind === 'wrong') { tone(150, 0.16, 'sawtooth', 0.06); }
+}
 const REVIEW_MS = 350;
 
 // ---------------------------------------------------------------- Chess960 start positions
@@ -370,7 +409,10 @@ const state = {
   variant: 'standard', posId: 518, startFen: STANDARD_FEN, moves: [], player: 'white',
   preset: 'intermediate', variety: 'balanced', showEval: true, flipped: false,
   tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false,
+  mode: 'engine', customOpening: null,
 };
+const human = () => state.mode === 'human';
+const sideName = c => (c === 'white' ? 'White' : 'Black');
 let derived = null;      // { pos, positions, history, lastRep, outcome, book }
 let selected = null;     // square number
 let selectedDrop = null; // crazyhouse pocket role
@@ -383,8 +425,8 @@ let me = null;           // logged-in user
 
 function save() {
   try {
-    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved } = state;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved }));
+    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening } = state;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening }));
   } catch (e) { /* storage unavailable */ }
 }
 function load() {
@@ -393,6 +435,7 @@ function load() {
     if (!s || typeof s.startFen !== 'string') return false;
     const variant = VARIANTS[s.variant] ? s.variant : (s.posId === 518 ? 'standard' : 'chess960');
     positionFromFen(s.startFen, VARIANTS[variant].rules);
+    if (s.customOpening && s.customOpening.id) addCustomOpening(s.customOpening);
     Object.assign(state, {
       variant, posId: s.posId, startFen: s.startFen, moves: Array.isArray(s.moves) ? s.moves : [],
       player: s.player === 'black' ? 'black' : 'white',
@@ -406,6 +449,8 @@ function load() {
       opening: openingById(s.opening) ? s.opening : null,
       bookMistakes: s.bookMistakes | 0,
       saved: !!s.saved,
+      mode: s.mode === 'human' ? 'human' : 'engine',
+      customOpening: s.customOpening || null,
     });
     state.flipped = state.player === 'black';
     return true;
@@ -432,7 +477,7 @@ function clearSelection() { selected = null; selectedDrop = null; targets = new 
 // After any change of position: let the engine move if it's its turn, otherwise analyse.
 function kick() {
   if (review) return;
-  if (!derived.outcome && derived.pos.turn !== state.player) maybeEngineMove().then(() => runAnalysis());
+  if (!human() && !derived.outcome && derived.pos.turn !== state.player) maybeEngineMove().then(() => runAnalysis());
   else runAnalysis();
 }
 // Called whenever the live game may have just finished.
@@ -440,10 +485,10 @@ function afterChange() {
   if (derived.outcome && !state.saved && state.moves.length) {
     state.saved = true;
     save();
-    saveGameToServer();
+    if (!human()) saveGameToServer(); // two-player games aren't added to stats
   }
 }
-const inPractice = () => !!(state.opening && derived.book && derived.book.children.size);
+const inPractice = () => !human() && !!(state.opening && derived.book && derived.book.children.size);
 
 // ---------------------------------------------------------------- clocks
 const clockOn = () => !!(state.clock && TIME_CONTROLS[state.tc] && TIME_CONTROLS[state.tc].base);
@@ -503,7 +548,7 @@ function renderClocks() {
 async function maybeEngineMove() {
   const { pos, outcome } = derived;
   const engine = currentEngine();
-  if (review || outcome || pos.turn === state.player || thinking) return;
+  if (review || human() || outcome || pos.turn === state.player || thinking) return;
   stopEngines(); // stop any analysis
   // Opening practice: Stockfish plays a book reply while the line lasts.
   if (inPractice()) {
@@ -592,10 +637,17 @@ function gameOverEval() {
 
 // ---------------------------------------------------------------- moves
 function applyMove(uci) {
-  clockOnMove(derived.pos.turn);
+  const before = derived.pos;
+  const mv = parseUci(uci);
+  const capture = !!(mv && mv.from !== undefined && (before.board.get(mv.to) && !isCastle(before, mv) ||
+    (before.board.get(mv.from) && before.board.get(mv.from).role === 'pawn' && squareFile(mv.from) !== squareFile(mv.to))));
+  clockOnMove(before.turn);
   state.moves.push(uci);
   clearSelection(); hintMove = null;
-  recompute(); afterChange(); save(); render();
+  recompute(); afterChange();
+  if (human() && settings.autoFlip && !derived.outcome) state.flipped = derived.pos.turn === 'black';
+  save(); render();
+  playSound(derived.outcome ? 'end' : derived.pos.isCheck() && VARIANTS[state.variant].rules !== 'antichess' ? 'check' : capture ? 'capture' : 'move');
   kick();
 }
 
@@ -606,7 +658,7 @@ function tryPlayerMove(move) {
     if (!derived.book.children.has(cleanSan(san))) {
       state.bookMistakes++;
       save();
-      clearSelection(); render();
+      clearSelection(); render(); playSound('wrong');
       flash(`${san} is not the book move — try again (tap Hint to see it).`);
       return;
     }
@@ -640,7 +692,7 @@ function computeDropTargets(role) {
   return map;
 }
 
-function myTurn() { return !review && !derived.outcome && !thinking && derived.pos.turn === state.player; }
+function myTurn() { return !review && !derived.outcome && !thinking && (human() || derived.pos.turn === state.player); }
 
 function onSquare(sq) {
   if (!myTurn()) { clearSelection(); render(); return; }
@@ -704,7 +756,9 @@ function startGame(variant, id, color, opts = {}) {
     variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
     flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false,
+    mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null,
   });
+  if (state.mode === 'human') { state.player = 'white'; state.flipped = false; state.opening = null; }
   analysis = null; hintMove = null; clearSelection();
   recompute(); save(); render();
   ensureEngine(variant);
@@ -712,9 +766,10 @@ function startGame(variant, id, color, opts = {}) {
 }
 
 function newGame() {
-  const opening = openingById($('opening').value);
+  const mode = $('mode').value === 'human' ? 'human' : 'engine';
+  const opening = mode === 'engine' ? openingById($('opening').value) : null;
   let variant = VARIANTS[$('variant').value] ? $('variant').value : 'standard';
-  let color = $('color').value;
+  let color = mode === 'human' ? 'white' : $('color').value;
   if (opening) { variant = 'standard'; color = opening.side; }
   const raw = $('pos-id').value.trim();
   let id = 518;
@@ -727,14 +782,15 @@ function newGame() {
   }
   if (color === 'random') color = Math.random() < 0.5 ? 'white' : 'black';
   $('pos-id').value = '';
-  startGame(variant, id, color, { tc: $('tc').value, opening: opening ? opening.id : null });
+  startGame(variant, id, color, { tc: $('tc').value, opening: opening ? opening.id : null, mode });
 }
 
 function undo() {
   if (!state.moves.length || clockOn() || state.resigned || state.flag) return;
   stopEngines();
   thinking = false;
-  do { state.moves.pop(); recompute(); } while (state.moves.length && derived.pos.turn !== state.player);
+  if (human()) { state.moves.pop(); recompute(); }
+  else do { state.moves.pop(); recompute(); } while (state.moves.length && derived.pos.turn !== state.player);
   analysis = null; hintMove = null; clearSelection();
   save(); render();
   kick();
@@ -742,9 +798,10 @@ function undo() {
 
 function resign() {
   if (derived.outcome || review || !state.moves.length) return;
-  if (!confirm('Resign this game?')) return;
+  const who = human() ? derived.pos.turn : state.player;
+  if (!confirm(human() ? `${sideName(who)} resigns?` : 'Resign this game?')) return;
   stopEngines(); thinking = false;
-  state.resigned = state.player;
+  state.resigned = who;
   recompute(); afterChange(); save(); render(); runAnalysis();
 }
 
@@ -771,7 +828,7 @@ function pgnFor(g) {
   const res = resultString(g.outcome);
   const headers = [
     ['Event', 'Casual Game vs Stockfish'], ['Site', 'Rook_Replay'], ['Date', date], ['Round', '?'],
-    ['White', g.player === 'white' ? g.you : sf], ['Black', g.player === 'black' ? g.you : sf],
+    ['White', g.names ? g.names.white : g.player === 'white' ? g.you : sf], ['Black', g.names ? g.names.black : g.player === 'black' ? g.you : sf],
     ['Result', res],
   ];
   const tcDef = TIME_CONTROLS[g.tc];
@@ -791,7 +848,8 @@ function pgnFor(g) {
 function pgnText() {
   const op = openingById(state.opening);
   return pgnFor({ variant: state.variant, startFen: state.startFen, player: state.player, preset: state.preset, tc: state.tc,
-    outcome: derived.outcome, history: derived.history, opening: op ? op.name : null, you: me ? me.username : 'You' });
+    outcome: derived.outcome, history: derived.history, opening: op ? op.name : null, you: me ? me.username : 'You',
+    names: human() ? { white: 'White', black: 'Black' } : null });
 }
 
 async function copyPgn() {
@@ -910,6 +968,29 @@ function reviewGo(i) {
   review.idx = Math.max(0, Math.min(review.history.length, i));
   render();
 }
+async function openDbGame(id) {
+  try {
+    const r = await fetch('/api/db/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
+    if (!r.ok) { flash('Could not open that game.'); ensureEngine(); return; }
+    const g = (await r.json()).game;
+    const pos = positionFromFen(STANDARD_FEN, 'chess');
+    const ucis = [];
+    for (const san of g.moves.split(' ')) { const m = parseSan(pos, san); if (!m) break; ucis.push(makeUci(m)); pos.play(m); }
+    const winner = g.result === '1-0' ? 'white' : g.result === '0-1' ? 'black' : null;
+    const ending = g.result && g.result !== '*' ? { winner, termination: [g.event, g.year].filter(Boolean).join(' ') || 'Result' } : null;
+    startReview({ variant: 'standard', startFen: STANDARD_FEN, moves: ucis, player: 'white', preset: null, tc: 'none',
+      opening: g.opening, outcome: ending, names: { white: g.white || 'White', black: g.black || 'Black' } });
+  } catch (e) { flash('Could not open that game.'); }
+}
+async function startPracticeFromDb(index, side) {
+  const list = await loadOpenings();
+  const o = list && list[index];
+  if (!o) { flash('Opening not found.'); return; }
+  const custom = { id: 'db-' + index, name: `${o[0]} ${o[1]}`, side: side === 'black' ? 'black' : 'white', line: o[2] };
+  addCustomOpening(custom);
+  history.replaceState(null, '', '/');
+  startGame('standard', 518, custom.side, { opening: custom.id, customOpening: custom });
+}
 async function openSavedGame(id) {
   try {
     const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
@@ -936,6 +1017,12 @@ function renderReviewPanel() {
   const f = v => (v == null ? '–' : v.toFixed(1) + '%');
   $('rv-acc-you').textContent = f(rv.acc[you]);
   $('rv-acc-sf').textContent = f(rv.acc[sf]);
+  const nm = c => (rv.names ? rv.names[c] : c === rv.player ? 'Your' : 'Stockfish');
+  const accLabel = c => (rv.names[c] === sideName(c) ? `${sideName(c)} accuracy` : `${rv.names[c]} (${sideName(c)}) accuracy`);
+  $('rv-acc-you-l').textContent = rv.names ? accLabel(you) : 'Your accuracy';
+  $('rv-acc-sf-l').textContent = rv.names ? accLabel(sf) : 'Stockfish accuracy';
+  $('rv-h-you').textContent = rv.names ? 'White' : 'You';
+  $('rv-h-sf').textContent = rv.names ? 'Black' : 'Stockfish';
   const counts = { white: {}, black: {} };
   rv.moves.forEach((m, i) => { const c = rv.history[i].color; counts[c][m.cls] = (counts[c][m.cls] || 0) + 1; });
   $('rv-counts').innerHTML = CLASS_ORDER.map(k => `<tr><td><span class="badge" style="background:${CLASSES[k].color}">${CLASSES[k].sym}</span> ${CLASSES[k].label}</td>
@@ -954,7 +1041,7 @@ function renderReviewPanel() {
   let note;
   if (rv.idx > 0) {
     const h = rv.history[rv.idx - 1], m = rv.moves[rv.idx - 1];
-    const who = h.color === rv.player ? 'You' : 'Stockfish';
+    const who = rv.names ? rv.names[h.color] : h.color === rv.player ? 'You' : 'Stockfish';
     const c = CLASSES[m.cls];
     note = `<b>${h.moveNumber}${h.color === 'black' ? '…' : '.'} ${h.san}</b> <span class="badge" style="background:${c.color}">${c.sym}</span> ${who}: <b style="color:${c.color}">${c.label}</b>`;
     if (m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) note += ` · Best was <b>${m.bestSan}</b> (shown in blue)`;
@@ -1005,7 +1092,6 @@ function render() {
       if (!rv && targets.has(sq)) el.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
       if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; el.appendChild(s); }
       if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; el.appendChild(s); }
-      if (!rv) el.addEventListener('click', () => onSquare(sq));
       frag.appendChild(el);
     }
   }
@@ -1013,25 +1099,32 @@ function render() {
 
   // status line
   let status;
+  const twoNames = rv ? !!rv.names : human();
   if (rv) {
+    const won = w => (rv.names ? `${rv.names[w]} won` : w === player ? 'You won' : 'Stockfish won');
     status = !rv.done ? 'Game review — analysing…'
-      : 'Game review' + (rv.outcome ? ` — ${rv.outcome.winner ? (rv.outcome.winner === player ? 'You won' : 'Stockfish won') : 'Draw'} (${rv.outcome.termination})` : '');
+      : 'Game review' + (rv.outcome ? ` — ${rv.outcome.winner ? won(rv.outcome.winner) : 'Draw'} (${rv.outcome.termination})` : '');
   } else if (outcome) {
-    const who = outcome.winner ? (outcome.winner === player ? 'You win' : 'Stockfish wins') : 'Draw';
+    const who = outcome.winner ? (human() ? `${sideName(outcome.winner)} wins` : outcome.winner === player ? 'You win' : 'Stockfish wins') : 'Draw';
     status = `${who} — ${outcome.termination} (${resultString(outcome)})`;
   } else if (engine && engine.failed) status = 'Could not load the engine for ' + v.label + '. Please refresh the page.';
   else if (!engineIsReady() && !inPractice()) status = v.engine === 'fairy' ? 'Loading the ' + v.label + ' engine…' : 'Loading Stockfish…';
   else if (thinking) status = inPractice() ? 'Stockfish plays a book move…' : 'Stockfish is thinking…';
-  else status = (pos.turn === player ? 'Your move' : "Stockfish's move") + (checkSq !== undefined ? ' — check!' : '');
+  else status = (human() ? `${sideName(pos.turn)} to move` : pos.turn === player ? 'Your move' : "Stockfish's move") + (checkSq !== undefined ? ' — check!' : '');
   $('status').textContent = status;
   $('status').classList.toggle('over', !!outcome && !rv);
   let label = (rv ? 'Reviewing: ' : '') + (variantKey === 'chess960' && !rv ? `Chess960 #${state.posId} · ${chess960BackRank(state.posId).toUpperCase()}` : v.label);
   if (v.rules === '3check' && pos.remainingChecks) {
     const rc = pos.remainingChecks;
-    label += ` · Checks left: You ${rc[player]}, Stockfish ${rc[opposite(player)]}`;
+    label += twoNames ? ` · Checks left: White ${rc.white}, Black ${rc.black}` : ` · Checks left: You ${rc[player]}, Stockfish ${rc[opposite(player)]}`;
   }
   if (!rv && clockOn()) label += ` · ${state.tc}`;
-  $('pos-label').textContent = label + ` · You play ${player}`;
+  const startFenNow = rv ? rv.startFen : state.startFen;
+  if (v.rules === 'chess' && startFenNow === STANDARD_FEN) {
+    const on = openingFor(history.slice(0, rv ? rv.idx : history.length).map(h => h.san));
+    if (on) label += ` · ${on.eco} ${on.name}`;
+  }
+  $('pos-label').textContent = label + (rv && rv.names ? ` · ${rv.names.white} – ${rv.names.black}` : twoNames ? ' · Two players' : ` · You play ${player}`);
   const op = !rv && openingById(state.opening);
   let goalText = v.goal || '';
   if (op) {
@@ -1045,7 +1138,7 @@ function render() {
   // captured pieces / crazyhouse pockets
   const topColor = flipped ? 'white' : 'black';
   const botColor = opposite(topColor);
-  const name = c => (c === player ? (me ? me.username : 'You') : 'Stockfish');
+  const name = c => (rv && rv.names ? rv.names[c] : !rv && human() ? sideName(c) : c === player ? (me ? me.username : 'You') : 'Stockfish');
   if (pos.pockets) {
     const pocketHtml = c => {
       const side = pos.pockets[c];
@@ -1053,7 +1146,7 @@ function render() {
       for (const role of ['queen', 'rook', 'bishop', 'knight', 'pawn']) {
         const n = side[role];
         if (!n) continue;
-        const mine = !rv && c === state.player && c === pos.turn;
+        const mine = !rv && (human() || c === state.player) && c === pos.turn;
         h += `<button class="pk${selectedDrop === role && mine ? ' on' : ''}" data-role="${role}" ${mine ? '' : 'disabled'} style="background-image:url('${pieceImg(c, role)}')" aria-label="${role}">${n > 1 ? `<i>${n}</i>` : ''}</button>`;
       }
       return `<span class="who">${name(c)}</span>` + (h || '<span class="muted">pocket empty</span>');
@@ -1132,6 +1225,67 @@ function render() {
   }
 }
 
+// ---------------------------------------------------------------- tap & drag input on the board
+let press = null; // { sq, x, y, ghost, wasSelected, id }
+function squareAt(x, y) {
+  const el = document.elementFromPoint(x, y);
+  const sqEl = el && el.closest && el.closest('#board .sq');
+  return sqEl ? parseSquare(sqEl.dataset.sq) : undefined;
+}
+function setupBoardInput() {
+  const board = $('board');
+  board.addEventListener('pointerdown', e => {
+    audio(); // browsers only allow sound after a tap
+    if (review || e.button > 0) return;
+    const sq = squareAt(e.clientX, e.clientY);
+    if (sq === undefined) return;
+    press = { sq, x: e.clientX, y: e.clientY, ghost: null, wasSelected: selected === sq, id: e.pointerId, picked: false };
+    const p = derived.pos.board.get(sq);
+    if (myTurn() && p && p.color === derived.pos.turn && !(selected !== null && targets.has(sq) && sq !== selected)) {
+      if (selected !== sq) { clearSelection(); selected = sq; targets = computeTargets(sq); render(); }
+      press.picked = true;
+      try { board.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+  });
+  board.addEventListener('pointermove', e => {
+    if (!press || !press.picked || press.id !== e.pointerId) return;
+    if (!press.ghost && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) {
+      const p = derived.pos.board.get(press.sq);
+      if (!p) return;
+      const size = board.getBoundingClientRect().width / 8;
+      const g = document.createElement('div');
+      g.className = 'drag-ghost';
+      g.style.width = g.style.height = size + 'px';
+      g.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`;
+      document.body.appendChild(g);
+      press.ghost = g;
+      const from = board.querySelector(`.sq[data-sq="${makeSquare(press.sq)}"] .pc`);
+      if (from) from.style.opacity = '0.25';
+    }
+    if (press.ghost) {
+      const size = parseFloat(press.ghost.style.width);
+      press.ghost.style.transform = `translate(${e.clientX - size / 2}px, ${e.clientY - size / 2}px)`;
+    }
+  });
+  const finish = e => {
+    if (!press || press.id !== e.pointerId) return;
+    const pr = press; press = null;
+    try { board.releasePointerCapture(e.pointerId); } catch (err) {}
+    const target = squareAt(e.clientX, e.clientY);
+    if (pr.ghost) {
+      pr.ghost.remove();
+      if (target !== undefined && target !== pr.sq && targets.has(target)) onSquare(target);
+      else render();
+      return;
+    }
+    if (target !== pr.sq) return;
+    if (pr.picked && !pr.wasSelected) return; // first tap just picks the piece up
+    onSquare(target);
+  };
+  board.addEventListener('pointerup', finish);
+  board.addEventListener('pointercancel', e => { if (press && press.ghost) press.ghost.remove(); press = null; render(); });
+}
+
 // ---------------------------------------------------------------- account bar (only when served by the Rook_Replay server)
 async function setupUserBar() {
   try {
@@ -1164,8 +1318,19 @@ function fillSelect(sel, obj, value) {
 }
 
 function boot() {
+  loadSettings();
+  applyTheme();
   load();
   recompute();
+  setupBoardInput();
+  loadOpenings().then(() => render());
+  fillSelect($('theme'), THEMES, settings.theme);
+  $('theme').onchange = e => { settings.theme = e.target.value; saveSettings(); applyTheme(); };
+  $('sound').checked = settings.sound;
+  $('sound').onchange = e => { settings.sound = e.target.checked; saveSettings(); if (settings.sound) playSound('move'); };
+  $('autoflip').checked = settings.autoFlip;
+  $('autoflip').onchange = e => { settings.autoFlip = e.target.checked; saveSettings(); };
+  $('mode').value = state.mode;
   fillSelect($('difficulty'), DIFFICULTY, state.preset);
   fillSelect($('variety'), VARIETY, state.variety);
   fillSelect($('variant'), VARIANTS, state.variant);
@@ -1176,12 +1341,15 @@ function boot() {
   $('show-eval').checked = state.showEval;
   $('color').value = state.player;
   const syncNew = () => {
-    const op = openingById($('opening').value);
+    const two = $('mode').value === 'human';
+    const op = two ? null : openingById($('opening').value);
     if (op) { $('variant').value = 'standard'; $('color').value = op.side; }
     $('variant').disabled = $('color').disabled = !!op;
     $('pos-row').hidden = $('variant').value !== 'chess960';
+    $('color-row').hidden = $('opening-row').hidden = two;
+    $('autoflip-row').hidden = !two;
   };
-  $('variant').onchange = syncNew; $('opening').onchange = syncNew; syncNew();
+  $('variant').onchange = syncNew; $('opening').onchange = syncNew; $('mode').onchange = syncNew; syncNew();
   $('difficulty').onchange = e => { state.preset = e.target.value; save(); };
   $('variety').onchange = e => { state.variety = e.target.value; save(); };
   $('show-eval').onchange = e => { state.showEval = e.target.checked; save(); render(); if (state.showEval) runAnalysis(); };
@@ -1195,7 +1363,8 @@ function boot() {
   $('review-btn').onclick = () => {
     const op = openingById(state.opening);
     startReview({ variant: state.variant, startFen: state.startFen, moves: state.moves.slice(), player: state.player,
-      preset: state.preset, tc: state.tc, opening: op ? op.name : null, outcome: derived.outcome });
+      preset: state.preset, tc: state.tc, opening: op ? op.name : null, outcome: derived.outcome,
+      names: human() ? { white: 'White', black: 'Black' } : null });
   };
   $('rv-first').onclick = () => reviewGo(0);
   $('rv-prev').onclick = () => review && reviewGo(review.idx - 1);
@@ -1216,8 +1385,10 @@ function boot() {
   setInterval(tick, 200);
   render();
   setupUserBar();
-  const rid = new URLSearchParams(location.search).get('review');
-  if (rid) openSavedGame(rid);
+  const q = new URLSearchParams(location.search);
+  if (q.get('review')) openSavedGame(q.get('review'));
+  else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
+  else if (q.get('practice') !== null && q.get('practice') !== '') startPracticeFromDb(parseInt(q.get('practice'), 10), q.get('side'));
   else { ensureEngine(); if (engineIsReady()) kick(); }
 
   // Test/automation hooks.
@@ -1226,7 +1397,7 @@ function boot() {
     stopEngines(); thinking = false;
     const vk = variant || (fen === STANDARD_FEN ? 'standard' : 'chess960');
     Object.assign(state, { variant: vk, startFen: fen, moves: [], player, flipped: player === 'black',
-      tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false });
+      tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false, mode: 'engine' });
     analysis = null; hintMove = null; clearSelection();
     recompute(); render();
     ensureEngine(vk);
@@ -1234,7 +1405,7 @@ function boot() {
   };
   window.__chessApp = { state, get derived() { return derived; }, applyMove, setPosition, startGame, startReview, chess960BackRank, chess960Fen, pgnText,
     variantStartFen, get thinking() { return thinking; }, get engineReady() { return engineIsReady(); }, get review() { return review; },
-    get engineName() { const e = currentEngine(); return e && e.name; }, get analysis() { return analysis; } };
+    get engineName() { const e = currentEngine(); return e && e.name; }, get analysis() { return analysis; }, settings, openingFor };
 }
 
 document.addEventListener('DOMContentLoaded', boot);

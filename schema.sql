@@ -48,3 +48,24 @@ CREATE TABLE IF NOT EXISTS games (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_games_user ON games(user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS db_games (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source TEXT NOT NULL,
+  source_ref TEXT,
+  white TEXT,
+  black TEXT,
+  white_elo INTEGER,
+  black_elo INTEGER,
+  result TEXT,
+  date TEXT,
+  year INTEGER,
+  event TEXT,
+  site TEXT,
+  eco TEXT,
+  opening TEXT,
+  moves TEXT NOT NULL,
+  ply INTEGER NOT NULL DEFAULT 0,
+  dedupe TEXT UNIQUE,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_db_games_ref ON db_games(source, source_ref);

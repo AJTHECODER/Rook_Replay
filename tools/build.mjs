@@ -1,23 +1,28 @@
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'fs';
 
-const app = await build({
-  entryPoints: ['../src/app.js'], bundle: true, format: 'iife', minify: true, write: false,
-  target: ['es2020'], loader: { '.json': 'json' },
-  nodePaths: [new URL('./node_modules', import.meta.url).pathname],
-});
-const appJs = app.outputFiles[0].text;
-for (const [name, s] of [['app', appJs]]) {
-  if (/<\/script/i.test(s)) throw new Error(name + ' contains </script');
+// Bundle a page script and inline it into its HTML template.
+async function page(entry, template, out) {
+  const res = await build({
+    entryPoints: ['../src/' + entry], bundle: true, format: 'iife', minify: true, write: false,
+    target: ['es2020'], loader: { '.json': 'json' },
+    nodePaths: [new URL('./node_modules', import.meta.url).pathname],
+  });
+  const js = res.outputFiles[0].text;
+  if (/<\/script/i.test(js)) throw new Error(entry + ' contains </script');
+  const html = readFileSync('../src/' + template, 'utf8').replace('/*__APP__*/', () => js);
+  writeFileSync('../public/' + out, html);
+  console.log(out, (html.length / 1024).toFixed(0), 'KB');
 }
-let html = readFileSync('../src/template.html', 'utf8');
-html = html.replace('/*__APP__*/', () => appJs);
+
 mkdirSync('../public', { recursive: true });
-writeFileSync('../public/index.html', html);
+await page('app.js', 'template.html', 'index.html');
+await page('database.js', 'database.html', 'database.html');
 for (const f of ['login.html', 'admin.html', 'stats.html']) writeFileSync('../public/' + f, readFileSync('../src/' + f, 'utf8'));
 writeFileSync('../public/_worker.js', readFileSync('../src/worker.js', 'utf8'));
-console.log('index.html', (html.length / 1024).toFixed(0), 'KB');
 mkdirSync('../public/engine', { recursive: true });
 for (const f of ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm']) copyFileSync('node_modules/stockfish/bin/' + f, '../public/engine/' + f);
 mkdirSync('../public/engine/fairy', { recursive: true });
 for (const f of ['stockfish.js', 'stockfish.wasm', 'stockfish.worker.js']) copyFileSync('node_modules/fairy-stockfish-nnue.wasm/' + f, '../public/engine/fairy/' + f);
+mkdirSync('../public/data', { recursive: true });
+copyFileSync('../src/openings-data.json', '../public/data/openings.json');

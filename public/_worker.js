@@ -302,6 +302,68 @@ async function leaderboard(env) {
   return json({ players: results });
 }
 
+
+// ------------------------------------------------------------ API: games database (imported master/online games)
+const DB_HOSTS = ['lichess.org', 'api.chess.com'];
+async function dbMeta(env) {
+  const row = await env.DB.prepare('SELECT COUNT(*) AS count, COALESCE(MAX(id), 0) AS maxId FROM db_games').first();
+  const { results } = await env.DB.prepare(
+    'SELECT source, source_ref, COUNT(*) AS n, MIN(year) AS y1, MAX(year) AS y2 FROM db_games GROUP BY source, source_ref ORDER BY source, source_ref'
+  ).all();
+  return json({ count: row.count, maxId: row.maxId, sources: results });
+}
+async function dbList(env, url) {
+  const after = parseInt(url.searchParams.get('after') || '0', 10) || 0;
+  const limit = Math.min(1000, Math.max(1, parseInt(url.searchParams.get('limit') || '1000', 10) || 1000));
+  const { results } = await env.DB.prepare(
+    `SELECT id, white AS w, black AS b, white_elo AS we, black_elo AS be, result AS r, year AS y, event AS ev, eco, opening AS op, source AS src, moves AS mv
+     FROM db_games WHERE id > ? ORDER BY id LIMIT ?`
+  ).bind(after, limit).all();
+  return json({ games: results });
+}
+async function dbGet(env, id) {
+  const g = await env.DB.prepare('SELECT * FROM db_games WHERE id = ?').bind(parseInt(id, 10)).first();
+  return g ? json({ game: g }) : err('Game not found.', 404);
+}
+async function dbImport(request, env) {
+  const b = await readJson(request);
+  if (!Array.isArray(b.games) || b.games.length > 50) return err('Send up to 50 games at a time.');
+  const t = now();
+  const stmts = [];
+  for (const g of b.games) {
+    if (!g || typeof g.moves !== 'string' || !g.moves.trim() || g.moves.length > 6000) continue;
+    const year = parseInt(g.year, 10);
+    stmts.push(env.DB.prepare(
+      `INSERT OR IGNORE INTO db_games (source, source_ref, white, black, white_elo, black_elo, result, date, year, event, site, eco, opening, moves, ply, dedupe, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(str(g.source, 20) || 'pgn', str(g.source_ref, 120), str(g.white, 80), str(g.black, 80),
+      parseInt(g.white_elo, 10) || null, parseInt(g.black_elo, 10) || null, ['1-0', '0-1', '1/2-1/2'].includes(g.result) ? g.result : '*',
+      str(g.date, 12), year > 0 && year < 3000 ? year : null, str(g.event, 120), str(g.site, 160), str(g.eco, 4), str(g.opening, 120),
+      g.moves.trim(), g.moves.trim().split(' ').length, str(g.dedupe, 200), t));
+  }
+  if (!stmts.length) return json({ ok: true, added: 0 });
+  const res = await env.DB.batch(stmts);
+  const added = res.reduce((n, r) => n + ((r.meta && r.meta.changes) || 0), 0);
+  return json({ ok: true, added, skipped: stmts.length - added });
+}
+async function dbDelete(request, env) {
+  const b = await readJson(request);
+  if (!b.source) return err('Missing source.');
+  const res = b.source_ref == null
+    ? await env.DB.prepare('DELETE FROM db_games WHERE source = ? AND source_ref IS NULL').bind(String(b.source)).run()
+    : await env.DB.prepare('DELETE FROM db_games WHERE source = ? AND source_ref = ?').bind(String(b.source), String(b.source_ref)).run();
+  return json({ ok: true, deleted: res.meta.changes });
+}
+// Admin-only pass-through to Lichess / Chess.com public endpoints (avoids browser cross-site limits).
+async function dbProxy(env, url) {
+  let target;
+  try { target = new URL(url.searchParams.get('url') || ''); } catch (e) { return err('Bad address.'); }
+  if (target.protocol !== 'https:' || !DB_HOSTS.includes(target.hostname)) return err('Only Lichess and Chess.com addresses are allowed.');
+  const accept = target.hostname === 'lichess.org' ? 'application/x-chess-pgn' : 'application/json';
+  const r = await fetch(target.toString(), { headers: { 'user-agent': 'Rook_Replay chess site (games database import)', accept } });
+  return new Response(r.body, { status: r.status, headers: { 'content-type': r.headers.get('content-type') || 'text/plain', 'cache-control': 'no-store' } });
+}
+
 // ------------------------------------------------------------ router
 async function handleApi(request, env, path) {
   const method = request.method;
@@ -321,6 +383,16 @@ async function handleApi(request, env, path) {
   if (gm && method === 'GET') return getGame(env, user, gm[1]);
   if (path === '/api/stats' && method === 'GET') return myStats(env, user);
   if (path === '/api/leaderboard' && method === 'GET') return leaderboard(env);
+  if (path === '/api/db/meta' && method === 'GET') return dbMeta(env);
+  if (path === '/api/db/games' && method === 'GET') return dbList(env, new URL(request.url));
+  const dm = path.match(/^\/api\/db\/games\/(\d+)$/);
+  if (dm && method === 'GET') return dbGet(env, dm[1]);
+  if (path.startsWith('/api/db/') && method !== 'GET' || path === '/api/db/proxy') {
+    if (user.role !== 'admin') return err('Admins only.', 403);
+    if (path === '/api/db/import' && method === 'POST') return dbImport(request, env);
+    if (path === '/api/db/delete' && method === 'POST') return dbDelete(request, env);
+    if (path === '/api/db/proxy' && method === 'GET') return dbProxy(env, new URL(request.url));
+  }
 
   if (path.startsWith('/api/admin/')) {
     if (user.role !== 'admin') return err('Admins only.', 403);
@@ -371,11 +443,11 @@ export default {
     }
 
     // Engine files (public). Served with cross-origin isolation so the variant engine can use threads.
-    if (path.startsWith('/engine/') && request.method === 'GET') return isolate(await env.ASSETS.fetch(request));
+    if ((path.startsWith('/engine/') || path.startsWith('/data/')) && request.method === 'GET') return isolate(await env.ASSETS.fetch(request));
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
-    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats';
+    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database';
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return new Response(null, { status: 204 });
@@ -388,6 +460,7 @@ export default {
     if (!user) return redirect('/login');
     if (clean === '/admin') return user.role === 'admin' ? page(env, request, '/admin') : redirect('/');
     if (clean === '/stats') return page(env, request, '/stats');
+    if (clean === '/database') return page(env, request, '/database');
     return page(env, request, '/');
   },
 };

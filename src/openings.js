@@ -89,6 +89,14 @@ function buildTree(lines) {
   return root;
 }
 const trees = new Map(OPENINGS.map(o => [o.id, buildTree(o.lines)]));
+const custom = new Map();
+// Practise any single named line (from the openings database).
+export function addCustomOpening(o) {
+  const op = { id: o.id, name: o.name, side: o.side, lines: [o.line], custom: true };
+  custom.set(o.id, op);
+  trees.set(o.id, buildTree(op.lines));
+  return op;
+}
 let allTree = null;
 
 // Node reached by the game's SAN moves, or null if the game left the book.
@@ -101,4 +109,4 @@ export function bookNode(openingId, sans) {
   }
   return node;
 }
-export const openingById = id => OPENINGS.find(o => o.id === id) || null;
+export const openingById = id => OPENINGS.find(o => o.id === id) || custom.get(id) || null;
