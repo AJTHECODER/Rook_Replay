@@ -996,6 +996,7 @@ async function openSavedGame(id) {
     const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
     if (!r.ok) { flash('Could not open that game.'); ensureEngine(); return; }
     const g = (await r.json()).game;
+    if (!VARIANTS[g.variant]) { flash('Review is not available for this game type.'); history.replaceState(null, '', '/'); ensureEngine(); return; }
     const ending = g.termination ? { winner: g.result === 'draw' ? null : (g.result === 'win' ? g.player_color : opposite(g.player_color)), termination: g.termination } : null;
     startReview({ variant: VARIANTS[g.variant] ? g.variant : 'standard', startFen: g.start_fen, moves: g.moves, player: g.player_color,
       preset: g.preset, tc: g.time_control || 'none', opening: g.opening, outcome: ending, you: g.username });

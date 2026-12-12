@@ -69,10 +69,11 @@ function newGame() {
   G = {
     you: color, level: LEVELS[$('b-level').value] || LEVELS.intermediate, base,
     boards: [
-      { pos: startPos(), sans: [], last: null, human: color, clock: { white: base, black: base }, lastTs: null, started: false, thinking: false },
-      { pos: startPos(), sans: [], last: null, human: null, clock: { white: base, black: base }, lastTs: null, started: false, thinking: false },
+      { pos: startPos(), sans: [], ucis: [], last: null, human: color, clock: { white: base, black: base }, lastTs: null, started: false, thinking: false },
+      { pos: startPos(), sans: [], ucis: [], last: null, human: null, clock: { white: base, black: base }, lastTs: null, started: false, thinking: false },
     ],
-    over: null, selected: null, drop: null, targets: new Map(), startedAt: Date.now(),
+    over: null, selBoard: 0, selected: null, drop: null, targets: new Map(), startedAt: Date.now(),
+    partnerHuman: $('b-partner').value === 'you', saved: false,
   };
   saveSettings();
   render();
@@ -81,8 +82,9 @@ function newGame() {
 // Seat names: board A = you vs Opponent A; board B = partner (opposite colour) vs Opponent B.
 function seat(b, color) {
   if (b === 0) return color === G.you ? 'You' : 'Opponent A';
-  return color === opposite(G.you) ? 'Partner' : 'Opponent B';
+  return color === opposite(G.you) ? (G.partnerHuman ? 'You (partner seat)' : 'Partner') : 'Opponent B';
 }
+const humanColor = b => (b === 0 ? G.you : G.partnerHuman ? opposite(G.you) : null);
 const teamOf = (b, color) => ((b === 0 && color === G.you) || (b === 1 && color === opposite(G.you)) ? 'us' : 'them');
 
 function timeLeft(b, color) {
@@ -116,6 +118,7 @@ function play(b, move) {
     }
   }
   B.sans.push(san.startsWith('@') ? 'P' + san : san);
+  B.ucis.push(makeUci(move));
   B.last = move;
   checkEnd();
   if (!G.over) playSound(pos.isCheck() ? 'check' : san.includes('x') ? 'capture' : 'move');
@@ -138,6 +141,25 @@ function finish(winnerTeam, reason) {
   G.over = { winnerTeam, reason };
   G.selected = null; G.drop = null; G.targets = new Map();
   render();
+  saveToStats();
+}
+// Bughouse results go into your stats (board A moves are stored as the game record).
+async function saveToStats() {
+  if (G.saved) return;
+  G.saved = true;
+  const A = G.boards[0], Bb = G.boards[1];
+  if (!A.ucis.length && !Bb.ucis.length) return;
+  const num = sans => sans.map((x, i) => (i % 2 === 0 ? `${i / 2 + 1}. ` : '') + x).join(' ');
+  const res = G.over.winnerTeam === 'us' ? 'win' : G.over.winnerTeam === 'them' ? 'loss' : 'draw';
+  const pgn = `[Event "Bughouse vs Stockfish"]\n[Site "Rook_Replay"]\n[Variant "Bughouse"]\n[Result "${res}"]\n[Termination "${G.over.reason}"]\n\n` +
+    `{Board A — you (${G.you})} ${num(A.sans)}\n\n{Board B — ${G.partnerHuman ? 'you, partner seat' : 'Stockfish partner'} (${opposite(G.you)})} ${num(Bb.sans)}\n`;
+  try {
+    await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+      variant: 'bughouse', start_fen: makeFen(startPos().toSetup()), moves: A.ucis, player_color: G.you, preset: null,
+      variety: $('b-level').value, result: res, termination: G.over.reason.slice(0, 60),
+      time_control: G.base ? `${G.base / 60000}+0` : null, opening: G.partnerHuman ? 'Both boards' : null, pgn,
+    }) });
+  } catch (e) { /* offline */ }
 }
 
 // ---------------------------------------------------------------- bots
@@ -145,7 +167,7 @@ async function botMove(b) {
   const B = G.boards[b];
   if (G.over || B.thinking) return;
   const color = B.pos.turn;
-  if (b === 0 && color === G.you) return;
+  if (color === humanColor(b)) return;
   B.thinking = true;
   const game = G;
   const fen = makeFen(B.pos.toSetup());
@@ -165,14 +187,15 @@ function schedule() {
   if (!G || G.over || !engine.ready) return;
   for (let b = 0; b < 2; b++) {
     const B = G.boards[b];
-    if (!B.thinking && !(b === 0 && B.pos.turn === G.you)) botMove(b);
+    if (!B.thinking && B.pos.turn !== humanColor(b)) botMove(b);
   }
 }
 
 // ---------------------------------------------------------------- your input (board A)
-function myTurn() { return G && !G.over && G.boards[0].pos.turn === G.you; }
-function targetsFor(sq) {
-  const pos = G.boards[0].pos, map = new Map();
+function myTurn(b = 0) { return !!G && !G.over && G.boards[b].pos.turn === humanColor(b); }
+function anyTurn() { return myTurn(0) || myTurn(1); }
+function targetsFor(b, sq) {
+  const pos = G.boards[b].pos, map = new Map();
   for (const to of pos.dests(sq)) map.set(to, { from: sq, to });
   const p = pos.board.get(sq);
   if (p && p.role === 'king') for (const [to, mv] of [...map]) {
@@ -181,28 +204,28 @@ function targetsFor(sq) {
   }
   return map;
 }
-function onSquare(sq) {
-  if (!myTurn()) return;
-  const pos = G.boards[0].pos;
-  if ((G.selected !== null || G.drop) && G.targets.has(sq)) {
+function onSquare(b, sq) {
+  if (!myTurn(b)) return;
+  const pos = G.boards[b].pos;
+  if (G.selBoard === b && (G.selected !== null || G.drop) && G.targets.has(sq)) {
     const mv = G.targets.get(sq);
     const pc = mv.from !== undefined && pos.board.get(mv.from);
     if (pc && pc.role === 'pawn' && (squareRank(mv.to) === 7 || squareRank(mv.to) === 0)) {
-      return askPromotion(G.you).then(role => { if (role && myTurn()) { play(0, { ...mv, promotion: role }); clearSel(); render(); schedule(); } });
+      return askPromotion(pos.turn).then(role => { if (role && myTurn(b)) { play(b, { ...mv, promotion: role }); clearSel(); render(); schedule(); } });
     }
-    play(0, mv); clearSel(); render(); schedule();
+    play(b, mv); clearSel(); render(); schedule();
     return;
   }
   const p = pos.board.get(sq);
-  if (p && p.color === pos.turn && G.selected !== sq) { clearSel(); G.selected = sq; G.targets = targetsFor(sq); }
+  if (p && p.color === pos.turn && !(G.selBoard === b && G.selected === sq)) { clearSel(); G.selBoard = b; G.selected = sq; G.targets = targetsFor(b, sq); }
   else clearSel();
   render();
 }
-function onPocket(role) {
-  if (!myTurn()) return;
-  if (G.drop === role) { clearSel(); render(); return; }
-  clearSel(); G.drop = role;
-  const pos = G.boards[0].pos;
+function onPocket(b, role) {
+  if (!myTurn(b)) return;
+  if (G.selBoard === b && G.drop === role) { clearSel(); render(); return; }
+  clearSel(); G.selBoard = b; G.drop = role;
+  const pos = G.boards[b].pos;
   for (let sq = 0; sq < 64; sq++) if (pos.isLegal({ role, to: sq })) G.targets.set(sq, { role, to: sq });
   render();
 }
@@ -239,9 +262,9 @@ function loadSettings() {
   try { settings = Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
   const T = { green: ['#eeeed2', '#769656'], brown: ['#f0d9b5', '#b58863'], blue: ['#dee3e6', '#8ca2ad'], grey: ['#e3e3e3', '#a3a3a3'], purple: ['#ece4f7', '#9f87c4'], coral: ['#f6e4d8', '#d58a6e'], night: ['#a5adb8', '#4f5966'] }[settings.theme];
   if (T) { document.documentElement.style.setProperty('--light', T[0]); document.documentElement.style.setProperty('--dark', T[1]); }
-  try { const b = JSON.parse(localStorage.getItem('rook-replay-bughouse') || '{}'); for (const k of ['b-time', 'b-level', 'b-color']) if (b[k]) $(k).value = b[k]; } catch (e) {}
+  try { const b = JSON.parse(localStorage.getItem('rook-replay-bughouse') || '{}'); for (const k of ['b-time', 'b-level', 'b-color', 'b-partner']) if (b[k]) $(k).value = b[k]; } catch (e) {}
 }
-function saveSettings() { try { localStorage.setItem('rook-replay-bughouse', JSON.stringify({ 'b-time': $('b-time').value, 'b-level': $('b-level').value, 'b-color': $('b-color').value })); } catch (e) {} }
+function saveSettings() { try { localStorage.setItem('rook-replay-bughouse', JSON.stringify({ 'b-time': $('b-time').value, 'b-level': $('b-level').value, 'b-color': $('b-color').value, 'b-partner': $('b-partner').value })); } catch (e) {} }
 
 // ---------------------------------------------------------------- rendering
 const fmt = ms => {
@@ -262,14 +285,14 @@ function drawBoard(b) {
     d.className = 'sq ' + ((rank + file) % 2 ? 'light' : 'dark');
     d.dataset.sq = makeSquare(sq);
     if (B.last && (sq === B.last.from || sq === B.last.to)) d.classList.add('last');
-    if (b === 0 && sq === G.selected) d.classList.add('sel');
+    if (b === G.selBoard && sq === G.selected) d.classList.add('sel');
     if (sq === checkSq) d.classList.add('check');
     const p = pos.board.get(sq);
     if (p) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`; d.appendChild(pc); }
-    if (b === 0 && G.targets.has(sq)) d.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
+    if (b === G.selBoard && G.targets.has(sq)) d.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
     if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; d.appendChild(s); }
     if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
-    if (b === 0) d.onclick = () => onSquare(sq);
+    if (humanColor(b)) d.onclick = () => onSquare(b, sq);
     frag.appendChild(d);
   }
   el.replaceChildren(frag);
@@ -277,9 +300,9 @@ function drawBoard(b) {
   for (const [where, color] of [['top', top], ['bot', bot]]) {
     const id = `${b === 0 ? 'a' : 'b'}-${where}`;
     const pk = pos.pockets[color];
-    const mine = b === 0 && color === G.you;
+    const mine = color === humanColor(b);
     let h = `<span class="who ${teamOf(b, color)}">${seat(b, color)}</span>`;
-    for (const r of ROLES) if (pk[r]) h += `<button class="pk${mine && G.drop === r ? ' on' : ''}" data-role="${r}" ${mine && myTurn() ? '' : 'disabled'} style="background-image:url('${pieceImg(color, r)}')" aria-label="${r}">${pk[r] > 1 ? `<i>${pk[r]}</i>` : ''}</button>`;
+    for (const r of ROLES) if (pk[r]) h += `<button class="pk${mine && G.drop === r ? ' on' : ''}" data-role="${r}" data-b="${b}" ${mine && myTurn(b) ? '' : 'disabled'} style="background-image:url('${pieceImg(color, r)}')" aria-label="${r}">${pk[r] > 1 ? `<i>${pk[r]}</i>` : ''}</button>`;
     $(id).innerHTML = h;
     const ck = $(id + '-clock');
     ck.hidden = !G.base;
@@ -287,7 +310,8 @@ function drawBoard(b) {
     ck.classList.toggle('run', !G.over && B.started && pos.turn === color);
     ck.classList.toggle('low', G.base && timeLeft(b, color) < 10000);
   }
-  for (const btn of document.querySelectorAll(`#a-bot .pk:not([disabled]), #a-top .pk:not([disabled])`)) btn.onclick = () => onPocket(btn.dataset.role);
+  for (const btn of document.querySelectorAll(`#${b === 0 ? 'a' : 'b'}-bot .pk:not([disabled]), #${b === 0 ? 'a' : 'b'}-top .pk:not([disabled])`)) btn.onclick = () => onPocket(b, btn.dataset.role);
+  el.classList.toggle('live', !!humanColor(b));
   $(b === 0 ? 'moves-a' : 'moves-b').textContent = B.sans.map((s, i) => (i % 2 === 0 ? `${i / 2 + 1}. ` : '') + s).join(' ') || '—';
 }
 // Clocks only (cheap; runs several times a second without touching the boards).
@@ -313,7 +337,13 @@ function render() {
   if (engine.failed) st = 'Could not load the engine. Please refresh the page.';
   else if (!engine.ready) st = 'Loading Stockfish…';
   else if (G.over) st = (G.over.winnerTeam === 'us' ? 'Your team wins! ' : G.over.winnerTeam === 'them' ? 'Your team loses. ' : 'Draw. ') + G.over.reason;
-  else st = myTurn() ? 'Your move on board A' + (G.boards[0].pos.isCheck() ? ' — check!' : '') : 'Opponent A is thinking…';
+  else {
+    const parts = [];
+    if (myTurn(0)) parts.push('Your move on board A' + (G.boards[0].pos.isCheck() ? ' (check!)' : ''));
+    if (myTurn(1)) parts.push('Your move on board B' + (G.boards[1].pos.isCheck() ? ' (check!)' : ''));
+    st = parts.join(' · ') || (G.partnerHuman ? 'Opponents are thinking…' : 'Opponent A is thinking…');
+  }
+  $('b-title').textContent = G.partnerHuman ? 'Board B — you play your partner’s seat too' : 'Board B — your partner';
   $('b-status').textContent = st;
   $('b-status').classList.toggle('over', !!G.over);
   $('b-resign').disabled = !!G.over;
@@ -331,7 +361,7 @@ function boot() {
   newGame();
   engine.start().then(() => { render(); schedule(); }).catch(() => { engine.failed = true; render(); });
   setInterval(() => { if (G && !G.over) { checkEnd(); updateClocks(); schedule(); } }, 150);
-  window.__bug = { get G() { return G; }, play, engine, newGame, onPocket, onSquare, render,
+  window.__bug = { get G() { return G; }, play, engine, newGame, onPocket, onSquare, render, myTurn,
     setFen(b, fen) { G.boards[b].pos = setupPosition('crazyhouse', parseFen(fen).unwrap()).unwrap(); G.boards[b].last = null; render(); } };
 }
 document.addEventListener('DOMContentLoaded', boot);
