@@ -435,7 +435,8 @@ async function startReview(data) {
   if (!engine.ready) { try { await engine.readyPromise; } catch (e) {} }
   if (!engine.ready) { render(); return; }
   const myGen = R.gen;
-  const fens = [...new Set(events.flatMap(e => [e.before, e.after]))];
+  // Every position that appears (including ones changed only by a pocket refill from the other board).
+  const fens = [...new Set(events.flatMap(e => [e.before, e.after]).concat(states.flat()))];
   for (let i = 0; i < fens.length; i++) {
     if (!R || R.gen !== myGen) return;
     const fen = fens[i];

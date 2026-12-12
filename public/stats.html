@@ -69,7 +69,9 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const VARIANTS = { standard: 'Normal chess', chess960: 'Chess960', crazyhouse: 'Crazyhouse', kingofthehill: 'King of the Hill', threecheck: 'Three-check',
-  atomic: 'Atomic', antichess: 'Antichess', horde: 'Horde', racingkings: 'Racing Kings', bughouse: 'Bughouse' };
+  atomic: 'Atomic', antichess: 'Antichess', horde: 'Horde', racingkings: 'Racing Kings', bughouse: 'Bughouse',
+  crazyhouse960: 'Crazyhouse 960', threecheck960: 'Three-check 960', kingofthehill960: 'King of the Hill 960', atomic960: 'Atomic 960', antichess960: 'Antichess 960',
+  pawnsonly: 'Pawns only', noqueens: 'No queens', rooksonly: 'Rooks and pawns', minorsonly: 'Minor pieces only', nocastling: 'No castling' };
 const LEVELS = { beginner: 'Beginner (~900)', casual: 'Casual (~1320)', intermediate: 'Intermediate (~1600)', club: 'Club (~1900)',
   master: 'Master (~2300)', grandmaster: 'Grandmaster (~2700)', max: 'Stockfish Max' };
 const levelName = p => LEVELS[p] || (/^e\d+$/.test(p || '') ? p.slice(1) + ' Elo' : p || '');

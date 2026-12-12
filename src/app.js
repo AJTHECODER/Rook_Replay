@@ -46,6 +46,19 @@ const TIME_CONTROLS = {
   '10+0': { label: '10 min (rapid)', base: 600, inc: 0 },
   '10+5': { label: '10 min + 5 sec', base: 600, inc: 5 },
   '15+10': { label: '15 min + 10 sec', base: 900, inc: 10 },
+  '30+0': { label: '30 min (classical)', base: 1800, inc: 0 },
+  '30+20': { label: '30 min + 20 sec (classical)', base: 1800, inc: 20 },
+  '45+15': { label: '45 min + 15 sec (classical)', base: 2700, inc: 15 },
+  '60+0': { label: '60 min (classical)', base: 3600, inc: 0 },
+  '90+30': { label: '90 min + 30 sec (classical)', base: 5400, inc: 30 },
+  custom: { label: 'Custom…', base: 600, inc: 0 },
+};
+const tcName = tc => (tc === 'custom' ? `${TIME_CONTROLS.custom.base / 60}+${TIME_CONTROLS.custom.inc}` : tc);
+// Stockfish gives odds: the piece it plays without.
+const ODDS = {
+  none: { label: 'No odds' }, pawn: { label: 'Stockfish without its f-pawn', w: 'f2', b: 'f7' },
+  knight: { label: 'Stockfish without a knight', w: 'b1', b: 'b8' }, bishop: { label: 'Stockfish without a bishop', w: 'c1', b: 'c8' },
+  rook: { label: 'Stockfish without a rook', w: 'a1', b: 'a8' }, queen: { label: 'Stockfish without its queen', w: 'd1', b: 'd8' },
 };
 
 // Normal chess and Chess960 use Stockfish 19; the other variants use Fairy-Stockfish.
@@ -66,6 +79,26 @@ const VARIANTS = {
     goal: 'White has 36 pawns and no king. Black wins by capturing every white piece; White wins by checkmate.' },
   racingkings:   { label: 'Racing Kings',     rules: 'racingkings',   engine: 'fairy', uci: 'racingkings',   pgn: 'Racing Kings',
     goal: 'Race your king to the 8th rank. Checks are not allowed. If Black reaches it right after White, it is a draw.' },
+  crazyhouse960: { label: 'Crazyhouse 960',   rules: 'crazyhouse',    engine: 'fairy', uci: 'crazyhouse',    pgn: 'Crazyhouse', c960: true,
+    goal: 'Crazyhouse from a shuffled back row (Chess960): captured pieces go into your pocket to drop later.' },
+  threecheck960: { label: 'Three-check 960',  rules: '3check',        engine: 'fairy', uci: '3check',        pgn: 'Three-check', c960: true,
+    goal: 'Three-check from a shuffled back row: win by checkmate or by giving check three times.' },
+  kingofthehill960: { label: 'King of the Hill 960', rules: 'kingofthehill', engine: 'fairy', uci: 'kingofthehill', pgn: 'King of the Hill', c960: true,
+    goal: 'King of the Hill from a shuffled back row: checkmate, or get your king to d4, e4, d5 or e5.' },
+  atomic960:     { label: 'Atomic 960',       rules: 'atomic',        engine: 'fairy', uci: 'atomic',        pgn: 'Atomic', c960: true,
+    goal: 'Atomic from a shuffled back row: every capture explodes. Blow up the enemy king to win.' },
+  antichess960:  { label: 'Antichess 960',    rules: 'antichess',     engine: 'fairy', uci: 'antichess',     pgn: 'Antichess', c960: true,
+    goal: 'Antichess from a shuffled back row: captures are compulsory. Lose all your pieces to win.' },
+  pawnsonly:     { label: 'Pawns only',       rules: 'chess',         engine: 'sf', fen: '4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - - 0 1',
+    goal: 'Only kings and pawns. Race to make a queen!' },
+  noqueens:      { label: 'No queens',        rules: 'chess',         engine: 'sf', fen: 'rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w KQkq - 0 1',
+    goal: 'Normal chess with both queens removed.' },
+  rooksonly:     { label: 'Rooks and pawns',  rules: 'chess',         engine: 'sf', fen: 'r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1',
+    goal: 'Only kings, rooks and pawns. Rook endgames from move one!' },
+  minorsonly:    { label: 'Minor pieces only', rules: 'chess',        engine: 'sf', fen: '1nb1kbn1/pppppppp/8/8/8/8/PPPPPPPP/1NB1KBN1 w - - 0 1',
+    goal: 'No queens and no rooks: just knights, bishops and pawns.' },
+  nocastling:    { label: 'No castling',      rules: 'chess',         engine: 'sf', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1',
+    goal: 'Normal chess, but neither side may castle.' },
 };
 const ENGINES = {
   sf:    { kind: 'worker', url: '/engine/stockfish-19-lite-single.js', chess960: true },
@@ -139,7 +172,21 @@ export function chess960Fen(id) {
   const r = chess960BackRank(id);
   return `${r}/pppppppp/8/8/8/8/PPPPPPPP/${r.toUpperCase()} w KQkq - 0 1`;
 }
-const variantStartFen = v => makeFen(defaultPosition(VARIANTS[v].rules).toSetup());
+const rulesStartFen = v => makeFen(defaultPosition(VARIANTS[v].rules).toSetup());
+const variantStartFen = v => VARIANTS[v].fen || rulesStartFen(v);
+// A shuffled-back-row (960) start position for a variant.
+function variant960Fen(v, id) {
+  const setup = parseFen(chess960Fen(id)).unwrap();
+  return makeFen(setupPosition(VARIANTS[v].rules, setup).unwrap().toSetup());
+}
+function oddsFen(odds, engineColor) {
+  const o = ODDS[odds];
+  const setup = parseFen(STANDARD_FEN).unwrap();
+  const sq = parseSquare(engineColor === 'white' ? o.w : o.b);
+  setup.board.take(sq);
+  setup.castlingRights = setup.castlingRights.without(sq);
+  return makeFen(setup);
+}
 const STANDARD_FEN = chess960Fen(518);
 
 // ---------------------------------------------------------------- game model
@@ -336,6 +383,13 @@ class Engine {
     const myGen = this.gen;
     const run = async () => {
       if (myGen !== this.gen) return null;
+      const want960 = !!(this.cfg.chess960 || job.c960);
+      if (this.c960 === undefined) this.c960 = !!this.cfg.chess960;
+      if (want960 !== this.c960) {
+        this.post('setoption name UCI_Chess960 value ' + want960);
+        this.c960 = want960;
+        await this.isReady();
+      }
       if (job.variant && job.variant !== this.variant) {
         this.post('setoption name UCI_Variant value ' + job.variant);
         this.post('ucinewgame');
@@ -403,15 +457,16 @@ function ensureEngine(variant = activeVariant()) {
 }
 // UCI "position ..." for a game: start FEN + moves, in the castling style the engine expects.
 function enginePositionFor(variant, startFen, history) {
-  if (ENGINES[engineKeyFor(variant)].chess960) {
+  if (ENGINES[engineKeyFor(variant)].chess960 || VARIANTS[variant].c960) {
     const u = history.map(h => h.uci);
     return 'fen ' + startFen + (u.length ? ' moves ' + u.join(' ') : '');
   }
   const std = history.map(h => h.std);
-  const fromStart = startFen === variantStartFen(variant);
+  const fromStart = startFen === rulesStartFen(variant);
   return (fromStart ? 'startpos' : 'fen ' + startFen) + (std.length ? ' moves ' + std.join(' ') : '');
 }
-function stopEngines() { for (const k in engines) engines[k].cancelAll(); }
+let moveToken = 0; // bumped whenever the game changes under a pending engine move
+function stopEngines() { moveToken++; for (const k in engines) engines[k].cancelAll(); }
 
 // ---------------------------------------------------------------- app state
 const $ = id => document.getElementById(id);
@@ -419,7 +474,7 @@ const state = {
   variant: 'standard', posId: 518, startFen: STANDARD_FEN, moves: [], player: 'white',
   preset: 'e1200', variety: 'balanced', showEval: true, flipped: false,
   tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false,
-  mode: 'engine', customOpening: null, explore: null,
+  mode: 'engine', customOpening: null, explore: null, odds: 'none', think: 'human', customTc: { min: 10, inc: 5 },
 };
 // Explorer: state.explore = { names, event, result, game: [uci], notes: [text], line: [uci], idx }
 // state.moves is always explore.line.slice(0, explore.idx). Both sides move freely, no engine replies, nothing saved to stats.
@@ -438,8 +493,8 @@ let me = null;           // logged-in user
 
 function save() {
   try {
-    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore } = state;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore }));
+    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc } = state;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc }));
   } catch (e) { /* storage unavailable */ }
 }
 function load() {
@@ -465,7 +520,11 @@ function load() {
       mode: s.mode === 'human' ? 'human' : s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? 'explore' : 'engine',
       customOpening: s.customOpening || null,
       explore: s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? s.explore : null,
+      odds: ODDS[s.odds] ? s.odds : 'none',
+      think: s.think === 'instant' ? 'instant' : 'human',
+      customTc: s.customTc && s.customTc.min > 0 ? { min: +s.customTc.min, inc: +s.customTc.inc || 0 } : { min: 10, inc: 5 },
     });
+    TIME_CONTROLS.custom.base = Math.round(state.customTc.min * 60); TIME_CONTROLS.custom.inc = state.customTc.inc;
     if (state.explore) state.moves = state.explore.line.slice(0, state.explore.idx);
     state.flipped = state.player === 'black';
     return true;
@@ -588,8 +647,9 @@ async function maybeEngineMove() {
     const left = timeLeft(pos.turn);
     ms = Math.max(50, Math.min(preset.ms, left / 40 + TIME_CONTROLS[state.tc].inc * 600));
   }
+  const t0 = Date.now();
   const res = await engine.search({
-    variant: VARIANTS[state.variant].uci, position: enginePositionFor(state.variant, state.startFen, derived.history),
+    variant: VARIANTS[state.variant].uci, c960: !!VARIANTS[state.variant].c960, position: enginePositionFor(state.variant, state.startFen, derived.history),
     skill: preset.skill, limit: preset.limit, elo: preset.elo,
     multipv: Math.max(preset.temp ? 5 : 1, variety.multipv), ms, depth: preset.depth,
   });
@@ -641,8 +701,27 @@ async function maybeEngineMove() {
   }
   let m = engineMove(derived.pos, choice);
   if (!m && choice !== res.bestmove) m = engineMove(derived.pos, res.bestmove);
-  if (m) applyMove(makeUci(m));
-  else render();
+  if (!m) { render(); return; }
+  // Think like a person: spend a realistic part of its clock (or a moment in untimed games).
+  if (state.think !== 'instant') {
+    const token = moveToken;
+    let want;
+    if (clockOn()) {
+      const left = timeLeft(pos.turn), inc = TIME_CONTROLS[state.tc].inc * 1000;
+      const n = derived.history.length;
+      want = (left / (n < 10 ? 70 : n < 60 ? 26 : 34) + inc * 0.7) * (0.4 + Math.random() * 1.3);
+      if (left < 20000) want = Math.min(want, left / 18);
+      want = Math.max(300, Math.min(want, left * 0.3));
+    } else want = 500 + Math.random() * 1300;
+    const rest = want - (Date.now() - t0);
+    if (rest > 0) {
+      thinking = true; render();
+      await new Promise(r => setTimeout(r, rest));
+      thinking = false;
+      if (token !== moveToken || review || derived.outcome || state.moves.length !== plyAtStart || state.variant !== variantAtStart) { render(); return; }
+    }
+  }
+  applyMove(makeUci(m));
 }
 
 async function runAnalysis() {
@@ -656,7 +735,7 @@ async function runAnalysis() {
   const pos = derived.pos;
   const variantAtStart = state.variant;
   const res = await engine.search({
-    variant: VARIANTS[state.variant].uci, position: enginePositionFor(state.variant, state.startFen, derived.history),
+    variant: VARIANTS[state.variant].uci, c960: !!VARIANTS[state.variant].c960, position: enginePositionFor(state.variant, state.startFen, derived.history),
     skill: 20, limit: false, multipv: 3, ms: 700, depth: null,
   });
   if (!res || review || state.moves.join(' ') !== key || state.variant !== variantAtStart) return;
@@ -796,14 +875,16 @@ function startGame(variant, id, color, opts = {}) {
   if (review) exitReview(true);
   stopEngines();
   thinking = false;
-  const startFen = variant === 'standard' || variant === 'chess960' ? chess960Fen(id) : variantStartFen(variant);
+  let startFen = variant === 'standard' || variant === 'chess960' ? chess960Fen(id) : VARIANTS[variant].c960 ? variant960Fen(variant, id) : variantStartFen(variant);
+  const odds = variant === 'standard' && opts.mode !== 'human' && ODDS[opts.odds] && opts.odds !== 'none' ? opts.odds : 'none';
+  if (odds !== 'none') startFen = oddsFen(odds, color === 'white' ? 'black' : 'white');
   const tc = TIME_CONTROLS[opts.tc] ? opts.tc : 'none';
   const base = TIME_CONTROLS[tc].base;
   Object.assign(state, {
     variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
     flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false,
-    mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null,
+    mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds,
   });
   closeExplorerDialog();
   if (state.mode === 'human') { state.player = 'white'; state.flipped = false; state.opening = null; }
@@ -829,8 +910,18 @@ function newGame() {
     }
   }
   if (color === 'random') color = Math.random() < 0.5 ? 'white' : 'black';
+  if (VARIANTS[variant].c960) {
+    if (raw === '') id = Math.floor(Math.random() * 960);
+    else { id = parseInt(raw, 10); if (!(id >= 0 && id <= 959)) { flash('Position number must be between 0 and 959.'); return; } }
+  }
+  if ($('tc').value === 'custom') {
+    const min = parseFloat($('tc-min').value), inc = parseInt($('tc-inc').value, 10) || 0;
+    if (!(min >= 0.5 && min <= 180) || inc < 0 || inc > 60) { flash('Custom clock: 0.5–180 minutes and 0–60 seconds increment.'); return; }
+    state.customTc = { min, inc };
+    TIME_CONTROLS.custom.base = Math.round(min * 60); TIME_CONTROLS.custom.inc = inc;
+  }
   $('pos-id').value = '';
-  startGame(variant, id, color, { tc: $('tc').value, opening: opening ? opening.id : null, mode });
+  startGame(variant, id, color, { tc: $('tc').value, opening: opening ? opening.id : null, mode, odds: opening ? 'none' : $('odds').value });
 }
 
 function undo() {
@@ -924,7 +1015,7 @@ async function saveGameToServer() {
     variant: state.variant, pos_id: state.variant === 'chess960' ? state.posId : null, start_fen: state.startFen,
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
-    time_control: state.tc === 'none' ? null : state.tc, opening: op ? op.name : null, pgn: pgnText(),
+    time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op ? op.name : null, pgn: pgnText(),
   };
   try {
     const r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -1122,7 +1213,7 @@ async function startReview(g) {
       item = { w: !over.winner ? 50 : over.winner === pos.turn ? 100 : 0, w2: null, best: null, pv: [], end: over.winner || 'draw' };
     } else {
       const res = await engine.search({
-        variant: VARIANTS[g.variant].uci, position: enginePositionFor(g.variant, g.startFen, r.history.slice(0, i)),
+        variant: VARIANTS[g.variant].uci, c960: !!VARIANTS[g.variant].c960, position: enginePositionFor(g.variant, g.startFen, r.history.slice(0, i)),
         skill: 20, limit: false, multipv: 2, ms: REVIEW_MS, depth: null,
       });
       if (!review || review.gen !== myGen) return;
@@ -1332,12 +1423,14 @@ function render() {
   }
   $('status').textContent = status;
   $('status').classList.toggle('over', !!outcome && !rv);
-  let label = (rv ? 'Reviewing: ' : '') + (variantKey === 'chess960' && !rv && state.posId >= 0 ? `Chess960 #${state.posId} · ${chess960BackRank(state.posId).toUpperCase()}` : v.label);
+  let label = (rv ? 'Reviewing: ' : '') + (variantKey === 'chess960' && !rv && state.posId >= 0 ? `Chess960 #${state.posId} · ${chess960BackRank(state.posId).toUpperCase()}`
+    : v.c960 && !rv && state.posId >= 0 ? `${v.label} #${state.posId}` : v.label);
+  if (!rv && state.odds && state.odds !== 'none' && state.variant === 'standard') label += ' · ' + ODDS[state.odds].label;
   if (v.rules === '3check' && pos.remainingChecks) {
     const rc = pos.remainingChecks;
     label += twoNames ? ` · Checks left: White ${rc.white}, Black ${rc.black}` : ` · Checks left: You ${rc[player]}, Stockfish ${rc[opposite(player)]}`;
   }
-  if (!rv && clockOn()) label += ` · ${state.tc}`;
+  if (!rv && clockOn()) label += ` · ${tcName(state.tc)}`;
   const startFenNow = rv ? rv.startFen : state.startFen;
   if (v.rules === 'chess' && startFenNow === STANDARD_FEN) {
     const on = openingFor(history.slice(0, rv ? rv.idx : history.length).map(h => h.san));
@@ -1599,11 +1692,17 @@ function boot() {
     const op = two ? null : openingById($('opening').value);
     if (op) { $('variant').value = 'standard'; $('color').value = op.side; }
     $('variant').disabled = $('color').disabled = !!op;
-    $('pos-row').hidden = $('variant').value !== 'chess960';
+    $('pos-row').hidden = !($('variant').value === 'chess960' || (VARIANTS[$('variant').value] || {}).c960);
+    $('odds-row').hidden = two || !!op || $('variant').value !== 'standard';
+    $('tc-custom-row').hidden = $('tc').value !== 'custom';
     $('color-row').hidden = $('opening-row').hidden = two;
     $('autoflip-row').hidden = !two;
   };
-  $('variant').onchange = syncNew; $('opening').onchange = syncNew; $('mode').onchange = syncNew; syncNew();
+  fillSelect($('odds'), ODDS, state.odds);
+  $('tc-min').value = state.customTc.min; $('tc-inc').value = state.customTc.inc;
+  $('think').value = state.think;
+  $('think').onchange = e => { state.think = e.target.value === 'instant' ? 'instant' : 'human'; save(); };
+  $('variant').onchange = syncNew; $('opening').onchange = syncNew; $('mode').onchange = syncNew; $('tc').onchange = syncNew; syncNew();
   $('difficulty').onchange = e => { state.preset = e.target.value; save(); };
   $('variety').onchange = e => { state.variety = e.target.value; save(); };
   $('show-eval').onchange = e => { state.showEval = e.target.checked; save(); render(); if (state.showEval) runAnalysis(); };

@@ -71,7 +71,7 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
   </header>
   <div class="tabs">
     <button id="t-rated" class="on">Rated puzzles</button>
-    <button id="t-rush">⚡ Puzzle Rush</button>
+    <button id="t-rush">⚡ Puzzle Sprint</button>
     <button id="t-daily">📅 Daily puzzle</button>
     <button id="t-themes">🎯 Themes</button>
   </div>
@@ -105,7 +105,7 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
       </section>
 
       <section class="card" id="side-rush" hidden>
-        <h2>Puzzle Rush</h2>
+        <h2>Puzzle Sprint</h2>
         <div class="rushbar"><div class="rushclock" id="rush-clock">3:00</div><div><div class="muted small">Score</div><div class="big" id="rush-score">0</div></div><div class="strikes" id="rush-strikes">♡♡♡</div></div>
         <div class="row">
           <select id="rush-mode"><option value="3">3 minutes</option><option value="5">5 minutes</option></select>
@@ -129,7 +129,7 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
 
       <section class="card">
         <h2>Puzzle leaderboard</h2>
-        <div style="max-height:320px;overflow-y:auto"><table class="tbl"><thead><tr><th>#</th><th>Player</th><th>Rating</th><th>Rush 3/5</th></tr></thead><tbody id="lb"></tbody></table></div>
+        <div style="max-height:320px;overflow-y:auto"><table class="tbl"><thead><tr><th>#</th><th>Player</th><th>Rating</th><th>Sprint 3/5</th></tr></thead><tbody id="lb"></tbody></table></div>
       </section>
       <div class="muted small">Puzzles from the Lichess puzzle database (CC0 public domain).</div>
     </aside>

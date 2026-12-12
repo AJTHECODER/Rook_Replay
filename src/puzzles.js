@@ -1,4 +1,4 @@
-// Rook_Replay puzzles page: rated puzzles, Puzzle Rush, daily puzzle and themes (Lichess puzzle set, CC0).
+// Rook_Replay puzzles page: rated puzzles, Puzzle Sprint, daily puzzle and themes (Lichess puzzle set, CC0).
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
@@ -212,7 +212,7 @@ async function nextPuzzle() {
   else if (mode === 'rush') rushStart();
 }
 
-// ---------------------------------------------------------------- Puzzle Rush
+// ---------------------------------------------------------------- Puzzle Sprint
 function rushStart() {
   if (rush && rush.timer) clearInterval(rush.timer);
   const mins = $('rush-mode').value === '5' ? 5 : 3;

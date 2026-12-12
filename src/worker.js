@@ -248,7 +248,8 @@ async function adminDeleteUser(env, admin, id) {
 
 
 // ------------------------------------------------------------ API: games, stats, leaderboard
-const VARIANT_IDS = ['standard', 'chess960', 'crazyhouse', 'kingofthehill', 'threecheck', 'atomic', 'antichess', 'horde', 'racingkings', 'bughouse'];
+const VARIANT_IDS = ['standard', 'chess960', 'crazyhouse', 'kingofthehill', 'threecheck', 'atomic', 'antichess', 'horde', 'racingkings', 'bughouse',
+  'crazyhouse960', 'threecheck960', 'kingofthehill960', 'atomic960', 'antichess960', 'pawnsonly', 'noqueens', 'rooksonly', 'minorsonly', 'nocastling'];
 const PRESET_IDS = ['beginner', 'casual', 'intermediate', 'club', 'master', 'grandmaster', 'max'];
 const str = (v, max) => (v == null ? null : String(v).slice(0, max));
 
