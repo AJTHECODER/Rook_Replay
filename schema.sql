@@ -70,3 +70,25 @@ CREATE TABLE IF NOT EXISTS db_games (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_db_games_ref ON db_games(source, source_ref);
+
+-- Puzzles: each player's puzzle rating and records, plus the puzzles they have tried.
+CREATE TABLE IF NOT EXISTS puzzle_stats (
+  user_id INTEGER PRIMARY KEY,
+  rating REAL NOT NULL DEFAULT 1200,
+  played INTEGER NOT NULL DEFAULT 0,
+  solved INTEGER NOT NULL DEFAULT 0,
+  streak INTEGER NOT NULL DEFAULT 0,
+  best_streak INTEGER NOT NULL DEFAULT 0,
+  rush3_best INTEGER NOT NULL DEFAULT 0,
+  rush5_best INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS puzzle_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  puzzle_id TEXT NOT NULL,
+  ok INTEGER NOT NULL,
+  rating_after INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_puzzle_attempts_user ON puzzle_attempts(user_id, id);

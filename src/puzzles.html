@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>Rook_Replay · Puzzles</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --light:#eeeed2; --dark:#769656; --good:#7fb069; --bad:#e5604f; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:1060px; margin:0 auto; padding:14px 12px 40px; }
+header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+h1 { font-size:20px; margin:0; } a { color:var(--accent); }
+button, select { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+button { cursor:pointer; } button:disabled { opacity:.45; cursor:default; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; }
+.tabs { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 12px; }
+.tabs button { background:var(--panel); border-radius:999px; color:var(--muted); padding:8px 14px; }
+.tabs button.on { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; }
+.layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
+@media (min-width: 860px) { .layout { grid-template-columns:minmax(0,1fr) 340px; align-items:start; } }
+.card { background:var(--panel); border-radius:12px; padding:12px; margin-bottom:12px; }
+.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 8px; }
+.status { font-weight:700; padding:10px 12px; background:var(--panel); border-radius:10px; margin-bottom:10px; display:flex; align-items:center; gap:10px; }
+.status .dot { width:14px; height:14px; border-radius:3px; flex:none; border:1px solid #0006; }
+.status.good { background:#24361f; color:#b9e3a3; } .status.bad { background:#3d2220; color:#ffb4a8; }
+.board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; box-shadow:0 6px 24px rgba(0,0,0,.35); }
+.sq { position:relative; cursor:pointer; } .sq.light { background:var(--light); } .sq.dark { background:var(--dark); }
+.sq.last.light { background:#f6f68a; } .sq.last.dark { background:#baca44; }
+.sq.sel { box-shadow:inset 0 0 0 4px rgba(20,85,30,.75); }
+.sq.hint { box-shadow:inset 0 0 0 5px #3d8bfd; }
+.sq.wrong { box-shadow:inset 0 0 0 5px var(--bad); }
+.sq.check { background:radial-gradient(circle,#ff3b30 0%,rgba(255,59,48,.55) 45%,transparent 75%),var(--dark); }
+.pc { position:absolute; inset:0; background-size:100%; background-repeat:no-repeat; z-index:1; }
+.pc.drag { opacity:.25; }
+.ghost { position:fixed; pointer-events:none; z-index:20; background-size:100%; background-repeat:no-repeat; }
+.sq.dot::after { content:""; position:absolute; left:36%; top:36%; width:28%; height:28%; border-radius:50%; background:rgba(20,85,30,.45); z-index:2; }
+.sq.cap::after { content:""; position:absolute; inset:4%; border-radius:50%; border:5px solid rgba(20,85,30,.45); z-index:2; }
+.coord { position:absolute; font-size:10px; font-weight:700; z-index:3; pointer-events:none; } .coord.r { left:3px; top:2px; } .coord.f { right:3px; bottom:1px; }
+.sq.light .coord { color:var(--dark); } .sq.dark .coord { color:var(--light); }
+.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+.big { font-size:34px; font-weight:800; line-height:1.1; }
+.delta { font-weight:800; margin-left:6px; } .delta.up { color:var(--good); } .delta.down { color:var(--bad); }
+.muted { color:var(--muted); } .small { font-size:13px; }
+.stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:8px; }
+.stats div { background:var(--panel2); border-radius:8px; padding:6px 8px; } .stats b { display:block; font-size:17px; } .stats span { font-size:11px; color:var(--muted); }
+.themes { display:flex; flex-wrap:wrap; gap:6px; }
+.themes button { padding:6px 10px; font-size:13px; } .themes button.on { border-color:var(--accent); color:var(--accent); font-weight:700; }
+.rushbar { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.rushclock { font:800 28px ui-monospace,Menlo,monospace; }
+.rushtop { font:700 15px ui-monospace,Menlo,monospace; background:var(--panel2); border-radius:8px; padding:6px 10px; margin-bottom:8px; display:flex; justify-content:space-between; }
+.marks { display:flex; flex-wrap:wrap; gap:4px; margin-top:8px; min-height:22px; }
+.marks i { display:inline-flex; width:22px; height:22px; border-radius:5px; align-items:center; justify-content:center; font-style:normal; font-size:12px; font-weight:800; color:#102010; }
+.marks i.ok { background:var(--good); } .marks i.no { background:var(--bad); color:#fff; }
+.strikes { font-size:20px; letter-spacing:4px; }
+table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tbl th { padding:5px 6px; text-align:left; border-bottom:1px solid var(--line); } .tbl th { color:var(--muted); font-weight:600; font-size:12px; }
+#promo { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:30; }
+#promo[hidden] { display:none; }
+.promo-card { background:var(--panel); padding:16px; border-radius:12px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
+.promo-btn { width:64px; height:64px; background-color:var(--light); background-size:90%; background-position:center; background-repeat:no-repeat; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>♜ Rook_Replay · Puzzles</h1>
+    <div><a href="/">← Back to chess</a> · <a href="/database">Database</a> · <a href="/stats">Stats</a></div>
+  </header>
+  <div class="tabs">
+    <button id="t-rated" class="on">Rated puzzles</button>
+    <button id="t-rush">⚡ Puzzle Rush</button>
+    <button id="t-daily">📅 Daily puzzle</button>
+    <button id="t-themes">🎯 Themes</button>
+  </div>
+
+  <div class="layout">
+    <div>
+      <div class="status" id="status"><span class="dot" id="side-dot"></span><span id="status-text">Loading puzzles…</span></div>
+      <div class="rushtop" id="rush-top" hidden></div>
+      <div class="board" id="board"></div>
+      <div class="row" id="btns">
+        <button id="b-hint">Hint</button>
+        <button id="b-solution">Show solution</button>
+        <button id="b-retry" hidden>Try again</button>
+        <button class="primary" id="b-next" hidden>Next puzzle →</button>
+        <button id="b-flip">Flip</button>
+        <button id="b-analyse" hidden>Analyse in Explorer</button>
+      </div>
+      <div class="muted small" id="pz-info" style="margin-top:8px"></div>
+    </div>
+
+    <aside>
+      <section class="card" id="side-rated">
+        <h2>Your puzzle rating</h2>
+        <div><span class="big" id="my-rating">—</span><span class="delta" id="my-delta"></span></div>
+        <div class="stats">
+          <div><b id="s-played">0</b><span>Played</span></div>
+          <div><b id="s-solved">0%</b><span>Solved</span></div>
+          <div><b id="s-streak">0</b><span>Streak (best <span id="s-best">0</span>)</span></div>
+        </div>
+        <div class="muted small" style="margin-top:8px">Puzzles are picked near your rating. Solving one raises it; a wrong move or using Hint or Show solution lowers it. A puzzle you have already done doesn't change your rating.</div>
+      </section>
+
+      <section class="card" id="side-rush" hidden>
+        <h2>Puzzle Rush</h2>
+        <div class="rushbar"><div class="rushclock" id="rush-clock">3:00</div><div><div class="muted small">Score</div><div class="big" id="rush-score">0</div></div><div class="strikes" id="rush-strikes">♡♡♡</div></div>
+        <div class="row">
+          <select id="rush-mode"><option value="3">3 minutes</option><option value="5">5 minutes</option></select>
+          <button class="primary" id="rush-start">Start</button>
+        </div>
+        <div class="marks" id="rush-marks"></div>
+        <div class="muted small" style="margin-top:8px">Solve as many as you can before the clock runs out. They start easy and get harder. Three mistakes and it's over. Best: 3 min <b id="rush3-best">0</b> · 5 min <b id="rush5-best">0</b></div>
+      </section>
+
+      <section class="card" id="side-daily" hidden>
+        <h2>Daily puzzle</h2>
+        <div id="daily-date" class="muted"></div>
+        <div class="muted small" style="margin-top:6px">Everyone on Rook_Replay gets the same puzzle today. It doesn't change your rating. A new one comes every day.</div>
+      </section>
+
+      <section class="card" id="side-themes" hidden>
+        <h2>Pick a theme</h2>
+        <div class="themes" id="theme-list"></div>
+        <div class="muted small" style="margin-top:8px">Theme puzzles are rated too, and picked near your rating.</div>
+      </section>
+
+      <section class="card">
+        <h2>Puzzle leaderboard</h2>
+        <div style="max-height:320px;overflow-y:auto"><table class="tbl"><thead><tr><th>#</th><th>Player</th><th>Rating</th><th>Rush 3/5</th></tr></thead><tbody id="lb"></tbody></table></div>
+      </section>
+      <div class="muted small">Puzzles from the Lichess puzzle database (CC0 public domain).</div>
+    </aside>
+  </div>
+</div>
+<div id="promo" hidden><div class="promo-card"><div>Promote to</div><div id="promo-row"></div><button id="promo-cancel">Cancel</button></div></div>
+<script>/*__APP__*/</script>
+</body>
+</html>

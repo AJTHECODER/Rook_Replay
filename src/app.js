@@ -1679,6 +1679,13 @@ function boot() {
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
   else if (q.get('explore')) exploreDbGame(q.get('explore'));
   else if (q.get('lichess')) exploreLichessGame(q.get('lichess'), q.get('db'));
+  else if (q.get('import')) {
+    let text = '';
+    try { text = localStorage.getItem('rook-replay-import-pgn') || ''; localStorage.removeItem('rook-replay-import-pgn'); } catch (e) {}
+    history.replaceState(null, '', '/');
+    const list = gamesFromPgn(text).filter(g => !g.error);
+    if (list.length) openExplorer(list[0]); else { flash('Nothing to open.'); ensureEngine(); }
+  }
   else if (q.get('practice') !== null && q.get('practice') !== '') startPracticeFromDb(parseInt(q.get('practice'), 10), q.get('side'));
   else { ensureEngine(); if (engineIsReady()) kick(); }
 

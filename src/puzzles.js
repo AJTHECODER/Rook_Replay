@@ -1,0 +1,480 @@
+// Rook_Replay puzzles page: rated puzzles, Puzzle Rush, daily puzzle and themes (Lichess puzzle set, CC0).
+import { Chess, normalizeMove } from 'chessops/chess';
+import { parseFen } from 'chessops/fen';
+import { makeSan } from 'chessops/san';
+import { parseUci, makeUci, makeSquare, parseSquare, squareFile, squareRank, opposite } from 'chessops/util';
+import PIECES from './pieces.json';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pieceImg = (c, r) => PIECES[(c === 'white' ? 'w' : 'b') + r];
+const THEMES = [
+  ['mateIn1', 'Mate in 1'], ['mateIn2', 'Mate in 2'], ['mateIn3', 'Mate in 3'], ['fork', 'Fork'], ['pin', 'Pin'], ['skewer', 'Skewer'],
+  ['discoveredAttack', 'Discovered attack'], ['sacrifice', 'Sacrifice'], ['hangingPiece', 'Hanging piece'], ['deflection', 'Deflection'],
+  ['attraction', 'Attraction'], ['backRankMate', 'Back-rank mate'], ['promotion', 'Promotion'], ['quietMove', 'Quiet move'],
+  ['defensiveMove', 'Defence'], ['zugzwang', 'Zugzwang'], ['kingsideAttack', 'Kingside attack'], ['exposedKing', 'Exposed king'],
+  ['advancedPawn', 'Advanced pawn'], ['opening', 'Opening'], ['middlegame', 'Middlegame'], ['endgame', 'Endgame'],
+  ['rookEndgame', 'Rook endgame'], ['pawnEndgame', 'Pawn endgame'],
+];
+const THEME_NAME = Object.assign(Object.fromEntries(THEMES), {
+  mate: 'Checkmate', mateIn4: 'Mate in 4', mateIn5: 'Mate in 5+', crushing: 'Crushing', advantage: 'Advantage', equality: 'Equality',
+  short: 'Short', long: 'Long', veryLong: 'Very long', oneMove: 'One move', master: 'Master game', masterVsMaster: 'Master vs master',
+  superGM: 'Super GM game', bishopEndgame: 'Bishop endgame', knightEndgame: 'Knight endgame', queenEndgame: 'Queen endgame',
+  queenRookEndgame: 'Queen and rook', clearance: 'Clearance', intermezzo: 'In-between move', discoveredCheck: 'Discovered check',
+  doubleCheck: 'Double check', trappedPiece: 'Trapped piece', attackingF2F7: 'Attack on f2/f7', capturingDefender: 'Remove the defender',
+  queensideAttack: 'Queenside attack', interference: 'Interference', xRayAttack: 'X-ray', smotheredMate: 'Smothered mate',
+  anastasiaMate: "Anastasia's mate", arabianMate: 'Arabian mate', bodenMate: "Boden's mate", doubleBishopMate: 'Two-bishop mate',
+  dovetailMate: 'Dovetail mate', hookMate: 'Hook mate', castling: 'Castling', enPassant: 'En passant', underPromotion: 'Underpromotion',
+});
+const SETTINGS_KEY = 'rook-replay-settings';
+const DAILY_KEY = 'rook-replay-daily';
+
+// ---------------------------------------------------------------- settings & sound
+let settings = { theme: 'green', sound: true };
+try { settings = Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
+{
+  const T = { green: ['#eeeed2', '#769656'], brown: ['#f0d9b5', '#b58863'], blue: ['#dee3e6', '#8ca2ad'], grey: ['#e3e3e3', '#a3a3a3'], purple: ['#ece4f7', '#9f87c4'], coral: ['#f6e4d8', '#d58a6e'], night: ['#a5adb8', '#4f5966'] }[settings.theme];
+  if (T) { document.documentElement.style.setProperty('--light', T[0]); document.documentElement.style.setProperty('--dark', T[1]); }
+}
+let actx = null;
+function tone(f, d, type = 'triangle', g = 0.1, delay = 0) {
+  if (!settings.sound) return;
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const t = actx.currentTime + delay, o = actx.createOscillator(), gn = actx.createGain();
+    o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(g, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
+  } catch (e) {}
+}
+const sound = {
+  move: () => tone(330, 0.06), capture: () => tone(160, 0.1, 'square', 0.07),
+  good: () => { tone(523, 0.12, 'sine'); tone(784, 0.18, 'sine', 0.09, 0.1); },
+  bad: () => tone(140, 0.25, 'sawtooth', 0.05),
+};
+
+// ---------------------------------------------------------------- data
+const bandFiles = new Map();
+const puzzleBand = r => Math.min(2900, Math.max(400, Math.floor(r / 100) * 100));
+function loadBand(b) {
+  b = puzzleBand(b);
+  if (!bandFiles.has(b)) bandFiles.set(b, fetch(`/data/puzzles/r${String(b).padStart(4, '0')}.json`).then(r => r.json()).then(list => list.map(p => ({ id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4] ? p[4].split(' ') : [], game: p[5], band: b }))).catch(() => []));
+  return bandFiles.get(b);
+}
+async function api(url, opt) {
+  const r = await fetch(url, Object.assign({ credentials: 'same-origin' }, opt || {}));
+  if (r.status === 401) { location.href = '/login'; throw new Error('login'); }
+  return r;
+}
+const post = (url, body) => api(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+// ---------------------------------------------------------------- state
+let mode = 'rated';
+let theme = 'mateIn2';
+let stats = null;
+let recent = new Set();
+let P = null;            // the puzzle on the board
+let selected = null, targets = new Map(), wrongSqs = null, hintSq = null, flipped = false, busy = false;
+let rush = null;         // { mode, end, score, strikes, used:Set, timer, over }
+let daily = null;
+
+// Pick a puzzle near a rating that you haven't done recently (optionally with a theme).
+async function pickPuzzle(target, opts = {}) {
+  const center = puzzleBand(target);
+  const spread = opts.theme ? [0, -100, 100, -200, 200, -300, 300] : [0, -100, 100];
+  for (let widen = 0; widen < 4; widen++) {
+    const lists = await Promise.all(spread.concat(widen ? [-400 * widen, 400 * widen] : []).map(d => loadBand(center + d)));
+    const pool = lists.flat().filter(p => (!opts.theme || p.themes.includes(opts.theme)) && !(opts.avoid || recent).has(p.id)
+      && Math.abs(p.rating - target) <= (opts.theme ? 350 : 150) + widen * 250);
+    if (pool.length) return pool[Math.floor(Math.random() * pool.length)];
+  }
+  const any = (await loadBand(center)).filter(p => !opts.theme || p.themes.includes(opts.theme));
+  return any.length ? any[Math.floor(Math.random() * any.length)] : (await loadBand(center))[0];
+}
+
+// ---------------------------------------------------------------- puzzle flow
+function startPuzzle(pz, kind) {
+  const setup = parseFen(pz.fen).unwrap();
+  const pos = Chess.fromSetup(setup).unwrap();
+  P = { ...pz, kind, pos, idx: 0, color: opposite(pos.turn), failed: false, helped: false, done: false, last: null, reported: false, ratingBefore: stats ? stats.rating : null };
+  flipped = P.color === 'black';
+  selected = null; targets = new Map(); wrongSqs = null; hintSq = null;
+  setStatus('neutral', `${P.color === 'white' ? 'White' : 'Black'} to play after the opponent's move…`);
+  $('my-delta').textContent = '';
+  render();
+  busy = true;
+  setTimeout(() => {
+    if (!P || P.id !== pz.id || P.kind !== kind) return;
+    playUci(P.moves[0]); P.idx = 1; busy = false;
+    setStatus('neutral', `Your turn: find the best move for ${P.color === 'white' ? 'White' : 'Black'}.`);
+    render();
+  }, 650);
+}
+function playUci(u) {
+  const m = normalizeMove(P.pos, parseUci(u));
+  const cap = !!P.pos.board.get(m.to) && !isCastle(P.pos, m);
+  P.pos.play(m); P.last = m;
+  (cap ? sound.capture : sound.move)();
+}
+function isCastle(pos, m) {
+  const p = pos.board.get(m.from), t = pos.board.get(m.to);
+  return !!(p && p.role === 'king' && t && t.role === 'rook' && t.color === p.color);
+}
+function sameMove(a, b) { return a.from === b.from && a.to === b.to && (a.promotion || null) === (b.promotion || null); }
+
+async function tryMove(move) {
+  if (!P || P.done || busy || P.pos.turn !== P.color || P.idx >= P.moves.length) return;
+  const piece = P.pos.board.get(move.from);
+  if (piece && piece.role === 'pawn' && (squareRank(move.to) === 7 || squareRank(move.to) === 0) && !move.promotion) {
+    const role = await askPromotion(piece.color);
+    if (!role) { selected = null; targets = new Map(); render(); return; }
+    move = { ...move, promotion: role };
+  }
+  const expected = normalizeMove(P.pos, parseUci(P.moves[P.idx]));
+  const after = P.pos.clone(); after.play(move);
+  selected = null; targets = new Map(); hintSq = null; wrongSqs = null;
+  if (sameMove(move, expected) || after.isCheckmate()) {
+    playUci(makeUci(move)); P.idx++;
+    if (P.idx >= P.moves.length || P.pos.isCheckmate()) return solved();
+    setStatus('good', 'Best move! Keep going…');
+    render(); busy = true;
+    setTimeout(() => {
+      if (!P || P.done) return;
+      playUci(P.moves[P.idx]); P.idx++; busy = false;
+      setStatus('neutral', `Your turn again: find the best move for ${P.color === 'white' ? 'White' : 'Black'}.`);
+      render();
+    }, 450);
+    return;
+  }
+  // Wrong move: the position stays, you can try again.
+  sound.bad();
+  wrongSqs = [move.from, move.to];
+  fail();
+  if (P.kind === 'rush') { rushMiss(); render(); return; }
+  setStatus('bad', 'Not the right move. Try again, or tap Show solution.');
+  render();
+}
+function fail() {
+  if (P.failed) return;
+  P.failed = true;
+  report(false);
+}
+function solved() {
+  P.done = true; busy = false;
+  sound.good();
+  if (P.kind === 'rush') { rushHit(); render(); return; }
+  if (!P.failed) report(true);
+  if (P.kind === 'daily') { try { localStorage.setItem(DAILY_KEY, todayKey() + (P.failed ? ':helped' : ':solved')); } catch (e) {} }
+  setStatus('good', P.failed ? 'Solved — but it counted as a miss.' : 'Puzzle solved! 🎉');
+  render();
+}
+async function report(ok) {
+  if (!P || P.reported || (P.kind !== 'rated' && P.kind !== 'theme')) return;
+  P.reported = true;
+  recent.add(P.id);
+  try {
+    const r = await post('/api/puzzles/result', { id: P.id, band: P.band, ok });
+    const j = await r.json();
+    if (!r.ok) return;
+    if (j.rated) {
+      stats.rating = j.rating; stats.played++; if (ok) stats.solved++; stats.streak = ok ? stats.streak + 1 : 0; stats.best_streak = Math.max(stats.best_streak, stats.streak);
+      const d = $('my-delta'); d.textContent = (j.delta >= 0 ? '+' : '') + j.delta; d.className = 'delta ' + (j.delta >= 0 ? 'up' : 'down');
+    } else { const d = $('my-delta'); d.textContent = 'already done (no change)'; d.className = 'delta muted small'; }
+    renderStats();
+    loadLeaderboard();
+  } catch (e) {}
+}
+function hint() {
+  if (!P || P.done || busy || P.pos.turn !== P.color) return;
+  P.helped = true;
+  fail();
+  hintSq = normalizeMove(P.pos, parseUci(P.moves[P.idx])).from;
+  setStatus('neutral', 'Hint: move the highlighted piece. (Using a hint counts as a miss.)');
+  render();
+}
+async function showSolution() {
+  if (!P || P.done || busy) return;
+  fail(); P.helped = true; busy = true; hintSq = null; wrongSqs = null; selected = null; targets = new Map();
+  setStatus('neutral', 'Solution…');
+  while (P.idx < P.moves.length) {
+    playUci(P.moves[P.idx]); P.idx++; render();
+    await new Promise(r => setTimeout(r, 650));
+    if (!P) return;
+  }
+  P.done = true; busy = false;
+  if (P.kind === 'daily') { try { localStorage.setItem(DAILY_KEY, todayKey() + ':helped'); } catch (e) {} }
+  setStatus('neutral', 'That was the solution. Try the next one!');
+  render();
+}
+async function nextPuzzle() {
+  if (mode === 'rated') startPuzzle(await pickPuzzle(stats.rating + (Math.random() * 160 - 70)), 'rated');
+  else if (mode === 'themes') startPuzzle(await pickPuzzle(stats.rating + (Math.random() * 160 - 70), { theme }), 'theme');
+  else if (mode === 'daily') startDaily();
+  else if (mode === 'rush') rushStart();
+}
+
+// ---------------------------------------------------------------- Puzzle Rush
+function rushStart() {
+  if (rush && rush.timer) clearInterval(rush.timer);
+  const mins = $('rush-mode').value === '5' ? 5 : 3;
+  rush = { mode: String(mins), end: Date.now() + mins * 60000, score: 0, strikes: 0, used: new Set(), over: false, timer: null };
+  rush.timer = setInterval(rushTick, 100);
+  $('rush-marks').innerHTML = '';
+  rushTick();
+  rushNext();
+}
+async function rushNext() {
+  if (!rush || rush.over) return;
+  const target = Math.min(2900, 600 + rush.score * 75);
+  const pz = await pickPuzzle(target, { avoid: rush.used });
+  rush.used.add(pz.id);
+  if (rush && !rush.over) startPuzzle(pz, 'rush');
+}
+function rushTick() {
+  if (!rush) return;
+  const left = Math.max(0, rush.end - Date.now());
+  const s = Math.ceil(left / 1000);
+  $('rush-clock').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  $('rush-score').textContent = rush.score;
+  $('rush-strikes').textContent = '♥'.repeat(3 - rush.strikes) + '♡'.repeat(rush.strikes);
+  $('rush-top').hidden = mode !== 'rush';
+  $('rush-top').innerHTML = `<span>⏱ ${$('rush-clock').textContent}</span><span>Score ${rush.score}</span><span>${$('rush-strikes').textContent}</span>`;
+  if (!left && !rush.over) rushEnd("Time's up!");
+}
+function rushHit() {
+  rush.score++;
+  $('rush-marks').insertAdjacentHTML('beforeend', '<i class="ok">✓</i>');
+  rushTick();
+  setStatus('good', 'Correct!');
+  setTimeout(rushNext, 350);
+}
+function rushMiss() {
+  rush.strikes++;
+  P.done = true;
+  $('rush-marks').insertAdjacentHTML('beforeend', '<i class="no">✗</i>');
+  rushTick();
+  if (rush.strikes >= 3) return rushEnd('Three mistakes!');
+  setStatus('bad', 'Wrong — next puzzle…');
+  setTimeout(rushNext, 700);
+}
+async function rushEnd(why) {
+  rush.over = true; clearInterval(rush.timer); rush.timer = null;
+  if (P) P.done = true;
+  busy = false;
+  rushTick();
+  setStatus('neutral', `${why} You scored ${rush.score}.`);
+  render();
+  try {
+    const r = await post('/api/puzzles/rush', { mode: rush.mode, score: rush.score });
+    const j = await r.json();
+    if (r.ok) { stats.rush3_best = j.stats.rush3_best; stats.rush5_best = j.stats.rush5_best; renderStats(); loadLeaderboard(); if (j.best === rush.score && rush.score > 0) setStatus('good', `${why} You scored ${rush.score} — a new personal best! 🏆`); }
+  } catch (e) {}
+}
+
+// ---------------------------------------------------------------- daily puzzle
+function todayKey() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+async function startDaily() {
+  const key = todayKey();
+  let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const band = 1300 + (h % 6) * 100; // 1300–1800
+  const list = (await loadBand(band)).filter(p => p.moves.length >= 4);
+  daily = list[h % list.length];
+  $('daily-date').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  startPuzzle(daily, 'daily');
+  let done = null; try { done = localStorage.getItem(DAILY_KEY); } catch (e) {}
+  if (done && done.startsWith(key)) setTimeout(() => { if (P && P.kind === 'daily' && !P.done) setStatus('neutral', `You already ${done.endsWith('solved') ? 'solved' : 'saw'} today's puzzle — play it again if you like.`); }, 700);
+}
+
+// ---------------------------------------------------------------- analyse in the Explorer
+function analyse() {
+  if (!P) return;
+  const pos = Chess.fromSetup(parseFen(P.fen).unwrap()).unwrap();
+  const sans = [];
+  for (const u of P.moves) { const m = normalizeMove(pos, parseUci(u)); sans.push(makeSan(pos, m)); pos.play(m); }
+  const n = parseInt(P.fen.split(' ')[5], 10) || 1;
+  const black = P.fen.split(' ')[1] === 'b';
+  let txt = '', num = n;
+  sans.forEach((s, i) => {
+    const white = black ? i % 2 === 1 : i % 2 === 0;
+    if (white) txt += `${num}. ${s} `; else { txt += (i === 0 ? `${num}... ` : '') + s + ' '; num++; }
+  });
+  const pgn = `[Event "Puzzle ${P.id}"]\n[White "${P.color === 'white' ? 'You (puzzle)' : 'Opponent'}"]\n[Black "${P.color === 'black' ? 'You (puzzle)' : 'Opponent'}"]\n[SetUp "1"]\n[FEN "${P.fen}"]\n\n${txt.trim()} *\n`;
+  try { localStorage.setItem('rook-replay-import-pgn', pgn); } catch (e) {}
+  location.href = '/?import=1';
+}
+
+// ---------------------------------------------------------------- rendering
+function setStatus(kind, text) {
+  $('status').className = 'status' + (kind === 'good' ? ' good' : kind === 'bad' ? ' bad' : '');
+  $('status-text').textContent = text;
+}
+function render() {
+  const board = $('board');
+  const frag = document.createDocumentFragment();
+  const pos = P ? P.pos : null;
+  const checkSq = pos && pos.isCheck() ? pos.board.kingOf(pos.turn) : undefined;
+  for (let vr = 0; vr < 8; vr++) for (let vf = 0; vf < 8; vf++) {
+    const rank = flipped ? vr : 7 - vr, file = flipped ? 7 - vf : vf, sq = rank * 8 + file;
+    const d = document.createElement('div');
+    d.className = 'sq ' + ((rank + file) % 2 ? 'light' : 'dark');
+    d.dataset.sq = makeSquare(sq);
+    if (P && P.last && (sq === P.last.from || sq === P.last.to)) d.classList.add('last');
+    if (sq === selected) d.classList.add('sel');
+    if (sq === hintSq) d.classList.add('hint');
+    if (wrongSqs && wrongSqs.includes(sq)) d.classList.add('wrong');
+    if (sq === checkSq) d.classList.add('check');
+    const p = pos && pos.board.get(sq);
+    if (p) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`; d.appendChild(pc); }
+    if (targets.has(sq)) d.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
+    if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; d.appendChild(s); }
+    if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
+    frag.appendChild(d);
+  }
+  board.replaceChildren(frag);
+  $('side-dot').style.background = P ? (P.color === 'white' ? '#f2f2f2' : '#222') : 'transparent';
+  const live = P && !P.done;
+  $('b-hint').hidden = !P || P.kind === 'rush';
+  $('b-solution').hidden = !P || P.kind === 'rush';
+  $('b-hint').disabled = $('b-solution').disabled = !live || busy;
+  $('b-next').hidden = !P || P.kind === 'rush' || (!P.done && !P.failed);
+  $('b-next').textContent = P && P.kind === 'daily' ? 'Back to rated puzzles →' : 'Next puzzle →';
+  $('b-analyse').hidden = !P || !P.done || P.kind === 'rush';
+  $('rush-start').textContent = rush && !rush.over ? 'Restart' : 'Start';
+  let info = '';
+  if (P) {
+    info = `Puzzle ${esc(P.id)} · rated ${P.rating}`;
+    if (P.done || P.failed) {
+      const names = P.themes.map(t => THEME_NAME[t]).filter(Boolean);
+      if (names.length) info += ` · ${esc(names.join(', '))}`;
+      if (P.game) info += ` · <a href="https://lichess.org/${esc(P.game)}" target="_blank" rel="noopener">original game on Lichess</a>`;
+    }
+  }
+  $('pz-info').innerHTML = info;
+}
+function renderStats() {
+  if (!stats) return;
+  $('my-rating').textContent = Math.round(stats.rating);
+  $('s-played').textContent = stats.played;
+  $('s-solved').textContent = stats.played ? Math.round(100 * stats.solved / stats.played) + '%' : '—';
+  $('s-streak').textContent = stats.streak;
+  $('s-best').textContent = stats.best_streak;
+  $('rush3-best').textContent = stats.rush3_best;
+  $('rush5-best').textContent = stats.rush5_best;
+}
+async function loadLeaderboard() {
+  try {
+    const j = await (await api('/api/puzzles/leaderboard')).json();
+    $('lb').innerHTML = (j.players || []).map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.username)}</td><td>${p.played ? p.rating : '—'}</td><td>${p.rush3_best || 0} / ${p.rush5_best || 0}</td></tr>`).join('')
+      || '<tr><td colspan="4" class="muted">No one has played yet.</td></tr>';
+  } catch (e) {}
+}
+function askPromotion(color) {
+  return new Promise(res => {
+    const row = $('promo-row');
+    row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(color, r)}')" aria-label="${r}"></button>`).join('');
+    $('promo').hidden = false;
+    const done = r => { $('promo').hidden = true; res(r); };
+    for (const b of row.querySelectorAll('button')) b.onclick = () => done(b.dataset.r);
+    $('promo-cancel').onclick = () => done(null);
+  });
+}
+
+// ---------------------------------------------------------------- board input (tap or drag)
+function computeTargets(sq) {
+  const map = new Map();
+  for (const to of P.pos.dests(sq)) map.set(to, { from: sq, to });
+  const piece = P.pos.board.get(sq);
+  if (piece && piece.role === 'king') for (const [to, m] of [...map]) if (isCastle(P.pos, m)) {
+    const landing = (squareFile(to) > squareFile(sq) ? 6 : 2) + squareRank(sq) * 8;
+    if (!map.has(landing)) map.set(landing, m);
+  }
+  return map;
+}
+const canMove = () => P && !P.done && !busy && P.pos.turn === P.color && P.idx < P.moves.length;
+function squareAt(x, y) {
+  const el = document.elementFromPoint(x, y);
+  const s = el && el.closest && el.closest('#board .sq');
+  return s ? parseSquare(s.dataset.sq) : undefined;
+}
+let press = null;
+function setupInput() {
+  const board = $('board');
+  board.addEventListener('pointerdown', e => {
+    if (!canMove()) return;
+    const sq = squareAt(e.clientX, e.clientY);
+    if (sq === undefined) return;
+    if (selected !== null && targets.has(sq)) { e.preventDefault(); tryMove(targets.get(sq)); return; }
+    const p = P.pos.board.get(sq);
+    if (!p || p.color !== P.color) { selected = null; targets = new Map(); render(); return; }
+    e.preventDefault();
+    selected = sq; targets = computeTargets(sq); wrongSqs = null;
+    render();
+    const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
+    const size = board.getBoundingClientRect().width / 8;
+    press = { sq, x: e.clientX, y: e.clientY, ghost: null, size, img: pcEl && pcEl.style.backgroundImage };
+    board.setPointerCapture && board.setPointerCapture(e.pointerId);
+  });
+  board.addEventListener('pointermove', e => {
+    if (!press) return;
+    if (!press.ghost && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6 && press.img) {
+      press.ghost = document.createElement('div'); press.ghost.className = 'ghost';
+      press.ghost.style.width = press.ghost.style.height = press.size + 'px';
+      press.ghost.style.backgroundImage = press.img;
+      document.body.appendChild(press.ghost);
+      const el = board.querySelector(`.sq[data-sq="${makeSquare(press.sq)}"] .pc`); if (el) el.classList.add('drag');
+    }
+    if (press.ghost) { press.ghost.style.left = (e.clientX - press.size / 2) + 'px'; press.ghost.style.top = (e.clientY - press.size / 2) + 'px'; }
+  });
+  const end = e => {
+    if (!press) return;
+    const p = press; press = null;
+    if (p.ghost) {
+      p.ghost.remove();
+      const to = squareAt(e.clientX, e.clientY);
+      if (to !== undefined && targets.has(to)) tryMove(targets.get(to)); else render();
+    }
+  };
+  board.addEventListener('pointerup', end);
+  board.addEventListener('pointercancel', () => { if (press && press.ghost) press.ghost.remove(); press = null; render(); });
+}
+
+// ---------------------------------------------------------------- tabs & boot
+function setMode(m) {
+  mode = m;
+  for (const t of ['rated', 'rush', 'daily', 'themes']) {
+    $('t-' + t).classList.toggle('on', t === m);
+    $('side-' + t).hidden = t !== m;
+  }
+  if (m !== 'rush' && rush && rush.timer) { clearInterval(rush.timer); rush.over = true; }
+  $('rush-top').hidden = m !== 'rush' || !rush;
+  if (m === 'rush') { P = null; setStatus('neutral', 'Press Start when you are ready.'); render(); return; }
+  nextPuzzle();
+}
+async function boot() {
+  setupInput();
+  render();
+  try {
+    const j = await (await api('/api/puzzles/me')).json();
+    stats = j.stats; recent = new Set((j.recent || []).map(r => r.id));
+  } catch (e) { stats = { rating: 1200, played: 0, solved: 0, streak: 0, best_streak: 0, rush3_best: 0, rush5_best: 0 }; }
+  renderStats();
+  loadLeaderboard();
+  $('theme-list').innerHTML = THEMES.map(([k, n]) => `<button data-t="${k}" class="${k === theme ? 'on' : ''}">${esc(n)}</button>`).join('');
+  for (const b of $('theme-list').querySelectorAll('button')) b.onclick = () => {
+    theme = b.dataset.t;
+    for (const o of $('theme-list').querySelectorAll('button')) o.classList.toggle('on', o === b);
+    nextPuzzle();
+  };
+  for (const t of ['rated', 'rush', 'daily', 'themes']) $('t-' + t).onclick = () => setMode(t);
+  $('b-hint').onclick = hint;
+  $('b-solution').onclick = showSolution;
+  $('b-next').onclick = () => { if (mode === 'daily') setMode('rated'); else nextPuzzle(); };
+  $('b-flip').onclick = () => { flipped = !flipped; render(); };
+  $('b-analyse').onclick = analyse;
+  $('rush-start').onclick = rushStart;
+  const q = new URLSearchParams(location.search).get('mode');
+  setMode(['rush', 'daily', 'themes'].includes(q) ? q : 'rated');
+  window.__pz = { get P() { return P; }, get stats() { return stats; }, get rush() { return rush; }, tryMove, startPuzzle, loadBand, pickPuzzle, setMode, solutionMove: () => P && normalizeMove(P.pos, parseUci(P.moves[P.idx])),
+    legalMoves: () => { const out = []; if (P) for (const [from, d] of P.pos.allDests()) for (const to of d) out.push({ from, to }); return out; },
+    sq: n => makeSquare(n) };
+}
+document.addEventListener('DOMContentLoaded', boot);

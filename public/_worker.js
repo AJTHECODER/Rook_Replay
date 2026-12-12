@@ -401,6 +401,69 @@ async function lichessGamePgn(env, url) {
   return new Response(await up.text(), { headers: { 'content-type': 'application/x-chess-pgn; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
+// ------------------------------------------------------------ API: puzzles (Lichess puzzle set, CC0)
+async function puzzleStats(env, user) {
+  let st = await env.DB.prepare('SELECT * FROM puzzle_stats WHERE user_id = ?').bind(user.id).first();
+  if (!st) {
+    await env.DB.prepare('INSERT OR IGNORE INTO puzzle_stats (user_id, updated_at) VALUES (?, ?)').bind(user.id, now()).run();
+    st = await env.DB.prepare('SELECT * FROM puzzle_stats WHERE user_id = ?').bind(user.id).first();
+  }
+  return st;
+}
+async function puzzlesMe(env, user) {
+  const st = await puzzleStats(env, user);
+  const { results } = await env.DB.prepare('SELECT puzzle_id AS id, ok FROM puzzle_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 400').bind(user.id).all();
+  return json({ stats: { ...st, rating: Math.round(st.rating) }, recent: results });
+}
+const puzzleBand = r => Math.min(2900, Math.max(400, Math.floor(r / 100) * 100));
+async function findPuzzle(env, request, id, band) {
+  const file = new URL(`/data/puzzles/r${String(band).padStart(4, '0')}.json`, request.url);
+  const r = await env.ASSETS.fetch(new Request(file));
+  if (!r.ok) return null;
+  const list = await r.json();
+  return list.find(p => p[0] === id) || null;
+}
+async function puzzlesResult(request, env, user) {
+  const b = await readJson(request);
+  const id = String(b.id || '');
+  if (!/^[A-Za-z0-9]{5,8}$/.test(id)) return err('Bad puzzle.');
+  const pz = await findPuzzle(env, request, id, puzzleBand(parseInt(b.band, 10) || 0));
+  if (!pz) return err('Unknown puzzle.');
+  const ok = b.ok ? 1 : 0;
+  const st = await puzzleStats(env, user);
+  const seen = await env.DB.prepare('SELECT 1 FROM puzzle_attempts WHERE user_id = ? AND puzzle_id = ? LIMIT 1').bind(user.id, id).first();
+  if (seen) {
+    // Repeats are practice: no rating change.
+    return json({ rated: false, rating: Math.round(st.rating), delta: 0 });
+  }
+  const K = st.played < 20 ? 60 : st.played < 60 ? 32 : 20;
+  const expected = 1 / (1 + Math.pow(10, (pz[3] - st.rating) / 400));
+  const rating = Math.max(100, Math.min(3500, st.rating + K * (ok - expected)));
+  const streak = ok ? st.streak + 1 : 0;
+  await env.DB.batch([
+    env.DB.prepare('UPDATE puzzle_stats SET rating = ?, played = played + 1, solved = solved + ?, streak = ?, best_streak = MAX(best_streak, ?), updated_at = ? WHERE user_id = ?')
+      .bind(rating, ok, streak, streak, now(), user.id),
+    env.DB.prepare('INSERT INTO puzzle_attempts (user_id, puzzle_id, ok, rating_after, created_at) VALUES (?, ?, ?, ?, ?)').bind(user.id, id, ok, Math.round(rating), now()),
+  ]);
+  return json({ rated: true, rating: Math.round(rating), delta: Math.round(rating) - Math.round(st.rating), streak });
+}
+async function puzzlesRush(request, env, user) {
+  const b = await readJson(request);
+  const score = Math.max(0, Math.min(300, parseInt(b.score, 10) || 0));
+  const col = String(b.mode) === '5' ? 'rush5_best' : 'rush3_best';
+  await puzzleStats(env, user);
+  await env.DB.prepare(`UPDATE puzzle_stats SET ${col} = MAX(${col}, ?), updated_at = ? WHERE user_id = ?`).bind(score, now(), user.id).run();
+  const st = await env.DB.prepare('SELECT rush3_best, rush5_best FROM puzzle_stats WHERE user_id = ?').bind(user.id).first();
+  return json({ best: st[col], stats: st });
+}
+async function puzzlesLeaderboard(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT u.username, ROUND(p.rating) AS rating, p.played, p.solved, p.best_streak, p.rush3_best, p.rush5_best
+     FROM puzzle_stats p JOIN users u ON u.id = p.user_id WHERE p.played > 0 OR p.rush3_best > 0 OR p.rush5_best > 0
+     ORDER BY p.rating DESC LIMIT 100`).all();
+  return json({ players: results });
+}
+
 // ------------------------------------------------------------ router
 async function handleApi(request, env, path) {
   const method = request.method;
@@ -424,6 +487,10 @@ async function handleApi(request, env, path) {
   if (path === '/api/db/games' && method === 'GET') return dbList(env, new URL(request.url));
   const dm = path.match(/^\/api\/db\/games\/(\d+)$/);
   if (dm && method === 'GET') return dbGet(env, dm[1]);
+  if (path === '/api/puzzles/me' && method === 'GET') return puzzlesMe(env, user);
+  if (path === '/api/puzzles/result' && method === 'POST') return puzzlesResult(request, env, user);
+  if (path === '/api/puzzles/rush' && method === 'POST') return puzzlesRush(request, env, user);
+  if (path === '/api/puzzles/leaderboard' && method === 'GET') return puzzlesLeaderboard(env);
   if (path === '/api/db/lichess' && method === 'GET') return lichessExplorer(env, new URL(request.url));
   if (path === '/api/db/lichess-pgn' && method === 'GET') return lichessGamePgn(env, new URL(request.url));
   if (path.startsWith('/api/db/') && method !== 'GET' || path === '/api/db/proxy') {
@@ -486,7 +553,7 @@ export default {
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
-    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse';
+    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles';
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return new Response(null, { status: 204 });
@@ -501,6 +568,7 @@ export default {
     if (clean === '/stats') return page(env, request, '/stats');
     if (clean === '/database') return page(env, request, '/database');
     if (clean === '/bughouse') return page(env, request, '/bughouse');
+    if (clean === '/puzzles') return page(env, request, '/puzzles');
     return page(env, request, '/');
   },
 };
