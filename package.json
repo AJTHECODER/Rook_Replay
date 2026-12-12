@@ -1,0 +1,7 @@
+{
+  "name": "rook-replay",
+  "private": true,
+  "scripts": {
+    "build": "echo \"Rook_Replay is prebuilt in public/ - nothing to build\""
+  }
+}
