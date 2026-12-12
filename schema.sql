@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS games (
   opening TEXT,
   pgn TEXT,
   ply_count INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  extra TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_games_user ON games(user_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS db_games (

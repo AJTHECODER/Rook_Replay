@@ -94,7 +94,7 @@ async function api(url) {
   $('games').innerHTML = list.games.map(g => `<tr><td>${fmt(g.created_at)}</td><td>${esc(VARIANTS[g.variant] || g.variant)}${g.opening ? ' · ' + esc(g.opening) : ''}</td>
     <td class="res ${g.result}">${g.result === 'win' ? 'Won' : g.result === 'loss' ? 'Lost' : 'Draw'}</td><td>${esc(g.termination || '')}</td>
     <td>${esc(g.variant === 'bughouse' ? 'Stockfish team' : LEVELS[g.preset] || '')}</td><td>${Math.ceil(g.ply_count / 2)}</td><td>${esc(g.time_control || '—')}</td>
-    <td>${g.variant === 'bughouse' ? '<span class="muted">—</span>' : `<a class="btn" href="/?review=${g.id}">Review</a>`}</td></tr>`).join('')
+    <td><a class="btn" href="${g.variant === 'bughouse' ? '/bughouse?review=' : '/?review='}${g.id}">Review</a></td></tr>`).join('')
     || '<tr><td colspan="8" class="muted">No games yet.</td></tr>';
   $('board').innerHTML = lb.players.map((p, i) => `<tr class="${p.username === user.username ? 'me' : ''}"><td>${i + 1}</td><td><b>${esc(p.username)}</b></td>
     <td>${p.games}</td><td>${p.wins}</td><td>${p.draws}</td><td>${p.losses}</td><td>${(Number(p.wins) + 0.5 * Number(p.draws)).toFixed(1)}</td></tr>`).join('');

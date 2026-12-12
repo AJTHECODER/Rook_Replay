@@ -7,6 +7,7 @@ import { makeSan } from 'chessops/san';
 import { setupPosition, defaultPosition } from 'chessops/variant';
 import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
 import PIECES from './pieces.json';
+import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
 
 const $ = id => document.getElementById(id);
 const ROLES = ['queen', 'rook', 'bishop', 'knight', 'pawn'];
@@ -42,11 +43,24 @@ class Fairy {
   wait(token, cmd) {
     return new Promise(res => { this.listener = l => { if (l.startsWith('id name ')) this.name = l.slice(8); if (l.startsWith(token)) { this.listener = null; res(); } }; this.mod.postMessage(cmd); });
   }
-  // -> bestmove string or null
-  search(fen, skill, ms) {
+  // -> { best, lines: [{ score: {type, value}, pv: [uci] }] }
+  search(fen, skill, ms, multipv = 1) {
     const run = () => new Promise(res => {
-      this.listener = l => { if (l.startsWith('bestmove')) { this.listener = null; const b = l.split(' ')[1]; res(b && b !== '(none)' ? b : null); } };
+      const lines = new Map();
+      this.listener = l => {
+        if (l.startsWith('info') && l.includes(' pv ') && !l.includes('bound')) {
+          const t = l.split(' ');
+          const mi = t.indexOf('multipv'), si = t.indexOf('score');
+          const k = mi >= 0 ? parseInt(t[mi + 1], 10) : 1;
+          lines.set(k, { score: si >= 0 ? { type: t[si + 1], value: parseInt(t[si + 2], 10) } : null, pv: t.slice(t.indexOf('pv') + 1) });
+        } else if (l.startsWith('bestmove')) {
+          this.listener = null;
+          const b = l.split(' ')[1];
+          res({ best: b && b !== '(none)' ? b : null, lines: [...lines.entries()].sort((x, y) => x[0] - y[0]).map(e => e[1]) });
+        }
+      };
       this.mod.postMessage('setoption name Skill Level value ' + skill);
+      this.mod.postMessage('setoption name MultiPV value ' + multipv);
       this.mod.postMessage('position fen ' + fen);
       this.mod.postMessage('go movetime ' + Math.max(40, Math.round(ms)));
     });
@@ -73,8 +87,9 @@ function newGame() {
       { pos: startPos(), sans: [], ucis: [], last: null, human: null, clock: { white: base, black: base }, lastTs: null, started: false, thinking: false },
     ],
     over: null, selBoard: 0, selected: null, drop: null, targets: new Map(), startedAt: Date.now(),
-    partnerHuman: $('b-partner').value === 'you', saved: false,
+    partnerHuman: $('b-partner').value === 'you', saved: false, timeline: [],
   };
+  R = null;
   saveSettings();
   render();
   schedule();
@@ -119,6 +134,7 @@ function play(b, move) {
   }
   B.sans.push(san.startsWith('@') ? 'P' + san : san);
   B.ucis.push(makeUci(move));
+  G.timeline.push([b, makeUci(move)]);
   B.last = move;
   checkEnd();
   if (!G.over) playSound(pos.isCheck() ? 'check' : san.includes('x') ? 'capture' : 'move');
@@ -158,6 +174,7 @@ async function saveToStats() {
       variant: 'bughouse', start_fen: makeFen(startPos().toSetup()), moves: A.ucis, player_color: G.you, preset: null,
       variety: $('b-level').value, result: res, termination: G.over.reason.slice(0, 60),
       time_control: G.base ? `${G.base / 60000}+0` : null, opening: G.partnerHuman ? 'Both boards' : null, pgn,
+      extra: JSON.stringify({ timeline: G.timeline, you: G.you, partnerHuman: G.partnerHuman, result: G.over }),
     }) });
   } catch (e) { /* offline */ }
 }
@@ -174,7 +191,7 @@ async function botMove(b) {
   let ms = G.level.ms * (0.6 + Math.random() * 0.8);
   if (G.base) ms = Math.min(ms, timeLeft(b, color) / 25);
   let uci = null;
-  try { uci = await engine.search(fen, G.level.skill, ms); } catch (e) { uci = null; }
+  try { uci = (await engine.search(fen, G.level.skill, ms)).best; } catch (e) { uci = null; }
   B.thinking = false;
   if (game !== G || G.over) return;
   // If the pockets changed while thinking (a capture on the other board), the move is still legal-checked.
@@ -331,8 +348,11 @@ function updateClocks() {
   }
 }
 function render() {
+  if (R) { renderReview(); return; }
+  renderReviewPanel();
   if (!G) return;
   drawBoard(0); drawBoard(1);
+  $('b-review').hidden = !G.over || !G.timeline.length;
   let st;
   if (engine.failed) st = 'Could not load the engine. Please refresh the page.';
   else if (!engine.ready) st = 'Loading Stockfish…';
@@ -349,6 +369,172 @@ function render() {
   $('b-resign').disabled = !!G.over;
 }
 
+// ---------------------------------------------------------------- review (both boards, all four seats)
+let R = null;
+const REVIEW_MS = 300;
+const cloneCz = pos => setupPosition('crazyhouse', pos.toSetup()).unwrap();
+// data: { timeline: [[board, uci]], you, partnerHuman, result }
+async function startReview(data) {
+  const you = data.you === 'black' ? 'black' : 'white';
+  const pos = [startPos(), startPos()];
+  const states = [[makeFen(pos[0].toSetup()), makeFen(pos[1].toSetup())]];
+  const events = [];
+  for (const [b, uci] of data.timeline) {
+    const P = pos[b], O = pos[1 - b];
+    let m = parseUci(uci);
+    if (!m) break;
+    if (m.from !== undefined) m = normalizeMove(P, m);
+    if (!P.isLegal(m)) break;
+    const mover = P.turn;
+    const before = makeFen(P.toSetup());
+    const pk = {}; for (const r of ROLES) pk[r] = P.pockets[mover][r];
+    const san = makeSan(P, m);
+    P.play(m);
+    for (const r of ROLES) {
+      const gained = P.pockets[mover][r] - pk[r] + (m.role === r ? 1 : 0);
+      if (gained > 0) { P.pockets[mover][r] -= gained; O.pockets[opposite(mover)][r] += gained; }
+    }
+    const n = events.filter(e => e.b === b).length;
+    events.push({ b, uci: makeUci(m), move: m, san: san.startsWith('@') ? 'P' + san : san, color: mover, num: Math.floor(n / 2) + 1, before, after: makeFen(P.toSetup()) });
+    states.push([makeFen(pos[0].toSetup()), makeFen(pos[1].toSetup())]);
+  }
+  R = { you, partnerHuman: !!data.partnerHuman, result: data.result || null, events, states, idx: events.length, cache: new Map(), done: false, progress: 0, gen: Math.random() };
+  if (G) { G.selected = null; G.drop = null; G.targets = new Map(); }
+  render();
+  if (!engine.ready) { try { await engine.readyPromise; } catch (e) {} }
+  if (!engine.ready) { render(); return; }
+  const myGen = R.gen;
+  const fens = [...new Set(events.flatMap(e => [e.before, e.after]))];
+  for (let i = 0; i < fens.length; i++) {
+    if (!R || R.gen !== myGen) return;
+    const fen = fens[i];
+    const P = setupPosition('crazyhouse', parseFen(fen).unwrap()).unwrap();
+    let item;
+    if (P.isCheckmate()) item = { w: 0 };
+    else if (P.isStalemate()) item = { w: 50 };
+    else {
+      const res = await engine.search(fen, 20, REVIEW_MS, 2);
+      if (!R || R.gen !== myGen) return;
+      const l1 = res.lines[0], l2 = res.lines[1];
+      let bm = parseUci((l1 && l1.pv[0]) || res.best || '');
+      if (bm && bm.from !== undefined) bm = normalizeMove(P, bm);
+      item = { w: l1 && l1.score ? winPct(l1.score) : 50, w2: l2 && l2.score ? winPct(l2.score) : null,
+        best: bm && P.isLegal(bm) ? makeUci(bm) : null, bestSan: bm && P.isLegal(bm) ? makeSan(P, bm) : null };
+    }
+    R.cache.set(fen, item);
+    R.progress = (i + 1) / fens.length;
+    renderReviewPanel();
+  }
+  for (const e of events) {
+    const a = R.cache.get(e.before), c = R.cache.get(e.after);
+    const { cls, loss } = classify({ book: false, isBest: a.best === e.uci, wBest: a.w, wAfter: 100 - c.w, wSecond: a.w2, sacrifice: false, allowBrilliant: false });
+    e.cls = cls; e.acc = moveAccuracy(loss); e.best = a.best; e.bestSan = a.best && a.best !== e.uci ? a.bestSan : null;
+  }
+  R.done = true;
+  render();
+}
+function seatR(b, color) {
+  if (b === 0) return color === R.you ? 'You' : 'Opponent A';
+  return color === opposite(R.you) ? (R.partnerHuman ? 'You (partner seat)' : 'Partner') : 'Opponent B';
+}
+const SEATS = r => [[0, r.you, 'You'], [1, opposite(r.you), r.partnerHuman ? 'You (B)' : 'Partner'], [0, opposite(r.you), 'Opp. A'], [1, r.you, 'Opp. B']];
+function drawStatic(b, pos, last, best) {
+  const flipped = b === 0 ? R.you === 'black' : opposite(R.you) === 'black';
+  const el = $(b === 0 ? 'board-a' : 'board-b');
+  el.classList.remove('live');
+  const checkSq = pos.isCheck() ? pos.board.kingOf(pos.turn) : undefined;
+  const frag = document.createDocumentFragment();
+  for (let vr = 0; vr < 8; vr++) for (let vf = 0; vf < 8; vf++) {
+    const rank = flipped ? vr : 7 - vr, file = flipped ? 7 - vf : vf, sq = rank * 8 + file;
+    const d = document.createElement('div');
+    d.className = 'sq ' + ((rank + file) % 2 ? 'light' : 'dark');
+    d.dataset.sq = makeSquare(sq);
+    if (last && (sq === last.from || sq === last.to)) d.classList.add('last');
+    if (best && (sq === best.from || sq === best.to)) d.classList.add('best');
+    if (sq === checkSq) d.classList.add('check');
+    const p = pos.board.get(sq);
+    if (p) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`; d.appendChild(pc); }
+    if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; d.appendChild(s); }
+    if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
+    frag.appendChild(d);
+  }
+  el.replaceChildren(frag);
+  const top = flipped ? 'white' : 'black';
+  for (const [where, color] of [['top', top], ['bot', opposite(top)]]) {
+    const id = `${b === 0 ? 'a' : 'b'}-${where}`;
+    let h = `<span class="who ${(b === 0) === (color === R.you) ? 'us' : 'them'}">${seatR(b, color)}</span>`;
+    for (const r of ROLES) if (pos.pockets[color][r]) h += `<button class="pk" disabled style="background-image:url('${pieceImg(color, r)}')">${pos.pockets[color][r] > 1 ? `<i>${pos.pockets[color][r]}</i>` : ''}</button>`;
+    $(id).innerHTML = h;
+    $(id + '-clock').hidden = true;
+  }
+}
+function renderReview() {
+  const st = R.states[R.idx];
+  const cur = R.idx > 0 ? R.events[R.idx - 1] : null;
+  for (let b = 0; b < 2; b++) {
+    const pos = setupPosition('crazyhouse', parseFen(st[b]).unwrap()).unwrap();
+    const lastOnB = [...R.events.slice(0, R.idx)].reverse().find(e => e.b === b);
+    const best = cur && cur.b === b && R.done && cur.bestSan && !['best', 'great', 'brilliant'].includes(cur.cls) ? parseUci(cur.best) : null;
+    drawStatic(b, pos, lastOnB ? lastOnB.move : null, best);
+    $(b === 0 ? 'moves-a' : 'moves-b').textContent = '';
+  }
+  const res = R.result;
+  $('b-status').textContent = 'Game review' + (res ? ` — ${res.winnerTeam === 'us' ? 'your team won' : res.winnerTeam === 'them' ? 'your team lost' : 'draw'}${res.reason ? ` (${res.reason})` : ''}` : '') + (R.done ? '' : ' — analysing…');
+  $('b-status').classList.remove('over');
+  $('b-title').textContent = R.partnerHuman ? 'Board B — you played your partner’s seat too' : 'Board B — your partner';
+  renderReviewPanel();
+}
+function renderReviewPanel() {
+  $('rv').hidden = !R; $('play-ctrl').hidden = !!R; $('rv-nav').hidden = !R; $('b-goal').hidden = !!R;
+  if (!R) return;
+  $('rv-progress-wrap').hidden = R.done;
+  $('rv-progress').style.width = Math.round(R.progress * 100) + '%';
+  $('rv-progress-text').textContent = engine.ready ? `Analysing every move on both boards… ${Math.round(R.progress * 100)}%` : 'Loading Stockfish…';
+  $('rv-summary').hidden = !R.done;
+  // timeline list
+  const html = R.events.map((e, i) => {
+    const c = R.done && e.cls ? CLASSES[e.cls] : null;
+    return `<a href="#" data-i="${i}" class="tl${i === R.idx - 1 ? ' at' : ''}"><b class="bd">${e.b === 0 ? 'A' : 'B'}</b>${e.num}${e.color === 'black' ? '…' : '.'} ${e.san}${c ? `<span class="badge" style="background:${c.color}">${c.sym}</span>` : ''}</a>`;
+  }).join(' ');
+  $('rv-list').innerHTML = html || '<span class="muted">No moves.</span>';
+  for (const a of $('rv-list').querySelectorAll('a')) a.onclick = ev => { ev.preventDefault(); R.idx = +a.dataset.i + 1; render(); };
+  const at = $('rv-list').querySelector('a.at'); if (at) $('rv-list').scrollTop = at.offsetTop - $('rv-list').offsetTop - 30;
+  $('rv-prev').disabled = $('rv-first').disabled = R.idx === 0;
+  $('rv-next').disabled = $('rv-last').disabled = R.idx === R.events.length;
+  if (!R.done) return;
+  const seats = SEATS(R);
+  const pick = (b, c) => R.events.filter(e => e.b === b && e.color === c);
+  $('rv-acc').innerHTML = seats.map(([b, c, label]) => {
+    const ev = pick(b, c);
+    const acc = ev.length ? ev.reduce((x, e) => x + e.acc, 0) / ev.length : null;
+    return `<div><b>${acc == null ? '–' : acc.toFixed(1) + '%'}</b><span>${label}</span></div>`;
+  }).join('');
+  $('rv-counts').innerHTML = `<tr><td></td>${seats.map(s => `<td class="n muted">${s[2]}</td>`).join('')}</tr>` + CLASS_ORDER.filter(k => k !== 'brilliant' && k !== 'book').map(k =>
+    `<tr><td><span class="badge" style="background:${CLASSES[k].color}">${CLASSES[k].sym}</span> ${CLASSES[k].label}</td>${seats.map(([b, c]) => `<td class="n">${pick(b, c).filter(e => e.cls === k).length}</td>`).join('')}</tr>`).join('');
+  const cur = R.idx > 0 ? R.events[R.idx - 1] : null;
+  if (cur) {
+    const c = CLASSES[cur.cls];
+    let note = `<b>Board ${cur.b === 0 ? 'A' : 'B'} · ${cur.num}${cur.color === 'black' ? '…' : '.'} ${cur.san}</b> <span class="badge" style="background:${c.color}">${c.sym}</span> ${seatR(cur.b, cur.color)}: <b style="color:${c.color}">${c.label}</b>`;
+    if (cur.bestSan && !['best', 'great'].includes(cur.cls)) note += ` · Best was <b>${cur.bestSan}</b> (shown in blue)`;
+    $('rv-note').innerHTML = note;
+  } else $('rv-note').textContent = 'Start. Use ▶ or tap a move to step through both boards in the order they were played.';
+}
+function exitReview() {
+  if (!R) return;
+  R.gen = null; R = null;
+  if (location.search.includes('review=')) history.replaceState(null, '', '/bughouse');
+  render();
+}
+async function openSaved(id) {
+  try {
+    const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
+    const g = r.ok ? (await r.json()).game : null;
+    const extra = g && g.extra ? JSON.parse(g.extra) : null;
+    if (!extra || !Array.isArray(extra.timeline)) { $('b-status').textContent = 'This Bughouse game was saved before reviews were available, so it can’t be reviewed.'; return; }
+    startReview(extra);
+  } catch (e) { $('b-status').textContent = 'Could not open that game.'; }
+}
+
 // ---------------------------------------------------------------- boot
 function boot() {
   $('b-time').innerHTML = Object.entries(TIMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
@@ -356,12 +542,27 @@ function boot() {
   $('b-level').innerHTML = Object.entries(LEVELS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   $('b-level').value = 'intermediate';
   loadSettings();
-  $('b-new').onclick = newGame;
+  $('b-new').onclick = () => { exitReview(); newGame(); };
+  $('b-review').onclick = () => { if (G && G.over) startReview({ timeline: G.timeline, you: G.you, partnerHuman: G.partnerHuman, result: G.over }); };
+  $('rv-first').onclick = () => { R.idx = 0; render(); };
+  $('rv-prev').onclick = () => { R.idx = Math.max(0, R.idx - 1); render(); };
+  $('rv-next').onclick = () => { R.idx = Math.min(R.events.length, R.idx + 1); render(); };
+  $('rv-last').onclick = () => { R.idx = R.events.length; render(); };
+  $('rv-exit').onclick = exitReview;
+  document.addEventListener('keydown', e => {
+    if (!R || /input|select|textarea/i.test(e.target.tagName)) return;
+    if (e.key === 'ArrowLeft') $('rv-prev').click();
+    if (e.key === 'ArrowRight') $('rv-next').click();
+  });
   $('b-resign').onclick = () => { if (G && !G.over && confirm('Resign for your team?')) finish('them', 'You resigned'); };
+  const rid = new URLSearchParams(location.search).get('review');
   newGame();
-  engine.start().then(() => { render(); schedule(); }).catch(() => { engine.failed = true; render(); });
-  setInterval(() => { if (G && !G.over) { checkEnd(); updateClocks(); schedule(); } }, 150);
-  window.__bug = { get G() { return G; }, play, engine, newGame, onPocket, onSquare, render, myTurn,
+  if (rid) { G.over = { winnerTeam: null, reason: '' }; G.saved = true; }
+  engine.readyPromise = engine.start();
+  engine.readyPromise.then(() => { render(); schedule(); }).catch(() => { engine.failed = true; render(); });
+  if (rid) openSaved(rid);
+  setInterval(() => { if (G && !G.over && !R) { checkEnd(); updateClocks(); schedule(); } }, 150);
+  window.__bug = { get R() { return R; }, startReview, get G() { return G; }, play, engine, newGame, onPocket, onSquare, render, myTurn,
     setFen(b, fen) { G.boards[b].pos = setupPosition('crazyhouse', parseFen(fen).unwrap()).unwrap(); G.boards[b].last = null; render(); } };
 }
 document.addEventListener('DOMContentLoaded', boot);
