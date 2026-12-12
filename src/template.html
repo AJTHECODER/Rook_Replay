@@ -98,6 +98,22 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 .clock[hidden], .rv[hidden], #review-wrap[hidden], #rv-nav[hidden], #game-btns[hidden] { display: none !important; }
 .badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 4px; border-radius: 9px; font-size: 11px; font-weight: 800; color: #111; margin-left: 3px; vertical-align: 1px; }
 #moves .mv { cursor: pointer; }
+#moves.exploring .mv.at { background: var(--accent); color: #102010; border-radius: 4px; padding: 0 4px; }
+#moves.exploring .mv.ahead { opacity: .45; }
+#moves.exploring .mv.own { font-style: italic; color: #8ab4f8; }
+#moves.exploring .mv.own.at { color: #102010; }
+.ex-note { background: var(--panel); border-left: 3px solid var(--accent); border-radius: 6px; padding: 8px 10px; margin: 8px 0; font-size: 14px; white-space: pre-wrap; }
+#ex-dialog { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 50; display: flex; align-items: center; justify-content: center; padding: 12px; }
+#ex-dialog[hidden] { display: none; }
+.ex-card { background: var(--panel); border-radius: 12px; padding: 14px; width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; }
+.ex-card h2 { margin: 0 0 6px; font-size: 18px; }
+.ex-card textarea { width: 100%; box-sizing: border-box; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 13px/1.4 ui-monospace, Menlo, monospace; resize: vertical; }
+.ex-row { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+.filebtn { display: inline-block; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 14px; }
+#ex-msg { font-size: 13px; margin: 4px 0; }
+#ex-games { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; margin: 6px 0; }
+.exg { text-align: left; display: flex; flex-direction: column; gap: 2px; }
+.exg span { font-size: 12px; color: var(--muted); }
 #moves.reviewing .mv.at { background: var(--accent); color: #102010; border-radius: 4px; padding: 0 4px; }
 .sq.best::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 4px #3d8bfd; z-index: 2; }
 .rv-acc { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
@@ -130,6 +146,18 @@ optgroup { color: var(--muted); }
       <button id="flip">Flip board</button>
       <button id="pgn">Copy PGN</button>
     </div>
+    <div class="under" id="ex-nav" hidden>
+      <button id="ex-first" aria-label="Start">⏮</button>
+      <button id="ex-prev" aria-label="Back one move">◀</button>
+      <button id="ex-next" aria-label="Forward one move">▶</button>
+      <button id="ex-last" aria-label="End">⏭</button>
+      <button id="ex-flip">Flip</button>
+      <button id="ex-back" hidden>Back to game</button>
+      <button id="ex-review" class="primary">Review game</button>
+      <button id="ex-pgn">Copy PGN</button>
+      <button id="ex-close">Close explorer</button>
+    </div>
+    <div class="ex-note" id="ex-note" hidden></div>
     <div class="under" id="rv-nav" hidden>
       <button id="rv-first" aria-label="First move">⏮</button>
       <button id="rv-prev" aria-label="Previous move">◀</button>
@@ -160,6 +188,7 @@ optgroup { color: var(--muted); }
       <div class="row" id="opening-row"><label for="opening">Practise</label><select id="opening"></select></div>
       <div class="row"><label for="tc">Clock</label><select id="tc"></select></div>
       <button class="primary" id="new-game" style="width:100%">Start new game</button>
+      <button id="open-explorer" style="width:100%;margin-top:8px">📂 Open Explorer — import a PGN</button>
       <a href="/bughouse" class="muted" style="display:block;font-size:13px;margin-top:8px">♞ Play Bughouse (2 boards, with a Stockfish partner) →</a>
       <div class="muted" style="font-size:12px;margin-top:8px">Chess960: leave the number empty for a random starting position (0–959).</div>
     </section>
@@ -191,6 +220,21 @@ optgroup { color: var(--muted); }
 </div>
 <div id="promo" hidden><div class="promo-card"><div>Promote to</div><div id="promo-row"></div><button id="promo-cancel">Cancel</button></div></div>
 <div id="flash" hidden></div>
+<div id="ex-dialog" hidden><div class="ex-card">
+  <h2>Open Explorer</h2>
+  <div class="muted" style="font-size:13px;margin-bottom:8px">Paste a PGN or choose a .pgn file. You can step through the game, play your own moves from any position, see Stockfish's evaluation and review it.</div>
+  <textarea id="ex-text" rows="7" placeholder='[White "Carlsen"]&#10;[Black "Nepomniachtchi"]&#10;&#10;1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 …'></textarea>
+  <div class="ex-row">
+    <label class="filebtn">Choose .pgn file<input type="file" id="ex-file" accept=".pgn,.txt,text/plain,application/x-chess-pgn" hidden></label>
+    <button id="ex-open" class="primary">Open</button>
+  </div>
+  <div id="ex-msg" class="muted"></div>
+  <div id="ex-games" hidden></div>
+  <div class="ex-row">
+    <button id="ex-blank" class="link">Or explore from the starting position</button>
+    <button id="ex-cancel">Cancel</button>
+  </div>
+</div></div>
 <script>/*__APP__*/</script>
 </body>
 </html>

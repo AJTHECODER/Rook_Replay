@@ -2,6 +2,7 @@
 import { normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan, parseSan } from 'chessops/san';
+import { parsePgn, startingPosition } from 'chessops/pgn';
 import { defaultPosition, setupPosition } from 'chessops/variant';
 import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
 import PIECES from './pieces.json';
@@ -409,9 +410,12 @@ const state = {
   variant: 'standard', posId: 518, startFen: STANDARD_FEN, moves: [], player: 'white',
   preset: 'intermediate', variety: 'balanced', showEval: true, flipped: false,
   tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false,
-  mode: 'engine', customOpening: null,
+  mode: 'engine', customOpening: null, explore: null,
 };
-const human = () => state.mode === 'human';
+// Explorer: state.explore = { names, event, result, game: [uci], notes: [text], line: [uci], idx }
+// state.moves is always explore.line.slice(0, explore.idx). Both sides move freely, no engine replies, nothing saved to stats.
+const exploring = () => state.mode === 'explore' && !!state.explore;
+const human = () => state.mode === 'human' || exploring();
 const sideName = c => (c === 'white' ? 'White' : 'Black');
 let derived = null;      // { pos, positions, history, lastRep, outcome, book }
 let selected = null;     // square number
@@ -425,8 +429,8 @@ let me = null;           // logged-in user
 
 function save() {
   try {
-    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening } = state;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening }));
+    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore } = state;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore }));
   } catch (e) { /* storage unavailable */ }
 }
 function load() {
@@ -449,9 +453,11 @@ function load() {
       opening: openingById(s.opening) ? s.opening : null,
       bookMistakes: s.bookMistakes | 0,
       saved: !!s.saved,
-      mode: s.mode === 'human' ? 'human' : 'engine',
+      mode: s.mode === 'human' ? 'human' : s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? 'explore' : 'engine',
       customOpening: s.customOpening || null,
+      explore: s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? s.explore : null,
     });
+    if (state.explore) state.moves = state.explore.line.slice(0, state.explore.idx);
     state.flipped = state.player === 'black';
     return true;
   } catch (e) { return false; }
@@ -461,6 +467,7 @@ function recompute() {
   const rules = VARIANTS[state.variant].rules;
   const r = replay(state.startFen, state.moves, rules);
   state.moves = r.history.map(h => h.uci); // drop anything illegal
+  if (exploring() && state.explore.idx > state.moves.length) { state.explore.idx = state.moves.length; state.explore.line = state.explore.line.slice(0, state.moves.length); }
   let outcome = rulesOutcome(r.pos, r.lastRep, rules);
   if (!outcome && state.resigned) outcome = { winner: opposite(state.resigned), termination: 'Resignation' };
   if (!outcome && state.flag) {
@@ -607,6 +614,7 @@ async function maybeEngineMove() {
 
 async function runAnalysis() {
   const ply = state.moves.length;
+  const key = state.moves.join(' ');
   const engine = currentEngine();
   if (review || !engineIsReady() || thinking) return;
   if (derived.outcome) { analysis = { forPly: ply, eval: gameOverEval(), lines: [], best: null }; render(); return; }
@@ -618,7 +626,7 @@ async function runAnalysis() {
     variant: VARIANTS[state.variant].uci, position: enginePositionFor(state.variant, state.startFen, derived.history),
     skill: 20, limit: false, multipv: 3, ms: 700, depth: null,
   });
-  if (!res || review || state.moves.length !== ply || state.variant !== variantAtStart) return;
+  if (!res || review || state.moves.join(' ') !== key || state.variant !== variantAtStart) return;
   const sign = pos.turn === 'white' ? 1 : -1;
   const lines = res.lines.filter(l => l.score && l.pv.length).map((l, i) => {
     const ev = { type: l.score.type, value: l.score.value * sign };
@@ -642,10 +650,16 @@ function applyMove(uci) {
   const capture = !!(mv && mv.from !== undefined && (before.board.get(mv.to) && !isCastle(before, mv) ||
     (before.board.get(mv.from) && before.board.get(mv.from).role === 'pawn' && squareFile(mv.from) !== squareFile(mv.to))));
   clockOnMove(before.turn);
+  if (exploring()) {
+    const ex = state.explore;
+    if (ex.line[ex.idx] !== uci) ex.line = ex.line.slice(0, ex.idx).concat([uci]);
+    ex.idx++;
+    analysis = null;
+  }
   state.moves.push(uci);
   clearSelection(); hintMove = null;
   recompute(); afterChange();
-  if (human() && settings.autoFlip && !derived.outcome) state.flipped = derived.pos.turn === 'black';
+  if (state.mode === 'human' && settings.autoFlip && !derived.outcome) state.flipped = derived.pos.turn === 'black';
   save(); render();
   playSound(derived.outcome ? 'end' : derived.pos.isCheck() && VARIANTS[state.variant].rules !== 'antichess' ? 'check' : capture ? 'capture' : 'move');
   kick();
@@ -756,8 +770,9 @@ function startGame(variant, id, color, opts = {}) {
     variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
     flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false,
-    mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null,
+    mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null,
   });
+  closeExplorerDialog();
   if (state.mode === 'human') { state.player = 'white'; state.flipped = false; state.opening = null; }
   analysis = null; hintMove = null; clearSelection();
   recompute(); save(); render();
@@ -827,7 +842,7 @@ function pgnFor(g) {
   const sf = `Stockfish (${DIFFICULTY[g.preset] ? DIFFICULTY[g.preset].label : 'Stockfish'})`;
   const res = resultString(g.outcome);
   const headers = [
-    ['Event', 'Casual Game vs Stockfish'], ['Site', 'Rook_Replay'], ['Date', date], ['Round', '?'],
+    ['Event', g.event || 'Casual Game vs Stockfish'], ['Site', 'Rook_Replay'], ['Date', date], ['Round', '?'],
     ['White', g.names ? g.names.white : g.player === 'white' ? g.you : sf], ['Black', g.names ? g.names.black : g.player === 'black' ? g.you : sf],
     ['Result', res],
   ];
@@ -846,6 +861,14 @@ function pgnFor(g) {
   return headers.map(([k, v]) => `[${k} "${v}"]`).join('\n') + '\n\n' + (body + res).trim() + '\n';
 }
 function pgnText() {
+  if (exploring()) {
+    const ex = state.explore;
+    const lr = replay(state.startFen, ex.line, VARIANTS[state.variant].rules);
+    const whole = exploreSplit() === ex.line.length && ex.line.length === ex.game.length;
+    const outcome = whole && ex.result ? { winner: ex.result === '1-0' ? 'white' : ex.result === '0-1' ? 'black' : null } : null;
+    return pgnFor({ variant: state.variant, startFen: state.startFen, player: 'white', preset: null, tc: 'none', outcome, history: lr.history,
+      opening: null, names: ex.names, event: ex.event || 'Explorer' });
+  }
   const op = openingById(state.opening);
   return pgnFor({ variant: state.variant, startFen: state.startFen, player: state.player, preset: state.preset, tc: state.tc,
     outcome: derived.outcome, history: derived.history, opening: op ? op.name : null, you: me ? me.username : 'You',
@@ -880,6 +903,125 @@ let flashTimer = null;
 function flash(msg) {
   const el = $('flash'); el.textContent = msg; el.hidden = false;
   clearTimeout(flashTimer); flashTimer = setTimeout(() => { el.hidden = true; }, 2800);
+}
+
+// ---------------------------------------------------------------- explorer (import a PGN and explore it)
+let pgnChoices = [];
+const cleanComment = c => c.replace(/\[%[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+// PGN text -> [{ variant, startFen, moves, notes, names, event, result, error? }]
+function gamesFromPgn(text) {
+  const out = [];
+  for (const game of parsePgn(text)) {
+    const h = game.headers;
+    const names = { white: h.get('White') && h.get('White') !== '?' ? h.get('White') : 'White', black: h.get('Black') && h.get('Black') !== '?' ? h.get('Black') : 'Black' };
+    const date = (h.get('UTCDate') || h.get('Date') || '').replace(/\?/g, '').replace(/\.+$/, '');
+    const event = [h.get('Event') && h.get('Event') !== '?' ? h.get('Event') : '', date.slice(0, 4)].filter(Boolean).join(' ');
+    const result = ['1-0', '0-1', '1/2-1/2'].includes(h.get('Result')) ? h.get('Result') : null;
+    const start = startingPosition(h);
+    if (start.isErr) { out.push({ names, event, error: 'this variant or starting position is not supported' }); continue; }
+    const pos = start.value;
+    const vh = (h.get('Variant') || '').toLowerCase();
+    let variant = pos.rules === 'chess' ? (vh.includes('960') || vh.includes('fischer') ? 'chess960' : 'standard')
+      : Object.keys(VARIANTS).find(k => VARIANTS[k].rules === pos.rules);
+    if (!variant) { out.push({ names, event, error: 'this variant is not supported' }); continue; }
+    const startFen = makeFen(pos.toSetup());
+    const moves = [], notes = [];
+    const pre = (game.comments || []).map(cleanComment).filter(Boolean).join(' ');
+    let bad = null;
+    for (const node of game.moves.mainline()) {
+      const m = parseSan(pos, node.san);
+      if (!m) { bad = node.san; break; }
+      moves.push(makeUci(m));
+      notes.push((node.comments || []).map(cleanComment).filter(Boolean).join(' '));
+      pos.play(m);
+    }
+    if (!moves.length && !h.get('FEN')) { out.push({ names, event, error: bad ? `“${bad}” is not a legal move` : 'no moves found' }); continue; }
+    out.push({ variant, startFen, moves, notes, intro: pre, names, event, result, warning: bad ? `stopped at an illegal move (${bad})` : null });
+  }
+  return out;
+}
+function openExplorer(g) {
+  if (review) exitReview(true);
+  stopEngines(); thinking = false;
+  Object.assign(state, {
+    variant: g.variant, posId: g.variant === 'chess960' ? -1 : 518, startFen: g.startFen, moves: [], player: 'white', flipped: false,
+    tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: true, mode: 'explore', customOpening: null,
+    explore: { names: g.names, event: g.event || '', result: g.result || null, game: g.moves.slice(), notes: (g.notes || []).slice(), intro: g.intro || '', line: g.moves.slice(), idx: 0 },
+  });
+  analysis = null; hintMove = null; clearSelection();
+  recompute(); save();
+  closeExplorerDialog();
+  render();
+  ensureEngine(g.variant);
+  kick();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function exploreGo(i) {
+  if (!exploring() || review) return;
+  const ex = state.explore;
+  const n = Math.max(0, Math.min(ex.line.length, i));
+  if (n === ex.idx) return;
+  stopEngines(); thinking = false;
+  ex.idx = n;
+  state.moves = ex.line.slice(0, n);
+  analysis = null; hintMove = null; clearSelection();
+  recompute(); save(); render();
+  kick();
+}
+// How far the current line follows the imported game.
+function exploreSplit() {
+  const ex = state.explore;
+  let k = 0;
+  while (k < ex.line.length && k < ex.game.length && ex.line[k] === ex.game[k]) k++;
+  return k;
+}
+function exploreBackToGame() {
+  if (!exploring()) return;
+  const ex = state.explore;
+  const k = exploreSplit();
+  ex.line = ex.game.slice();
+  ex.idx = -1; // force exploreGo to refresh
+  exploreGo(Math.min(k, ex.game.length));
+}
+function closeExplorer() {
+  if (!exploring()) return;
+  if (review) exitReview(true);
+  startGame(state.variant === 'chess960' || state.variant === 'standard' ? 'standard' : state.variant, 518, 'white', { mode: 'engine' });
+}
+function showExplorerDialog() {
+  $('ex-dialog').hidden = false;
+  $('ex-games').hidden = true; $('ex-msg').textContent = '';
+  $('ex-text').focus();
+}
+function closeExplorerDialog() { const d = document.getElementById('ex-dialog'); if (d) d.hidden = true; }
+function loadPgnText(text) {
+  const msg = $('ex-msg');
+  let list;
+  try { list = gamesFromPgn(text || ''); } catch (e) { list = []; }
+  const ok = list.filter(g => !g.error && g.moves.length + 0 >= 0 && (g.moves.length || g.startFen));
+  if (!list.length) { msg.textContent = 'No games found. Paste a PGN (it starts with tags like [White "..."] or with moves like 1. e4 e5).'; return; }
+  if (!ok.length) { msg.textContent = 'Could not open this PGN: ' + list[0].error + '. Paste moves like 1. e4 e5 2. Nf3, or a full PGN with tags.'; return; }
+  if (ok.length === 1) { openExplorer(ok[0]); if (ok[0].warning) flash('Note: the PGN ' + ok[0].warning + '.'); return; }
+  pgnChoices = ok;
+  msg.textContent = `${ok.length} games in this PGN${list.length > ok.length ? ` (${list.length - ok.length} skipped)` : ''} — pick one:`;
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  $('ex-games').innerHTML = ok.slice(0, 500).map((g, i) =>
+    `<button class="exg" data-i="${i}"><b>${esc(g.names.white)} – ${esc(g.names.black)}</b><span>${esc([g.event, g.result ? g.result.replace('1/2-1/2', '½-½') : '', Math.ceil(g.moves.length / 2) + ' moves', g.variant !== 'standard' ? VARIANTS[g.variant].label : ''].filter(Boolean).join(' · '))}</span></button>`).join('');
+  $('ex-games').hidden = false;
+  for (const b of $('ex-games').querySelectorAll('.exg')) b.onclick = () => openExplorer(pgnChoices[+b.dataset.i]);
+}
+async function exploreDbGame(id) {
+  try {
+    const r = await fetch('/api/db/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
+    if (!r.ok) { flash('Could not open that game.'); ensureEngine(); return; }
+    const g = (await r.json()).game;
+    const pos = positionFromFen(STANDARD_FEN, 'chess');
+    const ucis = [];
+    for (const san of g.moves.split(' ')) { const m = parseSan(pos, san); if (!m) break; ucis.push(makeUci(m)); pos.play(m); }
+    history.replaceState(null, '', '/');
+    openExplorer({ variant: 'standard', startFen: STANDARD_FEN, moves: ucis, notes: [], names: { white: g.white || 'White', black: g.black || 'Black' },
+      event: [g.event, g.year].filter(Boolean).join(' '), result: ['1-0', '0-1', '1/2-1/2'].includes(g.result) ? g.result : null });
+  } catch (e) { flash('Could not open that game.'); }
 }
 
 // ---------------------------------------------------------------- game review
@@ -1106,15 +1248,21 @@ function render() {
     status = !rv.done ? 'Game review — analysing…'
       : 'Game review' + (rv.outcome ? ` — ${rv.outcome.winner ? won(rv.outcome.winner) : 'Draw'} (${rv.outcome.termination})` : '');
   } else if (outcome) {
-    const who = outcome.winner ? (human() ? `${sideName(outcome.winner)} wins` : outcome.winner === player ? 'You win' : 'Stockfish wins') : 'Draw';
+    const who = outcome.winner ? (exploring() ? `${state.explore.names[outcome.winner]} wins` : human() ? `${sideName(outcome.winner)} wins` : outcome.winner === player ? 'You win' : 'Stockfish wins') : 'Draw';
     status = `${who} — ${outcome.termination} (${resultString(outcome)})`;
   } else if (engine && engine.failed) status = 'Could not load the engine for ' + v.label + '. Please refresh the page.';
   else if (!engineIsReady() && !inPractice()) status = v.engine === 'fairy' ? 'Loading the ' + v.label + ' engine…' : 'Loading Stockfish…';
   else if (thinking) status = inPractice() ? 'Stockfish plays a book move…' : 'Stockfish is thinking…';
   else status = (human() ? `${sideName(pos.turn)} to move` : pos.turn === player ? 'Your move' : "Stockfish's move") + (checkSq !== undefined ? ' — check!' : '');
+  if (!rv && exploring()) {
+    const ex = state.explore;
+    const onGame = exploreSplit() >= ex.idx;
+    if (!outcome && onGame && ex.idx === ex.game.length && ex.result) status = `Game over — ${ex.result === '1-0' ? ex.names.white + ' won' : ex.result === '0-1' ? ex.names.black + ' won' : 'Draw'} (${ex.result.replace('1/2-1/2', '½-½')})`;
+    status = 'Explorer · ' + status;
+  }
   $('status').textContent = status;
   $('status').classList.toggle('over', !!outcome && !rv);
-  let label = (rv ? 'Reviewing: ' : '') + (variantKey === 'chess960' && !rv ? `Chess960 #${state.posId} · ${chess960BackRank(state.posId).toUpperCase()}` : v.label);
+  let label = (rv ? 'Reviewing: ' : '') + (variantKey === 'chess960' && !rv && state.posId >= 0 ? `Chess960 #${state.posId} · ${chess960BackRank(state.posId).toUpperCase()}` : v.label);
   if (v.rules === '3check' && pos.remainingChecks) {
     const rc = pos.remainingChecks;
     label += twoNames ? ` · Checks left: White ${rc.white}, Black ${rc.black}` : ` · Checks left: You ${rc[player]}, Stockfish ${rc[opposite(player)]}`;
@@ -1125,7 +1273,9 @@ function render() {
     const on = openingFor(history.slice(0, rv ? rv.idx : history.length).map(h => h.san));
     if (on) label += ` · ${on.eco} ${on.name}`;
   }
-  $('pos-label').textContent = label + (rv && rv.names ? ` · ${rv.names.white} – ${rv.names.black}` : twoNames ? ' · Two players' : ` · You play ${player}`);
+  $('pos-label').textContent = label + (rv && rv.names ? ` · ${rv.names.white} – ${rv.names.black}`
+    : !rv && exploring() ? ` · ${state.explore.names.white} – ${state.explore.names.black}${state.explore.event ? ' · ' + state.explore.event : ''}`
+    : twoNames ? ' · Two players' : ` · You play ${player}`);
   const op = !rv && openingById(state.opening);
   let goalText = v.goal || '';
   if (op) {
@@ -1139,7 +1289,7 @@ function render() {
   // captured pieces / crazyhouse pockets
   const topColor = flipped ? 'white' : 'black';
   const botColor = opposite(topColor);
-  const name = c => (rv && rv.names ? rv.names[c] : !rv && human() ? sideName(c) : c === player ? (me ? me.username : 'You') : 'Stockfish');
+  const name = c => (rv && rv.names ? rv.names[c] : !rv && exploring() ? state.explore.names[c] : !rv && human() ? sideName(c) : c === player ? (me ? me.username : 'You') : 'Stockfish');
   if (pos.pockets) {
     const pocketHtml = c => {
       const side = pos.pockets[c];
@@ -1177,8 +1327,24 @@ function render() {
     const cls = rv ? (i === rv.idx - 1 ? ' at' : '') : (i === history.length - 1 ? ' cur' : '');
     html += `<span class="mv${cls}" data-i="${i}">${h.san}${badge}</span>`;
   }
+  if (!rv && exploring()) {
+    // whole line, with moves ahead of the board dimmed and your own moves marked
+    const ex = state.explore;
+    const lr = replay(state.startFen, ex.line, VARIANTS[state.variant].rules);
+    const split = exploreSplit();
+    html = '';
+    lr.history.forEach((h, i) => {
+      if (h.color === 'white' || i === 0) html += `<span class="num">${h.moveNumber}.${h.color === 'black' ? '..' : ''}</span>`;
+      html += `<span class="mv${i === ex.idx - 1 ? ' at' : ''}${i >= ex.idx ? ' ahead' : ''}${i >= split ? ' own' : ''}" data-i="${i}">${h.san}</span>`;
+    });
+  }
   ml.innerHTML = html || '<span class="muted">No moves yet.</span>';
-  if (rv) {
+  ml.classList.toggle('exploring', !rv && exploring());
+  if (!rv && exploring()) {
+    for (const el of ml.querySelectorAll('.mv')) el.onclick = () => exploreGo(+el.dataset.i + 1);
+    const at = ml.querySelector('.mv.at');
+    ml.scrollTop = at ? at.offsetTop - ml.offsetTop - 40 : 0;
+  } else if (rv) {
     for (const el of ml.querySelectorAll('.mv')) el.onclick = () => reviewGo(+el.dataset.i + 1);
     const at = ml.querySelector('.mv.at');
     if (at) ml.scrollTop = at.offsetTop - ml.offsetTop - 40;
@@ -1212,8 +1378,24 @@ function render() {
   renderReviewPanel();
 
   // buttons
-  $('game-btns').hidden = !!rv;
+  const ex = !rv && exploring() ? state.explore : null;
+  $('game-btns').hidden = !!rv || !!ex;
   $('rv-nav').hidden = !rv;
+  $('ex-nav').hidden = !ex;
+  $('ex-note').hidden = true;
+  if (ex) {
+    const split = exploreSplit();
+    $('ex-prev').disabled = $('ex-first').disabled = ex.idx === 0;
+    $('ex-next').disabled = $('ex-last').disabled = ex.idx === ex.line.length;
+    $('ex-back').hidden = split >= ex.line.length && ex.line.length === ex.game.length;
+    $('ex-review').textContent = split === ex.line.length && ex.line.length === ex.game.length ? 'Review game' : 'Review this line';
+    $('ex-review').disabled = !ex.line.length;
+    let note = '';
+    if (ex.idx === 0 && ex.intro) note = ex.intro;
+    else if (ex.idx > 0 && split >= ex.idx && ex.notes[ex.idx - 1]) note = ex.notes[ex.idx - 1];
+    if (split < ex.idx) note = `You're exploring your own moves from move ${Math.floor(split / 2) + 1}. Tap “Back to game” to return to the game.`;
+    if (note) { $('ex-note').textContent = note; $('ex-note').hidden = false; }
+  }
   $('hint').disabled = !myTurn() || (!engineIsReady() && !inPractice());
   $('hint').textContent = hintMove === 'pending' ? 'Thinking…' : 'Hint';
   $('undo').disabled = !state.moves.length || clockOn() || !!state.resigned || !!state.flag;
@@ -1331,7 +1513,7 @@ function boot() {
   $('sound').onchange = e => { settings.sound = e.target.checked; saveSettings(); if (settings.sound) playSound('move'); };
   $('autoflip').checked = settings.autoFlip;
   $('autoflip').onchange = e => { settings.autoFlip = e.target.checked; saveSettings(); };
-  $('mode').value = state.mode;
+  $('mode').value = state.mode === 'human' ? 'human' : 'engine';
   fillSelect($('difficulty'), DIFFICULTY, state.preset);
   fillSelect($('variety'), VARIETY, state.variety);
   fillSelect($('variant'), VARIANTS, state.variant);
@@ -1367,6 +1549,35 @@ function boot() {
       preset: state.preset, tc: state.tc, opening: op ? op.name : null, outcome: derived.outcome,
       names: human() ? { white: 'White', black: 'Black' } : null });
   };
+  $('open-explorer').onclick = showExplorerDialog;
+  $('ex-cancel').onclick = closeExplorerDialog;
+  $('ex-open').onclick = () => loadPgnText($('ex-text').value);
+  $('ex-blank').onclick = () => openExplorer({ variant: 'standard', startFen: STANDARD_FEN, moves: [], names: { white: 'White', black: 'Black' }, event: '' });
+  $('ex-file').onchange = e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    if (f.size > 20 * 1024 * 1024) { $('ex-msg').textContent = 'That file is too big (over 20 MB).'; return; }
+    const rd = new FileReader();
+    rd.onload = () => { $('ex-text').value = String(rd.result).slice(0, 200000); loadPgnText(String(rd.result)); };
+    rd.readAsText(f);
+    e.target.value = '';
+  };
+  $('ex-first').onclick = () => exploreGo(0);
+  $('ex-prev').onclick = () => exploring() && exploreGo(state.explore.idx - 1);
+  $('ex-next').onclick = () => exploring() && exploreGo(state.explore.idx + 1);
+  $('ex-last').onclick = () => exploring() && exploreGo(state.explore.line.length);
+  $('ex-flip').onclick = () => { state.flipped = !state.flipped; render(); };
+  $('ex-back').onclick = exploreBackToGame;
+  $('ex-close').onclick = closeExplorer;
+  $('ex-pgn').onclick = copyPgn;
+  $('ex-review').onclick = () => {
+    if (!exploring()) return;
+    const ex = state.explore;
+    const whole = exploreSplit() === ex.line.length && ex.line.length === ex.game.length;
+    const res = whole && ex.result ? { winner: ex.result === '1-0' ? 'white' : ex.result === '0-1' ? 'black' : null, termination: ex.event || 'Result' } : null;
+    startReview({ variant: state.variant, startFen: state.startFen, moves: ex.line.slice(), player: 'white', preset: null, tc: 'none',
+      opening: null, outcome: res, names: { ...ex.names } });
+  };
   $('rv-first').onclick = () => reviewGo(0);
   $('rv-prev').onclick = () => review && reviewGo(review.idx - 1);
   $('rv-next').onclick = () => review && reviewGo(review.idx + 1);
@@ -1379,7 +1590,13 @@ function boot() {
     reviewGo(Math.round(((e.clientX - rect.left) / rect.width) * review.history.length));
   };
   document.addEventListener('keydown', e => {
-    if (!review || /input|select|textarea/i.test(e.target.tagName)) return;
+    if (/input|select|textarea/i.test(e.target.tagName)) return;
+    if (!review && exploring()) {
+      if (e.key === 'ArrowLeft') exploreGo(state.explore.idx - 1);
+      if (e.key === 'ArrowRight') exploreGo(state.explore.idx + 1);
+      return;
+    }
+    if (!review) return;
     if (e.key === 'ArrowLeft') reviewGo(review.idx - 1);
     if (e.key === 'ArrowRight') reviewGo(review.idx + 1);
   });
@@ -1389,6 +1606,7 @@ function boot() {
   const q = new URLSearchParams(location.search);
   if (q.get('review')) openSavedGame(q.get('review'));
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
+  else if (q.get('explore')) exploreDbGame(q.get('explore'));
   else if (q.get('practice') !== null && q.get('practice') !== '') startPracticeFromDb(parseInt(q.get('practice'), 10), q.get('side'));
   else { ensureEngine(); if (engineIsReady()) kick(); }
 
@@ -1404,7 +1622,7 @@ function boot() {
     ensureEngine(vk);
     kick();
   };
-  window.__chessApp = { state, get derived() { return derived; }, applyMove, setPosition, startGame, startReview, chess960BackRank, chess960Fen, pgnText,
+  window.__chessApp = { state, openExplorer, exploreGo, gamesFromPgn, loadPgnText, get derived() { return derived; }, applyMove, setPosition, startGame, startReview, chess960BackRank, chess960Fen, pgnText,
     variantStartFen, get thinking() { return thinking; }, get engineReady() { return engineIsReady(); }, get review() { return review; },
     get engineName() { const e = currentEngine(); return e && e.name; }, get analysis() { return analysis; }, settings, openingFor };
 }

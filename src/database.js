@@ -210,6 +210,7 @@ async function openViewer(id) {
   $('v-title').textContent = `${g.white || '?'} – ${g.black || '?'}  ${g.result || ''}`;
   $('v-sub').textContent = [g.event, g.site && !/^https?:/.test(g.site) ? g.site : null, g.date, g.eco ? `${g.eco} ${g.opening || ''}` : g.opening].filter(Boolean).join(' · ');
   $('v-review').href = '/?dbgame=' + g.id;
+  $('v-openex').href = '/?explore=' + g.id;
   $('v-source').hidden = !(g.site && /^https:\/\/(lichess\.org|www\.chess\.com)\//.test(g.site));
   if (!$('v-source').hidden) $('v-source').href = g.site;
   renderViewer();
