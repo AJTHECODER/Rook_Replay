@@ -1,0 +1,19 @@
+// Used when this repository is deployed as a Cloudflare Worker (Workers & Pages > Import a repository).
+// Cloudflare Pages ignores this file and serves the "public" folder with public/_worker.js.
+{
+  "name": "rook-replay-2097",
+  "main": "public/_worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rook-replay-db",
+      "database_id": "9eb24f97-a718-4019-9471-dda98ea78527"
+    }
+  ]
+}
