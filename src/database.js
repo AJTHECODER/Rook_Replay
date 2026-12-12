@@ -2,7 +2,9 @@
 import { Chess } from 'chessops/chess';
 import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
-import { makeSquare, makeUci, squareFile, squareRank, opposite } from 'chessops/util';
+import { makeSquare, makeUci, parseUci, squareFile, squareRank, opposite } from 'chessops/util';
+import { normalizeMove } from 'chessops/chess';
+import { makeFen } from 'chessops/fen';
 import PIECES from './pieces.json';
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 
@@ -118,6 +120,75 @@ function lastMove(sans) {
   return m && m.from !== undefined ? m : m ? { to: m.to } : null;
 }
 
+// ---------------------------------------------------------------- evaluation bar (Stockfish 19 in a web worker)
+const EVAL_KEY = 'rook-replay-dbeval';
+let evalOn = true;
+try { evalOn = localStorage.getItem(EVAL_KEY) !== 'off'; } catch (e) {}
+const analyzer = {
+  w: null, cur: null, pending: null, busy: false,
+  start() {
+    if (this.w) return;
+    try { this.w = new Worker('/engine/stockfish-19-lite-single.js'); } catch (e) { this.w = null; return; }
+    this.w.onmessage = e => this.onLine(String(e.data));
+    this.w.onerror = () => { this.failed = true; };
+    this.w.postMessage('uci'); this.w.postMessage('setoption name MultiPV value 1'); this.w.postMessage('isready');
+  },
+  request(job) { this.start(); if (!this.w) return; this.pending = job; if (this.busy) this.w.postMessage('stop'); else this.next(); },
+  next() {
+    const j = this.pending; if (!j) return;
+    this.pending = null; this.cur = j; this.busy = true;
+    this.w.postMessage('position fen ' + j.fen);
+    this.w.postMessage('go movetime 3000');
+  },
+  onLine(l) {
+    if (l.startsWith('info') && l.includes(' pv ') && !l.includes('bound') && this.cur && !this.pending) {
+      const t = l.split(' '), si = t.indexOf('score'), di = t.indexOf('depth'), mi = t.indexOf('multipv');
+      if (mi >= 0 && t[mi + 1] !== '1') return;
+      this.cur.cb({ depth: +t[di + 1], score: { type: t[si + 1], value: +t[si + 2] }, pv: t.slice(t.indexOf('pv') + 1) });
+    } else if (l.startsWith('bestmove')) {
+      this.busy = false;
+      if (this.cur && !this.pending) this.cur.cb({ done: true });
+      this.cur = null;
+      this.next();
+    }
+  },
+};
+const whiteShare = ev => ev.type === 'mate' ? (ev.value > 0 ? 100 : ev.value < 0 ? 0 : 50) : 50 + 50 * (2 / (1 + Math.exp(-0.004 * ev.value)) - 1);
+const fmtEval = ev => ev.type === 'mate' ? (ev.value > 0 ? '+M' : '-M') + Math.abs(ev.value) : (ev.value > 0 ? '+' : '') + (ev.value / 100).toFixed(1);
+function setBar(prefix, ev, flipped, text) {
+  const bar = $(prefix + '-evbar'), line = $(prefix + '-evline');
+  bar.classList.toggle('off', !evalOn);
+  line.hidden = !evalOn;
+  if (!evalOn) return;
+  bar.classList.toggle('flip', flipped);
+  if (ev) {
+    const sh = whiteShare(ev);
+    bar.querySelector('i').style.height = sh + '%';
+    bar.classList.toggle('blackfav', sh < 50);
+    bar.querySelector('span').textContent = ev.type === 'mate' && ev.value === 0 ? '' : fmtEval(ev).replace('+', '');
+  }
+  if (text != null) line.innerHTML = text;
+}
+// Show the evaluation of a position (pos = chessops position) on the bar with this prefix ('ex' or 'v').
+function evaluate(prefix, pos, flipped) {
+  setBar(prefix, null, flipped, null);
+  if (!evalOn) return;
+  if (pos.isCheckmate()) { setBar(prefix, { type: 'mate', value: pos.turn === 'white' ? -1 : 1 }, flipped, '<b>Checkmate</b>'); $(prefix + '-evbar').querySelector('span').textContent = pos.turn === 'white' ? '0-1' : '1-0'; return; }
+  if (pos.isStalemate() || pos.isInsufficientMaterial()) { setBar(prefix, { type: 'cp', value: 0 }, flipped, '<b>Draw</b>'); return; }
+  const fen = makeFen(pos.toSetup());
+  const sign = pos.turn === 'white' ? 1 : -1;
+  setBar(prefix, null, flipped, '<span class="muted">Stockfish is thinking…</span>');
+  analyzer.request({ fen, cb: r => {
+    if (r.done || !r.score) return;
+    const ev = { type: r.score.type, value: r.score.value * sign };
+    const p = pos.clone(); const sans = [];
+    for (const u of r.pv.slice(0, 7)) { let m = parseUci(u); if (!m) break; if (m.from !== undefined) m = normalizeMove(p, m); if (!p.isLegal(m)) break; sans.push(makeSan(p, m)); p.play(m); }
+    const n = pos.fullmoves;
+    const pv = sans.map((s, i) => { const white = (pos.turn === 'white') === (i % 2 === 0); const num = n + Math.floor((i + (pos.turn === 'white' ? 0 : 1)) / 2); return (white ? num + '. ' : i === 0 ? num + '… ' : '') + s; }).join(' ');
+    setBar(prefix, ev, flipped, `<b>${fmtEval(ev)}</b> · ${ev.type === 'mate' ? 'forced mate' : 'depth ' + r.depth} · ${esc(pv)}`);
+  } });
+}
+
 // ---------------------------------------------------------------- explorer
 function gamesAt(sans) {
   const prefix = sans.join(' ');
@@ -131,6 +202,7 @@ function renderExplorer() {
   $('ex-moves-title').textContent = 'Moves played here';
   const pos = positionFor(line);
   drawBoard($('ex-board'), pos, lastMove(line), $('ex-flip').dataset.on === '1');
+  evaluate('ex', pos, $('ex-flip').dataset.on === '1');
   const on = openingFor(line);
   $('ex-name').textContent = on ? `${on.eco} · ${on.name}` : line.length ? 'Unnamed position' : 'Starting position';
   $('ex-line').innerHTML = line.length
@@ -187,6 +259,7 @@ function uciLine(sans) {
 function drawExplorerHeader() {
   const pos = positionFor(line);
   drawBoard($('ex-board'), pos, lastMove(line), $('ex-flip').dataset.on === '1');
+  evaluate('ex', pos, $('ex-flip').dataset.on === '1');
   const on = openingFor(line);
   $('ex-name').textContent = on ? `${on.eco} · ${on.name}` : line.length ? 'Unnamed position' : 'Starting position';
   $('ex-line').innerHTML = line.length
@@ -328,7 +401,9 @@ async function openViewer(id) {
 function renderViewer() {
   const v = viewer; if (!v) return;
   const sans = v.sans.slice(0, v.idx);
-  drawBoard($('v-board'), positionFor(sans), lastMove(sans), $('v-flip').dataset.on === '1');
+  const vpos = positionFor(sans);
+  drawBoard($('v-board'), vpos, lastMove(sans), $('v-flip').dataset.on === '1');
+  evaluate('v', vpos, $('v-flip').dataset.on === '1');
   $('v-moves').innerHTML = v.sans.map((s, i) => `${i % 2 === 0 ? `<span class="num">${i / 2 + 1}.</span>` : ''}<a href="#" data-i="${i}" class="${i === v.idx - 1 ? 'at' : ''}">${esc(s)}</a>`).join(' ');
   for (const a of $('v-moves').querySelectorAll('a')) a.onclick = e => { e.preventDefault(); v.idx = +a.dataset.i + 1; renderViewer(); };
   const on = openingFor(sans);
@@ -461,7 +536,17 @@ async function boot() {
   };
   $('ex-back').onclick = () => { line.pop(); renderExplorer(); };
   $('ex-reset').onclick = () => { line = []; renderExplorer(); };
-  for (const id of ['ex-flip', 'v-flip']) $(id).onclick = () => { $(id).dataset.on = $(id).dataset.on === '1' ? '0' : '1'; renderExplorer(); renderViewer(); };
+  for (const id of ['ex-flip', 'v-flip']) $(id).onclick = () => { $(id).dataset.on = $(id).dataset.on === '1' ? '0' : '1'; id === 'ex-flip' ? renderExplorer() : renderViewer(); };
+  for (const cb of document.querySelectorAll('.evon')) {
+    cb.checked = evalOn;
+    cb.onchange = () => {
+      evalOn = cb.checked;
+      for (const o of document.querySelectorAll('.evon')) o.checked = evalOn;
+      try { localStorage.setItem(EVAL_KEY, evalOn ? 'on' : 'off'); } catch (e) {}
+      if (!evalOn && analyzer.w && analyzer.busy) { analyzer.pending = null; analyzer.w.postMessage('stop'); }
+      if (viewer) renderViewer(); else renderExplorer();
+    };
+  }
   for (const id of ['s-player', 's-from', 's-to', 's-opening']) $(id).oninput = renderSearch;
   for (const id of ['s-result', 's-source']) $(id).onchange = renderSearch;
   $('o-search').oninput = renderOpenings;
@@ -469,7 +554,7 @@ async function boot() {
   $('v-prev').onclick = () => { viewer.idx = Math.max(0, viewer.idx - 1); renderViewer(); };
   $('v-next').onclick = () => { viewer.idx = Math.min(viewer.sans.length, viewer.idx + 1); renderViewer(); };
   $('v-last').onclick = () => { viewer.idx = viewer.sans.length; renderViewer(); };
-  $('v-close').onclick = () => { $('viewer').hidden = true; viewer = null; };
+  $('v-close').onclick = () => { $('viewer').hidden = true; viewer = null; renderExplorer(); };
   $('v-explore').onclick = () => { line = viewer.sans.slice(0, viewer.idx); tab('explorer'); renderExplorer(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   document.addEventListener('keydown', e => {
     if (!viewer || /input|select|textarea/i.test(e.target.tagName)) return;

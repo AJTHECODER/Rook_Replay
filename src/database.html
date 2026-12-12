@@ -24,6 +24,18 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 10px; }
 .two { display:grid; gap:14px; grid-template-columns:minmax(0,1fr); }
 @media (min-width: 860px) { .two { grid-template-columns:minmax(0,440px) minmax(0,1fr); align-items:start; } }
+.bwrap { display:flex; gap:6px; align-items:stretch; }
+.bwrap .board { flex:1; min-width:0; width:auto; }
+.evbar { width:22px; flex:none; border-radius:5px; overflow:hidden; background:#3a3a3a; position:relative; display:flex; flex-direction:column-reverse; }
+.evbar.flip { flex-direction:column; }
+.evbar i { display:block; background:#f2f2f2; height:50%; transition:height .35s ease; }
+.evbar span { position:absolute; left:0; right:0; text-align:center; font-size:10px; font-weight:800; bottom:3px; color:#222; }
+.evbar.blackfav span { bottom:auto; top:3px; color:#eee; }
+.evbar.flip span { bottom:auto; top:3px; } .evbar.flip.blackfav span { top:auto; bottom:3px; }
+.evbar.off { display:none; }
+.evline { font-size:13px; min-height:18px; margin:6px 0 2px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.evline b { color:var(--text); }
+.evtoggle { display:inline-flex; align-items:center; gap:4px; margin-left:auto; }
 .board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; }
 .sq { position:relative; } .sq.light { background:var(--light); } .sq.dark { background:var(--dark); }
 .sq.last.light { background:#f6f68a; } .sq.last.dark { background:#baca44; }
@@ -75,8 +87,9 @@ textarea { width:100%; min-height:110px; }
   <section id="explorer">
     <div class="two">
       <div class="card">
-        <div class="board" id="ex-board"></div>
-        <div class="row"><button id="ex-back">◀ Back</button><button id="ex-reset">Start</button><button id="ex-flip" data-on="0">Flip</button></div>
+        <div class="bwrap"><div class="evbar" id="ex-evbar"><i></i><span></span></div><div class="board" id="ex-board"></div></div>
+        <div class="evline" id="ex-evline"></div>
+        <div class="row"><button id="ex-back">◀ Back</button><button id="ex-reset">Start</button><button id="ex-flip" data-on="0">Flip</button><label class="muted small evtoggle"><input type="checkbox" class="evon" checked> Evaluation</label></div>
       </div>
       <div>
         <div class="card">
@@ -178,8 +191,9 @@ textarea { width:100%; min-height:110px; }
   <section class="card" id="viewer" hidden>
     <div class="row" style="justify-content:space-between"><div><b id="v-title"></b><div class="muted small" id="v-sub"></div></div><button class="small" id="v-close">Close</button></div>
     <div class="two">
-      <div><div class="board" id="v-board"></div>
-        <div class="row"><button id="v-first">⏮</button><button id="v-prev">◀</button><button id="v-next">▶</button><button id="v-last">⏭</button><button id="v-flip" data-on="0">Flip</button></div></div>
+      <div><div class="bwrap"><div class="evbar" id="v-evbar"><i></i><span></span></div><div class="board" id="v-board"></div></div>
+        <div class="evline" id="v-evline"></div>
+        <div class="row"><button id="v-first">⏮</button><button id="v-prev">◀</button><button id="v-next">▶</button><button id="v-last">⏭</button><button id="v-flip" data-on="0">Flip</button><label class="muted small evtoggle"><input type="checkbox" class="evon" checked> Evaluation</label></div></div>
       <div>
         <div class="muted small" id="v-opening"></div>
         <div class="vmoves" id="v-moves"></div>
