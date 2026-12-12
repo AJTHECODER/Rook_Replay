@@ -273,11 +273,19 @@ async function handleApi(request, env, path) {
   return err('Not found.', 404);
 }
 
-function page(env, request, name) {
+// Cross-origin isolation (needed for SharedArrayBuffer in the Fairy-Stockfish engine).
+function isolate(res) {
+  const r = new Response(res.body, res);
+  r.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  r.headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+  r.headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  return r;
+}
+async function page(env, request, name) {
   const url = new URL(request.url);
   url.pathname = name;
   url.search = '';
-  return env.ASSETS.fetch(new Request(url.toString(), { method: 'GET', headers: request.headers }));
+  return isolate(await env.ASSETS.fetch(new Request(url.toString(), { method: 'GET', headers: request.headers })));
 }
 function noDbPage() {
   return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -299,8 +307,8 @@ export default {
       catch (e) { return err(e && e.message === 'Expected JSON' ? 'Expected JSON.' : 'Something went wrong.', 500); }
     }
 
-    // Stockfish engine files (public, cacheable).
-    if (path.startsWith('/engine/') && request.method === 'GET') return env.ASSETS.fetch(request);
+    // Engine files (public). Served with cross-origin isolation so the variant engine can use threads.
+    if (path.startsWith('/engine/') && request.method === 'GET') return isolate(await env.ASSETS.fetch(request));
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';

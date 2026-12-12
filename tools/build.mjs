@@ -19,3 +19,5 @@ writeFileSync('../public/_worker.js', readFileSync('../src/worker.js', 'utf8'));
 console.log('index.html', (html.length / 1024).toFixed(0), 'KB');
 mkdirSync('../public/engine', { recursive: true });
 for (const f of ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm']) copyFileSync('node_modules/stockfish/bin/' + f, '../public/engine/' + f);
+mkdirSync('../public/engine/fairy', { recursive: true });
+for (const f of ['stockfish.js', 'stockfish.wasm', 'stockfish.worker.js']) copyFileSync('node_modules/fairy-stockfish-nnue.wasm/' + f, '../public/engine/fairy/' + f);
