@@ -441,20 +441,21 @@ async function startReview(data) {
     const fen = fens[i];
     const P = setupPosition('crazyhouse', parseFen(fen).unwrap()).unwrap();
     let item;
-    if (P.isCheckmate()) item = { w: 0 };
-    else if (P.isStalemate()) item = { w: 50 };
+    if (P.isCheckmate()) item = { w: 0, end: opposite(P.turn) };
+    else if (P.isStalemate()) item = { w: 50, end: 'draw' };
     else {
       const res = await engine.search(fen, 20, REVIEW_MS, 2);
       if (!R || R.gen !== myGen) return;
       const l1 = res.lines[0], l2 = res.lines[1];
       let bm = parseUci((l1 && l1.pv[0]) || res.best || '');
       if (bm && bm.from !== undefined) bm = normalizeMove(P, bm);
-      item = { w: l1 && l1.score ? winPct(l1.score) : 50, w2: l2 && l2.score ? winPct(l2.score) : null,
+      item = { sc: l1 && l1.score, w: l1 && l1.score ? winPct(l1.score) : 50, w2: l2 && l2.score ? winPct(l2.score) : null,
         best: bm && P.isLegal(bm) ? makeUci(bm) : null, bestSan: bm && P.isLegal(bm) ? makeSan(P, bm) : null };
     }
     R.cache.set(fen, item);
     R.progress = (i + 1) / fens.length;
     renderReviewPanel();
+    renderBars();
   }
   for (const e of events) {
     const a = R.cache.get(e.before), c = R.cache.get(e.after);
@@ -499,6 +500,29 @@ function drawStatic(b, pos, last, best) {
     $(id + '-clock').hidden = true;
   }
 }
+// One evaluation bar per board while reviewing.
+function renderBars() {
+  for (let b = 0; b < 2; b++) {
+    const bar = $(b === 0 ? 'a-evbar' : 'b-evbar');
+    bar.hidden = !R;
+    if (!R) continue;
+    const fen = R.states[R.idx][b];
+    const r = R.cache.get(fen);
+    const turn = fen.split(' ')[1] === 'w' ? 'white' : 'black';
+    const flipped = b === 0 ? R.you === 'black' : opposite(R.you) === 'black';
+    bar.classList.toggle('flip', flipped);
+    bar.classList.toggle('pending', !r);
+    let white = 50, label = '…';
+    if (r) {
+      white = turn === 'white' ? r.w : 100 - r.w;
+      if (r.end) label = r.end === 'white' ? '1-0' : r.end === 'black' ? '0-1' : '½';
+      else if (r.sc) { const v = r.sc.value * (turn === 'white' ? 1 : -1); label = r.sc.type === 'mate' ? 'M' + Math.abs(v) : (Math.abs(v) / 100).toFixed(1); }
+    }
+    bar.querySelector('i').style.height = white + '%';
+    bar.classList.toggle('blackfav', white < 50);
+    bar.querySelector('span').textContent = label;
+  }
+}
 function renderReview() {
   const st = R.states[R.idx];
   const cur = R.idx > 0 ? R.events[R.idx - 1] : null;
@@ -514,6 +538,7 @@ function renderReview() {
   $('b-status').classList.remove('over');
   $('b-title').textContent = R.partnerHuman ? 'Board B — you played your partner’s seat too' : 'Board B — your partner';
   renderReviewPanel();
+  renderBars();
 }
 function renderReviewPanel() {
   $('rv').hidden = !R; $('play-ctrl').hidden = !!R; $('rv-nav').hidden = !R; $('b-goal').hidden = !!R;
@@ -553,6 +578,7 @@ function renderReviewPanel() {
 function exitReview() {
   if (!R) return;
   R.gen = null; R = null;
+  renderBars();
   if (location.search.includes('review=')) history.replaceState(null, '', '/bughouse');
   render();
 }

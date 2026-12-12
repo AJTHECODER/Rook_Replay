@@ -1068,6 +1068,31 @@ async function exploreLichessGame(id, db) {
   } catch (e) { flash('Could not open that game.'); ensureEngine(); }
 }
 
+// Evaluation bar beside the board while reviewing (filled in as the review analyses each position).
+function renderReviewBar() {
+  const bar = $('rv-evbar');
+  const rv = review;
+  bar.hidden = !rv;
+  if (!rv) return;
+  const pos = rv.positions[rv.idx];
+  const r = rv.results[rv.idx];
+  bar.classList.toggle('flip', !!rv.flipped);
+  bar.classList.toggle('pending', !r);
+  let white = 50, label = '…';
+  if (r) {
+    white = pos.turn === 'white' ? r.w : 100 - r.w;
+    if (r.end) label = r.end === 'white' ? '1-0' : r.end === 'black' ? '0-1' : '½';
+    else if (r.sc) {
+      const v = r.sc.value * (pos.turn === 'white' ? 1 : -1);
+      label = r.sc.type === 'mate' ? 'M' + Math.abs(v) : (Math.abs(v) / 100).toFixed(1);
+    }
+  }
+  bar.querySelector('i').style.height = white + '%';
+  bar.classList.toggle('blackfav', white < 50);
+  bar.querySelector('span').textContent = label;
+  bar.title = r ? `White's winning chances: ${Math.round(white)}%` : 'Analysing…';
+}
+
 // ---------------------------------------------------------------- game review
 // g: { variant, startFen, moves, player, preset, tc, opening, outcome?, you? }
 async function startReview(g) {
@@ -1094,7 +1119,7 @@ async function startReview(g) {
     const over = pos.outcome();
     let item;
     if (over) {
-      item = { w: !over.winner ? 50 : over.winner === pos.turn ? 100 : 0, w2: null, best: null, pv: [] };
+      item = { w: !over.winner ? 50 : over.winner === pos.turn ? 100 : 0, w2: null, best: null, pv: [], end: over.winner || 'draw' };
     } else {
       const res = await engine.search({
         variant: VARIANTS[g.variant].uci, position: enginePositionFor(g.variant, g.startFen, r.history.slice(0, i)),
@@ -1104,11 +1129,12 @@ async function startReview(g) {
       if (!res) { i--; continue; } // an engine search was interrupted; retry this position
       const l1 = res.lines[0], l2 = res.lines[1];
       const bm = engineMove(pos, (l1 && l1.pv[0]) || res.bestmove);
-      item = { w: l1 ? winPct(l1.score) : 50, w2: l2 && l2.score ? winPct(l2.score) : null, best: bm ? makeUci(bm) : null, pv: l1 ? l1.pv : [] };
+      item = { w: l1 ? winPct(l1.score) : 50, w2: l2 && l2.score ? winPct(l2.score) : null, best: bm ? makeUci(bm) : null, pv: l1 ? l1.pv : [], sc: l1 ? l1.score : null };
     }
     review.results[i] = item;
     review.progress = (i + 1) / n;
     renderReviewPanel();
+    if (i === review.idx) renderReviewBar();
   }
   // Classify every move.
   const sans = r.history.map(h => h.san);
@@ -1420,6 +1446,7 @@ function render() {
       : '';
   }
   renderReviewPanel();
+  renderReviewBar();
 
   // buttons
   const ex = !rv && exploring() ? state.explore : null;

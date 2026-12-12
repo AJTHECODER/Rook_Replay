@@ -26,6 +26,16 @@ h1 { font-size: 18px; margin: 0 0 2px; letter-spacing: .2px; }
 .capline .cp { width: 18px; height: 18px; background-size: contain; display: inline-block; margin-right: -4px; }
 .capline b { margin-left: 8px; color: var(--text); }
 .drag-ghost { position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none; background-size: 100%; background-repeat: no-repeat; filter: drop-shadow(0 6px 8px rgba(0,0,0,.4)); }
+.bwrap { display:flex; gap:6px; align-items:stretch; }
+.bwrap > .bd { flex:1; min-width:0; width:auto !important; }
+.evbar { width:22px; flex:none; border-radius:5px; overflow:hidden; background:#3a3a3a; position:relative; display:flex; flex-direction:column-reverse; }
+.evbar[hidden] { display:none; }
+.evbar.flip { flex-direction:column; }
+.evbar i { display:block; background:#f2f2f2; height:50%; transition:height .35s ease; }
+.evbar span { position:absolute; left:0; right:0; text-align:center; font-size:10px; font-weight:800; bottom:3px; color:#222; }
+.evbar.blackfav span { bottom:auto; top:3px; color:#eee; }
+.evbar.flip span { bottom:auto; top:3px; } .evbar.flip.blackfav span { top:auto; bottom:3px; }
+.evbar.pending i { opacity:.5; }
 #board { touch-action: none; }
 #board { display: grid; grid-template-columns: repeat(8, 1fr); width: 100%; aspect-ratio: 1; border-radius: 6px;
   overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation;
@@ -136,7 +146,7 @@ optgroup { color: var(--muted); }
     <div class="status" id="status">Loading…</div>
     <div class="goal" id="goal" hidden></div>
     <div class="pline"><div class="capline" id="cap-top"></div><div class="clock" id="clock-top" hidden></div></div>
-    <div id="board" aria-label="Chess board"></div>
+    <div class="bwrap"><div class="evbar" id="rv-evbar" hidden><i></i><span></span></div><div id="board" class="bd" aria-label="Chess board"></div></div>
     <div class="pline"><div class="capline" id="cap-bot"></div><div class="clock" id="clock-bot" hidden></div></div>
     <div class="under" id="game-btns">
       <button id="undo">Take back</button>
