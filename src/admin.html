@@ -40,7 +40,7 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
 <div class="wrap">
   <header>
     <h1>♜ Rook_Replay · Admin</h1>
-    <div class="actions"><a href="/">← Back to chess</a> · <span class="muted" id="me"></span></div>
+    <div class="actions"><a href="/">← Back to chess</a> · <a href="/stats">Stats &amp; leaderboard</a> · <span class="muted" id="me"></span></div>
   </header>
 
   <section class="card">
@@ -65,7 +65,7 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
 
   <section class="card">
     <h2>Accounts</h2>
-    <div class="scroll"><table class="tbl"><thead><tr><th>Username</th><th>Status</th><th>Type</th><th>Joined</th><th>Last login</th><th>Code used</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Username</th><th>Status</th><th>Type</th><th>Games</th><th>Won / Drawn / Lost</th><th>Joined</th><th>Last login</th><th>Code used</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
   </section>
 </div>
 <div id="flash" hidden></div>
@@ -104,16 +104,18 @@ async function loadCodes() {
   }).join('') || '<tr><td colspan="8" class="muted">No codes yet.</td></tr>';
 }
 async function loadUsers() {
-  const { users } = await api('/api/admin/users');
+  const [{ users }, lb] = await Promise.all([api('/api/admin/users'), api('/api/leaderboard')]);
+  const st = {}; for (const p of lb.players) st[p.id] = p;
   $('users').innerHTML = users.map(u => `<tr><td><b>${esc(u.username)}</b></td>
     <td>${u.disabled ? '<span class="tag off">Disabled</span>' : '<span class="tag ok">Active</span>'}</td>
     <td>${u.role === 'admin' ? '<span class="tag adm">Admin</span>' : 'Player'}</td>
+    <td>${st[u.id] ? st[u.id].games : 0}</td><td>${st[u.id] ? `${st[u.id].wins} / ${st[u.id].draws} / ${st[u.id].losses}` : '—'}</td>
     <td>${fmt(u.created_at)}</td><td>${fmt(u.last_login_at)}</td><td class="mono">${esc(u.invite_code || '—')}</td>
     <td>${u.username === window.ME ? '<span class="muted">You</span>' : `<div class="actions">
       <button class="small" data-toggle="${u.id}" data-disabled="${u.disabled ? 0 : 1}">${u.disabled ? 'Enable' : 'Disable'}</button>
       <button class="small" data-reset="${u.id}" data-name="${esc(u.username)}">Reset password</button>
       <button class="small danger" data-del="${u.id}" data-name="${esc(u.username)}">Delete</button></div>`}</td></tr>`).join('')
-    || '<tr><td colspan="7" class="muted">No accounts yet.</td></tr>';
+    || '<tr><td colspan="9" class="muted">No accounts yet.</td></tr>';
 }
 
 $('f-codes').onsubmit = async e => {

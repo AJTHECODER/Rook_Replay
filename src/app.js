@@ -1,10 +1,12 @@
 // Rook_Replay — chess, Chess960 and variants vs Stockfish (browser port of chess_service.py)
 import { normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
-import { makeSan } from 'chessops/san';
+import { makeSan, parseSan } from 'chessops/san';
 import { defaultPosition, setupPosition } from 'chessops/variant';
 import { makeSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
 import PIECES from './pieces.json';
+import { OPENINGS, bookNode, cleanSan, openingById } from './openings.js';
+import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
 
 // ---------------------------------------------------------------- presets
 // Same presets as DIFFICULTY_PRESETS in chess_service.py.
@@ -22,6 +24,17 @@ const VARIETY = {
   balanced: { label: 'Balanced Variety',     multipv: 3, maxCpDrop: 40,  temperature: 25 },
   creative: { label: 'Creative Lines',       multipv: 4, maxCpDrop: 95,  temperature: 55 },
   wild:     { label: 'Wild / Unpredictable', multipv: 5, maxCpDrop: 180, temperature: 100 },
+};
+const TIME_CONTROLS = {
+  none: { label: 'No clock' },
+  '1+0': { label: '1 min (bullet)', base: 60, inc: 0 },
+  '3+0': { label: '3 min (blitz)', base: 180, inc: 0 },
+  '3+2': { label: '3 min + 2 sec', base: 180, inc: 2 },
+  '5+0': { label: '5 min', base: 300, inc: 0 },
+  '5+3': { label: '5 min + 3 sec', base: 300, inc: 3 },
+  '10+0': { label: '10 min (rapid)', base: 600, inc: 0 },
+  '10+5': { label: '10 min + 5 sec', base: 600, inc: 5 },
+  '15+10': { label: '15 min + 10 sec', base: 900, inc: 10 },
 };
 
 // Normal chess and Chess960 use Stockfish 19; the other variants use Fairy-Stockfish.
@@ -54,6 +67,7 @@ const VARIANT_END = {
 const VALUES = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
 const ROLE_ORDER = ['queen', 'rook', 'bishop', 'knight', 'pawn', 'king'];
 const STORE_KEY = 'chess960-vs-stockfish-v1';
+const REVIEW_MS = 350;
 
 // ---------------------------------------------------------------- Chess960 start positions
 // Scharnagl numbering (same as python-chess Board.from_chess960_pos; 518 = standard chess).
@@ -77,9 +91,9 @@ export function chess960Fen(id) {
   return `${r}/pppppppp/8/8/8/8/PPPPPPPP/${r.toUpperCase()} w KQkq - 0 1`;
 }
 const variantStartFen = v => makeFen(defaultPosition(VARIANTS[v].rules).toSetup());
+const STANDARD_FEN = chess960Fen(518);
 
 // ---------------------------------------------------------------- game model
-const rulesOf = () => VARIANTS[state.variant].rules;
 function positionFromFen(fen, rules) {
   return setupPosition(rules, parseFen(fen).unwrap()).unwrap();
 }
@@ -106,10 +120,15 @@ function engineMove(pos, uci) {
   const n = normalizeMove(pos, m);
   return pos.isLegal(n) ? n : null;
 }
+function sanOf(pos, move) {
+  const san = makeSan(pos, move);
+  return san.startsWith('@') ? 'P' + san : san; // pawn drops read better as P@e4
+}
 
-// Replays the game and returns everything the UI needs.
+// Replays a game and returns positions, SAN history and repetition info.
 function replay(startFen, ucis, rules) {
   let pos = positionFromFen(startFen, rules);
+  const positions = [pos];
   const history = [];
   const reps = new Map();
   const bump = p => { const k = repetitionKey(p); reps.set(k, (reps.get(k) || 0) + 1); return reps.get(k); };
@@ -120,18 +139,18 @@ function replay(startFen, ucis, rules) {
     if (!move || !pos.isLegal(move)) break;
     const color = pos.turn;
     const moveNumber = pos.fullmoves;
-    let san = makeSan(pos, move);
-    if (san.startsWith('@')) san = 'P' + san; // pawn drops read better as P@e4
+    const san = sanOf(pos, move);
     const std = standardUci(pos, move);
     pos = pos.clone();
     pos.play(move);
+    positions.push(pos);
     lastRep = bump(pos);
     history.push({ uci, std, san, color, moveNumber, from: move.from, to: move.to });
   }
-  return { pos, history, lastRep };
+  return { pos, positions, history, lastRep };
 }
 
-function outcomeOf(pos, lastRep, rules) {
+function rulesOutcome(pos, lastRep, rules) {
   const o = pos.outcome();
   if (o) {
     let termination;
@@ -170,6 +189,13 @@ function materialInfo(pos, startCount) {
   };
   return { byWhite: missing('black'), byBlack: missing('white'), diff };
 }
+// Material balance from `color`'s point of view (pockets count in Crazyhouse).
+function balance(pos, color) {
+  let b = 0;
+  for (const sq of pos.board.occupied) { const p = pos.board.get(sq); b += (p.color === color ? 1 : -1) * VALUES[p.role]; }
+  if (pos.pockets) for (const c of ['white', 'black']) for (const r of ['pawn', 'knight', 'bishop', 'rook', 'queen']) b += (c === color ? 1 : -1) * VALUES[r] * pos.pockets[c][r];
+  return b;
+}
 
 function describeEval(ev) {
   if (!ev) return 'Balanced';
@@ -198,7 +224,7 @@ function sanLine(pos, ucis, max = 6) {
   for (const u of ucis.slice(0, max)) {
     const m = engineMove(p, u);
     if (!m) break;
-    out.push(makeSan(p, m));
+    out.push(sanOf(p, m));
     p.play(m);
   }
   return out;
@@ -308,52 +334,57 @@ class Engine {
 }
 
 const engines = {};
-function currentEngineKey() { return VARIANTS[state.variant].engine; }
-function currentEngine() { return engines[currentEngineKey()]; }
+const engineKeyFor = variant => VARIANTS[variant].engine;
+// The engine that matters right now: the reviewed game's, or the live game's.
+const activeVariant = () => (review ? review.variant : state.variant);
+function currentEngine() { return engines[engineKeyFor(activeVariant())]; }
 function engineIsReady() { const e = currentEngine(); return !!(e && e.ready); }
-function ensureEngine() {
-  const key = currentEngineKey();
-  if (engines[key]) return;
-  const e = new Engine(ENGINES[key]);
-  engines[key] = e;
-  render();
-  e.start().then(() => {
+function ensureEngine(variant = activeVariant()) {
+  const key = engineKeyFor(variant);
+  if (!engines[key]) {
+    const e = new Engine(ENGINES[key]);
+    engines[key] = e;
+    e.startPromise = e.start().then(() => {
+      render();
+      if (!review && engineKeyFor(state.variant) === key) kick();
+    }).catch(() => { e.failed = true; render(); });
     render();
-    if (currentEngineKey() === key) kick();
-  }).catch(() => { e.failed = true; render(); });
-}
-// What the engine needs to know about the current game.
-function enginePosition() {
-  const key = currentEngineKey();
-  if (ENGINES[key].chess960) {
-    return 'fen ' + state.startFen + (state.moves.length ? ' moves ' + state.moves.join(' ') : '');
   }
-  const std = derived.history.map(h => h.std);
-  const fromStart = state.startFen === variantStartFen(state.variant);
-  return (fromStart ? 'startpos' : 'fen ' + state.startFen) + (std.length ? ' moves ' + std.join(' ') : '');
+  return engines[key];
+}
+// UCI "position ..." for a game: start FEN + moves, in the castling style the engine expects.
+function enginePositionFor(variant, startFen, history) {
+  if (ENGINES[engineKeyFor(variant)].chess960) {
+    const u = history.map(h => h.uci);
+    return 'fen ' + startFen + (u.length ? ' moves ' + u.join(' ') : '');
+  }
+  const std = history.map(h => h.std);
+  const fromStart = startFen === variantStartFen(variant);
+  return (fromStart ? 'startpos' : 'fen ' + startFen) + (std.length ? ' moves ' + std.join(' ') : '');
 }
 function stopEngines() { for (const k in engines) engines[k].cancelAll(); }
 
 // ---------------------------------------------------------------- app state
 const $ = id => document.getElementById(id);
 const state = {
-  variant: 'standard', posId: 518, startFen: chess960Fen(518), moves: [], player: 'white',
+  variant: 'standard', posId: 518, startFen: STANDARD_FEN, moves: [], player: 'white',
   preset: 'intermediate', variety: 'balanced', showEval: true, flipped: false,
+  tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false,
 };
-let derived = null;      // { pos, history, lastRep, outcome, startCount }
+let derived = null;      // { pos, positions, history, lastRep, outcome, book }
 let selected = null;     // square number
 let selectedDrop = null; // crazyhouse pocket role
 let targets = new Map(); // target square -> move
 let thinking = false;
 let analysis = null;     // { forPly, eval, lines, best }
 let hintMove = null;
+let review = null;       // game review in progress (see startReview)
+let me = null;           // logged-in user
 
 function save() {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({
-      variant: state.variant, posId: state.posId, startFen: state.startFen, moves: state.moves, player: state.player,
-      preset: state.preset, variety: state.variety, showEval: state.showEval,
-    }));
+    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved } = state;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved }));
   } catch (e) { /* storage unavailable */ }
 }
 function load() {
@@ -368,6 +399,13 @@ function load() {
       preset: DIFFICULTY[s.preset] ? s.preset : 'intermediate',
       variety: VARIETY[s.variety] ? s.variety : 'balanced',
       showEval: s.showEval !== false,
+      tc: TIME_CONTROLS[s.tc] ? s.tc : 'none',
+      clock: s.clock && typeof s.clock.white === 'number' ? s.clock : null,
+      flag: s.flag === 'white' || s.flag === 'black' ? s.flag : null,
+      resigned: s.resigned === 'white' || s.resigned === 'black' ? s.resigned : null,
+      opening: openingById(s.opening) ? s.opening : null,
+      bookMistakes: s.bookMistakes | 0,
+      saved: !!s.saved,
     });
     state.flipped = state.player === 'black';
     return true;
@@ -375,37 +413,127 @@ function load() {
 }
 
 function recompute() {
-  const rules = rulesOf();
+  const rules = VARIANTS[state.variant].rules;
   const r = replay(state.startFen, state.moves, rules);
   state.moves = r.history.map(h => h.uci); // drop anything illegal
-  derived = { ...r, outcome: outcomeOf(r.pos, r.lastRep, rules), startCount: countPieces(positionFromFen(state.startFen, rules)) };
+  let outcome = rulesOutcome(r.pos, r.lastRep, rules);
+  if (!outcome && state.resigned) outcome = { winner: opposite(state.resigned), termination: 'Resignation' };
+  if (!outcome && state.flag) {
+    const other = opposite(state.flag);
+    outcome = r.pos.hasInsufficientMaterial(other)
+      ? { winner: null, termination: 'Time out vs insufficient material' }
+      : { winner: other, termination: 'Time out' };
+  }
+  const book = state.opening ? bookNode(state.opening, r.history.map(h => h.san)) : null;
+  derived = { ...r, outcome, book };
 }
 
 function clearSelection() { selected = null; selectedDrop = null; targets = new Map(); }
 // After any change of position: let the engine move if it's its turn, otherwise analyse.
 function kick() {
+  if (review) return;
   if (!derived.outcome && derived.pos.turn !== state.player) maybeEngineMove().then(() => runAnalysis());
   else runAnalysis();
+}
+// Called whenever the live game may have just finished.
+function afterChange() {
+  if (derived.outcome && !state.saved && state.moves.length) {
+    state.saved = true;
+    save();
+    saveGameToServer();
+  }
+}
+const inPractice = () => !!(state.opening && derived.book && derived.book.children.size);
+
+// ---------------------------------------------------------------- clocks
+const clockOn = () => !!(state.clock && TIME_CONTROLS[state.tc] && TIME_CONTROLS[state.tc].base);
+function clockRunning() {
+  if (!clockOn() || !state.clock.started || derived.outcome || review) return null;
+  return derived.pos.turn;
+}
+function timeLeft(color) {
+  if (!clockOn()) return null;
+  const run = clockRunning();
+  return state.clock[color] - (run === color && state.clock.lastTs ? Date.now() - state.clock.lastTs : 0);
+}
+function clockOnMove(mover) {
+  if (!clockOn()) return;
+  const c = state.clock;
+  const now = Date.now();
+  if (c.started && c.lastTs) c[mover] = Math.max(0, c[mover] - (now - c.lastTs)) + TIME_CONTROLS[state.tc].inc * 1000;
+  if (!c.started && mover === 'white') c.started = true; // clocks start after White's first move
+  c.lastTs = now;
+}
+let pausedAt = null; // reviewing pauses the live clock
+function tick() {
+  if (!clockOn()) return;
+  if (review) { if (!pausedAt) pausedAt = Date.now(); return; }
+  if (pausedAt) { if (state.clock.lastTs) state.clock.lastTs += Date.now() - pausedAt; pausedAt = null; }
+  const run = clockRunning();
+  if (run && timeLeft(run) <= 0) {
+    state.clock[run] = 0;
+    state.flag = run;
+    stopEngines(); thinking = false;
+    recompute(); afterChange(); save(); render(); runAnalysis();
+    return;
+  }
+  renderClocks();
+}
+const fmtClock = ms => {
+  ms = Math.max(0, ms);
+  if (ms < 10000) return '0:' + (ms / 1000).toFixed(1).padStart(4, '0');
+  const s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+};
+function renderClocks() {
+  const on = clockOn() && !review;
+  const topColor = state.flipped ? 'white' : 'black';
+  for (const [id, color] of [['clock-top', topColor], ['clock-bot', opposite(topColor)]]) {
+    const el = $(id);
+    el.hidden = !on;
+    if (!on) continue;
+    const t = timeLeft(color);
+    el.textContent = fmtClock(t);
+    el.classList.toggle('run', clockRunning() === color);
+    el.classList.toggle('low', t < 10000 && state.clock.started);
+  }
 }
 
 // ---------------------------------------------------------------- engine turns
 async function maybeEngineMove() {
   const { pos, outcome } = derived;
   const engine = currentEngine();
-  if (outcome || !engineIsReady() || pos.turn === state.player || thinking) return;
+  if (review || outcome || pos.turn === state.player || thinking) return;
   stopEngines(); // stop any analysis
+  // Opening practice: Stockfish plays a book reply while the line lasts.
+  if (inPractice()) {
+    const kids = [...derived.book.children.values()];
+    const san = kids[Math.floor(Math.random() * kids.length)].san;
+    const m = parseSan(pos, san);
+    thinking = true; render();
+    const ply = state.moves.length;
+    await new Promise(r => setTimeout(r, 450));
+    thinking = false;
+    if (m && state.moves.length === ply && !review) { applyMove(makeUci(m)); return; }
+  }
+  if (!engineIsReady()) return;
   thinking = true; render();
   const preset = DIFFICULTY[state.preset];
   const variety = VARIETY[state.variety];
   const plyAtStart = state.moves.length;
   const variantAtStart = state.variant;
+  let ms = preset.ms;
+  if (clockOn()) {
+    const left = timeLeft(pos.turn);
+    ms = Math.max(50, Math.min(preset.ms, left / 40 + TIME_CONTROLS[state.tc].inc * 600));
+  }
   const res = await engine.search({
-    variant: VARIANTS[state.variant].uci, position: enginePosition(),
+    variant: VARIANTS[state.variant].uci, position: enginePositionFor(state.variant, state.startFen, derived.history),
     skill: preset.skill, limit: preset.limit, elo: preset.elo,
-    multipv: Math.max(1, variety.multipv), ms: preset.ms, depth: preset.depth,
+    multipv: Math.max(1, variety.multipv), ms, depth: preset.depth,
   });
   thinking = false;
-  if (!res || state.moves.length !== plyAtStart || state.variant !== variantAtStart) { render(); return; }
+  if (!res || review || derived.outcome || state.moves.length !== plyAtStart || state.variant !== variantAtStart) { render(); return; }
   let choice = res.bestmove;
   if (variety.multipv > 1) {
     const scored = res.lines.slice(0, variety.multipv).filter(l => l.pv.length && l.score).map(l => {
@@ -435,16 +563,17 @@ async function maybeEngineMove() {
 async function runAnalysis() {
   const ply = state.moves.length;
   const engine = currentEngine();
-  if (!engineIsReady() || thinking) return;
+  if (review || !engineIsReady() || thinking) return;
   if (derived.outcome) { analysis = { forPly: ply, eval: gameOverEval(), lines: [], best: null }; render(); return; }
   if (!state.showEval && !hintMove) return;
+  if (clockOn() && !hintMove) return; // no engine help shown during timed games
   const pos = derived.pos;
   const variantAtStart = state.variant;
   const res = await engine.search({
-    variant: VARIANTS[state.variant].uci, position: enginePosition(),
+    variant: VARIANTS[state.variant].uci, position: enginePositionFor(state.variant, state.startFen, derived.history),
     skill: 20, limit: false, multipv: 3, ms: 700, depth: null,
   });
-  if (!res || state.moves.length !== ply || state.variant !== variantAtStart) return;
+  if (!res || review || state.moves.length !== ply || state.variant !== variantAtStart) return;
   const sign = pos.turn === 'white' ? 1 : -1;
   const lines = res.lines.filter(l => l.score && l.pv.length).map((l, i) => {
     const ev = { type: l.score.type, value: l.score.value * sign };
@@ -463,10 +592,26 @@ function gameOverEval() {
 
 // ---------------------------------------------------------------- moves
 function applyMove(uci) {
+  clockOnMove(derived.pos.turn);
   state.moves.push(uci);
   clearSelection(); hintMove = null;
-  recompute(); save(); render();
+  recompute(); afterChange(); save(); render();
   kick();
+}
+
+// Your move: in opening practice it must be a book move.
+function tryPlayerMove(move) {
+  if (inPractice()) {
+    const san = sanOf(derived.pos, move);
+    if (!derived.book.children.has(cleanSan(san))) {
+      state.bookMistakes++;
+      save();
+      clearSelection(); render();
+      flash(`${san} is not the book move — try again (tap Hint to see it).`);
+      return;
+    }
+  }
+  applyMove(makeUci(move));
 }
 
 function computeTargets(sq) {
@@ -495,7 +640,7 @@ function computeDropTargets(role) {
   return map;
 }
 
-function myTurn() { return !derived.outcome && !thinking && derived.pos.turn === state.player; }
+function myTurn() { return !review && !derived.outcome && !thinking && derived.pos.turn === state.player; }
 
 function onSquare(sq) {
   if (!myTurn()) { clearSelection(); render(); return; }
@@ -503,16 +648,16 @@ function onSquare(sq) {
   const piece = pos.board.get(sq);
   if ((selected !== null || selectedDrop) && targets.has(sq)) {
     const move = targets.get(sq);
-    if (move.role) { applyMove(makeUci(move)); return; }
+    if (move.role) { tryPlayerMove(move); return; }
     const mover = pos.board.get(move.from);
     if (mover.role === 'pawn' && (squareRank(move.to) === 7 || squareRank(move.to) === 0)) {
-      askPromotion(mover.color, rulesOf() === 'antichess').then(role => {
-        if (!role) return;
-        applyMove(makeUci({ ...move, promotion: role }));
+      askPromotion(mover.color, VARIANTS[state.variant].rules === 'antichess').then(role => {
+        if (!role || !myTurn()) return;
+        tryPlayerMove({ ...move, promotion: role });
       });
       return;
     }
-    applyMove(makeUci(move));
+    tryPlayerMove(move);
     return;
   }
   if (piece && piece.color === pos.turn && selected !== sq) {
@@ -548,19 +693,29 @@ function askPromotion(color, allowKing) {
 }
 
 // ---------------------------------------------------------------- controls
-function startGame(variant, id, color) {
+function startGame(variant, id, color, opts = {}) {
+  if (review) exitReview(true);
   stopEngines();
   thinking = false;
   const startFen = variant === 'standard' || variant === 'chess960' ? chess960Fen(id) : variantStartFen(variant);
-  Object.assign(state, { variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black' });
+  const tc = TIME_CONTROLS[opts.tc] ? opts.tc : 'none';
+  const base = TIME_CONTROLS[tc].base;
+  Object.assign(state, {
+    variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
+    tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
+    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false,
+  });
   analysis = null; hintMove = null; clearSelection();
   recompute(); save(); render();
-  ensureEngine();
+  ensureEngine(variant);
   kick();
 }
 
 function newGame() {
-  const variant = VARIANTS[$('variant').value] ? $('variant').value : 'standard';
+  const opening = openingById($('opening').value);
+  let variant = VARIANTS[$('variant').value] ? $('variant').value : 'standard';
+  let color = $('color').value;
+  if (opening) { variant = 'standard'; color = opening.side; }
   const raw = $('pos-id').value.trim();
   let id = 518;
   if (variant === 'chess960') {
@@ -570,14 +725,13 @@ function newGame() {
       if (!(id >= 0 && id <= 959)) { flash('Position number must be between 0 and 959.'); return; }
     }
   }
-  let color = $('color').value;
   if (color === 'random') color = Math.random() < 0.5 ? 'white' : 'black';
   $('pos-id').value = '';
-  startGame(variant, id, color);
+  startGame(variant, id, color, { tc: $('tc').value, opening: opening ? opening.id : null });
 }
 
 function undo() {
-  if (!state.moves.length) return;
+  if (!state.moves.length || clockOn() || state.resigned || state.flag) return;
   stopEngines();
   thinking = false;
   do { state.moves.pop(); recompute(); } while (state.moves.length && derived.pos.turn !== state.player);
@@ -586,8 +740,22 @@ function undo() {
   kick();
 }
 
+function resign() {
+  if (derived.outcome || review || !state.moves.length) return;
+  if (!confirm('Resign this game?')) return;
+  stopEngines(); thinking = false;
+  state.resigned = state.player;
+  recompute(); afterChange(); save(); render(); runAnalysis();
+}
+
 async function hint() {
   if (!myTurn()) return;
+  if (inPractice()) {
+    const san = [...derived.book.children.values()][0].san;
+    const m = parseSan(derived.pos, san);
+    if (m) { hintMove = makeUci(m); render(); }
+    return;
+  }
   if (analysis && analysis.forPly === state.moves.length && analysis.best) { hintMove = analysis.best; render(); return; }
   hintMove = 'pending'; render();
   stopEngines();
@@ -596,29 +764,38 @@ async function hint() {
   render();
 }
 
-function pgnText() {
+function pgnFor(g) {
   const d = new Date();
   const date = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
-  const sf = `Stockfish (${DIFFICULTY[state.preset].label})`;
-  const res = resultString(derived.outcome);
+  const sf = `Stockfish (${DIFFICULTY[g.preset] ? DIFFICULTY[g.preset].label : 'Stockfish'})`;
+  const res = resultString(g.outcome);
   const headers = [
-    ['Event', 'Casual Game vs Stockfish'], ['Site', '?'], ['Date', date], ['Round', '?'],
-    ['White', state.player === 'white' ? 'You' : sf], ['Black', state.player === 'black' ? 'You' : sf],
+    ['Event', 'Casual Game vs Stockfish'], ['Site', 'Rook_Replay'], ['Date', date], ['Round', '?'],
+    ['White', g.player === 'white' ? g.you : sf], ['Black', g.player === 'black' ? g.you : sf],
     ['Result', res],
   ];
-  if (state.variant === 'chess960') headers.push(['Variant', 'Chess960'], ['SetUp', '1'], ['FEN', state.startFen]);
-  else if (VARIANTS[state.variant].pgn) headers.push(['Variant', VARIANTS[state.variant].pgn]);
+  const tcDef = TIME_CONTROLS[g.tc];
+  if (tcDef && tcDef.base) headers.push(['TimeControl', `${tcDef.base}+${tcDef.inc}`]);
+  if (g.outcome && g.outcome.termination) headers.push(['Termination', g.outcome.termination]);
+  if (g.variant === 'chess960') headers.push(['Variant', 'Chess960'], ['SetUp', '1'], ['FEN', g.startFen]);
+  else if (VARIANTS[g.variant].pgn) headers.push(['Variant', VARIANTS[g.variant].pgn]);
+  if (g.opening) headers.push(['Opening', g.opening]);
   let body = '';
-  derived.history.forEach((h, i) => {
+  g.history.forEach((h, i) => {
     if (h.color === 'white') body += `${h.moveNumber}. `;
     else if (i === 0) body += `${h.moveNumber}... `;
     body += h.san + ' ';
   });
   return headers.map(([k, v]) => `[${k} "${v}"]`).join('\n') + '\n\n' + (body + res).trim() + '\n';
 }
+function pgnText() {
+  const op = openingById(state.opening);
+  return pgnFor({ variant: state.variant, startFen: state.startFen, player: state.player, preset: state.preset, tc: state.tc,
+    outcome: derived.outcome, history: derived.history, opening: op ? op.name : null, you: me ? me.username : 'You' });
+}
 
 async function copyPgn() {
-  const text = pgnText();
+  const text = review ? review.pgn : pgnText();
   try { await navigator.clipboard.writeText(text); flash('PGN copied.'); }
   catch (e) {
     const ta = $('pgn-box'); ta.hidden = false; ta.value = text; ta.select();
@@ -626,45 +803,209 @@ async function copyPgn() {
   }
 }
 
+async function saveGameToServer() {
+  const o = derived.outcome;
+  const op = openingById(state.opening);
+  const body = {
+    variant: state.variant, pos_id: state.variant === 'chess960' ? state.posId : null, start_fen: state.startFen,
+    moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
+    result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
+    time_control: state.tc === 'none' ? null : state.tc, opening: op ? op.name : null, pgn: pgnText(),
+  };
+  try {
+    const r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (r.ok) flash('Game saved to your stats.');
+  } catch (e) { /* offline or not logged in */ }
+}
+
 let flashTimer = null;
 function flash(msg) {
   const el = $('flash'); el.textContent = msg; el.hidden = false;
-  clearTimeout(flashTimer); flashTimer = setTimeout(() => { el.hidden = true; }, 2500);
+  clearTimeout(flashTimer); flashTimer = setTimeout(() => { el.hidden = true; }, 2800);
+}
+
+// ---------------------------------------------------------------- game review
+// g: { variant, startFen, moves, player, preset, tc, opening, outcome?, you? }
+async function startReview(g) {
+  stopEngines(); thinking = false; clearSelection(); hintMove = null;
+  const rules = VARIANTS[g.variant].rules;
+  const r = replay(g.startFen, g.moves, rules);
+  const outcome = g.outcome || rulesOutcome(r.pos, r.lastRep, rules);
+  const useBook = (g.variant === 'standard' || g.variant === 'chess960') && g.startFen === STANDARD_FEN;
+  const myGen = Math.random();
+  review = {
+    ...g, rules, positions: r.positions, history: r.history, outcome, idx: r.history.length,
+    flipped: g.player === 'black', results: [], moves: [], done: false, gen: myGen, progress: 0,
+    useBook, pgn: pgnFor({ ...g, outcome, history: r.history, you: g.you || (me ? me.username : 'You') }),
+  };
+  render();
+  const engine = ensureEngine(g.variant);
+  await engine.startPromise;
+  if (!review || review.gen !== myGen || engine.failed) { render(); return; }
+  const n = r.positions.length;
+  // Analyse every position (scores from the side to move's point of view).
+  for (let i = 0; i < n; i++) {
+    if (!review || review.gen !== myGen) return;
+    const pos = r.positions[i];
+    const over = pos.outcome();
+    let item;
+    if (over) {
+      item = { w: !over.winner ? 50 : over.winner === pos.turn ? 100 : 0, w2: null, best: null, pv: [] };
+    } else {
+      const res = await engine.search({
+        variant: VARIANTS[g.variant].uci, position: enginePositionFor(g.variant, g.startFen, r.history.slice(0, i)),
+        skill: 20, limit: false, multipv: 2, ms: REVIEW_MS, depth: null,
+      });
+      if (!review || review.gen !== myGen) return;
+      if (!res) { i--; continue; } // an engine search was interrupted; retry this position
+      const l1 = res.lines[0], l2 = res.lines[1];
+      const bm = engineMove(pos, (l1 && l1.pv[0]) || res.bestmove);
+      item = { w: l1 ? winPct(l1.score) : 50, w2: l2 && l2.score ? winPct(l2.score) : null, best: bm ? makeUci(bm) : null, pv: l1 ? l1.pv : [] };
+    }
+    review.results[i] = item;
+    review.progress = (i + 1) / n;
+    renderReviewPanel();
+  }
+  // Classify every move.
+  const sans = r.history.map(h => h.san);
+  for (let i = 0; i < r.history.length; i++) {
+    const h = r.history[i];
+    const a = review.results[i], b = review.results[i + 1];
+    let sacrifice = false;
+    if (b.pv && b.pv.length) {
+      const p = r.positions[i + 1].clone();
+      for (const u of b.pv.slice(0, 2)) { const m = engineMove(p, u); if (!m) break; p.play(m); }
+      sacrifice = balance(r.positions[i], h.color) - balance(p, h.color) >= 2;
+    }
+    const book = review.useBook && !!bookNode(null, sans.slice(0, i + 1));
+    const { cls, loss } = classify({
+      book, isBest: a.best === h.uci, wBest: a.w, wAfter: 100 - b.w, wSecond: a.w2, sacrifice,
+      allowBrilliant: !['antichess', 'horde', 'racingkings'].includes(rules),
+    });
+    let bestSan = null;
+    if (a.best && a.best !== h.uci) { const bm = engineMove(r.positions[i], a.best); if (bm) bestSan = sanOf(r.positions[i], bm); }
+    review.moves[i] = { cls, loss, acc: book ? 100 : moveAccuracy(loss), best: a.best, bestSan };
+  }
+  const acc = color => {
+    const v = review.moves.filter((m, i) => r.history[i].color === color).map(m => m.acc);
+    return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
+  };
+  review.acc = { white: acc('white'), black: acc('black') };
+  review.done = true;
+  render();
+}
+function exitReview(quiet) {
+  if (!review) return;
+  review.gen = null;
+  review = null;
+  stopEngines();
+  if (location.search.includes('review=')) history.replaceState(null, '', '/');
+  if (quiet) return;
+  render();
+  ensureEngine(state.variant);
+  if (engineIsReady()) kick();
+}
+function reviewGo(i) {
+  if (!review) return;
+  review.idx = Math.max(0, Math.min(review.history.length, i));
+  render();
+}
+async function openSavedGame(id) {
+  try {
+    const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
+    if (!r.ok) { flash('Could not open that game.'); ensureEngine(); return; }
+    const g = (await r.json()).game;
+    const ending = g.termination ? { winner: g.result === 'draw' ? null : (g.result === 'win' ? g.player_color : opposite(g.player_color)), termination: g.termination } : null;
+    startReview({ variant: VARIANTS[g.variant] ? g.variant : 'standard', startFen: g.start_fen, moves: g.moves, player: g.player_color,
+      preset: g.preset, tc: g.time_control || 'none', opening: g.opening, outcome: ending, you: g.username });
+  } catch (e) { flash('Could not open that game.'); }
+}
+
+function renderReviewPanel() {
+  const rv = review;
+  $('review-wrap').hidden = !rv;
+  if (!rv) return;
+  const engine = currentEngine();
+  $('rv-progress-wrap').hidden = rv.done;
+  $('rv-progress').style.width = Math.round((rv.progress || 0) * 100) + '%';
+  $('rv-progress-text').textContent = engine && engine.failed ? 'Could not load the engine for review. Please refresh.'
+    : !engineIsReady() ? 'Loading Stockfish…' : `Analysing every move… ${Math.round((rv.progress || 0) * 100)}%`;
+  $('rv-summary').hidden = !rv.done;
+  if (!rv.done) return;
+  const you = rv.player, sf = opposite(rv.player);
+  const f = v => (v == null ? '–' : v.toFixed(1) + '%');
+  $('rv-acc-you').textContent = f(rv.acc[you]);
+  $('rv-acc-sf').textContent = f(rv.acc[sf]);
+  const counts = { white: {}, black: {} };
+  rv.moves.forEach((m, i) => { const c = rv.history[i].color; counts[c][m.cls] = (counts[c][m.cls] || 0) + 1; });
+  $('rv-counts').innerHTML = CLASS_ORDER.map(k => `<tr><td><span class="badge" style="background:${CLASSES[k].color}">${CLASSES[k].sym}</span> ${CLASSES[k].label}</td>
+    <td class="n">${counts[you][k] || 0}</td><td class="n">${counts[sf][k] || 0}</td></tr>`).join('');
+  // Evaluation graph: White's winning chances over the game.
+  const n = rv.results.length;
+  const pts = rv.results.map((r, i) => {
+    const wWhite = rv.positions[i].turn === 'white' ? r.w : 100 - r.w;
+    return [(n > 1 ? (i / (n - 1)) * 100 : 50), 40 - (wWhite / 100) * 40];
+  });
+  const line = pts.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' ');
+  const cur = pts[rv.idx] || pts[pts.length - 1];
+  $('rv-graph').innerHTML = `<polygon points="0,40 ${line} 100,40" fill="#f2f2f2" opacity=".9"/>
+    <line x1="0" y1="20" x2="100" y2="20" stroke="#888" stroke-width=".3"/>
+    ${cur ? `<line x1="${cur[0]}" y1="0" x2="${cur[0]}" y2="40" stroke="#3d8bfd" stroke-width=".8"/>` : ''}`;
+  let note;
+  if (rv.idx > 0) {
+    const h = rv.history[rv.idx - 1], m = rv.moves[rv.idx - 1];
+    const who = h.color === rv.player ? 'You' : 'Stockfish';
+    const c = CLASSES[m.cls];
+    note = `<b>${h.moveNumber}${h.color === 'black' ? '…' : '.'} ${h.san}</b> <span class="badge" style="background:${c.color}">${c.sym}</span> ${who}: <b style="color:${c.color}">${c.label}</b>`;
+    if (m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) note += ` · Best was <b>${m.bestSan}</b> (shown in blue)`;
+  } else note = 'Start position. Use ▶ or tap a move.';
+  $('rv-note').innerHTML = note;
 }
 
 // ---------------------------------------------------------------- rendering
 const pieceImg = (color, role) => PIECES[(color === 'white' ? 'w' : 'b') + role];
 
 function render() {
-  const { pos, history, outcome } = derived;
-  const v = VARIANTS[state.variant];
+  const rv = review;
+  const variantKey = rv ? rv.variant : state.variant;
+  const v = VARIANTS[variantKey];
+  const pos = rv ? rv.positions[rv.idx] : derived.pos;
+  const history = rv ? rv.history : derived.history;
+  const outcome = rv ? (rv.idx === rv.history.length ? rv.outcome : null) : derived.outcome;
+  const flipped = rv ? rv.flipped : state.flipped;
+  const player = rv ? rv.player : state.player;
   const engine = currentEngine();
   const board = $('board');
-  board.classList.toggle('flipped', state.flipped);
-  const last = history.length ? history[history.length - 1] : null;
-  const kingSq = pos.board.kingOf(pos.turn);
-  const checkSq = v.rules !== 'antichess' && pos.isCheck() ? kingSq : undefined;
-  const hm = hintMove && hintMove !== 'pending' ? parseUci(hintMove) : null;
+  board.classList.toggle('flipped', flipped);
+  const last = rv ? (rv.idx > 0 ? history[rv.idx - 1] : null) : (history.length ? history[history.length - 1] : null);
+  const checkSq = v.rules !== 'antichess' && pos.isCheck() ? pos.board.kingOf(pos.turn) : undefined;
+  const hm = !rv && hintMove && hintMove !== 'pending' ? parseUci(hintMove) : null;
+  let bestSq = null;
+  if (rv && rv.done && rv.idx > 0) {
+    const m = rv.moves[rv.idx - 1];
+    if (m && m.best && m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) bestSq = parseUci(m.best);
+  }
   const frag = document.createDocumentFragment();
   for (let vr = 0; vr < 8; vr++) {
     for (let vf = 0; vf < 8; vf++) {
-      const rank = state.flipped ? vr : 7 - vr;
-      const file = state.flipped ? 7 - vf : vf;
+      const rank = flipped ? vr : 7 - vr;
+      const file = flipped ? 7 - vf : vf;
       const sq = rank * 8 + file;
       const el = document.createElement('div');
       el.className = 'sq ' + ((rank + file) % 2 ? 'light' : 'dark');
       el.dataset.sq = makeSquare(sq);
       if (last && (sq === last.from || sq === last.to)) el.classList.add('last');
-      if (sq === selected) el.classList.add('sel');
+      if (sq === selected && !rv) el.classList.add('sel');
       if (sq === checkSq) el.classList.add('check');
       if (hm && (sq === hm.from || sq === hm.to)) el.classList.add('hint');
+      if (bestSq && (sq === bestSq.from || sq === bestSq.to)) el.classList.add('best');
       if (v.rules === 'kingofthehill' && (sq === 27 || sq === 28 || sq === 35 || sq === 36)) el.classList.add('hill');
       const p = pos.board.get(sq);
       if (p) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`; el.appendChild(pc); }
-      if (targets.has(sq)) el.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
+      if (!rv && targets.has(sq)) el.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
       if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; el.appendChild(s); }
       if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; el.appendChild(s); }
-      el.addEventListener('click', () => onSquare(sq));
+      if (!rv) el.addEventListener('click', () => onSquare(sq));
       frag.appendChild(el);
     }
   }
@@ -672,29 +1013,39 @@ function render() {
 
   // status line
   let status;
-  if (outcome) {
-    const who = outcome.winner ? (outcome.winner === state.player ? 'You win' : 'Stockfish wins') : 'Draw';
+  if (rv) {
+    status = !rv.done ? 'Game review — analysing…'
+      : 'Game review' + (rv.outcome ? ` — ${rv.outcome.winner ? (rv.outcome.winner === player ? 'You won' : 'Stockfish won') : 'Draw'} (${rv.outcome.termination})` : '');
+  } else if (outcome) {
+    const who = outcome.winner ? (outcome.winner === player ? 'You win' : 'Stockfish wins') : 'Draw';
     status = `${who} — ${outcome.termination} (${resultString(outcome)})`;
   } else if (engine && engine.failed) status = 'Could not load the engine for ' + v.label + '. Please refresh the page.';
-  else if (!engineIsReady()) status = v.engine === 'fairy' ? 'Loading the ' + v.label + ' engine…' : 'Loading Stockfish…';
-  else if (thinking) status = 'Stockfish is thinking…';
-  else status = (pos.turn === state.player ? 'Your move' : "Stockfish's move") + (checkSq !== undefined ? ' — check!' : '');
+  else if (!engineIsReady() && !inPractice()) status = v.engine === 'fairy' ? 'Loading the ' + v.label + ' engine…' : 'Loading Stockfish…';
+  else if (thinking) status = inPractice() ? 'Stockfish plays a book move…' : 'Stockfish is thinking…';
+  else status = (pos.turn === player ? 'Your move' : "Stockfish's move") + (checkSq !== undefined ? ' — check!' : '');
   $('status').textContent = status;
-  $('status').classList.toggle('over', !!outcome);
-  let label = state.variant === 'chess960' ? `Chess960 #${state.posId} · ${chess960BackRank(state.posId).toUpperCase()}` : v.label;
+  $('status').classList.toggle('over', !!outcome && !rv);
+  let label = (rv ? 'Reviewing: ' : '') + (variantKey === 'chess960' && !rv ? `Chess960 #${state.posId} · ${chess960BackRank(state.posId).toUpperCase()}` : v.label);
   if (v.rules === '3check' && pos.remainingChecks) {
     const rc = pos.remainingChecks;
-    label += ` · Checks left: You ${rc[state.player]}, Stockfish ${rc[opposite(state.player)]}`;
+    label += ` · Checks left: You ${rc[player]}, Stockfish ${rc[opposite(player)]}`;
   }
-  $('pos-label').textContent = label + ` · You play ${state.player}`;
-  const goal = $('goal');
-  goal.hidden = !v.goal;
-  goal.textContent = v.goal || '';
+  if (!rv && clockOn()) label += ` · ${state.tc}`;
+  $('pos-label').textContent = label + ` · You play ${player}`;
+  const op = !rv && openingById(state.opening);
+  let goalText = v.goal || '';
+  if (op) {
+    goalText = derived.book && derived.book.children.size
+      ? `Opening practice: ${op.name} — find the book move for ${op.side === 'white' ? 'White' : 'Black'}. Mistakes: ${state.bookMistakes}`
+      : `✓ ${op.name} complete with ${state.bookMistakes} mistake${state.bookMistakes === 1 ? '' : 's'}. Now play on against Stockfish.`;
+  }
+  $('goal').hidden = !goalText || !!rv;
+  $('goal').textContent = goalText;
 
   // captured pieces / crazyhouse pockets
-  const topColor = state.flipped ? 'white' : 'black';
+  const topColor = flipped ? 'white' : 'black';
   const botColor = opposite(topColor);
-  const name = c => (c === state.player ? 'You' : 'Stockfish');
+  const name = c => (c === player ? (me ? me.username : 'You') : 'Stockfish');
   if (pos.pockets) {
     const pocketHtml = c => {
       const side = pos.pockets[c];
@@ -702,7 +1053,7 @@ function render() {
       for (const role of ['queen', 'rook', 'bishop', 'knight', 'pawn']) {
         const n = side[role];
         if (!n) continue;
-        const mine = c === state.player && c === pos.turn;
+        const mine = !rv && c === state.player && c === pos.turn;
         h += `<button class="pk${selectedDrop === role && mine ? ' on' : ''}" data-role="${role}" ${mine ? '' : 'disabled'} style="background-image:url('${pieceImg(c, role)}')" aria-label="${role}">${n > 1 ? `<i>${n}</i>` : ''}</button>`;
       }
       return `<span class="who">${name(c)}</span>` + (h || '<span class="muted">pocket empty</span>');
@@ -711,29 +1062,38 @@ function render() {
     $('cap-bot').innerHTML = pocketHtml(botColor);
     for (const b of document.querySelectorAll('.pk:not([disabled])')) b.onclick = () => onPocket(b.dataset.role);
   } else {
-    const mat = materialInfo(pos, derived.startCount);
+    const mat = materialInfo(pos, countPieces(rv ? rv.positions[0] : derived.positions[0]));
     const capRow = (roles, color) => roles.map(r => `<span class="cp" style="background-image:url('${pieceImg(color, r)}')"></span>`).join('');
     const capBy = c => (c === 'white' ? capRow(mat.byWhite, 'black') : capRow(mat.byBlack, 'white'));
     const adv = c => { const d = c === 'white' ? mat.diff : -mat.diff; return d > 0 && v.rules !== 'antichess' ? `<b>+${d}</b>` : ''; };
     $('cap-top').innerHTML = `<span class="who">${name(topColor)}</span>${capBy(topColor)}${adv(topColor)}`;
     $('cap-bot').innerHTML = `<span class="who">${name(botColor)}</span>${capBy(botColor)}${adv(botColor)}`;
   }
+  renderClocks();
 
-  // move list
+  // move list (with review badges)
   const ml = $('moves');
+  ml.classList.toggle('reviewing', !!rv);
   let html = '';
   for (let i = 0; i < history.length; i++) {
     const h = history[i];
     if (h.color === 'white' || i === 0) html += `<span class="num">${h.moveNumber}.${h.color === 'black' ? '..' : ''}</span>`;
-    html += `<span class="mv${i === history.length - 1 ? ' cur' : ''}">${h.san}</span>`;
+    let badge = '';
+    if (rv && rv.done && rv.moves[i]) { const c = CLASSES[rv.moves[i].cls]; badge = `<span class="badge" style="background:${c.color}" title="${c.label}">${c.sym}</span>`; }
+    const cls = rv ? (i === rv.idx - 1 ? ' at' : '') : (i === history.length - 1 ? ' cur' : '');
+    html += `<span class="mv${cls}" data-i="${i}">${h.san}${badge}</span>`;
   }
   ml.innerHTML = html || '<span class="muted">No moves yet.</span>';
-  ml.scrollTop = ml.scrollHeight;
+  if (rv) {
+    for (const el of ml.querySelectorAll('.mv')) el.onclick = () => reviewGo(+el.dataset.i + 1);
+    const at = ml.querySelector('.mv.at');
+    if (at) ml.scrollTop = at.offsetTop - ml.offsetTop - 40;
+  } else ml.scrollTop = ml.scrollHeight;
 
-  // evaluation
-  const evWrap = $('eval-wrap');
-  evWrap.hidden = !state.showEval;
-  if (state.showEval) {
+  // evaluation (hidden in review and in timed games)
+  const showEval = state.showEval && !rv && !clockOn();
+  $('eval-wrap').hidden = !showEval;
+  if (showEval) {
     const a = analysis && analysis.forPly === state.moves.length ? analysis : null;
     let whiteShare = 50, txt = '…', desc = thinking ? 'Waiting for Stockfish…' : 'Analysing…';
     if (a && a.eval) {
@@ -755,15 +1115,25 @@ function render() {
       ? a.lines.map(l => `<div class="line"><span class="ev">${formatEval(l.eval)}</span><span class="pv">${l.pv.join(' ')}</span></div>`).join('')
       : '';
   }
+  renderReviewPanel();
 
-  $('hint').disabled = !myTurn() || !engineIsReady();
+  // buttons
+  $('game-btns').hidden = !!rv;
+  $('rv-nav').hidden = !rv;
+  $('hint').disabled = !myTurn() || (!engineIsReady() && !inPractice());
   $('hint').textContent = hintMove === 'pending' ? 'Thinking…' : 'Hint';
-  $('undo').disabled = !state.moves.length;
+  $('undo').disabled = !state.moves.length || clockOn() || !!state.resigned || !!state.flag;
+  $('resign').hidden = !!derived.outcome;
+  $('resign').disabled = !state.moves.length;
+  $('review-btn').hidden = !derived.outcome || !state.moves.length;
+  if (rv) {
+    $('rv-prev').disabled = $('rv-first').disabled = rv.idx === 0;
+    $('rv-next').disabled = $('rv-last').disabled = rv.idx === rv.history.length;
+  }
 }
 
 // ---------------------------------------------------------------- account bar (only when served by the Rook_Replay server)
 async function setupUserBar() {
-  let me;
   try {
     const r = await fetch('/api/me', { credentials: 'same-origin' });
     if (!r.ok) return;
@@ -784,6 +1154,7 @@ async function setupUserBar() {
     const d = await r.json().catch(() => ({}));
     flash(r.ok ? 'Password changed.' : (d.error || 'Could not change password.'));
   };
+  render();
 }
 
 // ---------------------------------------------------------------- boot
@@ -798,36 +1169,71 @@ function boot() {
   fillSelect($('difficulty'), DIFFICULTY, state.preset);
   fillSelect($('variety'), VARIETY, state.variety);
   fillSelect($('variant'), VARIANTS, state.variant);
+  fillSelect($('tc'), TIME_CONTROLS, state.tc);
+  const og = side => OPENINGS.filter(o => o.side === side).map(o => `<option value="${o.id}">${o.name}</option>`).join('');
+  $('opening').innerHTML = `<option value="">— No opening practice —</option><optgroup label="As White">${og('white')}</optgroup><optgroup label="As Black">${og('black')}</optgroup>`;
+  $('opening').value = state.opening || '';
   $('show-eval').checked = state.showEval;
   $('color').value = state.player;
-  const syncVariant = () => { $('pos-row').hidden = $('variant').value !== 'chess960'; };
-  $('variant').onchange = syncVariant; syncVariant();
+  const syncNew = () => {
+    const op = openingById($('opening').value);
+    if (op) { $('variant').value = 'standard'; $('color').value = op.side; }
+    $('variant').disabled = $('color').disabled = !!op;
+    $('pos-row').hidden = $('variant').value !== 'chess960';
+  };
+  $('variant').onchange = syncNew; $('opening').onchange = syncNew; syncNew();
   $('difficulty').onchange = e => { state.preset = e.target.value; save(); };
   $('variety').onchange = e => { state.variety = e.target.value; save(); };
   $('show-eval').onchange = e => { state.showEval = e.target.checked; save(); render(); if (state.showEval) runAnalysis(); };
   $('new-game').onclick = newGame;
   $('random-id').onclick = () => { $('pos-id').value = Math.floor(Math.random() * 960); };
   $('undo').onclick = undo;
+  $('resign').onclick = resign;
   $('flip').onclick = () => { state.flipped = !state.flipped; render(); };
   $('hint').onclick = hint;
   $('pgn').onclick = copyPgn;
+  $('review-btn').onclick = () => {
+    const op = openingById(state.opening);
+    startReview({ variant: state.variant, startFen: state.startFen, moves: state.moves.slice(), player: state.player,
+      preset: state.preset, tc: state.tc, opening: op ? op.name : null, outcome: derived.outcome });
+  };
+  $('rv-first').onclick = () => reviewGo(0);
+  $('rv-prev').onclick = () => review && reviewGo(review.idx - 1);
+  $('rv-next').onclick = () => review && reviewGo(review.idx + 1);
+  $('rv-last').onclick = () => review && reviewGo(review.history.length);
+  $('rv-flip').onclick = () => { if (review) { review.flipped = !review.flipped; render(); } };
+  $('rv-exit').onclick = () => exitReview();
+  $('rv-graph').onclick = e => {
+    if (!review || !review.done) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    reviewGo(Math.round(((e.clientX - rect.left) / rect.width) * review.history.length));
+  };
+  document.addEventListener('keydown', e => {
+    if (!review || /input|select|textarea/i.test(e.target.tagName)) return;
+    if (e.key === 'ArrowLeft') reviewGo(review.idx - 1);
+    if (e.key === 'ArrowRight') reviewGo(review.idx + 1);
+  });
+  setInterval(tick, 200);
   render();
   setupUserBar();
-  ensureEngine();
-  if (engineIsReady()) kick();
+  const rid = new URLSearchParams(location.search).get('review');
+  if (rid) openSavedGame(rid);
+  else { ensureEngine(); if (engineIsReady()) kick(); }
 
   // Test/automation hooks.
   const setPosition = (fen, player, variant) => {
+    if (review) exitReview(true);
     stopEngines(); thinking = false;
-    const v = variant || (fen === chess960Fen(518) ? 'standard' : 'chess960');
-    Object.assign(state, { variant: v, startFen: fen, moves: [], player, flipped: player === 'black' });
+    const vk = variant || (fen === STANDARD_FEN ? 'standard' : 'chess960');
+    Object.assign(state, { variant: vk, startFen: fen, moves: [], player, flipped: player === 'black',
+      tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false });
     analysis = null; hintMove = null; clearSelection();
     recompute(); render();
-    ensureEngine();
+    ensureEngine(vk);
     kick();
   };
-  window.__chessApp = { state, get derived() { return derived; }, applyMove, setPosition, startGame, chess960BackRank, chess960Fen, pgnText,
-    variantStartFen, get thinking() { return thinking; }, get engineReady() { return engineIsReady(); },
+  window.__chessApp = { state, get derived() { return derived; }, applyMove, setPosition, startGame, startReview, chess960BackRank, chess960Fen, pgnText,
+    variantStartFen, get thinking() { return thinking; }, get engineReady() { return engineIsReady(); }, get review() { return review; },
     get engineName() { const e = currentEngine(); return e && e.name; }, get analysis() { return analysis; } };
 }
 

@@ -1,0 +1,43 @@
+// Game review maths: win chances, move classification and accuracy (Lichess/Chess.com-style).
+
+// Win chance (0–100) for the side to move, from an engine score {type: 'cp'|'mate', value}.
+export function winPct(score) {
+  if (!score) return 50;
+  if (score.type === 'mate') return score.value > 0 ? 100 : 0;
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * score.value)) - 1);
+}
+
+export const CLASSES = {
+  brilliant:  { label: 'Brilliant',  sym: '!!', color: '#26c2a3' },
+  great:      { label: 'Great',      sym: '!',  color: '#5c8bb0' },
+  best:       { label: 'Best',       sym: '★',  color: '#81b64c' },
+  excellent:  { label: 'Excellent',  sym: '✓',  color: '#96bc4b' },
+  good:       { label: 'Good',       sym: '✓',  color: '#7f9a6a' },
+  book:       { label: 'Book',       sym: '📖', color: '#a88865' },
+  inaccuracy: { label: 'Inaccuracy', sym: '?!', color: '#f7c631' },
+  mistake:    { label: 'Mistake',    sym: '?',  color: '#ffa459' },
+  blunder:    { label: 'Blunder',    sym: '??', color: '#fa412d' },
+};
+export const CLASS_ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'blunder'];
+
+export function moveAccuracy(loss) {
+  return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
+}
+
+// m: { book, isBest, wBest, wAfter, wSecond (or null), sacrifice, allowBrilliant }
+export function classify(m) {
+  if (m.book) return { cls: 'book', loss: 0 };
+  const loss = Math.max(0, m.wBest - m.wAfter);
+  let cls;
+  if (m.isBest) cls = 'best';
+  else if (loss <= 2) cls = 'excellent';
+  else if (loss <= 5) cls = 'good';
+  else if (loss <= 10) cls = 'inaccuracy';
+  else if (loss <= 20) cls = 'mistake';
+  else cls = 'blunder';
+  // Already totally winning (or lost) and still so: don't punish small slips.
+  if ((cls === 'inaccuracy' || cls === 'mistake') && ((m.wBest >= 97 && m.wAfter >= 90) || (m.wBest <= 3 && m.wAfter <= 3))) cls = 'good';
+  if ((cls === 'best' || cls === 'excellent') && m.allowBrilliant && m.sacrifice && m.wAfter >= 50 && m.wBest <= 97) cls = 'brilliant';
+  else if (cls === 'best' && m.wSecond != null && m.wBest - m.wSecond >= 15 && m.wAfter >= 30) cls = 'great';
+  return { cls, loss };
+}

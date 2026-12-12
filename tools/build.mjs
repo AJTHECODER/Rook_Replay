@@ -14,7 +14,7 @@ let html = readFileSync('../src/template.html', 'utf8');
 html = html.replace('/*__APP__*/', () => appJs);
 mkdirSync('../public', { recursive: true });
 writeFileSync('../public/index.html', html);
-for (const f of ['login.html', 'admin.html']) writeFileSync('../public/' + f, readFileSync('../src/' + f, 'utf8'));
+for (const f of ['login.html', 'admin.html', 'stats.html']) writeFileSync('../public/' + f, readFileSync('../src/' + f, 'utf8'));
 writeFileSync('../public/_worker.js', readFileSync('../src/worker.js', 'utf8'));
 console.log('index.html', (html.length / 1024).toFixed(0), 'KB');
 mkdirSync('../public/engine', { recursive: true });

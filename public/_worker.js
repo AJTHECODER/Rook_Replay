@@ -240,9 +240,66 @@ async function adminDeleteUser(env, admin, id) {
   if (uid === admin.id) return err("You can't delete your own account.");
   await env.DB.batch([
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid),
+    env.DB.prepare('DELETE FROM games WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM users WHERE id = ?').bind(uid),
   ]);
   return json({ ok: true });
+}
+
+
+// ------------------------------------------------------------ API: games, stats, leaderboard
+const VARIANT_IDS = ['standard', 'chess960', 'crazyhouse', 'kingofthehill', 'threecheck', 'atomic', 'antichess', 'horde', 'racingkings'];
+const PRESET_IDS = ['beginner', 'casual', 'intermediate', 'club', 'master', 'grandmaster', 'max'];
+const str = (v, max) => (v == null ? null : String(v).slice(0, max));
+
+async function saveGame(request, env, user) {
+  const b = await readJson(request);
+  if (!VARIANT_IDS.includes(b.variant)) return err('Unknown variant.');
+  if (!['win', 'loss', 'draw'].includes(b.result)) return err('Bad result.');
+  if (!['white', 'black'].includes(b.player_color)) return err('Bad colour.');
+  if (!Array.isArray(b.moves) || b.moves.length > 1000 || !b.moves.every(m => typeof m === 'string' && /^[a-hA-HPNBRQKpnbrqk@1-8]{4,5}$/.test(m))) return err('Bad moves.');
+  const startFen = str(b.start_fen, 120);
+  if (!startFen) return err('Missing start position.');
+  const res = await env.DB.prepare(
+    `INSERT INTO games (user_id, variant, pos_id, start_fen, moves, player_color, preset, variety, result, termination, time_control, opening, pgn, ply_count, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(user.id, b.variant, Number.isInteger(b.pos_id) ? b.pos_id : null, startFen, b.moves.join(' '), b.player_color,
+    PRESET_IDS.includes(b.preset) ? b.preset : null, str(b.variety, 20), b.result, str(b.termination, 60),
+    str(b.time_control, 12), str(b.opening, 60), str(b.pgn, 30000), b.moves.length, now()).run();
+  return json({ ok: true, id: res.meta.last_row_id });
+}
+async function listGames(env, user) {
+  const { results } = await env.DB.prepare(
+    `SELECT id, variant, pos_id, player_color, preset, result, termination, time_control, opening, ply_count, created_at
+     FROM games WHERE user_id = ? ORDER BY created_at DESC LIMIT 100`
+  ).bind(user.id).all();
+  return json({ games: results });
+}
+async function getGame(env, user, id) {
+  const g = await env.DB.prepare('SELECT g.*, u.username FROM games g JOIN users u ON u.id = g.user_id WHERE g.id = ?').bind(parseInt(id, 10)).first();
+  if (!g || (g.user_id !== user.id && user.role !== 'admin')) return err('Game not found.', 404);
+  g.moves = g.moves ? g.moves.split(' ') : [];
+  return json({ game: g });
+}
+async function myStats(env, user) {
+  const { results } = await env.DB.prepare(
+    `SELECT variant, COUNT(*) AS games, SUM(result = 'win') AS wins, SUM(result = 'draw') AS draws, SUM(result = 'loss') AS losses
+     FROM games WHERE user_id = ? GROUP BY variant ORDER BY games DESC`
+  ).bind(user.id).all();
+  const byLevel = await env.DB.prepare(
+    `SELECT preset, COUNT(*) AS games, SUM(result = 'win') AS wins, SUM(result = 'draw') AS draws, SUM(result = 'loss') AS losses
+     FROM games WHERE user_id = ? GROUP BY preset ORDER BY games DESC`
+  ).bind(user.id).all();
+  return json({ byVariant: results, byLevel: byLevel.results });
+}
+async function leaderboard(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT u.id, u.username, COUNT(g.id) AS games, COALESCE(SUM(g.result = 'win'), 0) AS wins,
+            COALESCE(SUM(g.result = 'draw'), 0) AS draws, COALESCE(SUM(g.result = 'loss'), 0) AS losses, MAX(g.created_at) AS last_game
+     FROM users u LEFT JOIN games g ON g.user_id = u.id WHERE u.disabled = 0
+     GROUP BY u.id ORDER BY (COALESCE(SUM(g.result = 'win'), 0) + 0.5 * COALESCE(SUM(g.result = 'draw'), 0)) DESC, games DESC LIMIT 200`
+  ).all();
+  return json({ players: results });
 }
 
 // ------------------------------------------------------------ router
@@ -258,6 +315,12 @@ async function handleApi(request, env, path) {
   if (path === '/api/me' && method === 'GET') return user ? json({ user }) : err('Not logged in.', 401);
   if (!user) return err('Not logged in.', 401);
   if (path === '/api/password' && method === 'POST') return changePassword(request, env, user);
+  if (path === '/api/games' && method === 'POST') return saveGame(request, env, user);
+  if (path === '/api/games' && method === 'GET') return listGames(env, user);
+  const gm = path.match(/^\/api\/games\/(\d+)$/);
+  if (gm && method === 'GET') return getGame(env, user, gm[1]);
+  if (path === '/api/stats' && method === 'GET') return myStats(env, user);
+  if (path === '/api/leaderboard' && method === 'GET') return leaderboard(env);
 
   if (path.startsWith('/api/admin/')) {
     if (user.role !== 'admin') return err('Admins only.', 403);
@@ -312,7 +375,7 @@ export default {
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
-    const isPage = clean === '/' || clean === '/login' || clean === '/admin';
+    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats';
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return new Response(null, { status: 204 });
@@ -324,6 +387,7 @@ export default {
     if (clean === '/login') return user ? redirect('/') : page(env, request, '/login');
     if (!user) return redirect('/login');
     if (clean === '/admin') return user.role === 'admin' ? page(env, request, '/admin') : redirect('/');
+    if (clean === '/stats') return page(env, request, '/stats');
     return page(env, request, '/');
   },
 };
