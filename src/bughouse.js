@@ -11,13 +11,17 @@ import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.j
 
 const $ = id => document.getElementById(id);
 const ROLES = ['queen', 'rook', 'bishop', 'knight', 'pawn'];
-const LEVELS = {
-  casual:       { label: 'Casual',       skill: 4,  ms: 250 },
-  intermediate: { label: 'Intermediate', skill: 9,  ms: 400 },
-  club:         { label: 'Club',         skill: 14, ms: 600 },
-  strong:       { label: 'Strong',       skill: 18, ms: 800 },
-  max:          { label: 'Stockfish Max', skill: 20, ms: 1000 },
-};
+// Strength by rating. Fairy-Stockfish's Skill Level covers the top end; below ~1300 the bots also make
+// human-style mistakes (a random legal move) more often the lower the rating.
+const LEVELS = {};
+for (let e = 100; e <= 3000; e += 100) {
+  LEVELS['e' + e] = { label: e + ' Elo', elo: e, skill: Math.max(0, Math.min(20, Math.round((e - 1100) / 90))),
+    ms: Math.round(200 + Math.max(0, e - 1000) * 0.3), blunder: e < 1320 ? Math.max(0.03, Math.min(0.75, 0.75 - e * 0.00055)) : 0 };
+}
+LEVELS.max = { label: 'Stockfish Max', elo: 3200, skill: 20, ms: 1000, blunder: 0 };
+const OLD_LEVELS = { casual: 'e1200', intermediate: 'e1600', club: 'e1900', strong: 'e2300', max: 'max' };
+// How long the bots take per move (thinking time is spent on their clocks, like a real player).
+const PACES = { match: { label: 'Match my speed' }, slow: { label: 'Slow (~8 s a move)', ms: 8000 }, normal: { label: 'Normal (~4 s a move)', ms: 4000 }, fast: { label: 'Fast (~1 s a move)', ms: 900 } };
 const TIMES = { '1': '1 min', '2': '2 min', '3': '3 min', '5': '5 min', '0': 'No clock' };
 const SETTINGS_KEY = 'rook-replay-settings';
 const pieceImg = (c, r) => PIECES[(c === 'white' ? 'w' : 'b') + r];
@@ -81,10 +85,10 @@ function newGame() {
   if (color === 'random') color = Math.random() < 0.5 ? 'white' : 'black';
   const base = parseInt(tsel, 10) * 60000;
   G = {
-    you: color, level: LEVELS[$('b-level').value] || LEVELS.intermediate, base,
+    you: color, level: LEVELS[$('b-level').value] || LEVELS.e1200, base, pace: PACES[$('b-pace').value] ? $('b-pace').value : 'match', mySamples: [],
     boards: [
-      { pos: startPos(), sans: [], ucis: [], last: null, human: color, clock: { white: base, black: base }, lastTs: null, started: false, thinking: false },
-      { pos: startPos(), sans: [], ucis: [], last: null, human: null, clock: { white: base, black: base }, lastTs: null, started: false, thinking: false },
+      { pos: startPos(), sans: [], ucis: [], last: null, human: color, clock: { white: base, black: base }, lastTs: null, started: false, thinking: false, turnSince: Date.now() },
+      { pos: startPos(), sans: [], ucis: [], last: null, human: null, clock: { white: base, black: base }, lastTs: null, started: false, thinking: false, turnSince: Date.now() },
     ],
     over: null, selBoard: 0, selected: null, drop: null, targets: new Map(), startedAt: Date.now(),
     partnerHuman: $('b-partner').value === 'you', saved: false, timeline: [],
@@ -118,6 +122,9 @@ function play(b, move) {
   const san = makeSan(pos, move);
   const before = {}; for (const r of ROLES) before[r] = pos.pockets[mover][r];
   const now = Date.now();
+  // Learn how long you take per move, so the bots can match your pace.
+  if (mover === humanColor(b)) G.mySamples = G.mySamples.concat(Math.max(800, Math.min(30000, now - (B.turnSince || now)))).slice(-6);
+  B.turnSince = now;
   if (G.base) {
     if (B.started && B.lastTs) B.clock[mover] = Math.max(0, B.clock[mover] - (now - B.lastTs));
     B.started = true;
@@ -187,6 +194,13 @@ async function botMove(b) {
   if (color === humanColor(b)) return;
   B.thinking = true;
   const game = G;
+  const plyAt = B.ucis.length;
+  // Think like a person: wait a human-like time before answering (it comes off the bot's clock).
+  let wait = paceMs() * (0.6 + Math.random() * 0.8);
+  if (G.base) wait = Math.min(wait, timeLeft(b, color) / 30);
+  if (B.ucis.length < 2) wait = Math.min(wait, 1500); // don't stall the very first moves
+  await new Promise(r => setTimeout(r, Math.max(0, wait)));
+  if (game !== G || G.over || R || B.ucis.length !== plyAt) { if (game === G) B.thinking = false; return; }
   const fen = makeFen(B.pos.toSetup());
   let ms = G.level.ms * (0.6 + Math.random() * 0.8);
   if (G.base) ms = Math.min(ms, timeLeft(b, color) / 25);
@@ -194,11 +208,26 @@ async function botMove(b) {
   try { uci = (await engine.search(fen, G.level.skill, ms)).best; } catch (e) { uci = null; }
   B.thinking = false;
   if (game !== G || G.over) return;
+  // Lower ratings sometimes play a random (often bad) move, like a real beginner.
+  if (G.level.blunder && Math.random() < G.level.blunder) {
+    const all = [];
+    for (const [from, dests] of B.pos.allDests()) for (const to of dests) {
+      const p = B.pos.board.get(from);
+      all.push({ from, to, promotion: p && p.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0) ? 'queen' : undefined });
+    }
+    if (all.length) uci = makeUci(all[Math.floor(Math.random() * all.length)]);
+  }
   // If the pockets changed while thinking (a capture on the other board), the move is still legal-checked.
   let m = uci && parseUci(uci);
   if (m && m.from !== undefined) m = normalizeMove(B.pos, m);
   if (m && B.pos.turn === color && B.pos.isLegal(m)) play(b, m);
   render();
+}
+function paceMs() {
+  const p = PACES[G.pace] || PACES.match;
+  if (p.ms) return p.ms;
+  const s = G.mySamples;
+  return s.length ? Math.max(1200, s.reduce((a, b) => a + b, 0) / s.length) : 4000;
 }
 function schedule() {
   if (!G || G.over || !engine.ready) return;
@@ -279,9 +308,11 @@ function loadSettings() {
   try { settings = Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
   const T = { green: ['#eeeed2', '#769656'], brown: ['#f0d9b5', '#b58863'], blue: ['#dee3e6', '#8ca2ad'], grey: ['#e3e3e3', '#a3a3a3'], purple: ['#ece4f7', '#9f87c4'], coral: ['#f6e4d8', '#d58a6e'], night: ['#a5adb8', '#4f5966'] }[settings.theme];
   if (T) { document.documentElement.style.setProperty('--light', T[0]); document.documentElement.style.setProperty('--dark', T[1]); }
-  try { const b = JSON.parse(localStorage.getItem('rook-replay-bughouse') || '{}'); for (const k of ['b-time', 'b-level', 'b-color', 'b-partner']) if (b[k]) $(k).value = b[k]; } catch (e) {}
+  try { const b = JSON.parse(localStorage.getItem('rook-replay-bughouse') || '{}'); for (const k of ['b-time', 'b-level', 'b-color', 'b-partner', 'b-pace']) if (b[k]) $(k).value = OLD_LEVELS[b[k]] && k === 'b-level' ? OLD_LEVELS[b[k]] : b[k]; } catch (e) {}
+  if (!LEVELS[$('b-level').value]) $('b-level').value = 'e1200';
+  if (!PACES[$('b-pace').value]) $('b-pace').value = 'match';
 }
-function saveSettings() { try { localStorage.setItem('rook-replay-bughouse', JSON.stringify({ 'b-time': $('b-time').value, 'b-level': $('b-level').value, 'b-color': $('b-color').value, 'b-partner': $('b-partner').value })); } catch (e) {} }
+function saveSettings() { try { localStorage.setItem('rook-replay-bughouse', JSON.stringify({ 'b-time': $('b-time').value, 'b-level': $('b-level').value, 'b-color': $('b-color').value, 'b-partner': $('b-partner').value, 'b-pace': $('b-pace').value })); } catch (e) {} }
 
 // ---------------------------------------------------------------- rendering
 const fmt = ms => {
@@ -540,7 +571,10 @@ function boot() {
   $('b-time').innerHTML = Object.entries(TIMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   $('b-time').value = '3';
   $('b-level').innerHTML = Object.entries(LEVELS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
-  $('b-level').value = 'intermediate';
+  $('b-level').value = 'e1200';
+  $('b-pace').innerHTML = Object.entries(PACES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+  $('b-pace').value = 'match';
+  $('b-pace').onchange = () => { if (G) G.pace = $('b-pace').value; saveSettings(); };
   loadSettings();
   $('b-new').onclick = () => { exitReview(); newGame(); };
   $('b-review').onclick = () => { if (G && G.over) startReview({ timeline: G.timeline, you: G.you, partnerHuman: G.partnerHuman, result: G.over }); };

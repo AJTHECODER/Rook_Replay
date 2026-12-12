@@ -12,15 +12,24 @@ import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.j
 
 // ---------------------------------------------------------------- presets
 // Same presets as DIFFICULTY_PRESETS in chess_service.py.
-const DIFFICULTY = {
-  beginner:     { label: 'Beginner (~900)',      elo: 900,  limit: false, skill: 0,  depth: 2,    ms: 80 },
-  casual:       { label: 'Casual (~1320)',       elo: 1320, limit: true,  skill: 5,  depth: null, ms: 250 },
-  intermediate: { label: 'Intermediate (~1600)', elo: 1600, limit: true,  skill: 10, depth: null, ms: 400 },
-  club:         { label: 'Club (~1900)',         elo: 1900, limit: true,  skill: 14, depth: null, ms: 550 },
-  master:       { label: 'Master (~2300)',       elo: 2300, limit: true,  skill: 17, depth: null, ms: 700 },
-  grandmaster:  { label: 'Grandmaster (~2700)',  elo: 2700, limit: true,  skill: 19, depth: null, ms: 900 },
-  max:          { label: 'Stockfish Max',        elo: 3190, limit: false, skill: 20, depth: null, ms: 1100 },
-};
+// Strength by rating, 100 to 3100. Stockfish's own UCI_Elo only goes down to 1320, so below that we use
+// Skill Level 0 plus human-style mistakes: a random legal move now and then, and a loose choice among the
+// top lines. The lower the rating, the more often that happens. Ratings are approximate.
+const DIFFICULTY = {};
+for (let e = 100; e <= 3100; e += 100) DIFFICULTY['e' + e] = { label: e + ' Elo', elo: e };
+DIFFICULTY.max = { label: 'Stockfish Max (full strength)', elo: 3500 };
+const OLD_PRESETS = { beginner: 'e900', casual: 'e1300', intermediate: 'e1600', club: 'e1900', master: 'e2300', grandmaster: 'e2700' };
+// Engine settings for a rating. engineKind: 'sf' (Stockfish 19) or 'fairy' (variants).
+function strengthFor(key, engineKind) {
+  if (key === 'max' || !DIFFICULTY[key]) return { limit: false, elo: 3190, skill: 20, ms: 1100, depth: null, blunder: 0, temp: 0 };
+  const e = DIFFICULTY[key].elo;
+  const weak = e < 1320;
+  const blunder = weak ? Math.max(0.03, Math.min(0.75, 0.75 - e * 0.00055)) : 0;
+  const temp = weak ? 30 + (1320 - e) * 0.25 : 0;
+  if (engineKind === 'sf' && !weak) return { limit: true, elo: Math.min(3190, e), skill: 20, ms: Math.round(Math.min(1000, 250 + (e - 1320) * 0.4)), depth: null, blunder: 0, temp: 0 };
+  const skill = engineKind === 'sf' ? 0 : Math.max(0, Math.min(20, Math.round((e - 1100) / 90)));
+  return { limit: false, elo: e, skill, ms: weak ? 150 : Math.round(200 + (e - 1000) * 0.3), depth: weak ? (e < 700 ? 2 : 4) : null, blunder, temp };
+}
 const VARIETY = {
   strict:   { label: 'Best Only (Strict)',   multipv: 1, maxCpDrop: 0,   temperature: 1 },
   balanced: { label: 'Balanced Variety',     multipv: 3, maxCpDrop: 40,  temperature: 25 },
@@ -408,7 +417,7 @@ function stopEngines() { for (const k in engines) engines[k].cancelAll(); }
 const $ = id => document.getElementById(id);
 const state = {
   variant: 'standard', posId: 518, startFen: STANDARD_FEN, moves: [], player: 'white',
-  preset: 'intermediate', variety: 'balanced', showEval: true, flipped: false,
+  preset: 'e1200', variety: 'balanced', showEval: true, flipped: false,
   tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false,
   mode: 'engine', customOpening: null, explore: null,
 };
@@ -443,7 +452,7 @@ function load() {
     Object.assign(state, {
       variant, posId: s.posId, startFen: s.startFen, moves: Array.isArray(s.moves) ? s.moves : [],
       player: s.player === 'black' ? 'black' : 'white',
-      preset: DIFFICULTY[s.preset] ? s.preset : 'intermediate',
+      preset: DIFFICULTY[s.preset] ? s.preset : OLD_PRESETS[s.preset] || (s.preset === 'max' ? 'max' : 'e1200'),
       variety: VARIETY[s.variety] ? s.variety : 'balanced',
       showEval: s.showEval !== false,
       tc: TIME_CONTROLS[s.tc] ? s.tc : 'none',
@@ -570,7 +579,7 @@ async function maybeEngineMove() {
   }
   if (!engineIsReady()) return;
   thinking = true; render();
-  const preset = DIFFICULTY[state.preset];
+  const preset = strengthFor(state.preset, VARIANTS[state.variant].engine);
   const variety = VARIETY[state.variety];
   const plyAtStart = state.moves.length;
   const variantAtStart = state.variant;
@@ -582,12 +591,36 @@ async function maybeEngineMove() {
   const res = await engine.search({
     variant: VARIANTS[state.variant].uci, position: enginePositionFor(state.variant, state.startFen, derived.history),
     skill: preset.skill, limit: preset.limit, elo: preset.elo,
-    multipv: Math.max(1, variety.multipv), ms, depth: preset.depth,
+    multipv: Math.max(preset.temp ? 5 : 1, variety.multipv), ms, depth: preset.depth,
   });
   thinking = false;
   if (!res || review || derived.outcome || state.moves.length !== plyAtStart || state.variant !== variantAtStart) { render(); return; }
   let choice = res.bestmove;
-  if (variety.multipv > 1) {
+  const legalAll = () => {
+    const all = [];
+    for (const [from, dests] of derived.pos.allDests()) for (const to of dests) {
+      const p = derived.pos.board.get(from);
+      all.push(makeUci({ from, to, promotion: p && p.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0) ? 'queen' : undefined }));
+    }
+    return all;
+  };
+  if (preset.blunder && Math.random() < preset.blunder) {
+    // A human-style mistake: any legal move.
+    const all = legalAll();
+    if (all.length) choice = all[Math.floor(Math.random() * all.length)];
+  } else if (preset.temp) {
+    // A loose choice among the top lines (lower ratings pick worse moves more often).
+    const scored = res.lines.filter(l => l.pv.length && l.score).map(l => {
+      const v = l.score.value;
+      return { uci: l.pv[0], cp: l.score.type === 'mate' ? (v > 0 ? 10000 - v * 10 : -10000 - v * 10) : v };
+    });
+    if (scored.length > 1) {
+      const bestCp = Math.max(...scored.map(s => s.cp));
+      const w = scored.map(s => Math.exp(Math.max(-30, (s.cp - bestCp) / preset.temp)));
+      let r = Math.random() * w.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < scored.length; i++) { r -= w[i]; if (r <= 0) { choice = scored[i].uci; break; } }
+    }
+  } else if (variety.multipv > 1) {
     const scored = res.lines.slice(0, variety.multipv).filter(l => l.pv.length && l.score).map(l => {
       const v = l.score.value;
       const cp = l.score.type === 'mate' ? (v > 0 ? 10000 - v * 10 : -10000 - v * 10) : v;
@@ -1634,7 +1667,7 @@ function boot() {
     ensureEngine(vk);
     kick();
   };
-  window.__chessApp = { state, openExplorer, exploreGo, gamesFromPgn, loadPgnText, get derived() { return derived; }, applyMove, setPosition, startGame, startReview, chess960BackRank, chess960Fen, pgnText,
+  window.__chessApp = { state, strengthFor, openExplorer, exploreGo, gamesFromPgn, loadPgnText, get derived() { return derived; }, applyMove, setPosition, startGame, startReview, chess960BackRank, chess960Fen, pgnText,
     variantStartFen, get thinking() { return thinking; }, get engineReady() { return engineIsReady(); }, get review() { return review; },
     get engineName() { const e = currentEngine(); return e && e.name; }, get analysis() { return analysis; }, settings, openingFor };
 }
