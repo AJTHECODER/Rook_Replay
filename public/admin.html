@@ -81,7 +81,7 @@ async function api(url, method = 'GET', body) {
   const r = await fetch(url, opt);
   if (r.status === 401) { location.href = '/login'; throw new Error('logged out'); }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) { flash(data.error || 'Something went wrong.'); throw new Error(data.error); }
+  if (!r.ok) { flash(data.error || ('Something went wrong (error ' + r.status + ').')); throw new Error(data.error); }
   return data;
 }
 function signupLink(code) { return location.origin + '/login?code=' + encodeURIComponent(code); }

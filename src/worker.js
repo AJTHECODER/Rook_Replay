@@ -3,7 +3,8 @@
 
 const SESSION_COOKIE = 'rr_session';
 const SESSION_DAYS = 30;
-const PBKDF2_ITERATIONS = 100000;
+// Free-plan Workers get ~10 ms CPU per request; 20k rounds is ~3 ms. Hashes store their own round count.
+const PBKDF2_ITERATIONS = 20000;
 const MAX_FAILED = 10;
 const LOCK_MINUTES = 15;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -23,11 +24,17 @@ function safeEqual(a, b) {
   if (a.length !== b.length) return false;
   let r = 0; for (let i = 0; i < a.length; i++) r |= a[i] ^ b[i]; return r === 0;
 }
-async function hashPassword(password, saltB64) {
+// Stored format: "<iterations>$<base64 hash>".
+async function hashPassword(password, saltB64, iterations = PBKDF2_ITERATIONS) {
   const salt = saltB64 ? unb64(saltB64) : randomBytes(16);
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: PBKDF2_ITERATIONS }, key, 256);
-  return { hash: b64(bits), salt: b64(salt) };
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256);
+  return { hash: iterations + '$' + b64(bits), salt: b64(salt) };
+}
+async function checkPassword(password, stored, saltB64) {
+  const [it, h] = String(stored).includes('$') ? String(stored).split('$') : ['100000', stored];
+  const { hash } = await hashPassword(password, saltB64, parseInt(it, 10));
+  return safeEqual(unb64(hash.split('$')[1]), unb64(h));
 }
 function makeCode() {
   const r = randomBytes(8);
@@ -132,8 +139,7 @@ async function login(request, env) {
   if (!u) { await hashPassword(password); return err(generic, 401); }
   const t = now();
   if (u.locked_until && u.locked_until > t) return err('Too many attempts. Try again in a few minutes.', 429);
-  const { hash } = await hashPassword(password, u.password_salt);
-  if (!safeEqual(unb64(hash), unb64(u.password_hash))) {
+  if (!(await checkPassword(password, u.password_hash, u.password_salt))) {
     const fails = u.failed_logins + 1;
     if (fails >= MAX_FAILED) {
       await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = ? WHERE id = ?').bind(t + LOCK_MINUTES * 60000, u.id).run();
@@ -159,8 +165,7 @@ async function changePassword(request, env, user) {
   const current = String(body.current || ''), next = String(body.next || '');
   if (next.length < 8 || next.length > 200) return err('New password must be at least 8 characters.');
   const u = await env.DB.prepare('SELECT password_hash, password_salt FROM users WHERE id = ?').bind(user.id).first();
-  const { hash } = await hashPassword(current, u.password_salt);
-  if (!safeEqual(unb64(hash), unb64(u.password_hash))) return err('Current password is wrong.', 401);
+  if (!(await checkPassword(current, u.password_hash, u.password_salt))) return err('Current password is wrong.', 401);
   const fresh = await hashPassword(next);
   await env.DB.prepare('UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?').bind(fresh.hash, fresh.salt, user.id).run();
   return json({ ok: true });
