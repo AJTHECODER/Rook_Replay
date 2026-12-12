@@ -115,7 +115,7 @@ optgroup { color: var(--muted); }
 <div class="app">
   <main>
     <div class="topbar"><h1>♜ Rook_Replay</h1>
-      <div class="userbar" id="userbar" hidden><span id="ub-name"></span><a href="/stats">Stats</a><a href="/database">Database</a><a id="ub-admin" href="/admin" hidden>Admin</a><button id="ub-pw" class="link">Password</button><button id="ub-logout" class="link">Log out</button></div></div>
+      <div class="userbar" id="userbar" hidden><span id="ub-name"></span><a href="/stats">Stats</a><a href="/database">Database</a><a href="/bughouse">Bughouse</a><a id="ub-admin" href="/admin" hidden>Admin</a><button id="ub-pw" class="link">Password</button><button id="ub-logout" class="link">Log out</button></div></div>
     <div class="sub" id="pos-label"></div>
     <div class="status" id="status">Loading…</div>
     <div class="goal" id="goal" hidden></div>
@@ -160,6 +160,7 @@ optgroup { color: var(--muted); }
       <div class="row" id="opening-row"><label for="opening">Practise</label><select id="opening"></select></div>
       <div class="row"><label for="tc">Clock</label><select id="tc"></select></div>
       <button class="primary" id="new-game" style="width:100%">Start new game</button>
+      <a href="/bughouse" class="muted" style="display:block;font-size:13px;margin-top:8px">♞ Play Bughouse (2 boards, with a Stockfish partner) →</a>
       <div class="muted" style="font-size:12px;margin-top:8px">Chess960: leave the number empty for a random starting position (0–959).</div>
     </section>
     <section class="card">

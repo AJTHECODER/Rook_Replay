@@ -447,7 +447,7 @@ export default {
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
-    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database';
+    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse';
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return new Response(null, { status: 204 });
@@ -461,6 +461,7 @@ export default {
     if (clean === '/admin') return user.role === 'admin' ? page(env, request, '/admin') : redirect('/');
     if (clean === '/stats') return page(env, request, '/stats');
     if (clean === '/database') return page(env, request, '/database');
+    if (clean === '/bughouse') return page(env, request, '/bughouse');
     return page(env, request, '/');
   },
 };

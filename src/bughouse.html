@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>Rook_Replay · Bughouse</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --light:#eeeed2; --dark:#769656; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:1100px; margin:0 auto; padding:14px 12px 40px; }
+header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+h1 { font-size:20px; margin:0; } a { color:var(--accent); }
+.controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0; }
+button, select { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+button { cursor:pointer; } button:disabled { opacity:.45; cursor:default; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; }
+.status { font-weight:600; padding:8px 10px; background:var(--panel); border-radius:8px; margin-bottom:10px; }
+.status.over { background:#3b3320; color:#ffd98a; }
+.goal { font-size:13px; color:var(--muted); background:var(--panel); border-left:3px solid var(--accent); padding:7px 10px; border-radius:6px; margin-bottom:10px; }
+.boards { display:grid; gap:18px; grid-template-columns:minmax(0,1fr); }
+@media (min-width: 860px) { .boards { grid-template-columns:minmax(0,1fr) minmax(0,0.75fr); align-items:start; } }
+.bw h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 6px; }
+.pline { display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:34px; }
+.pinfo { display:flex; align-items:center; gap:3px; flex-wrap:wrap; }
+.who { font-weight:700; margin-right:8px; font-size:14px; } .who.us { color:var(--accent); } .who.them { color:#ff9f8f; }
+.board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:manipulation; box-shadow:0 6px 24px rgba(0,0,0,.35); }
+#board-b { pointer-events:none; }
+.sq { position:relative; cursor:pointer; } .sq.light { background:var(--light); } .sq.dark { background:var(--dark); }
+.sq.last.light { background:#f6f68a; } .sq.last.dark { background:#baca44; }
+.sq.sel { box-shadow:inset 0 0 0 4px rgba(20,85,30,.75); }
+.sq.check { background:radial-gradient(circle,#ff3b30 0%,rgba(255,59,48,.55) 45%,transparent 75%),var(--dark); }
+.pc { position:absolute; inset:0; background-size:100%; background-repeat:no-repeat; z-index:1; }
+.sq.dot::after { content:""; position:absolute; left:36%; top:36%; width:28%; height:28%; border-radius:50%; background:rgba(20,85,30,.45); z-index:2; }
+.sq.cap::after { content:""; position:absolute; inset:4%; border-radius:50%; border:5px solid rgba(20,85,30,.45); z-index:2; }
+.coord { position:absolute; font-size:10px; font-weight:700; z-index:3; pointer-events:none; } .coord.r { left:3px; top:2px; } .coord.f { right:3px; bottom:1px; }
+.sq.light .coord { color:var(--dark); } .sq.dark .coord { color:var(--light); }
+.pk { position:relative; width:32px; height:32px; padding:0; border-radius:6px; background-color:var(--panel2); background-size:85%; background-position:center; background-repeat:no-repeat; border:1px solid var(--line); }
+.pk.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); } .pk:disabled { opacity:.9; cursor:default; }
+.pk i { position:absolute; right:-4px; bottom:-4px; font-style:normal; font-size:10px; font-weight:700; background:var(--accent); color:#102010; border-radius:8px; padding:0 4px; }
+.clock { font:700 18px/1 ui-monospace,SFMono-Regular,Menlo,monospace; padding:5px 9px; border-radius:6px; background:var(--panel); color:var(--muted); min-width:72px; text-align:center; }
+.clock.run { background:#e8e6e3; color:#111; } .clock.low { background:#b33a3a; color:#fff; }
+.moves { font-size:12px; color:var(--muted); margin-top:6px; max-height:60px; overflow-y:auto; }
+#promo { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:10; }
+.promo-card { background:var(--panel); padding:16px; border-radius:12px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
+.promo-btn { width:64px; height:64px; background-color:var(--light); background-size:90%; background-position:center; background-repeat:no-repeat; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>♜ Rook_Replay · Bughouse</h1><a href="/">← Back to chess</a></header>
+  <div class="controls">
+    <label class="muted">Clock <select id="b-time"></select></label>
+    <label class="muted">Stockfish <select id="b-level"></select></label>
+    <label class="muted">You play <select id="b-color"><option value="white">White</option><option value="black">Black</option><option value="random">Random</option></select></label>
+    <button class="primary" id="b-new">New game</button>
+    <button id="b-resign">Resign</button>
+  </div>
+  <div class="status" id="b-status">Loading…</div>
+  <div class="goal">You and your Stockfish partner (green) play as a team against two Stockfish opponents. Pieces you capture go to your partner; pieces your partner captures come to you — tap one in your pocket, then a square, to drop it. Checkmate or flag anyone on the other team to win.</div>
+  <div class="boards">
+    <div class="bw">
+      <h2>Board A — you</h2>
+      <div class="pline"><div class="pinfo" id="a-top"></div><div class="clock" id="a-top-clock"></div></div>
+      <div class="board" id="board-a"></div>
+      <div class="pline"><div class="pinfo" id="a-bot"></div><div class="clock" id="a-bot-clock"></div></div>
+      <div class="moves" id="moves-a"></div>
+    </div>
+    <div class="bw" id="wrap-b">
+      <h2>Board B — your partner</h2>
+      <div class="pline"><div class="pinfo" id="b-top"></div><div class="clock" id="b-top-clock"></div></div>
+      <div class="board" id="board-b"></div>
+      <div class="pline"><div class="pinfo" id="b-bot"></div><div class="clock" id="b-bot-clock"></div></div>
+      <div class="moves" id="moves-b"></div>
+    </div>
+  </div>
+</div>
+<div id="promo" hidden><div class="promo-card"><div>Promote to</div><div id="promo-row"></div><button id="promo-cancel">Cancel</button></div></div>
+<script>/*__APP__*/</script>
+</body>
+</html>

@@ -18,6 +18,7 @@ async function page(entry, template, out) {
 mkdirSync('../public', { recursive: true });
 await page('app.js', 'template.html', 'index.html');
 await page('database.js', 'database.html', 'database.html');
+await page('bughouse.js', 'bughouse.html', 'bughouse.html');
 for (const f of ['login.html', 'admin.html', 'stats.html']) writeFileSync('../public/' + f, readFileSync('../src/' + f, 'utf8'));
 writeFileSync('../public/_worker.js', readFileSync('../src/worker.js', 'utf8'));
 mkdirSync('../public/engine', { recursive: true });
