@@ -15,6 +15,10 @@ header { display:flex; align-items:center; justify-content:space-between; gap:10
 h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .tabs { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 12px; }
 .tabs button { background:var(--panel); border:1px solid var(--line); color:var(--muted); padding:8px 14px; border-radius:999px; font:inherit; cursor:pointer; }
+.srcsel { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+.srcsel button { background:var(--panel); border:1px solid var(--line); color:var(--text); padding:6px 12px; border-radius:8px; font:inherit; font-size:13px; cursor:pointer; }
+.srcsel button.on { background:var(--panel2); border-color:var(--accent); color:var(--accent); font-weight:700; }
+.nick { color:var(--accent); font-weight:700; }
 .tabs button.on { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; }
 .card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:14px; }
 .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 10px; }
@@ -62,6 +66,7 @@ textarea { width:100%; min-height:110px; }
   </header>
   <div class="tabs">
     <button id="t-explorer">Opening explorer</button>
+    <button id="t-famous">⭐ Famous games</button>
     <button id="t-search">Search games</button>
     <button id="t-openings">Openings (A–E)</button>
     <button id="t-import" hidden>Import &amp; sources</button>
@@ -78,8 +83,12 @@ textarea { width:100%; min-height:110px; }
           <h2 id="ex-name">Starting position</h2>
           <div class="line" id="ex-line"></div>
         </div>
+        <div class="srcsel" id="ex-src">
+          <button data-db="local" class="on">This database</button><button data-db="masters">Lichess Masters</button><button data-db="lichess">All Lichess games</button>
+        </div>
+        <div class="card" id="ex-remote-note" hidden></div>
         <div class="card">
-          <h2>Moves played here</h2>
+          <h2 id="ex-moves-title">Moves played here</h2>
           <div class="scroll"><table class="tbl"><thead><tr><th>Move</th><th>Games</th><th>White wins / Draw / Black wins</th></tr></thead><tbody id="ex-moves"></tbody></table></div>
         </div>
         <div class="card">
@@ -88,6 +97,20 @@ textarea { width:100%; min-height:110px; }
         </div>
       </div>
     </div>
+  </section>
+
+  <section id="famous" hidden>
+    <div class="card">
+      <h2>Famous games in history</h2>
+      <input id="f-search" placeholder="Search: Immortal, Gold Coins, Morphy, Kasparov, 1956…" style="width:100%">
+      <div class="muted small" id="f-count" style="margin-top:8px"></div>
+    </div>
+    <div class="card" id="f-load" hidden>
+      <h2>Load the famous games</h2>
+      <div class="muted small" style="margin-bottom:8px">Adds <b id="f-load-n">800+</b> classic games from 1620 to today (the Immortal Game, the Evergreen, the Opera Game, the Gold Coins Game, the Game of the Century, Kasparov's Immortal and many more). Every game was checked move by move.</div>
+      <div class="row"><button class="primary" id="f-load-go">Load famous games</button><span class="muted small" id="f-load-msg"></span></div>
+    </div>
+    <div class="card"><div class="scroll"><table class="tbl"><thead><tr><th>Year</th><th>Game</th><th>White</th><th>Black</th><th>Result</th></tr></thead><tbody id="f-games"></tbody></table></div></div>
   </section>
 
   <section id="search" hidden>
@@ -99,7 +122,7 @@ textarea { width:100%; min-height:110px; }
         <input id="s-to" type="number" placeholder="To year">
         <select id="s-result"><option value="">Any result</option><option value="1-0">White won</option><option value="0-1">Black won</option><option value="1/2-1/2">Draw</option></select>
         <input id="s-opening" placeholder="Opening or ECO (e.g. Sicilian, B90)">
-        <select id="s-source"><option value="">All sources</option><option value="lichess-study">Historical (Lichess studies)</option><option value="lichess">Lichess players</option><option value="chesscom">Chess.com players</option><option value="pgn">PGN files</option></select>
+        <select id="s-source"><option value="">All sources</option><option value="famous">Famous games</option><option value="lichess-study">Historical (Lichess studies)</option><option value="lichess">Lichess players</option><option value="chesscom">Chess.com players</option><option value="pgn">PGN files</option></select>
       </div>
       <div class="muted small" id="s-count" style="margin-top:8px"></div>
     </div>

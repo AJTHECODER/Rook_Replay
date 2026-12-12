@@ -364,6 +364,43 @@ async function dbProxy(env, url) {
   return new Response(r.body, { status: r.status, headers: { 'content-type': r.headers.get('content-type') || 'text/plain', 'cache-control': 'no-store' } });
 }
 
+// Lichess opening explorer (Masters = OTB games of 2200+ players since 1952; Lichess = all rated Lichess games).
+// Needs a Lichess personal API token saved as the Worker secret LICHESS_TOKEN.
+const UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+async function lichessExplorer(env, url) {
+  const db = url.searchParams.get('db') === 'lichess' ? 'lichess' : 'masters';
+  const play = (url.searchParams.get('play') || '').split(',').filter(Boolean);
+  if (play.length > 80 || !play.every(m => UCI_RE.test(m))) return err('Bad moves.');
+  if (!env.LICHESS_TOKEN) return json({ needToken: true }, 503);
+  const q = new URLSearchParams({ play: play.join(','), moves: '15' });
+  if (db === 'masters') q.set('topGames', '15');
+  else { q.set('topGames', '4'); q.set('recentGames', '4'); q.set('variant', 'standard'); }
+  const target = `https://explorer.lichess.org/${db}?${q}`;
+  const cache = caches.default;
+  const key = new Request(target);
+  let r = await cache.match(key);
+  if (!r) {
+    const up = await fetch(target, { headers: { authorization: 'Bearer ' + env.LICHESS_TOKEN, accept: 'application/json', 'user-agent': 'Rook_Replay chess site' } });
+    if (up.status === 401 || up.status === 403) return json({ badToken: true }, 503);
+    if (up.status === 429) return err('Lichess is busy right now (too many requests). Try again in a minute.', 503);
+    if (!up.ok) return err(`Lichess explorer error (${up.status}).`, 502);
+    r = new Response(await up.text(), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${db === 'masters' ? 86400 : 3600}` } });
+    await cache.put(key, r.clone());
+  }
+  return new Response(r.body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+}
+async function lichessGamePgn(env, url) {
+  const db = url.searchParams.get('db') === 'lichess' ? 'lichess' : 'masters';
+  const id = url.searchParams.get('id') || '';
+  if (!/^[A-Za-z0-9]{8}$/.test(id)) return err('Bad game id.');
+  const target = db === 'masters' ? `https://explorer.lichess.org/masters/pgn/${id}` : `https://lichess.org/game/export/${id}?clocks=false&evals=false`;
+  const headers = { accept: 'application/x-chess-pgn', 'user-agent': 'Rook_Replay chess site' };
+  if (env.LICHESS_TOKEN) headers.authorization = 'Bearer ' + env.LICHESS_TOKEN;
+  const up = await fetch(target, { headers });
+  if (!up.ok) return err(up.status === 404 ? 'Game not found on Lichess.' : `Lichess error (${up.status}).`, up.status === 404 ? 404 : 502);
+  return new Response(await up.text(), { headers: { 'content-type': 'application/x-chess-pgn; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
 // ------------------------------------------------------------ router
 async function handleApi(request, env, path) {
   const method = request.method;
@@ -387,6 +424,8 @@ async function handleApi(request, env, path) {
   if (path === '/api/db/games' && method === 'GET') return dbList(env, new URL(request.url));
   const dm = path.match(/^\/api\/db\/games\/(\d+)$/);
   if (dm && method === 'GET') return dbGet(env, dm[1]);
+  if (path === '/api/db/lichess' && method === 'GET') return lichessExplorer(env, new URL(request.url));
+  if (path === '/api/db/lichess-pgn' && method === 'GET') return lichessGamePgn(env, new URL(request.url));
   if (path.startsWith('/api/db/') && method !== 'GET' || path === '/api/db/proxy') {
     if (user.role !== 'admin') return err('Admins only.', 403);
     if (path === '/api/db/import' && method === 'POST') return dbImport(request, env);

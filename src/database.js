@@ -2,13 +2,13 @@
 import { Chess } from 'chessops/chess';
 import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
-import { makeSquare, opposite } from 'chessops/util';
+import { makeSquare, makeUci, squareFile, squareRank, opposite } from 'chessops/util';
 import PIECES from './pieces.json';
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const SOURCES = { 'lichess-study': 'Lichess study', lichess: 'Lichess player', chesscom: 'Chess.com player', pgn: 'PGN file' };
+const SOURCES = { famous: 'Famous games', 'lichess-study': 'Lichess study', lichess: 'Lichess player', chesscom: 'Chess.com player', pgn: 'PGN file' };
 
 // Historical collections published as Lichess studies (World Championship matches 1886 onwards + classics).
 const STUDIES = [
@@ -43,6 +43,8 @@ const STUDIES = [
 let games = [];      // { id, w, b, we, be, r, y, ev, eco, op, src, mv }
 let me = null;
 let line = [];       // explorer: SAN moves from the start
+let exDb = 'local';  // explorer source: local | masters | lichess
+let remoteGen = 0;
 let viewer = null;   // { game, sans, positions, idx }
 
 async function api(url, opt) {
@@ -85,6 +87,7 @@ async function loadGames(fresh) {
   $('db-status').textContent = `${games.length.toLocaleString()} games in the database`;
   renderExplorer();
   renderSearch();
+  renderFamous();
 }
 
 // ---------------------------------------------------------------- board
@@ -123,6 +126,9 @@ function gamesAt(sans) {
   return games.filter(g => g.mv === prefix || g.mv.startsWith(p2));
 }
 function renderExplorer() {
+  if (exDb !== 'local') { renderRemote(); return; }
+  $('ex-remote-note').hidden = true;
+  $('ex-moves-title').textContent = 'Moves played here';
   const pos = positionFor(line);
   drawBoard($('ex-board'), pos, lastMove(line), $('ex-flip').dataset.on === '1');
   const on = openingFor(line);
@@ -162,6 +168,109 @@ function gameRows(list) {
 }
 function bindGameRows(tbody) {
   for (const tr of tbody.querySelectorAll('tr[data-id]')) tr.onclick = () => openViewer(+tr.dataset.id);
+}
+
+// ---------------------------------------------------------------- Lichess explorer (Masters + all Lichess games)
+// SAN line -> UCI with castling written king-to-g/c (what the Lichess explorer expects).
+function uciLine(sans) {
+  const pos = Chess.default(); const out = [];
+  for (const s of sans) {
+    const m = parseSan(pos, s); if (!m) break;
+    let u = makeUci(m);
+    const p = m.from !== undefined && pos.board.get(m.from), t = m.from !== undefined && pos.board.get(m.to);
+    if (p && p.role === 'king' && t && t.role === 'rook' && t.color === p.color)
+      u = makeSquare(m.from) + makeSquare((squareFile(m.to) > squareFile(m.from) ? 6 : 2) + squareRank(m.from) * 8);
+    out.push(u); pos.play(m);
+  }
+  return out;
+}
+function drawExplorerHeader() {
+  const pos = positionFor(line);
+  drawBoard($('ex-board'), pos, lastMove(line), $('ex-flip').dataset.on === '1');
+  const on = openingFor(line);
+  $('ex-name').textContent = on ? `${on.eco} · ${on.name}` : line.length ? 'Unnamed position' : 'Starting position';
+  $('ex-line').innerHTML = line.length
+    ? line.map((s, i) => `${i % 2 === 0 ? `<span class="num">${i / 2 + 1}.</span>` : ''}<a href="#" data-i="${i}">${esc(s)}</a>`).join(' ')
+    : '<span class="muted">Tap a move below to explore.</span>';
+  for (const a of $('ex-line').querySelectorAll('a')) a.onclick = e => { e.preventDefault(); line = line.slice(0, +a.dataset.i + 1); renderExplorer(); };
+  $('ex-back').disabled = !line.length;
+}
+const wdlBar = (w, d, b) => { const t = w + d + b || 1; const c = (n, k) => `<i class="${k}" style="width:${100 * n / t}%">${n / t > .14 ? Math.round(100 * n / t) + '%' : ''}</i>`; return `<div class="wdl">${c(w, 'w')}${c(d, 'd')}${c(b, 'b')}</div>`; };
+async function renderRemote() {
+  drawExplorerHeader();
+  const db = exDb, gen = ++remoteGen;
+  const label = db === 'masters' ? 'Lichess Masters (over-the-board games of 2200+ players since 1952)' : 'All rated Lichess games';
+  $('ex-moves-title').textContent = 'Moves played here — ' + (db === 'masters' ? 'Lichess Masters' : 'all Lichess games');
+  $('ex-remote-note').hidden = false;
+  $('ex-remote-note').innerHTML = `<span class="muted small">Loading ${esc(label)}…</span>`;
+  let data = null, problem = null;
+  try {
+    const r = await api(`/api/db/lichess?db=${db}&play=${uciLine(line).join(',')}`);
+    data = await r.json().catch(() => null);
+    if (!r.ok) problem = data && data.needToken ? 'token' : data && data.badToken ? 'badtoken' : (data && data.error) || 'Could not reach Lichess.';
+  } catch (e) { problem = 'Could not reach Lichess.'; }
+  if (gen !== remoteGen || exDb !== db) return;
+  if (problem) {
+    $('ex-remote-note').innerHTML = problem === 'token'
+      ? `<b>Lichess explorer is not switched on yet.</b><div class="muted small" style="margin-top:6px">The site owner needs a free Lichess token: log in to lichess.org → <b>lichess.org/account/oauth/token</b> → create a token (no boxes ticked) → in Cloudflare open the <b>chess2</b> Worker → Settings → Variables and Secrets → add a <b>Secret</b> named <b>LICHESS_TOKEN</b> with the token.</div>`
+      : problem === 'badtoken' ? '<b>Lichess rejected the token.</b> <span class="muted small">Create a new token on lichess.org and update the LICHESS_TOKEN secret in Cloudflare.</span>'
+      : `<b>${esc(problem)}</b>`;
+    $('ex-moves').innerHTML = ''; $('ex-games').innerHTML = ''; $('ex-games-title').textContent = 'Games from this position';
+    return;
+  }
+  const total = (data.white || 0) + (data.draws || 0) + (data.black || 0);
+  $('ex-remote-note').innerHTML = `<span class="muted small">${esc(label)} · <b>${total.toLocaleString()}</b> games reached this position · data from lichess.org</span>`;
+  $('ex-moves').innerHTML = (data.moves || []).map(m => {
+    const n = m.white + m.draws + m.black;
+    return `<tr data-san="${esc(m.san)}"><td><b>${esc(m.san)}</b>${m.averageRating ? ` <span class="muted small">${m.averageRating}</span>` : ''}</td><td>${n.toLocaleString()}</td><td>${wdlBar(m.white, m.draws, m.black)}</td></tr>`;
+  }).join('') || '<tr><td colspan="3" class="muted">No games continue from here.</td></tr>';
+  for (const tr of $('ex-moves').querySelectorAll('tr[data-san]')) tr.onclick = () => { line = line.concat(tr.dataset.san); renderExplorer(); };
+  const list = [...(data.topGames || []).map(g => ({ ...g, kind: 'Top' })), ...(data.recentGames || []).map(g => ({ ...g, kind: 'Recent' }))];
+  $('ex-games-title').textContent = `Games from this position (${list.length} shown — tap one to open it in the Explorer)`;
+  $('ex-games').innerHTML = list.map(g => `<tr data-lid="${esc(g.id)}"><td>${esc(g.white && g.white.name || '?')} <span class="muted">${g.white && g.white.rating || ''}</span></td><td>${esc(g.black && g.black.name || '?')} <span class="muted">${g.black && g.black.rating || ''}</span></td>
+    <td class="res">${g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '½–½'}</td><td>${g.year || ''}</td><td class="muted">${db === 'lichess' ? g.kind + ' · ' + esc(g.speed || '') : 'Masters'}</td><td></td></tr>`).join('')
+    || '<tr><td colspan="6" class="muted">No games listed.</td></tr>';
+  for (const tr of $('ex-games').querySelectorAll('tr[data-lid]')) { tr.style.cursor = 'pointer'; tr.onclick = () => { location.href = `/?lichess=${encodeURIComponent(tr.dataset.lid)}&db=${db}`; }; }
+}
+
+// ---------------------------------------------------------------- famous games
+const NICKS = new Set(["Petrov's Immortal", 'Immortal Game', 'Evergreen Game', 'Opera Game', 'Immortal Draw', "Zukertort's Immortal", "Rubinstein's Immortal",
+  'Gold Coins Game', 'King hunt to g1', 'Queen offered six times', 'Immortal Zugzwang Game', 'Polish Immortal', 'Peruvian Immortal', 'Uruguayan Immortal',
+  'Game of the Century', 'Immortal Losing Game', 'Blue Bird Game', 'Pearl of Wijk aan Zee', "Kasparov's Immortal", "Anand's Immortal", '21st-century Immortal',
+  'Steinitz – von Bardeleben', 'Deep Blue beats Kasparov', 'Greco miniature']);
+function renderFamous() {
+  const all = games.filter(g => g.src === 'famous');
+  const q = $('f-search').value.trim().toLowerCase();
+  const list = all.filter(g => !q || [g.w, g.b, g.ev, g.y, g.op].some(v => String(v || '').toLowerCase().includes(q)))
+    .sort((a, b) => (a.y || 0) - (b.y || 0));
+  $('f-load').hidden = !(me && me.role === 'admin' && all.length < 700);
+  $('f-count').textContent = all.length ? `${all.length.toLocaleString()} famous games${q ? ` · ${list.length} match` : ''}${list.length > 400 ? ' — showing the first 400' : ''}`
+    : (me && me.role === 'admin' ? 'Not loaded yet — tap “Load famous games” below.' : 'The site admin has not loaded the famous games yet.');
+  $('f-games').innerHTML = list.slice(0, 400).map(g => {
+    const parts = (g.ev || '').split(' · ');
+    const nick = NICKS.has(parts[0]) ? parts[0] : '';
+    const rest = nick ? parts.slice(1).join(' · ') : (g.ev || '');
+    return `<tr data-id="${g.id}"><td>${g.y || ''}</td><td>${nick ? `<span class="nick">⭐ ${esc(nick)}</span> ` : ''}<span class="muted">${esc(rest)}</span></td><td>${esc(g.w || '?')}</td><td>${esc(g.b || '?')}</td><td class="res">${esc(g.r === '1/2-1/2' ? '½–½' : g.r || '*')}</td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="muted">No games.</td></tr>';
+  bindGameRows($('f-games'));
+}
+async function loadFamous() {
+  const btn = $('f-load-go'), msg = $('f-load-msg');
+  btn.disabled = true;
+  try {
+    const rows = (await (await fetch('/data/famous.json')).json()).map(({ check, ...g }) => g);
+    let added = 0;
+    for (let i = 0; i < rows.length; i += 50) {
+      msg.textContent = `Adding games… ${Math.min(i + 50, rows.length)} / ${rows.length}`;
+      const r = await api('/api/db/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ games: rows.slice(i, i + 50) }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'import failed');
+      added += j.added || 0;
+    }
+    msg.textContent = `Done — ${added} games added.`;
+    await loadGames(true);
+  } catch (e) { msg.textContent = 'Something went wrong: ' + e.message + '. Tap the button again to continue (games already added are skipped).'; }
+  btn.disabled = false;
 }
 
 // ---------------------------------------------------------------- game search
@@ -329,11 +438,12 @@ function renderSources(sources) {
 
 // ---------------------------------------------------------------- tabs & boot
 function tab(name) {
-  for (const t of ['explorer', 'search', 'openings', 'import']) {
+  for (const t of ['explorer', 'famous', 'search', 'openings', 'import']) {
     $(t).hidden = t !== name;
     $('t-' + t).classList.toggle('on', t === name);
   }
   if (name === 'openings') renderOpenings();
+  if (name === 'famous') renderFamous();
 }
 async function boot() {
   try {
@@ -341,7 +451,14 @@ async function boot() {
     const T = { green: ['#eeeed2', '#769656'], brown: ['#f0d9b5', '#b58863'], blue: ['#dee3e6', '#8ca2ad'], grey: ['#e3e3e3', '#a3a3a3'], purple: ['#ece4f7', '#9f87c4'], coral: ['#f6e4d8', '#d58a6e'], night: ['#a5adb8', '#4f5966'] }[st.theme];
     if (T) { document.documentElement.style.setProperty('--light', T[0]); document.documentElement.style.setProperty('--dark', T[1]); }
   } catch (e) {}
-  for (const t of ['explorer', 'search', 'openings', 'import']) $('t-' + t).onclick = () => tab(t);
+  for (const t of ['explorer', 'famous', 'search', 'openings', 'import']) $('t-' + t).onclick = () => tab(t);
+  $('f-search').oninput = renderFamous;
+  $('f-load-go').onclick = loadFamous;
+  for (const b of $('ex-src').querySelectorAll('button')) b.onclick = () => {
+    exDb = b.dataset.db;
+    for (const o of $('ex-src').querySelectorAll('button')) o.classList.toggle('on', o === b);
+    renderExplorer();
+  };
   $('ex-back').onclick = () => { line.pop(); renderExplorer(); };
   $('ex-reset').onclick = () => { line = []; renderExplorer(); };
   for (const id of ['ex-flip', 'v-flip']) $(id).onclick = () => { $(id).dataset.on = $(id).dataset.on === '1' ? '0' : '1'; renderExplorer(); renderViewer(); };

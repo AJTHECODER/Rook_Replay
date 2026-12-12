@@ -1024,6 +1024,17 @@ async function exploreDbGame(id) {
   } catch (e) { flash('Could not open that game.'); }
 }
 
+async function exploreLichessGame(id, db) {
+  history.replaceState(null, '', '/');
+  try {
+    const r = await fetch(`/api/db/lichess-pgn?db=${db === 'lichess' ? 'lichess' : 'masters'}&id=${encodeURIComponent(id)}`, { credentials: 'same-origin' });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); flash(j.error || 'Could not open that game.'); ensureEngine(); return; }
+    const list = gamesFromPgn(await r.text()).filter(g => !g.error);
+    if (!list.length) { flash('Could not read that game.'); ensureEngine(); return; }
+    openExplorer(list[0]);
+  } catch (e) { flash('Could not open that game.'); ensureEngine(); }
+}
+
 // ---------------------------------------------------------------- game review
 // g: { variant, startFen, moves, player, preset, tc, opening, outcome?, you? }
 async function startReview(g) {
@@ -1607,6 +1618,7 @@ function boot() {
   if (q.get('review')) openSavedGame(q.get('review'));
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
   else if (q.get('explore')) exploreDbGame(q.get('explore'));
+  else if (q.get('lichess')) exploreLichessGame(q.get('lichess'), q.get('db'));
   else if (q.get('practice') !== null && q.get('practice') !== '') startPracticeFromDb(parseInt(q.get('practice'), 10), q.get('side'));
   else { ensureEngine(); if (engineIsReady()) kick(); }
 
