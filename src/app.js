@@ -329,7 +329,8 @@ function enginePosition() {
     return 'fen ' + state.startFen + (state.moves.length ? ' moves ' + state.moves.join(' ') : '');
   }
   const std = derived.history.map(h => h.std);
-  return 'startpos' + (std.length ? ' moves ' + std.join(' ') : '');
+  const fromStart = state.startFen === variantStartFen(state.variant);
+  return (fromStart ? 'startpos' : 'fen ' + state.startFen) + (std.length ? ' moves ' + std.join(' ') : '');
 }
 function stopEngines() { for (const k in engines) engines[k].cancelAll(); }
 
