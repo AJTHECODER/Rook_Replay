@@ -299,6 +299,9 @@ export default {
       catch (e) { return err(e && e.message === 'Expected JSON' ? 'Expected JSON.' : 'Something went wrong.', 500); }
     }
 
+    // Stockfish engine files (public, cacheable).
+    if (path.startsWith('/engine/') && request.method === 'GET') return env.ASSETS.fetch(request);
+
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
     const isPage = clean === '/' || clean === '/login' || clean === '/admin';

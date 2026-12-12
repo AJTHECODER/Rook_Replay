@@ -6,17 +6,17 @@ import { parseSquare, makeSquare, parseUci, makeUci, opposite, squareFile, squar
 import PIECES from './pieces.json';
 
 // ---------------------------------------------------------------- presets
-// Same menu as the Python version. Stockfish here is the in-browser build
-// (no UCI_Elo), so strength comes from Skill Level + depth + think time.
+// Same presets as DIFFICULTY_PRESETS in chess_service.py (Stockfish 19 supports UCI_Elo).
 const DIFFICULTY = {
-  beginner:     { label: 'Beginner (~900)',      skill: 0,  depth: 2,    ms: 80 },
-  casual:       { label: 'Casual (~1320)',       skill: 3,  depth: 4,    ms: 250 },
-  intermediate: { label: 'Intermediate (~1600)', skill: 7,  depth: 7,    ms: 400 },
-  club:         { label: 'Club (~1900)',         skill: 11, depth: 10,   ms: 550 },
-  master:       { label: 'Master (~2300)',       skill: 15, depth: 14,   ms: 700 },
-  grandmaster:  { label: 'Grandmaster (~2700)',  skill: 18, depth: null, ms: 900 },
-  max:          { label: 'Stockfish Max',        skill: 20, depth: null, ms: 1100 },
+  beginner:     { label: 'Beginner (~900)',      elo: 900,  limit: false, skill: 0,  depth: 2,    ms: 80 },
+  casual:       { label: 'Casual (~1320)',       elo: 1320, limit: true,  skill: 5,  depth: null, ms: 250 },
+  intermediate: { label: 'Intermediate (~1600)', elo: 1600, limit: true,  skill: 10, depth: null, ms: 400 },
+  club:         { label: 'Club (~1900)',         elo: 1900, limit: true,  skill: 14, depth: null, ms: 550 },
+  master:       { label: 'Master (~2300)',       elo: 2300, limit: true,  skill: 17, depth: null, ms: 700 },
+  grandmaster:  { label: 'Grandmaster (~2700)',  elo: 2700, limit: true,  skill: 19, depth: null, ms: 900 },
+  max:          { label: 'Stockfish Max',        elo: 3190, limit: false, skill: 20, depth: null, ms: 1100 },
 };
+const ENGINE_URL = '/engine/stockfish-19-lite-single.js';
 const VARIETY = {
   strict:   { label: 'Best Only (Strict)',   multipv: 1, maxCpDrop: 0,   temperature: 1 },
   balanced: { label: 'Balanced Variety',     multipv: 3, maxCpDrop: 40,  temperature: 25 },
@@ -150,9 +150,9 @@ function sanLine(pos, ucis, max = 6) {
 
 // ---------------------------------------------------------------- engine (Stockfish in a Web Worker)
 class Engine {
-  constructor(source) {
-    const url = URL.createObjectURL(new Blob([source], { type: 'application/javascript' }));
+  constructor(url) {
     this.worker = new Worker(url);
+    this.name = 'Stockfish';
     this.listener = null;
     this.worker.onmessage = e => { const line = String(e.data); if (this.listener) this.listener(line); };
     this.chain = Promise.resolve();
@@ -164,7 +164,9 @@ class Engine {
     return new Promise(res => { this.listener = line => { if (line.startsWith(token)) { this.listener = null; res(); } }; });
   }
   async init() {
-    const ok = this.waitFor('uciok'); this.send('uci'); await ok;
+    const prev = line => { if (line.startsWith('id name ')) this.name = line.slice(8).trim(); };
+    const ok = new Promise(res => { this.listener = line => { prev(line); if (line.startsWith('uciok')) { this.listener = null; res(); } }; });
+    this.send('uci'); await ok;
     this.send('setoption name UCI_Chess960 value true');
     const ready = this.waitFor('readyok'); this.send('isready'); await ready;
   }
@@ -195,7 +197,13 @@ class Engine {
           resolve(myGen === this.gen ? { bestmove: best && best !== '(none)' ? best : null, lines: sorted } : null);
         }
       };
-      this.send('setoption name Skill Level value ' + job.skill);
+      if (job.limit) {
+        this.send('setoption name UCI_LimitStrength value true');
+        this.send('setoption name UCI_Elo value ' + job.elo);
+      } else {
+        this.send('setoption name UCI_LimitStrength value false');
+        this.send('setoption name Skill Level value ' + job.skill);
+      }
       this.send('setoption name MultiPV value ' + job.multipv);
       this.send('position fen ' + job.fen + (job.moves.length ? ' moves ' + job.moves.join(' ') : ''));
       this.send('go movetime ' + job.ms + (job.depth ? ' depth ' + job.depth : ''));
@@ -263,7 +271,7 @@ async function maybeEngineMove() {
   const variety = VARIETY[state.variety];
   const plyAtStart = state.moves.length;
   const res = await engine.search({
-    fen: state.startFen, moves: state.moves.slice(), skill: preset.skill,
+    fen: state.startFen, moves: state.moves.slice(), skill: preset.skill, limit: preset.limit, elo: preset.elo,
     multipv: Math.max(1, variety.multipv), ms: preset.ms, depth: preset.depth,
   });
   thinking = false;
@@ -299,7 +307,7 @@ async function runAnalysis() {
   if (derived.outcome) { analysis = { forPly: ply, eval: gameOverEval(), lines: [], best: null }; render(); return; }
   if (!state.showEval && !hintMove) return;
   const pos = derived.pos;
-  const res = await engine.search({ fen: state.startFen, moves: state.moves.slice(), skill: 20, multipv: 3, ms: 700, depth: null });
+  const res = await engine.search({ fen: state.startFen, moves: state.moves.slice(), skill: 20, limit: false, multipv: 3, ms: 700, depth: null });
   if (!res || state.moves.length !== ply) return;
   const sign = pos.turn === 'white' ? 1 : -1;
   const lines = res.lines.filter(l => l.score && l.pv.length).map((l, i) => {
@@ -621,7 +629,8 @@ function boot() {
   setupUserBar();
 
   try {
-    engine = new Engine(document.getElementById('sf-src').textContent);
+    engine = new Engine(ENGINE_URL);
+    engine.worker.onerror = () => { $('status').textContent = 'Could not load Stockfish. Please refresh the page.'; };
     engine.init().then(() => {
       engineReady = true; render();
       if (derived.pos.turn !== state.player) maybeEngineMove().then(() => runAnalysis());
@@ -639,7 +648,7 @@ function boot() {
     if (derived.pos.turn !== state.player) maybeEngineMove().then(() => runAnalysis()); else runAnalysis();
   };
   window.__chessApp = { state, get derived() { return derived; }, applyMove, setPosition, chess960BackRank, chess960Fen, pgnText,
-    get thinking() { return thinking; }, get engineReady() { return engineReady; }, get analysis() { return analysis; } };
+    get thinking() { return thinking; }, get engineReady() { return engineReady; }, get engineName() { return engine && engine.name; }, get analysis() { return analysis; } };
 }
 
 document.addEventListener('DOMContentLoaded', boot);
