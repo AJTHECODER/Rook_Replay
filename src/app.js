@@ -465,6 +465,47 @@ function enginePositionFor(variant, startFen, history) {
   const fromStart = startFen === rulesStartFen(variant);
   return (fromStart ? 'startpos' : 'fen ' + startFen) + (std.length ? ' moves ' + std.join(' ') : '');
 }
+// How long a person would take for this move (ms). left = clock time left (ms) or null for untimed games.
+function humanThinkMs(pos, move, res, left, inc) {
+  const hist = derived.history;
+  const ply = hist.length;
+  let legal = 0;
+  for (const [, d] of pos.allDests()) legal += d.size;
+  const san = makeSan(pos, move);
+  // Known opening move?
+  let inBook = false;
+  if (VARIANTS[state.variant].rules === 'chess' && state.startFen === STANDARD_FEN) {
+    const on = openingFor(hist.map(h => h.san).concat(san));
+    inBook = !!on && on.plies === ply + 1;
+  }
+  const last = hist[ply - 1];
+  const recapture = !!(last && last.san.includes('x') && move.to === parseSquare(last.uci.slice(2, 4)) && san.includes('x'));
+  // How clear the best move is (gap between the top two lines, in centipawns).
+  let gap = null;
+  const sc = l => (l && l.score ? (l.score.type === 'mate' ? (l.score.value > 0 ? 10000 : -10000) : l.score.value) : null);
+  if (res && res.lines && res.lines.length > 1 && sc(res.lines[0]) !== null && sc(res.lines[1]) !== null) gap = sc(res.lines[0]) - sc(res.lines[1]);
+  let pieces = 0;
+  for (const sq of pos.board.occupied) { const p = pos.board.get(sq); if (p.role !== 'pawn' && p.role !== 'king') pieces++; }
+  let f = 1;
+  if (legal === 1) f = 0.08;
+  else if (inBook) f = 0.06 + Math.random() * 0.1;
+  else {
+    if (ply < 12) f *= 0.14;          // first six moves: people play the opening quickly
+    else if (ply < 24) f *= 0.6;      // early middlegame
+    if (recapture) f *= 0.35;
+    if (pos.isCheck() && legal <= 3) f *= 0.4;
+    if (gap !== null) f *= gap >= 200 ? 0.45 : gap >= 80 ? 0.75 : gap < 25 && ply >= 12 ? 1.35 : 1;
+    if (pieces <= 4) f *= 0.8;
+  }
+  f *= 0.7 + Math.random() * 0.6;
+  if (left == null) return Math.max(250, Math.min(3500, 1800 * f)) * (inBook || legal === 1 ? 0.5 : 1);
+  const fullmove = Math.floor(ply / 2) + 1;
+  const budget = left / Math.max(18, 45 - fullmove * 0.5) + inc * 0.75;
+  let want = budget * f;
+  want = Math.min(want, left * 0.15, budget * 3);
+  if (left < 20000) want = Math.min(want, left / 25);
+  return Math.max(inBook || legal === 1 ? 200 : 300, want);
+}
 let moveToken = 0; // bumped whenever the game changes under a pending engine move
 function stopEngines() { moveToken++; for (const k in engines) engines[k].cancelAll(); }
 
@@ -702,17 +743,10 @@ async function maybeEngineMove() {
   let m = engineMove(derived.pos, choice);
   if (!m && choice !== res.bestmove) m = engineMove(derived.pos, res.bestmove);
   if (!m) { render(); return; }
-  // Think like a person: spend a realistic part of its clock (or a moment in untimed games).
+  // Think like a person: quick in known openings and obvious moves, longer in tricky positions.
   if (state.think !== 'instant') {
     const token = moveToken;
-    let want;
-    if (clockOn()) {
-      const left = timeLeft(pos.turn), inc = TIME_CONTROLS[state.tc].inc * 1000;
-      const n = derived.history.length;
-      want = (left / (n < 10 ? 70 : n < 60 ? 26 : 34) + inc * 0.7) * (0.4 + Math.random() * 1.3);
-      if (left < 20000) want = Math.min(want, left / 18);
-      want = Math.max(300, Math.min(want, left * 0.3));
-    } else want = 500 + Math.random() * 1300;
+    const want = humanThinkMs(pos, m, res, clockOn() ? timeLeft(pos.turn) : null, clockOn() ? TIME_CONTROLS[state.tc].inc * 1000 : 0);
     const rest = want - (Date.now() - t0);
     if (rest > 0) {
       thinking = true; render();
