@@ -197,7 +197,10 @@ function gamesAt(sans) {
   return games.filter(g => g.mv === prefix || g.mv.startsWith(p2));
 }
 function renderExplorer() {
-  if (exDb !== 'local') { renderRemote(); return; }
+  $('ex-games-card').hidden = false;
+  if (exDb === 'human') { renderHuman(); renderNamed(); return; }
+  if (exDb !== 'local') { renderRemote(); renderNamed(); return; }
+  renderNamed();
   $('ex-remote-note').hidden = true;
   $('ex-moves-title').textContent = 'Moves played here';
   const pos = positionFor(line);
@@ -361,25 +364,145 @@ function renderSearch() {
   bindGameRows($('s-games'));
 }
 
-// ---------------------------------------------------------------- openings list
-function renderOpenings() {
+// ---------------------------------------------------------------- openings browser
+// Every named opening grouped by family (the part of the name before ':'), families grouped by ECO volume.
+const VOLUMES = { A: 'A · Flank openings', B: 'B · Semi-open games (1.e4, not 1...e5)', C: 'C · Open games (1.e4 e5) and the French', D: 'D · Closed games (1.d4 d5)', E: 'E · Indian defences (1.d4 Nf6)' };
+let families = null, oShown = 0;
+function buildFamilies() {
   const list = openingsList();
-  if (!list) { $('o-list').innerHTML = '<tr><td class="muted">Loading…</td></tr>'; return; }
+  if (!list || families) return;
+  const m = new Map();
+  list.forEach((o, i) => {
+    const fam = o[1].split(':')[0];
+    let f = m.get(fam);
+    if (!f) m.set(fam, f = { name: fam, items: [], letters: {} });
+    f.items.push(i);
+    f.letters[o[0][0]] = (f.letters[o[0][0]] || 0) + 1;
+  });
+  families = [...m.values()].map(f => {
+    f.items.sort((a, b) => list[a][2].split(' ').length - list[b][2].split(' ').length || list[a][1].localeCompare(list[b][1]));
+    f.vol = Object.entries(f.letters).sort((a, b) => b[1] - a[1])[0][0];
+    const ecos = f.items.map(i => list[i][0]).sort();
+    f.eco = ecos[0] === ecos[ecos.length - 1] ? ecos[0] : ecos[0] + '–' + ecos[ecos.length - 1];
+    return f;
+  }).sort((a, b) => a.vol.localeCompare(b.vol) || a.name.localeCompare(b.name));
+}
+function varRow(i) {
+  const [eco, name, mv] = openingsList()[i];
+  const n = mv.split(' ').length;
+  const sub = name.includes(':') ? name.slice(name.indexOf(':') + 1).trim() : 'Main line';
+  const depth = sub === 'Main line' ? 0 : sub.split(',').length - 1;
+  return `<div class="ovar" style="padding-left:${4 + depth * 14}px"><span class="mono small">${eco}</span><div class="nm"><b>${esc(sub)}</b><div class="mv">${esc(mv)}</div></div>
+    <button class="small" data-ex="${i}">Explore</button><a class="btn small" href="/?practice=${i}&side=${n % 2 ? 'white' : 'black'}">Practise</a></div>`;
+}
+function bindVarRows(root) {
+  for (const b of root.querySelectorAll('button[data-ex]')) b.onclick = () => { line = openingsList()[+b.dataset.ex][2].split(' '); tab('explorer'); renderExplorer(); };
+}
+function renderOpenings(more) {
+  const list = openingsList();
+  if (!list) { $('o-list').innerHTML = '<div class="card muted">Loading…</div>'; return; }
+  buildFamilies();
   const q = $('o-search').value.trim().toLowerCase();
-  const hits = [];
-  for (let i = 0; i < list.length && hits.length < 300; i++) {
-    const [eco, name, mv] = list[i];
-    if (!q || name.toLowerCase().includes(q) || eco.toLowerCase() === q || mv.toLowerCase().startsWith(q)) hits.push(i);
+  if (!q) {
+    $('o-count').textContent = `${list.length.toLocaleString()} named openings and variations in ${families.length} families`;
+    let html = '', vol = '';
+    for (const [k, f] of families.entries()) {
+      if (f.vol !== vol) { vol = f.vol; html += `<div class="ovol">${VOLUMES[vol] || vol}</div>`; }
+      html += `<details class="ofam" data-f="${k}"><summary><b>${esc(f.name)}</b><span class="muted small">${f.eco} · ${f.items.length.toLocaleString()} ${f.items.length === 1 ? 'line' : 'lines'}</span></summary><div class="vars"></div></details>`;
+    }
+    $('o-list').innerHTML = html; $('o-more').hidden = true;
+    for (const d of $('o-list').querySelectorAll('details.ofam')) d.ontoggle = () => {
+      const box = d.querySelector('.vars');
+      if (d.open && !box.innerHTML) { box.innerHTML = families[+d.dataset.f].items.map(varRow).join(''); bindVarRows(box); }
+    };
+    return;
   }
-  $('o-count').textContent = `${list.length.toLocaleString()} named openings${q ? ` · ${hits.length >= 300 ? '300+' : hits.length} match` : ''}`;
-  $('o-list').innerHTML = hits.map(i => {
+  // Search: every match, grouped by family, shown in pages of 400 rows.
+  const hits = [];
+  for (let i = 0; i < list.length; i++) {
     const [eco, name, mv] = list[i];
-    const n = mv.split(' ').length;
-    const inDb = gamesAt(mv.split(' ')).length;
-    return `<tr><td class="mono">${eco}</td><td><b>${esc(name)}</b><div class="muted small">${esc(mv)}</div></td><td class="muted">${inDb.toLocaleString()} games</td>
-      <td><div class="actions"><button class="small" data-ex="${i}">Explore</button><a class="btn small" href="/?practice=${i}&side=${n % 2 ? 'white' : 'black'}">Practise</a></div></td></tr>`;
+    if (name.toLowerCase().includes(q) || eco.toLowerCase() === q || mv.toLowerCase().startsWith(q)) hits.push(i);
+  }
+  oShown = more ? oShown + 400 : 400;
+  const shown = new Set(hits.slice(0, oShown));
+  $('o-count').textContent = `${hits.length.toLocaleString()} of ${list.length.toLocaleString()} openings match`;
+  let html = '';
+  for (const [k, f] of families.entries()) {
+    const its = f.items.filter(i => shown.has(i));
+    if (its.length) html += `<details class="ofam" open><summary><b>${esc(f.name)}</b><span class="muted small">${its.length.toLocaleString()} ${its.length === 1 ? 'match' : 'matches'}</span></summary><div class="vars">${its.map(varRow).join('')}</div></details>`;
+  }
+  $('o-list').innerHTML = html || '<div class="card muted">No opening matches that.</div>';
+  bindVarRows($('o-list'));
+  $('o-more').hidden = hits.length <= oShown;
+  $('o-more').textContent = `Show more (${(hits.length - oShown).toLocaleString()} left)`;
+}
+
+// ---------------------------------------------------------------- named variations from the explorer position
+let namedShown = 0;
+const cleanSan = s => s.replace(/[+#!?]/g, '');
+function renderNamed(more) {
+  const list = openingsList();
+  if (!list) { $('ex-named-card').hidden = true; return; }
+  $('ex-named-card').hidden = false;
+  const here = line.map(cleanSan), n = here.length, pre = here.join(' ');
+  const hits = [];
+  for (let i = 0; i < list.length; i++) {
+    const mv = list[i][2];
+    if (n === 0 ? true : (mv.length > pre.length && mv.startsWith(pre + ' '))) hits.push(i);
+  }
+  hits.sort((a, b) => list[a][2].split(' ').length - list[b][2].split(' ').length || list[a][1].localeCompare(list[b][1]));
+  namedShown = more ? namedShown + 100 : 40;
+  $('ex-named-count').textContent = hits.length ? `${hits.length.toLocaleString()} named ${hits.length === 1 ? 'variation continues' : 'variations continue'} from this position` : 'No named variation goes further from here.';
+  $('ex-named').innerHTML = hits.slice(0, namedShown).map(i => {
+    const [eco, name, mv] = list[i];
+    const rest = mv.split(' ').slice(n);
+    const startNo = n;
+    const restTxt = rest.map((s, k) => { const ply = startNo + k; return (ply % 2 === 0 ? `${ply / 2 + 1}.` : k === 0 ? `${(ply + 1) / 2}…` : '') + s; }).join(' ');
+    return `<tr data-i="${i}" style="cursor:pointer"><td class="mono small">${eco}</td><td><b>${esc(name)}</b><div class="muted small">${esc(restTxt)}</div></td></tr>`;
   }).join('');
-  for (const b of $('o-list').querySelectorAll('button[data-ex]')) b.onclick = () => { line = list[+b.dataset.ex][2].split(' '); tab('explorer'); renderExplorer(); };
+  for (const tr of $('ex-named').querySelectorAll('tr[data-i]')) tr.onclick = () => { line = list[+tr.dataset.i][2].split(' '); renderExplorer(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  $('ex-named-more').hidden = hits.length <= namedShown;
+  $('ex-named-more').textContent = `Show more (${(hits.length - namedShown).toLocaleString()} left)`;
+}
+
+// ---------------------------------------------------------------- human games (opening book of rated games)
+let humanBook = null, humanBookLoading = null;
+const HUMAN_BANDS = ['under 1000', '1000–1399', '1400–1799', '1800–2199', '2200+'];
+function loadHumanBook() {
+  if (!humanBookLoading) humanBookLoading = fetch('/data/human-book.json').then(r => r.json()).then(j => (humanBook = j)).catch(() => { humanBookLoading = null; return null; });
+  return humanBookLoading;
+}
+async function renderHuman() {
+  drawExplorerHeader();
+  $('ex-moves-title').textContent = 'Moves played here — human games';
+  $('ex-games-card').hidden = true;
+  $('ex-remote-note').hidden = false;
+  if (!humanBook) { $('ex-remote-note').innerHTML = '<span class="muted small">Loading…</span>'; await loadHumanBook(); if (exDb !== 'human') return; }
+  if (!humanBook) { $('ex-remote-note').innerHTML = '<b>Could not load the human games book.</b>'; return; }
+  const key = line.join(' ');
+  const entry = line.length < humanBook.maxPly ? humanBook.pos[key] : null;
+  const tot = new Map(), byBand = new Map();
+  if (entry) entry.split('|').forEach((part, bi) => {
+    if (!part) return;
+    for (const x of part.split(' ')) {
+      const k = x.lastIndexOf(':'), san = x.slice(0, k), c = +x.slice(k + 1);
+      tot.set(san, (tot.get(san) || 0) + c);
+      if (!byBand.has(san)) byBand.set(san, []);
+      byBand.get(san)[bi] = c;
+    }
+  });
+  const sum = [...tot.values()].reduce((a, b) => a + b, 0);
+  const bandSum = []; for (const arr of byBand.values()) arr.forEach((c, i) => { bandSum[i] = (bandSum[i] || 0) + (c || 0); });
+  $('ex-remote-note').innerHTML = `<span class="muted small">The moves real players chose in about 2.5 million rated games (blitz, rapid and classical), for the first 8 moves of each side${sum ? ` · <b>${sum.toLocaleString()}</b> games counted here` : ''}. “Favourite of” shows the rating group that plays the move most often.</span>`;
+  const rows = [...tot.entries()].sort((a, b) => b[1] - a[1]);
+  $('ex-moves').innerHTML = rows.map(([san, c]) => {
+    const share = (bi) => bandSum[bi] ? (byBand.get(san)[bi] || 0) / bandSum[bi] : 0;
+    let fav = 0; for (let i = 1; i < HUMAN_BANDS.length; i++) if (share(i) > share(fav)) fav = i;
+    const nm = openingFor(line.concat(san));
+    const named = nm && nm.plies === line.length + 1 ? `<div class="muted small">${esc(nm.name)}</div>` : '';
+    return `<tr data-san="${esc(san)}"><td><b>${esc(san)}</b>${named}</td><td>${c.toLocaleString()}</td><td><div class="wdl"><i class="w" style="width:${(100 * c / sum).toFixed(1)}%">${Math.round(100 * c / sum)}%</i></div><div class="muted small">Favourite of ${HUMAN_BANDS[fav]}</div></td></tr>`;
+  }).join('') || `<tr><td colspan="3" class="muted">${line.length >= humanBook.maxPly ? 'The human games book covers the first 8 moves of each side.' : 'Real players almost never reach this position.'}</td></tr>`;
+  for (const tr of $('ex-moves').querySelectorAll('tr[data-san]')) tr.onclick = () => { line = line.concat(tr.dataset.san); renderExplorer(); };
 }
 
 // ---------------------------------------------------------------- viewer
@@ -528,6 +651,8 @@ async function boot() {
   } catch (e) {}
   for (const t of ['explorer', 'famous', 'search', 'openings', 'import']) $('t-' + t).onclick = () => tab(t);
   $('f-search').oninput = renderFamous;
+  $('o-more').onclick = () => renderOpenings(true);
+  $('ex-named-more').onclick = () => renderNamed(true);
   $('f-load-go').onclick = loadFamous;
   for (const b of $('ex-src').querySelectorAll('button')) b.onclick = () => {
     exDb = b.dataset.db;
@@ -549,7 +674,7 @@ async function boot() {
   }
   for (const id of ['s-player', 's-from', 's-to', 's-opening']) $(id).oninput = renderSearch;
   for (const id of ['s-result', 's-source']) $(id).onchange = renderSearch;
-  $('o-search').oninput = renderOpenings;
+  $('o-search').oninput = () => renderOpenings();
   $('v-first').onclick = () => { viewer.idx = 0; renderViewer(); };
   $('v-prev').onclick = () => { viewer.idx = Math.max(0, viewer.idx - 1); renderViewer(); };
   $('v-next').onclick = () => { viewer.idx = Math.min(viewer.sans.length, viewer.idx + 1); renderViewer(); };

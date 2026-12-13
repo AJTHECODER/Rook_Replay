@@ -15,6 +15,14 @@ header { display:flex; align-items:center; justify-content:space-between; gap:10
 h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .tabs { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 12px; }
 .tabs button { background:var(--panel); border:1px solid var(--line); color:var(--muted); padding:8px 14px; border-radius:999px; font:inherit; cursor:pointer; }
+.ofam { background:var(--panel); border:1px solid var(--line); border-radius:10px; margin:8px 0; }
+.ofam > summary { cursor:pointer; padding:10px 12px; display:flex; gap:10px; align-items:baseline; list-style:none; }
+.ofam > summary::-webkit-details-marker { display:none; }
+.ofam > summary::before { content:'▸'; color:var(--muted); } .ofam[open] > summary::before { content:'▾'; }
+.ofam > summary b { flex:1; } .ofam .vars { padding:0 8px 8px; }
+.ovol { margin:16px 0 4px; font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+.ovar { display:flex; gap:8px; align-items:center; padding:6px 4px; border-top:1px solid var(--line); }
+.ovar .nm { flex:1; min-width:0; } .ovar .mv { color:var(--muted); font-size:12px; word-break:break-word; }
 .srcsel { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
 .srcsel button { background:var(--panel); border:1px solid var(--line); color:var(--text); padding:6px 12px; border-radius:8px; font:inherit; font-size:13px; cursor:pointer; }
 .srcsel button.on { background:var(--panel2); border-color:var(--accent); color:var(--accent); font-weight:700; }
@@ -97,14 +105,20 @@ textarea { width:100%; min-height:110px; }
           <div class="line" id="ex-line"></div>
         </div>
         <div class="srcsel" id="ex-src">
-          <button data-db="local" class="on">This database</button><button data-db="masters">Masters</button><button data-db="lichess">Online games</button>
+          <button data-db="local" class="on">This database</button><button data-db="human">Human games</button><button data-db="masters">Masters</button><button data-db="lichess">Online games</button>
         </div>
         <div class="card" id="ex-remote-note" hidden></div>
         <div class="card">
           <h2 id="ex-moves-title">Moves played here</h2>
           <div class="scroll"><table class="tbl"><thead><tr><th>Move</th><th>Games</th><th>White wins / Draw / Black wins</th></tr></thead><tbody id="ex-moves"></tbody></table></div>
         </div>
-        <div class="card">
+        <div class="card" id="ex-named-card">
+          <h2>Named variations from here</h2>
+          <div class="muted small" id="ex-named-count"></div>
+          <div class="scroll"><table class="tbl"><tbody id="ex-named"></tbody></table></div>
+          <button class="small" id="ex-named-more" hidden style="margin-top:8px">Show more</button>
+        </div>
+        <div class="card" id="ex-games-card">
           <h2 id="ex-games-title">Games from this position</h2>
           <div class="scroll"><table class="tbl"><thead><tr><th>White</th><th>Black</th><th>Result</th><th>Year</th><th>Event</th><th>ECO</th></tr></thead><tbody id="ex-games"></tbody></table></div>
         </div>
@@ -144,12 +158,13 @@ textarea { width:100%; min-height:110px; }
 
   <section id="openings" hidden>
     <div class="card">
-      <h2>Every named opening</h2>
+      <h2>Every opening and variation</h2>
+      <div class="muted small" style="margin-bottom:8px">All named openings, grouped by family. Open a family to see every one of its variations; tap Explore to step through a line move by move and see every move real players try from there.</div>
       <input id="o-search" placeholder="Search by name, ECO code or moves (e.g. Najdorf, C42, e4 e5 Nf3)" style="width:100%">
       <div class="muted small" id="o-count" style="margin-top:8px"></div>
     </div>
-    <div class="card"><div class="scroll"><table class="tbl"><tbody id="o-list"></tbody></table></div>
-      </div>
+    <div id="o-list"></div>
+    <button class="small" id="o-more" hidden style="margin:8px 0">Show more</button>
   </section>
 
   <section id="import" hidden>
