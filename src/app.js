@@ -13,6 +13,7 @@ import { hangingMap, pieceValue } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
 import { SquareSet } from 'chessops/squareSet';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
+import { BOTS, bookMove, pickStyled } from './bots.js';
 
 // ---------------------------------------------------------------- presets
 // Same presets as DIFFICULTY_PRESETS in chess_service.py.
@@ -708,6 +709,20 @@ async function maybeEngineMove() {
     thinking = false;
     if (m && state.moves.length === ply && !review) { applyMove(makeUci(m)); return; }
   }
+  // Bot personality: favourite openings first.
+  const bot = currentBot();
+  if (bot && state.variant === 'standard' && state.startFen === STANDARD_FEN && state.moves.length < 12) {
+    const san = bookMove(bot.style, opposite(state.player), derived.history.map(h => h.san));
+    const m = san ? parseSan(pos, san) : null;
+    if (m) {
+      const ply = state.moves.length, token = moveToken;
+      thinking = true; render();
+      await new Promise(r => setTimeout(r, botThink() === 'instant' ? 120 : 400 + Math.random() * 700));
+      thinking = false;
+      if (token === moveToken && state.moves.length === ply && !review && !derived.outcome) { applyMove(makeUci(m)); return; }
+      render(); return;
+    }
+  }
   // Human openings: a move real players at this rating play here.
   if (humanBookApplies()) {
     const ply = state.moves.length, token = moveToken;
@@ -753,7 +768,7 @@ async function maybeEngineMove() {
   const res = await engine.search({
     variant: VARIANTS[state.variant].uci, c960: !!VARIANTS[state.variant].c960, position: enginePositionFor(state.variant, state.startFen, derived.history),
     skill: preset.skill, limit: preset.limit, elo: preset.elo,
-    multipv: Math.max(preset.weak ? WEAK_MULTIPV : 1, variety.multipv), ms, depth: preset.depth,
+    multipv: Math.max(preset.weak ? WEAK_MULTIPV : 1, variety.multipv, bot && bot.style !== 'none' ? 6 : 1), ms, depth: preset.depth,
   });
   thinking = false;
   if (!res || review || derived.outcome || state.moves.length !== plyAtStart || state.variant !== variantAtStart) { render(); return; }
@@ -766,7 +781,10 @@ async function maybeEngineMove() {
     }
     return all;
   };
-  if (preset.weak) {
+  if (bot && bot.style !== 'none' && !preset.weak) {
+    // Bot personality: among the good moves, the one that suits its style.
+    choice = pickStyled(res.lines, derived.pos, bot.style, derived.pos.turn, u => engineMove(derived.pos, u)) || res.bestmove;
+  } else if (preset.weak) {
     // Below 1320: choose among Stockfish's top moves like a player of that rating (see weak-play.js).
     choice = pickWeakMove(res.lines, legalAll, preset.weak, Math.random, derived.pos.fullmoves) || res.bestmove;
   } else if (preset.blunder && Math.random() < preset.blunder) {
@@ -808,7 +826,7 @@ async function maybeEngineMove() {
   if (!m && choice !== res.bestmove) m = engineMove(derived.pos, res.bestmove);
   if (!m) { render(); return; }
   // Think like a person: quick in known openings and obvious moves, longer in tricky positions.
-  if (state.think !== 'instant') {
+  if (botThink() !== 'instant') {
     const token = moveToken;
     const want = humanThinkMs(pos, m, res, clockOn() ? timeLeft(pos.turn) : null, clockOn() ? TIME_CONTROLS[state.tc].inc * 1000 : 0);
     const rest = want - (Date.now() - t0);
@@ -924,6 +942,16 @@ function computeDropTargets(role) {
 }
 
 function myTurn() { return !review && !derived.outcome && !thinking && (human() || derived.pos.turn === state.player); }
+
+// ---------------------------------------------------------------- bot personalities
+const currentBot = () => (!human() && state.bot && BOTS[state.bot]) || null;
+const botThink = () => { const b = currentBot(); return b && b.think ? b.think : state.think; };
+function renderBotCard() {
+  const id = $('bot').value, b = BOTS[id];
+  $('bot-card').hidden = !b;
+  $('difficulty').disabled = !!b;
+  if (b) { $('bot-card').innerHTML = `<span class="bot-ic">${b.icon}</span><div><b>${b.name}</b> <span class="muted">· ${b.elo}</span><div class="muted small">${b.desc}</div></div>`; }
+}
 
 // ---------------------------------------------------------------- blindfold mode
 let peek = false;
@@ -1063,7 +1091,7 @@ function startGame(variant, id, color, opts = {}) {
     variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
     flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false, savedId: null, takebacks: 0, hintsUsed: 0,
-    mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds,
+    mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds, bot: opts.bot || null,
   });
   closeExplorerDialog();
   if (state.mode === 'human') { state.player = 'white'; state.flipped = false; state.opening = null; }
@@ -1100,7 +1128,9 @@ function newGame() {
     TIME_CONTROLS.custom.base = Math.round(min * 60); TIME_CONTROLS.custom.inc = inc;
   }
   $('pos-id').value = '';
-  startGame(variant, id, color, { tc: $('tc').value, opening: opening ? opening.id : null, mode, odds: opening ? 'none' : $('odds').value });
+  const botId = mode === 'engine' && !opening && BOTS[$('bot').value] ? $('bot').value : null;
+  if (botId) { state.preset = 'e' + BOTS[botId].elo; $('difficulty').value = state.preset; }
+  startGame(variant, id, color, { tc: $('tc').value, opening: opening ? opening.id : null, mode, odds: opening ? 'none' : $('odds').value, bot: botId });
 }
 
 function undo() {
@@ -1278,7 +1308,7 @@ async function saveGameToServer() {
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op ? op.name : null, pgn: pgnText(),
-    extra: JSON.stringify({ rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0 }),
+    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0 }),
   };
   try {
     const r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -2051,7 +2081,7 @@ function render() {
   // captured pieces / crazyhouse pockets
   const topColor = flipped ? 'white' : 'black';
   const botColor = opposite(topColor);
-  const name = c => (rv && rv.names ? rv.names[c] : !rv && exploring() ? state.explore.names[c] : !rv && human() ? sideName(c) : c === player ? (me ? me.username : 'You') : 'Stockfish');
+  const name = c => (rv && rv.names ? rv.names[c] : !rv && exploring() ? state.explore.names[c] : !rv && human() ? sideName(c) : c === player ? (me ? me.username : 'You') : (!rv && currentBot() ? `${currentBot().icon} ${currentBot().name} (${currentBot().elo})` : 'Stockfish'));
   if (pos.pockets) {
     const pocketHtml = c => {
       const side = pos.pockets[c];
@@ -2310,6 +2340,7 @@ function boot() {
   $('show-eval').checked = state.showEval;
   $('color').value = state.player;
   const syncNew = () => {
+    const hb = $('mode').value === 'human'; $('bot-row').hidden = hb; if (hb) { $('bot-card').hidden = true; $('difficulty').disabled = false; } else renderBotCard();
     const two = $('mode').value === 'human';
     const op = two ? null : openingById($('opening').value);
     if (op) { $('variant').value = 'standard'; $('color').value = op.side; }
@@ -2329,6 +2360,10 @@ function boot() {
   $('human-openings').onchange = e => { state.humanOpenings = e.target.checked; save(); };
   $('variant').onchange = syncNew; $('opening').onchange = syncNew; $('mode').onchange = syncNew; $('tc').onchange = syncNew; syncNew();
   $('difficulty').onchange = e => { state.preset = e.target.value; save(); };
+  $('bot').innerHTML = '<option value="">— Any level (choose Strength below) —</option>' + Object.entries(BOTS).map(([k, b]) => `<option value="${k}">${b.icon} ${b.name} (${b.elo})</option>`).join('');
+  $('bot').value = state.bot && BOTS[state.bot] ? state.bot : '';
+  $('bot').onchange = renderBotCard;
+  renderBotCard();
   $('variety').onchange = e => { state.variety = e.target.value; save(); };
   $('show-eval').onchange = e => { state.showEval = e.target.checked; save(); render(); if (state.showEval) runAnalysis(); };
   $('new-game').onclick = newGame;
