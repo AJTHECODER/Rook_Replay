@@ -2137,6 +2137,8 @@ function boot() {
   fillSelect($('pieces'), Object.fromEntries(Object.entries(PIECE_SETS).map(([k, v]) => [k, { label: v.label }])), currentPieceSet());
   $('pieces').onchange = e => { settings.pieces = e.target.value; saveSettings(); setPieceSet(settings.pieces); render(); renderPieceCredit(); };
   renderPieceCredit();
+  fillSelect($('site-theme'), { dark: { label: 'Dark' }, light: { label: 'Light' } }, settings.site === 'light' ? 'light' : 'dark');
+  $('site-theme').onchange = e => { settings.site = e.target.value; saveSettings(); document.documentElement.classList.toggle('light', settings.site === 'light'); };
   fillSelect($('anim'), ANIM_SPEEDS, ANIM_SPEEDS[settings.anim] ? settings.anim : 'normal');
   $('anim').onchange = e => { settings.anim = e.target.value; saveSettings(); };
   $('volume').value = settings.volume == null ? 100 : settings.volume;
