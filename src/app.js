@@ -985,7 +985,7 @@ function startGame(variant, id, color, opts = {}) {
   Object.assign(state, {
     variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
-    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false,
+    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false, takebacks: 0, hintsUsed: 0,
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds,
   });
   closeExplorerDialog();
@@ -1031,7 +1031,7 @@ function undo() {
   stopEngines();
   thinking = false;
   if (human()) { state.moves.pop(); recompute(); }
-  else do { state.moves.pop(); recompute(); } while (state.moves.length && derived.pos.turn !== state.player);
+  else { state.takebacks = (state.takebacks || 0) + 1; do { state.moves.pop(); recompute(); } while (state.moves.length && derived.pos.turn !== state.player); }
   analysis = null; hintMove = null; clearSelection();
   save(); render();
   kick();
@@ -1048,6 +1048,7 @@ function resign() {
 
 async function hint() {
   if (!myTurn()) return;
+  if (!human()) { state.hintsUsed = (state.hintsUsed || 0) + 1; save(); }
   if (inPractice()) {
     const san = [...derived.book.children.values()][0].san;
     const m = parseSan(derived.pos, san);
@@ -1110,6 +1111,31 @@ async function copyPgn() {
   }
 }
 
+// A game counts for your CheckBlitz rating when it's a fair game against a Stockfish level.
+function ratedGame() {
+  return !human() && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed &&
+    (state.preset === 'max' || !!DIFFICULTY[state.preset]) &&
+    ((state.variant === 'standard' && state.startFen === STANDARD_FEN) || state.variant === 'chess960');
+}
+function unratedReason() {
+  if (human() || review) return null;
+  if (state.opening) return 'opening practice';
+  if (state.odds && state.odds !== 'none') return 'odds game';
+  if (!['standard', 'chess960'].includes(state.variant)) return 'variant';
+  if (state.takebacks) return 'take-back used';
+  if (state.hintsUsed) return 'hint used';
+  return null;
+}
+let myRating = null;
+async function loadMyRating() {
+  try { const r = await fetch('/api/rating', { credentials: 'same-origin' }); if (r.ok) { myRating = await r.json(); renderMyRating(); } } catch (e) {}
+}
+function renderMyRating() {
+  const el = $('ub-rating'); if (!el || !myRating) return;
+  el.hidden = false;
+  el.textContent = myRating.games ? `${myRating.rating}${myRating.provisional ? '?' : ''}` : 'Unrated';
+  el.title = myRating.games ? `Your CheckBlitz rating vs the bots (${myRating.games} rated game${myRating.games === 1 ? '' : 's'}${myRating.provisional ? ', provisional' : ''})` : 'Play a rated game against Stockfish to get a rating';
+}
 async function saveGameToServer() {
   const o = derived.outcome;
   const op = openingById(state.opening);
@@ -1118,10 +1144,19 @@ async function saveGameToServer() {
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op ? op.name : null, pgn: pgnText(),
+    extra: JSON.stringify({ rated: ratedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0 }),
   };
   try {
     const r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    if (r.ok) flash('Game saved to your stats.');
+    if (r.ok) {
+      const j = await r.json().catch(() => ({}));
+      if (j.rating) {
+        const d = j.rating.after - j.rating.before;
+        flash(`Rating ${j.rating.before} → ${j.rating.after}${j.rating.provisional ? '?' : ''} (${d >= 0 ? '+' : ''}${d})`);
+        myRating = Object.assign(myRating || {}, { rating: j.rating.after, games: j.rating.games, provisional: j.rating.provisional });
+        renderMyRating();
+      } else flash('Game saved to your stats.');
+    }
   } catch (e) { /* offline or not logged in */ }
 }
 
@@ -1735,6 +1770,7 @@ function render() {
     label += twoNames ? ` · Checks left: White ${rc.white}, Black ${rc.black}` : ` · Checks left: You ${rc[player]}, Stockfish ${rc[opposite(player)]}`;
   }
   if (!rv && clockOn()) label += ` · ${tcName(state.tc)}`;
+  if (!rv && !human() && me) { const why = unratedReason(); label += why ? ` · Unrated (${why})` : ' · Rated'; }
   const startFenNow = rv ? rv.startFen : state.startFen;
   if (v.rules === 'chess' && startFenNow === STANDARD_FEN) {
     const on = openingFor(history.slice(0, rv ? rv.idx : history.length).map(h => h.san));
@@ -1947,6 +1983,7 @@ async function setupUserBar() {
   } catch (e) { return; }
   if (!me) return;
   $('ub-name').textContent = me.username;
+  loadMyRating();
   $('ub-admin').hidden = me.role !== 'admin';
   $('userbar').hidden = false;
   $('ub-logout').onclick = async () => {

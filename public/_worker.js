@@ -267,7 +267,41 @@ async function saveGame(request, env, user) {
   ).bind(user.id, b.variant, Number.isInteger(b.pos_id) ? b.pos_id : null, startFen, b.moves.join(' '), b.player_color,
     PRESET_IDS.includes(b.preset) || /^e[1-9]\d{2,3}$/.test(b.preset || '') ? b.preset : null, str(b.variety, 20), b.result, str(b.termination, 60),
     str(b.time_control, 12), str(b.opening, 60), str(b.pgn, 30000), b.moves.length, now(), str(b.extra, 60000)).run();
-  return json({ ok: true, id: res.meta.last_row_id });
+  let rating = null;
+  if (/"rated":true/.test(b.extra || '')) {
+    const r = await userRating(env, user.id);
+    const last = r.history[r.history.length - 1];
+    if (last && last.id === res.meta.last_row_id) rating = { before: last.r - last.d, after: last.r, games: r.games, provisional: r.provisional };
+  }
+  return json({ ok: true, id: res.meta.last_row_id, rating });
+}
+// ------------------------------------------------------------ CheckBlitz rating vs the bots
+// Elo against the bot's rating, replayed from the user's rated games in order. Starts at 1000; K = 60 for the
+// first 10 games (provisional), 32 up to 30 games, then 20. Stockfish Max counts as 3200.
+const RATING_START = 1000;
+const botElo = p => p === 'max' ? 3200 : /^e\d+$/.test(p || '') ? parseInt(p.slice(1), 10) : null;
+function ratingFrom(rows) {
+  let r = RATING_START, n = 0, peak = null, best = null;
+  const history = [];
+  for (const g of rows) {
+    const o = botElo(g.preset);
+    if (!o) continue;
+    const k = n < 10 ? 60 : n < 30 ? 32 : 20;
+    const e = 1 / (1 + Math.pow(10, (o - r) / 400));
+    const sc = g.result === 'win' ? 1 : g.result === 'draw' ? 0.5 : 0;
+    const before = r;
+    r = Math.max(100, Math.round(r + k * (sc - e)));
+    n++;
+    history.push({ id: g.id, t: g.created_at, r, d: r - before, opp: o, res: g.result });
+    if (n >= 10) peak = Math.max(peak || 0, r);
+    if (sc === 1 && (!best || o > best.opp)) best = { opp: o, id: g.id };
+  }
+  return { rating: r, games: n, provisional: n < 10, peak, bestWin: best, history };
+}
+const RATED_SQL = `SELECT id, user_id, preset, result, created_at FROM games WHERE extra LIKE '%"rated":true%'`;
+async function userRating(env, userId) {
+  const { results } = await env.DB.prepare(RATED_SQL + ' AND user_id = ? ORDER BY created_at, id').bind(userId).all();
+  return ratingFrom(results);
 }
 async function listGames(env, user) {
   const { results } = await env.DB.prepare(
@@ -291,7 +325,7 @@ async function myStats(env, user) {
     `SELECT preset, COUNT(*) AS games, SUM(result = 'win') AS wins, SUM(result = 'draw') AS draws, SUM(result = 'loss') AS losses
      FROM games WHERE user_id = ? GROUP BY preset ORDER BY games DESC`
   ).bind(user.id).all();
-  return json({ byVariant: results, byLevel: byLevel.results });
+  return json({ byVariant: results, byLevel: byLevel.results, rating: await userRating(env, user.id) });
 }
 async function leaderboard(env) {
   const { results } = await env.DB.prepare(
@@ -300,6 +334,14 @@ async function leaderboard(env) {
      FROM users u LEFT JOIN games g ON g.user_id = u.id WHERE u.disabled = 0
      GROUP BY u.id ORDER BY (COALESCE(SUM(g.result = 'win'), 0) + 0.5 * COALESCE(SUM(g.result = 'draw'), 0)) DESC, games DESC LIMIT 200`
   ).all();
+  const rated = await env.DB.prepare(RATED_SQL + ' ORDER BY user_id, created_at, id').all();
+  const byUser = new Map();
+  for (const g of rated.results) { if (!byUser.has(g.user_id)) byUser.set(g.user_id, []); byUser.get(g.user_id).push(g); }
+  for (const p of results) {
+    const r = byUser.has(p.id) ? ratingFrom(byUser.get(p.id)) : null;
+    p.rating = r && r.games ? r.rating : null; p.rated_games = r ? r.games : 0; p.provisional = r ? r.provisional : true;
+  }
+  results.sort((a, b) => (b.rating != null) - (a.rating != null) || (b.rating || 0) - (a.rating || 0));
   return json({ players: results });
 }
 
@@ -602,6 +644,7 @@ async function handleApi(request, env, path) {
   const gm = path.match(/^\/api\/games\/(\d+)$/);
   if (gm && method === 'GET') return getGame(env, user, gm[1]);
   if (path === '/api/stats' && method === 'GET') return myStats(env, user);
+  if (path === '/api/rating' && method === 'GET') { const r = await userRating(env, user.id); delete r.history; return json(r); }
   if (path === '/api/leaderboard' && method === 'GET') return leaderboard(env);
   if (path === '/api/db/meta' && method === 'GET') return dbMeta(env);
   if (path === '/api/db/games' && method === 'GET') return dbList(env, new URL(request.url));
