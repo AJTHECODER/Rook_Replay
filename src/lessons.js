@@ -1,0 +1,247 @@
+// CheckBlitz beginner lessons: short explanations and practice positions (every position checked with Stockfish).
+import { Chess, normalizeMove } from 'chessops/chess';
+import { parseFen, makeFen } from 'chessops/fen';
+import { makeSan } from 'chessops/san';
+import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
+import PIECES from './pieces.json';
+import LESSONS from './lesson-data.json';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pieceImg = (c, r) => PIECES[(c === 'white' ? 'w' : 'b') + r];
+const DONE_KEY = 'rook-replay-lessons';
+
+let settings = { theme: 'green', sound: true };
+try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('rook-replay-settings') || '{}')); } catch (e) {}
+{
+  const T = { green: ['#eeeed2', '#769656'], brown: ['#f0d9b5', '#b58863'], blue: ['#dee3e6', '#8ca2ad'], grey: ['#e3e3e3', '#a3a3a3'], purple: ['#ece4f7', '#9f87c4'], coral: ['#f6e4d8', '#d58a6e'], night: ['#a5adb8', '#4f5966'] }[settings.theme];
+  if (T) { document.documentElement.style.setProperty('--light', T[0]); document.documentElement.style.setProperty('--dark', T[1]); }
+}
+let actx = null;
+function tone(f, d, type = 'triangle', g = 0.1, delay = 0) {
+  if (!settings.sound) return;
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const t = actx.currentTime + delay, o = actx.createOscillator(), gn = actx.createGain();
+    o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(g, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
+  } catch (e) {}
+}
+const sound = { move: () => tone(330, 0.06), good: () => { tone(523, 0.12, 'sine'); tone(784, 0.2, 'sine', 0.09, 0.1); }, bad: () => tone(140, 0.25, 'sawtooth', 0.05) };
+
+let done = {};
+try { done = JSON.parse(localStorage.getItem(DONE_KEY) || '{}') || {}; } catch (e) {}
+const saveDone = () => { try { localStorage.setItem(DONE_KEY, JSON.stringify(done)); } catch (e) {} };
+
+let L = null, xi = 0, X = null;   // lesson, exercise index, exercise
+let S = null;                      // { pos, me, step, last, wrong, solved, busy }
+let selected = null, targets = new Map(), hintSq = null, flipped = false;
+
+const norm = (pos, u) => { const m = parseUci(u); if (!m) return null; const n = normalizeMove(pos, m); return pos.isLegal(n) ? makeUci(n) : null; };
+const posFrom = fen => Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+
+function startLesson(lesson, i = 0) {
+  L = lesson; xi = i; X = L.exercises[xi];
+  const pos = posFrom(X.fen);
+  S = { pos, me: pos.turn, step: 0, last: null, wrong: 0, solved: false, busy: false };
+  flipped = S.me === 'black';
+  selected = null; targets = new Map(); hintSq = null;
+  $('l-title').textContent = L.title;
+  $('l-group').textContent = `${L.group} · Exercise ${xi + 1} of ${L.exercises.length}`;
+  $('l-text').innerHTML = L.text.map(p => `<p class="para">${esc(p)}</p>`).join('');
+  $('hintbox').hidden = true; $('after').hidden = true; $('b-next').hidden = true; $('b-answer').hidden = true;
+  setStatus('neutral', X.prompt);
+  history.replaceState(null, '', '/lessons?l=' + L.id);
+  renderList(); render();
+}
+// The moves accepted at this point of the exercise (empty when any checkmate is accepted).
+function expected() {
+  const pos = S.pos;
+  if (X.goal === 'mate' || (X.goal === 'line' && X.then === 'mate' && S.step >= X.moves.length)) return { mate: true, list: [] };
+  if (X.goal === 'line') {
+    const lastUser = X.moves.length - 1 - ((X.moves.length - 1) % 2);
+    const list = [X.moves[S.step]].concat(S.step === lastUser && !X.then ? (X.accept || []) : []);
+    return { mate: false, list: list.map(u => norm(pos, u)).filter(Boolean) };
+  }
+  return { mate: false, list: (X.accept || []).map(u => norm(pos, u)).filter(Boolean) };
+}
+function firstAnswer() {
+  const e = expected();
+  if (!e.mate) return e.list[0] ? parseUci(e.list[0]) : null;
+  for (const [from, dests] of S.pos.allDests()) for (const to of dests) {
+    const p = S.pos.board.get(from);
+    const m = { from, to, promotion: p.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0) ? 'queen' : undefined };
+    const q = S.pos.clone(); q.play(m); if (q.isCheckmate()) return m;
+  }
+  return null;
+}
+function lineFinished() { return X.goal !== 'line' || (S.step >= X.moves.length && X.then !== 'mate'); }
+
+function tryMove(move) {
+  if (!S || S.solved || S.busy) return;
+  const pos = S.pos;
+  const n = normalizeMove(pos, move);
+  if (!pos.isLegal(n)) return;
+  const u = makeUci(n), e = expected();
+  const after = pos.clone(); after.play(n);
+  const right = e.mate ? after.isCheckmate() : e.list.includes(u);
+  selected = null; targets = new Map(); hintSq = null;
+  if (!right) {
+    S.wrong++;
+    S.busy = true;
+    const keep = S.pos; S.pos = after; S.last = n; render(); sound.bad();
+    const msg = after.isStalemate() ? "That's stalemate — the opponent has no legal move but isn't in check, so it's a draw. Try again!"
+      : e.mate && after.isCheck() ? "That's check, but not checkmate — the king can escape. Try again!"
+      : 'Not quite — try again.';
+    setStatus('bad', msg);
+    if (S.wrong >= 2) $('b-answer').hidden = false;
+    setTimeout(() => { S.pos = keep; S.last = null; S.busy = false; render(); }, 1100);
+    return;
+  }
+  S.pos = after; S.last = n; S.step++; sound.move();
+  if (X.goal === 'line' && S.step < X.moves.length) {
+    S.busy = true; render();
+    setStatus('neutral', 'Good! Now watch the reply…');
+    setTimeout(() => {
+      const r = parseUci(norm(S.pos, X.moves[S.step]));
+      S.pos.play(r); S.last = r; S.step++; S.busy = false; sound.move();
+      if (lineFinished()) solved(); else { setStatus('neutral', 'Your move — keep going!'); render(); }
+    }, 650);
+    return;
+  }
+  if (lineFinished() || e.mate) solved(); else render();
+}
+function solved() {
+  S.solved = true;
+  sound.good();
+  setStatus('good', xi + 1 < L.exercises.length ? 'Correct!' : 'Correct — lesson complete! 🎉');
+  $('after').hidden = false; $('after').textContent = X.after;
+  $('hintbox').hidden = true; $('b-answer').hidden = true;
+  if (xi + 1 >= L.exercises.length) { done[L.id] = true; saveDone(); }
+  const li = LESSONS.indexOf(L);
+  $('b-next').hidden = xi + 1 >= L.exercises.length && li + 1 >= LESSONS.length;
+  $('b-next').textContent = xi + 1 < L.exercises.length ? 'Next exercise →' : 'Next lesson →';
+  renderList(); render();
+}
+function showHint() {
+  if (!S || S.solved) return;
+  $('hintbox').hidden = false; $('hintbox').textContent = '💡 ' + (X.hint || 'Look for the most forcing move.');
+  const m = firstAnswer();
+  if (m) hintSq = m.from;
+  render();
+}
+function showAnswer() {
+  const m = firstAnswer();
+  if (!m) return;
+  $('hintbox').hidden = false; $('hintbox').textContent = 'The answer is ' + makeSan(S.pos, m) + '. Play it on the board.';
+  hintSq = m.from; render();
+}
+
+function setStatus(kind, text) { $('status').className = 'status' + (kind === 'good' ? ' good' : kind === 'bad' ? ' bad' : ''); $('status-text').textContent = text; }
+function render() {
+  const frag = document.createDocumentFragment();
+  const pos = S.pos, last = S.last;
+  const checkSq = pos.isCheck() ? pos.board.kingOf(pos.turn) : undefined;
+  for (let vr = 0; vr < 8; vr++) for (let vf = 0; vf < 8; vf++) {
+    const rank = flipped ? vr : 7 - vr, file = flipped ? 7 - vf : vf, sq = rank * 8 + file;
+    const d = document.createElement('div');
+    d.className = 'sq ' + ((rank + file) % 2 ? 'light' : 'dark');
+    d.dataset.sq = makeSquare(sq);
+    if (last && (sq === last.from || sq === last.to)) d.classList.add('last');
+    if (sq === selected) d.classList.add('sel');
+    if (sq === hintSq) d.classList.add('hint');
+    if (sq === checkSq) d.classList.add('check');
+    const p = pos.board.get(sq);
+    if (p) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`; d.appendChild(pc); }
+    if (targets.has(sq)) d.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
+    if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; d.appendChild(s); }
+    if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
+    frag.appendChild(d);
+  }
+  $('board').replaceChildren(frag);
+  $('side-dot').style.background = S.me === 'white' ? '#f2f2f2' : '#222';
+  $('b-hint').disabled = S.solved;
+  $('dots').innerHTML = L.exercises.map((_, i) => `<i class="${i < xi || (i === xi && S.solved) ? 'on' : ''}${i === xi ? ' cur' : ''}"></i>`).join('');
+}
+function renderList() {
+  let html = '', group = '';
+  for (const l of LESSONS) {
+    if (l.group !== group) { group = l.group; html += `<div class="group">${esc(group)}</div>`; }
+    html += `<button class="lesson${L && L.id === l.id ? ' on' : ''}" data-id="${l.id}"><span class="tick">${done[l.id] ? '✓' : ''}</span>${esc(l.title)}<span class="g">${l.exercises.length} ${l.exercises.length === 1 ? 'exercise' : 'exercises'}</span></button>`;
+  }
+  $('lesson-list').innerHTML = html;
+  for (const b of $('lesson-list').querySelectorAll('.lesson')) b.onclick = () => { startLesson(LESSONS.find(l => l.id === b.dataset.id)); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const n = LESSONS.filter(l => done[l.id]).length;
+  $('done-count').textContent = n; $('total-count').textContent = LESSONS.length;
+  $('done-bar').style.width = (100 * n / LESSONS.length) + '%';
+}
+function askPromotion(color) {
+  return new Promise(res => {
+    const row = $('promo-row');
+    row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(color, r)}')" aria-label="${r}"></button>`).join('');
+    $('promo').hidden = false;
+    const fin = r => { $('promo').hidden = true; res(r); };
+    for (const b of row.querySelectorAll('button')) b.onclick = () => fin(b.dataset.r);
+    $('promo-cancel').onclick = () => fin(null);
+  });
+}
+async function moveTo(from, to) {
+  const p = S.pos.board.get(from);
+  let promotion;
+  if (p && p.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0)) { promotion = await askPromotion(p.color); if (!promotion) { render(); return; } }
+  tryMove({ from, to, promotion });
+}
+
+// ---------------------------------------------------------------- input (tap or drag)
+const canMove = () => S && !S.solved && !S.busy && S.pos.turn === S.me;
+function squareAt(x, y) { const el = document.elementFromPoint(x, y); const s = el && el.closest && el.closest('#board .sq'); return s ? parseSquare(s.dataset.sq) : undefined; }
+let press = null;
+function setupInput() {
+  const board = $('board');
+  board.addEventListener('pointerdown', e => {
+    if (!canMove()) return;
+    const sq = squareAt(e.clientX, e.clientY);
+    if (sq === undefined) return;
+    if (selected !== null && targets.has(sq)) { e.preventDefault(); moveTo(selected, sq); return; }
+    const p = S.pos.board.get(sq);
+    if (!p || p.color !== S.me) { selected = null; targets = new Map(); render(); return; }
+    e.preventDefault();
+    selected = sq; targets = new Map([...S.pos.dests(sq)].map(t => [t, true])); render();
+    const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
+    press = { sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
+    board.setPointerCapture && board.setPointerCapture(e.pointerId);
+  });
+  board.addEventListener('pointermove', e => {
+    if (!press) return;
+    if (!press.ghost && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6 && press.img) {
+      press.ghost = document.createElement('div'); press.ghost.className = 'ghost';
+      press.ghost.style.width = press.ghost.style.height = press.size + 'px'; press.ghost.style.backgroundImage = press.img;
+      document.body.appendChild(press.ghost);
+      const el = board.querySelector(`.sq[data-sq="${makeSquare(press.sq)}"] .pc`); if (el) el.classList.add('drag');
+    }
+    if (press.ghost) { press.ghost.style.left = (e.clientX - press.size / 2) + 'px'; press.ghost.style.top = (e.clientY - press.size / 2) + 'px'; }
+  });
+  board.addEventListener('pointerup', e => {
+    if (!press) return;
+    const p = press; press = null;
+    if (p.ghost) { p.ghost.remove(); const to = squareAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) moveTo(p.sq, to); else render(); }
+  });
+  board.addEventListener('pointercancel', () => { if (press && press.ghost) press.ghost.remove(); press = null; render(); });
+}
+
+function boot() {
+  setupInput();
+  $('b-hint').onclick = showHint;
+  $('b-answer').onclick = showAnswer;
+  $('b-retry').onclick = () => startLesson(L, xi);
+  $('b-flip').onclick = () => { flipped = !flipped; render(); };
+  $('b-next').onclick = () => {
+    if (xi + 1 < L.exercises.length) startLesson(L, xi + 1);
+    else { const i = LESSONS.indexOf(L); if (i + 1 < LESSONS.length) startLesson(LESSONS[i + 1]); }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const want = new URLSearchParams(location.search).get('l');
+  startLesson(LESSONS.find(l => l.id === want) || LESSONS.find(l => !done[l.id]) || LESSONS[0]);
+  window.__lessons = { get S() { return S; }, get L() { return L; }, get xi() { return xi; }, LESSONS, startLesson, tryMove: (u) => tryMove(parseUci(u)), firstAnswer, done: () => done };
+}
+document.addEventListener('DOMContentLoaded', boot);

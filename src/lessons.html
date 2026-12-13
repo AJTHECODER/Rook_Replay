@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Lessons</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --light:#eeeed2; --dark:#769656; --good:#7fb069; --bad:#e5604f; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:1080px; margin:0 auto; padding:14px 12px 40px; }
+.egtabs { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px; }
+.egtabs a { padding:8px 14px; border-radius:999px; background:var(--panel); color:var(--muted); text-decoration:none; font-weight:600; }
+.egtabs a.on { background:var(--accent); color:#102010; font-weight:700; }
+header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+h1 { font-size:20px; margin:0; } a { color:var(--accent); }
+button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; cursor:pointer; }
+button:disabled { opacity:.45; cursor:default; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; }
+.layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
+@media (min-width: 860px) { .layout { grid-template-columns:minmax(0,1fr) 360px; align-items:start; } }
+.card { background:var(--panel); border-radius:12px; padding:12px; margin-bottom:12px; }
+.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 8px; }
+.lesson-title { font-size:18px; font-weight:800; margin:0 0 4px; }
+.goal { display:inline-block; font-size:12px; font-weight:800; padding:2px 8px; border-radius:999px; margin-right:6px; }
+.goal.mate { background:#4a2a6a; color:#e1c8ff; } .goal.promote { background:#2a4a6a; color:#c8e2ff; } .goal.draw { background:#5a4a20; color:#ffe6a8; }
+.status { font-weight:700; padding:10px 12px; background:var(--panel); border-radius:10px; margin-bottom:10px; display:flex; align-items:center; gap:10px; }
+.status .dot { width:14px; height:14px; border-radius:3px; flex:none; border:1px solid #0006; }
+.status.good { background:#24361f; color:#b9e3a3; } .status.bad { background:#3d2220; color:#ffb4a8; }
+.board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; box-shadow:0 6px 24px rgba(0,0,0,.35); }
+.sq { position:relative; cursor:pointer; } .sq.light { background:var(--light); } .sq.dark { background:var(--dark); }
+.sq.last.light { background:#f6f68a; } .sq.last.dark { background:#baca44; }
+.sq.sel { box-shadow:inset 0 0 0 4px rgba(20,85,30,.75); }
+.sq.hint { box-shadow:inset 0 0 0 5px #3d8bfd; }
+.sq.check { background:radial-gradient(circle,#ff3b30 0%,rgba(255,59,48,.55) 45%,transparent 75%),var(--dark); }
+.pc { position:absolute; inset:0; background-size:100%; background-repeat:no-repeat; z-index:1; } .pc.drag { opacity:.25; }
+.ghost { position:fixed; pointer-events:none; z-index:20; background-size:100%; background-repeat:no-repeat; }
+.sq.dot::after { content:""; position:absolute; left:36%; top:36%; width:28%; height:28%; border-radius:50%; background:rgba(20,85,30,.45); z-index:2; }
+.sq.cap::after { content:""; position:absolute; inset:4%; border-radius:50%; border:5px solid rgba(20,85,30,.45); z-index:2; }
+.coord { position:absolute; font-size:10px; font-weight:700; z-index:3; pointer-events:none; } .coord.r { left:3px; top:2px; } .coord.f { right:3px; bottom:1px; }
+.sq.light .coord { color:var(--dark); } .sq.dark .coord { color:var(--light); }
+.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+.muted { color:var(--muted); } .small { font-size:13px; }
+.moves { font-size:14px; line-height:1.9; max-height:120px; overflow-y:auto; margin-top:8px; } .moves .num { color:var(--muted); margin:0 3px 0 6px; }
+.explain { margin-top:10px; background:var(--panel2); border-radius:10px; padding:10px 12px; font-size:14px; }
+.explain h3 { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--accent); margin:10px 0 4px; } .explain h3:first-child { margin-top:0; }
+.explain p { margin:0; } .explain ol, .explain ul { margin:0; padding-left:20px; } .explain li { margin:3px 0; }
+.demo-note { background:var(--panel); border-left:3px solid var(--accent); border-radius:6px; padding:8px 10px; margin-top:8px; font-size:14px; min-height:20px; }
+.moves .at { background:var(--accent); color:#102010; border-radius:4px; padding:0 3px; } .moves [data-i] { cursor:pointer; }
+.group { margin:10px 0 4px; font-size:12px; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+.lesson { display:flex; align-items:center; gap:8px; width:100%; text-align:left; background:transparent; border:1px solid transparent; padding:7px 8px; margin:2px 0; }
+.lesson:hover { background:var(--panel2); } .lesson.on { background:var(--panel2); border-color:var(--accent); }
+.lesson .tick { width:18px; flex:none; color:var(--good); font-weight:800; } .lesson .g { margin-left:auto; font-size:11px; color:var(--muted); }
+.progress { height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; margin-top:6px; } .progress i { display:block; height:100%; background:var(--accent); }
+#promo { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:30; }
+.promo-card { background:var(--panel); padding:16px; border-radius:12px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
+.promo-btn { width:64px; height:64px; background-color:var(--light); background-size:90%; background-position:center; background-repeat:no-repeat; }
+[hidden] { display:none !important; }
+.para { margin:0 0 8px; }
+.after { margin-top:10px; background:#24361f; color:#cfeec0; border-radius:10px; padding:10px 12px; font-size:14px; }
+.hintbox { margin-top:10px; background:var(--panel2); border-left:3px solid #3d8bfd; border-radius:6px; padding:8px 10px; font-size:14px; }
+.dots { display:flex; gap:6px; margin-top:8px; } .dots i { width:10px; height:10px; border-radius:50%; background:var(--panel2); display:block; } .dots i.on { background:var(--accent); } .dots i.cur { outline:2px solid var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>♜ CheckBlitz · Lessons</h1>
+    <div><a href="/">← Back to chess</a> · <a href="/puzzles">Puzzles</a> · <a href="/endgames">Endgames</a></div>
+  </header>
+  <div class="layout">
+    <div>
+      <div class="card" style="margin-bottom:10px">
+        <div class="lesson-title" id="l-title">Loading…</div>
+        <div class="muted small" id="l-group"></div>
+        <div id="l-text" style="margin-top:8px"></div>
+      </div>
+      <div class="status" id="status"><span class="dot" id="side-dot"></span><span id="status-text"></span></div>
+      <div class="board" id="board"></div>
+      <div class="row">
+        <button id="b-hint">💡 Hint</button>
+        <button id="b-answer" hidden>👀 Show the answer</button>
+        <button id="b-retry">↺ Try again</button>
+        <button id="b-flip">Flip</button>
+        <button class="primary" id="b-next" hidden>Next →</button>
+      </div>
+      <div class="dots" id="dots"></div>
+      <div class="hintbox" id="hintbox" hidden></div>
+      <div class="after" id="after" hidden></div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Lessons</h2>
+        <div class="muted small"><b id="done-count">0</b> of <b id="total-count">0</b> lessons completed</div>
+        <div class="progress"><i id="done-bar" style="width:0"></i></div>
+        <div id="lesson-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="promo" hidden><div class="promo-card"><b>Promote to</b><div id="promo-row"></div><button id="promo-cancel">Cancel</button></div></div>
+<script>/*__APP__*/</script>
+</body>
+</html>

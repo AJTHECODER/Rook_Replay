@@ -27,6 +27,7 @@ await page('bughouse.js', 'bughouse.html', 'bughouse.html');
 await page('puzzles.js', 'puzzles.html', 'puzzles.html');
 await page('tablebase.js', 'tablebase.html', 'tablebase.html');
 await page('endgames.js', 'endgames.html', 'endgames.html');
+await page('lessons.js', 'lessons.html', 'lessons.html');
 for (const f of ['login.html', 'admin.html', 'stats.html']) writeFileSync('../public/' + f, withPwa(readFileSync('../src/' + f, 'utf8')));
 writeFileSync('../public/_worker.js', readFileSync('../src/worker.js', 'utf8'));
 mkdirSync('../public/engine', { recursive: true });
