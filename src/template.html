@@ -135,6 +135,10 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 .rv-counts td { padding: 3px 4px; } .rv-counts td.n { text-align: center; font-variant-numeric: tabular-nums; width: 64px; }
 #rv-graph { width: 100%; height: 70px; display: block; background: #3a3f47; border-radius: 6px; cursor: pointer; }
 .topbar { position: relative; }
+#rv-notes { width: 100%; margin: 6px 0 0; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; font-size: 14px; resize: vertical; }
+.rv-notes-wrap { position: relative; } #rv-notes-status { position: absolute; right: 8px; bottom: 6px; font-size: 11px; }
+#rv-tools { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; } #rv-share-out { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+#rv-share-out input { flex: 1; min-width: 160px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
 .sq.pre::before { content: ""; position: absolute; inset: 0; background: rgba(61, 139, 253, .42); z-index: 0; pointer-events: none; }
 .sq.pdot::after { content: ""; position: absolute; left: 38%; top: 38%; width: 24%; height: 24%; border-radius: 50%; background: rgba(61, 139, 253, .55); z-index: 2; pointer-events: none; }
 .rp { background: var(--panel2); border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; }
@@ -208,6 +212,8 @@ optgroup { color: var(--muted); }
         <div class="rv-acc"><div><b id="rv-acc-you">–</b><span id="rv-acc-you-l">Your accuracy</span></div><div><b id="rv-acc-sf">–</b><span id="rv-acc-sf-l">Stockfish accuracy</span></div></div>
         <svg id="rv-graph" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
         <div id="rv-note"></div>
+        <div class="rv-notes-wrap"><textarea id="rv-notes" rows="2" hidden></textarea><span class="muted" id="rv-notes-status"></span></div>
+        <div id="rv-tools" hidden><button id="rv-share">🔗 Share this game</button><span id="rv-share-out"></span></div>
         <div id="rv-learn" hidden></div>
         <div id="rv-report" class="rp" hidden></div>
         <table class="rv-counts"><thead><tr><td></td><td class="n muted" id="rv-h-you">You</td><td class="n muted" id="rv-h-sf">Stockfish</td></tr></thead><tbody id="rv-counts"></tbody></table>

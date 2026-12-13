@@ -368,10 +368,75 @@ async function listGames(env, user) {
   ).bind(user.id).all();
   return json({ games: results });
 }
+// ------------------------------------------------------------ share links and move notes
+// Tables are created on first use, so no manual migration is needed.
+let extraTablesReady = false;
+async function ensureExtraTables(env) {
+  if (extraTablesReady) return;
+  await env.DB.batch([
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS game_shares (token TEXT PRIMARY KEY, game_id INTEGER NOT NULL UNIQUE, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS game_notes (game_id INTEGER NOT NULL, ply INTEGER NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (game_id, ply))'),
+  ]);
+  extraTablesReady = true;
+}
+async function ownGame(env, user, id) {
+  const g = await env.DB.prepare('SELECT id, user_id FROM games WHERE id = ?').bind(parseInt(id, 10)).first();
+  return g && (g.user_id === user.id || user.role === 'admin') ? g : null;
+}
+function newToken() {
+  const b = new Uint8Array(9); crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function shareGame(env, user, id, on) {
+  await ensureExtraTables(env);
+  const g = await ownGame(env, user, id);
+  if (!g) return err('Game not found.', 404);
+  if (!on) { await env.DB.prepare('DELETE FROM game_shares WHERE game_id = ?').bind(g.id).run(); return json({ ok: true, token: null }); }
+  const ex = await env.DB.prepare('SELECT token FROM game_shares WHERE game_id = ?').bind(g.id).first();
+  if (ex) return json({ ok: true, token: ex.token });
+  const token = newToken();
+  await env.DB.prepare('INSERT INTO game_shares (token, game_id, user_id, created_at) VALUES (?, ?, ?, ?)').bind(token, g.id, g.user_id, now()).run();
+  return json({ ok: true, token });
+}
+async function notesFor(env, gameId) {
+  const { results } = await env.DB.prepare('SELECT ply, text FROM game_notes WHERE game_id = ? ORDER BY ply').bind(gameId).all();
+  return results;
+}
+async function saveNote(request, env, user, id) {
+  await ensureExtraTables(env);
+  const g = await ownGame(env, user, id);
+  if (!g) return err('Game not found.', 404);
+  const b = await readJson(request);
+  const ply = parseInt(b.ply, 10);
+  if (!(ply >= 0 && ply <= 1000)) return err('Bad move number.');
+  const text = String(b.text || '').trim().slice(0, 1000);
+  if (!text) await env.DB.prepare('DELETE FROM game_notes WHERE game_id = ? AND ply = ?').bind(g.id, ply).run();
+  else await env.DB.prepare('INSERT INTO game_notes (game_id, ply, text, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (game_id, ply) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at')
+    .bind(g.id, ply, text, now()).run();
+  return json({ ok: true });
+}
+// Public: a shared game, for anyone with the link.
+async function sharedGame(env, token) {
+  await ensureExtraTables(env);
+  if (!/^[A-Za-z0-9_-]{8,20}$/.test(token)) return err('Not found.', 404);
+  const g = await env.DB.prepare(
+    `SELECT g.id, g.variant, g.start_fen, g.moves, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.created_at, u.username
+     FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id WHERE s.token = ?`).bind(token).first();
+  if (!g) return err('This link is not shared any more.', 404);
+  g.moves = g.moves ? g.moves.split(' ') : [];
+  g.notes = await notesFor(env, g.id);
+  delete g.id;
+  return json({ game: g });
+}
 async function getGame(env, user, id) {
   const g = await env.DB.prepare('SELECT g.*, u.username FROM games g JOIN users u ON u.id = g.user_id WHERE g.id = ?').bind(parseInt(id, 10)).first();
   if (!g || (g.user_id !== user.id && user.role !== 'admin')) return err('Game not found.', 404);
   g.moves = g.moves ? g.moves.split(' ') : [];
+  await ensureExtraTables(env);
+  g.notes = await notesFor(env, g.id);
+  const sh = await env.DB.prepare('SELECT token FROM game_shares WHERE game_id = ?').bind(g.id).first();
+  g.share = sh ? sh.token : null;
+  g.mine = g.user_id === user.id;
   return json({ game: g });
 }
 async function myStats(env, user) {
@@ -693,6 +758,8 @@ async function handleApi(request, env, path) {
   if (path === '/api/login' && method === 'POST') return login(request, env);
   if (path === '/api/logout' && method === 'POST') return logout(request, env);
 
+  const sg = path.match(/^\/api\/shared\/([A-Za-z0-9_-]+)$/);
+  if (sg && method === 'GET') return sharedGame(env, sg[1]);
   const user = await currentUser(request, env);
   if (path === '/api/me' && method === 'GET') return user ? json({ user }) : err('Not logged in.', 401);
   if (!user) return err('Not logged in.', 401);
@@ -701,6 +768,10 @@ async function handleApi(request, env, path) {
   if (path === '/api/games' && method === 'GET') return listGames(env, user);
   const gm = path.match(/^\/api\/games\/(\d+)$/);
   if (gm && method === 'GET') return getGame(env, user, gm[1]);
+  const gs = path.match(/^\/api\/games\/(\d+)\/share$/);
+  if (gs && (method === 'POST' || method === 'DELETE')) return shareGame(env, user, gs[1], method === 'POST');
+  const gn = path.match(/^\/api\/games\/(\d+)\/notes$/);
+  if (gn && method === 'PUT') return saveNote(request, env, user, gn[1]);
   if (path === '/api/stats' && method === 'GET') return myStats(env, user);
   if (path === '/api/progress' && method === 'GET') return progress(env, user, new URL(request.url));
   if (path === '/api/rating' && method === 'GET') { const r = await userRating(env, user.id); delete r.history; return json(r); }
@@ -794,6 +865,7 @@ export default {
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
+    if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === 'GET') return env.DB ? page(env, request, '/share') : noDbPage();
     const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/endgames/tablebase' || clean === '/tablebase';
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.

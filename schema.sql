@@ -108,3 +108,7 @@ CREATE TABLE IF NOT EXISTS mistakes (
   UNIQUE (user_id, pos_key)
 );
 CREATE INDEX IF NOT EXISTS idx_mistakes_due ON mistakes(user_id, due_at);
+
+-- Share links for saved games, and the player's own notes on moves (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS game_shares (token TEXT PRIMARY KEY, game_id INTEGER NOT NULL UNIQUE, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS game_notes (game_id INTEGER NOT NULL, ply INTEGER NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (game_id, ply));

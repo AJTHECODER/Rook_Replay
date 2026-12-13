@@ -1030,7 +1030,7 @@ function startGame(variant, id, color, opts = {}) {
   Object.assign(state, {
     variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
-    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false, takebacks: 0, hintsUsed: 0,
+    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false, savedId: null, takebacks: 0, hintsUsed: 0,
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds,
   });
   closeExplorerDialog();
@@ -1248,6 +1248,7 @@ async function saveGameToServer() {
     const r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (r.ok) {
       const j = await r.json().catch(() => ({}));
+      if (j.id) state.savedId = j.id;
       if (j.rating) {
         const d = j.rating.after - j.rating.before;
         flash(`Rating ${j.rating.before} → ${j.rating.after}${j.rating.provisional ? '?' : ''} (${d >= 0 ? '+' : ''}${d})`);
@@ -1524,6 +1525,49 @@ function buildReport(rv) {
     : { icon: '🧩', text: 'Keep your tactics sharp with a few rated puzzles every day.', link: '/puzzles', label: 'Puzzles' });
   return { phaseAcc, bad, missed, tips: tips.slice(0, 3) };
 }
+// Share link and the player's notes on moves (for games saved to the account).
+let noteTimer = null;
+function renderReviewTools(rv) {
+  const can = !!(rv.gameId && rv.mine && me);
+  $('rv-tools').hidden = !can;
+  const ta = $('rv-notes');
+  ta.hidden = !can;
+  if (can) {
+    if (document.activeElement !== ta) ta.value = rv.noteMap[rv.idx] || '';
+    ta.placeholder = rv.idx === 0 ? 'Your note on this game…' : `Your note on ${rv.history[rv.idx - 1].moveNumber}${rv.history[rv.idx - 1].color === 'black' ? '…' : '.'} ${rv.history[rv.idx - 1].san}…`;
+    $('rv-share-out').innerHTML = rv.share ? `<input readonly id="rv-share-url" value="${escH(location.origin + '/g/' + rv.share)}"><button id="rv-share-copy">Copy</button><button id="rv-share-stop" class="link">Stop sharing</button>` : '';
+    $('rv-share').hidden = !!rv.share;
+    if (rv.share) {
+      $('rv-share-copy').onclick = async () => { try { await navigator.clipboard.writeText($('rv-share-url').value); flash('Link copied.'); } catch (e) { $('rv-share-url').select(); } };
+      $('rv-share-stop').onclick = () => setShare(false);
+    }
+  } else if (rv.noteMap && rv.noteMap[rv.idx]) {
+    const el = $('rv-note'); el.innerHTML += `<div class="why">📝 ${escH(rv.noteMap[rv.idx])}</div>`;
+  }
+}
+async function setShare(on) {
+  const rv = review; if (!rv || !rv.gameId) return;
+  try {
+    const r = await fetch(`/api/games/${rv.gameId}/share`, { method: on ? 'POST' : 'DELETE', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+    const j = await r.json();
+    if (!r.ok) { flash(j.error || 'Could not change sharing.'); return; }
+    rv.share = j.token; renderReviewPanel();
+    if (on) flash('Share link created — anyone with the link can replay this game.');
+  } catch (e) { flash('Could not reach the server.'); }
+}
+function noteInput() {
+  const rv = review; if (!rv || !rv.gameId) return;
+  const ply = rv.idx, text = $('rv-notes').value;
+  if (text.trim()) rv.noteMap[ply] = text.trim(); else delete rv.noteMap[ply];
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(async () => {
+    try {
+      const r = await fetch(`/api/games/${rv.gameId}/notes`, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ply, text }) });
+      $('rv-notes-status').textContent = r.ok ? 'Saved' : 'Could not save';
+    } catch (e) { $('rv-notes-status').textContent = 'Offline — not saved'; }
+    setTimeout(() => { $('rv-notes-status').textContent = ''; }, 1500);
+  }, 600);
+}
 const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function renderReport(rv) {
   const el = $('rv-report');
@@ -1560,6 +1604,7 @@ async function startReview(g) {
     ...g, rules, positions: r.positions, history: r.history, outcome, idx: r.history.length,
     flipped: g.player === 'black', results: [], moves: [], targets: [], captured: [], lineSac: [], unreal: null, done: false, gen: myGen, progress: 0,
     useBook, pgn: pgnFor({ ...g, outcome, history: r.history, you: g.you || (me ? me.username : 'You') }),
+    noteMap: Object.fromEntries((g.notes || []).map(n => [n.ply, n.text])),
   };
   render();
   const engine = ensureEngine(g.variant);
@@ -1800,7 +1845,8 @@ async function openSavedGame(id) {
     if (!VARIANTS[g.variant]) { flash('Review is not available for this game type.'); history.replaceState(null, '', '/'); ensureEngine(); return; }
     const ending = g.termination ? { winner: g.result === 'draw' ? null : (g.result === 'win' ? g.player_color : opposite(g.player_color)), termination: g.termination } : null;
     startReview({ variant: VARIANTS[g.variant] ? g.variant : 'standard', startFen: g.start_fen, moves: g.moves, player: g.player_color,
-      preset: g.preset, tc: g.time_control || 'none', opening: g.opening, outcome: ending, you: g.username });
+      preset: g.preset, tc: g.time_control || 'none', opening: g.opening, outcome: ending, you: g.username,
+      gameId: g.id, mine: !!g.mine, notes: g.notes || [], share: g.share || null });
   } catch (e) { flash('Could not open that game.'); }
 }
 
@@ -1816,6 +1862,7 @@ function renderReviewPanel() {
   $('rv-summary').hidden = !rv.done;
   if (!rv.done) return;
   renderReport(rv);
+  renderReviewTools(rv);
   const L = rv.learn, le = $('rv-learn');
   le.hidden = !L;
   if (L) {
@@ -2243,11 +2290,13 @@ function boot() {
   $('flip').onclick = () => { state.flipped = !state.flipped; render(); };
   $('hint').onclick = hint;
   $('pgn').onclick = copyPgn;
+  $('rv-share').onclick = () => setShare(true);
+  $('rv-notes').oninput = noteInput;
   $('review-btn').onclick = () => {
     const op = openingById(state.opening);
     startReview({ variant: state.variant, startFen: state.startFen, moves: state.moves.slice(), player: state.player,
       preset: state.preset, tc: state.tc, opening: op ? op.name : null, outcome: derived.outcome,
-      names: human() ? { white: 'White', black: 'Black' } : null });
+      names: human() ? { white: 'White', black: 'Black' } : null, gameId: !human() && state.savedId ? state.savedId : null, mine: true, notes: [], share: null });
   };
   $('open-explorer').onclick = showExplorerDialog;
   $('ex-cancel').onclick = closeExplorerDialog;
