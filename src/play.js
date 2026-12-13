@@ -1,0 +1,221 @@
+// CheckBlitz: play a friend online (invite link). The server checks every move; this page polls for updates.
+import { Chess, normalizeMove } from 'chessops/chess';
+import { parseFen } from 'chessops/fen';
+import { makeSan } from 'chessops/san';
+import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
+import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop, volume } from './style.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+applyBoardTheme(readSettings().theme);
+const TCS = [['0+0', 'No clock'], ['1+0', '1 min'], ['3+0', '3 min'], ['3+2', '3 + 2'], ['5+0', '5 min'], ['5+3', '5 + 3'], ['10+0', '10 min'], ['10+5', '10 + 5'], ['15+10', '15 + 10'], ['30+0', '30 min']];
+let S = null, got = 0, positions = [], sans = [], mvs = [], flipped = false, selected = null, targets = new Map(), pollT = null, sending = false;
+
+async function api(url, body) {
+  const r = await fetch(url, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' });
+  if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+  return j;
+}
+let actx = null;
+function beep(f, d, g = 0.1) {
+  if (readSettings().sound === false || !volume()) return;
+  try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); const t = actx.currentTime, o = actx.createOscillator(), gn = actx.createGain();
+    o.type = 'triangle'; o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02); } catch (e) {}
+}
+
+// ---------------------------------------------------------------- lobby
+async function lobby() {
+  $('lobby').hidden = false;
+  $('c-tc').innerHTML = TCS.map(([v, l]) => `<option value="${v}"${v === '5+3' ? ' selected' : ''}>${l}</option>`).join('');
+  $('c-go').onclick = async () => {
+    const [m, i] = $('c-tc').value.split('+').map(Number);
+    $('c-go').disabled = true;
+    try { const j = await api('/api/online', { minutes: m, increment: i, variant: $('c-variant').value, color: $('c-color').value }); location.href = '/play/' + j.id; }
+    catch (e) { alert(e.message); $('c-go').disabled = false; }
+  };
+  try {
+    const j = await api('/api/online');
+    $('mygames').innerHTML = j.games.map(g => `<div class="g"><span>${g.status === 'waiting' ? '⏳ Waiting for a friend' : `♟ ${esc(g.white || '?')} vs ${esc(g.black || '?')}`} · ${g.base ? g.base / 60000 + '+' + g.inc / 1000 : 'no clock'}${g.variant === 'chess960' ? ' · 960' : ''}</span><a class="btn" href="/play/${g.id}">Open</a></div>`).join('')
+      || '<span class="muted small">No games in progress.</span>';
+  } catch (e) { $('mygames').textContent = e.message; }
+}
+
+// ---------------------------------------------------------------- game
+function rebuild() {
+  let pos = Chess.fromSetup(parseFen(S.startFen).unwrap()).unwrap();
+  positions = [pos.clone()]; sans = []; mvs = [];
+  for (const u of S.moves) { const n = normalizeMove(pos, parseUci(u)); if (!pos.isLegal(n)) break; sans.push(makeSan(pos, n)); mvs.push(n); pos.play(n); positions.push(pos.clone()); }
+}
+const pos = () => positions[positions.length - 1];
+const myTurn = () => S && S.status === 'active' && S.you && pos().turn === S.you;
+function apply(j) {
+  if (j.same) return;
+  const prevMoves = S ? S.moves.length : 0, prevStatus = S ? S.status : null, prevYou = S ? S.you : null;
+  S = j; got = performance.now();
+  rebuild();
+  if (prevStatus !== null && S.moves.length > prevMoves && pos().turn === S.you) beep(330, 0.07);
+  if (prevStatus === 'active' && S.status !== 'active') beep(523, 0.35);
+  if (prevStatus === 'waiting' && S.status === 'active') beep(660, 0.2);
+  if (prevStatus === null || (!prevYou && S.you)) flipped = S.you === 'black';
+  render();
+}
+function fmt(ms) {
+  if (ms < 10000) return (Math.max(0, ms) / 1000).toFixed(1);
+  const t = Math.ceil(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+}
+function clockVal(color) {
+  if (!S) return 0;
+  let v = S.clock[color];
+  if (S.clock.running && pos().turn === color) v -= performance.now() - got;
+  return Math.max(0, v);
+}
+function renderClocks() {
+  if (!S) return;
+  for (const [el, color] of [['top', flipped ? 'white' : 'black'], ['bot', flipped ? 'black' : 'white']]) {
+    const c = $('clk-' + el);
+    c.hidden = !S.base;
+    const v = clockVal(color);
+    c.textContent = fmt(v);
+    c.className = 'clk' + (S.clock.running && pos().turn === color ? (v < 20000 ? ' low' : ' run') : '') + (v <= 0 && S.base ? ' out' : '');
+  }
+}
+function render() {
+  if (!S) return;
+  const p = pos(), last = mvs.length ? mvs[mvs.length - 1] : null;
+  const frag = document.createDocumentFragment();
+  const checkSq = p.isCheck() ? p.board.kingOf(p.turn) : undefined;
+  for (let vr = 0; vr < 8; vr++) for (let vf = 0; vf < 8; vf++) {
+    const rank = flipped ? vr : 7 - vr, file = flipped ? 7 - vf : vf, sq = rank * 8 + file;
+    const d = document.createElement('div');
+    d.className = 'sq ' + ((rank + file) % 2 ? 'light' : 'dark');
+    d.dataset.sq = makeSquare(sq);
+    if (last && (sq === last.from || sq === last.to)) d.classList.add('last');
+    if (sq === selected) d.classList.add('sel');
+    if (sq === checkSq) d.classList.add('check');
+    const pc0 = p.board.get(sq);
+    if (pc0) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(pc0.color, pc0.role)}")`; d.appendChild(pc); }
+    if (targets.has(sq)) d.classList.add(pc0 && pc0.color !== p.turn ? 'cap' : 'dot');
+    if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; d.appendChild(s); }
+    if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
+    frag.appendChild(d);
+  }
+  $('board').replaceChildren(frag);
+  maybeAnimate($('board'), last, flipped, S.id + ':' + S.moves.length);
+  const top = flipped ? 'white' : 'black', bot = flipped ? 'black' : 'white';
+  $('name-top').textContent = (S[top] || 'Waiting…') + (S.you === top ? ' (you)' : '');
+  $('name-bot').textContent = (S[bot] || 'Waiting…') + (S.you === bot ? ' (you)' : '');
+  $('dot-top').style.background = top === 'white' ? '#f2f2f2' : '#222'; $('dot-bot').style.background = bot === 'white' ? '#f2f2f2' : '#222';
+  renderClocks();
+  const url = location.origin + '/play/' + S.id;
+  $('invite').hidden = !(S.status === 'waiting' && S.creator); $('invite-url').value = url;
+  $('join').hidden = !(S.status === 'waiting' && !S.creator);
+  $('join-text').textContent = `${S.white || S.black} invites you to a game${S.base ? ` (${S.base / 60000}+${S.inc / 1000})` : ''}${S.variant === 'chess960' ? ' of Chess960' : ''}.`;
+  $('offer').hidden = !(S.status === 'active' && S.drawOffer && S.you && S.drawOffer !== S.you);
+  const over = S.status === 'finished' || S.status === 'aborted';
+  $('over').hidden = !over;
+  if (over) {
+    const r = S.result, me = S.you;
+    $('over-text').textContent = S.status === 'aborted' ? 'Game aborted.' :
+      `${r === '1/2-1/2' ? 'Draw' : (r === '1-0') === (me === 'white') && me ? 'You won! 🎉' : me ? 'You lost.' : (r === '1-0' ? 'White won' : 'Black won')} — ${S.termination}${S.status === 'finished' ? ' · saved to your Stats' : ''}`;
+    $('b-rematch').hidden = !S.you; $('b-rematch').textContent = S.rematch ? 'Join the rematch' : 'Rematch';
+  }
+  $('g-btns').hidden = !(S.status === 'active' && S.you);
+  $('b-resign').textContent = S.moves.length < 2 ? 'Abort' : 'Resign';
+  $('b-draw').disabled = S.moves.length < 2 || S.drawOffer === S.you;
+  $('b-draw').textContent = S.drawOffer === S.you ? '½ Draw offered' : '½ Offer draw';
+  let st;
+  if (S.status === 'waiting') st = S.creator ? 'Waiting for your friend to join…' : 'You have been invited';
+  else if (S.status === 'active') st = !S.you ? 'Watching' : myTurn() ? (p.isCheck() ? 'Your move — you are in check!' : 'Your move') : `Waiting for ${S[S.you === 'white' ? 'black' : 'white']}…`;
+  else st = 'Game over';
+  $('status-text').textContent = st;
+  let html = '', num = 1;
+  sans.forEach((s, i) => { if (i % 2 === 0) html += `<span class="num">${num}.</span>${esc(s)} `; else { html += esc(s) + ' '; num++; } });
+  $('moves').innerHTML = html || '<span class="muted small">No moves yet.</span>';
+  $('moves').scrollTop = 1e6;
+}
+async function poll() {
+  clearTimeout(pollT);
+  try { if (!sending) apply(await api(`/api/online/${S ? S.id : gameId()}?ver=${S ? S.ver : -1}`)); } catch (e) { if (e.message !== 'login') $('status-text').textContent = e.message; }
+  const fast = !S || S.status === 'waiting' || (S.status === 'active' && !myTurn());
+  if (!S || S.status === 'waiting' || S.status === 'active' || (S.status !== 'active' && !S.rematch)) pollT = setTimeout(poll, document.hidden ? 4000 : fast ? 900 : 2000);
+}
+const gameId = () => location.pathname.split('/')[2];
+async function send(action, body = {}) {
+  sending = true;
+  try { apply(await api(`/api/online/${S.id}/${action}`, body)); } catch (e) { $('status-text').textContent = e.message; try { apply(await api(`/api/online/${S.id}`)); } catch (e2) {} }
+  sending = false; poll();
+}
+async function moveTo(from, to) {
+  const p = pos(), pc = p.board.get(from);
+  let promotion;
+  if (pc && pc.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0)) { promotion = await askPromotion(pc.color); if (!promotion) { render(); return; } }
+  const n = normalizeMove(p, { from, to, promotion });
+  if (!p.isLegal(n)) return;
+  selected = null; targets = new Map();
+  // Show the move straight away, then confirm with the server.
+  const u = makeUci(n), ver = S.ver;
+  S.moves = S.moves.concat([u]); rebuild(); render(); beep(330, 0.06);
+  send('move', { uci: u, ver });
+}
+function askPromotion(c) {
+  return new Promise(res => {
+    const row = $('promo-row');
+    row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(c, r)}')"></button>`).join('');
+    $('promo').hidden = false;
+    const fin = r => { $('promo').hidden = true; res(r); };
+    for (const b of row.querySelectorAll('button')) b.onclick = () => fin(b.dataset.r);
+    $('promo-cancel').onclick = () => fin(null);
+  });
+}
+function sqAt(x, y) { const el = document.elementFromPoint(x, y); const s = el && el.closest && el.closest('#board .sq'); return s ? parseSquare(s.dataset.sq) : undefined; }
+let press = null;
+function setupInput() {
+  const board = $('board');
+  board.addEventListener('pointerdown', e => {
+    if (!myTurn() || sending) return;
+    const sq = sqAt(e.clientX, e.clientY); if (sq === undefined) return;
+    const p = pos();
+    if (selected !== null && targets.has(sq)) { e.preventDefault(); moveTo(selected, sq); return; }
+    const pc = p.board.get(sq);
+    if (!pc || pc.color !== p.turn) { selected = null; targets = new Map(); render(); return; }
+    e.preventDefault();
+    selected = sq; targets = new Map([...p.dests(sq)].map(t => [t, true])); render();
+    const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
+    press = { sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
+    board.setPointerCapture && board.setPointerCapture(e.pointerId);
+  });
+  board.addEventListener('pointermove', e => {
+    if (!press) return;
+    if (!press.ghost && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6 && press.img) {
+      press.ghost = document.createElement('div'); press.ghost.className = 'ghost';
+      press.ghost.style.width = press.ghost.style.height = press.size + 'px'; press.ghost.style.backgroundImage = press.img;
+      document.body.appendChild(press.ghost);
+    }
+    if (press.ghost) { press.ghost.style.left = (e.clientX - press.size / 2) + 'px'; press.ghost.style.top = (e.clientY - press.size / 2) + 'px'; }
+  });
+  board.addEventListener('pointerup', e => {
+    if (!press) return;
+    const p = press; press = null;
+    if (p.ghost) { p.ghost.remove(); const to = sqAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) { markDragDrop(); moveTo(p.sq, to); } else render(); }
+  });
+}
+function game() {
+  $('game').hidden = false;
+  setupInput();
+  $('b-flip').onclick = () => { flipped = !flipped; render(); };
+  $('b-resign').onclick = () => { if (confirm(S.moves.length < 2 ? 'Abort this game?' : 'Resign this game?')) send('resign'); };
+  $('b-draw').onclick = () => send('draw', { action: 'offer' });
+  $('b-accept').onclick = () => send('draw', { action: 'accept' });
+  $('b-decline').onclick = () => send('draw', { action: 'decline' });
+  $('b-join').onclick = () => send('join');
+  $('b-copy').onclick = async () => { try { await navigator.clipboard.writeText($('invite-url').value); $('b-copy').textContent = 'Copied!'; } catch (e) { $('invite-url').select(); } };
+  $('b-share').onclick = () => { if (navigator.share) navigator.share({ title: 'Play chess with me on CheckBlitz', url: $('invite-url').value }).catch(() => {}); else $('b-copy').click(); };
+  $('b-rematch').onclick = async () => { try { const j = S.rematch ? { id: S.rematch } : await api(`/api/online/${S.id}/rematch`, {}); location.href = '/play/' + j.id; } catch (e) { alert(e.message); } };
+  setInterval(renderClocks, 100);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  poll();
+  window.__play = { get S() { return S; }, moveUci: u => { const m = parseUci(u); return moveTo(m.from, m.to); }, poll };
+}
+document.addEventListener('DOMContentLoaded', () => { if (gameId()) game(); else lobby(); });

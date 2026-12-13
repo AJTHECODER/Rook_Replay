@@ -1,3 +1,6 @@
+import { Chess, normalizeMove } from 'chessops/chess';
+import { parseFen, makeFen } from 'chessops/fen';
+import { parseUci, makeUci } from 'chessops/util';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
 // Needs a D1 binding named DB (Pages project > Settings > Bindings).
 
@@ -428,9 +431,10 @@ async function profile(env, viewer, name, url) {
 }
 async function listGames(env, user) {
   const { results } = await env.DB.prepare(
-    `SELECT id, variant, pos_id, player_color, preset, result, termination, time_control, opening, ply_count, created_at
+    `SELECT id, variant, pos_id, player_color, preset, result, termination, time_control, opening, ply_count, created_at, extra
      FROM games WHERE user_id = ? ORDER BY created_at DESC LIMIT 100`
   ).bind(user.id).all();
+  for (const g of results) { let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {} g.opponent = ex.opponent || null; delete g.extra; }
   return json({ games: results });
 }
 // ------------------------------------------------------------ share links and move notes
@@ -442,6 +446,11 @@ async function ensureExtraTables(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS game_shares (token TEXT PRIMARY KEY, game_id INTEGER NOT NULL UNIQUE, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS game_notes (game_id INTEGER NOT NULL, ply INTEGER NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (game_id, ply))'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS repertoire (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)'),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS online_games (id TEXT PRIMARY KEY, variant TEXT NOT NULL, start_fen TEXT NOT NULL, white_id INTEGER, black_id INTEGER,
+      creator_id INTEGER NOT NULL, moves TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, result TEXT, termination TEXT, base_ms INTEGER NOT NULL, inc_ms INTEGER NOT NULL,
+      white_ms INTEGER NOT NULL, black_ms INTEGER NOT NULL, turn_since INTEGER, draw_offer TEXT, rematch_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, ver INTEGER NOT NULL DEFAULT 0)`),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_online_white ON online_games(white_id, updated_at)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_online_black ON online_games(black_id, updated_at)'),
   ]);
   extraTablesReady = true;
 }
@@ -496,6 +505,181 @@ async function putRepertoire(request, env, user) {
   await env.DB.prepare('INSERT INTO repertoire (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
     .bind(user.id, JSON.stringify(data), now()).run();
   return json({ ok: true });
+}
+// ------------------------------------------------------------ play friends online (invite link, polling)
+// Moves are checked here with chessops. Clocks start once both players have made their first move.
+const STD_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+function chess960StartFen(n) {
+  const r = Array(8).fill(null), free = () => r.map((x, i) => x ? null : i).filter(x => x !== null);
+  let q = n; const b1 = q % 4; q = Math.floor(q / 4); r[b1 * 2 + 1] = 'b'; const b2 = q % 4; q = Math.floor(q / 4); r[b2 * 2] = 'b';
+  const qi = q % 6; q = Math.floor(q / 6); r[free()[qi]] = 'q';
+  const KN = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [1, 3], [1, 4], [2, 3], [2, 4], [3, 4]][q], f = free(); r[f[KN[0]]] = 'n'; r[f[KN[1]]] = 'n';
+  const g = free(); r[g[0]] = 'r'; r[g[1]] = 'k'; r[g[2]] = 'r';
+  const back = r.join('');
+  return `${back}/pppppppp/8/8/8/8/PPPPPPPP/${back.toUpperCase()} w KQkq - 0 1`;
+}
+function replayOnline(g) {
+  const pos = Chess.fromSetup(parseFen(g.start_fen).unwrap()).unwrap();
+  const seen = new Map(), key = p => makeFen(p.toSetup()).split(' ').slice(0, 4).join(' ');
+  seen.set(key(pos), 1);
+  const ucis = g.moves ? g.moves.split(' ') : [];
+  for (const u of ucis) { const m = normalizeMove(pos, parseUci(u)); pos.play(m); const k = key(pos); seen.set(k, (seen.get(k) || 0) + 1); }
+  return { pos, ucis, repeated: Math.max(...seen.values()) };
+}
+function clocksNow(g, t) {
+  const turn = (g.moves ? g.moves.split(' ').length : 0) % 2 === 0 ? 'white' : 'black';
+  const w = g.white_ms, b = g.black_ms;
+  if (g.status !== 'active' || !g.turn_since || !g.base_ms) return { turn, white: w, black: b };
+  const used = t - g.turn_since;
+  return { turn, white: turn === 'white' ? w - used : w, black: turn === 'black' ? b - used : b };
+}
+async function onlineLoad(env, id) { return env.DB.prepare('SELECT * FROM online_games WHERE id = ?').bind(id).first(); }
+// Update with an optimistic version check; returns true if this request won.
+async function onlineUpdate(env, g, fields) {
+  const keys = Object.keys(fields);
+  const sql = `UPDATE online_games SET ${keys.map(k => k + ' = ?').join(', ')}, updated_at = ?, ver = ver + 1 WHERE id = ? AND ver = ?`;
+  const r = await env.DB.prepare(sql).bind(...keys.map(k => fields[k]), now(), g.id, g.ver).run();
+  return r.meta.changes === 1;
+}
+// When a game ends, it is saved to both players' games (unrated) so it appears in Stats and can be reviewed.
+async function onlineFinish(env, g, result, termination, extra = {}) {
+  const ok = await onlineUpdate(env, g, Object.assign({ status: 'finished', result, termination, draw_offer: null }, extra));
+  if (!ok) return false;
+  const after = await onlineLoad(env, g.id);
+  const names = await env.DB.prepare('SELECT id, username FROM users WHERE id IN (?, ?)').bind(after.white_id, after.black_id).all();
+  const nm = Object.fromEntries(names.results.map(u => [u.id, u.username]));
+  const moves = after.moves ? after.moves.split(' ') : [];
+  if (moves.length >= 2) {
+    const rows = [['white', after.white_id, after.black_id], ['black', after.black_id, after.white_id]].map(([color, uid, oid]) => {
+      const res = result === '1/2-1/2' ? 'draw' : (result === '1-0') === (color === 'white') ? 'win' : 'loss';
+      const ex = JSON.stringify({ online: g.id, opponent: nm[oid] || 'Friend', names: { white: nm[after.white_id], black: nm[after.black_id] } });
+      return env.DB.prepare(`INSERT INTO games (user_id, variant, pos_id, start_fen, moves, player_color, preset, variety, result, termination, time_control, opening, pgn, ply_count, created_at, extra)
+        VALUES (?, ?, NULL, ?, ?, ?, NULL, NULL, ?, ?, ?, NULL, NULL, ?, ?, ?)`).bind(uid, after.variant, after.start_fen, after.moves, color, res, termination,
+        after.base_ms ? `${after.base_ms / 60000}+${after.inc_ms / 1000}` : null, moves.length, now(), ex);
+    });
+    await env.DB.batch(rows);
+  }
+  return true;
+}
+async function onlineView(env, g, user) {
+  const t = now();
+  // Flag fall is detected whenever someone looks at the game.
+  if (g.status === 'active' && g.base_ms && g.turn_since) {
+    const c = clocksNow(g, t);
+    if (c[c.turn] <= 0) {
+      const fields = c.turn === 'white' ? { white_ms: 0 } : { black_ms: 0 };
+      await onlineFinish(env, g, c.turn === 'white' ? '0-1' : '1-0', 'Time', fields);
+      g = await onlineLoad(env, g.id);
+    }
+  }
+  const ids = [g.white_id, g.black_id].filter(Boolean);
+  const names = ids.length ? await env.DB.prepare(`SELECT id, username FROM users WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all() : { results: [] };
+  const nm = Object.fromEntries(names.results.map(u => [u.id, u.username]));
+  const c = clocksNow(g, t);
+  const you = user.id === g.white_id ? 'white' : user.id === g.black_id ? 'black' : null;
+  return { id: g.id, variant: g.variant, startFen: g.start_fen, moves: g.moves ? g.moves.split(' ') : [], status: g.status, result: g.result, termination: g.termination,
+    white: g.white_id ? nm[g.white_id] : null, black: g.black_id ? nm[g.black_id] : null, you, creator: g.creator_id === user.id,
+    base: g.base_ms, inc: g.inc_ms, clock: { white: Math.max(0, c.white), black: Math.max(0, c.black), running: !!(g.status === 'active' && g.turn_since && g.base_ms) },
+    drawOffer: g.draw_offer, rematch: g.rematch_id, ver: g.ver, now: t };
+}
+async function onlineCreate(request, env, user) {
+  await ensureExtraTables(env);
+  const b = await readJson(request);
+  const base = Math.round(Math.max(0, Math.min(180, Number(b.minutes) || 0)) * 60000), inc = Math.round(Math.max(0, Math.min(60, Number(b.increment) || 0)) * 1000);
+  const variant = b.variant === 'chess960' ? 'chess960' : 'standard';
+  let color = b.color === 'black' ? 'black' : b.color === 'white' ? 'white' : (Math.random() < 0.5 ? 'white' : 'black');
+  const fen = variant === 'chess960' ? chess960StartFen(Number.isInteger(b.pos) && b.pos >= 0 && b.pos < 960 ? b.pos : Math.floor(Math.random() * 960)) : STD_FEN;
+  const id = newToken().slice(0, 10);
+  await env.DB.prepare(`INSERT INTO online_games (id, variant, start_fen, white_id, black_id, creator_id, status, base_ms, inc_ms, white_ms, black_ms, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?)`).bind(id, variant, fen, color === 'white' ? user.id : null, color === 'black' ? user.id : null, user.id, base, inc, base, base, now(), now()).run();
+  return json({ id });
+}
+async function onlineList(env, user) {
+  await ensureExtraTables(env);
+  const { results } = await env.DB.prepare(`SELECT o.id, o.status, o.variant, o.base_ms, o.inc_ms, o.white_id, o.black_id, o.updated_at, w.username AS white, b.username AS black
+    FROM online_games o LEFT JOIN users w ON w.id = o.white_id LEFT JOIN users b ON b.id = o.black_id
+    WHERE (o.white_id = ? OR o.black_id = ? OR o.creator_id = ?) AND o.status IN ('waiting', 'active') ORDER BY o.updated_at DESC LIMIT 20`).bind(user.id, user.id, user.id).all();
+  return json({ games: results.map(g => ({ id: g.id, status: g.status, variant: g.variant, base: g.base_ms, inc: g.inc_ms, white: g.white, black: g.black, you: g.white_id === user.id ? 'white' : 'black' })) });
+}
+async function onlineAction(request, env, user, id, action) {
+  await ensureExtraTables(env);
+  let g = await onlineLoad(env, id);
+  if (!g) return err('Game not found.', 404);
+  if (action === 'view') {
+    const v = parseInt(new URL(request.url).searchParams.get('ver') || '-1', 10);
+    if (v === g.ver && !(g.status === 'active' && g.base_ms && g.turn_since)) return json({ same: true });
+    return json(await onlineView(env, g, user));
+  }
+  const b = request.method === 'POST' ? await readJson(request) : {};
+  const you = user.id === g.white_id ? 'white' : user.id === g.black_id ? 'black' : null;
+  if (action === 'join') {
+    if (g.status !== 'waiting') return you ? json(await onlineView(env, g, user)) : err('This game has already started.', 409);
+    if (g.creator_id === user.id) return err('Send the link to a friend — you can’t play yourself.', 400);
+    const seat = g.white_id ? { black_id: user.id } : { white_id: user.id };
+    if (!(await onlineUpdate(env, g, Object.assign({ status: 'active' }, seat)))) return err('Someone else joined first.', 409);
+    return json(await onlineView(env, await onlineLoad(env, id), user));
+  }
+  if (!you) return err('You are not playing in this game.', 403);
+  if (action === 'move') {
+    if (g.status !== 'active') return err('The game is not in progress.', 409);
+    if (Number(b.ver) !== g.ver) return json(Object.assign(await onlineView(env, g, user), { stale: true }));
+    const { pos, ucis, repeated } = replayOnline(g);
+    if (pos.turn !== you) return err("It's not your move.", 409);
+    const m = parseUci(String(b.uci || ''));
+    const n = m && m.from !== undefined ? normalizeMove(pos, m) : null;
+    if (!n || !pos.isLegal(n)) return err('Illegal move.', 400);
+    const t = now(), fields = {};
+    let mine = you === 'white' ? g.white_ms : g.black_ms;
+    if (g.base_ms && g.turn_since) {
+      mine -= t - g.turn_since;
+      if (mine <= 0) { await onlineFinish(env, g, you === 'white' ? '0-1' : '1-0', 'Time', you === 'white' ? { white_ms: 0 } : { black_ms: 0 }); return json(await onlineView(env, await onlineLoad(env, id), user)); }
+      mine += g.inc_ms;
+    }
+    fields[you === 'white' ? 'white_ms' : 'black_ms'] = mine;
+    pos.play(n);
+    const all = ucis.concat([makeUci(n)]);
+    fields.moves = all.join(' ');
+    fields.turn_since = all.length >= 2 ? t : null;
+    if (g.draw_offer && g.draw_offer !== you) fields.draw_offer = null;
+    const out = pos.outcome();
+    let rep = 0;
+    if (!out) { const r2 = replayOnline(Object.assign({}, g, { moves: fields.moves })); rep = r2.repeated; }
+    if (out) {
+      const g2 = Object.assign({}, g); const ok = await onlineUpdate(env, g2, fields); if (!ok) return err('Please try again.', 409);
+      const fresh = await onlineLoad(env, id);
+      await onlineFinish(env, fresh, out.winner ? (out.winner === 'white' ? '1-0' : '0-1') : '1/2-1/2', out.winner ? 'Checkmate' : pos.isStalemate() ? 'Stalemate' : 'Insufficient material');
+    } else if (rep >= 3 || pos.halfmoves >= 100) {
+      if (!(await onlineUpdate(env, g, fields))) return err('Please try again.', 409);
+      await onlineFinish(env, await onlineLoad(env, id), '1/2-1/2', rep >= 3 ? 'Threefold repetition' : 'Fifty-move rule');
+    } else if (!(await onlineUpdate(env, g, fields))) return err('Please try again.', 409);
+    return json(await onlineView(env, await onlineLoad(env, id), user));
+  }
+  if (action === 'resign') {
+    if (g.status !== 'active') return err('The game is not in progress.', 409);
+    const plies = g.moves ? g.moves.split(' ').length : 0;
+    if (plies < 2) { await onlineUpdate(env, g, { status: 'aborted', termination: 'Aborted' }); return json(await onlineView(env, await onlineLoad(env, id), user)); }
+    await onlineFinish(env, g, you === 'white' ? '0-1' : '1-0', 'Resignation');
+    return json(await onlineView(env, await onlineLoad(env, id), user));
+  }
+  if (action === 'draw') {
+    if (g.status !== 'active') return err('The game is not in progress.', 409);
+    if (b.action === 'offer') await onlineUpdate(env, g, { draw_offer: you });
+    else if (b.action === 'accept' && g.draw_offer && g.draw_offer !== you) await onlineFinish(env, g, '1/2-1/2', 'Draw agreed');
+    else if (b.action === 'decline' && g.draw_offer && g.draw_offer !== you) await onlineUpdate(env, g, { draw_offer: null });
+    return json(await onlineView(env, await onlineLoad(env, id), user));
+  }
+  if (action === 'rematch') {
+    if (g.status !== 'finished' && g.status !== 'aborted') return err('The game is still going.', 409);
+    if (g.rematch_id) return json({ id: g.rematch_id });
+    const nid = newToken().slice(0, 10);
+    const fen = g.variant === 'chess960' ? chess960StartFen(Math.floor(Math.random() * 960)) : STD_FEN;
+    // Colours swap; both seats are filled, so the rematch starts straight away.
+    await env.DB.prepare(`INSERT INTO online_games (id, variant, start_fen, white_id, black_id, creator_id, status, base_ms, inc_ms, white_ms, black_ms, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`).bind(nid, g.variant, fen, g.black_id, g.white_id, user.id, g.base_ms, g.inc_ms, g.base_ms, g.base_ms, now(), now()).run();
+    await onlineUpdate(env, g, { rematch_id: nid });
+    return json({ id: nid });
+  }
+  return err('Unknown action.', 400);
 }
 // Public: a shared game, for anyone with the link.
 async function sharedGame(env, token) {
@@ -881,6 +1065,10 @@ async function handleApi(request, env, path) {
   if (path === '/api/stats' && method === 'GET') return myStats(env, user);
   const pf = path.match(/^\/api\/profile\/([^/]+)$/);
   if (pf && method === 'GET') return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));
+  if (path === '/api/online' && method === 'POST') return onlineCreate(request, env, user);
+  if (path === '/api/online' && method === 'GET') return onlineList(env, user);
+  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch))?$/);
+  if (ol) return onlineAction(request, env, user, ol[1], ol[2] || 'view');
   if (path === '/api/repertoire' && method === 'GET') return getRepertoire(env, user);
   if (path === '/api/repertoire' && method === 'PUT') return putRepertoire(request, env, user);
   if (path === '/api/progress' && method === 'GET') return progress(env, user, new URL(request.url));
@@ -976,7 +1164,12 @@ export default {
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === 'GET') return env.DB ? page(env, request, '/share') : noDbPage();
-    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/analysis' || clean === '/repertoire' || clean === '/endgames/tablebase' || clean === '/tablebase';
+    if (/^\/play\/[A-Za-z0-9_-]{6,20}$/.test(path) && request.method === 'GET') {
+      if (!env.DB) return noDbPage();
+      const u = await currentUser(request, env);
+      return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
+    }
+    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/endgames/tablebase' || clean === '/tablebase';
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -985,7 +1178,7 @@ export default {
     if (!env.DB) return noDbPage();
 
     const user = await currentUser(request, env);
-    if (clean === '/login') return user ? redirect('/') : page(env, request, '/login');
+    if (clean === '/login') { const nx = url.searchParams.get('next'); return user ? redirect(nx && /^\/[A-Za-z0-9/_-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/') : page(env, request, '/login'); }
     if (!user) return redirect('/login');
     if (clean === '/admin') return user.role === 'admin' ? page(env, request, '/admin') : redirect('/');
     if (clean === '/stats') return page(env, request, '/stats');
@@ -1001,6 +1194,7 @@ export default {
     if (clean === '/coords') return page(env, request, '/coords');
     if (clean === '/analysis') return page(env, request, '/analysis');
     if (clean === '/repertoire') return page(env, request, '/repertoire');
+    if (clean === '/play') return page(env, request, '/play');
     return page(env, request, '/');
   },
 };

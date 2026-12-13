@@ -72,7 +72,7 @@ async function post(url, body, form) {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) { $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.'); return; }
-    location.href = '/';
+    { const nx = params.get('next'); location.href = nx && /^\/[A-Za-z0-9/_-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/'; }
   } catch (e) { $('msg').textContent = 'Network problem. Please try again.'; }
   finally { btn.disabled = false; }
 }

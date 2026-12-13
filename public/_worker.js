@@ -1,73 +1,1503 @@
-// CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
-// Needs a D1 binding named DB (Pages project > Settings > Bindings).
+// node_modules/@badrap/result/dist/mjs/index.mjs
+var _Result = class {
+  unwrap(ok, err2) {
+    const r = this._chain((value) => Result.ok(ok ? ok(value) : value), (error) => err2 ? Result.ok(err2(error)) : Result.err(error));
+    if (r.isErr) {
+      throw r.error;
+    }
+    return r.value;
+  }
+  map(ok, err2) {
+    return this._chain((value) => Result.ok(ok(value)), (error) => Result.err(err2 ? err2(error) : error));
+  }
+  chain(ok, err2) {
+    return this._chain(ok, err2 !== null && err2 !== void 0 ? err2 : (error) => Result.err(error));
+  }
+};
+var _Ok = class extends _Result {
+  constructor(value) {
+    super();
+    this.value = value;
+    this.isOk = true;
+    this.isErr = false;
+  }
+  _chain(ok, _err) {
+    return ok(this.value);
+  }
+};
+var _Err = class extends _Result {
+  constructor(error) {
+    super();
+    this.error = error;
+    this.isOk = false;
+    this.isErr = true;
+  }
+  _chain(_ok, err2) {
+    return err2(this.error);
+  }
+};
+var Result;
+(function(Result2) {
+  function ok(value) {
+    return new _Ok(value);
+  }
+  Result2.ok = ok;
+  function err2(error) {
+    return new _Err(error || new Error());
+  }
+  Result2.err = err2;
+  function all(obj) {
+    if (Array.isArray(obj)) {
+      const res2 = [];
+      for (let i = 0; i < obj.length; i++) {
+        const item = obj[i];
+        if (item.isErr) {
+          return item;
+        }
+        res2.push(item.value);
+      }
+      return Result2.ok(res2);
+    }
+    const res = {};
+    const keys = Object.keys(obj);
+    for (let i = 0; i < keys.length; i++) {
+      const item = obj[keys[i]];
+      if (item.isErr) {
+        return item;
+      }
+      res[keys[i]] = item.value;
+    }
+    return Result2.ok(res);
+  }
+  Result2.all = all;
+})(Result || (Result = {}));
 
-const SESSION_COOKIE = 'rr_session';
-const SESSION_DAYS = 30;
-// Free-plan Workers get ~10 ms CPU per request; 20k rounds is ~3 ms. Hashes store their own round count.
-const PBKDF2_ITERATIONS = 20000;
-const MAX_FAILED = 10;
-const LOCK_MINUTES = 15;
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// node_modules/chessops/dist/squareSet.js
+var popcnt32 = (n) => {
+  n = n - (n >>> 1 & 1431655765);
+  n = (n & 858993459) + (n >>> 2 & 858993459);
+  return Math.imul(n + (n >>> 4) & 252645135, 16843009) >> 24;
+};
+var bswap32 = (n) => {
+  n = n >>> 8 & 16711935 | (n & 16711935) << 8;
+  return n >>> 16 & 65535 | (n & 65535) << 16;
+};
+var rbit32 = (n) => {
+  n = n >>> 1 & 1431655765 | (n & 1431655765) << 1;
+  n = n >>> 2 & 858993459 | (n & 858993459) << 2;
+  n = n >>> 4 & 252645135 | (n & 252645135) << 4;
+  return bswap32(n);
+};
+var SquareSet = class _SquareSet {
+  constructor(lo, hi) {
+    this.lo = lo | 0;
+    this.hi = hi | 0;
+  }
+  static fromSquare(square) {
+    return square >= 32 ? new _SquareSet(0, 1 << square - 32) : new _SquareSet(1 << square, 0);
+  }
+  static fromRank(rank) {
+    return new _SquareSet(255, 0).shl64(8 * rank);
+  }
+  static fromFile(file) {
+    return new _SquareSet(16843009 << file, 16843009 << file);
+  }
+  static empty() {
+    return new _SquareSet(0, 0);
+  }
+  static full() {
+    return new _SquareSet(4294967295, 4294967295);
+  }
+  static corners() {
+    return new _SquareSet(129, 2164260864);
+  }
+  static center() {
+    return new _SquareSet(402653184, 24);
+  }
+  static backranks() {
+    return new _SquareSet(255, 4278190080);
+  }
+  static backrank(color) {
+    return color === "white" ? new _SquareSet(255, 0) : new _SquareSet(0, 4278190080);
+  }
+  static lightSquares() {
+    return new _SquareSet(1437226410, 1437226410);
+  }
+  static darkSquares() {
+    return new _SquareSet(2857740885, 2857740885);
+  }
+  complement() {
+    return new _SquareSet(~this.lo, ~this.hi);
+  }
+  xor(other) {
+    return new _SquareSet(this.lo ^ other.lo, this.hi ^ other.hi);
+  }
+  union(other) {
+    return new _SquareSet(this.lo | other.lo, this.hi | other.hi);
+  }
+  intersect(other) {
+    return new _SquareSet(this.lo & other.lo, this.hi & other.hi);
+  }
+  diff(other) {
+    return new _SquareSet(this.lo & ~other.lo, this.hi & ~other.hi);
+  }
+  intersects(other) {
+    return this.intersect(other).nonEmpty();
+  }
+  isDisjoint(other) {
+    return this.intersect(other).isEmpty();
+  }
+  supersetOf(other) {
+    return other.diff(this).isEmpty();
+  }
+  subsetOf(other) {
+    return this.diff(other).isEmpty();
+  }
+  shr64(shift) {
+    if (shift >= 64)
+      return _SquareSet.empty();
+    if (shift >= 32)
+      return new _SquareSet(this.hi >>> shift - 32, 0);
+    if (shift > 0)
+      return new _SquareSet(this.lo >>> shift ^ this.hi << 32 - shift, this.hi >>> shift);
+    return this;
+  }
+  shl64(shift) {
+    if (shift >= 64)
+      return _SquareSet.empty();
+    if (shift >= 32)
+      return new _SquareSet(0, this.lo << shift - 32);
+    if (shift > 0)
+      return new _SquareSet(this.lo << shift, this.hi << shift ^ this.lo >>> 32 - shift);
+    return this;
+  }
+  bswap64() {
+    return new _SquareSet(bswap32(this.hi), bswap32(this.lo));
+  }
+  rbit64() {
+    return new _SquareSet(rbit32(this.hi), rbit32(this.lo));
+  }
+  minus64(other) {
+    const lo = this.lo - other.lo;
+    const c = (lo & other.lo & 1) + (other.lo >>> 1) + (lo >>> 1) >>> 31;
+    return new _SquareSet(lo, this.hi - (other.hi + c));
+  }
+  equals(other) {
+    return this.lo === other.lo && this.hi === other.hi;
+  }
+  size() {
+    return popcnt32(this.lo) + popcnt32(this.hi);
+  }
+  isEmpty() {
+    return this.lo === 0 && this.hi === 0;
+  }
+  nonEmpty() {
+    return this.lo !== 0 || this.hi !== 0;
+  }
+  has(square) {
+    return (square >= 32 ? this.hi & 1 << square - 32 : this.lo & 1 << square) !== 0;
+  }
+  set(square, on) {
+    return on ? this.with(square) : this.without(square);
+  }
+  with(square) {
+    return square >= 32 ? new _SquareSet(this.lo, this.hi | 1 << square - 32) : new _SquareSet(this.lo | 1 << square, this.hi);
+  }
+  without(square) {
+    return square >= 32 ? new _SquareSet(this.lo, this.hi & ~(1 << square - 32)) : new _SquareSet(this.lo & ~(1 << square), this.hi);
+  }
+  toggle(square) {
+    return square >= 32 ? new _SquareSet(this.lo, this.hi ^ 1 << square - 32) : new _SquareSet(this.lo ^ 1 << square, this.hi);
+  }
+  last() {
+    if (this.hi !== 0)
+      return 63 - Math.clz32(this.hi);
+    if (this.lo !== 0)
+      return 31 - Math.clz32(this.lo);
+    return;
+  }
+  first() {
+    if (this.lo !== 0)
+      return 31 - Math.clz32(this.lo & -this.lo);
+    if (this.hi !== 0)
+      return 63 - Math.clz32(this.hi & -this.hi);
+    return;
+  }
+  withoutFirst() {
+    if (this.lo !== 0)
+      return new _SquareSet(this.lo & this.lo - 1, this.hi);
+    return new _SquareSet(0, this.hi & this.hi - 1);
+  }
+  moreThanOne() {
+    return this.hi !== 0 && this.lo !== 0 || (this.lo & this.lo - 1) !== 0 || (this.hi & this.hi - 1) !== 0;
+  }
+  singleSquare() {
+    return this.moreThanOne() ? void 0 : this.last();
+  }
+  *[Symbol.iterator]() {
+    let lo = this.lo;
+    let hi = this.hi;
+    while (lo !== 0) {
+      const idx = 31 - Math.clz32(lo & -lo);
+      lo ^= 1 << idx;
+      yield idx;
+    }
+    while (hi !== 0) {
+      const idx = 31 - Math.clz32(hi & -hi);
+      hi ^= 1 << idx;
+      yield 32 + idx;
+    }
+  }
+  *reversed() {
+    let lo = this.lo;
+    let hi = this.hi;
+    while (hi !== 0) {
+      const idx = 31 - Math.clz32(hi);
+      hi ^= 1 << idx;
+      yield 32 + idx;
+    }
+    while (lo !== 0) {
+      const idx = 31 - Math.clz32(lo);
+      lo ^= 1 << idx;
+      yield idx;
+    }
+  }
+};
 
-// ------------------------------------------------------------ helpers
-const now = () => Date.now();
-const json = (data, status = 200, headers = {}) =>
-  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } });
-const err = (message, status = 400) => json({ error: message }, status);
-const redirect = (to, headers = {}) => new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store', ...headers } });
+// node_modules/chessops/dist/types.js
+var FILE_NAMES = ["a", "b", "c", "d", "e", "f", "g", "h"];
+var RANK_NAMES = ["1", "2", "3", "4", "5", "6", "7", "8"];
+var COLORS = ["white", "black"];
+var ROLES = ["pawn", "knight", "bishop", "rook", "queen", "king"];
+var CASTLING_SIDES = ["a", "h"];
+var isDrop = (v) => "role" in v;
 
-function b64(bytes) { let s = ''; for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b); return btoa(s); }
-function unb64(str) { return Uint8Array.from(atob(str), c => c.charCodeAt(0)); }
-function randomBytes(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
-async function sha256(text) { return b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))); }
+// node_modules/chessops/dist/util.js
+var defined = (v) => v !== void 0;
+var opposite = (color) => color === "white" ? "black" : "white";
+var squareRank = (square) => square >> 3;
+var squareFile = (square) => square & 7;
+var squareFromCoords = (file, rank) => 0 <= file && file < 8 && 0 <= rank && rank < 8 ? file + 8 * rank : void 0;
+var roleToChar = (role) => {
+  switch (role) {
+    case "pawn":
+      return "p";
+    case "knight":
+      return "n";
+    case "bishop":
+      return "b";
+    case "rook":
+      return "r";
+    case "queen":
+      return "q";
+    case "king":
+      return "k";
+  }
+};
+function charToRole(ch) {
+  switch (ch.toLowerCase()) {
+    case "p":
+      return "pawn";
+    case "n":
+      return "knight";
+    case "b":
+      return "bishop";
+    case "r":
+      return "rook";
+    case "q":
+      return "queen";
+    case "k":
+      return "king";
+    default:
+      return;
+  }
+}
+function parseSquare(str2) {
+  if (str2.length !== 2)
+    return;
+  return squareFromCoords(str2.charCodeAt(0) - "a".charCodeAt(0), str2.charCodeAt(1) - "1".charCodeAt(0));
+}
+var makeSquare = (square) => FILE_NAMES[squareFile(square)] + RANK_NAMES[squareRank(square)];
+var parseUci = (str2) => {
+  if (str2[1] === "@" && str2.length === 4) {
+    const role = charToRole(str2[0]);
+    const to = parseSquare(str2.slice(2));
+    if (role && defined(to))
+      return { role, to };
+  } else if (str2.length === 4 || str2.length === 5) {
+    const from = parseSquare(str2.slice(0, 2));
+    const to = parseSquare(str2.slice(2, 4));
+    let promotion;
+    if (str2.length === 5) {
+      promotion = charToRole(str2[4]);
+      if (!promotion)
+        return;
+    }
+    if (defined(from) && defined(to))
+      return { from, to, promotion };
+  }
+  return;
+};
+var makeUci = (move) => isDrop(move) ? `${roleToChar(move.role).toUpperCase()}@${makeSquare(move.to)}` : makeSquare(move.from) + makeSquare(move.to) + (move.promotion ? roleToChar(move.promotion) : "");
+var kingCastlesTo = (color, side) => color === "white" ? side === "a" ? 2 : 6 : side === "a" ? 58 : 62;
+var rookCastlesTo = (color, side) => color === "white" ? side === "a" ? 3 : 5 : side === "a" ? 59 : 61;
+
+// node_modules/chessops/dist/attacks.js
+var computeRange = (square, deltas) => {
+  let range = SquareSet.empty();
+  for (const delta of deltas) {
+    const sq = square + delta;
+    if (0 <= sq && sq < 64 && Math.abs(squareFile(square) - squareFile(sq)) <= 2) {
+      range = range.with(sq);
+    }
+  }
+  return range;
+};
+var tabulate = (f) => {
+  const table = [];
+  for (let square = 0; square < 64; square++)
+    table[square] = f(square);
+  return table;
+};
+var KING_ATTACKS = tabulate((sq) => computeRange(sq, [-9, -8, -7, -1, 1, 7, 8, 9]));
+var KNIGHT_ATTACKS = tabulate((sq) => computeRange(sq, [-17, -15, -10, -6, 6, 10, 15, 17]));
+var PAWN_ATTACKS = {
+  white: tabulate((sq) => computeRange(sq, [7, 9])),
+  black: tabulate((sq) => computeRange(sq, [-7, -9]))
+};
+var kingAttacks = (square) => KING_ATTACKS[square];
+var knightAttacks = (square) => KNIGHT_ATTACKS[square];
+var pawnAttacks = (color, square) => PAWN_ATTACKS[color][square];
+var FILE_RANGE = tabulate((sq) => SquareSet.fromFile(squareFile(sq)).without(sq));
+var RANK_RANGE = tabulate((sq) => SquareSet.fromRank(squareRank(sq)).without(sq));
+var DIAG_RANGE = tabulate((sq) => {
+  const diag = new SquareSet(134480385, 2151686160);
+  const shift = 8 * (squareRank(sq) - squareFile(sq));
+  return (shift >= 0 ? diag.shl64(shift) : diag.shr64(-shift)).without(sq);
+});
+var ANTI_DIAG_RANGE = tabulate((sq) => {
+  const diag = new SquareSet(270549120, 16909320);
+  const shift = 8 * (squareRank(sq) + squareFile(sq) - 7);
+  return (shift >= 0 ? diag.shl64(shift) : diag.shr64(-shift)).without(sq);
+});
+var hyperbola = (sq, range, occupied) => {
+  const o = range.intersect(occupied);
+  const fwd = o.minus64(SquareSet.fromSquare(sq));
+  const rev = o.bswap64().minus64(SquareSet.fromSquare(56 ^ sq));
+  return fwd.xor(rev.bswap64()).intersect(range);
+};
+var rankAttacks = (sq, occupied) => {
+  const range = RANK_RANGE[sq];
+  const o = range.intersect(occupied);
+  const fwd = o.minus64(SquareSet.fromSquare(sq));
+  const rev = o.rbit64().minus64(SquareSet.fromSquare(63 - sq));
+  return fwd.xor(rev.rbit64()).intersect(range);
+};
+var bishopAttacks = (square, occupied) => {
+  return hyperbola(square, DIAG_RANGE[square], occupied).xor(hyperbola(square, ANTI_DIAG_RANGE[square], occupied));
+};
+var rookAttacks = (square, occupied) => hyperbola(square, FILE_RANGE[square], occupied).xor(rankAttacks(square, occupied));
+var queenAttacks = (square, occupied) => bishopAttacks(square, occupied).xor(rookAttacks(square, occupied));
+var ray = (a, b) => {
+  const other = SquareSet.fromSquare(b);
+  if (RANK_RANGE[a].intersects(other))
+    return RANK_RANGE[a].with(a);
+  if (ANTI_DIAG_RANGE[a].intersects(other))
+    return ANTI_DIAG_RANGE[a].with(a);
+  if (DIAG_RANGE[a].intersects(other))
+    return DIAG_RANGE[a].with(a);
+  if (FILE_RANGE[a].intersects(other))
+    return FILE_RANGE[a].with(a);
+  return SquareSet.empty();
+};
+var between = (a, b) => ray(a, b).intersect(SquareSet.full().shl64(a).xor(SquareSet.full().shl64(b))).withoutFirst();
+
+// node_modules/chessops/dist/board.js
+var Board = class _Board {
+  constructor() {
+  }
+  static default() {
+    const board = new _Board();
+    board.reset();
+    return board;
+  }
+  /**
+   * Resets all pieces to the default starting position for standard chess.
+   */
+  reset() {
+    this.occupied = new SquareSet(65535, 4294901760);
+    this.promoted = SquareSet.empty();
+    this.white = new SquareSet(65535, 0);
+    this.black = new SquareSet(0, 4294901760);
+    this.pawn = new SquareSet(65280, 16711680);
+    this.knight = new SquareSet(66, 1107296256);
+    this.bishop = new SquareSet(36, 603979776);
+    this.rook = new SquareSet(129, 2164260864);
+    this.queen = new SquareSet(8, 134217728);
+    this.king = new SquareSet(16, 268435456);
+  }
+  static empty() {
+    const board = new _Board();
+    board.clear();
+    return board;
+  }
+  clear() {
+    this.occupied = SquareSet.empty();
+    this.promoted = SquareSet.empty();
+    for (const color of COLORS)
+      this[color] = SquareSet.empty();
+    for (const role of ROLES)
+      this[role] = SquareSet.empty();
+  }
+  clone() {
+    const board = new _Board();
+    board.occupied = this.occupied;
+    board.promoted = this.promoted;
+    for (const color of COLORS)
+      board[color] = this[color];
+    for (const role of ROLES)
+      board[role] = this[role];
+    return board;
+  }
+  getColor(square) {
+    if (this.white.has(square))
+      return "white";
+    if (this.black.has(square))
+      return "black";
+    return;
+  }
+  getRole(square) {
+    for (const role of ROLES) {
+      if (this[role].has(square))
+        return role;
+    }
+    return;
+  }
+  get(square) {
+    const color = this.getColor(square);
+    if (!color)
+      return;
+    const role = this.getRole(square);
+    const promoted = this.promoted.has(square);
+    return { color, role, promoted };
+  }
+  /**
+   * Removes and returns the piece from the given `square`, if any.
+   */
+  take(square) {
+    const piece = this.get(square);
+    if (piece) {
+      this.occupied = this.occupied.without(square);
+      this[piece.color] = this[piece.color].without(square);
+      this[piece.role] = this[piece.role].without(square);
+      if (piece.promoted)
+        this.promoted = this.promoted.without(square);
+    }
+    return piece;
+  }
+  /**
+   * Put `piece` onto `square`, potentially replacing an existing piece.
+   * Returns the existing piece, if any.
+   */
+  set(square, piece) {
+    const old = this.take(square);
+    this.occupied = this.occupied.with(square);
+    this[piece.color] = this[piece.color].with(square);
+    this[piece.role] = this[piece.role].with(square);
+    if (piece.promoted)
+      this.promoted = this.promoted.with(square);
+    return old;
+  }
+  has(square) {
+    return this.occupied.has(square);
+  }
+  *[Symbol.iterator]() {
+    for (const square of this.occupied) {
+      yield [square, this.get(square)];
+    }
+  }
+  pieces(color, role) {
+    return this[color].intersect(this[role]);
+  }
+  rooksAndQueens() {
+    return this.rook.union(this.queen);
+  }
+  bishopsAndQueens() {
+    return this.bishop.union(this.queen);
+  }
+  steppers() {
+    return this.knight.union(this.pawn).union(this.king);
+  }
+  sliders() {
+    return this.bishop.union(this.rook).union(this.queen);
+  }
+  /**
+   * Finds the unique king of the given `color`, if any.
+   */
+  kingOf(color) {
+    return this.pieces(color, "king").singleSquare();
+  }
+};
+
+// node_modules/chessops/dist/chess.js
+var IllegalSetup;
+(function(IllegalSetup2) {
+  IllegalSetup2["Empty"] = "ERR_EMPTY";
+  IllegalSetup2["OppositeCheck"] = "ERR_OPPOSITE_CHECK";
+  IllegalSetup2["PawnsOnBackrank"] = "ERR_PAWNS_ON_BACKRANK";
+  IllegalSetup2["Kings"] = "ERR_KINGS";
+  IllegalSetup2["Variant"] = "ERR_VARIANT";
+})(IllegalSetup || (IllegalSetup = {}));
+var PositionError = class extends Error {
+};
+var attacksTo = (square, attacker, board, occupied) => board[attacker].intersect(rookAttacks(square, occupied).intersect(board.rooksAndQueens()).union(bishopAttacks(square, occupied).intersect(board.bishopsAndQueens())).union(knightAttacks(square).intersect(board.knight)).union(kingAttacks(square).intersect(board.king)).union(pawnAttacks(opposite(attacker), square).intersect(board.pawn)));
+var Castles = class _Castles {
+  constructor() {
+  }
+  static default() {
+    const castles = new _Castles();
+    castles.castlingRights = SquareSet.corners();
+    castles.rook = {
+      white: { a: 0, h: 7 },
+      black: { a: 56, h: 63 }
+    };
+    castles.path = {
+      white: { a: new SquareSet(14, 0), h: new SquareSet(96, 0) },
+      black: { a: new SquareSet(0, 234881024), h: new SquareSet(0, 1610612736) }
+    };
+    return castles;
+  }
+  static empty() {
+    const castles = new _Castles();
+    castles.castlingRights = SquareSet.empty();
+    castles.rook = {
+      white: { a: void 0, h: void 0 },
+      black: { a: void 0, h: void 0 }
+    };
+    castles.path = {
+      white: { a: SquareSet.empty(), h: SquareSet.empty() },
+      black: { a: SquareSet.empty(), h: SquareSet.empty() }
+    };
+    return castles;
+  }
+  clone() {
+    const castles = new _Castles();
+    castles.castlingRights = this.castlingRights;
+    castles.rook = {
+      white: { a: this.rook.white.a, h: this.rook.white.h },
+      black: { a: this.rook.black.a, h: this.rook.black.h }
+    };
+    castles.path = {
+      white: { a: this.path.white.a, h: this.path.white.h },
+      black: { a: this.path.black.a, h: this.path.black.h }
+    };
+    return castles;
+  }
+  add(color, side, king, rook) {
+    const kingTo = kingCastlesTo(color, side);
+    const rookTo = rookCastlesTo(color, side);
+    this.castlingRights = this.castlingRights.with(rook);
+    this.rook[color][side] = rook;
+    this.path[color][side] = between(rook, rookTo).with(rookTo).union(between(king, kingTo).with(kingTo)).without(king).without(rook);
+  }
+  static fromSetup(setup) {
+    const castles = _Castles.empty();
+    const rooks = setup.castlingRights.intersect(setup.board.rook);
+    for (const color of COLORS) {
+      const backrank = SquareSet.backrank(color);
+      const king = setup.board.kingOf(color);
+      if (!defined(king) || !backrank.has(king))
+        continue;
+      const side = rooks.intersect(setup.board[color]).intersect(backrank);
+      const aSide = side.first();
+      if (defined(aSide) && aSide < king)
+        castles.add(color, "a", king, aSide);
+      const hSide = side.last();
+      if (defined(hSide) && king < hSide)
+        castles.add(color, "h", king, hSide);
+    }
+    return castles;
+  }
+  discardRook(square) {
+    if (this.castlingRights.has(square)) {
+      this.castlingRights = this.castlingRights.without(square);
+      for (const color of COLORS) {
+        for (const side of CASTLING_SIDES) {
+          if (this.rook[color][side] === square)
+            this.rook[color][side] = void 0;
+        }
+      }
+    }
+  }
+  discardColor(color) {
+    this.castlingRights = this.castlingRights.diff(SquareSet.backrank(color));
+    this.rook[color].a = void 0;
+    this.rook[color].h = void 0;
+  }
+};
+var Position = class {
+  constructor(rules) {
+    this.rules = rules;
+  }
+  reset() {
+    this.board = Board.default();
+    this.pockets = void 0;
+    this.turn = "white";
+    this.castles = Castles.default();
+    this.epSquare = void 0;
+    this.remainingChecks = void 0;
+    this.halfmoves = 0;
+    this.fullmoves = 1;
+  }
+  setupUnchecked(setup) {
+    this.board = setup.board.clone();
+    this.board.promoted = SquareSet.empty();
+    this.pockets = void 0;
+    this.turn = setup.turn;
+    this.castles = Castles.fromSetup(setup);
+    this.epSquare = validEpSquare(this, setup.epSquare);
+    this.remainingChecks = void 0;
+    this.halfmoves = setup.halfmoves;
+    this.fullmoves = setup.fullmoves;
+  }
+  // When subclassing overwrite at least:
+  //
+  // - static default()
+  // - static fromSetup()
+  // - static clone()
+  //
+  // - dests()
+  // - isVariantEnd()
+  // - variantOutcome()
+  // - hasInsufficientMaterial()
+  // - isStandardMaterial()
+  kingAttackers(square, attacker, occupied) {
+    return attacksTo(square, attacker, this.board, occupied);
+  }
+  playCaptureAt(square, captured) {
+    this.halfmoves = 0;
+    if (captured.role === "rook")
+      this.castles.discardRook(square);
+    if (this.pockets)
+      this.pockets[opposite(captured.color)][captured.promoted ? "pawn" : captured.role]++;
+  }
+  ctx() {
+    const variantEnd = this.isVariantEnd();
+    const king = this.board.kingOf(this.turn);
+    if (!defined(king)) {
+      return { king, blockers: SquareSet.empty(), checkers: SquareSet.empty(), variantEnd, mustCapture: false };
+    }
+    const snipers = rookAttacks(king, SquareSet.empty()).intersect(this.board.rooksAndQueens()).union(bishopAttacks(king, SquareSet.empty()).intersect(this.board.bishopsAndQueens())).intersect(this.board[opposite(this.turn)]);
+    let blockers = SquareSet.empty();
+    for (const sniper of snipers) {
+      const b = between(king, sniper).intersect(this.board.occupied);
+      if (!b.moreThanOne())
+        blockers = blockers.union(b);
+    }
+    const checkers = this.kingAttackers(king, opposite(this.turn), this.board.occupied);
+    return {
+      king,
+      blockers,
+      checkers,
+      variantEnd,
+      mustCapture: false
+    };
+  }
+  clone() {
+    var _a, _b;
+    const pos = new this.constructor();
+    pos.board = this.board.clone();
+    pos.pockets = (_a = this.pockets) === null || _a === void 0 ? void 0 : _a.clone();
+    pos.turn = this.turn;
+    pos.castles = this.castles.clone();
+    pos.epSquare = this.epSquare;
+    pos.remainingChecks = (_b = this.remainingChecks) === null || _b === void 0 ? void 0 : _b.clone();
+    pos.halfmoves = this.halfmoves;
+    pos.fullmoves = this.fullmoves;
+    return pos;
+  }
+  validate() {
+    if (this.board.occupied.isEmpty())
+      return Result.err(new PositionError(IllegalSetup.Empty));
+    if (this.board.king.size() !== 2)
+      return Result.err(new PositionError(IllegalSetup.Kings));
+    if (!defined(this.board.kingOf(this.turn)))
+      return Result.err(new PositionError(IllegalSetup.Kings));
+    const otherKing = this.board.kingOf(opposite(this.turn));
+    if (!defined(otherKing))
+      return Result.err(new PositionError(IllegalSetup.Kings));
+    if (this.kingAttackers(otherKing, this.turn, this.board.occupied).nonEmpty()) {
+      return Result.err(new PositionError(IllegalSetup.OppositeCheck));
+    }
+    if (SquareSet.backranks().intersects(this.board.pawn)) {
+      return Result.err(new PositionError(IllegalSetup.PawnsOnBackrank));
+    }
+    return Result.ok(void 0);
+  }
+  dropDests(_ctx) {
+    return SquareSet.empty();
+  }
+  dests(square, ctx) {
+    ctx = ctx || this.ctx();
+    if (ctx.variantEnd)
+      return SquareSet.empty();
+    const piece = this.board.get(square);
+    if (!piece || piece.color !== this.turn)
+      return SquareSet.empty();
+    let pseudo, legal;
+    if (piece.role === "pawn") {
+      pseudo = pawnAttacks(this.turn, square).intersect(this.board[opposite(this.turn)]);
+      const delta = this.turn === "white" ? 8 : -8;
+      const step = square + delta;
+      if (0 <= step && step < 64 && !this.board.occupied.has(step)) {
+        pseudo = pseudo.with(step);
+        const canDoubleStep = this.turn === "white" ? square < 16 : square >= 64 - 16;
+        const doubleStep = step + delta;
+        if (canDoubleStep && !this.board.occupied.has(doubleStep)) {
+          pseudo = pseudo.with(doubleStep);
+        }
+      }
+      if (defined(this.epSquare) && canCaptureEp(this, square, ctx)) {
+        legal = SquareSet.fromSquare(this.epSquare);
+      }
+    } else if (piece.role === "bishop")
+      pseudo = bishopAttacks(square, this.board.occupied);
+    else if (piece.role === "knight")
+      pseudo = knightAttacks(square);
+    else if (piece.role === "rook")
+      pseudo = rookAttacks(square, this.board.occupied);
+    else if (piece.role === "queen")
+      pseudo = queenAttacks(square, this.board.occupied);
+    else
+      pseudo = kingAttacks(square);
+    pseudo = pseudo.diff(this.board[this.turn]);
+    if (defined(ctx.king)) {
+      if (piece.role === "king") {
+        const occ = this.board.occupied.without(square);
+        for (const to of pseudo) {
+          if (this.kingAttackers(to, opposite(this.turn), occ).nonEmpty())
+            pseudo = pseudo.without(to);
+        }
+        return pseudo.union(castlingDest(this, "a", ctx)).union(castlingDest(this, "h", ctx));
+      }
+      if (ctx.checkers.nonEmpty()) {
+        const checker = ctx.checkers.singleSquare();
+        if (!defined(checker))
+          return SquareSet.empty();
+        pseudo = pseudo.intersect(between(checker, ctx.king).with(checker));
+      }
+      if (ctx.blockers.has(square))
+        pseudo = pseudo.intersect(ray(square, ctx.king));
+    }
+    if (legal)
+      pseudo = pseudo.union(legal);
+    return pseudo;
+  }
+  isVariantEnd() {
+    return false;
+  }
+  variantOutcome(_ctx) {
+    return;
+  }
+  hasInsufficientMaterial(color) {
+    if (this.board[color].intersect(this.board.pawn.union(this.board.rooksAndQueens())).nonEmpty())
+      return false;
+    if (this.board[color].intersects(this.board.knight)) {
+      return this.board[color].size() <= 2 && this.board[opposite(color)].diff(this.board.king).diff(this.board.queen).isEmpty();
+    }
+    if (this.board[color].intersects(this.board.bishop)) {
+      const sameColor = !this.board.bishop.intersects(SquareSet.darkSquares()) || !this.board.bishop.intersects(SquareSet.lightSquares());
+      return sameColor && this.board.pawn.isEmpty() && this.board.knight.isEmpty();
+    }
+    return true;
+  }
+  // The following should be identical in all subclasses
+  toSetup() {
+    var _a, _b;
+    return {
+      board: this.board.clone(),
+      pockets: (_a = this.pockets) === null || _a === void 0 ? void 0 : _a.clone(),
+      turn: this.turn,
+      castlingRights: this.castles.castlingRights,
+      epSquare: legalEpSquare(this),
+      remainingChecks: (_b = this.remainingChecks) === null || _b === void 0 ? void 0 : _b.clone(),
+      halfmoves: Math.min(this.halfmoves, 150),
+      fullmoves: Math.min(Math.max(this.fullmoves, 1), 9999)
+    };
+  }
+  isInsufficientMaterial() {
+    return COLORS.every((color) => this.hasInsufficientMaterial(color));
+  }
+  hasDests(ctx) {
+    ctx = ctx || this.ctx();
+    for (const square of this.board[this.turn]) {
+      if (this.dests(square, ctx).nonEmpty())
+        return true;
+    }
+    return this.dropDests(ctx).nonEmpty();
+  }
+  isLegal(move, ctx) {
+    if (isDrop(move)) {
+      if (!this.pockets || this.pockets[this.turn][move.role] <= 0)
+        return false;
+      if (move.role === "pawn" && SquareSet.backranks().has(move.to))
+        return false;
+      return this.dropDests(ctx).has(move.to);
+    } else {
+      if (move.promotion === "pawn")
+        return false;
+      if (move.promotion === "king" && this.rules !== "antichess")
+        return false;
+      if (!!move.promotion !== (this.board.pawn.has(move.from) && SquareSet.backranks().has(move.to)))
+        return false;
+      const dests = this.dests(move.from, ctx);
+      return dests.has(move.to) || dests.has(normalizeMove(this, move).to);
+    }
+  }
+  isCheck() {
+    const king = this.board.kingOf(this.turn);
+    return defined(king) && this.kingAttackers(king, opposite(this.turn), this.board.occupied).nonEmpty();
+  }
+  isEnd(ctx) {
+    if (ctx ? ctx.variantEnd : this.isVariantEnd())
+      return true;
+    return this.isInsufficientMaterial() || !this.hasDests(ctx);
+  }
+  isCheckmate(ctx) {
+    ctx = ctx || this.ctx();
+    return !ctx.variantEnd && ctx.checkers.nonEmpty() && !this.hasDests(ctx);
+  }
+  isStalemate(ctx) {
+    ctx = ctx || this.ctx();
+    return !ctx.variantEnd && ctx.checkers.isEmpty() && !this.hasDests(ctx);
+  }
+  outcome(ctx) {
+    const variantOutcome = this.variantOutcome(ctx);
+    if (variantOutcome)
+      return variantOutcome;
+    ctx = ctx || this.ctx();
+    if (this.isCheckmate(ctx))
+      return { winner: opposite(this.turn) };
+    else if (this.isInsufficientMaterial() || this.isStalemate(ctx))
+      return { winner: void 0 };
+    else
+      return;
+  }
+  allDests(ctx) {
+    ctx = ctx || this.ctx();
+    const d = /* @__PURE__ */ new Map();
+    if (ctx.variantEnd)
+      return d;
+    for (const square of this.board[this.turn]) {
+      d.set(square, this.dests(square, ctx));
+    }
+    return d;
+  }
+  play(move) {
+    const turn = this.turn;
+    const epSquare = this.epSquare;
+    const castling = castlingSide(this, move);
+    this.epSquare = void 0;
+    this.halfmoves += 1;
+    if (turn === "black")
+      this.fullmoves += 1;
+    this.turn = opposite(turn);
+    if (isDrop(move)) {
+      this.board.set(move.to, { role: move.role, color: turn });
+      if (this.pockets)
+        this.pockets[turn][move.role]--;
+      if (move.role === "pawn")
+        this.halfmoves = 0;
+    } else {
+      const piece = this.board.take(move.from);
+      if (!piece)
+        return;
+      let epCapture;
+      if (piece.role === "pawn") {
+        this.halfmoves = 0;
+        if (move.to === epSquare) {
+          epCapture = this.board.take(move.to + (turn === "white" ? -8 : 8));
+        }
+        const delta = move.from - move.to;
+        if (Math.abs(delta) === 16 && 8 <= move.from && move.from <= 55) {
+          this.epSquare = move.from + move.to >> 1;
+        }
+        if (move.promotion) {
+          piece.role = move.promotion;
+          piece.promoted = !!this.pockets;
+        }
+      } else if (piece.role === "rook") {
+        this.castles.discardRook(move.from);
+      } else if (piece.role === "king") {
+        if (castling) {
+          const rookFrom = this.castles.rook[turn][castling];
+          if (defined(rookFrom)) {
+            const rook = this.board.take(rookFrom);
+            this.board.set(kingCastlesTo(turn, castling), piece);
+            if (rook)
+              this.board.set(rookCastlesTo(turn, castling), rook);
+          }
+        }
+        this.castles.discardColor(turn);
+      }
+      if (!castling) {
+        const capture = this.board.set(move.to, piece) || epCapture;
+        if (capture)
+          this.playCaptureAt(move.to, capture);
+      }
+    }
+    if (this.remainingChecks) {
+      if (this.isCheck())
+        this.remainingChecks[turn] = Math.max(this.remainingChecks[turn] - 1, 0);
+    }
+  }
+};
+var Chess = class extends Position {
+  constructor() {
+    super("chess");
+  }
+  static default() {
+    const pos = new this();
+    pos.reset();
+    return pos;
+  }
+  static fromSetup(setup) {
+    const pos = new this();
+    pos.setupUnchecked(setup);
+    return pos.validate().map((_) => pos);
+  }
+  clone() {
+    return super.clone();
+  }
+};
+var validEpSquare = (pos, square) => {
+  if (!defined(square))
+    return;
+  const epRank = pos.turn === "white" ? 5 : 2;
+  const forward = pos.turn === "white" ? 8 : -8;
+  if (squareRank(square) !== epRank)
+    return;
+  if (pos.board.occupied.has(square) || pos.board.occupied.has(square + forward))
+    return;
+  const pawn = square - forward;
+  if (!pos.board.pawn.has(pawn) || !pos.board[opposite(pos.turn)].has(pawn))
+    return;
+  return square;
+};
+var legalEpSquare = (pos) => {
+  if (!defined(pos.epSquare))
+    return;
+  const ctx = pos.ctx();
+  const ourPawns = pos.board.pieces(pos.turn, "pawn");
+  const candidates = ourPawns.intersect(pawnAttacks(opposite(pos.turn), pos.epSquare));
+  for (const candidate of candidates) {
+    if (pos.dests(candidate, ctx).has(pos.epSquare))
+      return pos.epSquare;
+  }
+  return;
+};
+var canCaptureEp = (pos, pawnFrom, ctx) => {
+  if (!defined(pos.epSquare))
+    return false;
+  if (!pawnAttacks(pos.turn, pawnFrom).has(pos.epSquare))
+    return false;
+  if (!defined(ctx.king))
+    return true;
+  const delta = pos.turn === "white" ? 8 : -8;
+  const captured = pos.epSquare - delta;
+  return pos.kingAttackers(ctx.king, opposite(pos.turn), pos.board.occupied.toggle(pawnFrom).toggle(captured).with(pos.epSquare)).without(captured).isEmpty();
+};
+var castlingDest = (pos, side, ctx) => {
+  if (!defined(ctx.king) || ctx.checkers.nonEmpty())
+    return SquareSet.empty();
+  const rook = pos.castles.rook[pos.turn][side];
+  if (!defined(rook))
+    return SquareSet.empty();
+  if (pos.castles.path[pos.turn][side].intersects(pos.board.occupied))
+    return SquareSet.empty();
+  const kingTo = kingCastlesTo(pos.turn, side);
+  const kingPath = between(ctx.king, kingTo);
+  const occ = pos.board.occupied.without(ctx.king);
+  for (const sq of kingPath) {
+    if (pos.kingAttackers(sq, opposite(pos.turn), occ).nonEmpty())
+      return SquareSet.empty();
+  }
+  const rookTo = rookCastlesTo(pos.turn, side);
+  const after = pos.board.occupied.toggle(ctx.king).toggle(rook).toggle(rookTo);
+  if (pos.kingAttackers(kingTo, opposite(pos.turn), after).nonEmpty())
+    return SquareSet.empty();
+  return SquareSet.fromSquare(rook);
+};
+var castlingSide = (pos, move) => {
+  if (isDrop(move))
+    return;
+  const delta = move.to - move.from;
+  if (Math.abs(delta) !== 2 && !pos.board[pos.turn].has(move.to))
+    return;
+  if (!pos.board.king.has(move.from))
+    return;
+  return delta > 0 ? "h" : "a";
+};
+var normalizeMove = (pos, move) => {
+  const side = castlingSide(pos, move);
+  if (!side)
+    return move;
+  const rookFrom = pos.castles.rook[pos.turn][side];
+  return {
+    from: move.from,
+    to: defined(rookFrom) ? rookFrom : move.to
+  };
+};
+
+// node_modules/chessops/dist/setup.js
+var MaterialSide = class _MaterialSide {
+  constructor() {
+  }
+  static empty() {
+    const m = new _MaterialSide();
+    for (const role of ROLES)
+      m[role] = 0;
+    return m;
+  }
+  static fromBoard(board, color) {
+    const m = new _MaterialSide();
+    for (const role of ROLES)
+      m[role] = board.pieces(color, role).size();
+    return m;
+  }
+  clone() {
+    const m = new _MaterialSide();
+    for (const role of ROLES)
+      m[role] = this[role];
+    return m;
+  }
+  equals(other) {
+    return ROLES.every((role) => this[role] === other[role]);
+  }
+  add(other) {
+    const m = new _MaterialSide();
+    for (const role of ROLES)
+      m[role] = this[role] + other[role];
+    return m;
+  }
+  subtract(other) {
+    const m = new _MaterialSide();
+    for (const role of ROLES)
+      m[role] = this[role] - other[role];
+    return m;
+  }
+  nonEmpty() {
+    return ROLES.some((role) => this[role] > 0);
+  }
+  isEmpty() {
+    return !this.nonEmpty();
+  }
+  hasPawns() {
+    return this.pawn > 0;
+  }
+  hasNonPawns() {
+    return this.knight > 0 || this.bishop > 0 || this.rook > 0 || this.queen > 0 || this.king > 0;
+  }
+  size() {
+    return this.pawn + this.knight + this.bishop + this.rook + this.queen + this.king;
+  }
+};
+var Material = class _Material {
+  constructor(white, black) {
+    this.white = white;
+    this.black = black;
+  }
+  static empty() {
+    return new _Material(MaterialSide.empty(), MaterialSide.empty());
+  }
+  static fromBoard(board) {
+    return new _Material(MaterialSide.fromBoard(board, "white"), MaterialSide.fromBoard(board, "black"));
+  }
+  clone() {
+    return new _Material(this.white.clone(), this.black.clone());
+  }
+  equals(other) {
+    return this.white.equals(other.white) && this.black.equals(other.black);
+  }
+  add(other) {
+    return new _Material(this.white.add(other.white), this.black.add(other.black));
+  }
+  subtract(other) {
+    return new _Material(this.white.subtract(other.white), this.black.subtract(other.black));
+  }
+  count(role) {
+    return this.white[role] + this.black[role];
+  }
+  size() {
+    return this.white.size() + this.black.size();
+  }
+  isEmpty() {
+    return this.white.isEmpty() && this.black.isEmpty();
+  }
+  nonEmpty() {
+    return !this.isEmpty();
+  }
+  hasPawns() {
+    return this.white.hasPawns() || this.black.hasPawns();
+  }
+  hasNonPawns() {
+    return this.white.hasNonPawns() || this.black.hasNonPawns();
+  }
+};
+var RemainingChecks = class _RemainingChecks {
+  constructor(white, black) {
+    this.white = white;
+    this.black = black;
+  }
+  static default() {
+    return new _RemainingChecks(3, 3);
+  }
+  clone() {
+    return new _RemainingChecks(this.white, this.black);
+  }
+  equals(other) {
+    return this.white === other.white && this.black === other.black;
+  }
+};
+
+// node_modules/chessops/dist/fen.js
+var INITIAL_BOARD_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+var INITIAL_EPD = INITIAL_BOARD_FEN + " w KQkq -";
+var INITIAL_FEN = INITIAL_EPD + " 0 1";
+var EMPTY_BOARD_FEN = "8/8/8/8/8/8/8/8";
+var EMPTY_EPD = EMPTY_BOARD_FEN + " w - -";
+var EMPTY_FEN = EMPTY_EPD + " 0 1";
+var InvalidFen;
+(function(InvalidFen2) {
+  InvalidFen2["Fen"] = "ERR_FEN";
+  InvalidFen2["Board"] = "ERR_BOARD";
+  InvalidFen2["Pockets"] = "ERR_POCKETS";
+  InvalidFen2["Turn"] = "ERR_TURN";
+  InvalidFen2["Castling"] = "ERR_CASTLING";
+  InvalidFen2["EpSquare"] = "ERR_EP_SQUARE";
+  InvalidFen2["RemainingChecks"] = "ERR_REMAINING_CHECKS";
+  InvalidFen2["Halfmoves"] = "ERR_HALFMOVES";
+  InvalidFen2["Fullmoves"] = "ERR_FULLMOVES";
+})(InvalidFen || (InvalidFen = {}));
+var FenError = class extends Error {
+};
+var nthIndexOf = (haystack, needle, n) => {
+  let index = haystack.indexOf(needle);
+  while (n-- > 0) {
+    if (index === -1)
+      break;
+    index = haystack.indexOf(needle, index + needle.length);
+  }
+  return index;
+};
+var parseSmallUint = (str2) => /^\d{1,4}$/.test(str2) ? parseInt(str2, 10) : void 0;
+var charToPiece = (ch) => {
+  const role = charToRole(ch);
+  return role && { role, color: ch.toLowerCase() === ch ? "black" : "white" };
+};
+var parseBoardFen = (boardPart) => {
+  const board = Board.empty();
+  let rank = 7;
+  let file = 0;
+  for (let i = 0; i < boardPart.length; i++) {
+    const c = boardPart[i];
+    if (c === "/" && file === 8) {
+      file = 0;
+      rank--;
+    } else {
+      const step = parseInt(c, 10);
+      if (step > 0)
+        file += step;
+      else {
+        if (file >= 8 || rank < 0)
+          return Result.err(new FenError(InvalidFen.Board));
+        const square = file + rank * 8;
+        const piece = charToPiece(c);
+        if (!piece)
+          return Result.err(new FenError(InvalidFen.Board));
+        if (boardPart[i + 1] === "~") {
+          piece.promoted = true;
+          i++;
+        }
+        board.set(square, piece);
+        file++;
+      }
+    }
+  }
+  if (rank !== 0 || file !== 8)
+    return Result.err(new FenError(InvalidFen.Board));
+  return Result.ok(board);
+};
+var parsePockets = (pocketPart) => {
+  if (pocketPart.length > 64)
+    return Result.err(new FenError(InvalidFen.Pockets));
+  const pockets = Material.empty();
+  for (const c of pocketPart) {
+    const piece = charToPiece(c);
+    if (!piece)
+      return Result.err(new FenError(InvalidFen.Pockets));
+    pockets[piece.color][piece.role]++;
+  }
+  return Result.ok(pockets);
+};
+var parseCastlingFen = (board, castlingPart) => {
+  let castlingRights = SquareSet.empty();
+  if (castlingPart === "-")
+    return Result.ok(castlingRights);
+  for (const c of castlingPart) {
+    const lower = c.toLowerCase();
+    const color = c === lower ? "black" : "white";
+    const rank = color === "white" ? 0 : 7;
+    if ("a" <= lower && lower <= "h") {
+      castlingRights = castlingRights.with(squareFromCoords(lower.charCodeAt(0) - "a".charCodeAt(0), rank));
+    } else if (lower === "k" || lower === "q") {
+      const rooksAndKings = board[color].intersect(SquareSet.backrank(color)).intersect(board.rook.union(board.king));
+      const candidate = lower === "k" ? rooksAndKings.last() : rooksAndKings.first();
+      castlingRights = castlingRights.with(defined(candidate) && board.rook.has(candidate) ? candidate : squareFromCoords(lower === "k" ? 7 : 0, rank));
+    } else
+      return Result.err(new FenError(InvalidFen.Castling));
+  }
+  if (COLORS.some((color) => SquareSet.backrank(color).intersect(castlingRights).size() > 2)) {
+    return Result.err(new FenError(InvalidFen.Castling));
+  }
+  return Result.ok(castlingRights);
+};
+var parseRemainingChecks = (part) => {
+  const parts = part.split("+");
+  if (parts.length === 3 && parts[0] === "") {
+    const white = parseSmallUint(parts[1]);
+    const black = parseSmallUint(parts[2]);
+    if (!defined(white) || white > 3 || !defined(black) || black > 3) {
+      return Result.err(new FenError(InvalidFen.RemainingChecks));
+    }
+    return Result.ok(new RemainingChecks(3 - white, 3 - black));
+  } else if (parts.length === 2) {
+    const white = parseSmallUint(parts[0]);
+    const black = parseSmallUint(parts[1]);
+    if (!defined(white) || white > 3 || !defined(black) || black > 3) {
+      return Result.err(new FenError(InvalidFen.RemainingChecks));
+    }
+    return Result.ok(new RemainingChecks(white, black));
+  } else
+    return Result.err(new FenError(InvalidFen.RemainingChecks));
+};
+var parseFen = (fen) => {
+  const parts = fen.split(/[\s_]+/);
+  const boardPart = parts.shift();
+  let board;
+  let pockets = Result.ok(void 0);
+  if (boardPart.endsWith("]")) {
+    const pocketStart = boardPart.indexOf("[");
+    if (pocketStart === -1)
+      return Result.err(new FenError(InvalidFen.Fen));
+    board = parseBoardFen(boardPart.slice(0, pocketStart));
+    pockets = parsePockets(boardPart.slice(pocketStart + 1, -1));
+  } else {
+    const pocketStart = nthIndexOf(boardPart, "/", 7);
+    if (pocketStart === -1)
+      board = parseBoardFen(boardPart);
+    else {
+      board = parseBoardFen(boardPart.slice(0, pocketStart));
+      pockets = parsePockets(boardPart.slice(pocketStart + 1));
+    }
+  }
+  let turn;
+  const turnPart = parts.shift();
+  if (!defined(turnPart) || turnPart === "w")
+    turn = "white";
+  else if (turnPart === "b")
+    turn = "black";
+  else
+    return Result.err(new FenError(InvalidFen.Turn));
+  return board.chain((board2) => {
+    const castlingPart = parts.shift();
+    const castlingRights = defined(castlingPart) ? parseCastlingFen(board2, castlingPart) : Result.ok(SquareSet.empty());
+    const epPart = parts.shift();
+    let epSquare;
+    if (defined(epPart) && epPart !== "-") {
+      epSquare = parseSquare(epPart);
+      if (!defined(epSquare))
+        return Result.err(new FenError(InvalidFen.EpSquare));
+    }
+    let halfmovePart = parts.shift();
+    let earlyRemainingChecks;
+    if (defined(halfmovePart) && halfmovePart.includes("+")) {
+      earlyRemainingChecks = parseRemainingChecks(halfmovePart);
+      halfmovePart = parts.shift();
+    }
+    const halfmoves = defined(halfmovePart) ? parseSmallUint(halfmovePart) : 0;
+    if (!defined(halfmoves))
+      return Result.err(new FenError(InvalidFen.Halfmoves));
+    const fullmovesPart = parts.shift();
+    const fullmoves = defined(fullmovesPart) ? parseSmallUint(fullmovesPart) : 1;
+    if (!defined(fullmoves))
+      return Result.err(new FenError(InvalidFen.Fullmoves));
+    const remainingChecksPart = parts.shift();
+    let remainingChecks = Result.ok(void 0);
+    if (defined(remainingChecksPart)) {
+      if (defined(earlyRemainingChecks))
+        return Result.err(new FenError(InvalidFen.RemainingChecks));
+      remainingChecks = parseRemainingChecks(remainingChecksPart);
+    } else if (defined(earlyRemainingChecks)) {
+      remainingChecks = earlyRemainingChecks;
+    }
+    if (parts.length > 0)
+      return Result.err(new FenError(InvalidFen.Fen));
+    return pockets.chain((pockets2) => castlingRights.chain((castlingRights2) => remainingChecks.map((remainingChecks2) => {
+      return {
+        board: board2,
+        pockets: pockets2,
+        turn,
+        castlingRights: castlingRights2,
+        remainingChecks: remainingChecks2,
+        epSquare,
+        halfmoves,
+        fullmoves: Math.max(1, fullmoves)
+      };
+    })));
+  });
+};
+var makePiece = (piece) => {
+  let r = roleToChar(piece.role);
+  if (piece.color === "white")
+    r = r.toUpperCase();
+  if (piece.promoted)
+    r += "~";
+  return r;
+};
+var makeBoardFen = (board) => {
+  let fen = "";
+  let empty = 0;
+  for (let rank = 7; rank >= 0; rank--) {
+    for (let file = 0; file < 8; file++) {
+      const square = file + rank * 8;
+      const piece = board.get(square);
+      if (!piece)
+        empty++;
+      else {
+        if (empty > 0) {
+          fen += empty;
+          empty = 0;
+        }
+        fen += makePiece(piece);
+      }
+      if (file === 7) {
+        if (empty > 0) {
+          fen += empty;
+          empty = 0;
+        }
+        if (rank !== 0)
+          fen += "/";
+      }
+    }
+  }
+  return fen;
+};
+var makePocket = (material) => ROLES.map((role) => roleToChar(role).repeat(material[role])).join("");
+var makePockets = (pocket) => makePocket(pocket.white).toUpperCase() + makePocket(pocket.black);
+var makeCastlingFen = (board, castlingRights) => {
+  let fen = "";
+  for (const color of COLORS) {
+    const backrank = SquareSet.backrank(color);
+    let king = board.kingOf(color);
+    if (defined(king) && !backrank.has(king))
+      king = void 0;
+    const candidates = board.pieces(color, "rook").intersect(backrank);
+    for (const rook of castlingRights.intersect(backrank).reversed()) {
+      if (rook === candidates.first() && defined(king) && rook < king) {
+        fen += color === "white" ? "Q" : "q";
+      } else if (rook === candidates.last() && defined(king) && king < rook) {
+        fen += color === "white" ? "K" : "k";
+      } else {
+        const file = FILE_NAMES[squareFile(rook)];
+        fen += color === "white" ? file.toUpperCase() : file;
+      }
+    }
+  }
+  return fen || "-";
+};
+var makeRemainingChecks = (checks) => `${checks.white}+${checks.black}`;
+var makeFen = (setup, opts) => [
+  makeBoardFen(setup.board) + (setup.pockets ? `[${makePockets(setup.pockets)}]` : ""),
+  setup.turn[0],
+  makeCastlingFen(setup.board, setup.castlingRights),
+  defined(setup.epSquare) ? makeSquare(setup.epSquare) : "-",
+  ...setup.remainingChecks ? [makeRemainingChecks(setup.remainingChecks)] : [],
+  ...(opts === null || opts === void 0 ? void 0 : opts.epd) ? [] : [Math.max(0, Math.min(setup.halfmoves, 9999)), Math.max(1, Math.min(setup.fullmoves, 9999))]
+].join(" ");
+
+// ../src/worker.js
+var SESSION_COOKIE = "rr_session";
+var SESSION_DAYS = 30;
+var PBKDF2_ITERATIONS = 2e4;
+var MAX_FAILED = 10;
+var LOCK_MINUTES = 15;
+var CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+var now = () => Date.now();
+var json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers } });
+var err = (message, status = 400) => json({ error: message }, status);
+var redirect = (to, headers = {}) => new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store", ...headers } });
+function b64(bytes) {
+  let s = "";
+  for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
+  return btoa(s);
+}
+function unb64(str2) {
+  return Uint8Array.from(atob(str2), (c) => c.charCodeAt(0));
+}
+function randomBytes(n) {
+  const a = new Uint8Array(n);
+  crypto.getRandomValues(a);
+  return a;
+}
+async function sha256(text) {
+  return b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+}
 function safeEqual(a, b) {
   if (a.length !== b.length) return false;
-  let r = 0; for (let i = 0; i < a.length; i++) r |= a[i] ^ b[i]; return r === 0;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a[i] ^ b[i];
+  return r === 0;
 }
-// Stored format: "<iterations>$<base64 hash>".
 async function hashPassword(password, saltB64, iterations = PBKDF2_ITERATIONS) {
   const salt = saltB64 ? unb64(saltB64) : randomBytes(16);
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256);
-  return { hash: iterations + '$' + b64(bits), salt: b64(salt) };
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256);
+  return { hash: iterations + "$" + b64(bits), salt: b64(salt) };
 }
 async function checkPassword(password, stored, saltB64) {
-  const [it, h] = String(stored).includes('$') ? String(stored).split('$') : ['100000', stored];
+  const [it, h] = String(stored).includes("$") ? String(stored).split("$") : ["100000", stored];
   const { hash } = await hashPassword(password, saltB64, parseInt(it, 10));
-  return safeEqual(unb64(hash.split('$')[1]), unb64(h));
+  return safeEqual(unb64(hash.split("$")[1]), unb64(h));
 }
 function makeCode() {
   const r = randomBytes(8);
-  let s = ''; for (const b of r) s += CODE_ALPHABET[b % CODE_ALPHABET.length];
-  return s.slice(0, 4) + '-' + s.slice(4);
+  let s = "";
+  for (const b of r) s += CODE_ALPHABET[b % CODE_ALPHABET.length];
+  return s.slice(0, 4) + "-" + s.slice(4);
 }
-const normCode = c => String(c || '').trim().toUpperCase().replace(/\s+/g, '');
-
+var normCode = (c) => String(c || "").trim().toUpperCase().replace(/\s+/g, "");
 function getCookie(request, name) {
-  const h = request.headers.get('cookie') || '';
-  for (const part of h.split(';')) {
-    const [k, ...v] = part.trim().split('=');
-    if (k === name) return v.join('=');
+  const h = request.headers.get("cookie") || "";
+  for (const part of h.split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k === name) return v.join("=");
   }
   return null;
 }
 function sessionCookie(token, maxAgeSec) {
   return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSec}`;
 }
-
 async function readJson(request) {
-  const ct = request.headers.get('content-type') || '';
-  if (!ct.includes('application/json')) throw new Error('Expected JSON');
+  const ct = request.headers.get("content-type") || "";
+  if (!ct.includes("application/json")) throw new Error("Expected JSON");
   return await request.json();
 }
-// Blocks cross-site form posts: JSON content type + same-origin check.
 function sameOrigin(request) {
-  const origin = request.headers.get('origin');
+  const origin = request.headers.get("origin");
   if (!origin) return true;
   return origin === new URL(request.url).origin;
 }
-
-// ------------------------------------------------------------ sessions
 async function currentUser(request, env) {
   const token = getCookie(request, SESSION_COOKIE);
   if (!token) return null;
@@ -77,101 +1507,92 @@ async function currentUser(request, env) {
   ).bind(th).first();
   if (!row) return null;
   if (row.disabled || row.expires_at < now()) {
-    await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(th).run();
+    await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(th).run();
     return null;
   }
   return { id: row.id, username: row.username, role: row.role };
 }
 async function startSession(env, userId) {
-  const token = b64(randomBytes(32)).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
+  const token = b64(randomBytes(32)).replace(/[+/=]/g, (c) => ({ "+": "-", "/": "_", "=": "" })[c]);
   const t = now();
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(t),
-    env.DB.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
-      .bind(await sha256(token), userId, t, t + SESSION_DAYS * 86400000),
+    env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(t),
+    env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)").bind(await sha256(token), userId, t, t + SESSION_DAYS * 864e5)
   ]);
   return sessionCookie(token, SESSION_DAYS * 86400);
 }
-
-// ------------------------------------------------------------ API: accounts
 async function signup(request, env) {
   const body = await readJson(request);
-  const username = String(body.username || '').trim();
-  const password = String(body.password || '');
+  const username = String(body.username || "").trim();
+  const password = String(body.password || "");
   const code = normCode(body.code);
-  if (!/^[A-Za-z0-9_-]{3,20}$/.test(username)) return err('Username must be 3–20 letters, numbers, _ or -.');
-  if (password.length < 8 || password.length > 200) return err('Password must be at least 8 characters.');
-  if (!code) return err('An invite code is required.');
-
-  const taken = await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first();
-  if (taken) return err('That username is already taken.');
-
+  if (!/^[A-Za-z0-9_-]{3,20}$/.test(username)) return err("Username must be 3\u201320 letters, numbers, _ or -.");
+  if (password.length < 8 || password.length > 200) return err("Password must be at least 8 characters.");
+  if (!code) return err("An invite code is required.");
+  const taken = await env.DB.prepare("SELECT 1 FROM users WHERE username = ?").bind(username).first();
+  if (taken) return err("That username is already taken.");
   const t = now();
-  const invite = await env.DB.prepare('SELECT role FROM invite_codes WHERE code = ?').bind(code).first();
-  // Claim one use of the code atomically.
+  const invite = await env.DB.prepare("SELECT role FROM invite_codes WHERE code = ?").bind(code).first();
   const claim = await env.DB.prepare(
     `UPDATE invite_codes SET uses = uses + 1 WHERE code = ? AND revoked = 0 AND uses < max_uses AND (expires_at IS NULL OR expires_at > ?)`
   ).bind(code, t).run();
-  if (!invite || !claim.meta || claim.meta.changes !== 1) return err('That invite code is not valid, already used, or expired.');
-
+  if (!invite || !claim.meta || claim.meta.changes !== 1) return err("That invite code is not valid, already used, or expired.");
   const { hash, salt } = await hashPassword(password);
   let userId;
   try {
     const res = await env.DB.prepare(
-      'INSERT INTO users (username, password_hash, password_salt, role, invite_code, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      "INSERT INTO users (username, password_hash, password_salt, role, invite_code, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
     ).bind(username, hash, salt, invite.role, code, t, t).run();
     userId = res.meta.last_row_id;
   } catch (e) {
-    await env.DB.prepare('UPDATE invite_codes SET uses = uses - 1 WHERE code = ? AND uses > 0').bind(code).run();
-    return err('That username is already taken.');
+    await env.DB.prepare("UPDATE invite_codes SET uses = uses - 1 WHERE code = ? AND uses > 0").bind(code).run();
+    return err("That username is already taken.");
   }
   const cookie = await startSession(env, userId);
-  return json({ ok: true, user: { username, role: invite.role } }, 200, { 'set-cookie': cookie });
+  return json({ ok: true, user: { username, role: invite.role } }, 200, { "set-cookie": cookie });
 }
-
 async function login(request, env) {
   const body = await readJson(request);
-  const username = String(body.username || '').trim();
-  const password = String(body.password || '');
-  const generic = 'Wrong username or password.';
+  const username = String(body.username || "").trim();
+  const password = String(body.password || "");
+  const generic = "Wrong username or password.";
   if (!username || !password) return err(generic, 401);
-  const u = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
-  if (!u) { await hashPassword(password); return err(generic, 401); }
+  const u = await env.DB.prepare("SELECT * FROM users WHERE username = ?").bind(username).first();
+  if (!u) {
+    await hashPassword(password);
+    return err(generic, 401);
+  }
   const t = now();
-  if (u.locked_until && u.locked_until > t) return err('Too many attempts. Try again in a few minutes.', 429);
-  if (!(await checkPassword(password, u.password_hash, u.password_salt))) {
+  if (u.locked_until && u.locked_until > t) return err("Too many attempts. Try again in a few minutes.", 429);
+  if (!await checkPassword(password, u.password_hash, u.password_salt)) {
     const fails = u.failed_logins + 1;
     if (fails >= MAX_FAILED) {
-      await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = ? WHERE id = ?').bind(t + LOCK_MINUTES * 60000, u.id).run();
+      await env.DB.prepare("UPDATE users SET failed_logins = 0, locked_until = ? WHERE id = ?").bind(t + LOCK_MINUTES * 6e4, u.id).run();
     } else {
-      await env.DB.prepare('UPDATE users SET failed_logins = ? WHERE id = ?').bind(fails, u.id).run();
+      await env.DB.prepare("UPDATE users SET failed_logins = ? WHERE id = ?").bind(fails, u.id).run();
     }
     return err(generic, 401);
   }
-  if (u.disabled) return err('This account has been disabled.', 403);
-  await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?').bind(t, u.id).run();
+  if (u.disabled) return err("This account has been disabled.", 403);
+  await env.DB.prepare("UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?").bind(t, u.id).run();
   const cookie = await startSession(env, u.id);
-  return json({ ok: true, user: { username: u.username, role: u.role } }, 200, { 'set-cookie': cookie });
+  return json({ ok: true, user: { username: u.username, role: u.role } }, 200, { "set-cookie": cookie });
 }
-
 async function logout(request, env) {
   const token = getCookie(request, SESSION_COOKIE);
-  if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
-  return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
+  if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(token)).run();
+  return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
 }
-
 async function changePassword(request, env, user) {
   const body = await readJson(request);
-  const current = String(body.current || ''), next = String(body.next || '');
-  if (next.length < 8 || next.length > 200) return err('New password must be at least 8 characters.');
-  const u = await env.DB.prepare('SELECT password_hash, password_salt FROM users WHERE id = ?').bind(user.id).first();
-  if (!(await checkPassword(current, u.password_hash, u.password_salt))) return err('Current password is wrong.', 401);
+  const current = String(body.current || ""), next = String(body.next || "");
+  if (next.length < 8 || next.length > 200) return err("New password must be at least 8 characters.");
+  const u = await env.DB.prepare("SELECT password_hash, password_salt FROM users WHERE id = ?").bind(user.id).first();
+  if (!await checkPassword(current, u.password_hash, u.password_salt)) return err("Current password is wrong.", 401);
   const fresh = await hashPassword(next);
-  await env.DB.prepare('UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?').bind(fresh.hash, fresh.salt, user.id).run();
+  await env.DB.prepare("UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?").bind(fresh.hash, fresh.salt, user.id).run();
   return json({ ok: true });
 }
-
-// ------------------------------------------------------------ API: admin
 async function adminListCodes(env) {
   const { results } = await env.DB.prepare(
     `SELECT c.code, c.role, c.note, c.max_uses, c.uses, c.revoked, c.expires_at, c.created_at,
@@ -183,11 +1604,11 @@ async function adminListCodes(env) {
 async function adminCreateCodes(request, env, user) {
   const body = await readJson(request);
   const count = Math.min(50, Math.max(1, parseInt(body.count, 10) || 1));
-  const maxUses = Math.min(1000, Math.max(1, parseInt(body.max_uses, 10) || 1));
+  const maxUses = Math.min(1e3, Math.max(1, parseInt(body.max_uses, 10) || 1));
   const days = parseInt(body.expires_days, 10);
-  const expires = days > 0 ? now() + Math.min(days, 3650) * 86400000 : null;
-  const role = body.role === 'admin' ? 'admin' : 'player';
-  const note = String(body.note || '').slice(0, 120) || null;
+  const expires = days > 0 ? now() + Math.min(days, 3650) * 864e5 : null;
+  const role = body.role === "admin" ? "admin" : "player";
+  const note = String(body.note || "").slice(0, 120) || null;
   const t = now();
   const codes = [];
   const stmts = [];
@@ -195,19 +1616,19 @@ async function adminCreateCodes(request, env, user) {
     const code = makeCode();
     codes.push(code);
     stmts.push(env.DB.prepare(
-      'INSERT INTO invite_codes (code, role, note, max_uses, uses, revoked, expires_at, created_by, created_at) VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?)'
+      "INSERT INTO invite_codes (code, role, note, max_uses, uses, revoked, expires_at, created_by, created_at) VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?)"
     ).bind(code, role, note, maxUses, expires, user.id, t));
   }
   await env.DB.batch(stmts);
   return json({ ok: true, codes });
 }
 async function adminRevokeCode(env, code) {
-  await env.DB.prepare('UPDATE invite_codes SET revoked = 1 WHERE code = ?').bind(normCode(code)).run();
+  await env.DB.prepare("UPDATE invite_codes SET revoked = 1 WHERE code = ?").bind(normCode(code)).run();
   return json({ ok: true });
 }
 async function adminListUsers(env) {
   const { results } = await env.DB.prepare(
-    'SELECT id, username, role, disabled, invite_code, created_at, last_login_at FROM users ORDER BY created_at DESC LIMIT 1000'
+    "SELECT id, username, role, disabled, invite_code, created_at, last_login_at FROM users ORDER BY created_at DESC LIMIT 1000"
   ).all();
   return json({ users: results });
 }
@@ -215,23 +1636,23 @@ async function adminUpdateUser(request, env, admin, id) {
   const body = await readJson(request);
   const uid = parseInt(id, 10);
   if (uid === admin.id) return err("You can't change your own account here.");
-  const target = await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(uid).first();
-  if (!target) return err('User not found.', 404);
+  const target = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(uid).first();
+  if (!target) return err("User not found.", 404);
   const stmts = [];
-  if (typeof body.disabled === 'boolean') {
-    stmts.push(env.DB.prepare('UPDATE users SET disabled = ? WHERE id = ?').bind(body.disabled ? 1 : 0, uid));
-    if (body.disabled) stmts.push(env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid));
+  if (typeof body.disabled === "boolean") {
+    stmts.push(env.DB.prepare("UPDATE users SET disabled = ? WHERE id = ?").bind(body.disabled ? 1 : 0, uid));
+    if (body.disabled) stmts.push(env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(uid));
   }
-  if (body.role === 'admin' || body.role === 'player') {
-    stmts.push(env.DB.prepare('UPDATE users SET role = ? WHERE id = ?').bind(body.role, uid));
+  if (body.role === "admin" || body.role === "player") {
+    stmts.push(env.DB.prepare("UPDATE users SET role = ? WHERE id = ?").bind(body.role, uid));
   }
-  if (typeof body.new_password === 'string') {
-    if (body.new_password.length < 8) return err('Password must be at least 8 characters.');
+  if (typeof body.new_password === "string") {
+    if (body.new_password.length < 8) return err("Password must be at least 8 characters.");
     const fresh = await hashPassword(body.new_password);
-    stmts.push(env.DB.prepare('UPDATE users SET password_hash = ?, password_salt = ?, failed_logins = 0, locked_until = NULL WHERE id = ?').bind(fresh.hash, fresh.salt, uid));
-    stmts.push(env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid));
+    stmts.push(env.DB.prepare("UPDATE users SET password_hash = ?, password_salt = ?, failed_logins = 0, locked_until = NULL WHERE id = ?").bind(fresh.hash, fresh.salt, uid));
+    stmts.push(env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(uid));
   }
-  if (!stmts.length) return err('Nothing to change.');
+  if (!stmts.length) return err("Nothing to change.");
   await env.DB.batch(stmts);
   return json({ ok: true });
 }
@@ -239,51 +1660,79 @@ async function adminDeleteUser(env, admin, id) {
   const uid = parseInt(id, 10);
   if (uid === admin.id) return err("You can't delete your own account.");
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM games WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM users WHERE id = ?').bind(uid),
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(uid),
+    env.DB.prepare("DELETE FROM games WHERE user_id = ?").bind(uid),
+    env.DB.prepare("DELETE FROM users WHERE id = ?").bind(uid)
   ]);
   return json({ ok: true });
 }
-
-
-// ------------------------------------------------------------ API: games, stats, leaderboard
-const VARIANT_IDS = ['standard', 'chess960', 'crazyhouse', 'kingofthehill', 'threecheck', 'atomic', 'antichess', 'horde', 'racingkings', 'bughouse',
-  'crazyhouse960', 'threecheck960', 'kingofthehill960', 'atomic960', 'antichess960', 'pawnsonly', 'noqueens', 'rooksonly', 'minorsonly', 'nocastling'];
-const PRESET_IDS = ['beginner', 'casual', 'intermediate', 'club', 'master', 'grandmaster', 'max'];
-const str = (v, max) => (v == null ? null : String(v).slice(0, max));
-
+var VARIANT_IDS = [
+  "standard",
+  "chess960",
+  "crazyhouse",
+  "kingofthehill",
+  "threecheck",
+  "atomic",
+  "antichess",
+  "horde",
+  "racingkings",
+  "bughouse",
+  "crazyhouse960",
+  "threecheck960",
+  "kingofthehill960",
+  "atomic960",
+  "antichess960",
+  "pawnsonly",
+  "noqueens",
+  "rooksonly",
+  "minorsonly",
+  "nocastling"
+];
+var PRESET_IDS = ["beginner", "casual", "intermediate", "club", "master", "grandmaster", "max"];
+var str = (v, max) => v == null ? null : String(v).slice(0, max);
 async function saveGame(request, env, user) {
   const b = await readJson(request);
-  if (!VARIANT_IDS.includes(b.variant)) return err('Unknown variant.');
-  if (!['win', 'loss', 'draw'].includes(b.result)) return err('Bad result.');
-  if (!['white', 'black'].includes(b.player_color)) return err('Bad colour.');
-  if (!Array.isArray(b.moves) || b.moves.length > 1000 || !b.moves.every(m => typeof m === 'string' && /^[a-hA-HPNBRQKpnbrqk@1-8]{4,5}$/.test(m))) return err('Bad moves.');
+  if (!VARIANT_IDS.includes(b.variant)) return err("Unknown variant.");
+  if (!["win", "loss", "draw"].includes(b.result)) return err("Bad result.");
+  if (!["white", "black"].includes(b.player_color)) return err("Bad colour.");
+  if (!Array.isArray(b.moves) || b.moves.length > 1e3 || !b.moves.every((m) => typeof m === "string" && /^[a-hA-HPNBRQKpnbrqk@1-8]{4,5}$/.test(m))) return err("Bad moves.");
   const startFen = str(b.start_fen, 120);
-  if (!startFen) return err('Missing start position.');
+  if (!startFen) return err("Missing start position.");
   const res = await env.DB.prepare(
     `INSERT INTO games (user_id, variant, pos_id, start_fen, moves, player_color, preset, variety, result, termination, time_control, opening, pgn, ply_count, created_at, extra)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).bind(user.id, b.variant, Number.isInteger(b.pos_id) ? b.pos_id : null, startFen, b.moves.join(' '), b.player_color,
-    PRESET_IDS.includes(b.preset) || /^e[1-9]\d{2,3}$/.test(b.preset || '') ? b.preset : null, str(b.variety, 20), b.result, str(b.termination, 60),
-    str(b.time_control, 12), str(b.opening, 60), str(b.pgn, 30000), b.moves.length, now(), str(b.extra, 60000)).run();
+  ).bind(
+    user.id,
+    b.variant,
+    Number.isInteger(b.pos_id) ? b.pos_id : null,
+    startFen,
+    b.moves.join(" "),
+    b.player_color,
+    PRESET_IDS.includes(b.preset) || /^e[1-9]\d{2,3}$/.test(b.preset || "") ? b.preset : null,
+    str(b.variety, 20),
+    b.result,
+    str(b.termination, 60),
+    str(b.time_control, 12),
+    str(b.opening, 60),
+    str(b.pgn, 3e4),
+    b.moves.length,
+    now(),
+    str(b.extra, 6e4)
+  ).run();
   let rating = null, variantRating = null;
-  if (/"rated":true/.test(b.extra || '')) {
+  if (/"rated":true/.test(b.extra || "")) {
     const r = await userRating(env, user.id);
     const last = r.history[r.history.length - 1];
     if (last && last.id === res.meta.last_row_id) rating = { before: last.r - last.d, after: last.r, games: r.games, provisional: r.provisional };
   }
-  if (/"vrated":true/.test(b.extra || '')) {
-    const v = (await variantRatings(env, user.id)).find(x => x.variant === b.variant);
+  if (/"vrated":true/.test(b.extra || "")) {
+    const v = (await variantRatings(env, user.id)).find((x) => x.variant === b.variant);
     if (v && v.last && v.last.id === res.meta.last_row_id) variantRating = { variant: b.variant, before: v.last.r - v.last.d, after: v.last.r, games: v.games, provisional: v.provisional };
   }
   return json({ ok: true, id: res.meta.last_row_id, rating, variantRating });
 }
-// ------------------------------------------------------------ CheckBlitz rating vs the bots
-// Elo against the bot's rating, replayed from the user's rated games in order. Starts at 1000; K = 60 for the
-// first 10 games (provisional), 32 up to 30 games, then 20. Stockfish Max counts as 3200.
-const RATING_START = 1000;
-const botElo = p => p === 'max' ? 3200 : /^e\d+$/.test(p || '') ? parseInt(p.slice(1), 10) : null;
+var RATING_START = 1e3;
+var botElo = (p) => p === "max" ? 3200 : /^e\d+$/.test(p || "") ? parseInt(p.slice(1), 10) : null;
 function ratingFrom(rows) {
   let r = RATING_START, n = 0, peak = null, best = null;
   const history = [];
@@ -292,7 +1741,7 @@ function ratingFrom(rows) {
     if (!o) continue;
     const k = n < 10 ? 60 : n < 30 ? 32 : 20;
     const e = 1 / (1 + Math.pow(10, (o - r) / 400));
-    const sc = g.result === 'win' ? 1 : g.result === 'draw' ? 0.5 : 0;
+    const sc = g.result === "win" ? 1 : g.result === "draw" ? 0.5 : 0;
     const before = r;
     r = Math.max(100, Math.round(r + k * (sc - e)));
     n++;
@@ -302,221 +1751,514 @@ function ratingFrom(rows) {
   }
   return { rating: r, games: n, provisional: n < 10, peak, bestWin: best, history };
 }
-const RATED_SQL = `SELECT id, user_id, preset, result, created_at FROM games WHERE extra LIKE '%"rated":true%'`;
-// A separate rating for each variant (fair games against a Stockfish level in that variant).
+var RATED_SQL = `SELECT id, user_id, preset, result, created_at FROM games WHERE extra LIKE '%"rated":true%'`;
 async function variantRatings(env, userId) {
   const { results } = await env.DB.prepare(`SELECT id, user_id, preset, result, created_at, variant FROM games WHERE user_id = ? AND extra LIKE '%"vrated":true%' ORDER BY created_at, id`).bind(userId).all();
-  const by = new Map();
-  for (const g of results) { if (!by.has(g.variant)) by.set(g.variant, []); by.get(g.variant).push(g); }
-  return [...by.entries()].map(([variant, rows]) => { const r = ratingFrom(rows); return { variant, rating: r.rating, games: r.games, provisional: r.provisional, peak: r.peak, last: r.history.length ? r.history[r.history.length - 1] : null }; })
-    .sort((a, b) => b.games - a.games);
+  const by = /* @__PURE__ */ new Map();
+  for (const g of results) {
+    if (!by.has(g.variant)) by.set(g.variant, []);
+    by.get(g.variant).push(g);
+  }
+  return [...by.entries()].map(([variant, rows]) => {
+    const r = ratingFrom(rows);
+    return { variant, rating: r.rating, games: r.games, provisional: r.provisional, peak: r.peak, last: r.history.length ? r.history[r.history.length - 1] : null };
+  }).sort((a, b) => b.games - a.games);
 }
 async function userRating(env, userId) {
-  const { results } = await env.DB.prepare(RATED_SQL + ' AND user_id = ? ORDER BY created_at, id').bind(userId).all();
+  const { results } = await env.DB.prepare(RATED_SQL + " AND user_id = ? ORDER BY created_at, id").bind(userId).all();
   return ratingFrom(results);
 }
-// ------------------------------------------------------------ daily streak, goals and badges
-// A day counts for the streak when the player finishes a game or tries a puzzle that day (in their own time zone).
-const DAY = 86400000;
-const GOALS = [
-  { id: 'game', label: 'Finish a game', need: 1 },
-  { id: 'puzzles', label: 'Solve 5 puzzles', need: 5 },
-  { id: 'win', label: 'Win a game against Stockfish', need: 1 },
+var DAY = 864e5;
+var GOALS = [
+  { id: "game", label: "Finish a game", need: 1 },
+  { id: "puzzles", label: "Solve 5 puzzles", need: 5 },
+  { id: "win", label: "Win a game against Stockfish", need: 1 }
 ];
-async function progress(env, user, url) { return json(await progressData(env, user, url)); }
+async function progress(env, user, url) {
+  return json(await progressData(env, user, url));
+}
 async function progressData(env, user, url) {
-  let tz = parseInt(url.searchParams.get('tz') || '0', 10);
-  if (!(tz >= -840 && tz <= 840)) tz = 0; // minutes, as from Date.getTimezoneOffset()
-  const dayOf = t => Math.floor((Number(t) - tz * 60000) / DAY);
+  let tz = parseInt(url.searchParams.get("tz") || "0", 10);
+  if (!(tz >= -840 && tz <= 840)) tz = 0;
+  const dayOf = (t2) => Math.floor((Number(t2) - tz * 6e4) / DAY);
   const [gm, pz, rated] = await Promise.all([
-    env.DB.prepare('SELECT created_at, result, variant, preset FROM games WHERE user_id = ?').bind(user.id).all(),
-    env.DB.prepare('SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?').bind(user.id).all(),
-    env.DB.prepare(RATED_SQL + ' AND user_id = ? ORDER BY created_at, id').bind(user.id).all(),
+    env.DB.prepare("SELECT created_at, result, variant, preset FROM games WHERE user_id = ?").bind(user.id).all(),
+    env.DB.prepare("SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?").bind(user.id).all(),
+    env.DB.prepare(RATED_SQL + " AND user_id = ? ORDER BY created_at, id").bind(user.id).all()
   ]);
-  const days = new Map(); // day -> { game, puzzles, win, active }
-  const get = d => { if (!days.has(d)) days.set(d, { game: 0, puzzles: 0, win: 0 }); return days.get(d); };
+  const days = /* @__PURE__ */ new Map();
+  const get = (d2) => {
+    if (!days.has(d2)) days.set(d2, { game: 0, puzzles: 0, win: 0 });
+    return days.get(d2);
+  };
   let games = 0, wins = 0, solved = 0;
-  for (const g of gm.results) { const x = get(dayOf(g.created_at)); x.game++; games++; if (g.result === 'win') { x.win++; wins++; } }
-  for (const p of pz.results) { const x = get(dayOf(p.created_at)); if (p.ok) { x.puzzles++; solved++; } else x.tried = (x.tried || 0) + 1; }
+  for (const g of gm.results) {
+    const x = get(dayOf(g.created_at));
+    x.game++;
+    games++;
+    if (g.result === "win") {
+      x.win++;
+      wins++;
+    }
+  }
+  for (const p of pz.results) {
+    const x = get(dayOf(p.created_at));
+    if (p.ok) {
+      x.puzzles++;
+      solved++;
+    } else x.tried = (x.tried || 0) + 1;
+  }
   const today = dayOf(Date.now());
-  const active = d => days.has(d);
+  const active = (d2) => days.has(d2);
   let streak = 0, d = active(today) ? today : today - 1;
-  while (active(d)) { streak++; d--; }
+  while (active(d)) {
+    streak++;
+    d--;
+  }
   const sorted = [...days.keys()].sort((a, b) => a - b);
   let best = 0, run = 0, prev = null;
-  for (const k of sorted) { run = prev !== null && k === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = k; }
-  const perfect = [...days.values()].filter(x => GOALS.every(g => (x[g.id] || 0) >= g.need)).length;
+  for (const k of sorted) {
+    run = prev !== null && k === prev + 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = k;
+  }
+  const perfect = [...days.values()].filter((x) => GOALS.every((g) => (x[g.id] || 0) >= g.need)).length;
   const t = days.get(today) || { game: 0, puzzles: 0, win: 0 };
-  const goals = GOALS.map(g => ({ ...g, have: Math.min(g.need, t[g.id] || 0), done: (t[g.id] || 0) >= g.need }));
+  const goals = GOALS.map((g) => ({ ...g, have: Math.min(g.need, t[g.id] || 0), done: (t[g.id] || 0) >= g.need }));
   const R = ratingFrom(rated.results);
   const bestWin = R.bestWin ? R.bestWin.opp : 0, peak = R.peak || 0;
   const B = (id, icon, name, desc, have, need) => ({ id, icon, name, desc, have: Math.min(have, need), need, earned: have >= need });
   const badges = [
-    B('first-game', '♟️', 'First game', 'Finish a game', games, 1),
-    B('first-win', '🏆', 'First win', 'Win a game against Stockfish', wins, 1),
-    B('games-10', '🎯', 'Regular', 'Finish 10 games', games, 10),
-    B('games-50', '💪', 'Dedicated', 'Finish 50 games', games, 50),
-    B('games-100', '💯', 'Centurion', 'Finish 100 games', games, 100),
-    B('streak-3', '🔥', 'On fire', 'Keep a 3-day streak', best, 3),
-    B('streak-7', '📅', 'Week warrior', 'Keep a 7-day streak', best, 7),
-    B('streak-30', '🌟', 'Unstoppable', 'Keep a 30-day streak', best, 30),
-    B('beat-1000', '⚔️', 'Bot beater', 'Win a rated game against the 1000 bot or stronger', bestWin >= 1000 ? 1 : 0, 1),
-    B('beat-1500', '🗡️', 'Giant slayer', 'Win a rated game against the 1500 bot or stronger', bestWin >= 1500 ? 1 : 0, 1),
-    B('beat-2000', '🐉', 'Dragon slayer', 'Win a rated game against the 2000 bot or stronger', bestWin >= 2000 ? 1 : 0, 1),
-    B('rating-1200', '📈', 'Climber', 'Reach a 1200 rating (after 10 rated games)', peak >= 1200 ? 1 : 0, 1),
-    B('rating-1500', '🚀', 'High flyer', 'Reach a 1500 rating (after 10 rated games)', peak >= 1500 ? 1 : 0, 1),
-    B('rating-1800', '👑', 'Royalty', 'Reach an 1800 rating (after 10 rated games)', peak >= 1800 ? 1 : 0, 1),
-    B('puzzles-50', '🧩', 'Puzzle solver', 'Solve 50 puzzles', solved, 50),
-    B('puzzles-500', '🧠', 'Puzzle master', 'Solve 500 puzzles', solved, 500),
-    B('perfect-1', '✅', 'Perfect day', 'Complete all daily goals in one day', perfect, 1),
-    B('perfect-7', '🏅', 'Perfect week', 'Complete all daily goals on 7 days', perfect, 7),
+    B("first-game", "\u265F\uFE0F", "First game", "Finish a game", games, 1),
+    B("first-win", "\u{1F3C6}", "First win", "Win a game against Stockfish", wins, 1),
+    B("games-10", "\u{1F3AF}", "Regular", "Finish 10 games", games, 10),
+    B("games-50", "\u{1F4AA}", "Dedicated", "Finish 50 games", games, 50),
+    B("games-100", "\u{1F4AF}", "Centurion", "Finish 100 games", games, 100),
+    B("streak-3", "\u{1F525}", "On fire", "Keep a 3-day streak", best, 3),
+    B("streak-7", "\u{1F4C5}", "Week warrior", "Keep a 7-day streak", best, 7),
+    B("streak-30", "\u{1F31F}", "Unstoppable", "Keep a 30-day streak", best, 30),
+    B("beat-1000", "\u2694\uFE0F", "Bot beater", "Win a rated game against the 1000 bot or stronger", bestWin >= 1e3 ? 1 : 0, 1),
+    B("beat-1500", "\u{1F5E1}\uFE0F", "Giant slayer", "Win a rated game against the 1500 bot or stronger", bestWin >= 1500 ? 1 : 0, 1),
+    B("beat-2000", "\u{1F409}", "Dragon slayer", "Win a rated game against the 2000 bot or stronger", bestWin >= 2e3 ? 1 : 0, 1),
+    B("rating-1200", "\u{1F4C8}", "Climber", "Reach a 1200 rating (after 10 rated games)", peak >= 1200 ? 1 : 0, 1),
+    B("rating-1500", "\u{1F680}", "High flyer", "Reach a 1500 rating (after 10 rated games)", peak >= 1500 ? 1 : 0, 1),
+    B("rating-1800", "\u{1F451}", "Royalty", "Reach an 1800 rating (after 10 rated games)", peak >= 1800 ? 1 : 0, 1),
+    B("puzzles-50", "\u{1F9E9}", "Puzzle solver", "Solve 50 puzzles", solved, 50),
+    B("puzzles-500", "\u{1F9E0}", "Puzzle master", "Solve 500 puzzles", solved, 500),
+    B("perfect-1", "\u2705", "Perfect day", "Complete all daily goals in one day", perfect, 1),
+    B("perfect-7", "\u{1F3C5}", "Perfect week", "Complete all daily goals on 7 days", perfect, 7)
   ];
-  // This week (the last 7 days, today included) compared with the 7 days before.
   const weekStart = today - 6, prevStart = today - 13;
   const perDay = Array.from({ length: 7 }, (_, i) => ({ day: weekStart + i, games: 0, puzzles: 0 }));
   const wk = { games: 0, wins: 0, draws: 0, losses: 0, puzzles: 0, prevGames: 0, prevPuzzles: 0, bestWin: null, variants: {} };
   for (const g of gm.results) {
-    const d = dayOf(g.created_at);
-    if (d >= weekStart) {
-      wk.games++; perDay[d - weekStart].games++;
-      if (g.result === 'win') {
+    const d2 = dayOf(g.created_at);
+    if (d2 >= weekStart) {
+      wk.games++;
+      perDay[d2 - weekStart].games++;
+      if (g.result === "win") {
         wk.wins++;
         const o = botElo(g.preset);
         if (o && (!wk.bestWin || o > wk.bestWin.opp)) wk.bestWin = { opp: o, variant: g.variant, t: Number(g.created_at) };
-      } else if (g.result === 'draw') wk.draws++; else wk.losses++;
+      } else if (g.result === "draw") wk.draws++;
+      else wk.losses++;
       wk.variants[g.variant] = (wk.variants[g.variant] || 0) + 1;
-    } else if (d >= prevStart) wk.prevGames++;
+    } else if (d2 >= prevStart) wk.prevGames++;
   }
   for (const p of pz.results) {
-    const d = dayOf(p.created_at);
+    const d2 = dayOf(p.created_at);
     if (!p.ok) continue;
-    if (d >= weekStart) { wk.puzzles++; perDay[d - weekStart].puzzles++; } else if (d >= prevStart) wk.prevPuzzles++;
+    if (d2 >= weekStart) {
+      wk.puzzles++;
+      perDay[d2 - weekStart].puzzles++;
+    } else if (d2 >= prevStart) wk.prevPuzzles++;
   }
-  const weekMs = (weekStart * DAY) + tz * 60000;
-  wk.ratingChange = R.history.filter(h => Number(h.t) >= weekMs).reduce((a, h) => a + h.d, 0);
-  wk.ratedGames = R.history.filter(h => Number(h.t) >= weekMs).length;
-  wk.activeDays = perDay.filter(x => x.games || x.puzzles).length;
+  const weekMs = weekStart * DAY + tz * 6e4;
+  wk.ratingChange = R.history.filter((h) => Number(h.t) >= weekMs).reduce((a, h) => a + h.d, 0);
+  wk.ratedGames = R.history.filter((h) => Number(h.t) >= weekMs).length;
+  wk.activeDays = perDay.filter((x) => x.games || x.puzzles).length;
   wk.topVariant = Object.entries(wk.variants).sort((a, b) => b[1] - a[1])[0] || null;
-  wk.perDay = perDay.map(x => ({ games: x.games, puzzles: x.puzzles, weekday: new Date(x.day * DAY + 12 * 3600000).getUTCDay() }));
+  wk.perDay = perDay.map((x) => ({ games: x.games, puzzles: x.puzzles, weekday: new Date(x.day * DAY + 12 * 36e5).getUTCDay() }));
   delete wk.variants;
-  return ({ streak, bestStreak: best, todayDone: active(today), goals, perfectDays: perfect, badges, week: wk,
-    totals: { games, wins, solved, activeDays: days.size } });
+  return {
+    streak,
+    bestStreak: best,
+    todayDone: active(today),
+    goals,
+    perfectDays: perfect,
+    badges,
+    week: wk,
+    totals: { games, wins, solved, activeDays: days.size }
+  };
 }
-// ------------------------------------------------------------ profile page
 async function profile(env, viewer, name, url) {
-  const u = await env.DB.prepare('SELECT id, username, role, created_at FROM users WHERE username = ? AND disabled = 0').bind(String(name || '').slice(0, 40)).first();
-  if (!u) return err('No player with that name.', 404);
+  const u = await env.DB.prepare("SELECT id, username, role, created_at FROM users WHERE username = ? AND disabled = 0").bind(String(name || "").slice(0, 40)).first();
+  if (!u) return err("No player with that name.", 404);
   const [P, R, V, tot, recent, pz] = await Promise.all([
-    progressData(env, u, url), userRating(env, u.id), variantRatings(env, u.id),
+    progressData(env, u, url),
+    userRating(env, u.id),
+    variantRatings(env, u.id),
     env.DB.prepare(`SELECT COUNT(*) AS games, COALESCE(SUM(result = 'win'), 0) AS wins, COALESCE(SUM(result = 'draw'), 0) AS draws, COALESCE(SUM(result = 'loss'), 0) AS losses FROM games WHERE user_id = ?`).bind(u.id).first(),
-    env.DB.prepare('SELECT id, variant, player_color, preset, result, termination, opening, ply_count, created_at FROM games WHERE user_id = ? ORDER BY created_at DESC LIMIT 10').bind(u.id).all(),
-    env.DB.prepare('SELECT rating, solved, best_streak FROM puzzle_stats WHERE user_id = ?').bind(u.id).first(),
+    env.DB.prepare("SELECT id, variant, player_color, preset, result, termination, opening, ply_count, created_at FROM games WHERE user_id = ? ORDER BY created_at DESC LIMIT 10").bind(u.id).all(),
+    env.DB.prepare("SELECT rating, solved, best_streak FROM puzzle_stats WHERE user_id = ?").bind(u.id).first()
   ]);
-  const bestWins = R.history.filter(h => h.res === 'win').sort((a, b) => b.opp - a.opp || b.t - a.t).slice(0, 5).map(h => ({ opp: h.opp, t: h.t, id: h.id }));
+  const bestWins = R.history.filter((h) => h.res === "win").sort((a, b) => b.opp - a.opp || b.t - a.t).slice(0, 5).map((h) => ({ opp: h.opp, t: h.t, id: h.id }));
   await ensureExtraTables(env);
-  const shares = await env.DB.prepare('SELECT game_id, token FROM game_shares WHERE user_id = ?').bind(u.id).all();
-  const shareOf = Object.fromEntries(shares.results.map(x => [x.game_id, x.token]));
+  const shares = await env.DB.prepare("SELECT game_id, token FROM game_shares WHERE user_id = ?").bind(u.id).all();
+  const shareOf = Object.fromEntries(shares.results.map((x) => [x.game_id, x.token]));
   const isMe = viewer.id === u.id;
   return json({
-    username: u.username, joined: u.created_at, me: isMe,
-    rating: { rating: R.rating, games: R.games, provisional: R.provisional, peak: R.peak, history: R.history.map(h => h.r) },
-    variantRatings: V.map(({ last, ...v }) => v), totals: tot,
+    username: u.username,
+    joined: u.created_at,
+    me: isMe,
+    rating: { rating: R.rating, games: R.games, provisional: R.provisional, peak: R.peak, history: R.history.map((h) => h.r) },
+    variantRatings: V.map(({ last, ...v }) => v),
+    totals: tot,
     puzzles: pz ? { rating: Math.round(pz.rating), solved: pz.solved, bestStreak: pz.best_streak } : null,
-    streak: P.streak, bestStreak: P.bestStreak, badges: P.badges.filter(b => b.earned).map(({ id, icon, name, desc }) => ({ id, icon, name, desc })), badgeTotal: P.badges.length,
-    bestWins, recent: recent.results.map(g => ({ ...g, share: shareOf[g.id] || null, id: isMe || viewer.role === 'admin' ? g.id : null })),
+    streak: P.streak,
+    bestStreak: P.bestStreak,
+    badges: P.badges.filter((b) => b.earned).map(({ id, icon, name: name2, desc }) => ({ id, icon, name: name2, desc })),
+    badgeTotal: P.badges.length,
+    bestWins,
+    recent: recent.results.map((g) => ({ ...g, share: shareOf[g.id] || null, id: isMe || viewer.role === "admin" ? g.id : null }))
   });
 }
 async function listGames(env, user) {
   const { results } = await env.DB.prepare(
-    `SELECT id, variant, pos_id, player_color, preset, result, termination, time_control, opening, ply_count, created_at
+    `SELECT id, variant, pos_id, player_color, preset, result, termination, time_control, opening, ply_count, created_at, extra
      FROM games WHERE user_id = ? ORDER BY created_at DESC LIMIT 100`
   ).bind(user.id).all();
+  for (const g of results) {
+    let ex = {};
+    try {
+      ex = JSON.parse(g.extra || "{}") || {};
+    } catch (e) {
+    }
+    g.opponent = ex.opponent || null;
+    delete g.extra;
+  }
   return json({ games: results });
 }
-// ------------------------------------------------------------ share links and move notes
-// Tables are created on first use, so no manual migration is needed.
-let extraTablesReady = false;
+var extraTablesReady = false;
 async function ensureExtraTables(env) {
   if (extraTablesReady) return;
   await env.DB.batch([
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS game_shares (token TEXT PRIMARY KEY, game_id INTEGER NOT NULL UNIQUE, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS game_notes (game_id INTEGER NOT NULL, ply INTEGER NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (game_id, ply))'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS repertoire (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)'),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS game_shares (token TEXT PRIMARY KEY, game_id INTEGER NOT NULL UNIQUE, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS game_notes (game_id INTEGER NOT NULL, ply INTEGER NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (game_id, ply))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS repertoire (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS online_games (id TEXT PRIMARY KEY, variant TEXT NOT NULL, start_fen TEXT NOT NULL, white_id INTEGER, black_id INTEGER,
+      creator_id INTEGER NOT NULL, moves TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, result TEXT, termination TEXT, base_ms INTEGER NOT NULL, inc_ms INTEGER NOT NULL,
+      white_ms INTEGER NOT NULL, black_ms INTEGER NOT NULL, turn_since INTEGER, draw_offer TEXT, rematch_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, ver INTEGER NOT NULL DEFAULT 0)`),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_online_white ON online_games(white_id, updated_at)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_online_black ON online_games(black_id, updated_at)")
   ]);
   extraTablesReady = true;
 }
 async function ownGame(env, user, id) {
-  const g = await env.DB.prepare('SELECT id, user_id FROM games WHERE id = ?').bind(parseInt(id, 10)).first();
-  return g && (g.user_id === user.id || user.role === 'admin') ? g : null;
+  const g = await env.DB.prepare("SELECT id, user_id FROM games WHERE id = ?").bind(parseInt(id, 10)).first();
+  return g && (g.user_id === user.id || user.role === "admin") ? g : null;
 }
 function newToken() {
-  const b = new Uint8Array(9); crypto.getRandomValues(b);
-  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const b = new Uint8Array(9);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 async function shareGame(env, user, id, on) {
   await ensureExtraTables(env);
   const g = await ownGame(env, user, id);
-  if (!g) return err('Game not found.', 404);
-  if (!on) { await env.DB.prepare('DELETE FROM game_shares WHERE game_id = ?').bind(g.id).run(); return json({ ok: true, token: null }); }
-  const ex = await env.DB.prepare('SELECT token FROM game_shares WHERE game_id = ?').bind(g.id).first();
+  if (!g) return err("Game not found.", 404);
+  if (!on) {
+    await env.DB.prepare("DELETE FROM game_shares WHERE game_id = ?").bind(g.id).run();
+    return json({ ok: true, token: null });
+  }
+  const ex = await env.DB.prepare("SELECT token FROM game_shares WHERE game_id = ?").bind(g.id).first();
   if (ex) return json({ ok: true, token: ex.token });
   const token = newToken();
-  await env.DB.prepare('INSERT INTO game_shares (token, game_id, user_id, created_at) VALUES (?, ?, ?, ?)').bind(token, g.id, g.user_id, now()).run();
+  await env.DB.prepare("INSERT INTO game_shares (token, game_id, user_id, created_at) VALUES (?, ?, ?, ?)").bind(token, g.id, g.user_id, now()).run();
   return json({ ok: true, token });
 }
 async function notesFor(env, gameId) {
-  const { results } = await env.DB.prepare('SELECT ply, text FROM game_notes WHERE game_id = ? ORDER BY ply').bind(gameId).all();
+  const { results } = await env.DB.prepare("SELECT ply, text FROM game_notes WHERE game_id = ? ORDER BY ply").bind(gameId).all();
   return results;
 }
 async function saveNote(request, env, user, id) {
   await ensureExtraTables(env);
   const g = await ownGame(env, user, id);
-  if (!g) return err('Game not found.', 404);
+  if (!g) return err("Game not found.", 404);
   const b = await readJson(request);
   const ply = parseInt(b.ply, 10);
-  if (!(ply >= 0 && ply <= 1000)) return err('Bad move number.');
-  const text = String(b.text || '').trim().slice(0, 1000);
-  if (!text) await env.DB.prepare('DELETE FROM game_notes WHERE game_id = ? AND ply = ?').bind(g.id, ply).run();
-  else await env.DB.prepare('INSERT INTO game_notes (game_id, ply, text, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (game_id, ply) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at')
-    .bind(g.id, ply, text, now()).run();
+  if (!(ply >= 0 && ply <= 1e3)) return err("Bad move number.");
+  const text = String(b.text || "").trim().slice(0, 1e3);
+  if (!text) await env.DB.prepare("DELETE FROM game_notes WHERE game_id = ? AND ply = ?").bind(g.id, ply).run();
+  else await env.DB.prepare("INSERT INTO game_notes (game_id, ply, text, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (game_id, ply) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at").bind(g.id, ply, text, now()).run();
   return json({ ok: true });
 }
-// Opening repertoire (lines and practice progress), one JSON document per player.
 async function getRepertoire(env, user) {
   await ensureExtraTables(env);
-  const r = await env.DB.prepare('SELECT data, updated_at FROM repertoire WHERE user_id = ?').bind(user.id).first();
+  const r = await env.DB.prepare("SELECT data, updated_at FROM repertoire WHERE user_id = ?").bind(user.id).first();
   return json({ data: r ? JSON.parse(r.data) : null, updated: r ? r.updated_at : 0 });
 }
 async function putRepertoire(request, env, user) {
   await ensureExtraTables(env);
   const text = await request.text();
-  if (text.length > 300000) return err('Your repertoire is too big to save (300 KB limit).', 413);
-  let data; try { data = JSON.parse(text).data; } catch (e) { return err('Expected JSON.'); }
-  if (!data || typeof data !== 'object') return err('Bad repertoire.');
-  await env.DB.prepare('INSERT INTO repertoire (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
-    .bind(user.id, JSON.stringify(data), now()).run();
+  if (text.length > 3e5) return err("Your repertoire is too big to save (300 KB limit).", 413);
+  let data;
+  try {
+    data = JSON.parse(text).data;
+  } catch (e) {
+    return err("Expected JSON.");
+  }
+  if (!data || typeof data !== "object") return err("Bad repertoire.");
+  await env.DB.prepare("INSERT INTO repertoire (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at").bind(user.id, JSON.stringify(data), now()).run();
   return json({ ok: true });
 }
-// Public: a shared game, for anyone with the link.
+var STD_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+function chess960StartFen(n) {
+  const r = Array(8).fill(null), free = () => r.map((x, i) => x ? null : i).filter((x) => x !== null);
+  let q = n;
+  const b1 = q % 4;
+  q = Math.floor(q / 4);
+  r[b1 * 2 + 1] = "b";
+  const b2 = q % 4;
+  q = Math.floor(q / 4);
+  r[b2 * 2] = "b";
+  const qi = q % 6;
+  q = Math.floor(q / 6);
+  r[free()[qi]] = "q";
+  const KN = [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [1, 3], [1, 4], [2, 3], [2, 4], [3, 4]][q], f = free();
+  r[f[KN[0]]] = "n";
+  r[f[KN[1]]] = "n";
+  const g = free();
+  r[g[0]] = "r";
+  r[g[1]] = "k";
+  r[g[2]] = "r";
+  const back = r.join("");
+  return `${back}/pppppppp/8/8/8/8/PPPPPPPP/${back.toUpperCase()} w KQkq - 0 1`;
+}
+function replayOnline(g) {
+  const pos = Chess.fromSetup(parseFen(g.start_fen).unwrap()).unwrap();
+  const seen = /* @__PURE__ */ new Map(), key = (p) => makeFen(p.toSetup()).split(" ").slice(0, 4).join(" ");
+  seen.set(key(pos), 1);
+  const ucis = g.moves ? g.moves.split(" ") : [];
+  for (const u of ucis) {
+    const m = normalizeMove(pos, parseUci(u));
+    pos.play(m);
+    const k = key(pos);
+    seen.set(k, (seen.get(k) || 0) + 1);
+  }
+  return { pos, ucis, repeated: Math.max(...seen.values()) };
+}
+function clocksNow(g, t) {
+  const turn = (g.moves ? g.moves.split(" ").length : 0) % 2 === 0 ? "white" : "black";
+  const w = g.white_ms, b = g.black_ms;
+  if (g.status !== "active" || !g.turn_since || !g.base_ms) return { turn, white: w, black: b };
+  const used = t - g.turn_since;
+  return { turn, white: turn === "white" ? w - used : w, black: turn === "black" ? b - used : b };
+}
+async function onlineLoad(env, id) {
+  return env.DB.prepare("SELECT * FROM online_games WHERE id = ?").bind(id).first();
+}
+async function onlineUpdate(env, g, fields) {
+  const keys = Object.keys(fields);
+  const sql = `UPDATE online_games SET ${keys.map((k) => k + " = ?").join(", ")}, updated_at = ?, ver = ver + 1 WHERE id = ? AND ver = ?`;
+  const r = await env.DB.prepare(sql).bind(...keys.map((k) => fields[k]), now(), g.id, g.ver).run();
+  return r.meta.changes === 1;
+}
+async function onlineFinish(env, g, result, termination, extra = {}) {
+  const ok = await onlineUpdate(env, g, Object.assign({ status: "finished", result, termination, draw_offer: null }, extra));
+  if (!ok) return false;
+  const after = await onlineLoad(env, g.id);
+  const names = await env.DB.prepare("SELECT id, username FROM users WHERE id IN (?, ?)").bind(after.white_id, after.black_id).all();
+  const nm = Object.fromEntries(names.results.map((u) => [u.id, u.username]));
+  const moves = after.moves ? after.moves.split(" ") : [];
+  if (moves.length >= 2) {
+    const rows = [["white", after.white_id, after.black_id], ["black", after.black_id, after.white_id]].map(([color, uid, oid]) => {
+      const res = result === "1/2-1/2" ? "draw" : result === "1-0" === (color === "white") ? "win" : "loss";
+      const ex = JSON.stringify({ online: g.id, opponent: nm[oid] || "Friend", names: { white: nm[after.white_id], black: nm[after.black_id] } });
+      return env.DB.prepare(`INSERT INTO games (user_id, variant, pos_id, start_fen, moves, player_color, preset, variety, result, termination, time_control, opening, pgn, ply_count, created_at, extra)
+        VALUES (?, ?, NULL, ?, ?, ?, NULL, NULL, ?, ?, ?, NULL, NULL, ?, ?, ?)`).bind(
+        uid,
+        after.variant,
+        after.start_fen,
+        after.moves,
+        color,
+        res,
+        termination,
+        after.base_ms ? `${after.base_ms / 6e4}+${after.inc_ms / 1e3}` : null,
+        moves.length,
+        now(),
+        ex
+      );
+    });
+    await env.DB.batch(rows);
+  }
+  return true;
+}
+async function onlineView(env, g, user) {
+  const t = now();
+  if (g.status === "active" && g.base_ms && g.turn_since) {
+    const c2 = clocksNow(g, t);
+    if (c2[c2.turn] <= 0) {
+      const fields = c2.turn === "white" ? { white_ms: 0 } : { black_ms: 0 };
+      await onlineFinish(env, g, c2.turn === "white" ? "0-1" : "1-0", "Time", fields);
+      g = await onlineLoad(env, g.id);
+    }
+  }
+  const ids = [g.white_id, g.black_id].filter(Boolean);
+  const names = ids.length ? await env.DB.prepare(`SELECT id, username FROM users WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all() : { results: [] };
+  const nm = Object.fromEntries(names.results.map((u) => [u.id, u.username]));
+  const c = clocksNow(g, t);
+  const you = user.id === g.white_id ? "white" : user.id === g.black_id ? "black" : null;
+  return {
+    id: g.id,
+    variant: g.variant,
+    startFen: g.start_fen,
+    moves: g.moves ? g.moves.split(" ") : [],
+    status: g.status,
+    result: g.result,
+    termination: g.termination,
+    white: g.white_id ? nm[g.white_id] : null,
+    black: g.black_id ? nm[g.black_id] : null,
+    you,
+    creator: g.creator_id === user.id,
+    base: g.base_ms,
+    inc: g.inc_ms,
+    clock: { white: Math.max(0, c.white), black: Math.max(0, c.black), running: !!(g.status === "active" && g.turn_since && g.base_ms) },
+    drawOffer: g.draw_offer,
+    rematch: g.rematch_id,
+    ver: g.ver,
+    now: t
+  };
+}
+async function onlineCreate(request, env, user) {
+  await ensureExtraTables(env);
+  const b = await readJson(request);
+  const base = Math.round(Math.max(0, Math.min(180, Number(b.minutes) || 0)) * 6e4), inc = Math.round(Math.max(0, Math.min(60, Number(b.increment) || 0)) * 1e3);
+  const variant = b.variant === "chess960" ? "chess960" : "standard";
+  let color = b.color === "black" ? "black" : b.color === "white" ? "white" : Math.random() < 0.5 ? "white" : "black";
+  const fen = variant === "chess960" ? chess960StartFen(Number.isInteger(b.pos) && b.pos >= 0 && b.pos < 960 ? b.pos : Math.floor(Math.random() * 960)) : STD_FEN;
+  const id = newToken().slice(0, 10);
+  await env.DB.prepare(`INSERT INTO online_games (id, variant, start_fen, white_id, black_id, creator_id, status, base_ms, inc_ms, white_ms, black_ms, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?)`).bind(id, variant, fen, color === "white" ? user.id : null, color === "black" ? user.id : null, user.id, base, inc, base, base, now(), now()).run();
+  return json({ id });
+}
+async function onlineList(env, user) {
+  await ensureExtraTables(env);
+  const { results } = await env.DB.prepare(`SELECT o.id, o.status, o.variant, o.base_ms, o.inc_ms, o.white_id, o.black_id, o.updated_at, w.username AS white, b.username AS black
+    FROM online_games o LEFT JOIN users w ON w.id = o.white_id LEFT JOIN users b ON b.id = o.black_id
+    WHERE (o.white_id = ? OR o.black_id = ? OR o.creator_id = ?) AND o.status IN ('waiting', 'active') ORDER BY o.updated_at DESC LIMIT 20`).bind(user.id, user.id, user.id).all();
+  return json({ games: results.map((g) => ({ id: g.id, status: g.status, variant: g.variant, base: g.base_ms, inc: g.inc_ms, white: g.white, black: g.black, you: g.white_id === user.id ? "white" : "black" })) });
+}
+async function onlineAction(request, env, user, id, action) {
+  await ensureExtraTables(env);
+  let g = await onlineLoad(env, id);
+  if (!g) return err("Game not found.", 404);
+  if (action === "view") {
+    const v = parseInt(new URL(request.url).searchParams.get("ver") || "-1", 10);
+    if (v === g.ver && !(g.status === "active" && g.base_ms && g.turn_since)) return json({ same: true });
+    return json(await onlineView(env, g, user));
+  }
+  const b = request.method === "POST" ? await readJson(request) : {};
+  const you = user.id === g.white_id ? "white" : user.id === g.black_id ? "black" : null;
+  if (action === "join") {
+    if (g.status !== "waiting") return you ? json(await onlineView(env, g, user)) : err("This game has already started.", 409);
+    if (g.creator_id === user.id) return err("Send the link to a friend \u2014 you can\u2019t play yourself.", 400);
+    const seat = g.white_id ? { black_id: user.id } : { white_id: user.id };
+    if (!await onlineUpdate(env, g, Object.assign({ status: "active" }, seat))) return err("Someone else joined first.", 409);
+    return json(await onlineView(env, await onlineLoad(env, id), user));
+  }
+  if (!you) return err("You are not playing in this game.", 403);
+  if (action === "move") {
+    if (g.status !== "active") return err("The game is not in progress.", 409);
+    if (Number(b.ver) !== g.ver) return json(Object.assign(await onlineView(env, g, user), { stale: true }));
+    const { pos, ucis, repeated } = replayOnline(g);
+    if (pos.turn !== you) return err("It's not your move.", 409);
+    const m = parseUci(String(b.uci || ""));
+    const n = m && m.from !== void 0 ? normalizeMove(pos, m) : null;
+    if (!n || !pos.isLegal(n)) return err("Illegal move.", 400);
+    const t = now(), fields = {};
+    let mine = you === "white" ? g.white_ms : g.black_ms;
+    if (g.base_ms && g.turn_since) {
+      mine -= t - g.turn_since;
+      if (mine <= 0) {
+        await onlineFinish(env, g, you === "white" ? "0-1" : "1-0", "Time", you === "white" ? { white_ms: 0 } : { black_ms: 0 });
+        return json(await onlineView(env, await onlineLoad(env, id), user));
+      }
+      mine += g.inc_ms;
+    }
+    fields[you === "white" ? "white_ms" : "black_ms"] = mine;
+    pos.play(n);
+    const all = ucis.concat([makeUci(n)]);
+    fields.moves = all.join(" ");
+    fields.turn_since = all.length >= 2 ? t : null;
+    if (g.draw_offer && g.draw_offer !== you) fields.draw_offer = null;
+    const out = pos.outcome();
+    let rep = 0;
+    if (!out) {
+      const r2 = replayOnline(Object.assign({}, g, { moves: fields.moves }));
+      rep = r2.repeated;
+    }
+    if (out) {
+      const g2 = Object.assign({}, g);
+      const ok = await onlineUpdate(env, g2, fields);
+      if (!ok) return err("Please try again.", 409);
+      const fresh = await onlineLoad(env, id);
+      await onlineFinish(env, fresh, out.winner ? out.winner === "white" ? "1-0" : "0-1" : "1/2-1/2", out.winner ? "Checkmate" : pos.isStalemate() ? "Stalemate" : "Insufficient material");
+    } else if (rep >= 3 || pos.halfmoves >= 100) {
+      if (!await onlineUpdate(env, g, fields)) return err("Please try again.", 409);
+      await onlineFinish(env, await onlineLoad(env, id), "1/2-1/2", rep >= 3 ? "Threefold repetition" : "Fifty-move rule");
+    } else if (!await onlineUpdate(env, g, fields)) return err("Please try again.", 409);
+    return json(await onlineView(env, await onlineLoad(env, id), user));
+  }
+  if (action === "resign") {
+    if (g.status !== "active") return err("The game is not in progress.", 409);
+    const plies = g.moves ? g.moves.split(" ").length : 0;
+    if (plies < 2) {
+      await onlineUpdate(env, g, { status: "aborted", termination: "Aborted" });
+      return json(await onlineView(env, await onlineLoad(env, id), user));
+    }
+    await onlineFinish(env, g, you === "white" ? "0-1" : "1-0", "Resignation");
+    return json(await onlineView(env, await onlineLoad(env, id), user));
+  }
+  if (action === "draw") {
+    if (g.status !== "active") return err("The game is not in progress.", 409);
+    if (b.action === "offer") await onlineUpdate(env, g, { draw_offer: you });
+    else if (b.action === "accept" && g.draw_offer && g.draw_offer !== you) await onlineFinish(env, g, "1/2-1/2", "Draw agreed");
+    else if (b.action === "decline" && g.draw_offer && g.draw_offer !== you) await onlineUpdate(env, g, { draw_offer: null });
+    return json(await onlineView(env, await onlineLoad(env, id), user));
+  }
+  if (action === "rematch") {
+    if (g.status !== "finished" && g.status !== "aborted") return err("The game is still going.", 409);
+    if (g.rematch_id) return json({ id: g.rematch_id });
+    const nid = newToken().slice(0, 10);
+    const fen = g.variant === "chess960" ? chess960StartFen(Math.floor(Math.random() * 960)) : STD_FEN;
+    await env.DB.prepare(`INSERT INTO online_games (id, variant, start_fen, white_id, black_id, creator_id, status, base_ms, inc_ms, white_ms, black_ms, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`).bind(nid, g.variant, fen, g.black_id, g.white_id, user.id, g.base_ms, g.inc_ms, g.base_ms, g.base_ms, now(), now()).run();
+    await onlineUpdate(env, g, { rematch_id: nid });
+    return json({ id: nid });
+  }
+  return err("Unknown action.", 400);
+}
 async function sharedGame(env, token) {
   await ensureExtraTables(env);
-  if (!/^[A-Za-z0-9_-]{8,20}$/.test(token)) return err('Not found.', 404);
+  if (!/^[A-Za-z0-9_-]{8,20}$/.test(token)) return err("Not found.", 404);
   const g = await env.DB.prepare(
     `SELECT g.id, g.variant, g.start_fen, g.moves, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.created_at, u.username
-     FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id WHERE s.token = ?`).bind(token).first();
-  if (!g) return err('This link is not shared any more.', 404);
-  g.moves = g.moves ? g.moves.split(' ') : [];
+     FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id WHERE s.token = ?`
+  ).bind(token).first();
+  if (!g) return err("This link is not shared any more.", 404);
+  g.moves = g.moves ? g.moves.split(" ") : [];
   g.notes = await notesFor(env, g.id);
   delete g.id;
   return json({ game: g });
 }
 async function getGame(env, user, id) {
-  const g = await env.DB.prepare('SELECT g.*, u.username FROM games g JOIN users u ON u.id = g.user_id WHERE g.id = ?').bind(parseInt(id, 10)).first();
-  if (!g || (g.user_id !== user.id && user.role !== 'admin')) return err('Game not found.', 404);
-  g.moves = g.moves ? g.moves.split(' ') : [];
+  const g = await env.DB.prepare("SELECT g.*, u.username FROM games g JOIN users u ON u.id = g.user_id WHERE g.id = ?").bind(parseInt(id, 10)).first();
+  if (!g || g.user_id !== user.id && user.role !== "admin") return err("Game not found.", 404);
+  g.moves = g.moves ? g.moves.split(" ") : [];
   await ensureExtraTables(env);
   g.notes = await notesFor(env, g.id);
-  const sh = await env.DB.prepare('SELECT token FROM game_shares WHERE game_id = ?').bind(g.id).first();
+  const sh = await env.DB.prepare("SELECT token FROM game_shares WHERE game_id = ?").bind(g.id).first();
   g.share = sh ? sh.token : null;
   g.mine = g.user_id === user.id;
   return json({ game: g });
@@ -539,30 +2281,32 @@ async function leaderboard(env) {
      FROM users u LEFT JOIN games g ON g.user_id = u.id WHERE u.disabled = 0
      GROUP BY u.id ORDER BY (COALESCE(SUM(g.result = 'win'), 0) + 0.5 * COALESCE(SUM(g.result = 'draw'), 0)) DESC, games DESC LIMIT 200`
   ).all();
-  const rated = await env.DB.prepare(RATED_SQL + ' ORDER BY user_id, created_at, id').all();
-  const byUser = new Map();
-  for (const g of rated.results) { if (!byUser.has(g.user_id)) byUser.set(g.user_id, []); byUser.get(g.user_id).push(g); }
+  const rated = await env.DB.prepare(RATED_SQL + " ORDER BY user_id, created_at, id").all();
+  const byUser = /* @__PURE__ */ new Map();
+  for (const g of rated.results) {
+    if (!byUser.has(g.user_id)) byUser.set(g.user_id, []);
+    byUser.get(g.user_id).push(g);
+  }
   for (const p of results) {
     const r = byUser.has(p.id) ? ratingFrom(byUser.get(p.id)) : null;
-    p.rating = r && r.games ? r.rating : null; p.rated_games = r ? r.games : 0; p.provisional = r ? r.provisional : true;
+    p.rating = r && r.games ? r.rating : null;
+    p.rated_games = r ? r.games : 0;
+    p.provisional = r ? r.provisional : true;
   }
   results.sort((a, b) => (b.rating != null) - (a.rating != null) || (b.rating || 0) - (a.rating || 0));
   return json({ players: results });
 }
-
-
-// ------------------------------------------------------------ API: games database (imported master/online games)
-const DB_HOSTS = ['lichess.org', 'api.chess.com'];
+var DB_HOSTS = ["lichess.org", "api.chess.com"];
 async function dbMeta(env) {
-  const row = await env.DB.prepare('SELECT COUNT(*) AS count, COALESCE(MAX(id), 0) AS maxId FROM db_games').first();
+  const row = await env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(MAX(id), 0) AS maxId FROM db_games").first();
   const { results } = await env.DB.prepare(
-    'SELECT source, source_ref, COUNT(*) AS n, MIN(year) AS y1, MAX(year) AS y2 FROM db_games GROUP BY source, source_ref ORDER BY source, source_ref'
+    "SELECT source, source_ref, COUNT(*) AS n, MIN(year) AS y1, MAX(year) AS y2 FROM db_games GROUP BY source, source_ref ORDER BY source, source_ref"
   ).all();
   return json({ count: row.count, maxId: row.maxId, sources: results });
 }
 async function dbList(env, url) {
-  const after = parseInt(url.searchParams.get('after') || '0', 10) || 0;
-  const limit = Math.min(1000, Math.max(1, parseInt(url.searchParams.get('limit') || '1000', 10) || 1000));
+  const after = parseInt(url.searchParams.get("after") || "0", 10) || 0;
+  const limit = Math.min(1e3, Math.max(1, parseInt(url.searchParams.get("limit") || "1000", 10) || 1e3));
   const { results } = await env.DB.prepare(
     `SELECT id, white AS w, black AS b, white_elo AS we, black_elo AS be, result AS r, year AS y, event AS ev, eco, opening AS op, source AS src, moves AS mv
      FROM db_games WHERE id > ? ORDER BY id LIMIT ?`
@@ -570,144 +2314,158 @@ async function dbList(env, url) {
   return json({ games: results });
 }
 async function dbGet(env, id) {
-  const g = await env.DB.prepare('SELECT * FROM db_games WHERE id = ?').bind(parseInt(id, 10)).first();
-  return g ? json({ game: g }) : err('Game not found.', 404);
+  const g = await env.DB.prepare("SELECT * FROM db_games WHERE id = ?").bind(parseInt(id, 10)).first();
+  return g ? json({ game: g }) : err("Game not found.", 404);
 }
 async function dbImport(request, env) {
   const b = await readJson(request);
-  if (!Array.isArray(b.games) || b.games.length > 50) return err('Send up to 50 games at a time.');
+  if (!Array.isArray(b.games) || b.games.length > 50) return err("Send up to 50 games at a time.");
   const t = now();
   const stmts = [];
   for (const g of b.games) {
-    if (!g || typeof g.moves !== 'string' || !g.moves.trim() || g.moves.length > 6000) continue;
+    if (!g || typeof g.moves !== "string" || !g.moves.trim() || g.moves.length > 6e3) continue;
     const year = parseInt(g.year, 10);
     stmts.push(env.DB.prepare(
       `INSERT OR IGNORE INTO db_games (source, source_ref, white, black, white_elo, black_elo, result, date, year, event, site, eco, opening, moves, ply, dedupe, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(str(g.source, 20) || 'pgn', str(g.source_ref, 120), str(g.white, 80), str(g.black, 80),
-      parseInt(g.white_elo, 10) || null, parseInt(g.black_elo, 10) || null, ['1-0', '0-1', '1/2-1/2'].includes(g.result) ? g.result : '*',
-      str(g.date, 12), year > 0 && year < 3000 ? year : null, str(g.event, 120), str(g.site, 160), str(g.eco, 4), str(g.opening, 120),
-      g.moves.trim(), g.moves.trim().split(' ').length, str(g.dedupe, 200), t));
+    ).bind(
+      str(g.source, 20) || "pgn",
+      str(g.source_ref, 120),
+      str(g.white, 80),
+      str(g.black, 80),
+      parseInt(g.white_elo, 10) || null,
+      parseInt(g.black_elo, 10) || null,
+      ["1-0", "0-1", "1/2-1/2"].includes(g.result) ? g.result : "*",
+      str(g.date, 12),
+      year > 0 && year < 3e3 ? year : null,
+      str(g.event, 120),
+      str(g.site, 160),
+      str(g.eco, 4),
+      str(g.opening, 120),
+      g.moves.trim(),
+      g.moves.trim().split(" ").length,
+      str(g.dedupe, 200),
+      t
+    ));
   }
   if (!stmts.length) return json({ ok: true, added: 0 });
   const res = await env.DB.batch(stmts);
-  const added = res.reduce((n, r) => n + ((r.meta && r.meta.changes) || 0), 0);
+  const added = res.reduce((n, r) => n + (r.meta && r.meta.changes || 0), 0);
   return json({ ok: true, added, skipped: stmts.length - added });
 }
 async function dbDelete(request, env) {
   const b = await readJson(request);
-  if (!b.source) return err('Missing source.');
-  const res = b.source_ref == null
-    ? await env.DB.prepare('DELETE FROM db_games WHERE source = ? AND source_ref IS NULL').bind(String(b.source)).run()
-    : await env.DB.prepare('DELETE FROM db_games WHERE source = ? AND source_ref = ?').bind(String(b.source), String(b.source_ref)).run();
+  if (!b.source) return err("Missing source.");
+  const res = b.source_ref == null ? await env.DB.prepare("DELETE FROM db_games WHERE source = ? AND source_ref IS NULL").bind(String(b.source)).run() : await env.DB.prepare("DELETE FROM db_games WHERE source = ? AND source_ref = ?").bind(String(b.source), String(b.source_ref)).run();
   return json({ ok: true, deleted: res.meta.changes });
 }
-// Admin-only pass-through to Lichess / Chess.com public endpoints (avoids browser cross-site limits).
 async function dbProxy(env, url) {
   let target;
-  try { target = new URL(url.searchParams.get('url') || ''); } catch (e) { return err('Bad address.'); }
-  if (target.protocol !== 'https:' || !DB_HOSTS.includes(target.hostname)) return err('Only Lichess and Chess.com addresses are allowed.');
-  const accept = target.hostname === 'lichess.org' ? 'application/x-chess-pgn' : 'application/json';
-  const r = await fetch(target.toString(), { headers: { 'user-agent': 'CheckBlitz chess site (games database import)', accept } });
-  return new Response(r.body, { status: r.status, headers: { 'content-type': r.headers.get('content-type') || 'text/plain', 'cache-control': 'no-store' } });
+  try {
+    target = new URL(url.searchParams.get("url") || "");
+  } catch (e) {
+    return err("Bad address.");
+  }
+  if (target.protocol !== "https:" || !DB_HOSTS.includes(target.hostname)) return err("Only Lichess and Chess.com addresses are allowed.");
+  const accept = target.hostname === "lichess.org" ? "application/x-chess-pgn" : "application/json";
+  const r = await fetch(target.toString(), { headers: { "user-agent": "CheckBlitz chess site (games database import)", accept } });
+  return new Response(r.body, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "text/plain", "cache-control": "no-store" } });
 }
-
-// Endgame tablebase: every position with up to 7 pieces is solved (Syzygy 7-piece tables, 18.4 TB),
-// looked up on the free public tablebase server. Results never change, so they are cached for a month.
-const TB_FEN_RE = /^[1-8pnbrqkPNBRQK\/]{15,72} [wb] - (-|[a-h][36]) \d+ \d+$/;
+var TB_FEN_RE = /^[1-8pnbrqkPNBRQK\/]{15,72} [wb] - (-|[a-h][36]) \d+ \d+$/;
 async function tablebase(env, url) {
-  const fen = String(url.searchParams.get('fen') || '').trim().replace(/_/g, ' ');
-  if (!TB_FEN_RE.test(fen)) return err('Bad position (castling rights are not allowed in tablebase positions).');
-  const pieces = fen.split(' ')[0].replace(/[^a-zA-Z]/g, '').length;
-  if (pieces > 7) return err('The tablebase covers positions with at most 7 pieces (kings included).');
-  const base = env.TB_UPSTREAM || 'https://tablebase.lichess.ovh';
+  const fen = String(url.searchParams.get("fen") || "").trim().replace(/_/g, " ");
+  if (!TB_FEN_RE.test(fen)) return err("Bad position (castling rights are not allowed in tablebase positions).");
+  const pieces = fen.split(" ")[0].replace(/[^a-zA-Z]/g, "").length;
+  if (pieces > 7) return err("The tablebase covers positions with at most 7 pieces (kings included).");
+  const base = env.TB_UPSTREAM || "https://tablebase.lichess.ovh";
   const target = `${base}/standard?fen=${encodeURIComponent(fen)}`;
   const cache = caches.default;
-  const key = new Request('https://tablebase.cache/standard?fen=' + encodeURIComponent(fen));
+  const key = new Request("https://tablebase.cache/standard?fen=" + encodeURIComponent(fen));
   let r = await cache.match(key);
   if (!r) {
     let up;
-    try { up = await fetch(target, { headers: { accept: 'application/json', 'user-agent': 'CheckBlitz chess site' } }); }
-    catch (e) { return err('The tablebase server could not be reached. Try again in a moment.', 502); }
-    if (up.status === 429) return err('The tablebase is busy. Try again in a few seconds.', 503);
-    if (up.status === 404) return err('This position is not in the tablebase.', 404);
+    try {
+      up = await fetch(target, { headers: { accept: "application/json", "user-agent": "CheckBlitz chess site" } });
+    } catch (e) {
+      return err("The tablebase server could not be reached. Try again in a moment.", 502);
+    }
+    if (up.status === 429) return err("The tablebase is busy. Try again in a few seconds.", 503);
+    if (up.status === 404) return err("This position is not in the tablebase.", 404);
     if (!up.ok) return err(`Tablebase error (${up.status}).`, 502);
-    r = new Response(await up.text(), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=2592000' } });
+    r = new Response(await up.text(), { headers: { "content-type": "application/json", "cache-control": "public, max-age=2592000" } });
     await cache.put(key, r.clone());
   }
-  return new Response(r.body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  return new Response(r.body, { headers: { "content-type": "application/json", "cache-control": "no-store" } });
 }
-
-// Lichess opening explorer (Masters = OTB games of 2200+ players since 1952; Lichess = all rated Lichess games).
-// Needs a Lichess personal API token saved as the Worker secret LICHESS_TOKEN.
-const UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+var UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
 async function lichessExplorer(env, url) {
-  const db = url.searchParams.get('db') === 'lichess' ? 'lichess' : 'masters';
-  const play = (url.searchParams.get('play') || '').split(',').filter(Boolean);
-  if (play.length > 80 || !play.every(m => UCI_RE.test(m))) return err('Bad moves.');
+  const db = url.searchParams.get("db") === "lichess" ? "lichess" : "masters";
+  const play = (url.searchParams.get("play") || "").split(",").filter(Boolean);
+  if (play.length > 80 || !play.every((m) => UCI_RE.test(m))) return err("Bad moves.");
   if (!env.LICHESS_TOKEN) return json({ needToken: true }, 503);
-  const q = new URLSearchParams({ play: play.join(','), moves: '15' });
-  if (db === 'masters') q.set('topGames', '15');
-  else { q.set('topGames', '4'); q.set('recentGames', '4'); q.set('variant', 'standard'); }
+  const q = new URLSearchParams({ play: play.join(","), moves: "15" });
+  if (db === "masters") q.set("topGames", "15");
+  else {
+    q.set("topGames", "4");
+    q.set("recentGames", "4");
+    q.set("variant", "standard");
+  }
   const target = `https://explorer.lichess.org/${db}?${q}`;
   const cache = caches.default;
   const key = new Request(target);
   let r = await cache.match(key);
   if (!r) {
-    const up = await fetch(target, { headers: { authorization: 'Bearer ' + env.LICHESS_TOKEN, accept: 'application/json', 'user-agent': 'CheckBlitz chess site' } });
+    const up = await fetch(target, { headers: { authorization: "Bearer " + env.LICHESS_TOKEN, accept: "application/json", "user-agent": "CheckBlitz chess site" } });
     if (up.status === 401 || up.status === 403) return json({ badToken: true }, 503);
-    if (up.status === 429) return err('Lichess is busy right now (too many requests). Try again in a minute.', 503);
+    if (up.status === 429) return err("Lichess is busy right now (too many requests). Try again in a minute.", 503);
     if (!up.ok) return err(`Lichess explorer error (${up.status}).`, 502);
-    r = new Response(await up.text(), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${db === 'masters' ? 86400 : 3600}` } });
+    r = new Response(await up.text(), { headers: { "content-type": "application/json", "cache-control": `public, max-age=${db === "masters" ? 86400 : 3600}` } });
     await cache.put(key, r.clone());
   }
-  return new Response(r.body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  return new Response(r.body, { headers: { "content-type": "application/json", "cache-control": "no-store" } });
 }
 async function lichessGamePgn(env, url) {
-  const db = url.searchParams.get('db') === 'lichess' ? 'lichess' : 'masters';
-  const id = url.searchParams.get('id') || '';
-  if (!/^[A-Za-z0-9]{8}$/.test(id)) return err('Bad game id.');
-  const target = db === 'masters' ? `https://explorer.lichess.org/masters/pgn/${id}` : `https://lichess.org/game/export/${id}?clocks=false&evals=false`;
-  const headers = { accept: 'application/x-chess-pgn', 'user-agent': 'CheckBlitz chess site' };
-  if (env.LICHESS_TOKEN) headers.authorization = 'Bearer ' + env.LICHESS_TOKEN;
+  const db = url.searchParams.get("db") === "lichess" ? "lichess" : "masters";
+  const id = url.searchParams.get("id") || "";
+  if (!/^[A-Za-z0-9]{8}$/.test(id)) return err("Bad game id.");
+  const target = db === "masters" ? `https://explorer.lichess.org/masters/pgn/${id}` : `https://lichess.org/game/export/${id}?clocks=false&evals=false`;
+  const headers = { accept: "application/x-chess-pgn", "user-agent": "CheckBlitz chess site" };
+  if (env.LICHESS_TOKEN) headers.authorization = "Bearer " + env.LICHESS_TOKEN;
   const up = await fetch(target, { headers });
-  if (!up.ok) return err(up.status === 404 ? 'Game not found on Lichess.' : `Lichess error (${up.status}).`, up.status === 404 ? 404 : 502);
-  return new Response(await up.text(), { headers: { 'content-type': 'application/x-chess-pgn; charset=utf-8', 'cache-control': 'no-store' } });
+  if (!up.ok) return err(up.status === 404 ? "Game not found on Lichess." : `Lichess error (${up.status}).`, up.status === 404 ? 404 : 502);
+  return new Response(await up.text(), { headers: { "content-type": "application/x-chess-pgn; charset=utf-8", "cache-control": "no-store" } });
 }
-
-// ------------------------------------------------------------ API: puzzles (Lichess puzzle set, CC0)
 async function puzzleStats(env, user) {
-  let st = await env.DB.prepare('SELECT * FROM puzzle_stats WHERE user_id = ?').bind(user.id).first();
+  let st = await env.DB.prepare("SELECT * FROM puzzle_stats WHERE user_id = ?").bind(user.id).first();
   if (!st) {
-    await env.DB.prepare('INSERT OR IGNORE INTO puzzle_stats (user_id, updated_at) VALUES (?, ?)').bind(user.id, now()).run();
-    st = await env.DB.prepare('SELECT * FROM puzzle_stats WHERE user_id = ?').bind(user.id).first();
+    await env.DB.prepare("INSERT OR IGNORE INTO puzzle_stats (user_id, updated_at) VALUES (?, ?)").bind(user.id, now()).run();
+    st = await env.DB.prepare("SELECT * FROM puzzle_stats WHERE user_id = ?").bind(user.id).first();
   }
   return st;
 }
 async function puzzlesMe(env, user) {
   const st = await puzzleStats(env, user);
-  const { results } = await env.DB.prepare('SELECT puzzle_id AS id, ok FROM puzzle_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 400').bind(user.id).all();
+  const { results } = await env.DB.prepare("SELECT puzzle_id AS id, ok FROM puzzle_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 400").bind(user.id).all();
   return json({ stats: { ...st, rating: Math.round(st.rating) }, recent: results });
 }
-const puzzleBand = r => Math.min(2900, Math.max(400, Math.floor(r / 100) * 100));
+var puzzleBand = (r) => Math.min(2900, Math.max(400, Math.floor(r / 100) * 100));
 async function findPuzzle(env, request, id, band) {
-  const file = new URL(`/data/puzzles/r${String(band).padStart(4, '0')}.json`, request.url);
+  const file = new URL(`/data/puzzles/r${String(band).padStart(4, "0")}.json`, request.url);
   const r = await env.ASSETS.fetch(new Request(file));
   if (!r.ok) return null;
   const list = await r.json();
-  return list.find(p => p[0] === id) || null;
+  return list.find((p) => p[0] === id) || null;
 }
 async function puzzlesResult(request, env, user) {
   const b = await readJson(request);
-  const id = String(b.id || '');
-  if (!/^[A-Za-z0-9]{5,8}$/.test(id)) return err('Bad puzzle.');
+  const id = String(b.id || "");
+  if (!/^[A-Za-z0-9]{5,8}$/.test(id)) return err("Bad puzzle.");
   const pz = await findPuzzle(env, request, id, puzzleBand(parseInt(b.band, 10) || 0));
-  if (!pz) return err('Unknown puzzle.');
+  if (!pz) return err("Unknown puzzle.");
   const ok = b.ok ? 1 : 0;
   const st = await puzzleStats(env, user);
-  const seen = await env.DB.prepare('SELECT 1 FROM puzzle_attempts WHERE user_id = ? AND puzzle_id = ? LIMIT 1').bind(user.id, id).first();
+  const seen = await env.DB.prepare("SELECT 1 FROM puzzle_attempts WHERE user_id = ? AND puzzle_id = ? LIMIT 1").bind(user.id, id).first();
   if (seen) {
-    // Repeats are practice: no rating change.
     return json({ rated: false, rating: Math.round(st.rating), delta: 0 });
   }
   const K = st.played < 20 ? 60 : st.played < 60 ? 32 : 20;
@@ -715,68 +2473,74 @@ async function puzzlesResult(request, env, user) {
   const rating = Math.max(100, Math.min(3500, st.rating + K * (ok - expected)));
   const streak = ok ? st.streak + 1 : 0;
   await env.DB.batch([
-    env.DB.prepare('UPDATE puzzle_stats SET rating = ?, played = played + 1, solved = solved + ?, streak = ?, best_streak = MAX(best_streak, ?), updated_at = ? WHERE user_id = ?')
-      .bind(rating, ok, streak, streak, now(), user.id),
-    env.DB.prepare('INSERT INTO puzzle_attempts (user_id, puzzle_id, ok, rating_after, created_at) VALUES (?, ?, ?, ?, ?)').bind(user.id, id, ok, Math.round(rating), now()),
+    env.DB.prepare("UPDATE puzzle_stats SET rating = ?, played = played + 1, solved = solved + ?, streak = ?, best_streak = MAX(best_streak, ?), updated_at = ? WHERE user_id = ?").bind(rating, ok, streak, streak, now(), user.id),
+    env.DB.prepare("INSERT INTO puzzle_attempts (user_id, puzzle_id, ok, rating_after, created_at) VALUES (?, ?, ?, ?, ?)").bind(user.id, id, ok, Math.round(rating), now())
   ]);
   return json({ rated: true, rating: Math.round(rating), delta: Math.round(rating) - Math.round(st.rating), streak });
 }
 async function puzzlesRush(request, env, user) {
   const b = await readJson(request);
   const score = Math.max(0, Math.min(300, parseInt(b.score, 10) || 0));
-  const col = String(b.mode) === '5' ? 'rush5_best' : 'rush3_best';
+  const col = String(b.mode) === "5" ? "rush5_best" : "rush3_best";
   await puzzleStats(env, user);
   await env.DB.prepare(`UPDATE puzzle_stats SET ${col} = MAX(${col}, ?), updated_at = ? WHERE user_id = ?`).bind(score, now(), user.id).run();
-  const st = await env.DB.prepare('SELECT rush3_best, rush5_best FROM puzzle_stats WHERE user_id = ?').bind(user.id).first();
+  const st = await env.DB.prepare("SELECT rush3_best, rush5_best FROM puzzle_stats WHERE user_id = ?").bind(user.id).first();
   return json({ best: st[col], stats: st });
 }
 async function puzzlesLeaderboard(env) {
   const { results } = await env.DB.prepare(
     `SELECT u.username, ROUND(p.rating) AS rating, p.played, p.solved, p.best_streak, p.rush3_best, p.rush5_best
      FROM puzzle_stats p JOIN users u ON u.id = p.user_id WHERE p.played > 0 OR p.rush3_best > 0 OR p.rush5_best > 0
-     ORDER BY p.rating DESC LIMIT 100`).all();
+     ORDER BY p.rating DESC LIMIT 100`
+  ).all();
   return json({ players: results });
 }
-
-// ------------------------------------------------------------ API: learn from your mistakes
-// Mistakes and blunders found by game review become personal puzzles, repeated at growing intervals.
-const MISTAKE_DAYS = [0, 1, 3, 7, 21, 60]; // wait after a correct answer, by box; box 5 = learned
-const MISTAKE_RETRY_MS = 5 * 60 * 1000;    // a miss comes back after 5 minutes
-const MISTAKES_MAX = 600;
-let mistakesTable = false;
+var MISTAKE_DAYS = [0, 1, 3, 7, 21, 60];
+var MISTAKE_RETRY_MS = 5 * 60 * 1e3;
+var MISTAKES_MAX = 600;
+var mistakesTable = false;
 async function ensureMistakes(env) {
   if (mistakesTable) return;
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS mistakes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, pos_key TEXT NOT NULL,
       data TEXT NOT NULL, box INTEGER NOT NULL DEFAULT 0, due_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, solved INTEGER NOT NULL DEFAULT 0,
       repeats INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, UNIQUE (user_id, pos_key))`),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_mistakes_due ON mistakes(user_id, due_at)'),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_mistakes_due ON mistakes(user_id, due_at)")
   ]);
   mistakesTable = true;
 }
-const MUCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/;
-const FEN_RE = /^[1-8pnbrqkPNBRQK\/]{15,90} [wb] [-A-Ha-hKQkq]{1,6} (-|[a-h][36])( \d+ \d+)?$/;
+var MUCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/;
+var FEN_RE = /^[1-8pnbrqkPNBRQK\/]{15,90} [wb] [-A-Ha-hKQkq]{1,6} (-|[a-h][36])( \d+ \d+)?$/;
 function cleanMistake(m) {
-  if (!m || typeof m !== 'object') return null;
-  const fen = String(m.fen || '').trim();
+  if (!m || typeof m !== "object") return null;
+  const fen = String(m.fen || "").trim();
   if (!FEN_RE.test(fen)) return null;
   const moves = Array.isArray(m.moves) ? m.moves.map(String) : [];
-  if (moves.length < 1 || moves.length > 12 || !moves.every(u => MUCI_RE.test(u))) return null;
+  if (moves.length < 1 || moves.length > 12 || !moves.every((u) => MUCI_RE.test(u))) return null;
   const setup = m.setup == null ? null : String(m.setup);
   if (setup !== null && !MUCI_RE.test(setup)) return null;
   const alt = m.alt == null ? null : String(m.alt);
   if (alt !== null && !MUCI_RE.test(alt)) return null;
-  const posKey = String(m.posKey || '').trim();
-  if (!FEN_RE.test(posKey + ' 0 1') && !FEN_RE.test(posKey)) return null;
-  const txt = (v, n) => (v == null ? null : String(v).slice(0, n));
+  const posKey = String(m.posKey || "").trim();
+  if (!FEN_RE.test(posKey + " 0 1") && !FEN_RE.test(posKey)) return null;
+  const txt = (v, n) => v == null ? null : String(v).slice(0, n);
   const data = {
-    fen, setup, moves, alt,
-    played: txt(m.played, 6), playedSan: txt(m.playedSan, 12), bestSan: txt(m.bestSan, 12),
-    cls: m.cls === 'blunder' ? 'blunder' : 'mistake', loss: Math.max(0, Math.min(100, Math.round(+m.loss || 0))),
-    moveNo: Math.max(1, Math.min(999, parseInt(m.moveNo, 10) || 1)), color: m.color === 'black' ? 'black' : 'white',
-    label: txt(m.label, 120), date: Math.max(0, parseInt(m.date, 10) || now()), variant: txt(m.variant, 24),
+    fen,
+    setup,
+    moves,
+    alt,
+    played: txt(m.played, 6),
+    playedSan: txt(m.playedSan, 12),
+    bestSan: txt(m.bestSan, 12),
+    cls: m.cls === "blunder" ? "blunder" : "mistake",
+    loss: Math.max(0, Math.min(100, Math.round(+m.loss || 0))),
+    moveNo: Math.max(1, Math.min(999, parseInt(m.moveNo, 10) || 1)),
+    color: m.color === "black" ? "black" : "white",
+    label: txt(m.label, 120),
+    date: Math.max(0, parseInt(m.date, 10) || now()),
+    variant: txt(m.variant, 24)
   };
-  return { posKey: posKey.split(' ').slice(0, 4).join(' '), data: JSON.stringify(data) };
+  return { posKey: posKey.split(" ").slice(0, 4).join(" "), data: JSON.stringify(data) };
 }
 async function mistakesSave(request, env, user) {
   await ensureMistakes(env);
@@ -786,221 +2550,225 @@ async function mistakesSave(request, env, user) {
   const total0 = await mistakesCount(env, user);
   let added = 0, repeated = 0;
   for (const it of items) {
-    const ex = await env.DB.prepare('SELECT id FROM mistakes WHERE user_id = ? AND pos_key = ?').bind(user.id, it.posKey).first();
+    const ex = await env.DB.prepare("SELECT id FROM mistakes WHERE user_id = ? AND pos_key = ?").bind(user.id, it.posKey).first();
     if (ex) {
-      // The same mistake again in a new game: back to the start of the queue.
-      await env.DB.prepare('UPDATE mistakes SET data = ?, box = 0, due_at = ?, repeats = repeats + 1 WHERE id = ?').bind(it.data, now(), ex.id).run();
+      await env.DB.prepare("UPDATE mistakes SET data = ?, box = 0, due_at = ?, repeats = repeats + 1 WHERE id = ?").bind(it.data, now(), ex.id).run();
       repeated++;
     } else if (total0 + added < MISTAKES_MAX) {
-      await env.DB.prepare('INSERT INTO mistakes (user_id, pos_key, data, box, due_at, created_at) VALUES (?, ?, ?, 0, ?, ?)').bind(user.id, it.posKey, it.data, now(), now()).run();
+      await env.DB.prepare("INSERT INTO mistakes (user_id, pos_key, data, box, due_at, created_at) VALUES (?, ?, ?, 0, ?, ?)").bind(user.id, it.posKey, it.data, now(), now()).run();
       added++;
     }
   }
   return json({ added, repeated, total: total0 + added });
 }
 async function mistakesCount(env, user) {
-  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM mistakes WHERE user_id = ?').bind(user.id).first();
+  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM mistakes WHERE user_id = ?").bind(user.id).first();
   return r ? r.n : 0;
 }
 async function mistakesList(env, user) {
   await ensureMistakes(env);
-  const { results } = await env.DB.prepare('SELECT id, data, box, due_at, tries, solved, repeats FROM mistakes WHERE user_id = ? AND due_at <= ? AND box < 5 ORDER BY due_at, id LIMIT 60')
-    .bind(user.id, now()).all();
+  const { results } = await env.DB.prepare("SELECT id, data, box, due_at, tries, solved, repeats FROM mistakes WHERE user_id = ? AND due_at <= ? AND box < 5 ORDER BY due_at, id LIMIT 60").bind(user.id, now()).all();
   const c = await env.DB.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN box >= 5 THEN 1 ELSE 0 END) AS learned,
       SUM(CASE WHEN box < 5 AND due_at <= ? THEN 1 ELSE 0 END) AS due, MIN(CASE WHEN box < 5 AND due_at > ? THEN due_at END) AS next_due
     FROM mistakes WHERE user_id = ?`).bind(now(), now(), user.id).first();
   return json({
-    items: results.map(r => ({ id: r.id, box: r.box, tries: r.tries, solved: r.solved, repeats: r.repeats, ...JSON.parse(r.data) })),
-    counts: { total: c.total || 0, learned: c.learned || 0, due: c.due || 0, nextDue: c.next_due || null },
+    items: results.map((r) => ({ id: r.id, box: r.box, tries: r.tries, solved: r.solved, repeats: r.repeats, ...JSON.parse(r.data) })),
+    counts: { total: c.total || 0, learned: c.learned || 0, due: c.due || 0, nextDue: c.next_due || null }
   });
 }
 async function mistakesResult(request, env, user, id) {
   await ensureMistakes(env);
   const b = await readJson(request);
-  const row = await env.DB.prepare('SELECT box FROM mistakes WHERE id = ? AND user_id = ?').bind(id, user.id).first();
-  if (!row) return err('Not found.', 404);
+  const row = await env.DB.prepare("SELECT box FROM mistakes WHERE id = ? AND user_id = ?").bind(id, user.id).first();
+  if (!row) return err("Not found.", 404);
   const ok = !!b.ok;
   const box = ok ? Math.min(5, row.box + 1) : 0;
-  const due = ok ? now() + MISTAKE_DAYS[box] * 86400000 : now() + MISTAKE_RETRY_MS;
-  await env.DB.prepare('UPDATE mistakes SET box = ?, due_at = ?, tries = tries + 1, solved = solved + ? WHERE id = ?').bind(box, due, ok ? 1 : 0, id).run();
+  const due = ok ? now() + MISTAKE_DAYS[box] * 864e5 : now() + MISTAKE_RETRY_MS;
+  await env.DB.prepare("UPDATE mistakes SET box = ?, due_at = ?, tries = tries + 1, solved = solved + ? WHERE id = ?").bind(box, due, ok ? 1 : 0, id).run();
   return json({ box, due_at: due, learned: box >= 5, days: ok ? MISTAKE_DAYS[box] : 0 });
 }
 async function mistakesDelete(env, user, id) {
   await ensureMistakes(env);
-  await env.DB.prepare('DELETE FROM mistakes WHERE id = ? AND user_id = ?').bind(id, user.id).run();
+  await env.DB.prepare("DELETE FROM mistakes WHERE id = ? AND user_id = ?").bind(id, user.id).run();
   return json({ ok: true });
 }
-
-// ------------------------------------------------------------ API: which saved games you have reviewed
-let reviewedTable = false;
+var reviewedTable = false;
 async function ensureReviewed(env) {
   if (reviewedTable) return;
-  await env.DB.prepare('CREATE TABLE IF NOT EXISTS reviewed_games (user_id INTEGER NOT NULL, game_id INTEGER NOT NULL, reviewed_at INTEGER NOT NULL, PRIMARY KEY (user_id, game_id))').run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS reviewed_games (user_id INTEGER NOT NULL, game_id INTEGER NOT NULL, reviewed_at INTEGER NOT NULL, PRIMARY KEY (user_id, game_id))").run();
   reviewedTable = true;
 }
 async function reviewedList(env, user) {
   await ensureReviewed(env);
-  const { results } = await env.DB.prepare('SELECT game_id FROM reviewed_games WHERE user_id = ?').bind(user.id).all();
-  return json({ ids: results.map(r => r.game_id) });
+  const { results } = await env.DB.prepare("SELECT game_id FROM reviewed_games WHERE user_id = ?").bind(user.id).all();
+  return json({ ids: results.map((r) => r.game_id) });
 }
 async function reviewedMark(request, env, user) {
   await ensureReviewed(env);
   const id = parseInt((await readJson(request)).id, 10);
-  if (!(id > 0)) return err('Bad game.');
-  const g = await env.DB.prepare('SELECT 1 FROM games WHERE id = ? AND user_id = ?').bind(id, user.id).first();
-  if (!g) return err('Not your game.', 404);
-  await env.DB.prepare('INSERT OR REPLACE INTO reviewed_games (user_id, game_id, reviewed_at) VALUES (?, ?, ?)').bind(user.id, id, now()).run();
+  if (!(id > 0)) return err("Bad game.");
+  const g = await env.DB.prepare("SELECT 1 FROM games WHERE id = ? AND user_id = ?").bind(id, user.id).first();
+  if (!g) return err("Not your game.", 404);
+  await env.DB.prepare("INSERT OR REPLACE INTO reviewed_games (user_id, game_id, reviewed_at) VALUES (?, ?, ?)").bind(user.id, id, now()).run();
   return json({ ok: true });
 }
-
-// ------------------------------------------------------------ router
 async function handleApi(request, env, path) {
   const method = request.method;
-  if (method !== 'GET' && !sameOrigin(request)) return err('Bad origin.', 403);
-
-  if (path === '/api/signup' && method === 'POST') return signup(request, env);
-  if (path === '/api/login' && method === 'POST') return login(request, env);
-  if (path === '/api/logout' && method === 'POST') return logout(request, env);
-
+  if (method !== "GET" && !sameOrigin(request)) return err("Bad origin.", 403);
+  if (path === "/api/signup" && method === "POST") return signup(request, env);
+  if (path === "/api/login" && method === "POST") return login(request, env);
+  if (path === "/api/logout" && method === "POST") return logout(request, env);
   const sg = path.match(/^\/api\/shared\/([A-Za-z0-9_-]+)$/);
-  if (sg && method === 'GET') return sharedGame(env, sg[1]);
+  if (sg && method === "GET") return sharedGame(env, sg[1]);
   const user = await currentUser(request, env);
-  if (path === '/api/me' && method === 'GET') return user ? json({ user }) : err('Not logged in.', 401);
-  if (!user) return err('Not logged in.', 401);
-  if (path === '/api/password' && method === 'POST') return changePassword(request, env, user);
-  if (path === '/api/games' && method === 'POST') return saveGame(request, env, user);
-  if (path === '/api/reviewed' && method === 'GET') return reviewedList(env, user);
-  if (path === '/api/reviewed' && method === 'POST') return reviewedMark(request, env, user);
-  if (path === '/api/games' && method === 'GET') return listGames(env, user);
+  if (path === "/api/me" && method === "GET") return user ? json({ user }) : err("Not logged in.", 401);
+  if (!user) return err("Not logged in.", 401);
+  if (path === "/api/password" && method === "POST") return changePassword(request, env, user);
+  if (path === "/api/games" && method === "POST") return saveGame(request, env, user);
+  if (path === "/api/reviewed" && method === "GET") return reviewedList(env, user);
+  if (path === "/api/reviewed" && method === "POST") return reviewedMark(request, env, user);
+  if (path === "/api/games" && method === "GET") return listGames(env, user);
   const gm = path.match(/^\/api\/games\/(\d+)$/);
-  if (gm && method === 'GET') return getGame(env, user, gm[1]);
+  if (gm && method === "GET") return getGame(env, user, gm[1]);
   const gs = path.match(/^\/api\/games\/(\d+)\/share$/);
-  if (gs && (method === 'POST' || method === 'DELETE')) return shareGame(env, user, gs[1], method === 'POST');
+  if (gs && (method === "POST" || method === "DELETE")) return shareGame(env, user, gs[1], method === "POST");
   const gn = path.match(/^\/api\/games\/(\d+)\/notes$/);
-  if (gn && method === 'PUT') return saveNote(request, env, user, gn[1]);
-  if (path === '/api/stats' && method === 'GET') return myStats(env, user);
+  if (gn && method === "PUT") return saveNote(request, env, user, gn[1]);
+  if (path === "/api/stats" && method === "GET") return myStats(env, user);
   const pf = path.match(/^\/api\/profile\/([^/]+)$/);
-  if (pf && method === 'GET') return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));
-  if (path === '/api/repertoire' && method === 'GET') return getRepertoire(env, user);
-  if (path === '/api/repertoire' && method === 'PUT') return putRepertoire(request, env, user);
-  if (path === '/api/progress' && method === 'GET') return progress(env, user, new URL(request.url));
-  if (path === '/api/rating' && method === 'GET') { const r = await userRating(env, user.id); delete r.history; return json(r); }
-  if (path === '/api/leaderboard' && method === 'GET') return leaderboard(env);
-  if (path === '/api/db/meta' && method === 'GET') return dbMeta(env);
-  if (path === '/api/db/games' && method === 'GET') return dbList(env, new URL(request.url));
+  if (pf && method === "GET") return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));
+  if (path === "/api/online" && method === "POST") return onlineCreate(request, env, user);
+  if (path === "/api/online" && method === "GET") return onlineList(env, user);
+  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch))?$/);
+  if (ol) return onlineAction(request, env, user, ol[1], ol[2] || "view");
+  if (path === "/api/repertoire" && method === "GET") return getRepertoire(env, user);
+  if (path === "/api/repertoire" && method === "PUT") return putRepertoire(request, env, user);
+  if (path === "/api/progress" && method === "GET") return progress(env, user, new URL(request.url));
+  if (path === "/api/rating" && method === "GET") {
+    const r = await userRating(env, user.id);
+    delete r.history;
+    return json(r);
+  }
+  if (path === "/api/leaderboard" && method === "GET") return leaderboard(env);
+  if (path === "/api/db/meta" && method === "GET") return dbMeta(env);
+  if (path === "/api/db/games" && method === "GET") return dbList(env, new URL(request.url));
   const dm = path.match(/^\/api\/db\/games\/(\d+)$/);
-  if (dm && method === 'GET') return dbGet(env, dm[1]);
-  if (path === '/api/puzzles/me' && method === 'GET') return puzzlesMe(env, user);
-  if (path === '/api/puzzles/result' && method === 'POST') return puzzlesResult(request, env, user);
-  if (path === '/api/puzzles/rush' && method === 'POST') return puzzlesRush(request, env, user);
-  if (path === '/api/puzzles/leaderboard' && method === 'GET') return puzzlesLeaderboard(env);
-  if (path === '/api/mistakes' && method === 'GET') return mistakesList(env, user);
-  if (path === '/api/mistakes' && method === 'POST') return mistakesSave(request, env, user);
+  if (dm && method === "GET") return dbGet(env, dm[1]);
+  if (path === "/api/puzzles/me" && method === "GET") return puzzlesMe(env, user);
+  if (path === "/api/puzzles/result" && method === "POST") return puzzlesResult(request, env, user);
+  if (path === "/api/puzzles/rush" && method === "POST") return puzzlesRush(request, env, user);
+  if (path === "/api/puzzles/leaderboard" && method === "GET") return puzzlesLeaderboard(env);
+  if (path === "/api/mistakes" && method === "GET") return mistakesList(env, user);
+  if (path === "/api/mistakes" && method === "POST") return mistakesSave(request, env, user);
   const mk = path.match(/^\/api\/mistakes\/(\d+)(\/result)?$/);
-  if (mk && mk[2] && method === 'POST') return mistakesResult(request, env, user, mk[1]);
-  if (mk && !mk[2] && method === 'DELETE') return mistakesDelete(env, user, mk[1]);
-  if (path === '/api/tablebase' && method === 'GET') return tablebase(env, new URL(request.url));
-  if (path === '/api/db/lichess' && method === 'GET') return lichessExplorer(env, new URL(request.url));
-  if (path === '/api/db/lichess-pgn' && method === 'GET') return lichessGamePgn(env, new URL(request.url));
-  if (path.startsWith('/api/db/') && method !== 'GET' || path === '/api/db/proxy') {
-    if (user.role !== 'admin') return err('Admins only.', 403);
-    if (path === '/api/db/import' && method === 'POST') return dbImport(request, env);
-    if (path === '/api/db/delete' && method === 'POST') return dbDelete(request, env);
-    if (path === '/api/db/proxy' && method === 'GET') return dbProxy(env, new URL(request.url));
+  if (mk && mk[2] && method === "POST") return mistakesResult(request, env, user, mk[1]);
+  if (mk && !mk[2] && method === "DELETE") return mistakesDelete(env, user, mk[1]);
+  if (path === "/api/tablebase" && method === "GET") return tablebase(env, new URL(request.url));
+  if (path === "/api/db/lichess" && method === "GET") return lichessExplorer(env, new URL(request.url));
+  if (path === "/api/db/lichess-pgn" && method === "GET") return lichessGamePgn(env, new URL(request.url));
+  if (path.startsWith("/api/db/") && method !== "GET" || path === "/api/db/proxy") {
+    if (user.role !== "admin") return err("Admins only.", 403);
+    if (path === "/api/db/import" && method === "POST") return dbImport(request, env);
+    if (path === "/api/db/delete" && method === "POST") return dbDelete(request, env);
+    if (path === "/api/db/proxy" && method === "GET") return dbProxy(env, new URL(request.url));
   }
-
-  if (path.startsWith('/api/admin/')) {
-    if (user.role !== 'admin') return err('Admins only.', 403);
-    if (path === '/api/admin/codes' && method === 'GET') return adminListCodes(env);
-    if (path === '/api/admin/codes' && method === 'POST') return adminCreateCodes(request, env, user);
+  if (path.startsWith("/api/admin/")) {
+    if (user.role !== "admin") return err("Admins only.", 403);
+    if (path === "/api/admin/codes" && method === "GET") return adminListCodes(env);
+    if (path === "/api/admin/codes" && method === "POST") return adminCreateCodes(request, env, user);
     let m = path.match(/^\/api\/admin\/codes\/([A-Za-z0-9-]+)$/);
-    if (m && method === 'DELETE') return adminRevokeCode(env, m[1]);
-    if (path === '/api/admin/users' && method === 'GET') return adminListUsers(env);
+    if (m && method === "DELETE") return adminRevokeCode(env, m[1]);
+    if (path === "/api/admin/users" && method === "GET") return adminListUsers(env);
     m = path.match(/^\/api\/admin\/users\/(\d+)$/);
-    if (m && method === 'POST') return adminUpdateUser(request, env, user, m[1]);
-    if (m && method === 'DELETE') return adminDeleteUser(env, user, m[1]);
+    if (m && method === "POST") return adminUpdateUser(request, env, user, m[1]);
+    if (m && method === "DELETE") return adminDeleteUser(env, user, m[1]);
   }
-  return err('Not found.', 404);
+  return err("Not found.", 404);
 }
-
-// Cross-origin isolation (needed for SharedArrayBuffer in the Fairy-Stockfish engine).
 function isolate(res) {
   const r = new Response(res.body, res);
-  r.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
-  r.headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
-  r.headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  r.headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  r.headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+  r.headers.set("Cross-Origin-Resource-Policy", "same-origin");
   return r;
 }
 async function page(env, request, name) {
   const url = new URL(request.url);
   url.pathname = name;
-  url.search = '';
-  return isolate(await env.ASSETS.fetch(new Request(url.toString(), { method: 'GET', headers: request.headers })));
+  url.search = "";
+  return isolate(await env.ASSETS.fetch(new Request(url.toString(), { method: "GET", headers: request.headers })));
 }
 function noDbPage() {
-  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return new Response(
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <body style="font-family:system-ui;background:#1b1e23;color:#e8e6e3;padding:32px;max-width:560px;margin:auto">
 <h2>Almost there: database not connected</h2>
-<p>In Cloudflare, open this Pages project → <b>Settings</b> → <b>Bindings</b> → <b>Add</b> → <b>D1 database</b>.
+<p>In Cloudflare, open this Pages project \u2192 <b>Settings</b> \u2192 <b>Bindings</b> \u2192 <b>Add</b> \u2192 <b>D1 database</b>.
 Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save, then upload the zip again.</p></body>`,
-    { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+    { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
+  );
 }
-
-export default {
+var worker_default = {
   async fetch(request, env) {
     const url = new URL(request.url);
     let path = url.pathname;
-
-    if (path.startsWith('/api/')) {
-      if (!env.DB) return err('Database not connected.', 503);
-      try { return await handleApi(request, env, path); }
-      catch (e) { return err(e && e.message === 'Expected JSON' ? 'Expected JSON.' : 'Something went wrong.', 500); }
+    if (path.startsWith("/api/")) {
+      if (!env.DB) return err("Database not connected.", 503);
+      try {
+        return await handleApi(request, env, path);
+      } catch (e) {
+        return err(e && e.message === "Expected JSON" ? "Expected JSON." : "Something went wrong.", 500);
+      }
     }
-
-    // Engine files (public). Served with cross-origin isolation so the variant engine can use threads.
-    if ((path.startsWith('/engine/') || path.startsWith('/data/')) && request.method === 'GET') return isolate(await env.ASSETS.fetch(request));
-    // Piece sets (public SVG files).
-    if (/^\/pieces\/[a-z-]+\/[wb][KQRBNP]\.svg$/.test(path) && request.method === 'GET') {
+    if ((path.startsWith("/engine/") || path.startsWith("/data/")) && request.method === "GET") return isolate(await env.ASSETS.fetch(request));
+    if (/^\/pieces\/[a-z-]+\/[wb][KQRBNP]\.svg$/.test(path) && request.method === "GET") {
       const r = isolate(await env.ASSETS.fetch(request));
-      if (r.ok) r.headers.set('cache-control', 'public, max-age=86400');
+      if (r.ok) r.headers.set("cache-control", "public, max-age=86400");
       return r;
     }
-    // Install-as-app files (public, so the home-screen icon works before logging in).
-    if ((path === '/manifest.webmanifest' || path === '/sw.js' || /^\/icons\/[a-z0-9-]+\.png$/.test(path)) && request.method === 'GET') {
+    if ((path === "/manifest.webmanifest" || path === "/sw.js" || /^\/icons\/[a-z0-9-]+\.png$/.test(path)) && request.method === "GET") {
       const r = isolate(await env.ASSETS.fetch(request));
-      if (path === '/sw.js') r.headers.set('cache-control', 'no-cache');
-      if (path === '/manifest.webmanifest') r.headers.set('content-type', 'application/manifest+json');
+      if (path === "/sw.js") r.headers.set("cache-control", "no-cache");
+      if (path === "/manifest.webmanifest") r.headers.set("content-type", "application/manifest+json");
       return r;
     }
-
-    // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
-    const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
-    if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === 'GET') return env.DB ? page(env, request, '/share') : noDbPage();
-    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/analysis' || clean === '/repertoire' || clean === '/endgames/tablebase' || clean === '/tablebase';
+    const clean = path.replace(/\.html$/, "").replace(/\/index$/, "/") || "/";
+    if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === "GET") return env.DB ? page(env, request, "/share") : noDbPage();
+    if (/^\/play\/[A-Za-z0-9_-]{6,20}$/.test(path) && request.method === "GET") {
+      if (!env.DB) return noDbPage();
+      const u = await currentUser(request, env);
+      return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
+    }
+    const isPage = clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/endgames/tablebase" || clean === "/tablebase";
     if (!isPage) {
-      // Only the three pages exist; block direct access to anything else except the favicon.
-      if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
-      return new Response('Not found', { status: 404 });
+      if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
+      return new Response("Not found", { status: 404 });
     }
     if (!env.DB) return noDbPage();
-
     const user = await currentUser(request, env);
-    if (clean === '/login') return user ? redirect('/') : page(env, request, '/login');
-    if (!user) return redirect('/login');
-    if (clean === '/admin') return user.role === 'admin' ? page(env, request, '/admin') : redirect('/');
-    if (clean === '/stats') return page(env, request, '/stats');
-    if (clean === '/database') return page(env, request, '/database');
-    if (clean === '/bughouse') return page(env, request, '/bughouse');
-    if (clean === '/puzzles') return page(env, request, '/puzzles');
-    if (clean === '/endgames/tablebase') return page(env, request, '/tablebase');
-    if (clean === '/tablebase') return redirect('/endgames/tablebase' + new URL(request.url).search);
-    if (clean === '/endgames') return page(env, request, '/endgames');
-    if (clean === '/lessons') return page(env, request, '/lessons');
-    if (clean === '/clock') return page(env, request, '/clock');
-    if (clean === '/profile') return page(env, request, '/profile');
-    if (clean === '/coords') return page(env, request, '/coords');
-    if (clean === '/analysis') return page(env, request, '/analysis');
-    if (clean === '/repertoire') return page(env, request, '/repertoire');
-    return page(env, request, '/');
-  },
+    if (clean === "/login") {
+      const nx = url.searchParams.get("next");
+      return user ? redirect(nx && /^\/[A-Za-z0-9/_-]*$/.test(nx) && !nx.startsWith("//") ? nx : "/") : page(env, request, "/login");
+    }
+    if (!user) return redirect("/login");
+    if (clean === "/admin") return user.role === "admin" ? page(env, request, "/admin") : redirect("/");
+    if (clean === "/stats") return page(env, request, "/stats");
+    if (clean === "/database") return page(env, request, "/database");
+    if (clean === "/bughouse") return page(env, request, "/bughouse");
+    if (clean === "/puzzles") return page(env, request, "/puzzles");
+    if (clean === "/endgames/tablebase") return page(env, request, "/tablebase");
+    if (clean === "/tablebase") return redirect("/endgames/tablebase" + new URL(request.url).search);
+    if (clean === "/endgames") return page(env, request, "/endgames");
+    if (clean === "/lessons") return page(env, request, "/lessons");
+    if (clean === "/clock") return page(env, request, "/clock");
+    if (clean === "/profile") return page(env, request, "/profile");
+    if (clean === "/coords") return page(env, request, "/coords");
+    if (clean === "/analysis") return page(env, request, "/analysis");
+    if (clean === "/repertoire") return page(env, request, "/repertoire");
+    if (clean === "/play") return page(env, request, "/play");
+    return page(env, request, "/");
+  }
+};
+export {
+  worker_default as default
 };
