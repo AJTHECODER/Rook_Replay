@@ -1434,6 +1434,74 @@ function explainMove({ i, h, a, b, cls, bestSan, forcesMate, target, captured, l
     }
   }
 }
+// After-game report for the player: accuracy by phase, biggest mistakes, missed chances and what to practise.
+function phaseOf(pos, moveNumber) {
+  let pieces = 0;
+  for (const sq of pos.board.occupied) { const p = pos.board.get(sq); if (p.role !== 'pawn' && p.role !== 'king') pieces++; }
+  if (pieces <= 6) return 'endgame';
+  return moveNumber <= 10 ? 'opening' : 'middlegame';
+}
+function buildReport(rv) {
+  const me = rv.player, mine = [];
+  rv.history.forEach((h, i) => { if (h.color === me && rv.moves[i] && rv.moves[i].cls !== 'book') mine.push(i); });
+  if (!mine.length) return null;
+  const phases = { opening: [], middlegame: [], endgame: [] };
+  for (const i of mine) phases[phaseOf(rv.positions[i], rv.history[i].moveNumber)].push(rv.moves[i].acc);
+  const phaseAcc = Object.fromEntries(Object.entries(phases).map(([k, v]) => [k, v.length ? { acc: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : null]));
+  const bad = mine.filter(i => ['blunder', 'mistake', 'inaccuracy'].includes(rv.moves[i].cls)).sort((a, b) => rv.moves[b].loss - rv.moves[a].loss).slice(0, 3);
+  const missed = mine.filter(i => i > 0 && ['blunder', 'mistake'].includes((rv.moves[i - 1] || {}).cls) && rv.moves[i].loss >= 8).slice(0, 3);
+  // Patterns behind the mistakes.
+  let hanging = 0, tactic = 0, mate = 0;
+  for (const i of mine) {
+    const m = rv.moves[i];
+    if (m.loss < 10) continue;
+    const a = rv.results[i], b = rv.results[i + 1];
+    if (a && a.sc && a.sc.type === 'mate' && a.sc.value > 0) { mate++; continue; }
+    if (m.bestSan && /[x+]/.test(m.bestSan)) tactic++;
+    const after = rv.positions[i + 1];
+    if (after && b && b.pv && b.pv[0]) {
+      const reply = engineMove(after, b.pv[0]);
+      const hang = hangingMap(after, me);
+      if (reply && hang.has(reply.to) && hang.get(reply.to).gain >= 2) hanging++;
+    }
+  }
+  const tips = [];
+  if (hanging) tips.push({ icon: '🛡️', text: `You left a piece unprotected ${hanging} ${hanging === 1 ? 'time' : 'times'}. Before every move, check: can any of my pieces be taken for free?`, link: '/puzzles?mode=themes&theme=hangingPiece', label: 'Hanging-piece puzzles' });
+  if (mate) tips.push({ icon: '♚', text: `You missed a forced checkmate ${mate} ${mate === 1 ? 'time' : 'times'}. Always look at checks first.`, link: '/puzzles?mode=themes&theme=mateIn2', label: 'Mate-in-2 puzzles' });
+  if (tactic) tips.push({ icon: '⚔️', text: `${tactic} of your mistakes missed a capture or check that won something. Train spotting tactics like forks and pins.`, link: '/puzzles?mode=themes&theme=fork', label: 'Fork puzzles' });
+  if (missed.length) tips.push({ icon: '🎯', text: `Your opponent blundered ${missed.length === 1 ? 'once' : missed.length + ' times'} and you didn't punish it. After every opponent move, ask: what did that move leave undefended?`, link: '/lessons?l=fork', label: 'Tactics lessons' });
+  if (phaseAcc.opening && phaseAcc.opening.n >= 3 && phaseAcc.opening.acc < 75) tips.push({ icon: '📖', text: 'Your opening was shaky. Stick to the basics: take the centre, develop knights and bishops, castle early.', link: '/lessons?l=opening-center', label: 'Opening lessons' });
+  if (phaseAcc.endgame && phaseAcc.endgame.n >= 4 && phaseAcc.endgame.acc < 75) tips.push({ icon: '♔', text: 'The endgame cost you points. The basic endings are worth learning by heart.', link: '/endgames', label: 'Endgame studies' });
+  const score = rv.acc[me];
+  if (!tips.length) tips.push(score != null && score >= 85
+    ? { icon: '🚀', text: 'A clean game! Time to try a stronger Stockfish level.', link: null }
+    : { icon: '🧩', text: 'Keep your tactics sharp with a few rated puzzles every day.', link: '/puzzles', label: 'Puzzles' });
+  return { phaseAcc, bad, missed, tips: tips.slice(0, 3) };
+}
+const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function renderReport(rv) {
+  const el = $('rv-report');
+  if (!el) return;
+  const R = rv.report;
+  el.hidden = !R;
+  if (!R) return;
+  const moveName = i => `${rv.history[i].moveNumber}${rv.history[i].color === 'black' ? '…' : '.'} ${rv.history[i].san}`;
+  const pct = x => (x ? Math.round(x.acc) + '%' : '—');
+  const names = { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' };
+  let html = '<div class="rp-h">📋 Game report</div><div class="rp-phases">' +
+    Object.keys(names).map(k => `<div><b>${pct(R.phaseAcc[k])}</b><span>${names[k]}${R.phaseAcc[k] ? ` · ${R.phaseAcc[k].n} ${R.phaseAcc[k].n === 1 ? 'move' : 'moves'}` : ''}</span></div>`).join('') + '</div>';
+  if (R.bad.length) html += '<div class="rp-s">Biggest mistakes</div>' + R.bad.map(i => {
+    const m = rv.moves[i], c = CLASSES[m.cls];
+    return `<button class="rp-row" data-ply="${i}"><span class="badge" style="background:${c.color}">${c.sym}</span> <b>${escH(moveName(i))}</b> <span class="muted">— ${c.label.toLowerCase()}${m.bestSan ? `, best was ${escH(m.bestSan)}` : ''}</span></button>`;
+  }).join('');
+  if (R.missed.length) html += '<div class="rp-s">Missed chances</div>' + R.missed.map(i => {
+    const m = rv.moves[i];
+    return `<button class="rp-row" data-ply="${i}">🎯 After ${escH(moveName(i - 1))}, <b>${escH(m.bestSan || 'a stronger move')}</b> would have punished it <span class="muted">(you played ${escH(rv.history[i].san)})</span></button>`;
+  }).join('');
+  html += '<div class="rp-s">What to practise</div>' + R.tips.map(t => `<div class="rp-tip"><span>${t.icon}</span><div>${escH(t.text)}${t.link ? ` <a href="${t.link}">${escH(t.label)} →</a>` : ''}</div></div>`).join('');
+  el.innerHTML = html;
+  for (const b of el.querySelectorAll('[data-ply]')) b.onclick = () => reviewGo(+b.dataset.ply + 1);
+}
 async function startReview(g) {
   stopEngines(); thinking = false; clearSelection(); hintMove = null;
   const rules = VARIANTS[g.variant].rules;
@@ -1590,6 +1658,7 @@ async function startReview(g) {
     return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
   };
   review.acc = { white: acc('white'), black: acc('black') };
+  try { review.report = buildReport(review); } catch (e) { review.report = null; }
   review.done = true;
   render();
   saveMistakes(review);
@@ -1699,6 +1768,7 @@ function renderReviewPanel() {
     : !engineIsReady() ? 'Loading Stockfish…' : rv.phase === 'verify' ? `Double-checking the key moves… ${Math.round((rv.progress || 0) * 100)}%` : `Analysing every move… ${Math.round((rv.progress || 0) * 100)}%`;
   $('rv-summary').hidden = !rv.done;
   if (!rv.done) return;
+  renderReport(rv);
   const L = rv.learn, le = $('rv-learn');
   le.hidden = !L;
   if (L) {

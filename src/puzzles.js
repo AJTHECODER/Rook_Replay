@@ -544,6 +544,8 @@ async function boot() {
   } catch (e) { stats = { rating: 1200, played: 0, solved: 0, streak: 0, best_streak: 0, rush3_best: 0, rush5_best: 0 }; }
   renderStats();
   loadLeaderboard();
+  const wantTheme = new URLSearchParams(location.search).get('theme');
+  if (wantTheme && THEMES.some(([k]) => k === wantTheme)) theme = wantTheme;
   $('theme-list').innerHTML = THEMES.map(([k, n]) => `<button data-t="${k}" class="${k === theme ? 'on' : ''}">${esc(n)}</button>`).join('');
   for (const b of $('theme-list').querySelectorAll('button')) b.onclick = () => {
     theme = b.dataset.t;
