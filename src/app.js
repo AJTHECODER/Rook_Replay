@@ -2374,6 +2374,11 @@ function boot() {
   $('hint').onclick = hint;
   $('pgn').onclick = copyPgn;
   $('rv-share').onclick = () => setShare(true);
+  $('rv-analyse').onclick = () => {
+    const rv = review; if (!rv) return;
+    if (VARIANTS[rv.variant] && VARIANTS[rv.variant].rules !== 'chess') { flash('The analysis board is for normal chess and Chess960 positions.'); return; }
+    location.href = `/analysis?fen=${encodeURIComponent(rv.startFen)}&moves=${rv.history.map(h => h.uci).join(',')}&ply=${rv.idx}`;
+  };
   $('rv-notes').oninput = noteInput;
   $('review-btn').onclick = () => {
     const op = openingById(state.opening);

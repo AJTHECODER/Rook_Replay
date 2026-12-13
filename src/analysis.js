@@ -1,0 +1,296 @@
+// CheckBlitz analysis board: set up any position, play moves for both sides, draw arrows, take notes, Stockfish lines.
+import { Chess, normalizeMove } from 'chessops/chess';
+import { parseFen, makeFen, INITIAL_FEN } from 'chessops/fen';
+import { makeSan } from 'chessops/san';
+import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
+import { SquareSet } from 'chessops/squareSet';
+import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop } from './style.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const KEY = 'rook-replay-analysis';
+applyBoardTheme(readSettings().theme);
+const COLORS = { green: '#15781bcc', red: '#c33b2bcc', blue: '#2a64c8cc', yellow: '#e6a700cc' };
+
+let A = { start: INITIAL_FEN, moves: [], idx: 0, marks: {}, notes: {}, flipped: false };
+try { A = Object.assign(A, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(A)); } catch (e) {} };
+let positions = [], sans = [], mvs = [];
+let selected = null, targets = new Map(), drawMode = false, color = 'green', drawStart = null;
+let editing = null, edPiece = 'wP';
+
+function rebuild() {
+  let pos;
+  try { pos = Chess.fromSetup(parseFen(A.start).unwrap()).unwrap(); } catch (e) { A.start = INITIAL_FEN; pos = Chess.default(); A.moves = []; }
+  positions = [pos.clone()]; sans = []; mvs = [];
+  for (const u of A.moves) {
+    const m = parseUci(u); if (!m) break;
+    const n = normalizeMove(pos, m); if (!pos.isLegal(n)) break;
+    sans.push(makeSan(pos, n)); mvs.push(n); pos.play(n); positions.push(pos.clone());
+  }
+  A.moves = A.moves.slice(0, mvs.length);
+  A.idx = Math.min(A.idx, mvs.length);
+}
+const cur = () => positions[A.idx];
+const posKey = pos => makeFen(pos.toSetup()).split(' ').slice(0, 4).join(' ');
+
+function play(move) {
+  const pos = cur(), n = normalizeMove(pos, move);
+  if (!pos.isLegal(n)) return;
+  const u = makeUci(n);
+  if (A.moves[A.idx] !== u) A.moves = A.moves.slice(0, A.idx).concat([u]);
+  A.idx++;
+  rebuild(); save(); selected = null; targets = new Map(); render(); analyse();
+}
+function go(i) { A.idx = Math.max(0, Math.min(mvs.length, i)); selected = null; targets = new Map(); save(); render(); analyse(); }
+
+// ---------------------------------------------------------------- engine (Stockfish 19, top 3 lines)
+const eng = {
+  w: null, cur: null, pending: null, busy: false, lines: [],
+  start() {
+    if (this.w) return;
+    try { this.w = new Worker('/engine/stockfish-19-lite-single.js'); } catch (e) { return; }
+    this.w.onmessage = e => this.onLine(String(e.data));
+    this.w.postMessage('uci'); this.w.postMessage('setoption name MultiPV value 3'); this.w.postMessage('isready');
+  },
+  request(fen) { this.start(); if (!this.w) return; this.pending = fen; if (this.busy) this.w.postMessage('stop'); else this.next(); },
+  stop() { this.pending = null; if (this.busy && this.w) this.w.postMessage('stop'); },
+  next() {
+    const f = this.pending; if (!f) return;
+    this.pending = null; this.cur = f; this.busy = true; this.lines = [];
+    this.w.postMessage('position fen ' + f); this.w.postMessage('go movetime 12000');
+  },
+  onLine(l) {
+    if (l.startsWith('info') && l.includes(' pv ') && !l.includes('bound') && this.cur && !this.pending) {
+      const t = l.split(' '), si = t.indexOf('score'), di = t.indexOf('depth'), mi = t.indexOf('multipv');
+      const k = mi >= 0 ? +t[mi + 1] - 1 : 0;
+      this.lines[k] = { depth: +t[di + 1], score: { type: t[si + 1], value: +t[si + 2] }, pv: t.slice(t.indexOf('pv') + 1) };
+      renderLines();
+    } else if (l.startsWith('bestmove')) { this.busy = false; this.cur = null; this.next(); }
+  },
+};
+function analyse() {
+  if (!$('eng-on').checked) { eng.stop(); $('lines').innerHTML = ''; $('eng-info').textContent = 'Off'; $('evbar').hidden = true; return; }
+  $('evbar').hidden = false;
+  const pos = cur();
+  if (pos.isEnd()) { eng.stop(); $('lines').innerHTML = ''; $('eng-info').textContent = pos.isCheckmate() ? 'Checkmate' : pos.isStalemate() ? 'Stalemate' : 'Game over'; return; }
+  $('eng-info').textContent = 'Thinking…'; $('lines').innerHTML = '';
+  eng.request(makeFen(pos.toSetup()));
+}
+const whiteCp = (sc, turn) => { const v = sc.type === 'mate' ? (sc.value > 0 ? 10000 : -10000) : sc.value; return turn === 'white' ? v : -v; };
+const fmt = (sc, turn) => { if (sc.type === 'mate') { const v = turn === 'white' ? sc.value : -sc.value; return (v > 0 ? '+M' : '-M') + Math.abs(v); } const v = whiteCp(sc, turn) / 100; return (v > 0 ? '+' : '') + v.toFixed(1); };
+function renderLines() {
+  const pos = cur(), turn = pos.turn;
+  const ls = eng.lines.filter(Boolean);
+  if (!ls.length) return;
+  $('eng-info').textContent = `Depth ${ls[0].depth}`;
+  $('lines').innerHTML = ls.map((l, i) => {
+    const p = pos.clone(), out = [];
+    for (const u of l.pv.slice(0, 10)) { const m = parseUci(u); if (!m) break; const n = normalizeMove(p, m); if (!p.isLegal(n)) break; out.push(makeSan(p, n)); p.play(n); }
+    return `<div class="ln" data-u="${esc(l.pv[0])}"><b>${fmt(l.score, turn)}</b><span>${esc(out.join(' '))}</span></div>`;
+  }).join('');
+  for (const el of $('lines').querySelectorAll('.ln')) el.onclick = () => { const m = parseUci(el.dataset.u); if (m) play(m); };
+  const cp = whiteCp(ls[0].score, turn);
+  const share = ls[0].score.type === 'mate' ? (cp > 0 ? 100 : 0) : 50 + 50 * (2 / (1 + Math.exp(-0.004 * cp)) - 1);
+  $('evbar').querySelector('i').style.height = share + '%';
+  $('evbar').classList.toggle('flip', A.flipped);
+}
+
+// ---------------------------------------------------------------- drawing
+function marksFor(pos) { const k = posKey(pos); if (!A.marks[k]) A.marks[k] = { arrows: [], circles: [] }; return A.marks[k]; }
+function toggleMark(from, to) {
+  const M = marksFor(cur());
+  if (from === to) { const i = M.circles.findIndex(c => c[0] === from); if (i >= 0) M.circles.splice(i, 1); else M.circles.push([from, color]); }
+  else { const i = M.arrows.findIndex(a => a[0] === from && a[1] === to); if (i >= 0) M.arrows.splice(i, 1); else M.arrows.push([from, to, color]); }
+  save(); renderDraw();
+}
+function xy(sq) { const f = sq & 7, r = sq >> 3; return A.flipped ? [7 - f + 0.5, r + 0.5] : [f + 0.5, 7 - r + 0.5]; }
+function renderDraw() {
+  const M = A.marks[posKey(cur())] || { arrows: [], circles: [] };
+  let svg = '<defs>' + Object.entries(COLORS).map(([k, c]) => `<marker id="ah-${k}" markerWidth="4" markerHeight="4" refX="2.2" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4 z" fill="${c}"/></marker>`).join('') + '</defs>';
+  for (const [sq, c] of M.circles) { const [x, y] = xy(sq); svg += `<circle cx="${x}" cy="${y}" r="0.44" fill="none" stroke="${COLORS[c]}" stroke-width="0.08"/>`; }
+  for (const [a, b, c] of M.arrows) {
+    const [x1, y1] = xy(a), [x2, y2] = xy(b), dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy);
+    svg += `<line x1="${x1}" y1="${y1}" x2="${x2 - dx / L * 0.35}" y2="${y2 - dy / L * 0.35}" stroke="${COLORS[c]}" stroke-width="0.16" stroke-linecap="round" marker-end="url(#ah-${c})"/>`;
+  }
+  $('draw').innerHTML = svg;
+}
+
+// ---------------------------------------------------------------- board
+function render() {
+  const pos = editing ? editing.pos : cur();
+  const last = !editing && A.idx ? mvs[A.idx - 1] : null;
+  const frag = document.createDocumentFragment();
+  const checkSq = !editing && pos.isCheck() ? pos.board.kingOf(pos.turn) : undefined;
+  for (let vr = 0; vr < 8; vr++) for (let vf = 0; vf < 8; vf++) {
+    const rank = A.flipped ? vr : 7 - vr, file = A.flipped ? 7 - vf : vf, sq = rank * 8 + file;
+    const d = document.createElement('div');
+    d.className = 'sq ' + ((rank + file) % 2 ? 'light' : 'dark');
+    d.dataset.sq = makeSquare(sq);
+    if (last && (sq === last.from || sq === last.to)) d.classList.add('last');
+    if (sq === selected) d.classList.add('sel');
+    if (sq === checkSq) d.classList.add('check');
+    const p = pos.board.get(sq);
+    if (p) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`; d.appendChild(pc); }
+    if (targets.has(sq)) d.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
+    if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; d.appendChild(s); }
+    if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
+    frag.appendChild(d);
+  }
+  $('board').replaceChildren(frag);
+  if (!editing) maybeAnimate($('board'), last, A.flipped, A.idx + ':' + A.moves.slice(0, A.idx).join(''));
+  $('side-dot').style.background = pos.turn === 'white' ? '#f2f2f2' : '#222';
+  if (editing) { $('status-text').textContent = 'Setting up a position'; $('draw').innerHTML = ''; return; }
+  const p0 = cur();
+  $('status-text').textContent = p0.isCheckmate() ? `Checkmate — ${p0.turn === 'white' ? 'Black' : 'White'} wins` : p0.isStalemate() ? 'Stalemate' : `${p0.turn === 'white' ? 'White' : 'Black'} to move`;
+  renderDraw();
+  const start = positions[0];
+  let html = '', num = start.fullmoves; const blackFirst = start.turn === 'black';
+  sans.forEach((s, i) => {
+    const white = blackFirst ? i % 2 === 1 : i % 2 === 0;
+    const cls = `mv${i + 1 === A.idx ? ' at' : ''}`;
+    if (white) html += `<span class="num">${num}.</span><span class="${cls}" data-i="${i + 1}">${esc(s)}</span> `;
+    else { html += (i === 0 ? `<span class="num">${num}…</span>` : '') + `<span class="${cls}" data-i="${i + 1}">${esc(s)}</span> `; num++; }
+  });
+  $('moves').innerHTML = html || '<span class="muted small">Play a move on the board.</span>';
+  for (const el of $('moves').querySelectorAll('[data-i]')) el.onclick = () => go(+el.dataset.i);
+  if (document.activeElement !== $('note')) $('note').value = A.notes[posKey(p0)] || '';
+  if (document.activeElement !== $('fen')) $('fen').value = makeFen(p0.toSetup());
+  $('b-drawmode').classList.toggle('on', drawMode);
+}
+function askPromotion(c) {
+  return new Promise(res => {
+    const row = $('promo-row');
+    row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(c, r)}')"></button>`).join('');
+    $('promo').hidden = false;
+    const fin = r => { $('promo').hidden = true; res(r); };
+    for (const b of row.querySelectorAll('button')) b.onclick = () => fin(b.dataset.r);
+    $('promo-cancel').onclick = () => fin(null);
+  });
+}
+async function moveTo(from, to) {
+  const pos = cur(), p = pos.board.get(from);
+  let promotion;
+  if (p && p.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0)) { promotion = await askPromotion(p.color); if (!promotion) { render(); return; } }
+  play({ from, to, promotion });
+}
+
+// ---------------------------------------------------------------- position editor
+const PAL = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'x', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP', ''];
+const ROLE = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
+function openEditor() {
+  const setup = cur().toSetup();
+  editing = { pos: Chess.fromSetup(setup).unwrap() };
+  editing.board = setup.board.clone ? setup.board.clone() : setup.board;
+  $('editor').hidden = false; $('ed-turn').value = cur().turn; $('ed-err').textContent = '';
+  renderPalette(); render();
+}
+function edSetup() { return { board: editing.board, pockets: undefined, turn: $('ed-turn').value, castlingRights: castlingFor(editing.board), epSquare: undefined, remainingChecks: undefined, halfmoves: 0, fullmoves: 1 }; }
+function castlingFor(board) {
+  let set = [];
+  const has = (sq, c, r) => { const p = board.get(sq); return p && p.color === c && p.role === r; };
+  if (has(4, 'white', 'king')) { if (has(7, 'white', 'rook')) set.push(7); if (has(0, 'white', 'rook')) set.push(0); }
+  if (has(60, 'black', 'king')) { if (has(63, 'black', 'rook')) set.push(63); if (has(56, 'black', 'rook')) set.push(56); }
+  return set.reduce((s, sq) => s.with(sq), SquareSet.empty());
+}
+function edRefresh() { editing.pos = { board: editing.board, turn: $('ed-turn').value, isCheck: () => false }; render(); }
+function renderPalette() {
+  $('palette').innerHTML = PAL.map(k => k === '' ? '<span></span>' : k === 'x' ? `<button data-k="x" class="${edPiece === 'x' ? 'on' : ''}" title="Eraser">🗑</button>`
+    : `<button data-k="${k}" class="${edPiece === k ? 'on' : ''}" style="background-image:url('${pieceImg(k[0] === 'w' ? 'white' : 'black', ROLE[k[1]])}')"></button>`).join('');
+  for (const b of $('palette').querySelectorAll('button')) b.onclick = () => { edPiece = b.dataset.k; renderPalette(); };
+}
+function edTap(sq) {
+  const cur = editing.board.get(sq);
+  if (edPiece === 'x') editing.board.take(sq);
+  else {
+    const want = { color: edPiece[0] === 'w' ? 'white' : 'black', role: ROLE[edPiece[1]] };
+    if (cur && cur.color === want.color && cur.role === want.role) editing.board.take(sq); else editing.board.set(sq, want);
+  }
+  edRefresh();
+}
+function edDone() {
+  const r = Chess.fromSetup(edSetup());
+  if (r.isErr) {
+    const e = String(r.error && r.error.message || r.error);
+    $('ed-err').textContent = /KINGS|Kings/i.test(e) ? 'Each side needs exactly one king.' : /OPPOSITE_CHECK|opposite/i.test(e) ? "The side that isn't to move is in check — that can't happen." : /PAWNS|pawn/i.test(e) ? 'Pawns cannot stand on the first or last rank.' : 'That position is not legal: ' + e;
+    return;
+  }
+  A.start = makeFen(r.value.toSetup()); A.moves = []; A.idx = 0;
+  editing = null; $('editor').hidden = true; rebuild(); save(); render(); analyse();
+}
+
+// ---------------------------------------------------------------- input
+function sqAt(x, y) { const el = document.elementFromPoint(x, y); const s = el && el.closest && el.closest('#board .sq'); return s ? parseSquare(s.dataset.sq) : undefined; }
+let press = null;
+function setupInput() {
+  const board = $('board');
+  board.addEventListener('contextmenu', e => e.preventDefault());
+  board.addEventListener('pointerdown', e => {
+    const sq = sqAt(e.clientX, e.clientY); if (sq === undefined) return;
+    if (editing) { e.preventDefault(); edTap(sq); return; }
+    if (e.button === 2 || drawMode) { e.preventDefault(); drawStart = sq; return; }
+    const pos = cur();
+    if (selected !== null && targets.has(sq)) { e.preventDefault(); moveTo(selected, sq); return; }
+    const p = pos.board.get(sq);
+    if (!p || p.color !== pos.turn) { selected = null; targets = new Map(); render(); return; }
+    e.preventDefault();
+    selected = sq; targets = new Map([...pos.dests(sq)].map(t => [t, true])); render();
+    const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
+    press = { sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
+    board.setPointerCapture && board.setPointerCapture(e.pointerId);
+  });
+  board.addEventListener('pointermove', e => {
+    if (!press) return;
+    if (!press.ghost && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6 && press.img) {
+      press.ghost = document.createElement('div'); press.ghost.className = 'ghost';
+      press.ghost.style.width = press.ghost.style.height = press.size + 'px'; press.ghost.style.backgroundImage = press.img;
+      document.body.appendChild(press.ghost);
+    }
+    if (press.ghost) { press.ghost.style.left = (e.clientX - press.size / 2) + 'px'; press.ghost.style.top = (e.clientY - press.size / 2) + 'px'; }
+  });
+  board.addEventListener('pointerup', e => {
+    if (drawStart !== null) { const to = sqAt(e.clientX, e.clientY); if (to !== undefined) toggleMark(drawStart, to); drawStart = null; return; }
+    if (!press) return;
+    const p = press; press = null;
+    if (p.ghost) { p.ghost.remove(); const to = sqAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) { markDragDrop(); moveTo(p.sq, to); } else render(); }
+  });
+}
+
+function boot() {
+  // ?fen=...&moves=e2e4,e7e5 opens a position (from a game review or the database).
+  const q = new URLSearchParams(location.search);
+  if (q.get('fen')) {
+    try { Chess.fromSetup(parseFen(q.get('fen')).unwrap()).unwrap(); A.start = q.get('fen'); A.moves = (q.get('moves') || '').split(',').filter(Boolean); A.idx = +(q.get('ply') || A.moves.length); } catch (e) {}
+    history.replaceState(null, '', '/analysis');
+  }
+  rebuild(); setupInput(); render(); analyse();
+  $('colors').innerHTML = Object.entries(COLORS).map(([k, c]) => `<button data-c="${k}" class="${k === color ? 'on' : ''}" style="background:${c}" title="${k}"></button>`).join('');
+  for (const b of $('colors').querySelectorAll('button')) b.onclick = () => { color = b.dataset.c; for (const o of $('colors').querySelectorAll('button')) o.classList.toggle('on', o === b); };
+  $('b-first').onclick = () => go(0); $('b-prev').onclick = () => go(A.idx - 1); $('b-next').onclick = () => go(A.idx + 1); $('b-last').onclick = () => go(mvs.length);
+  $('b-flip').onclick = () => { A.flipped = !A.flipped; save(); render(); renderLines(); };
+  $('b-drawmode').onclick = () => { drawMode = !drawMode; selected = null; targets = new Map(); render(); };
+  $('b-clear').onclick = () => { delete A.marks[posKey(cur())]; save(); renderDraw(); };
+  $('b-reset').onclick = () => { A.start = INITIAL_FEN; A.moves = []; A.idx = 0; rebuild(); save(); render(); analyse(); };
+  $('b-edit').onclick = openEditor;
+  $('ed-done').onclick = edDone;
+  $('ed-cancel').onclick = () => { editing = null; $('editor').hidden = true; render(); };
+  $('ed-start').onclick = () => { editing.board = Chess.default().board.clone(); $('ed-turn').value = 'white'; edRefresh(); };
+  $('ed-empty').onclick = () => { editing.board = Chess.default().board.clone(); for (const sq of [...editing.board.occupied]) editing.board.take(sq); edRefresh(); };
+  $('ed-turn').onchange = edRefresh;
+  $('eng-on').onchange = analyse;
+  $('note').oninput = () => { const k = posKey(cur()), t = $('note').value; if (t.trim()) A.notes[k] = t; else delete A.notes[k]; save(); };
+  $('fen-load').onclick = () => {
+    try { const p = Chess.fromSetup(parseFen($('fen').value.trim()).unwrap()).unwrap(); A.start = makeFen(p.toSetup()); A.moves = []; A.idx = 0; $('fen-err').textContent = ''; rebuild(); save(); render(); analyse(); }
+    catch (e) { $('fen-err').textContent = 'That FEN is not a legal position.'; }
+  };
+  $('fen-copy').onclick = () => navigator.clipboard && navigator.clipboard.writeText($('fen').value);
+  $('pgn-copy').onclick = () => {
+    const start = positions[0]; let out = '', num = start.fullmoves;
+    sans.forEach((s, i) => { const w = start.turn === 'black' ? i % 2 === 1 : i % 2 === 0; if (w) out += `${num}. ${s} `; else { out += (i === 0 ? `${num}... ` : '') + s + ' '; num++; } });
+    const head = A.start !== INITIAL_FEN ? `[SetUp "1"]\n[FEN "${A.start}"]\n\n` : '';
+    navigator.clipboard && navigator.clipboard.writeText(head + out.trim());
+  };
+  document.addEventListener('keydown', e => { if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return; if (e.key === 'ArrowRight') go(A.idx + 1); if (e.key === 'ArrowLeft') go(A.idx - 1); });
+  window.__an = { get A() { return A; }, play: u => play(parseUci(u)), go, toggleMark, openEditor, edTap, edDone, get eng() { return eng; }, setPiece: k => { edPiece = k; } };
+}
+document.addEventListener('DOMContentLoaded', boot);
