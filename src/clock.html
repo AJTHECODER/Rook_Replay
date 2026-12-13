@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Chess clock</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --bad:#e5604f; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; overflow:hidden; }
+.app { display:flex; flex-direction:column; height:100%; height:100dvh; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.side { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; background:var(--panel); margin:8px; border-radius:18px; cursor:pointer; user-select:none; -webkit-user-select:none; touch-action:manipulation; position:relative; transition:background .15s; }
+.side.top { transform:rotate(180deg); }
+.side.active { background:var(--accent); color:#102010; }
+.side.flag { background:var(--bad); color:#fff; }
+.side.low.active { background:#e0b84a; }
+.time { font-size:min(22vw, 18vh); font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.02em; line-height:1; }
+.meta { margin-top:10px; font-size:15px; opacity:.75; font-weight:600; }
+.bar { display:flex; gap:8px; justify-content:center; align-items:center; padding:2px 8px; flex-wrap:wrap; }
+button, select, input { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:9px 14px; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; }
+.bar a { color:var(--accent); text-decoration:none; font-weight:600; }
+#setup { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:10; padding:16px; }
+#setup[hidden] { display:none; }
+.card { background:var(--panel); border-radius:14px; padding:16px; width:100%; max-width:420px; }
+.card h2 { margin:0 0 10px; font-size:18px; }
+.grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
+.grid button.on { border-color:var(--accent); color:var(--accent); font-weight:700; }
+.row { display:flex; gap:8px; align-items:center; margin:8px 0; flex-wrap:wrap; } .row label { min-width:110px; color:var(--muted); }
+.row input { width:90px; }
+.muted { color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="side top" id="side-0"><div class="time" id="time-0">5:00</div><div class="meta" id="meta-0">Black</div></div>
+  <div class="bar">
+    <a href="/">← CheckBlitz</a>
+    <button id="b-pause">⏸ Pause</button>
+    <button id="b-reset">↺ Reset</button>
+    <button id="b-setup">⚙ Time</button>
+  </div>
+  <div class="side" id="side-1"><div class="time" id="time-1">5:00</div><div class="meta" id="meta-1">White · tap to start Black's clock</div></div>
+</div>
+<div id="setup" hidden>
+  <div class="card">
+    <h2>Time control</h2>
+    <div class="grid" id="presets"></div>
+    <div class="row"><label>Minutes each</label><input type="number" id="c-min" min="0.25" max="300" step="0.25"></div>
+    <div class="row"><label>Increment (sec)</label><input type="number" id="c-inc" min="0" max="120" step="1"></div>
+    <div class="row"><label>Different time?</label><input type="number" id="c-min-b" min="0" max="300" step="0.25" placeholder="Black min"><span class="muted">leave empty for the same</span></div>
+    <div class="row" style="justify-content:flex-end"><button id="c-cancel">Cancel</button><button class="primary" id="c-ok">Set clock</button></div>
+    <div class="muted">White sits at the bottom. White taps their side after each move to start Black's clock.</div>
+  </div>
+</div>
+<script>/*__APP__*/</script>
+</body>
+</html>

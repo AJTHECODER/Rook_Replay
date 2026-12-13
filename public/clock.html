@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Chess clock</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --bad:#e5604f; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; overflow:hidden; }
+.app { display:flex; flex-direction:column; height:100%; height:100dvh; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.side { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; background:var(--panel); margin:8px; border-radius:18px; cursor:pointer; user-select:none; -webkit-user-select:none; touch-action:manipulation; position:relative; transition:background .15s; }
+.side.top { transform:rotate(180deg); }
+.side.active { background:var(--accent); color:#102010; }
+.side.flag { background:var(--bad); color:#fff; }
+.side.low.active { background:#e0b84a; }
+.time { font-size:min(22vw, 18vh); font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.02em; line-height:1; }
+.meta { margin-top:10px; font-size:15px; opacity:.75; font-weight:600; }
+.bar { display:flex; gap:8px; justify-content:center; align-items:center; padding:2px 8px; flex-wrap:wrap; }
+button, select, input { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:9px 14px; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; }
+.bar a { color:var(--accent); text-decoration:none; font-weight:600; }
+#setup { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:10; padding:16px; }
+#setup[hidden] { display:none; }
+.card { background:var(--panel); border-radius:14px; padding:16px; width:100%; max-width:420px; }
+.card h2 { margin:0 0 10px; font-size:18px; }
+.grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
+.grid button.on { border-color:var(--accent); color:var(--accent); font-weight:700; }
+.row { display:flex; gap:8px; align-items:center; margin:8px 0; flex-wrap:wrap; } .row label { min-width:110px; color:var(--muted); }
+.row input { width:90px; }
+.muted { color:var(--muted); font-size:13px; }
+</style>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CheckBlitz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+#install-sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px; }
+#install-sheet[hidden] { display:none; }
+#install-sheet .box { background:#24282f; color:#e8e6e3; border-radius:14px; padding:18px; max-width:420px; width:100%; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+#install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
+#install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
+#install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
+#install-sheet .muted { color:#9aa0a8; font-size:13px; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:8px; border:0; background:#7fb069; color:#102010; font-weight:700; cursor:pointer; }
+.install-app[hidden] { display:none !important; }
+</style>
+<script>
+(function () {
+  // Install as an app: service worker (offline + installable) and the "Install app" button.
+  if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  var promptEvent = null;
+  var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
+  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  function steps() {
+    var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
+    var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
+    if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
+  }
+  function sheet() {
+    var el = document.getElementById('install-sheet');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'install-sheet';
+      el.innerHTML = '<div class="box" role="dialog" aria-label="Install CheckBlitz"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+        '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
+        steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.hidden = true; });
+      document.body.appendChild(el);
+    }
+    el.hidden = false;
+  }
+  window.rrInstall = function () {
+    if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
+    sheet();
+  };
+  addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.install-app').forEach(function (b) {
+      if (standalone()) { b.hidden = true; return; }
+      b.hidden = false;
+      b.addEventListener('click', function (e) { e.preventDefault(); window.rrInstall(); });
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="app">
+  <div class="side top" id="side-0"><div class="time" id="time-0">5:00</div><div class="meta" id="meta-0">Black</div></div>
+  <div class="bar">
+    <a href="/">← CheckBlitz</a>
+    <button id="b-pause">⏸ Pause</button>
+    <button id="b-reset">↺ Reset</button>
+    <button id="b-setup">⚙ Time</button>
+  </div>
+  <div class="side" id="side-1"><div class="time" id="time-1">5:00</div><div class="meta" id="meta-1">White · tap to start Black's clock</div></div>
+</div>
+<div id="setup" hidden>
+  <div class="card">
+    <h2>Time control</h2>
+    <div class="grid" id="presets"></div>
+    <div class="row"><label>Minutes each</label><input type="number" id="c-min" min="0.25" max="300" step="0.25"></div>
+    <div class="row"><label>Increment (sec)</label><input type="number" id="c-inc" min="0" max="120" step="1"></div>
+    <div class="row"><label>Different time?</label><input type="number" id="c-min-b" min="0" max="300" step="0.25" placeholder="Black min"><span class="muted">leave empty for the same</span></div>
+    <div class="row" style="justify-content:flex-end"><button id="c-cancel">Cancel</button><button class="primary" id="c-ok">Set clock</button></div>
+    <div class="muted">White sits at the bottom. White taps their side after each move to start Black's clock.</div>
+  </div>
+</div>
+<script>(()=>{var M="rook-replay-settings",$={green:{label:"Green",light:"#eeeed2",dark:"#769656"},brown:{label:"Brown",light:"#f0d9b5",dark:"#b58863"},blue:{label:"Blue",light:"#dee3e6",dark:"#8ca2ad"},grey:{label:"Grey",light:"#e3e3e3",dark:"#a3a3a3"},purple:{label:"Purple",light:"#ece4f7",dark:"#9f87c4"},coral:{label:"Coral",light:"#f6e4d8",dark:"#d58a6e"},night:{label:"Night",light:"#a5adb8",dark:"#4f5966"},sand:{label:"Sand",light:"#f3e6c4",dark:"#c9a46b"},wood:{label:"Wood",light:"#e9cc9e",dark:"#a5703f"},ocean:{label:"Ocean",light:"#d8eaf4",dark:"#4f8db8"},mint:{label:"Mint",light:"#e4f4ea",dark:"#6fae8f"},rose:{label:"Rose",light:"#f6dfe5",dark:"#c47a8e"},contrast:{label:"High contrast",light:"#ffffff",dark:"#5e5e5e"}},A=Object.fromEntries(Object.entries($).map(([e,n])=>[e,[n.light,n.dark]])),y={cburnett:{label:"Classic",credit:"Colin M.L. Burnett (CC BY-SA 3.0)"},merida:{label:"Merida",credit:"Armando Hernandez Marroquin (GPLv2+)"},chessnut:{label:"Chessnut",credit:"Alexis Luengas (Apache 2.0)"},fantasy:{label:"Fantasy",credit:"Maurizio Monge (MIT)"},spatial:{label:"Spatial",credit:"Maurizio Monge (MIT)"},celtic:{label:"Celtic",credit:"Maurizio Monge (MIT)"},shapes:{label:"Shapes",credit:"flugsio (CC BY-SA 4.0)"},papercut:{label:"Papercut",credit:"Nikolay Anzarov (CC BY 4.0)"},totoy:{label:"Totoy",credit:"Kosal Sen (CC BY 4.0)"},firi:{label:"Firi",credit:"James Faure (CC BY 4.0)"},rhosgfx:{label:"Pixel art",credit:"RhosGFX (CC0 1.0)"},"kiwen-suwi":{label:"Kiwen Suwi",credit:"neverRare (CC BY 4.0)"}};function g(){try{return JSON.parse(localStorage.getItem(M)||"{}")||{}}catch{return{}}}var m=g().pieces;y[m]||(m="cburnett");typeof document<"u"&&document.addEventListener("DOMContentLoaded",()=>{if(document.getElementById("piece-credit"))return;let e=document.createElement("div");e.id="piece-credit",e.style.cssText="text-align:center;font-size:11px;color:#9aa0a8;margin:16px 0 20px",e.textContent=`Pieces: ${y[m].label} by ${y[m].credit}`,document.body.appendChild(e)});function x(){let e=g().volume;return e==null?1:Math.max(0,Math.min(1,Number(e)/100))}var a=e=>document.getElementById(e),v="rook-replay-otb-clock",T=[[1,0],[3,0],[3,2],[5,0],[5,3],[10,0],[10,5],[15,10],[30,0]],l={min:5,inc:0,minB:null};try{l=Object.assign(l,JSON.parse(localStorage.getItem(v)||"{}"))}catch{}var t=null;function b(){let e=Math.round(l.min*6e4);t={left:[Math.round((l.minB||l.min)*6e4),e],running:null,last:0,moves:[0,0],paused:!1,flag:null},u()}var s=null;function h(e,n,r=.15){if(g().sound===!1)return;let c=x();if(c)try{s||(s=new(window.AudioContext||window.webkitAudioContext));let i=s.currentTime,f=s.createOscillator(),k=s.createGain();f.frequency.value=e,k.gain.setValueAtTime(Math.max(1e-4,r*c),i),k.gain.exponentialRampToValueAtTime(1e-4,i+n),f.connect(k).connect(s.destination),f.start(i),f.stop(i+n+.02)}catch{}}var o=null;async function d(e){try{e&&!o&&navigator.wakeLock&&(o=await navigator.wakeLock.request("screen"),o.addEventListener("release",()=>{o=null})),!e&&o&&(await o.release(),o=null)}catch{}}function w(){if(t.running===null||t.paused||t.flag!==null)return;let e=performance.now();t.left[t.running]-=e-t.last,t.last=e,t.left[t.running]<=0&&(t.left[t.running]=0,t.flag=t.running,h(440,.6),setTimeout(()=>h(330,.8),250),d(!1)),u()}function p(e){if(t.flag!==null)return;if(t.paused){C();return}if(t.running===null){t.running=1-e,t.last=performance.now(),d(!0),h(660,.05,.08),u();return}if(t.running!==e)return;let n=performance.now();if(t.left[e]-=n-t.last,t.left[e]<=0){w();return}t.left[e]+=l.inc*1e3,t.moves[e]++,t.running=1-e,t.last=n,h(e?700:560,.04,.08),u()}function S(){if(!(t.running===null||t.flag!==null)){if(t.paused)return C();w(),t.paused=!0,u()}}function C(){t.paused=!1,t.last=performance.now(),u()}function B(e){if(e<1e4)return(Math.max(0,e)/1e3).toFixed(1);let n=Math.ceil(e/1e3),r=Math.floor(n/3600),c=Math.floor(n%3600/60),i=n%60;return r?`${r}:${String(c).padStart(2,"0")}:${String(i).padStart(2,"0")}`:`${c}:${String(i).padStart(2,"0")}`}function u(){for(let e of[0,1]){let n=a("side-"+e);n.classList.toggle("active",t.running===e&&!t.paused&&t.flag===null),n.classList.toggle("flag",t.flag===e),n.classList.toggle("low",t.left[e]<2e4),a("time-"+e).textContent=B(t.left[e]);let r=e?"White":"Black";a("meta-"+e).textContent=t.flag===e?`${r} ran out of time`:t.flag!==null?`${r} wins on time`:t.running===null?e?"White \xB7 tap after your first move":"Black":`${r} \xB7 moves: ${t.moves[e]}${l.inc?` \xB7 +${l.inc}s`:""}`}a("b-pause").textContent=t.paused?"\u25B6 Resume":"\u23F8 Pause",a("b-pause").disabled=t.running===null||t.flag!==null}function I(){t.running!==null&&!t.paused&&t.flag===null&&S(),a("setup").hidden=!1,a("c-min").value=l.min,a("c-inc").value=l.inc,a("c-min-b").value=l.minB||"",a("presets").innerHTML=T.map(([e,n])=>`<button data-m="${e}" data-i="${n}" class="${e===l.min&&n===l.inc&&!l.minB?"on":""}">${e}+${n}</button>`).join("");for(let e of a("presets").querySelectorAll("button"))e.onclick=()=>{a("c-min").value=e.dataset.m,a("c-inc").value=e.dataset.i,a("c-min-b").value="",E()}}function E(){let e=parseFloat(a("c-min").value),n=parseInt(a("c-inc").value,10)||0,r=parseFloat(a("c-min-b").value);if(!(!(e>0&&e<=300)||n<0||n>120)){l={min:e,inc:n,minB:r>0&&r<=300?r:null};try{localStorage.setItem(v,JSON.stringify(l))}catch{}a("setup").hidden=!0,b(),d(!1)}}function L(){b();for(let e of[0,1])a("side-"+e).addEventListener("pointerdown",n=>{n.preventDefault(),p(e)});a("b-pause").onclick=S,a("b-reset").onclick=()=>{(t.running===null||confirm("Reset the clock?"))&&(b(),d(!1))},a("b-setup").onclick=I,a("c-ok").onclick=E,a("c-cancel").onclick=()=>{a("setup").hidden=!0},document.addEventListener("keydown",e=>{e.code==="Space"&&(e.preventDefault(),t.running!==null?p(t.running):p(1))}),document.addEventListener("visibilitychange",()=>{document.visibilityState==="visible"&&t.running!==null&&!t.paused&&t.flag===null&&d(!0)}),setInterval(w,50),window.__clock={get C(){return t},tap:p,pause:S,reset:b,get cfg(){return l}}}document.addEventListener("DOMContentLoaded",L);})();
+</script>
+</body>
+</html>

@@ -794,7 +794,7 @@ export default {
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
-    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/endgames/tablebase' || clean === '/tablebase';
+    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/endgames/tablebase' || clean === '/tablebase';
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -814,6 +814,7 @@ export default {
     if (clean === '/tablebase') return redirect('/endgames/tablebase' + new URL(request.url).search);
     if (clean === '/endgames') return page(env, request, '/endgames');
     if (clean === '/lessons') return page(env, request, '/lessons');
+    if (clean === '/clock') return page(env, request, '/clock');
     return page(env, request, '/');
   },
 };
