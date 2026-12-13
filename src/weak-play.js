@@ -3,20 +3,19 @@
 // Stockfish looks at its 10 best moves. Most of the time the bot picks among them with a "softmax"
 // (moves close to the best are likely, clearly worse ones less so: `temp` is in centipawns). With
 // probability `mistake` it instead picks one of the clearly worse moves on that list (80+ centipawns
-// worse) — a plausible-looking move that drops something, the way real players go wrong. Only the very
-// lowest levels also play an occasional completely random move (`random`).
+// worse) — a plausible-looking move that drops something, the way real players go wrong. Only the lowest
+// levels also play an occasional completely random move (`random`). In the first 10 moves mistakes are
+// halved and random moves are off: real players of every level play the opening fairly accurately.
 //
-// Calibrated in engine-vs-engine matches (40 games each, Stockfish 19 lite, 150 ms a move):
-//   1300 ≈ even with Stockfish's own UCI_Elo 1320; 1100 and 1000 measured against UCI_Elo 1320;
-//   700 and 600 against the 1000 level; 300 against the 600 level. 200 and 100 extend the same curve.
+// Calibrated to human play: share of moves losing 100+ centipawns in undecided positions, measured in
+// bot self-play (8 games per setting, Stockfish 19 lite, 150 ms a move). Human reference (chess.com 3+0
+// blitz, 336M moves): players rated 1200-1299 lose 100+ cp on 14.7% of moves in undecided positions —
+// the 1300 setting measures 14.7%. Below that no published figure exists, so the targets extend the curve:
+// 800 → 19% (measured 18.5%), 400 → 24.5% (23.4%), 100 → 30% (32.2%).
 const TABLE = [ // [elo, temp, mistake, random]
-  [100, 360, 0.70, 0.26],
-  [200, 320, 0.64, 0.20],
-  [300, 280, 0.58, 0.14],
-  [600, 195, 0.46, 0.04],
-  [700, 170, 0.40, 0.02],
-  [1000, 125, 0.30, 0],
-  [1100, 110, 0.25, 0],
+  [100, 145, 0.41, 0.035],
+  [400, 130, 0.36, 0.02],
+  [800, 95, 0.21, 0],
   [1300, 80, 0.16, 0],
   [1320, 75, 0.15, 0],
 ];
@@ -39,16 +38,18 @@ export function weakParams(elo) {
 
 const cpOf = score => score.type === 'mate' ? (score.value > 0 ? 10000 - score.value * 10 : -10000 - score.value * 10) : score.value;
 
-// lines: [{ score: {type, value}, pv: [uci, ...] }]; legal: () => [uci]. Returns a uci move or null.
-export function pickWeakMove(lines, legal, p, rnd = Math.random) {
-  if (p.random && rnd() < p.random) {
+// lines: [{ score: {type, value}, pv: [uci, ...] }]; legal: () => [uci]; fullmove: the move number.
+// Returns a uci move or null.
+export function pickWeakMove(lines, legal, p, rnd = Math.random, fullmove = 99) {
+  const opening = fullmove <= 10;
+  if (!opening && p.random && rnd() < p.random) {
     const all = legal();
     if (all.length) return all[Math.floor(rnd() * all.length)];
   }
   const scored = lines.filter(l => l && l.pv && l.pv.length && l.score).map(l => ({ uci: l.pv[0], cp: cpOf(l.score) }));
   if (!scored.length) return null;
   const best = Math.max(...scored.map(s => s.cp));
-  if (p.mistake && rnd() < p.mistake) {
+  if (p.mistake && rnd() < p.mistake * (opening ? 0.5 : 1)) {
     const bad = scored.filter(s => best - s.cp >= 80);
     if (bad.length) return bad[Math.floor(rnd() * bad.length)].uci;
   }

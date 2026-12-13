@@ -757,7 +757,7 @@ async function maybeEngineMove() {
   };
   if (preset.weak) {
     // Below 1320: choose among Stockfish's top moves like a player of that rating (see weak-play.js).
-    choice = pickWeakMove(res.lines, legalAll, preset.weak) || res.bestmove;
+    choice = pickWeakMove(res.lines, legalAll, preset.weak, Math.random, derived.pos.fullmoves) || res.bestmove;
   } else if (preset.blunder && Math.random() < preset.blunder) {
     // A human-style mistake: any legal move.
     const all = legalAll();

@@ -221,7 +221,7 @@ async function botMove(b) {
       }
       return all;
     };
-    uci = pickWeakMove(lines, legal, G.level.weak) || uci;
+    uci = pickWeakMove(lines, legal, G.level.weak, Math.random, B.pos.fullmoves) || uci;
   }
   // If the pockets changed while thinking (a capture on the other board), the move is still legal-checked.
   let m = uci && parseUci(uci);
