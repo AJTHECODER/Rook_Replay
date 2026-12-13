@@ -1195,11 +1195,15 @@ function ratedGame() {
     (state.preset === 'max' || !!DIFFICULTY[state.preset]) &&
     ((state.variant === 'standard' && state.startFen === STANDARD_FEN) || state.variant === 'chess960');
 }
+// Fair games in any variant count for that variant's own rating.
+function variantRatedGame() {
+  return !human() && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed &&
+    (state.preset === 'max' || !!DIFFICULTY[state.preset]);
+}
 function unratedReason() {
   if (human() || review) return null;
   if (state.opening) return 'opening practice';
   if (state.odds && state.odds !== 'none') return 'odds game';
-  if (!['standard', 'chess960'].includes(state.variant)) return 'variant';
   if (state.takebacks) return 'take-back used';
   if (state.hintsUsed) return 'hint used';
   return null;
@@ -1242,14 +1246,17 @@ async function saveGameToServer() {
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op ? op.name : null, pgn: pgnText(),
-    extra: JSON.stringify({ rated: ratedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0 }),
+    extra: JSON.stringify({ rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0 }),
   };
   try {
     const r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (r.ok) {
       const j = await r.json().catch(() => ({}));
       if (j.id) state.savedId = j.id;
-      if (j.rating) {
+      if (j.variantRating && !['standard', 'chess960'].includes(j.variantRating.variant)) {
+        const v = j.variantRating, d = v.after - v.before;
+        flash(`${VARIANTS[v.variant] ? VARIANTS[v.variant].label : v.variant} rating ${v.before} → ${v.after}${v.provisional ? '?' : ''} (${d >= 0 ? '+' : ''}${d})`);
+      } else if (j.rating) {
         const d = j.rating.after - j.rating.before;
         flash(`Rating ${j.rating.before} → ${j.rating.after}${j.rating.provisional ? '?' : ''} (${d >= 0 ? '+' : ''}${d})`);
         myRating = Object.assign(myRating || {}, { rating: j.rating.after, games: j.rating.games, provisional: j.rating.provisional });
@@ -1989,7 +1996,7 @@ function render() {
     label += twoNames ? ` · Checks left: White ${rc.white}, Black ${rc.black}` : ` · Checks left: You ${rc[player]}, Stockfish ${rc[opposite(player)]}`;
   }
   if (!rv && clockOn()) label += ` · ${tcName(state.tc)}`;
-  if (!rv && !human() && me) { const why = unratedReason(); label += why ? ` · Unrated (${why})` : ' · Rated'; }
+  if (!rv && !human() && me) { const why = unratedReason(); label += why ? ` · Unrated (${why})` : ['standard', 'chess960'].includes(state.variant) ? ' · Rated' : ` · Rated (${v.label} rating)`; }
   const startFenNow = rv ? rv.startFen : state.startFen;
   if (v.rules === 'chess' && startFenNow === STANDARD_FEN) {
     const on = openingFor(history.slice(0, rv ? rv.idx : history.length).map(h => h.san));

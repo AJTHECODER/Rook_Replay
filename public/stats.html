@@ -128,6 +128,12 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
     <div class="muted" style="font-size:12px;margin-top:8px" id="rt-note">Your rating goes up when you beat a Stockfish level and down when you lose — more for an upset, less for an expected result. It starts at 1000 and settles after 10 games (until then it shows a <b>?</b>). Only fair games count: normal chess or Chess960 against a Stockfish level, with no take-backs, hints, odds or opening practice.</div>
   </section>
 
+  <section class="card" id="vratings-card">
+    <h2>Ratings by variant</h2>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Variant</th><th>Rating</th><th>Rated games</th><th>Highest</th></tr></thead><tbody id="vratings"></tbody></table></div>
+    <div class="muted" style="font-size:12px;margin-top:8px">Each variant has its own rating, starting at 1000. Fair games against a Stockfish level count (no take-backs, hints or odds). Your main rating above combines normal chess and Chess960.</div>
+  </section>
+
   <section class="card" id="goals">
     <h2>Streak and daily goals</h2>
     <div class="rt-top"><div class="rt-big streak" id="st-big">🔥 0</div><div style="flex:1;min-width:220px" id="st-goals"></div></div>
@@ -238,6 +244,8 @@ async function api(url) {
     <td><a class="btn" href="${g.variant === 'bughouse' ? '/bughouse?review=' : '/?review='}${g.id}">Review</a></td></tr>`).join('')
     || '<tr><td colspan="8" class="muted">No games yet.</td></tr>';
   renderRating(stats.rating);
+  $('vratings').innerHTML = (stats.variantRatings || []).map(v => `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><b>${v.rating}${v.provisional ? '?' : ''}</b></td><td>${v.games}</td><td>${v.peak || '—'}</td></tr>`).join('')
+    || '<tr><td colspan="4" class="muted">Play a variant against Stockfish to get a rating for it.</td></tr>';
   api('/api/progress?tz=' + new Date().getTimezoneOffset()).then(renderProgress);
   $('board').innerHTML = lb.players.map((p, i) => `<tr class="${p.username === user.username ? 'me' : ''}"><td>${i + 1}</td><td><b>${esc(p.username)}</b></td>
     <td><b>${p.rating != null ? p.rating + (p.provisional ? '?' : '') : '<span class="muted">—</span>'}</b></td>

@@ -267,13 +267,17 @@ async function saveGame(request, env, user) {
   ).bind(user.id, b.variant, Number.isInteger(b.pos_id) ? b.pos_id : null, startFen, b.moves.join(' '), b.player_color,
     PRESET_IDS.includes(b.preset) || /^e[1-9]\d{2,3}$/.test(b.preset || '') ? b.preset : null, str(b.variety, 20), b.result, str(b.termination, 60),
     str(b.time_control, 12), str(b.opening, 60), str(b.pgn, 30000), b.moves.length, now(), str(b.extra, 60000)).run();
-  let rating = null;
+  let rating = null, variantRating = null;
   if (/"rated":true/.test(b.extra || '')) {
     const r = await userRating(env, user.id);
     const last = r.history[r.history.length - 1];
     if (last && last.id === res.meta.last_row_id) rating = { before: last.r - last.d, after: last.r, games: r.games, provisional: r.provisional };
   }
-  return json({ ok: true, id: res.meta.last_row_id, rating });
+  if (/"vrated":true/.test(b.extra || '')) {
+    const v = (await variantRatings(env, user.id)).find(x => x.variant === b.variant);
+    if (v && v.last && v.last.id === res.meta.last_row_id) variantRating = { variant: b.variant, before: v.last.r - v.last.d, after: v.last.r, games: v.games, provisional: v.provisional };
+  }
+  return json({ ok: true, id: res.meta.last_row_id, rating, variantRating });
 }
 // ------------------------------------------------------------ CheckBlitz rating vs the bots
 // Elo against the bot's rating, replayed from the user's rated games in order. Starts at 1000; K = 60 for the
@@ -299,6 +303,14 @@ function ratingFrom(rows) {
   return { rating: r, games: n, provisional: n < 10, peak, bestWin: best, history };
 }
 const RATED_SQL = `SELECT id, user_id, preset, result, created_at FROM games WHERE extra LIKE '%"rated":true%'`;
+// A separate rating for each variant (fair games against a Stockfish level in that variant).
+async function variantRatings(env, userId) {
+  const { results } = await env.DB.prepare(`SELECT id, user_id, preset, result, created_at, variant FROM games WHERE user_id = ? AND extra LIKE '%"vrated":true%' ORDER BY created_at, id`).bind(userId).all();
+  const by = new Map();
+  for (const g of results) { if (!by.has(g.variant)) by.set(g.variant, []); by.get(g.variant).push(g); }
+  return [...by.entries()].map(([variant, rows]) => { const r = ratingFrom(rows); return { variant, rating: r.rating, games: r.games, provisional: r.provisional, peak: r.peak, last: r.history.length ? r.history[r.history.length - 1] : null }; })
+    .sort((a, b) => b.games - a.games);
+}
 async function userRating(env, userId) {
   const { results } = await env.DB.prepare(RATED_SQL + ' AND user_id = ? ORDER BY created_at, id').bind(userId).all();
   return ratingFrom(results);
@@ -448,7 +460,7 @@ async function myStats(env, user) {
     `SELECT preset, COUNT(*) AS games, SUM(result = 'win') AS wins, SUM(result = 'draw') AS draws, SUM(result = 'loss') AS losses
      FROM games WHERE user_id = ? GROUP BY preset ORDER BY games DESC`
   ).bind(user.id).all();
-  return json({ byVariant: results, byLevel: byLevel.results, rating: await userRating(env, user.id) });
+  return json({ byVariant: results, byLevel: byLevel.results, rating: await userRating(env, user.id), variantRatings: await variantRatings(env, user.id) });
 }
 async function leaderboard(env) {
   const { results } = await env.DB.prepare(
