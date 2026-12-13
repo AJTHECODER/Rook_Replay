@@ -432,7 +432,6 @@ function render() {
     if (P.done || P.failed) {
       const names = P.themes.map(t => THEME_NAME[t]).filter(Boolean);
       if (names.length) info += ` · ${esc(names.join(', '))}`;
-      if (P.game) info += ` · <a href="https://lichess.org/${esc(P.game)}" target="_blank" rel="noopener">original game on Lichess</a>`;
     }
   }
   $('pz-info').innerHTML = info;

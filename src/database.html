@@ -97,7 +97,7 @@ textarea { width:100%; min-height:110px; }
           <div class="line" id="ex-line"></div>
         </div>
         <div class="srcsel" id="ex-src">
-          <button data-db="local" class="on">This database</button><button data-db="masters">Lichess Masters</button><button data-db="lichess">All Lichess games</button>
+          <button data-db="local" class="on">This database</button><button data-db="masters">Masters</button><button data-db="lichess">Online games</button>
         </div>
         <div class="card" id="ex-remote-note" hidden></div>
         <div class="card">
@@ -135,7 +135,7 @@ textarea { width:100%; min-height:110px; }
         <input id="s-to" type="number" placeholder="To year">
         <select id="s-result"><option value="">Any result</option><option value="1-0">White won</option><option value="0-1">Black won</option><option value="1/2-1/2">Draw</option></select>
         <input id="s-opening" placeholder="Opening or ECO (e.g. Sicilian, B90)">
-        <select id="s-source"><option value="">All sources</option><option value="famous">Famous games</option><option value="lichess-study">Historical (Lichess studies)</option><option value="lichess">Lichess players</option><option value="chesscom">Chess.com players</option><option value="pgn">PGN files</option></select>
+        <select id="s-source"><option value="">All sources</option><option value="famous">Famous games</option><option value="lichess-study">Historical games</option><option value="lichess">Lichess players</option><option value="chesscom">Chess.com players</option><option value="pgn">PGN files</option></select>
       </div>
       <div class="muted small" id="s-count" style="margin-top:8px"></div>
     </div>
@@ -149,7 +149,7 @@ textarea { width:100%; min-height:110px; }
       <div class="muted small" id="o-count" style="margin-top:8px"></div>
     </div>
     <div class="card"><div class="scroll"><table class="tbl"><tbody id="o-list"></tbody></table></div>
-      <div class="muted small" style="margin-top:8px">Opening names: Lichess chess-openings list (public domain, CC0).</div></div>
+      </div>
   </section>
 
   <section id="import" hidden>
@@ -157,7 +157,7 @@ textarea { width:100%; min-height:110px; }
     <div id="i-admin" hidden>
       <div class="card">
         <h2>Historical games (1858 – 2020): World Championship matches</h2>
-        <div class="muted small" style="margin-bottom:8px">Imported from public Lichess studies, starting with Morphy – Anderssen 1858 and Steinitz – Zukertort 1886.</div>
+        <div class="muted small" style="margin-bottom:8px">Classic games, starting with Morphy – Anderssen 1858 and Steinitz – Zukertort 1886.</div>
         <div class="chks" id="i-studies"></div>
         <div class="row"><button class="small" id="i-all">Select all</button><button class="small" id="i-none">Select none</button><button class="primary" id="i-go-studies">Import selected</button></div>
       </div>

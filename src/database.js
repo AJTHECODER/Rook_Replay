@@ -10,7 +10,7 @@ import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const SOURCES = { famous: 'Famous games', 'lichess-study': 'Lichess study', lichess: 'Lichess player', chesscom: 'Chess.com player', pgn: 'PGN file' };
+const SOURCES = { famous: 'Famous games', 'lichess-study': 'Historical', lichess: 'Lichess player', chesscom: 'Chess.com player', pgn: 'PGN file' };
 
 // Historical collections published as Lichess studies (World Championship matches 1886 onwards + classics).
 const STUDIES = [
@@ -272,8 +272,8 @@ const wdlBar = (w, d, b) => { const t = w + d + b || 1; const c = (n, k) => `<i 
 async function renderRemote() {
   drawExplorerHeader();
   const db = exDb, gen = ++remoteGen;
-  const label = db === 'masters' ? 'Lichess Masters (over-the-board games of 2200+ players since 1952)' : 'All rated Lichess games';
-  $('ex-moves-title').textContent = 'Moves played here — ' + (db === 'masters' ? 'Lichess Masters' : 'all Lichess games');
+  const label = db === 'masters' ? 'Masters (over-the-board games of 2200+ players since 1952)' : 'All rated online games';
+  $('ex-moves-title').textContent = 'Moves played here — ' + (db === 'masters' ? 'Masters' : 'online games');
   $('ex-remote-note').hidden = false;
   $('ex-remote-note').innerHTML = `<span class="muted small">Loading ${esc(label)}…</span>`;
   let data = null, problem = null;
@@ -292,7 +292,7 @@ async function renderRemote() {
     return;
   }
   const total = (data.white || 0) + (data.draws || 0) + (data.black || 0);
-  $('ex-remote-note').innerHTML = `<span class="muted small">${esc(label)} · <b>${total.toLocaleString()}</b> games reached this position · data from lichess.org</span>`;
+  $('ex-remote-note').innerHTML = `<span class="muted small">${esc(label)} · <b>${total.toLocaleString()}</b> games reached this position</span>`;
   $('ex-moves').innerHTML = (data.moves || []).map(m => {
     const n = m.white + m.draws + m.black;
     return `<tr data-san="${esc(m.san)}"><td><b>${esc(m.san)}</b>${m.averageRating ? ` <span class="muted small">${m.averageRating}</span>` : ''}</td><td>${n.toLocaleString()}</td><td>${wdlBar(m.white, m.draws, m.black)}</td></tr>`;
