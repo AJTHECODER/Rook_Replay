@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Profile</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --bad:#ff7b72; --warn:#ffd98a; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:1000px; margin:0 auto; padding:16px 12px 40px; }
+header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+h1 { font-size:20px; margin:0; } a { color:var(--accent); }
+.card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:14px; }
+.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 12px; }
+.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:10px; }
+.tile { background:var(--panel2); border-radius:10px; padding:10px 12px; }
+.tile b { display:block; font-size:24px; font-variant-numeric:tabular-nums; }
+.tile span { color:var(--muted); font-size:12px; }
+.tile.w b { color:var(--accent); } .tile.l b { color:var(--bad); } .tile.d b { color:var(--warn); }
+.tbl { width:100%; border-collapse:collapse; font-size:14px; }
+.tbl th { text-align:left; color:var(--muted); font-weight:600; font-size:12px; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+.tbl td { padding:8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+.tbl tr.me td { background:rgba(127,176,105,.08); }
+.scroll { overflow-x:auto; }
+.res { font-weight:700; } .res.win { color:var(--accent); } .res.loss { color:var(--bad); } .res.draw { color:var(--warn); }
+.btn { display:inline-block; padding:5px 10px; border-radius:8px; background:var(--panel2); border:1px solid var(--line); color:var(--text); text-decoration:none; font-size:13px; }
+.muted { color:var(--muted); }
+.rt-top { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+.wk-chart { display:flex; gap:8px; align-items:flex-end; height:110px; margin-top:12px; }
+.wk-chart .d { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; height:100%; justify-content:flex-end; }
+.wk-chart .b { width:100%; max-width:44px; border-radius:6px 6px 0 0; background:var(--accent); min-height:2px; }
+.wk-chart .p { width:100%; max-width:44px; background:#3d8bfd; min-height:0; }
+.wk-chart span { font-size:11px; color:var(--muted); }
+.rt-big.streak { color:#ffb86b; }
+.goal { display:flex; align-items:center; gap:10px; padding:6px 0; }
+.goal .gb { flex:1; height:8px; border-radius:4px; background:var(--panel2); overflow:hidden; } .goal .gb i { display:block; height:100%; background:var(--accent); }
+.goal .gl { min-width:200px; } .goal.done .gl { color:var(--accent); }
+.badges { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+.badge { background:var(--panel2); border-radius:10px; padding:10px; text-align:center; opacity:.45; filter:grayscale(1); }
+.badge.on { opacity:1; filter:none; outline:1px solid rgba(127,176,105,.5); }
+.badge .ic { font-size:30px; } .badge b { display:block; margin-top:4px; } .badge span { color:var(--muted); font-size:12px; display:block; }
+.badge .pr { margin-top:6px; height:5px; border-radius:3px; background:var(--bg); overflow:hidden; } .badge .pr i { display:block; height:100%; background:var(--accent); }
+.rt-big { font-size:44px; font-weight:800; color:var(--accent); font-variant-numeric:tabular-nums; min-width:120px; }
+#rt-graph[hidden] { display:none; }
+#rt-graph { width:100%; height:160px; display:block; background:var(--panel2); border-radius:10px; }
+.bar { height:8px; border-radius:4px; background:var(--panel2); overflow:hidden; display:flex; min-width:80px; }
+.bar i { display:block; height:100%; } .bar .bw { background:var(--accent); } .bar .bd { background:var(--warn); } .bar .bl { background:var(--bad); }
+.pf-top { display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+.avatar { width:64px; height:64px; border-radius:16px; background:var(--accent); color:#102010; display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:800; }
+.pf-name { font-size:24px; font-weight:800; } .pf-sub { color:var(--muted); font-size:13px; }
+.badges { display:flex; flex-wrap:wrap; gap:8px; } .bdg { background:var(--panel2); border-radius:10px; padding:6px 10px; font-size:13px; } .bdg b { margin-left:4px; }
+#pf-graph { width:100%; height:120px; display:block; background:var(--panel2); border-radius:10px; margin-top:10px; } #pf-graph[hidden] { display:none; }
+</style>
+<style>
+/* Light site theme (Board settings on the main page). Overrides the dark colours every page defines on :root. */
+html.light { --bg:#f3f4f6; --panel:#ffffff; --panel2:#eceef2; --text:#1c2128; --muted:#5b6470; --line:#d3d8df; --accent:#4e8a39; --bad:#c9372c; --warn:#a46a00; color-scheme: light; }
+html.light body { background:var(--bg); color:var(--text); }
+html.light .status.good, html.light .after { background:#e3f2dc !important; color:#244a17 !important; }
+html.light .status.bad { background:#fbe3e0 !important; color:#7a1f16 !important; }
+html.light button.primary, html.light .btn.primary { color:#fff !important; }
+html.light #install-sheet .box { background:#fff; color:#1c2128; }
+</style>
+<script>try { if ((JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}).site === 'light') document.documentElement.classList.add('light'); } catch (e) {}</script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CheckBlitz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+#install-sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px; }
+#install-sheet[hidden] { display:none; }
+#install-sheet .box { background:#24282f; color:#e8e6e3; border-radius:14px; padding:18px; max-width:420px; width:100%; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+#install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
+#install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
+#install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
+#install-sheet .muted { color:#9aa0a8; font-size:13px; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:8px; border:0; background:#7fb069; color:#102010; font-weight:700; cursor:pointer; }
+.install-app[hidden] { display:none !important; }
+</style>
+<script>
+(function () {
+  // Install as an app: service worker (offline + installable) and the "Install app" button.
+  if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  var promptEvent = null;
+  var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
+  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  function steps() {
+    var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
+    var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
+    if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
+  }
+  function sheet() {
+    var el = document.getElementById('install-sheet');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'install-sheet';
+      el.innerHTML = '<div class="box" role="dialog" aria-label="Install CheckBlitz"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+        '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
+        steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.hidden = true; });
+      document.body.appendChild(el);
+    }
+    el.hidden = false;
+  }
+  window.rrInstall = function () {
+    if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
+    sheet();
+  };
+  addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.install-app').forEach(function (b) {
+      if (standalone()) { b.hidden = true; return; }
+      b.hidden = false;
+      b.addEventListener('click', function (e) { e.preventDefault(); window.rrInstall(); });
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>♜ CheckBlitz · Profile</h1>
+    <div><a href="/">← Back to chess</a> · <a href="/stats">Stats</a></div>
+  </header>
+  <section class="card"><div class="pf-top"><div class="avatar" id="pf-av">?</div><div><div class="pf-name" id="pf-name">Loading…</div><div class="pf-sub" id="pf-sub"></div></div></div>
+    <div class="tiles" id="pf-tiles" style="margin-top:14px"></div>
+    <svg id="pf-graph" hidden></svg>
+  </section>
+  <section class="card"><h2>Badges <span class="muted" id="pf-bcount" style="text-transform:none;letter-spacing:0"></span></h2><div class="badges" id="pf-badges"></div></section>
+  <section class="card"><h2>Ratings by variant</h2><div class="scroll"><table class="tbl"><thead><tr><th>Variant</th><th>Rating</th><th>Rated games</th><th>Highest</th></tr></thead><tbody id="pf-vr"></tbody></table></div></section>
+  <section class="card"><h2>Best wins</h2><div class="scroll"><table class="tbl"><tbody id="pf-wins"></tbody></table></div></section>
+  <section class="card"><h2>Recent games</h2><div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>Variant</th><th>Result</th><th>vs</th><th>Moves</th><th></th></tr></thead><tbody id="pf-games"></tbody></table></div></section>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const VARIANTS = { standard: 'Normal chess', chess960: 'Chess960', crazyhouse: 'Crazyhouse', kingofthehill: 'King of the Hill', threecheck: 'Three-check',
+  atomic: 'Atomic', antichess: 'Antichess', horde: 'Horde', racingkings: 'Racing Kings', bughouse: 'Bughouse',
+  crazyhouse960: 'Crazyhouse 960', threecheck960: 'Three-check 960', kingofthehill960: 'King of the Hill 960', atomic960: 'Atomic 960', antichess960: 'Antichess 960',
+  pawnsonly: 'Pawns only', noqueens: 'No queens', rooksonly: 'Rooks and pawns', minorsonly: 'Minor pieces only', nocastling: 'No castling' };
+const bot = p => p === 'max' ? 'Stockfish Max' : /^e\d+$/.test(p || '') ? 'Stockfish ' + p.slice(1) : 'Stockfish';
+const day = t => new Date(Number(t)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+(async () => {
+  let name = new URLSearchParams(location.search).get('u');
+  if (!name) { const r = await fetch('/api/me', { credentials: 'same-origin' }); if (r.status === 401) { location.href = '/login'; return; } name = (await r.json()).user.username; }
+  const r = await fetch('/api/profile/' + encodeURIComponent(name) + '?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' });
+  if (r.status === 401) { location.href = '/login'; return; }
+  const P = await r.json();
+  if (!r.ok) { $('pf-name').textContent = P.error || 'Not found'; return; }
+  document.title = P.username + ' · CheckBlitz';
+  $('pf-av').textContent = P.username[0].toUpperCase();
+  $('pf-name').textContent = P.username + (P.me ? ' (you)' : '');
+  $('pf-sub').textContent = 'Playing on CheckBlitz since ' + day(P.joined);
+  const R = P.rating, T = P.totals;
+  $('pf-tiles').innerHTML = `<div class="tile w"><b>${R.games ? R.rating + (R.provisional ? '?' : '') : '—'}</b><span>Rating vs the bots</span></div>
+    <div class="tile"><b>${R.peak || '—'}</b><span>Highest rating</span></div>
+    <div class="tile"><b>${P.puzzles ? P.puzzles.rating : '—'}</b><span>Puzzle rating${P.puzzles ? ' · ' + P.puzzles.solved + ' solved' : ''}</span></div>
+    <div class="tile"><b>🔥 ${P.streak}</b><span>Day streak (best ${P.bestStreak})</span></div>
+    <div class="tile"><b>${T.games}</b><span>Games · ${T.wins}W ${T.draws}D ${T.losses}L</span></div>`;
+  if (R.history.length > 1) {
+    const g = $('pf-graph'); g.hidden = false;
+    const pts = [1000].concat(R.history), W = Math.max(300, g.clientWidth || 600), H = 120;
+    let lo = Math.min(...pts), hi = Math.max(...pts); if (hi - lo < 100) { const m = (hi + lo) / 2; lo = m - 50; hi = m + 50; }
+    const x = i => 6 + (W - 12) * i / (pts.length - 1), y = v => H - 8 - (H - 16) * (v - lo) / (hi - lo);
+    g.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    g.innerHTML = `<path d="${pts.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}" fill="none" stroke="#7fb069" stroke-width="2.5"/>`;
+  }
+  $('pf-bcount').textContent = `· ${P.badges.length} of ${P.badgeTotal}`;
+  $('pf-badges').innerHTML = P.badges.map(b => `<span class="bdg" title="${esc(b.desc)}">${b.icon}<b>${esc(b.name)}</b></span>`).join('') || '<span class="muted">No badges yet.</span>';
+  $('pf-vr').innerHTML = P.variantRatings.map(v => `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><b>${v.rating}${v.provisional ? '?' : ''}</b></td><td>${v.games}</td><td>${v.peak || '—'}</td></tr>`).join('') || '<tr><td class="muted" colspan="4">No variant games yet.</td></tr>';
+  $('pf-wins').innerHTML = P.bestWins.map(w => `<tr><td>🏆 Beat <b>${w.opp === 3200 ? 'Stockfish Max' : 'Stockfish ' + w.opp}</b></td><td class="muted">${day(w.t)}</td><td>${P.me ? `<a class="btn" href="/?review=${w.id}">Review</a>` : ''}</td></tr>`).join('') || '<tr><td class="muted">No rated wins yet.</td></tr>';
+  $('pf-games').innerHTML = P.recent.map(g => `<tr><td>${day(g.created_at)}</td><td>${esc(VARIANTS[g.variant] || g.variant)}</td>
+    <td class="res ${g.result}">${g.result === 'win' ? 'Won' : g.result === 'loss' ? 'Lost' : 'Draw'}</td><td>${esc(g.variant === 'bughouse' ? 'Stockfish team' : bot(g.preset))}</td><td>${Math.ceil(g.ply_count / 2)}</td>
+    <td>${g.share ? `<a class="btn" href="/g/${g.share}">Replay</a>` : g.id ? `<a class="btn" href="${g.variant === 'bughouse' ? '/bughouse?review=' : '/?review='}${g.id}">Review</a>` : ''}</td></tr>`).join('') || '<tr><td class="muted" colspan="6">No games yet.</td></tr>';
+})();
+</script>
+</body>
+</html>

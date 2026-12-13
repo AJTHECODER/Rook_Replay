@@ -54,7 +54,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 <div class="wrap">
   <header>
     <h1>♜ CheckBlitz · Stats</h1>
-    <div><a href="/">← Back to chess</a> · <span class="muted" id="me"></span></div>
+    <div><a href="/">← Back to chess</a> · <a href="/profile">My profile</a> · <span class="muted" id="me"></span></div>
   </header>
 
   <section class="card" id="rating-card">
@@ -207,7 +207,7 @@ async function api(url) {
   $('vratings').innerHTML = (stats.variantRatings || []).map(v => `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><b>${v.rating}${v.provisional ? '?' : ''}</b></td><td>${v.games}</td><td>${v.peak || '—'}</td></tr>`).join('')
     || '<tr><td colspan="4" class="muted">Play a variant against Stockfish to get a rating for it.</td></tr>';
   api('/api/progress?tz=' + new Date().getTimezoneOffset()).then(renderProgress);
-  $('board').innerHTML = lb.players.map((p, i) => `<tr class="${p.username === user.username ? 'me' : ''}"><td>${i + 1}</td><td><b>${esc(p.username)}</b></td>
+  $('board').innerHTML = lb.players.map((p, i) => `<tr class="${p.username === user.username ? 'me' : ''}"><td>${i + 1}</td><td><a href="/profile?u=${encodeURIComponent(p.username)}"><b>${esc(p.username)}</b></a></td>
     <td><b>${p.rating != null ? p.rating + (p.provisional ? '?' : '') : '<span class="muted">—</span>'}</b></td>
     <td>${p.games}</td><td>${p.wins}</td><td>${p.draws}</td><td>${p.losses}</td><td>${(Number(p.wins) + 0.5 * Number(p.draws)).toFixed(1)}</td></tr>`).join('');
 })();

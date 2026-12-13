@@ -323,7 +323,8 @@ const GOALS = [
   { id: 'puzzles', label: 'Solve 5 puzzles', need: 5 },
   { id: 'win', label: 'Win a game against Stockfish', need: 1 },
 ];
-async function progress(env, user, url) {
+async function progress(env, user, url) { return json(await progressData(env, user, url)); }
+async function progressData(env, user, url) {
   let tz = parseInt(url.searchParams.get('tz') || '0', 10);
   if (!(tz >= -840 && tz <= 840)) tz = 0; // minutes, as from Date.getTimezoneOffset()
   const dayOf = t => Math.floor((Number(t) - tz * 60000) / DAY);
@@ -398,8 +399,32 @@ async function progress(env, user, url) {
   wk.topVariant = Object.entries(wk.variants).sort((a, b) => b[1] - a[1])[0] || null;
   wk.perDay = perDay.map(x => ({ games: x.games, puzzles: x.puzzles, weekday: new Date(x.day * DAY + 12 * 3600000).getUTCDay() }));
   delete wk.variants;
-  return json({ streak, bestStreak: best, todayDone: active(today), goals, perfectDays: perfect, badges, week: wk,
+  return ({ streak, bestStreak: best, todayDone: active(today), goals, perfectDays: perfect, badges, week: wk,
     totals: { games, wins, solved, activeDays: days.size } });
+}
+// ------------------------------------------------------------ profile page
+async function profile(env, viewer, name, url) {
+  const u = await env.DB.prepare('SELECT id, username, role, created_at FROM users WHERE username = ? AND disabled = 0').bind(String(name || '').slice(0, 40)).first();
+  if (!u) return err('No player with that name.', 404);
+  const [P, R, V, tot, recent, pz] = await Promise.all([
+    progressData(env, u, url), userRating(env, u.id), variantRatings(env, u.id),
+    env.DB.prepare(`SELECT COUNT(*) AS games, COALESCE(SUM(result = 'win'), 0) AS wins, COALESCE(SUM(result = 'draw'), 0) AS draws, COALESCE(SUM(result = 'loss'), 0) AS losses FROM games WHERE user_id = ?`).bind(u.id).first(),
+    env.DB.prepare('SELECT id, variant, player_color, preset, result, termination, opening, ply_count, created_at FROM games WHERE user_id = ? ORDER BY created_at DESC LIMIT 10').bind(u.id).all(),
+    env.DB.prepare('SELECT rating, solved, best_streak FROM puzzle_stats WHERE user_id = ?').bind(u.id).first(),
+  ]);
+  const bestWins = R.history.filter(h => h.res === 'win').sort((a, b) => b.opp - a.opp || b.t - a.t).slice(0, 5).map(h => ({ opp: h.opp, t: h.t, id: h.id }));
+  await ensureExtraTables(env);
+  const shares = await env.DB.prepare('SELECT game_id, token FROM game_shares WHERE user_id = ?').bind(u.id).all();
+  const shareOf = Object.fromEntries(shares.results.map(x => [x.game_id, x.token]));
+  const isMe = viewer.id === u.id;
+  return json({
+    username: u.username, joined: u.created_at, me: isMe,
+    rating: { rating: R.rating, games: R.games, provisional: R.provisional, peak: R.peak, history: R.history.map(h => h.r) },
+    variantRatings: V.map(({ last, ...v }) => v), totals: tot,
+    puzzles: pz ? { rating: Math.round(pz.rating), solved: pz.solved, bestStreak: pz.best_streak } : null,
+    streak: P.streak, bestStreak: P.bestStreak, badges: P.badges.filter(b => b.earned).map(({ id, icon, name, desc }) => ({ id, icon, name, desc })), badgeTotal: P.badges.length,
+    bestWins, recent: recent.results.map(g => ({ ...g, share: shareOf[g.id] || null, id: isMe || viewer.role === 'admin' ? g.id : null })),
+  });
 }
 async function listGames(env, user) {
   const { results } = await env.DB.prepare(
@@ -813,6 +838,8 @@ async function handleApi(request, env, path) {
   const gn = path.match(/^\/api\/games\/(\d+)\/notes$/);
   if (gn && method === 'PUT') return saveNote(request, env, user, gn[1]);
   if (path === '/api/stats' && method === 'GET') return myStats(env, user);
+  const pf = path.match(/^\/api\/profile\/([^/]+)$/);
+  if (pf && method === 'GET') return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));
   if (path === '/api/progress' && method === 'GET') return progress(env, user, new URL(request.url));
   if (path === '/api/rating' && method === 'GET') { const r = await userRating(env, user.id); delete r.history; return json(r); }
   if (path === '/api/leaderboard' && method === 'GET') return leaderboard(env);
@@ -906,7 +933,7 @@ export default {
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === 'GET') return env.DB ? page(env, request, '/share') : noDbPage();
-    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/endgames/tablebase' || clean === '/tablebase';
+    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/endgames/tablebase' || clean === '/tablebase';
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -927,6 +954,7 @@ export default {
     if (clean === '/endgames') return page(env, request, '/endgames');
     if (clean === '/lessons') return page(env, request, '/lessons');
     if (clean === '/clock') return page(env, request, '/clock');
+    if (clean === '/profile') return page(env, request, '/profile');
     return page(env, request, '/');
   },
 };
