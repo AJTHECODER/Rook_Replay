@@ -134,6 +134,9 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 .rv-counts { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
 .rv-counts td { padding: 3px 4px; } .rv-counts td.n { text-align: center; font-variant-numeric: tabular-nums; width: 64px; }
 #rv-graph { width: 100%; height: 70px; display: block; background: #3a3f47; border-radius: 6px; cursor: pointer; }
+.topbar { position: relative; }
+.corner-install { position: absolute; top: 2px; right: 0; font-size: 12px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel2); color: var(--muted); text-decoration: none; white-space: nowrap; }
+.corner-install:hover { color: var(--text); }
 #rv-note { font-size: 14px; margin: 8px 0; min-height: 20px; }
 #rv-learn { font-size: 14px; background: var(--panel2); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
 #rv-learn .learn-go { display: block; margin-top: 6px; text-align: center; padding: 8px; border-radius: 8px; background: var(--accent); color: #102010; font-weight: 700; text-decoration: none; }
@@ -145,7 +148,7 @@ optgroup { color: var(--muted); }
 <body>
 <div class="app">
   <main>
-    <div class="topbar"><h1>♜ CheckBlitz <small class="byline">by Rook_Replay</small></h1>
+    <div class="topbar"><a href="#" class="install-app corner-install" hidden title="Install CheckBlitz as an app">📲 Install app</a><h1>♜ CheckBlitz <small class="byline">by Rook_Replay</small></h1>
       <div class="userbar" id="userbar" hidden><span id="ub-name"></span><a href="/stats">Stats</a><a href="/database">Database</a><a href="/bughouse">Bughouse</a><a href="/puzzles">Puzzles</a><a href="/endgames">Endgames</a><a id="ub-admin" href="/admin" hidden>Admin</a><button id="ub-pw" class="link">Password</button><button id="ub-logout" class="link">Log out</button></div></div>
     <div class="sub" id="pos-label"></div>
     <div class="status" id="status">Loading…</div>
@@ -209,7 +212,6 @@ optgroup { color: var(--muted); }
       <button id="open-explorer" style="width:100%;margin-top:8px">📂 Open Explorer — import a PGN</button>
       <a href="/puzzles" style="display:block;text-align:center;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);text-decoration:none">🧩 Puzzles — rated, Sprint, daily, your mistakes</a>
       <a href="/endgames" style="display:block;text-align:center;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);text-decoration:none">♔ Endgame studies — mates, pawn and rook endings</a>
-      <a href="#" class="install-app" hidden style="display:block;text-align:center;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);text-decoration:none">📲 Install CheckBlitz as an app</a>
       <a href="/bughouse" class="muted" style="display:block;font-size:13px;margin-top:8px">♞ Play Bughouse (2 boards, with a Stockfish partner) →</a>
       <div class="muted" style="font-size:12px;margin-top:8px">Chess960: leave the number empty for a random starting position (0–959).</div>
     </section>
