@@ -135,6 +135,8 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 .rv-counts td { padding: 3px 4px; } .rv-counts td.n { text-align: center; font-variant-numeric: tabular-nums; width: 64px; }
 #rv-graph { width: 100%; height: 70px; display: block; background: #3a3f47; border-radius: 6px; cursor: pointer; }
 .topbar { position: relative; }
+.sq.pre::before { content: ""; position: absolute; inset: 0; background: rgba(61, 139, 253, .42); z-index: 0; pointer-events: none; }
+.sq.pdot::after { content: ""; position: absolute; left: 38%; top: 38%; width: 24%; height: 24%; border-radius: 50%; background: rgba(61, 139, 253, .55); z-index: 2; pointer-events: none; }
 .rp { background: var(--panel2); border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; }
 .rp-h { font-weight: 800; margin-bottom: 6px; }
 .rp-phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .rp-phases div { background: var(--panel); border-radius: 8px; padding: 6px 8px; }
@@ -246,6 +248,7 @@ optgroup { color: var(--muted); }
       <label class="check-row"><input type="checkbox" id="sound"> Move sounds</label>
       <div class="row"><label for="volume">Volume</label><input type="range" id="volume" min="0" max="100" step="5" style="flex:1"></div>
       <div class="row"><label for="anim">Animation</label><select id="anim"></select></div>
+      <label class="check-row"><input type="checkbox" id="premove"> Premoves: tap a move while Stockfish is thinking</label>
       <label class="check-row" id="autoflip-row" style="margin-top:6px"><input type="checkbox" id="autoflip"> Two players: turn the board after each move</label>
       <div class="muted" style="font-size:12px;margin-top:8px">Tap a piece then a square, or drag it.</div>
     </section>

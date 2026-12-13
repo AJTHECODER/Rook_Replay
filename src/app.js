@@ -11,6 +11,7 @@ import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
 import { hangingMap, pieceValue } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
+import { SquareSet } from 'chessops/squareSet';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
 
 // ---------------------------------------------------------------- presets
@@ -868,6 +869,13 @@ function applyMove(uci) {
   state.moves.push(uci);
   clearSelection(); hintMove = null;
   recompute(); afterChange();
+  if (premove && !human() && derived.pos.turn === state.player && !derived.outcome) setTimeout(tryPremove, 0);
+  else if (preSel !== null && !human() && derived.pos.turn === state.player && !derived.outcome) {
+    // A piece was picked up for a premove: keep it selected as a normal move.
+    const sq = preSel; clearPremove();
+    const p = derived.pos.board.get(sq);
+    if (p && p.color === state.player) { selected = sq; targets = computeTargets(sq); }
+  }
   if (state.mode === 'human' && settings.autoFlip && !derived.outcome) state.flipped = derived.pos.turn === 'black';
   save(); render();
   playSound(derived.outcome ? 'end' : derived.pos.isCheck() && VARIANTS[state.variant].rules !== 'antichess' ? 'check' : capture ? 'capture' : 'move');
@@ -917,8 +925,49 @@ function computeDropTargets(role) {
 
 function myTurn() { return !review && !derived.outcome && !thinking && (human() || derived.pos.turn === state.player); }
 
+// ---------------------------------------------------------------- premoves (queue your move while the bot thinks)
+let premove = null, preSel = null, preTargets = new Map();
+const canPremove = () => settings.premove !== false && !review && !derived.outcome && !human() && derived.pos.turn !== state.player && !exploring();
+function clearPremove() { premove = null; preSel = null; preTargets = new Map(); }
+// Squares a piece might be able to go to after the opponent's move (sliders ignore blockers, which may move away).
+function premoveTargets(sq) {
+  const pos = derived.pos, p = pos.board.get(sq), map = new Map();
+  if (!p || p.color !== state.player) return map;
+  const own = pos.board[state.player];
+  let set;
+  if (p.role === 'pawn') {
+    const dir = p.color === 'white' ? 8 : -8, r = squareRank(sq), f = squareFile(sq);
+    set = SquareSet.empty();
+    if (sq + dir >= 0 && sq + dir < 64) set = set.with(sq + dir);
+    if ((p.color === 'white' && r === 1) || (p.color === 'black' && r === 6)) set = set.with(sq + 2 * dir);
+    for (const df of [-1, 1]) { const t = sq + dir + df; if (f + df >= 0 && f + df <= 7 && t >= 0 && t < 64) set = set.with(t); }
+  } else {
+    set = attacks(p, sq, p.role === 'knight' || p.role === 'king' ? pos.board.occupied : SquareSet.empty());
+    if (p.role === 'king' && squareFile(sq) === 4 && (squareRank(sq) === 0 || squareRank(sq) === 7)) set = set.with(sq + 2).with(sq - 2);
+  }
+  for (const t of set) if (!own.has(t)) map.set(t, { from: sq, to: t });
+  return map;
+}
+function onPremoveSquare(sq) {
+  const p = derived.pos.board.get(sq);
+  if (preSel !== null && preTargets.has(sq)) { premove = { from: preSel, to: sq }; preSel = null; preTargets = new Map(); render(); return; }
+  if (p && p.color === state.player && preSel !== sq) { preSel = sq; preTargets = premoveTargets(sq); premove = null; }
+  else clearPremove();
+  render();
+}
+// Called once it is the player's move again: play the queued move if it is legal now.
+function tryPremove() {
+  if (!premove) return;
+  const pm = premove; clearPremove();
+  if (!myTurn() || human()) { render(); return; }
+  const move = computeTargets(pm.from).get(pm.to);
+  if (!move) { render(); return; }
+  const mover = derived.pos.board.get(move.from);
+  if (mover && mover.role === 'pawn' && (squareRank(move.to) === 7 || squareRank(move.to) === 0)) move.promotion = 'queen';
+  tryPlayerMove(move);
+}
 function onSquare(sq) {
-  if (!myTurn()) { clearSelection(); render(); return; }
+  if (!myTurn()) { if (canPremove()) { clearSelection(); onPremoveSquare(sq); return; } clearSelection(); render(); return; }
   const pos = derived.pos;
   const piece = pos.board.get(sq);
   if ((selected !== null || selectedDrop) && targets.has(sq)) {
@@ -969,6 +1018,7 @@ function askPromotion(color, allowKing) {
 
 // ---------------------------------------------------------------- controls
 function startGame(variant, id, color, opts = {}) {
+  clearPremove();
   if (review) exitReview(true);
   stopEngines();
   thinking = false;
@@ -1022,6 +1072,7 @@ function newGame() {
 }
 
 function undo() {
+  clearPremove();
   if (!state.moves.length || clockOn() || state.resigned || state.flag) return;
   stopEngines();
   thinking = false;
@@ -1498,6 +1549,7 @@ function renderReport(rv) {
   for (const b of el.querySelectorAll('[data-ply]')) b.onclick = () => reviewGo(+b.dataset.ply + 1);
 }
 async function startReview(g) {
+  clearPremove();
   stopEngines(); thinking = false; clearSelection(); hintMove = null;
   const rules = VARIANTS[g.variant].rules;
   const r = replay(g.startFen, g.moves, rules);
@@ -1843,6 +1895,8 @@ function render() {
       el.dataset.sq = makeSquare(sq);
       if (last && (sq === last.from || sq === last.to)) el.classList.add('last');
       if (sq === selected && !rv) el.classList.add('sel');
+      if (!rv && (sq === preSel || (premove && (sq === premove.from || sq === premove.to)))) el.classList.add('pre');
+      if (!rv && preTargets.has(sq)) el.classList.add('pdot');
       if (sq === checkSq) el.classList.add('check');
       if (hm && (sq === hm.from || (hintStage === 2 && sq === hm.to))) el.classList.add('hint');
       if (bestSq && (sq === bestSq.from || sq === bestSq.to)) el.classList.add('best');
@@ -2141,6 +2195,8 @@ function boot() {
   $('site-theme').onchange = e => { settings.site = e.target.value; saveSettings(); document.documentElement.classList.toggle('light', settings.site === 'light'); };
   fillSelect($('anim'), ANIM_SPEEDS, ANIM_SPEEDS[settings.anim] ? settings.anim : 'normal');
   $('anim').onchange = e => { settings.anim = e.target.value; saveSettings(); };
+  $('premove').checked = settings.premove !== false;
+  $('premove').onchange = e => { settings.premove = e.target.checked; saveSettings(); if (!settings.premove) { clearPremove(); render(); } };
   $('volume').value = settings.volume == null ? 100 : settings.volume;
   $('volume').oninput = e => { settings.volume = +e.target.value; saveSettings(); };
   $('volume').onchange = () => playSound('move');
