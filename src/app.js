@@ -2006,7 +2006,7 @@ function boot() {
   fillSelect($('odds'), ODDS, state.odds);
   $('tc-min').value = state.customTc.min; $('tc-inc').value = state.customTc.inc;
   $('think').value = state.think;
-  $('tb-btn').onclick = () => { location.href = '/tablebase?fen=' + encodeURIComponent(makeFen(derived.pos.toSetup())).replace(/%20/g, '_'); };
+  $('tb-btn').onclick = () => { location.href = '/endgames/tablebase?fen=' + encodeURIComponent(makeFen(derived.pos.toSetup())).replace(/%20/g, '_'); };
   $('think').onchange = e => { state.think = e.target.value === 'instant' ? 'instant' : 'human'; save(); };
   $('human-openings').checked = state.humanOpenings;
   $('human-openings').onchange = e => { state.humanOpenings = e.target.checked; save(); };

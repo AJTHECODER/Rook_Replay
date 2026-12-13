@@ -11,6 +11,9 @@
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
 .wrap { max-width:1080px; margin:0 auto; padding:14px 12px 40px; }
+.egtabs { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px; }
+.egtabs a { padding:8px 14px; border-radius:999px; background:var(--panel); color:var(--muted); text-decoration:none; font-weight:600; }
+.egtabs a.on { background:var(--accent); color:#102010; font-weight:700; }
 header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
 h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; cursor:pointer; }
@@ -119,9 +122,10 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
 <body>
 <div class="wrap">
   <header>
-    <h1>♜ CheckBlitz · Endgame studies</h1>
-    <div><a href="/">← Back to chess</a> · <a href="/tablebase">Tablebase</a> · <a href="/puzzles">Puzzles</a> · <a href="/database">Database</a></div>
+    <h1>♜ CheckBlitz · Endgames</h1>
+    <div><a href="/">← Back to chess</a> · <a href="/puzzles">Puzzles</a> · <a href="/database">Database</a></div>
   </header>
+  <nav class="egtabs"><a href="/endgames" class="on">📚 Studies</a><a href="/endgames/tablebase">🔎 Tablebase (7 pieces, solved)</a></nav>
   <div class="layout">
     <div>
       <div class="card" style="margin-bottom:10px">

@@ -4,14 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1b1e23">
-<title>CheckBlitz · Endgame tablebase</title>
+<title>CheckBlitz · Endgames · Tablebase</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
 <style>
 :root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --light:#eeeed2; --dark:#769656; --win:#7fb069; --draw:#9aa0a8; --loss:#e5604f; }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
 .wrap { max-width:1080px; margin:0 auto; padding:14px 12px 40px; }
-header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+.egtabs { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px; }
+.egtabs a { padding:8px 14px; border-radius:999px; background:var(--panel); color:var(--muted); text-decoration:none; font-weight:600; }
+.egtabs a.on { background:var(--accent); color:#102010; font-weight:700; }
 h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 button, select, input { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
 button { cursor:pointer; } button:disabled { opacity:.45; cursor:default; }
@@ -59,9 +62,10 @@ button.on { border-color:var(--accent); color:var(--accent); font-weight:700; }
 <body>
 <div class="wrap">
   <header>
-    <h1>♜ Endgame tablebase</h1>
-    <div><a href="/">← Back to chess</a> · <a href="/endgames">Endgames</a> · <a href="/puzzles">Puzzles</a></div>
+    <h1>♜ CheckBlitz · Endgames</h1>
+    <div><a href="/">← Back to chess</a> · <a href="/puzzles">Puzzles</a> · <a href="/database">Database</a></div>
   </header>
+  <nav class="egtabs"><a href="/endgames">📚 Studies</a><a href="/endgames/tablebase" class="on">🔎 Tablebase (7 pieces, solved)</a></nav>
   <div class="intro">Every chess position with <b>7 pieces or fewer</b> (kings included) has been solved completely. Set up a position and see the exact result, every move ranked, and how many moves to mate. Then play it against perfect play.</div>
 
   <div class="layout">

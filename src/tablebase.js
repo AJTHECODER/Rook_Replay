@@ -78,7 +78,7 @@ function setStart(fen) {
   line = []; selected = null; targets = new Map(); judge = '';
   flipped = pos.turn === 'black' && vs !== 'white';
   if (vs !== 'none') flipped = vs === 'black';
-  history.replaceState(null, '', '/tablebase?fen=' + encodeURIComponent(start).replace(/%20/g, '_'));
+  history.replaceState(null, '', '/endgames/tablebase?fen=' + encodeURIComponent(start).replace(/%20/g, '_'));
   refresh();
   return null;
 }

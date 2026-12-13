@@ -18,6 +18,6 @@
     { "name": "Puzzles", "url": "/puzzles", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "My mistakes", "url": "/puzzles?mode=mistakes", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Endgames", "url": "/endgames", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Endgame tablebase", "url": "/tablebase", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Endgame tablebase", "url": "/endgames/tablebase", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }
