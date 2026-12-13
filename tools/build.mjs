@@ -1,5 +1,10 @@
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync } from 'fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, statSync } from 'fs';
+import { createHash } from 'crypto';
+
+// Install-as-app tags (manifest, icons, service worker, Install button), added to every page.
+const PWA_HEAD = readFileSync('../src/pwa-head.html', 'utf8');
+const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </head>'); return html.replace('</head>', () => PWA_HEAD + '</head>'); };
 
 // Bundle a page script and inline it into its HTML template.
 async function page(entry, template, out) {
@@ -10,7 +15,7 @@ async function page(entry, template, out) {
   });
   const js = res.outputFiles[0].text;
   if (/<\/script/i.test(js)) throw new Error(entry + ' contains </script');
-  const html = readFileSync('../src/' + template, 'utf8').replace('/*__APP__*/', () => js);
+  const html = withPwa(readFileSync('../src/' + template, 'utf8')).replace('/*__APP__*/', () => js);
   writeFileSync('../public/' + out, html);
   console.log(out, (html.length / 1024).toFixed(0), 'KB');
 }
@@ -21,7 +26,7 @@ await page('database.js', 'database.html', 'database.html');
 await page('bughouse.js', 'bughouse.html', 'bughouse.html');
 await page('puzzles.js', 'puzzles.html', 'puzzles.html');
 await page('endgames.js', 'endgames.html', 'endgames.html');
-for (const f of ['login.html', 'admin.html', 'stats.html']) writeFileSync('../public/' + f, readFileSync('../src/' + f, 'utf8'));
+for (const f of ['login.html', 'admin.html', 'stats.html']) writeFileSync('../public/' + f, withPwa(readFileSync('../src/' + f, 'utf8')));
 writeFileSync('../public/_worker.js', readFileSync('../src/worker.js', 'utf8'));
 mkdirSync('../public/engine', { recursive: true });
 for (const f of ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm']) copyFileSync('node_modules/stockfish/bin/' + f, '../public/engine/' + f);
@@ -32,3 +37,15 @@ copyFileSync('../src/openings-data.json', '../public/data/openings.json');
 copyFileSync('../src/famous-games.json', '../public/data/famous.json');
 mkdirSync('../public/data/puzzles', { recursive: true });
 for (const f of readdirSync('../src/puzzle-data')) copyFileSync('../src/puzzle-data/' + f, '../public/data/puzzles/' + f);
+
+// App icons, manifest and the service worker. The worker's cache name changes whenever the engines or data change.
+mkdirSync('../public/icons', { recursive: true });
+for (const f of readdirSync('../src/icons')) copyFileSync('../src/icons/' + f, '../public/icons/' + f);
+copyFileSync('../src/manifest.webmanifest', '../public/manifest.webmanifest');
+{
+  const h = createHash('sha256');
+  const walk = d => { for (const f of readdirSync(d).sort()) { const p = d + '/' + f; if (statSync(p).isDirectory()) walk(p); else h.update(p).update(readFileSync(p)); } };
+  walk('../public/engine'); walk('../public/data'); walk('../public/icons');
+  h.update(readFileSync('../src/sw.js'));
+  writeFileSync('../public/sw.js', readFileSync('../src/sw.js', 'utf8').replace('__VERSION__', h.digest('hex').slice(0, 12)));
+}

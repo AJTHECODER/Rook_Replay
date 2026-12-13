@@ -465,6 +465,99 @@ async function puzzlesLeaderboard(env) {
   return json({ players: results });
 }
 
+// ------------------------------------------------------------ API: learn from your mistakes
+// Mistakes and blunders found by game review become personal puzzles, repeated at growing intervals.
+const MISTAKE_DAYS = [0, 1, 3, 7, 21, 60]; // wait after a correct answer, by box; box 5 = learned
+const MISTAKE_RETRY_MS = 5 * 60 * 1000;    // a miss comes back after 5 minutes
+const MISTAKES_MAX = 600;
+let mistakesTable = false;
+async function ensureMistakes(env) {
+  if (mistakesTable) return;
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS mistakes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, pos_key TEXT NOT NULL,
+      data TEXT NOT NULL, box INTEGER NOT NULL DEFAULT 0, due_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, solved INTEGER NOT NULL DEFAULT 0,
+      repeats INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, UNIQUE (user_id, pos_key))`),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_mistakes_due ON mistakes(user_id, due_at)'),
+  ]);
+  mistakesTable = true;
+}
+const MUCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/;
+const FEN_RE = /^[1-8pnbrqkPNBRQK\/]{15,90} [wb] [-A-Ha-hKQkq]{1,6} (-|[a-h][36])( \d+ \d+)?$/;
+function cleanMistake(m) {
+  if (!m || typeof m !== 'object') return null;
+  const fen = String(m.fen || '').trim();
+  if (!FEN_RE.test(fen)) return null;
+  const moves = Array.isArray(m.moves) ? m.moves.map(String) : [];
+  if (moves.length < 1 || moves.length > 12 || !moves.every(u => MUCI_RE.test(u))) return null;
+  const setup = m.setup == null ? null : String(m.setup);
+  if (setup !== null && !MUCI_RE.test(setup)) return null;
+  const alt = m.alt == null ? null : String(m.alt);
+  if (alt !== null && !MUCI_RE.test(alt)) return null;
+  const posKey = String(m.posKey || '').trim();
+  if (!FEN_RE.test(posKey + ' 0 1') && !FEN_RE.test(posKey)) return null;
+  const txt = (v, n) => (v == null ? null : String(v).slice(0, n));
+  const data = {
+    fen, setup, moves, alt,
+    played: txt(m.played, 6), playedSan: txt(m.playedSan, 12), bestSan: txt(m.bestSan, 12),
+    cls: m.cls === 'blunder' ? 'blunder' : 'mistake', loss: Math.max(0, Math.min(100, Math.round(+m.loss || 0))),
+    moveNo: Math.max(1, Math.min(999, parseInt(m.moveNo, 10) || 1)), color: m.color === 'black' ? 'black' : 'white',
+    label: txt(m.label, 120), date: Math.max(0, parseInt(m.date, 10) || now()), variant: txt(m.variant, 24),
+  };
+  return { posKey: posKey.split(' ').slice(0, 4).join(' '), data: JSON.stringify(data) };
+}
+async function mistakesSave(request, env, user) {
+  await ensureMistakes(env);
+  const b = await readJson(request);
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 40).map(cleanMistake).filter(Boolean);
+  if (!items.length) return json({ added: 0, repeated: 0, total: await mistakesCount(env, user) });
+  const total0 = await mistakesCount(env, user);
+  let added = 0, repeated = 0;
+  for (const it of items) {
+    const ex = await env.DB.prepare('SELECT id FROM mistakes WHERE user_id = ? AND pos_key = ?').bind(user.id, it.posKey).first();
+    if (ex) {
+      // The same mistake again in a new game: back to the start of the queue.
+      await env.DB.prepare('UPDATE mistakes SET data = ?, box = 0, due_at = ?, repeats = repeats + 1 WHERE id = ?').bind(it.data, now(), ex.id).run();
+      repeated++;
+    } else if (total0 + added < MISTAKES_MAX) {
+      await env.DB.prepare('INSERT INTO mistakes (user_id, pos_key, data, box, due_at, created_at) VALUES (?, ?, ?, 0, ?, ?)').bind(user.id, it.posKey, it.data, now(), now()).run();
+      added++;
+    }
+  }
+  return json({ added, repeated, total: total0 + added });
+}
+async function mistakesCount(env, user) {
+  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM mistakes WHERE user_id = ?').bind(user.id).first();
+  return r ? r.n : 0;
+}
+async function mistakesList(env, user) {
+  await ensureMistakes(env);
+  const { results } = await env.DB.prepare('SELECT id, data, box, due_at, tries, solved, repeats FROM mistakes WHERE user_id = ? AND due_at <= ? AND box < 5 ORDER BY due_at, id LIMIT 60')
+    .bind(user.id, now()).all();
+  const c = await env.DB.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN box >= 5 THEN 1 ELSE 0 END) AS learned,
+      SUM(CASE WHEN box < 5 AND due_at <= ? THEN 1 ELSE 0 END) AS due, MIN(CASE WHEN box < 5 AND due_at > ? THEN due_at END) AS next_due
+    FROM mistakes WHERE user_id = ?`).bind(now(), now(), user.id).first();
+  return json({
+    items: results.map(r => ({ id: r.id, box: r.box, tries: r.tries, solved: r.solved, repeats: r.repeats, ...JSON.parse(r.data) })),
+    counts: { total: c.total || 0, learned: c.learned || 0, due: c.due || 0, nextDue: c.next_due || null },
+  });
+}
+async function mistakesResult(request, env, user, id) {
+  await ensureMistakes(env);
+  const b = await readJson(request);
+  const row = await env.DB.prepare('SELECT box FROM mistakes WHERE id = ? AND user_id = ?').bind(id, user.id).first();
+  if (!row) return err('Not found.', 404);
+  const ok = !!b.ok;
+  const box = ok ? Math.min(5, row.box + 1) : 0;
+  const due = ok ? now() + MISTAKE_DAYS[box] * 86400000 : now() + MISTAKE_RETRY_MS;
+  await env.DB.prepare('UPDATE mistakes SET box = ?, due_at = ?, tries = tries + 1, solved = solved + ? WHERE id = ?').bind(box, due, ok ? 1 : 0, id).run();
+  return json({ box, due_at: due, learned: box >= 5, days: ok ? MISTAKE_DAYS[box] : 0 });
+}
+async function mistakesDelete(env, user, id) {
+  await ensureMistakes(env);
+  await env.DB.prepare('DELETE FROM mistakes WHERE id = ? AND user_id = ?').bind(id, user.id).run();
+  return json({ ok: true });
+}
+
 // ------------------------------------------------------------ router
 async function handleApi(request, env, path) {
   const method = request.method;
@@ -492,6 +585,11 @@ async function handleApi(request, env, path) {
   if (path === '/api/puzzles/result' && method === 'POST') return puzzlesResult(request, env, user);
   if (path === '/api/puzzles/rush' && method === 'POST') return puzzlesRush(request, env, user);
   if (path === '/api/puzzles/leaderboard' && method === 'GET') return puzzlesLeaderboard(env);
+  if (path === '/api/mistakes' && method === 'GET') return mistakesList(env, user);
+  if (path === '/api/mistakes' && method === 'POST') return mistakesSave(request, env, user);
+  const mk = path.match(/^\/api\/mistakes\/(\d+)(\/result)?$/);
+  if (mk && mk[2] && method === 'POST') return mistakesResult(request, env, user, mk[1]);
+  if (mk && !mk[2] && method === 'DELETE') return mistakesDelete(env, user, mk[1]);
   if (path === '/api/db/lichess' && method === 'GET') return lichessExplorer(env, new URL(request.url));
   if (path === '/api/db/lichess-pgn' && method === 'GET') return lichessGamePgn(env, new URL(request.url));
   if (path.startsWith('/api/db/') && method !== 'GET' || path === '/api/db/proxy') {
@@ -551,13 +649,20 @@ export default {
 
     // Engine files (public). Served with cross-origin isolation so the variant engine can use threads.
     if ((path.startsWith('/engine/') || path.startsWith('/data/')) && request.method === 'GET') return isolate(await env.ASSETS.fetch(request));
+    // Install-as-app files (public, so the home-screen icon works before logging in).
+    if ((path === '/manifest.webmanifest' || path === '/sw.js' || /^\/icons\/[a-z0-9-]+\.png$/.test(path)) && request.method === 'GET') {
+      const r = isolate(await env.ASSETS.fetch(request));
+      if (path === '/sw.js') r.headers.set('cache-control', 'no-cache');
+      if (path === '/manifest.webmanifest') r.headers.set('content-type', 'application/manifest+json');
+      return r;
+    }
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
     const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames';
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
-      if (clean === '/favicon.ico') return new Response(null, { status: 204 });
+      if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
       return new Response('Not found', { status: 404 });
     }
     if (!env.DB) return noDbPage();

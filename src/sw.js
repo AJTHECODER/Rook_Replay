@@ -1,0 +1,62 @@
+// Rook_Replay service worker: lets the site install as an app and keeps working without internet.
+// Pages: network first (so logins and updates always win), saved copy when offline.
+// Engines and puzzle data: kept after the first download. API calls: never cached.
+const VERSION = '__VERSION__';
+const PAGES = 'rr-pages-v1';
+const ASSETS = 'rr-assets-' + VERSION;
+const PRECACHE = [
+  '/engine/stockfish-19-lite-single.js', '/engine/stockfish-19-lite-single.wasm',
+  '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png',
+];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(ASSETS).then(c => c.addAll(PRECACHE)).catch(() => {}).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k.startsWith('rr-assets-') && k !== ASSETS) await caches.delete(k);
+    await self.clients.claim();
+  })());
+});
+
+const OFFLINE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rook_Replay · offline</title><body style="font-family:system-ui;background:#1b1e23;color:#e8e6e3;padding:32px;max-width:520px;margin:auto">
+<h2>♜ You're offline</h2><p>This page hasn't been opened on this device yet, so there's no saved copy.
+Open it once while you're online and it will work offline next time.</p><p><a href="/" style="color:#7fb069">Go to the main page</a></p></body>`;
+
+async function pageFirst(request) {
+  const url = new URL(request.url);
+  const key = url.origin + (url.pathname.replace(/\.html$/, '').replace(/\/index$/, '/') || '/');
+  try {
+    const res = await fetch(request);
+    // Only keep real pages, not the login redirect.
+    if (res.ok && !res.redirected && res.type === 'basic') {
+      const copy = res.clone();
+      caches.open(PAGES).then(c => c.put(key, copy)).catch(() => {});
+    }
+    return res;
+  } catch (e) {
+    const c = await caches.open(PAGES);
+    return (await c.match(key)) ||
+      new Response(OFFLINE, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  }
+}
+async function cacheFirst(request) {
+  const c = await caches.open(ASSETS);
+  const hit = await c.match(request);
+  if (hit) return hit;
+  const res = await fetch(request);
+  if (res.ok && res.type === 'basic') c.put(request, res.clone()).catch(() => {});
+  return res;
+}
+
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  if (req.mode === 'navigate') { e.respondWith(pageFirst(req)); return; }
+  if (url.pathname.startsWith('/engine/') || url.pathname.startsWith('/data/') || url.pathname.startsWith('/icons/') || url.pathname === '/manifest.webmanifest') {
+    e.respondWith(cacheFirst(req));
+  }
+});

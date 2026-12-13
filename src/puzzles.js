@@ -76,6 +76,8 @@ let P = null;            // the puzzle on the board
 let selected = null, targets = new Map(), wrongSqs = null, hintSq = null, flipped = false, busy = false;
 let rush = null;         // { mode, end, score, strikes, used:Set, timer, over }
 let daily = null;
+let mkQueue = [];        // your mistakes waiting to be practised this session
+let mkCounts = null;
 
 // Pick a puzzle near a rating that you haven't done recently (optionally with a theme).
 async function pickPuzzle(target, opts = {}) {
@@ -95,17 +97,21 @@ async function pickPuzzle(target, opts = {}) {
 function startPuzzle(pz, kind) {
   const setup = parseFen(pz.fen).unwrap();
   const pos = Chess.fromSetup(setup).unwrap();
-  P = { ...pz, kind, pos, idx: 0, color: opposite(pos.turn), failed: false, helped: false, done: false, last: null, reported: false, ratingBefore: stats ? stats.rating : null };
+  P = { ...pz, kind, pos, idx: 0, color: pz.noSetup ? pos.turn : opposite(pos.turn), failed: false, helped: false, done: false, last: null, reported: false, ratingBefore: stats ? stats.rating : null };
   flipped = P.color === 'black';
   selected = null; targets = new Map(); wrongSqs = null; hintSq = null;
-  setStatus('neutral', `${P.color === 'white' ? 'White' : 'Black'} to play after the opponent's move…`);
   $('my-delta').textContent = '';
+  const yourTurn = kind === 'mistake'
+    ? `You went wrong here in your game. Find a better move for ${P.color === 'white' ? 'White' : 'Black'}.`
+    : `Your turn: find the best move for ${P.color === 'white' ? 'White' : 'Black'}.`;
+  if (pz.noSetup) { setStatus('neutral', yourTurn); render(); return; }
+  setStatus('neutral', `${P.color === 'white' ? 'White' : 'Black'} to play after the opponent's move…`);
   render();
   busy = true;
   setTimeout(() => {
     if (!P || P.id !== pz.id || P.kind !== kind) return;
     playUci(P.moves[0]); P.idx = 1; busy = false;
-    setStatus('neutral', `Your turn: find the best move for ${P.color === 'white' ? 'White' : 'Black'}.`);
+    setStatus('neutral', yourTurn);
     render();
   }, 650);
 }
@@ -132,6 +138,11 @@ async function tryMove(move) {
   const expected = normalizeMove(P.pos, parseUci(P.moves[P.idx]));
   const after = P.pos.clone(); after.play(move);
   selected = null; targets = new Map(); hintSq = null; wrongSqs = null;
+  // In your mistakes, a second move that is about as good as the best also counts.
+  if (P.kind === 'mistake' && P.alt && P.idx === (P.noSetup ? 0 : 1) && !after.isCheckmate()) {
+    const alt = normalizeMove(P.pos, parseUci(P.alt));
+    if (sameMove(move, alt)) { playUci(makeUci(move)); P.idx = P.moves.length; P.viaAlt = true; return solved(); }
+  }
   if (sameMove(move, expected) || after.isCheckmate()) {
     playUci(makeUci(move)); P.idx++;
     if (P.idx >= P.moves.length || P.pos.isCheckmate()) return solved();
@@ -157,11 +168,17 @@ function fail() {
   if (P.failed) return;
   P.failed = true;
   report(false);
+  if (P.kind === 'mistake') mistakeReport(false);
 }
 function solved() {
   P.done = true; busy = false;
   sound.good();
   if (P.kind === 'rush') { rushHit(); render(); return; }
+  if (P.kind === 'mistake') {
+    if (!P.failed) mistakeReport(true);
+    else setStatus('good', "Solved, but it counted as a miss. You'll see it again in a few minutes.");
+    render(); return;
+  }
   if (!P.failed) report(true);
   if (P.kind === 'daily') { try { localStorage.setItem(DAILY_KEY, todayKey() + (P.failed ? ':helped' : ':solved')); } catch (e) {} }
   setStatus('good', P.failed ? 'Solved — but it counted as a miss.' : 'Puzzle solved! 🎉');
@@ -205,11 +222,75 @@ async function showSolution() {
   setStatus('neutral', 'That was the solution. Try the next one!');
   render();
 }
+// ---------------------------------------------------------------- learn from your mistakes
+function mistakePuzzle(it) {
+  return { ...it, src: it, moves: it.setup ? [it.setup, ...it.moves] : it.moves.slice(), noSetup: !it.setup, themes: [], rating: null, viaAlt: false };
+}
+async function loadMistakes() {
+  try {
+    const j = await (await api('/api/mistakes')).json();
+    mkCounts = j.counts;
+    const seen = new Set(mkQueue.map(x => x.id).concat(P && P.kind === 'mistake' ? [P.id] : []));
+    for (const it of j.items || []) if (!seen.has(it.id)) mkQueue.push(it);
+  } catch (e) { mkCounts = mkCounts || { total: 0, due: 0, learned: 0 }; }
+  renderMistakeCounts();
+}
+function renderMistakeCounts() {
+  const c = mkCounts || { total: 0, due: 0, learned: 0 };
+  $('mk-due').textContent = c.due; $('mk-total').textContent = c.total; $('mk-learned').textContent = c.learned;
+  $('mk-tabcount').hidden = !c.due; $('mk-tabcount').textContent = c.due;
+}
+function whenText(ms) {
+  const m = Math.max(1, Math.round((ms - Date.now()) / 60000));
+  if (m < 60) return `in ${m} minute${m === 1 ? '' : 's'}`;
+  const h = Math.round(m / 60); if (h < 36) return `in ${h} hour${h === 1 ? '' : 's'}`;
+  const d = Math.round(h / 24); return `in ${d} day${d === 1 ? '' : 's'}`;
+}
+async function mistakeNext() {
+  if (!mkQueue.length) await loadMistakes();
+  const it = mkQueue.shift();
+  if (!it) {
+    P = null; render();
+    const c = mkCounts || {};
+    if (!c.total) setStatus('neutral', 'No mistakes saved yet. Play a game against Stockfish, then tap "Review game": your mistakes and blunders will show up here.');
+    else setStatus('good', `All caught up! 🎉 ${c.nextDue ? 'The next one comes back ' + whenText(c.nextDue) + '.' : 'Every saved mistake is learned.'}`);
+    $('b-next').hidden = true;
+    return;
+  }
+  startPuzzle(mistakePuzzle(it), 'mistake');
+}
+async function mistakeReport(ok) {
+  if (!P || P.kind !== 'mistake' || P.reported) return;
+  P.reported = true;
+  const pz = P;
+  if (!ok && !mkQueue.some(x => x.id === pz.id)) mkQueue.push(pz.src); // try it again later in this session
+  try {
+    const j = await (await post(`/api/mistakes/${pz.id}/result`, { ok })).json();
+    if (mkCounts) { if (mkCounts.due > 0) mkCounts.due--; if (j.learned) mkCounts.learned++; }
+    if (!ok && mkCounts) mkCounts.due++;
+    renderMistakeCounts();
+    if (ok && P === pz) {
+      setStatus('good', (pz.viaAlt ? `That works too! (Stockfish's top move was ${pz.bestSan}.) ` : 'Correct! ') +
+        (j.learned ? 'Five in a row: this one is learned. 🎓' : `You'll see it again in ${j.days} day${j.days === 1 ? '' : 's'}.`));
+    }
+  } catch (e) {}
+}
+async function mistakeDelete() {
+  if (!P || P.kind !== 'mistake') return;
+  const id = P.id;
+  try { await api(`/api/mistakes/${id}`, { method: 'DELETE' }); } catch (e) {}
+  mkQueue = mkQueue.filter(x => x.id !== id);
+  if (mkCounts) { mkCounts.total = Math.max(0, mkCounts.total - 1); if (!P.reported && mkCounts.due > 0) mkCounts.due--; }
+  renderMistakeCounts();
+  mistakeNext();
+}
+
 async function nextPuzzle() {
   if (mode === 'rated') startPuzzle(await pickPuzzle(stats.rating + (Math.random() * 160 - 70)), 'rated');
   else if (mode === 'themes') startPuzzle(await pickPuzzle(stats.rating + (Math.random() * 160 - 70), { theme }), 'theme');
   else if (mode === 'daily') startDaily();
   else if (mode === 'rush') rushStart();
+  else if (mode === 'mistakes') mistakeNext();
 }
 
 // ---------------------------------------------------------------- Puzzle Sprint
@@ -336,11 +417,17 @@ function render() {
   $('b-solution').hidden = !P || P.kind === 'rush';
   $('b-hint').disabled = $('b-solution').disabled = !live || busy;
   $('b-next').hidden = !P || P.kind === 'rush' || (!P.done && !P.failed);
-  $('b-next').textContent = P && P.kind === 'daily' ? 'Back to rated puzzles →' : 'Next puzzle →';
+  $('b-next').textContent = P && P.kind === 'daily' ? 'Back to rated puzzles →' : P && P.kind === 'mistake' ? 'Next mistake →' : 'Next puzzle →';
+  $('mk-delete').hidden = !P || P.kind !== 'mistake';
   $('b-analyse').hidden = !P || !P.done || P.kind === 'rush';
   $('rush-start').textContent = rush && !rush.over ? 'Restart' : 'Start';
   let info = '';
-  if (P) {
+  if (P && P.kind === 'mistake') {
+    const d = new Date(P.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    info = `From your game · ${esc(P.label || '')} · ${esc(d)} · move ${P.moveNo}`;
+    if (P.repeats > 1) info += ` · you've made this mistake ${P.repeats} times`;
+    if (P.done || P.failed) info += `<br>In the game you played <b>${esc(P.playedSan)}</b> (${P.cls === 'blunder' ? 'a blunder ??' : 'a mistake ?'}). Best was <b>${esc(P.bestSan)}</b>.`;
+  } else if (P) {
     info = `Puzzle ${esc(P.id)} · rated ${P.rating}`;
     if (P.done || P.failed) {
       const names = P.themes.map(t => THEME_NAME[t]).filter(Boolean);
@@ -440,7 +527,7 @@ function setupInput() {
 // ---------------------------------------------------------------- tabs & boot
 function setMode(m) {
   mode = m;
-  for (const t of ['rated', 'rush', 'daily', 'themes']) {
+  for (const t of ['rated', 'rush', 'daily', 'themes', 'mistakes']) {
     $('t-' + t).classList.toggle('on', t === m);
     $('side-' + t).hidden = t !== m;
   }
@@ -464,7 +551,9 @@ async function boot() {
     for (const o of $('theme-list').querySelectorAll('button')) o.classList.toggle('on', o === b);
     nextPuzzle();
   };
-  for (const t of ['rated', 'rush', 'daily', 'themes']) $('t-' + t).onclick = () => setMode(t);
+  for (const t of ['rated', 'rush', 'daily', 'themes', 'mistakes']) $('t-' + t).onclick = () => setMode(t);
+  $('mk-delete').onclick = mistakeDelete;
+  loadMistakes();
   $('b-hint').onclick = hint;
   $('b-solution').onclick = showSolution;
   $('b-next').onclick = () => { if (mode === 'daily') setMode('rated'); else nextPuzzle(); };
@@ -472,7 +561,7 @@ async function boot() {
   $('b-analyse').onclick = analyse;
   $('rush-start').onclick = rushStart;
   const q = new URLSearchParams(location.search).get('mode');
-  setMode(['rush', 'daily', 'themes'].includes(q) ? q : 'rated');
+  setMode(['rush', 'daily', 'themes', 'mistakes'].includes(q) ? q : 'rated');
   window.__pz = { get P() { return P; }, get stats() { return stats; }, get rush() { return rush; }, tryMove, startPuzzle, loadBand, pickPuzzle, setMode, solutionMove: () => P && normalizeMove(P.pos, parseUci(P.moves[P.idx])),
     legalMoves: () => { const out = []; if (P) for (const [from, d] of P.pos.allDests()) for (const to of d) out.push({ from, to }); return out; },
     sq: n => makeSquare(n) };

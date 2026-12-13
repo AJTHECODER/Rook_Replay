@@ -1250,7 +1250,8 @@ async function startReview(g) {
     if (!res) return null;
     const l1 = res.lines[0], l2 = res.lines[1];
     const bm = engineMove(pos, (l1 && l1.pv[0]) || res.bestmove);
-    return { w: l1 ? winPct(l1.score) : 50, w2: l2 && l2.score ? winPct(l2.score) : null, best: bm ? makeUci(bm) : null, pv: l1 ? l1.pv : [], sc: l1 ? l1.score : null };
+    const am = l2 && l2.pv && l2.pv[0] ? engineMove(pos, l2.pv[0]) : null;
+    return { w: l1 ? winPct(l1.score) : 50, w2: l2 && l2.score ? winPct(l2.score) : null, best: bm ? makeUci(bm) : null, alt: am ? makeUci(am) : null, pv: l1 ? l1.pv : [], sc: l1 ? l1.score : null };
   };
   // Quick pass over every position.
   for (let i = 0; i < n; i++) {
@@ -1375,6 +1376,50 @@ async function startReview(g) {
   review.acc = { white: acc('white'), black: acc('black') };
   review.done = true;
   render();
+  saveMistakes(review);
+}
+
+// ---------------------------------------------------------------- learn from your mistakes
+// After reviewing one of your own games, your mistakes and blunders become personal puzzles (Puzzles → My mistakes).
+const reviewIsMine = rv => !!rv && !rv.names && (!rv.you || (me && rv.you === me.username));
+function mistakesFrom(rv) {
+  const items = [];
+  const who = rv.preset ? (DIFFICULTY[OLD_PRESETS[rv.preset] || rv.preset] || {}).label : null;
+  const label = [VARIANTS[rv.variant].label, who ? 'vs Stockfish ' + who : 'vs Stockfish', rv.tc && rv.tc !== 'none' ? tcName(rv.tc) : null].filter(Boolean).join(' · ');
+  rv.moves.forEach((m, i) => {
+    const h = rv.history[i], a = rv.results[i];
+    if (h.color !== rv.player || (m.cls !== 'mistake' && m.cls !== 'blunder') || !m.best || !a) return;
+    const before = rv.positions[i];
+    // The answer: the best move, or the whole forced mate when Stockfish found one (up to mate in 5).
+    let moves = [m.best];
+    if (a.sc && a.sc.type === 'mate' && a.sc.value > 0 && a.pv.length > 1 && a.pv.length <= 9 && a.pv.length % 2 === 1) {
+      const p = before.clone(), line = [];
+      for (const u of a.pv) { const mv = engineMove(p, u); if (!mv) break; line.push(makeUci(mv)); p.play(mv); }
+      if (line.length === a.pv.length && p.isCheckmate()) moves = line;
+    }
+    // A second move almost as good as the best also counts as right.
+    const alt = a.alt && a.alt !== m.best && a.w2 != null && a.w - a.w2 <= 3 && a.alt !== h.uci ? a.alt : null;
+    const setup = i > 0 ? rv.history[i - 1].uci : null;
+    items.push({
+      fen: makeFen((i > 0 ? rv.positions[i - 1] : before).toSetup()), setup, moves, alt, posKey: makeFen(before.toSetup()),
+      played: h.uci, playedSan: h.san, bestSan: m.bestSan, cls: m.cls, loss: m.loss, moveNo: h.moveNumber, color: h.color,
+      label, date: Date.now(), variant: rv.variant,
+    });
+  });
+  return items;
+}
+async function saveMistakes(rv) {
+  if (!reviewIsMine(rv) || rv.rules !== 'chess') return;
+  const items = mistakesFrom(rv);
+  rv.learn = { state: items.length ? 'saving' : 'none', count: items.length };
+  renderReviewPanel();
+  if (!items.length) return;
+  try {
+    const r = await fetch('/api/mistakes', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items }) });
+    const j = await r.json();
+    rv.learn = r.ok ? { state: 'saved', count: items.length, added: j.added, repeated: j.repeated } : { state: 'error', count: items.length };
+  } catch (e) { rv.learn = { state: 'error', count: items.length }; }
+  if (review === rv) renderReviewPanel();
 }
 function exitReview(quiet) {
   if (!review) return;
@@ -1438,6 +1483,15 @@ function renderReviewPanel() {
     : !engineIsReady() ? 'Loading Stockfish…' : rv.phase === 'verify' ? `Double-checking the key moves… ${Math.round((rv.progress || 0) * 100)}%` : `Analysing every move… ${Math.round((rv.progress || 0) * 100)}%`;
   $('rv-summary').hidden = !rv.done;
   if (!rv.done) return;
+  const L = rv.learn, le = $('rv-learn');
+  le.hidden = !L;
+  if (L) {
+    const n = L.count, s = n === 1 ? '' : 's';
+    le.innerHTML = L.state === 'none' ? '🧠 No mistakes or blunders to practise from this game. Well played!'
+      : L.state === 'saving' ? `🧠 Saving your ${n} mistake${s} as puzzles…`
+      : L.state === 'error' ? `🧠 Couldn't save your mistake${s} right now (are you online?).`
+      : `🧠 <b>${n} mistake${s}</b> from this game saved as puzzles${L.repeated ? ` (${L.repeated} you'd made before)` : ''}.<a class="learn-go" href="/puzzles?mode=mistakes">Practise them →</a>`;
+  }
   const you = rv.player, sf = opposite(rv.player);
   const f = v => (v == null ? '–' : v.toFixed(1) + '%');
   $('rv-acc-you').textContent = f(rv.acc[you]);

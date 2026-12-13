@@ -92,3 +92,19 @@ CREATE TABLE IF NOT EXISTS puzzle_attempts (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_puzzle_attempts_user ON puzzle_attempts(user_id, id);
+
+-- Learn from your mistakes: each player's own mistakes and blunders (from game review), practised with spaced repetition.
+CREATE TABLE IF NOT EXISTS mistakes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  pos_key TEXT NOT NULL,
+  data TEXT NOT NULL,
+  box INTEGER NOT NULL DEFAULT 0,
+  due_at INTEGER NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0,
+  solved INTEGER NOT NULL DEFAULT 0,
+  repeats INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  UNIQUE (user_id, pos_key)
+);
+CREATE INDEX IF NOT EXISTS idx_mistakes_due ON mistakes(user_id, due_at);
