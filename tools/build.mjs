@@ -30,6 +30,7 @@ await page('endgames.js', 'endgames.html', 'endgames.html');
 await page('lessons.js', 'lessons.html', 'lessons.html');
 await page('clock.js', 'clock.html', 'clock.html');
 await page('share.js', 'share.html', 'share.html');
+await page('coords.js', 'coords.html', 'coords.html');
 for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html']) writeFileSync('../public/' + f, withPwa(readFileSync('../src/' + f, 'utf8')));
 writeFileSync('../public/_worker.js', readFileSync('../src/worker.js', 'utf8'));
 mkdirSync('../public/engine', { recursive: true });
