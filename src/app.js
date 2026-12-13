@@ -925,6 +925,38 @@ function computeDropTargets(role) {
 
 function myTurn() { return !review && !derived.outcome && !thinking && (human() || derived.pos.turn === state.player); }
 
+// ---------------------------------------------------------------- blindfold mode
+let peek = false;
+const blindOn = () => (settings.blind === 'opp' || settings.blind === 'all') && !review;
+function blindHides(p, rv) {
+  if (rv || peek || !blindOn()) return false;
+  if (settings.blind === 'all') return true;
+  return human() ? false : p.color !== state.player;
+}
+// Type a move (SAN like Nf3, exd5, O-O, e8=Q, or UCI like g1f3).
+function typedMove(text) {
+  const pos = derived.pos, t = text.trim().replace(/0/g, 'O');
+  if (!t) return null;
+  const tries = [t, t[0].toUpperCase() + t.slice(1), t.toLowerCase()];
+  if (/^[nbrqk]/i.test(t) && t.length > 2) tries.push(t[0].toUpperCase() + t.slice(1).toLowerCase());
+  for (const x of tries) { const m = parseSan(pos, x); if (m) return m; }
+  const u = parseUci(t.toLowerCase());
+  if (u && u.from !== undefined) { const n = normalizeMove(pos, u); if (pos.isLegal(n)) return n; }
+  return null;
+}
+function submitTyped() {
+  const box = $('san-input');
+  if (!myTurn()) { flash("It's not your move yet."); return; }
+  const m = typedMove(box.value);
+  if (!m) { flash(`"${box.value}" isn't a legal move here.`); playSound('wrong'); return; }
+  box.value = '';
+  tryPlayerMove(m);
+}
+function renderBlind() {
+  const on = blindOn() && !derived.outcome;
+  $('blind-bar').hidden = !on;
+}
+
 // ---------------------------------------------------------------- premoves (queue your move while the bot thinks)
 let premove = null, preSel = null, preTargets = new Map();
 const canPremove = () => settings.premove !== false && !review && !derived.outcome && !human() && derived.pos.turn !== state.player && !exploring();
@@ -1957,7 +1989,7 @@ function render() {
       if (bestSq && (sq === bestSq.from || sq === bestSq.to)) el.classList.add('best');
       if (v.rules === 'kingofthehill' && (sq === 27 || sq === 28 || sq === 35 || sq === 36)) el.classList.add('hill');
       const p = pos.board.get(sq);
-      if (p) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`; el.appendChild(pc); }
+      if (p && !blindHides(p, rv)) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`; el.appendChild(pc); }
       if (!rv && targets.has(sq)) el.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
       if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; el.appendChild(s); }
       if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; el.appendChild(s); }
@@ -2129,6 +2161,7 @@ function render() {
     if (note) { $('ex-note').textContent = note; $('ex-note').hidden = false; }
   }
   $('hint').disabled = !myTurn() || (!engineIsReady() && !inPractice());
+  renderBlind();
   $('hint').textContent = hintMove === 'pending' ? 'Thinking…' : hintMove && hintStage === 1 ? 'Show move' : 'Hint';
   showCoach();
   $('undo').disabled = !state.moves.length || clockOn() || !!state.resigned || !!state.flag;
@@ -2250,6 +2283,13 @@ function boot() {
   $('site-theme').onchange = e => { settings.site = e.target.value; saveSettings(); document.documentElement.classList.toggle('light', settings.site === 'light'); };
   fillSelect($('anim'), ANIM_SPEEDS, ANIM_SPEEDS[settings.anim] ? settings.anim : 'normal');
   $('anim').onchange = e => { settings.anim = e.target.value; saveSettings(); };
+  fillSelect($('blind'), { off: { label: 'Off' }, opp: { label: "Hide the opponent's pieces" }, all: { label: 'Hide all pieces' } }, settings.blind || 'off');
+  $('blind').onchange = e => { settings.blind = e.target.value; saveSettings(); render(); };
+  $('san-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitTyped(); } });
+  $('san-go').onclick = submitTyped;
+  const peekOn = e => { e.preventDefault(); peek = true; render(); }, peekOff = () => { if (peek) { peek = false; render(); } };
+  $('peek').addEventListener('pointerdown', peekOn);
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('peek').addEventListener(ev, peekOff);
   $('premove').checked = settings.premove !== false;
   $('premove').onchange = e => { settings.premove = e.target.checked; saveSettings(); if (!settings.premove) { clearPremove(); render(); } };
   $('volume').value = settings.volume == null ? 100 : settings.volume;
