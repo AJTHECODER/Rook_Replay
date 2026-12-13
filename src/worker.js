@@ -441,6 +441,7 @@ async function ensureExtraTables(env) {
   await env.DB.batch([
     env.DB.prepare('CREATE TABLE IF NOT EXISTS game_shares (token TEXT PRIMARY KEY, game_id INTEGER NOT NULL UNIQUE, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS game_notes (game_id INTEGER NOT NULL, ply INTEGER NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (game_id, ply))'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS repertoire (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)'),
   ]);
   extraTablesReady = true;
 }
@@ -478,6 +479,22 @@ async function saveNote(request, env, user, id) {
   if (!text) await env.DB.prepare('DELETE FROM game_notes WHERE game_id = ? AND ply = ?').bind(g.id, ply).run();
   else await env.DB.prepare('INSERT INTO game_notes (game_id, ply, text, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (game_id, ply) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at')
     .bind(g.id, ply, text, now()).run();
+  return json({ ok: true });
+}
+// Opening repertoire (lines and practice progress), one JSON document per player.
+async function getRepertoire(env, user) {
+  await ensureExtraTables(env);
+  const r = await env.DB.prepare('SELECT data, updated_at FROM repertoire WHERE user_id = ?').bind(user.id).first();
+  return json({ data: r ? JSON.parse(r.data) : null, updated: r ? r.updated_at : 0 });
+}
+async function putRepertoire(request, env, user) {
+  await ensureExtraTables(env);
+  const text = await request.text();
+  if (text.length > 300000) return err('Your repertoire is too big to save (300 KB limit).', 413);
+  let data; try { data = JSON.parse(text).data; } catch (e) { return err('Expected JSON.'); }
+  if (!data || typeof data !== 'object') return err('Bad repertoire.');
+  await env.DB.prepare('INSERT INTO repertoire (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
+    .bind(user.id, JSON.stringify(data), now()).run();
   return json({ ok: true });
 }
 // Public: a shared game, for anyone with the link.
@@ -864,6 +881,8 @@ async function handleApi(request, env, path) {
   if (path === '/api/stats' && method === 'GET') return myStats(env, user);
   const pf = path.match(/^\/api\/profile\/([^/]+)$/);
   if (pf && method === 'GET') return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));
+  if (path === '/api/repertoire' && method === 'GET') return getRepertoire(env, user);
+  if (path === '/api/repertoire' && method === 'PUT') return putRepertoire(request, env, user);
   if (path === '/api/progress' && method === 'GET') return progress(env, user, new URL(request.url));
   if (path === '/api/rating' && method === 'GET') { const r = await userRating(env, user.id); delete r.history; return json(r); }
   if (path === '/api/leaderboard' && method === 'GET') return leaderboard(env);
@@ -957,7 +976,7 @@ export default {
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === 'GET') return env.DB ? page(env, request, '/share') : noDbPage();
-    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/analysis' || clean === '/endgames/tablebase' || clean === '/tablebase';
+    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/analysis' || clean === '/repertoire' || clean === '/endgames/tablebase' || clean === '/tablebase';
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -981,6 +1000,7 @@ export default {
     if (clean === '/profile') return page(env, request, '/profile');
     if (clean === '/coords') return page(env, request, '/coords');
     if (clean === '/analysis') return page(env, request, '/analysis');
+    if (clean === '/repertoire') return page(env, request, '/repertoire');
     return page(env, request, '/');
   },
 };
