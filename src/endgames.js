@@ -4,49 +4,13 @@ import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare, squareFile, squareRank, opposite } from 'chessops/util';
 import PIECES from './pieces.json';
+import { LESSONS, GOAL_NAME } from './endgame-lessons.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pieceImg = (c, r) => PIECES[(c === 'white' ? 'w' : 'b') + r];
 const DONE_KEY = 'rook-replay-endgames';
 
-// Every starting position was checked with Stockfish: the goal can be reached with correct play.
-// goal: mate = deliver checkmate; promote = make a new piece and stay winning; draw = reach a draw or survive `survive` moves.
-const LESSONS = [
-  { id: 'q-mate', group: 'Basic checkmates', title: 'Queen and king vs king', goal: 'mate', fen: '8/8/8/4k3/8/8/8/3QK3 w - - 0 1',
-    text: 'Use the queen to box the king in, staying a knight\'s move away from it, until it is stuck on the edge. Then walk your own king up and mate. Watch out for stalemate: always leave the enemy king a square to move to until the final blow.' },
-  { id: 'rr-mate', group: 'Basic checkmates', title: 'The ladder: two rooks', goal: 'mate', fen: '8/8/8/4k3/8/8/8/R3K2R w - - 0 1',
-    text: 'The rooks take turns: one cuts off a rank, the other checks on the next rank, pushing the king one step at a time to the edge. If the king attacks a rook, move that rook far away along its rank.' },
-  { id: 'r-mate', group: 'Basic checkmates', title: 'Rook and king vs king', goal: 'mate', fen: '8/8/8/4k3/8/8/8/4K2R w - - 0 1',
-    text: 'Cut the king off with the rook, bring your king close, and use the opposition (kings facing each other with one square between) to give a check that pushes it back. Repeat until it is on the edge, then mate.' },
-  { id: 'bb-mate', group: 'Basic checkmates', title: 'Two bishops', goal: 'mate', fen: '8/8/8/4k3/8/8/8/2B1KB2 w - - 0 1',
-    text: 'Bishops standing side by side form a wall the king cannot cross. Shrink its box step by step with king support and drive it into any corner.' },
-  { id: 'bn-mate', group: 'Basic checkmates', title: 'Bishop and knight (hard!)', goal: 'mate', fen: '8/8/8/4k3/8/8/8/1N2KB2 w - - 0 1',
-    text: 'The hardest basic mate. You can only force mate in a corner of the same colour as your bishop (h1 or a8 here). Drive the king to the edge, then march it along the edge with the "W" knight manoeuvre. You have 50 moves before it is a draw.' },
-  { id: 'kp-win', group: 'Pawn endgames', title: 'King in front of the pawn', goal: 'promote', fen: '8/4k3/8/4K3/8/4P3/8/8 w - - 0 1',
-    text: 'Your king is two squares in front of its pawn, so you win whoever moves. Keep your king in front, use the opposition to gain key squares (d6, e6, f6), and only push the pawn when it is safe. Make a queen!' },
-  { id: 'kp-draw', group: 'Pawn endgames', title: 'Defend: king vs king and pawn', goal: 'draw', survive: 15, fen: '4k3/8/8/4P3/4K3/8/8/8 b - - 0 1',
-    text: 'You are Black. Stay in front of the pawn and keep the opposition: when the white king comes to the sixth rank, face it. When the pawn reaches the seventh rank with check, go to the square in front of it — White must give stalemate or let the pawn go.' },
-  { id: 'breakthrough', group: 'Pawn endgames', title: 'The pawn breakthrough', goal: 'promote', fen: '7k/ppp5/8/PPP5/8/8/8/7K w - - 0 1',
-    text: 'Three pawns against three, and both kings are far away. There is a clever sacrifice that makes a queen by force. Hint: start in the middle.' },
-  { id: 'outside', group: 'Pawn endgames', title: 'The outside passed pawn', goal: 'promote', fen: '8/5kpp/8/8/8/P7/5KPP/8 w - - 0 1',
-    text: 'Your a-pawn is far away from the other pawns. Push it: Black\'s king has to run over to stop it, and then your king walks in and eats the kingside pawns.' },
-  { id: 'reti', group: 'Famous studies', title: 'Réti\'s study (1921)', goal: 'draw', survive: 15, fen: '7K/8/k1P5/7p/8/8/8/8 w - - 0 1',
-    text: 'White to play and draw! Your king looks hopelessly far from the h-pawn, and Black is about to win your c-pawn. The trick: walk diagonally so you chase the h-pawn and help your own pawn at the same time.' },
-  { id: 'saavedra', group: 'Famous studies', title: 'The Saavedra position (1895)', goal: 'promote', fen: '8/8/1KP5/3r4/8/8/8/k7 w - - 0 1',
-    text: 'White to play and win — the most famous study ever. Escape the rook checks by walking down the board, then promote. Careful: making a queen at the wrong moment allows a stalemate trick. Is there a better piece to promote to?' },
-  { id: 'lucena', group: 'Rook endgames', title: 'The Lucena position', goal: 'promote', fen: '1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1',
-    text: 'The most important winning rook endgame. First push the black king away with a check, then "build a bridge": put your rook on the fourth rank so it can block the checks when your king steps out. Then promote.' },
-  { id: 'philidor', group: 'Rook endgames', title: 'Defend: the Philidor position', goal: 'draw', survive: 20, fen: '3k4/7R/1r6/3PK3/8/8/8/8 b - - 0 1',
-    text: 'You are Black. Keep your rook on the sixth rank so the white king cannot come forward. The moment White pushes the pawn to the sixth, swing your rook to the back of the board and check from behind: there is no shelter left.' },
-  { id: 'rook-pawn', group: 'Rook endgames', title: 'Rook against a pawn', goal: 'mate', fen: '8/8/8/8/1k6/8/1p6/1K5R w - - 0 1',
-    text: 'Your king blocks the pawn and your rook is free. Win the pawn safely, then finish with the rook mate. Do not let Black promote or stalemate you.' },
-  { id: 'q-pawn', group: 'Other endgames', title: 'Queen against a pawn on the seventh', goal: 'mate', fen: '8/8/8/3Q4/8/8/3pk3/7K w - - 0 1',
-    text: 'Check and approach until the black king has to stand in front of its own pawn. That gives you a free move to bring your king one step closer. Repeat, win the pawn, then mate.' },
-  { id: 'wrong-bishop', group: 'Other endgames', title: 'Defend: the wrong bishop', goal: 'draw', survive: 15, fen: 'k7/8/1K6/P7/8/8/8/2B5 b - - 0 1',
-    text: 'You are Black. White\'s bishop moves on dark squares, but the promotion square a8 is light. If your king stays in the corner, White can never drive it out: it is a draw.' },
-];
-const GOAL_NAME = { mate: 'Goal: checkmate', promote: 'Goal: make a queen', draw: 'Goal: hold the draw' };
 
 // ---------------------------------------------------------------- settings & sound
 let settings = { theme: 'green', sound: true };
@@ -105,11 +69,15 @@ const cpFor = (score, sideToMoveIsMe) => {
 let L = null;          // current lesson
 let G = null;          // { pos, me, history:[{fen, move, san}], reps:Map, done, result, myMoves, promoted, slip, gen }
 let selected = null, targets = new Map(), hintMove = null, flipped = false, busy = false;
+let D = null;          // solution viewer: { positions:[pos], moves:[move], sans:[san], idx, timer }
+let explainOpen = true;
+try { explainOpen = localStorage.getItem('rook-replay-eg-explain') !== 'closed'; } catch (e) {}
 let done = new Set();
 try { done = new Set(JSON.parse(localStorage.getItem(DONE_KEY) || '[]')); } catch (e) {}
 
 const repKey = pos => makeFen(pos.toSetup()).split(' ').slice(0, 4).join(' ');
 function startLesson(lesson) {
+  stopDemo(true);
   L = lesson;
   const pos = Chess.fromSetup(parseFen(lesson.fen).unwrap()).unwrap();
   G = { pos, me: pos.turn, history: [], reps: new Map([[repKey(pos), 1]]), done: false, result: null, myMoves: 0, promoted: false, slip: 0, gen: (G ? G.gen : 0) + 1 };
@@ -120,6 +88,7 @@ function startLesson(lesson) {
   $('l-goal').className = 'goal ' + lesson.goal;
   $('l-group').textContent = lesson.group;
   $('l-text').textContent = lesson.text;
+  renderExplain();
   try { history.replaceState(null, '', '/endgames?l=' + lesson.id); } catch (e) {}
   setStatus('neutral', `You play ${G.me === 'white' ? 'White' : 'Black'}. Your move.`);
   renderList(); render();
@@ -242,12 +211,66 @@ function analyse() {
   location.href = '/?import=1';
 }
 
+// ---------------------------------------------------------------- explanation & solution viewer
+function renderExplain() {
+  const e = L.explain;
+  $('explain').innerHTML = `<h3>The idea</h3><p>${esc(e.idea)}</p><h3>Step by step</h3><ol>${e.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>`
+    + (e.mistakes && e.mistakes.length ? `<h3>Common mistakes</h3><ul>${e.mistakes.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '');
+  $('explain').hidden = !explainOpen;
+  $('b-explain').textContent = explainOpen ? '📖 Hide explanation' : '📖 How it works';
+}
+function startDemo() {
+  const pos = Chess.fromSetup(parseFen(L.fen).unwrap()).unwrap();
+  const positions = [pos.clone()], moves = [], sans = [];
+  for (const u of L.demo.split(' ')) {
+    const m = normalizeMove(pos, parseUci(u));
+    if (!pos.isLegal(m)) break;
+    sans.push(makeSan(pos, m)); moves.push(m); pos.play(m); positions.push(pos.clone());
+  }
+  D = { positions, moves, sans, idx: 0, timer: null };
+  selected = null; targets = new Map(); hintMove = null;
+  flipped = positions[0].turn === 'black';
+  render();
+}
+function stopDemo(quiet) {
+  if (!D) return;
+  if (D.timer) clearInterval(D.timer);
+  D = null;
+  if (!quiet) { render(); setStatus('neutral', G && !G.done ? 'Your turn. Try it yourself!' : 'Try it yourself!'); }
+}
+function demoGo(i) {
+  if (!D) return;
+  const n = Math.max(0, Math.min(D.moves.length, i));
+  if (n === D.idx) return;
+  if (n === D.idx + 1) { const before = D.positions[D.idx]; const m = D.moves[D.idx]; (before.board.get(m.to) ? sound.capture : sound.move)(); }
+  D.idx = n;
+  render();
+}
+function demoAuto() {
+  if (!D) return;
+  if (D.timer) { clearInterval(D.timer); D.timer = null; render(); return; }
+  if (D.idx >= D.moves.length) D.idx = 0;
+  D.timer = setInterval(() => { if (!D) return; if (D.idx >= D.moves.length) { clearInterval(D.timer); D.timer = null; render(); return; } demoGo(D.idx + 1); }, 1100);
+  render();
+}
+function moveListHtml(start, sans, current) {
+  let num = start.fullmoves, html = '';
+  const blackFirst = start.turn === 'black';
+  sans.forEach((s, i) => {
+    const white = blackFirst ? i % 2 === 1 : i % 2 === 0;
+    const cls = i === current ? ' class="at"' : '';
+    if (white) html += `<span class="num">${num}.</span><span${cls} data-i="${i}">${esc(s)}</span> `;
+    else { html += (i === 0 ? `<span class="num">${num}...</span>` : '') + `<span${cls} data-i="${i}">${esc(s)}</span> `; num++; }
+  });
+  return html;
+}
+
 // ---------------------------------------------------------------- rendering
 function setStatus(kind, text) { $('status').className = 'status' + (kind === 'good' ? ' good' : kind === 'bad' ? ' bad' : ''); $('status-text').textContent = text; }
 function render() {
   const frag = document.createDocumentFragment();
-  const pos = G ? G.pos : null;
-  const last = G && G.history.length ? G.history[G.history.length - 1].move : null;
+  const pos = D ? D.positions[D.idx] : G ? G.pos : null;
+  const last = D ? (D.idx ? D.moves[D.idx - 1] : null) : G && G.history.length ? G.history[G.history.length - 1].move : null;
   const checkSq = pos && pos.isCheck() ? pos.board.kingOf(pos.turn) : undefined;
   for (let vr = 0; vr < 8; vr++) for (let vf = 0; vf < 8; vf++) {
     const rank = flipped ? vr : 7 - vr, file = flipped ? 7 - vf : vf, sq = rank * 8 + file;
@@ -267,6 +290,22 @@ function render() {
   }
   $('board').replaceChildren(frag);
   $('side-dot').style.background = G ? (G.me === 'white' ? '#f2f2f2' : '#222') : 'transparent';
+  $('play-btns').hidden = !!D;
+  $('demo-nav').hidden = !D;
+  $('demo-note').hidden = !D;
+  $('b-demo').disabled = !!D;
+  if (D) {
+    $('d-prev').disabled = $('d-first').disabled = D.idx === 0;
+    $('d-next').disabled = $('d-last').disabled = D.idx === D.moves.length;
+    $('d-play').textContent = D.timer ? '⏸ Pause' : '▶ Auto-play';
+    const note = D.idx > 0 ? L.notes[D.idx - 1] : null;
+    $('demo-note').innerHTML = D.idx === 0 ? 'The starting position. Press ▶ to step through the solution.'
+      : `<b>${esc(D.sans[D.idx - 1])}</b>${note ? ' — ' + esc(note) : ''}`;
+    setStatus('neutral', `Solution: move ${D.idx} of ${D.moves.length}`);
+    $('moves').innerHTML = moveListHtml(parseFen(L.fen).unwrap(), D.sans, D.idx - 1);
+    for (const el of $('moves').querySelectorAll('[data-i]')) el.onclick = () => demoGo(+el.dataset.i + 1);
+    return;
+  }
   $('b-hint').disabled = !G || G.done || busy || !engine.ready;
   $('b-undo').disabled = !G || busy || !G.history.length;
   // move list
@@ -311,7 +350,7 @@ function computeTargets(sq) {
   for (const to of G.pos.dests(sq)) map.set(to, { from: sq, to });
   return map;
 }
-const canMove = () => G && !G.done && !busy && G.pos.turn === G.me;
+const canMove = () => !D && G && !G.done && !busy && G.pos.turn === G.me;
 function squareAt(x, y) { const el = document.elementFromPoint(x, y); const s = el && el.closest && el.closest('#board .sq'); return s ? parseSquare(s.dataset.sq) : undefined; }
 let press = null;
 function setupInput() {
@@ -356,6 +395,15 @@ async function boot() {
   $('b-next').onclick = () => { const i = LESSONS.indexOf(L); startLesson(LESSONS[(i + 1) % LESSONS.length]); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   $('b-flip').onclick = () => { flipped = !flipped; render(); };
   $('b-analyse').onclick = analyse;
+  $('b-explain').onclick = () => { explainOpen = !explainOpen; try { localStorage.setItem('rook-replay-eg-explain', explainOpen ? 'open' : 'closed'); } catch (e) {} renderExplain(); };
+  $('b-demo').onclick = () => { startDemo(); window.scrollTo({ top: $('status').offsetTop - 10, behavior: 'smooth' }); };
+  $('d-first').onclick = () => demoGo(0);
+  $('d-prev').onclick = () => D && demoGo(D.idx - 1);
+  $('d-next').onclick = () => D && demoGo(D.idx + 1);
+  $('d-last').onclick = () => D && demoGo(D.moves.length);
+  $('d-play').onclick = demoAuto;
+  $('d-exit').onclick = () => stopDemo(false);
+  document.addEventListener('keydown', e => { if (!D) return; if (e.key === 'ArrowRight') demoGo(D.idx + 1); if (e.key === 'ArrowLeft') demoGo(D.idx - 1); });
   const want = new URLSearchParams(location.search).get('l');
   const first = LESSONS.find(l => l.id === want) || LESSONS.find(l => !done.has(l.id)) || LESSONS[0];
   startLesson(first);
@@ -364,6 +412,6 @@ async function boot() {
   busy = false;
   setStatus('neutral', `You play ${G.me === 'white' ? 'White' : 'Black'}. Your move.`);
   render();
-  window.__eg = { get G() { return G; }, get L() { return L; }, LESSONS, startLesson, tryMove, engine, get busy() { return busy; } };
+  window.__eg = { get G() { return G; }, get L() { return L; }, get D() { return D; }, LESSONS, startLesson, tryMove, engine, get busy() { return busy; } };
 }
 document.addEventListener('DOMContentLoaded', boot);

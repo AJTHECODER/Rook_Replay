@@ -41,6 +41,11 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
 .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
 .muted { color:var(--muted); } .small { font-size:13px; }
 .moves { font-size:14px; line-height:1.9; max-height:120px; overflow-y:auto; margin-top:8px; } .moves .num { color:var(--muted); margin:0 3px 0 6px; }
+.explain { margin-top:10px; background:var(--panel2); border-radius:10px; padding:10px 12px; font-size:14px; }
+.explain h3 { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--accent); margin:10px 0 4px; } .explain h3:first-child { margin-top:0; }
+.explain p { margin:0; } .explain ol, .explain ul { margin:0; padding-left:20px; } .explain li { margin:3px 0; }
+.demo-note { background:var(--panel); border-left:3px solid var(--accent); border-radius:6px; padding:8px 10px; margin-top:8px; font-size:14px; min-height:20px; }
+.moves .at { background:var(--accent); color:#102010; border-radius:4px; padding:0 3px; } .moves [data-i] { cursor:pointer; }
 .group { margin:10px 0 4px; font-size:12px; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
 .lesson { display:flex; align-items:center; gap:8px; width:100%; text-align:left; background:transparent; border:1px solid transparent; padding:7px 8px; margin:2px 0; }
 .lesson:hover { background:var(--panel2); } .lesson.on { background:var(--panel2); border-color:var(--accent); }
@@ -64,10 +69,18 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
         <div class="lesson-title" id="l-title">Loading…</div>
         <div><span class="goal" id="l-goal"></span><span class="muted small" id="l-group"></span></div>
         <div id="l-text" style="margin-top:8px"></div>
+        <div class="row"><button id="b-explain">📖 How it works</button><button id="b-demo">▶ Show me the solution</button></div>
+        <div class="explain" id="explain"></div>
       </div>
       <div class="status" id="status"><span class="dot" id="side-dot"></span><span id="status-text">Starting Stockfish…</span></div>
       <div class="board" id="board"></div>
-      <div class="row">
+      <div class="row" id="demo-nav" hidden>
+        <button id="d-first" aria-label="Start">⏮</button><button id="d-prev" aria-label="Back">◀</button><button id="d-next" aria-label="Forward">▶</button><button id="d-last" aria-label="End">⏭</button>
+        <button id="d-play">▶ Auto-play</button>
+        <button class="primary" id="d-exit">Try it myself</button>
+      </div>
+      <div class="demo-note" id="demo-note" hidden></div>
+      <div class="row" id="play-btns">
         <button id="b-hint">Hint</button>
         <button id="b-undo">Take back</button>
         <button id="b-restart">Restart</button>

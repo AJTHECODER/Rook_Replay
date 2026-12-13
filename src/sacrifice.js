@@ -51,10 +51,10 @@ export function see(board, sq, by, firstFrom = null) {
 // If `pos` has the opponent to move, only legal first captures are counted.
 export function hanging(pos, color) {
   let worst = 0;
-  for (const g of hangingMap(pos, color).values()) worst = Math.max(worst, g);
+  for (const h of hangingMap(pos, color).values()) worst = Math.max(worst, h.gain);
   return worst;
 }
-// Square -> material the opponent can win by capturing there first.
+// Square -> { gain, from }: material the opponent can win by capturing there first, and with which piece.
 export function hangingMap(pos, color) {
   const board = pos.board, them = opposite(color);
   const legalCheck = pos.turn === them;
@@ -71,7 +71,7 @@ export function hangingMap(pos, color) {
         if (!pos.isLegal({ from, to: sq, promotion: promo })) continue;
       }
       const g = see(board, sq, them, from);
-      if (g > (out.get(sq) || 0)) out.set(sq, g);
+      if (g > ((out.get(sq) || {}).gain || 0)) out.set(sq, { gain: g, from });
     }
   }
   return out;

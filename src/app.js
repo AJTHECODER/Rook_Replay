@@ -1230,7 +1230,7 @@ async function startReview(g) {
   const myGen = Math.random();
   review = {
     ...g, rules, positions: r.positions, history: r.history, outcome, idx: r.history.length,
-    flipped: g.player === 'black', results: [], moves: [], done: false, gen: myGen, progress: 0,
+    flipped: g.player === 'black', results: [], moves: [], targets: [], unreal: null, done: false, gen: myGen, progress: 0,
     useBook, pgn: pgnFor({ ...g, outcome, history: r.history, you: g.you || (me ? me.username : 'You') }),
   };
   render();
@@ -1272,13 +1272,15 @@ async function startReview(g) {
     const captured = moved && moved.to !== undefined && before.board.get(moved.to) && before.board.get(moved.to).color !== h.color ? pieceValue(before.board.get(moved.to).role) : 0;
     // Material left en prise after the move. A threatened piece that captures on its way out (a desperado)
     // doesn't count; a piece left hanging, or moved onto a square where it can be taken, does.
-    const wasMoved = moved && moved.from !== undefined ? (hangingMap(before, h.color).get(moved.from) || 0) : 0;
-    let sac = 0;
-    for (const [sq, gain] of hangingMap(after, h.color)) {
+    const wasMoved = moved && moved.from !== undefined ? ((hangingMap(before, h.color).get(moved.from) || {}).gain || 0) : 0;
+    let sac = 0, target = null;
+    for (const [sq, { gain, from }] of hangingMap(after, h.color)) {
       const dest = moved && sq === moved.to;
       if (dest && wasMoved >= 2 && captured > 0) continue; // desperado: a lost piece grabbing what it can
-      sac = Math.max(sac, dest ? gain - captured : gain);
+      const v = dest ? gain - captured : gain;
+      if (v > sac) { sac = v; target = { sq, from }; }
     }
+    if (review.unreal && review.unreal.has(i)) { sac = 0; target = null; }
     // Also count material actually given up in Stockfish's best line (opponent takes, we can't take back).
     const b = review.results[i + 1];
     // Compare after the opponent's reply and our answer (2 plies) and two more (4 plies): material that is
@@ -1289,9 +1291,34 @@ async function startReview(g) {
         const m = engineMove(p, b.pv[k]); if (!m) break; p.play(m);
         if (k === 1 || k === 3) losses.push(balance(before, h.color) - balance(p, h.color));
       }
-      if (losses.length) sac = Math.max(sac, Math.min(...losses));
+      if (losses.length) { const pvSac = Math.min(...losses); if (pvSac >= 2 && pvSac >= sac) { sac = pvSac; target = null; } }
     }
+    review.targets[i] = target;
     return sac;
+  };
+  // Is a sacrifice real? Let the opponent take, ask Stockfish for our best answer, and see whether the
+  // material is still given up afterwards (or we mate). Rxd5 in the Gold Coins game fails this: after
+  // ...exd5 White simply wins the rook back with Qxe8+.
+  const sacrificeIsReal = async i => {
+    const t = review.targets[i];
+    if (!t) return true; // the material was really given up in Stockfish's own line
+    const h = r.history[i], p = r.positions[i + 1].clone();
+    const a = p.board.get(t.from);
+    const cap = { from: t.from, to: t.sq, promotion: a && a.role === 'pawn' && (t.sq >> 3 === 0 || t.sq >> 3 === 7) ? 'queen' : undefined };
+    if (!p.isLegal(cap)) return true;
+    p.play(cap);
+    if (p.outcome()) return true;
+    const res = await engine.search({ variant: VARIANTS[g.variant].uci, c960: !!VARIANTS[g.variant].c960, position: 'fen ' + makeFen(p.toSetup()),
+      skill: 20, limit: false, multipv: 1, ms: 1000, depth: null });
+    if (!res) return true;
+    const pv = res.lines[0] && res.lines[0].pv.length ? res.lines[0].pv : [res.bestmove];
+    const q = p.clone(), losses = [];
+    for (let k = 0; k < Math.min(3, pv.length); k++) {
+      const m = engineMove(q, pv[k]); if (!m) break; q.play(m);
+      if (q.isCheckmate()) return true;
+      if (k === 0 || k === 2) losses.push(balance(r.positions[i], h.color) - balance(q, h.color));
+    }
+    return !losses.length || Math.min(...losses) >= 2;
   };
   const classifyAll = () => {
     for (let i = 0; i < r.history.length; i++) {
@@ -1332,6 +1359,15 @@ async function startReview(g) {
     if (i === review.idx) renderReviewBar();
   }
   classifyAll();
+  // Make sure every Brilliant really is a sacrifice.
+  review.unreal = new Set();
+  for (let i = 0; i < review.moves.length; i++) {
+    if (!review || review.gen !== myGen) return;
+    if (review.moves[i].cls !== 'brilliant') continue;
+    if (!(await sacrificeIsReal(i))) review.unreal.add(i);
+  }
+  if (!review || review.gen !== myGen) return;
+  if (review.unreal.size) classifyAll();
   const acc = color => {
     const v = review.moves.filter((m, i) => r.history[i].color === color).map(m => m.acc);
     return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
