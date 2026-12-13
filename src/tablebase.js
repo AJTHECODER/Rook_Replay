@@ -5,7 +5,7 @@ import { parseFen, makeFen, EMPTY_FEN } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare, squareRank, squareFile, opposite } from 'chessops/util';
 import { SquareSet } from 'chessops/squareSet';
-import { pieceImg, THEME_PAIRS } from './style.js';
+import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

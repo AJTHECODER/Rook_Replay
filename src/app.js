@@ -5,7 +5,7 @@ import { makeSan, parseSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { defaultPosition, setupPosition } from 'chessops/variant';
 import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
-import { BOARD_THEMES, PIECE_SETS, pieceImg, setPieceSet, currentPieceSet } from './style.js';
+import { BOARD_THEMES, PIECE_SETS, ANIM_SPEEDS, pieceImg, setPieceSet, currentPieceSet, volume, maybeAnimate, markDragDrop } from './style.js';
 import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './openings.js';
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
@@ -129,6 +129,8 @@ function audio() {
   return actx;
 }
 function tone(freq, dur, type = 'sine', gain = 0.12, delay = 0) {
+  const vol = volume(); if (!vol) return;
+  gain = Math.max(0.0001, gain * vol);
   const a = audio(); if (!a) return;
   const t0 = a.currentTime + delay;
   const o = a.createOscillator(), g = a.createGain();
@@ -1854,6 +1856,7 @@ function render() {
     }
   }
   board.replaceChildren(frag);
+  maybeAnimate(board, last, flipped, rv ? 'r' + rv.idx : history.length + ':' + state.moves.join(''));
 
   // status line
   let status;
@@ -2078,7 +2081,7 @@ function setupBoardInput() {
     const target = squareAt(e.clientX, e.clientY);
     if (pr.ghost) {
       pr.ghost.remove();
-      if (target !== undefined && target !== pr.sq && targets.has(target)) onSquare(target);
+      if (target !== undefined && target !== pr.sq && targets.has(target)) { markDragDrop(); onSquare(target); }
       else render();
       return;
     }
@@ -2134,6 +2137,11 @@ function boot() {
   fillSelect($('pieces'), Object.fromEntries(Object.entries(PIECE_SETS).map(([k, v]) => [k, { label: v.label }])), currentPieceSet());
   $('pieces').onchange = e => { settings.pieces = e.target.value; saveSettings(); setPieceSet(settings.pieces); render(); renderPieceCredit(); };
   renderPieceCredit();
+  fillSelect($('anim'), ANIM_SPEEDS, ANIM_SPEEDS[settings.anim] ? settings.anim : 'normal');
+  $('anim').onchange = e => { settings.anim = e.target.value; saveSettings(); };
+  $('volume').value = settings.volume == null ? 100 : settings.volume;
+  $('volume').oninput = e => { settings.volume = +e.target.value; saveSettings(); };
+  $('volume').onchange = () => playSound('move');
   $('sound').checked = settings.sound;
   $('sound').onchange = e => { settings.sound = e.target.checked; saveSettings(); if (settings.sound) playSound('move'); };
   $('autoflip').checked = settings.autoFlip;

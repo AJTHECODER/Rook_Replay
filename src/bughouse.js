@@ -6,7 +6,7 @@ import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { setupPosition, defaultPosition } from 'chessops/variant';
 import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
-import { pieceImg, THEME_PAIRS } from './style.js';
+import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
 
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV } from './weak-play.js';
@@ -299,7 +299,7 @@ function tone(f, d, type = 'triangle', g = 0.1, delay = 0) {
   try {
     if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
     const t = actx.currentTime + delay, o = actx.createOscillator(), gn = actx.createGain();
-    o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(g, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
   } catch (e) {}
 }

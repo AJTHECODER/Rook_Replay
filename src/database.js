@@ -5,7 +5,7 @@ import { parsePgn, startingPosition } from 'chessops/pgn';
 import { makeSquare, makeUci, parseUci, squareFile, squareRank, opposite } from 'chessops/util';
 import { normalizeMove } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
-import { pieceImg, THEME_PAIRS } from './style.js';
+import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 
 const $ = id => document.getElementById(id);

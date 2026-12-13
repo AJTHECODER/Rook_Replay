@@ -58,3 +58,52 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
   d.textContent = `Pieces: ${PIECE_SETS[pieceSet].label} by ${PIECE_SETS[pieceSet].credit}`;
   document.body.appendChild(d);
 });
+
+// ---------------------------------------------------------------- sound volume and move animation
+export const ANIM_SPEEDS = {
+  off:    { label: 'Off',    ms: 0 },
+  fast:   { label: 'Fast',   ms: 110 },
+  normal: { label: 'Normal', ms: 200 },
+  slow:   { label: 'Slow',   ms: 360 },
+};
+export function volume() { const v = readSettings().volume; return v == null ? 1 : Math.max(0, Math.min(1, Number(v) / 100)); }
+export function animMs() { const s = readSettings().anim; return (ANIM_SPEEDS[s] || ANIM_SPEEDS.normal).ms; }
+let dragDrop = false;
+export function markDragDrop() { dragDrop = true; }
+const lastToken = new WeakMap(), running = new WeakMap();
+const sqName = n => 'abcdefgh'[n & 7] + ((n >> 3) + 1);
+function slide(board, a, remaining) {
+  const pc = board.querySelector(`.sq[data-sq="${sqName(a.to)}"] .pc`);
+  if (!pc) return;
+  const f = remaining / a.ms;
+  pc.style.transition = 'none';
+  pc.style.transform = `translate(${a.dx * f}px, ${a.dy * f}px)`;
+  pc.style.zIndex = 5;
+  pc.getBoundingClientRect(); // apply the start position before animating
+  pc.style.transition = `transform ${Math.round(remaining)}ms ease-out`;
+  pc.style.transform = '';
+  setTimeout(() => { if (pc.isConnected) { pc.style.zIndex = ''; pc.style.transition = ''; } }, remaining + 30);
+}
+// Slide the piece that just moved from its old square to its new one. `token` changes once per move.
+// If the board is redrawn while a piece is still sliding, the slide continues on the new board.
+export function maybeAnimate(board, last, flipped, token) {
+  const skip = dragDrop; dragDrop = false;
+  if (!board) return;
+  if (lastToken.get(board) === token) {
+    const a = running.get(board);
+    if (a) { const left = a.ms - (performance.now() - a.t0); if (left > 15) slide(board, a, left); else running.delete(board); }
+    return;
+  }
+  const first = !lastToken.has(board);
+  lastToken.set(board, token);
+  running.delete(board);
+  if (!last || last.from === undefined || last.to === undefined) return;
+  const ms = animMs();
+  if (first || skip || !ms) return;
+  const size = board.getBoundingClientRect().width / 8;
+  const df = (last.from & 7) - (last.to & 7), dr = (last.from >> 3) - (last.to >> 3);
+  const a = { to: last.to, ms, t0: performance.now(), dx: (flipped ? -df : df) * size, dy: (flipped ? dr : -dr) * size };
+  if (!a.dx && !a.dy) return;
+  running.set(board, a);
+  slide(board, a, ms);
+}

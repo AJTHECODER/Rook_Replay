@@ -3,7 +3,7 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
-import { pieceImg, THEME_PAIRS } from './style.js';
+import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
 import LESSONS from './lesson-data.json';
 
 const $ = id => document.getElementById(id);
@@ -18,11 +18,11 @@ try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('rook-r
 }
 let actx = null;
 function tone(f, d, type = 'triangle', g = 0.1, delay = 0) {
-  if (!settings.sound) return;
+  if (!settings.sound || !volume()) return;
   try {
     if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
     const t = actx.currentTime + delay, o = actx.createOscillator(), gn = actx.createGain();
-    o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(g, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
   } catch (e) {}
 }
@@ -158,6 +158,7 @@ function render() {
     frag.appendChild(d);
   }
   $('board').replaceChildren(frag);
+  maybeAnimate($('board'), last, flipped, makeFen(pos.toSetup()));
   $('side-dot').style.background = S.me === 'white' ? '#f2f2f2' : '#222';
   $('b-hint').disabled = S.solved;
   $('dots').innerHTML = L.exercises.map((_, i) => `<i class="${i < xi || (i === xi && S.solved) ? 'on' : ''}${i === xi ? ' cur' : ''}"></i>`).join('');
@@ -223,7 +224,7 @@ function setupInput() {
   board.addEventListener('pointerup', e => {
     if (!press) return;
     const p = press; press = null;
-    if (p.ghost) { p.ghost.remove(); const to = squareAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) moveTo(p.sq, to); else render(); }
+    if (p.ghost) { p.ghost.remove(); const to = squareAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) { markDragDrop(); moveTo(p.sq, to); } else render(); }
   });
   board.addEventListener('pointercancel', () => { if (press && press.ghost) press.ghost.remove(); press = null; render(); });
 }
