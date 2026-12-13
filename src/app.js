@@ -10,6 +10,8 @@ import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './o
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
 import { hangingMap, pieceValue } from './sacrifice.js';
+import { attacks } from 'chessops/attacks';
+import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
 
 // ---------------------------------------------------------------- presets
 // Same presets as DIFFICULTY_PRESETS in chess_service.py.
@@ -24,12 +26,11 @@ const OLD_PRESETS = { beginner: 'e900', casual: 'e1300', intermediate: 'e1600', 
 function strengthFor(key, engineKind) {
   if (key === 'max' || !DIFFICULTY[key]) return { limit: false, elo: 3190, skill: 20, ms: 1100, depth: null, blunder: 0, temp: 0 };
   const e = DIFFICULTY[key].elo;
-  const weak = e < 1320;
-  const blunder = weak ? Math.max(0.03, Math.min(0.75, 0.75 - e * 0.00055)) : 0;
-  const temp = weak ? 30 + (1320 - e) * 0.25 : 0;
-  if (engineKind === 'sf' && !weak) return { limit: true, elo: Math.min(3190, e), skill: 20, ms: Math.round(Math.min(1000, 250 + (e - 1320) * 0.4)), depth: null, blunder: 0, temp: 0 };
+  const weak = e < WEAK_LIMIT;
+  if (weak) return { limit: false, elo: e, skill: 20, ms: WEAK_MS, depth: null, weak: weakParams(e), blunder: 0, temp: 0 };
+  if (engineKind === 'sf') return { limit: true, elo: Math.min(3190, e), skill: 20, ms: Math.round(Math.min(1000, 250 + (e - 1320) * 0.4)), depth: null, blunder: 0, temp: 0 };
   const skill = engineKind === 'sf' ? 0 : Math.max(0, Math.min(20, Math.round((e - 1100) / 90)));
-  return { limit: false, elo: e, skill, ms: weak ? 150 : Math.round(200 + (e - 1000) * 0.3), depth: weak ? (e < 700 ? 2 : 4) : null, blunder, temp };
+  return { limit: false, elo: e, skill, ms: Math.round(200 + (e - 1000) * 0.3), depth: null, blunder: 0, temp: 0 };
 }
 const VARIETY = {
   strict:   { label: 'Best Only (Strict)',   multipv: 1, maxCpDrop: 0,   temperature: 1 },
@@ -693,7 +694,7 @@ async function maybeEngineMove() {
   const res = await engine.search({
     variant: VARIANTS[state.variant].uci, c960: !!VARIANTS[state.variant].c960, position: enginePositionFor(state.variant, state.startFen, derived.history),
     skill: preset.skill, limit: preset.limit, elo: preset.elo,
-    multipv: Math.max(preset.temp ? 5 : 1, variety.multipv), ms, depth: preset.depth,
+    multipv: Math.max(preset.weak ? WEAK_MULTIPV : 1, variety.multipv), ms, depth: preset.depth,
   });
   thinking = false;
   if (!res || review || derived.outcome || state.moves.length !== plyAtStart || state.variant !== variantAtStart) { render(); return; }
@@ -706,7 +707,10 @@ async function maybeEngineMove() {
     }
     return all;
   };
-  if (preset.blunder && Math.random() < preset.blunder) {
+  if (preset.weak) {
+    // Below 1320: choose among Stockfish's top moves like a player of that rating (see weak-play.js).
+    choice = pickWeakMove(res.lines, legalAll, preset.weak) || res.bestmove;
+  } else if (preset.blunder && Math.random() < preset.blunder) {
     // A human-style mistake: any legal move.
     const all = legalAll();
     if (all.length) choice = all[Math.floor(Math.random() * all.length)];
@@ -1221,6 +1225,64 @@ function renderReviewBar() {
 
 // ---------------------------------------------------------------- game review
 // g: { variant, startFen, moves, player, preset, tc, opening, outcome?, you? }
+// A plain-English explanation of why a move got its label.
+const ROLE_NAME = { pawn: 'pawn', knight: 'knight', bishop: 'bishop', rook: 'rook', queen: 'queen', king: 'king' };
+const withArticle = w => (/^[aeiou]/.test(w) ? 'an ' : 'a ') + w;
+const pointsWord = n => n + (n === 1 ? ' point' : ' points');
+function explainMove({ i, h, a, b, cls, bestSan, forcesMate, target, captured, lineSac, positions }) {
+  const before = positions[i], after = positions[i + 1];
+  const side = h.color === 'white' ? 'White' : 'Black', opp = h.color === 'white' ? 'Black' : 'White';
+  const wB = Math.round(a.w), wA = Math.round(100 - b.w);
+  let reply = null, replyTo = null;
+  if (b.pv && b.pv[0]) { const m = engineMove(after, b.pv[0]); if (m) { reply = sanOf(after, m); replyTo = m.to; } }
+  const mateN = b.sc && b.sc.type === 'mate' ? Math.abs(b.sc.value) : null;
+  const chances = `${side}'s winning chances went from ${wB}% to ${wA}%.`;
+  switch (cls) {
+    case 'book': return 'A known opening move — it is in the opening book.';
+    case 'brilliant': {
+      let t = '';
+      if (target) {
+        const pc = after.board.get(target.sq);
+        const sqName = makeSquare(target.sq), piece = pc ? ROLE_NAME[pc.role] : 'piece';
+        const moved = target.sq === engineMove(before, h.uci).to;
+        const takers = [];
+        for (const from of after.board[opposite(h.color)]) {
+          const x = after.board.get(from);
+          if (x.role !== 'king' && attacks(x, from, after.board.occupied).has(target.sq)) takers.push([pieceValue(x.role), `the ${ROLE_NAME[x.role]} on ${makeSquare(from)}`]);
+        }
+        takers.sort((x, y) => x[0] - y[0]);
+        const names = takers.map(x => x[1]);
+        const by = names.length ? names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' or ' + names[names.length - 1] : `${opp}`;
+        t = moved ? `${side} puts the ${piece} on ${sqName}, where it can be taken by ${by}`
+                  : `${side} leaves the ${piece} on ${sqName} hanging — it can be taken by ${by}`;
+        t += captured ? ` (it only captured ${pointsWord(captured)} on the way).` : '.';
+        if (reply && replyTo === target.sq) t += ` Stockfish's best reply is to take it, ${reply}, but ${side} gets more back than was given.`;
+        else if (reply) t += ` Taking it is bad for ${opp} — Stockfish's best reply is ${reply} instead.`;
+      } else {
+        t = `${side} gives up ${pointsWord(lineSac || 2)} of material on purpose — it is not won back in the next few moves.`;
+        if (reply) t += ` Stockfish's best reply is ${reply}.`;
+      }
+      t += forcesMate ? ` The sacrifice leads to a forced mate${mateN ? ' in ' + mateN : ''}.` : ` Even after giving up material, ${side}'s winning chances are ${wA}% — the attack or position is worth more than the material.`;
+      return 'Brilliant sacrifice! ' + t;
+    }
+    case 'great': {
+      let t = 'Great move — the only good move in this position.';
+      if (a.alt && a.w2 != null) { const sm = engineMove(before, a.alt); t += ` The next best try, ${sm ? sanOf(before, sm) : 'another move'}, would have dropped ${side}'s winning chances from ${wB}% to ${Math.round(a.w2)}%.`; }
+      return t;
+    }
+    case 'best': return forcesMate ? `The best move — it forces mate${mateN ? ' in ' + mateN : ''}.` : `The best move — Stockfish would play it too. ${side}'s winning chances: ${wA}%.`;
+    case 'excellent': return `Almost as good as the best move${bestSan ? ', ' + bestSan : ''}. ${chances}`;
+    case 'good': return `A decent move, a little weaker than ${bestSan || 'the best move'}. ${chances}`;
+    default: {
+      const label = cls === 'inaccuracy' ? 'An inaccuracy' : cls === 'mistake' ? 'A mistake' : cls === 'blunder' ? 'A blunder' : 'This move';
+      let t = `${label}. ${chances}`;
+      if (bestSan) t += ` Better was ${bestSan}.`;
+      if (b.sc && b.sc.type === 'mate' && b.sc.value > 0) t += ` Now ${opp} has a forced mate in ${b.sc.value}${reply ? ', starting with ' + reply : ''}.`;
+      else if (reply) { const cap = after.board.get(replyTo); t += ` ${opp}'s best reply is ${reply}${cap && cap.color === h.color ? ', winning the ' + ROLE_NAME[cap.role] + ' on ' + makeSquare(replyTo) : ''}.`; }
+      return t;
+    }
+  }
+}
 async function startReview(g) {
   stopEngines(); thinking = false; clearSelection(); hintMove = null;
   const rules = VARIANTS[g.variant].rules;
@@ -1230,7 +1292,7 @@ async function startReview(g) {
   const myGen = Math.random();
   review = {
     ...g, rules, positions: r.positions, history: r.history, outcome, idx: r.history.length,
-    flipped: g.player === 'black', results: [], moves: [], targets: [], unreal: null, done: false, gen: myGen, progress: 0,
+    flipped: g.player === 'black', results: [], moves: [], targets: [], captured: [], lineSac: [], unreal: null, done: false, gen: myGen, progress: 0,
     useBook, pgn: pgnFor({ ...g, outcome, history: r.history, you: g.you || (me ? me.username : 'You') }),
   };
   render();
@@ -1292,9 +1354,10 @@ async function startReview(g) {
         const m = engineMove(p, b.pv[k]); if (!m) break; p.play(m);
         if (k === 1 || k === 3) losses.push(balance(before, h.color) - balance(p, h.color));
       }
-      if (losses.length) { const pvSac = Math.min(...losses); if (pvSac >= 2 && pvSac >= sac) { sac = pvSac; target = null; } }
+      if (losses.length) { const pvSac = Math.min(...losses); if (pvSac >= 2 && pvSac >= sac) { sac = pvSac; target = null; review.lineSac[i] = pvSac; } }
     }
     review.targets[i] = target;
+    review.captured[i] = captured;
     return sac;
   };
   // Is a sacrifice real? Let the opponent take, ask Stockfish for our best answer, and see whether the
@@ -1335,6 +1398,8 @@ async function startReview(g) {
       let bestSan = null;
       if (a.best && a.best !== h.uci) { const bm = engineMove(r.positions[i], a.best); if (bm) bestSan = sanOf(r.positions[i], bm); }
       review.moves[i] = { cls, loss, acc: book ? 100 : moveAccuracy(loss), best: a.best, bestSan, sac };
+      try { review.moves[i].why = explainMove({ i, h, a, b, cls, bestSan, forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
+        target: review.targets[i], captured: review.captured[i] || 0, lineSac: review.lineSac[i] || 0, positions: r.positions }); } catch (e) { review.moves[i].why = null; }
     }
   };
   classifyAll();
@@ -1524,6 +1589,7 @@ function renderReviewPanel() {
     const c = CLASSES[m.cls];
     note = `<b>${h.moveNumber}${h.color === 'black' ? '…' : '.'} ${h.san}</b> <span class="badge" style="background:${c.color}">${c.sym}</span> ${who}: <b style="color:${c.color}">${c.label}</b>`;
     if (m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) note += ` · Best was <b>${m.bestSan}</b> (shown in blue)`;
+    if (m.why) note += `<div class="why">${m.why.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]))}</div>`;
   } else note = 'Start position. Use ▶ or tap a move.';
   $('rv-note').innerHTML = note;
 }

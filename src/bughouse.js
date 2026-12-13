@@ -9,14 +9,16 @@ import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squar
 import PIECES from './pieces.json';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
 
+import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV } from './weak-play.js';
 const $ = id => document.getElementById(id);
 const ROLES = ['queen', 'rook', 'bishop', 'knight', 'pawn'];
-// Strength by rating. Fairy-Stockfish's Skill Level covers the top end; below ~1300 the bots also make
-// human-style mistakes (a random legal move) more often the lower the rating.
+// Strength by rating. Fairy-Stockfish's Skill Level covers the top end; below 1320 the bots choose among
+// the engine's top moves like a player of that rating (see weak-play.js).
 const LEVELS = {};
 for (let e = 100; e <= 3000; e += 100) {
-  LEVELS['e' + e] = { label: e + ' Elo', elo: e, skill: Math.max(0, Math.min(20, Math.round((e - 1100) / 90))),
-    ms: Math.round(200 + Math.max(0, e - 1000) * 0.3), blunder: e < 1320 ? Math.max(0.03, Math.min(0.75, 0.75 - e * 0.00055)) : 0 };
+  LEVELS['e' + e] = e < WEAK_LIMIT
+    ? { label: e + ' Elo', elo: e, skill: 20, ms: 250, weak: weakParams(e), blunder: 0 }
+    : { label: e + ' Elo', elo: e, skill: Math.max(0, Math.min(20, Math.round((e - 1100) / 90))), ms: Math.round(200 + Math.max(0, e - 1000) * 0.3), blunder: 0 };
 }
 LEVELS.max = { label: 'Stockfish Max', elo: 3200, skill: 20, ms: 1000, blunder: 0 };
 const OLD_LEVELS = { casual: 'e1200', intermediate: 'e1600', club: 'e1900', strong: 'e2300', max: 'max' };
@@ -205,17 +207,21 @@ async function botMove(b) {
   let ms = G.level.ms * (0.6 + Math.random() * 0.8);
   if (G.base) ms = Math.min(ms, timeLeft(b, color) / 25);
   let uci = null;
-  try { uci = (await engine.search(fen, G.level.skill, ms)).best; } catch (e) { uci = null; }
+  let lines = [];
+  try { const res = await engine.search(fen, G.level.skill, ms, G.level.weak ? WEAK_MULTIPV : 1); uci = res.best; lines = res.lines; } catch (e) { uci = null; }
   B.thinking = false;
   if (game !== G || G.over) return;
-  // Lower ratings sometimes play a random (often bad) move, like a real beginner.
-  if (G.level.blunder && Math.random() < G.level.blunder) {
-    const all = [];
-    for (const [from, dests] of B.pos.allDests()) for (const to of dests) {
-      const p = B.pos.board.get(from);
-      all.push({ from, to, promotion: p && p.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0) ? 'queen' : undefined });
-    }
-    if (all.length) uci = makeUci(all[Math.floor(Math.random() * all.length)]);
+  // Lower ratings choose among the engine's top moves like a player of that rating.
+  if (G.level.weak) {
+    const legal = () => {
+      const all = [];
+      for (const [from, dests] of B.pos.allDests()) for (const to of dests) {
+        const p = B.pos.board.get(from);
+        all.push(makeUci({ from, to, promotion: p && p.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0) ? 'queen' : undefined }));
+      }
+      return all;
+    };
+    uci = pickWeakMove(lines, legal, G.level.weak) || uci;
   }
   // If the pockets changed while thinking (a capture on the other board), the move is still legal-checked.
   let m = uci && parseUci(uci);
