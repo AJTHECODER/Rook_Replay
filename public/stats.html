@@ -29,6 +29,15 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .btn { display:inline-block; padding:5px 10px; border-radius:8px; background:var(--panel2); border:1px solid var(--line); color:var(--text); text-decoration:none; font-size:13px; }
 .muted { color:var(--muted); }
 .rt-top { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+.rt-big.streak { color:#ffb86b; }
+.goal { display:flex; align-items:center; gap:10px; padding:6px 0; }
+.goal .gb { flex:1; height:8px; border-radius:4px; background:var(--panel2); overflow:hidden; } .goal .gb i { display:block; height:100%; background:var(--accent); }
+.goal .gl { min-width:200px; } .goal.done .gl { color:var(--accent); }
+.badges { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+.badge { background:var(--panel2); border-radius:10px; padding:10px; text-align:center; opacity:.45; filter:grayscale(1); }
+.badge.on { opacity:1; filter:none; outline:1px solid rgba(127,176,105,.5); }
+.badge .ic { font-size:30px; } .badge b { display:block; margin-top:4px; } .badge span { color:var(--muted); font-size:12px; display:block; }
+.badge .pr { margin-top:6px; height:5px; border-radius:3px; background:var(--bg); overflow:hidden; } .badge .pr i { display:block; height:100%; background:var(--accent); }
 .rt-big { font-size:44px; font-weight:800; color:var(--accent); font-variant-numeric:tabular-nums; min-width:120px; }
 #rt-graph { width:100%; height:160px; display:block; background:var(--panel2); border-radius:10px; }
 .bar { height:8px; border-radius:4px; background:var(--panel2); overflow:hidden; display:flex; min-width:80px; }
@@ -108,6 +117,17 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
     <div class="muted" style="font-size:12px;margin-top:8px" id="rt-note">Your rating goes up when you beat a Stockfish level and down when you lose — more for an upset, less for an expected result. It starts at 1000 and settles after 10 games (until then it shows a <b>?</b>). Only fair games count: normal chess or Chess960 against a Stockfish level, with no take-backs, hints, odds or opening practice.</div>
   </section>
 
+  <section class="card" id="goals">
+    <h2>Streak and daily goals</h2>
+    <div class="rt-top"><div class="rt-big streak" id="st-big">🔥 0</div><div style="flex:1;min-width:220px" id="st-goals"></div></div>
+    <div class="muted" style="font-size:12px" id="st-note"></div>
+  </section>
+
+  <section class="card">
+    <h2>Badges <span class="muted" id="bd-count" style="text-transform:none;letter-spacing:0"></span></h2>
+    <div class="badges" id="badges"></div>
+  </section>
+
   <section class="card">
     <h2>My results</h2>
     <div class="tiles" id="tiles"></div>
@@ -148,6 +168,16 @@ const fmt = ms => new Date(Number(ms)).toLocaleDateString(undefined, { day: 'num
   new Date(Number(ms)).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 const pct = r => r.games ? Math.round(100 * (Number(r.wins) + 0.5 * Number(r.draws)) / Number(r.games)) + '%' : '—';
 const bar = r => r.games ? `<div class="bar"><i class="bw" style="width:${100 * r.wins / r.games}%"></i><i class="bd" style="width:${100 * r.draws / r.games}%"></i><i class="bl" style="width:${100 * r.losses / r.games}%"></i></div>` : '';
+function renderProgress(P) {
+  $('st-big').textContent = `🔥 ${P.streak}`;
+  $('st-goals').innerHTML = '<div class="muted" style="font-size:12px;margin-bottom:4px">Today\'s goals</div>' + P.goals.map(g => `<div class="goal ${g.done ? 'done' : ''}"><span class="gl">${g.done ? '✅' : '⬜'} ${esc(g.label)}</span>
+    <div class="gb"><i style="width:${100 * g.have / g.need}%"></i></div><span class="muted" style="font-size:12px">${g.have}/${g.need}</span></div>`).join('');
+  $('st-note').innerHTML = `${P.streak ? `${P.streak}-day streak` : 'No streak yet'}${P.streak && !P.todayDone ? ' — <b>play a game or try a puzzle today to keep it going</b>' : P.todayDone ? ' — today counts ✓' : ' — finish a game or try a puzzle to start one'}. Best streak: ${P.bestStreak} ${P.bestStreak === 1 ? 'day' : 'days'} · Perfect days (all goals done): ${P.perfectDays} · Active days: ${P.totals.activeDays}`;
+  const on = P.badges.filter(b => b.earned).length;
+  $('bd-count').textContent = `· ${on} of ${P.badges.length}`;
+  $('badges').innerHTML = P.badges.map(b => `<div class="badge ${b.earned ? 'on' : ''}" title="${esc(b.desc)}"><div class="ic">${b.icon}</div><b>${esc(b.name)}</b><span>${esc(b.desc)}</span>
+    ${b.earned ? '' : `<div class="pr"><i style="width:${100 * b.have / b.need}%"></i></div><span>${b.have}/${b.need}</span>`}</div>`).join('');
+}
 function renderRating(R) {
   if (!R || !R.games) {
     $('rt-big').textContent = '—';
@@ -197,6 +227,7 @@ async function api(url) {
     <td><a class="btn" href="${g.variant === 'bughouse' ? '/bughouse?review=' : '/?review='}${g.id}">Review</a></td></tr>`).join('')
     || '<tr><td colspan="8" class="muted">No games yet.</td></tr>';
   renderRating(stats.rating);
+  api('/api/progress?tz=' + new Date().getTimezoneOffset()).then(renderProgress);
   $('board').innerHTML = lb.players.map((p, i) => `<tr class="${p.username === user.username ? 'me' : ''}"><td>${i + 1}</td><td><b>${esc(p.username)}</b></td>
     <td><b>${p.rating != null ? p.rating + (p.provisional ? '?' : '') : '<span class="muted">—</span>'}</b></td>
     <td>${p.games}</td><td>${p.wins}</td><td>${p.draws}</td><td>${p.losses}</td><td>${(Number(p.wins) + 0.5 * Number(p.draws)).toFixed(1)}</td></tr>`).join('');

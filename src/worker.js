@@ -303,6 +303,64 @@ async function userRating(env, userId) {
   const { results } = await env.DB.prepare(RATED_SQL + ' AND user_id = ? ORDER BY created_at, id').bind(userId).all();
   return ratingFrom(results);
 }
+// ------------------------------------------------------------ daily streak, goals and badges
+// A day counts for the streak when the player finishes a game or tries a puzzle that day (in their own time zone).
+const DAY = 86400000;
+const GOALS = [
+  { id: 'game', label: 'Finish a game', need: 1 },
+  { id: 'puzzles', label: 'Solve 5 puzzles', need: 5 },
+  { id: 'win', label: 'Win a game against Stockfish', need: 1 },
+];
+async function progress(env, user, url) {
+  let tz = parseInt(url.searchParams.get('tz') || '0', 10);
+  if (!(tz >= -840 && tz <= 840)) tz = 0; // minutes, as from Date.getTimezoneOffset()
+  const dayOf = t => Math.floor((Number(t) - tz * 60000) / DAY);
+  const [gm, pz, rated] = await Promise.all([
+    env.DB.prepare('SELECT created_at, result, variant FROM games WHERE user_id = ?').bind(user.id).all(),
+    env.DB.prepare('SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?').bind(user.id).all(),
+    env.DB.prepare(RATED_SQL + ' AND user_id = ? ORDER BY created_at, id').bind(user.id).all(),
+  ]);
+  const days = new Map(); // day -> { game, puzzles, win, active }
+  const get = d => { if (!days.has(d)) days.set(d, { game: 0, puzzles: 0, win: 0 }); return days.get(d); };
+  let games = 0, wins = 0, solved = 0;
+  for (const g of gm.results) { const x = get(dayOf(g.created_at)); x.game++; games++; if (g.result === 'win') { x.win++; wins++; } }
+  for (const p of pz.results) { const x = get(dayOf(p.created_at)); if (p.ok) { x.puzzles++; solved++; } else x.tried = (x.tried || 0) + 1; }
+  const today = dayOf(Date.now());
+  const active = d => days.has(d);
+  let streak = 0, d = active(today) ? today : today - 1;
+  while (active(d)) { streak++; d--; }
+  const sorted = [...days.keys()].sort((a, b) => a - b);
+  let best = 0, run = 0, prev = null;
+  for (const k of sorted) { run = prev !== null && k === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = k; }
+  const perfect = [...days.values()].filter(x => GOALS.every(g => (x[g.id] || 0) >= g.need)).length;
+  const t = days.get(today) || { game: 0, puzzles: 0, win: 0 };
+  const goals = GOALS.map(g => ({ ...g, have: Math.min(g.need, t[g.id] || 0), done: (t[g.id] || 0) >= g.need }));
+  const R = ratingFrom(rated.results);
+  const bestWin = R.bestWin ? R.bestWin.opp : 0, peak = R.peak || 0;
+  const B = (id, icon, name, desc, have, need) => ({ id, icon, name, desc, have: Math.min(have, need), need, earned: have >= need });
+  const badges = [
+    B('first-game', '♟️', 'First game', 'Finish a game', games, 1),
+    B('first-win', '🏆', 'First win', 'Win a game against Stockfish', wins, 1),
+    B('games-10', '🎯', 'Regular', 'Finish 10 games', games, 10),
+    B('games-50', '💪', 'Dedicated', 'Finish 50 games', games, 50),
+    B('games-100', '💯', 'Centurion', 'Finish 100 games', games, 100),
+    B('streak-3', '🔥', 'On fire', 'Keep a 3-day streak', best, 3),
+    B('streak-7', '📅', 'Week warrior', 'Keep a 7-day streak', best, 7),
+    B('streak-30', '🌟', 'Unstoppable', 'Keep a 30-day streak', best, 30),
+    B('beat-1000', '⚔️', 'Bot beater', 'Win a rated game against the 1000 bot or stronger', bestWin >= 1000 ? 1 : 0, 1),
+    B('beat-1500', '🗡️', 'Giant slayer', 'Win a rated game against the 1500 bot or stronger', bestWin >= 1500 ? 1 : 0, 1),
+    B('beat-2000', '🐉', 'Dragon slayer', 'Win a rated game against the 2000 bot or stronger', bestWin >= 2000 ? 1 : 0, 1),
+    B('rating-1200', '📈', 'Climber', 'Reach a 1200 rating (after 10 rated games)', peak >= 1200 ? 1 : 0, 1),
+    B('rating-1500', '🚀', 'High flyer', 'Reach a 1500 rating (after 10 rated games)', peak >= 1500 ? 1 : 0, 1),
+    B('rating-1800', '👑', 'Royalty', 'Reach an 1800 rating (after 10 rated games)', peak >= 1800 ? 1 : 0, 1),
+    B('puzzles-50', '🧩', 'Puzzle solver', 'Solve 50 puzzles', solved, 50),
+    B('puzzles-500', '🧠', 'Puzzle master', 'Solve 500 puzzles', solved, 500),
+    B('perfect-1', '✅', 'Perfect day', 'Complete all daily goals in one day', perfect, 1),
+    B('perfect-7', '🏅', 'Perfect week', 'Complete all daily goals on 7 days', perfect, 7),
+  ];
+  return json({ streak, bestStreak: best, todayDone: active(today), goals, perfectDays: perfect, badges,
+    totals: { games, wins, solved, activeDays: days.size } });
+}
 async function listGames(env, user) {
   const { results } = await env.DB.prepare(
     `SELECT id, variant, pos_id, player_color, preset, result, termination, time_control, opening, ply_count, created_at
@@ -644,6 +702,7 @@ async function handleApi(request, env, path) {
   const gm = path.match(/^\/api\/games\/(\d+)$/);
   if (gm && method === 'GET') return getGame(env, user, gm[1]);
   if (path === '/api/stats' && method === 'GET') return myStats(env, user);
+  if (path === '/api/progress' && method === 'GET') return progress(env, user, new URL(request.url));
   if (path === '/api/rating' && method === 'GET') { const r = await userRating(env, user.id); delete r.history; return json(r); }
   if (path === '/api/leaderboard' && method === 'GET') return leaderboard(env);
   if (path === '/api/db/meta' && method === 'GET') return dbMeta(env);

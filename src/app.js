@@ -1126,6 +1126,26 @@ function unratedReason() {
   if (state.hintsUsed) return 'hint used';
   return null;
 }
+let myProgress = null;
+async function loadProgress() {
+  try {
+    const r = await fetch('/api/progress?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const prev = myProgress; myProgress = await r.json();
+    const el = $('ub-streak');
+    el.hidden = false;
+    el.textContent = `🔥 ${myProgress.streak}`;
+    el.classList.toggle('cold', !myProgress.todayDone);
+    const g = myProgress.goals.filter(x => x.done).length;
+    el.title = `${myProgress.streak}-day streak${myProgress.todayDone ? '' : ' — play today to keep it going'} · Daily goals ${g}/${myProgress.goals.length}`;
+    if (prev) {
+      const was = new Set(prev.goals.filter(x => x.done).map(x => x.id)), now = myProgress.goals.filter(x => x.done && !was.has(x.id));
+      const newBadges = myProgress.badges.filter(b => b.earned && !prev.badges.find(o => o.id === b.id && o.earned));
+      if (newBadges.length) setTimeout(() => flash(`${newBadges[0].icon} Badge earned: ${newBadges[0].name}!`), 3000);
+      else if (now.length) setTimeout(() => flash(`✅ Daily goal done: ${now[0].label}${g === myProgress.goals.length ? ' — all goals done today!' : ''}`), 3000);
+    }
+  } catch (e) {}
+}
 let myRating = null;
 async function loadMyRating() {
   try { const r = await fetch('/api/rating', { credentials: 'same-origin' }); if (r.ok) { myRating = await r.json(); renderMyRating(); } } catch (e) {}
@@ -1156,6 +1176,7 @@ async function saveGameToServer() {
         myRating = Object.assign(myRating || {}, { rating: j.rating.after, games: j.rating.games, provisional: j.rating.provisional });
         renderMyRating();
       } else flash('Game saved to your stats.');
+      loadProgress();
     }
   } catch (e) { /* offline or not logged in */ }
 }
@@ -1983,7 +2004,7 @@ async function setupUserBar() {
   } catch (e) { return; }
   if (!me) return;
   $('ub-name').textContent = me.username;
-  loadMyRating();
+  loadMyRating(); loadProgress();
   $('ub-admin').hidden = me.role !== 'admin';
   $('userbar').hidden = false;
   $('ub-logout').onclick = async () => {
