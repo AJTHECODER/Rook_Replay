@@ -35,6 +35,7 @@ for (const f of ['stockfish.js', 'stockfish.wasm', 'stockfish.worker.js']) copyF
 mkdirSync('../public/data', { recursive: true });
 copyFileSync('../src/openings-data.json', '../public/data/openings.json');
 copyFileSync('../src/famous-games.json', '../public/data/famous.json');
+copyFileSync('../src/human-book.json', '../public/data/human-book.json');
 mkdirSync('../public/data/puzzles', { recursive: true });
 for (const f of readdirSync('../src/puzzle-data')) copyFileSync('../src/puzzle-data/' + f, '../public/data/puzzles/' + f);
 

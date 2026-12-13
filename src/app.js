@@ -517,7 +517,7 @@ const state = {
   variant: 'standard', posId: 518, startFen: STANDARD_FEN, moves: [], player: 'white',
   preset: 'e1200', variety: 'balanced', showEval: true, flipped: false,
   tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false,
-  mode: 'engine', customOpening: null, explore: null, odds: 'none', think: 'human', customTc: { min: 10, inc: 5 },
+  mode: 'engine', customOpening: null, explore: null, odds: 'none', think: 'human', customTc: { min: 10, inc: 5 }, humanOpenings: true,
 };
 // Explorer: state.explore = { names, event, result, game: [uci], notes: [text], line: [uci], idx }
 // state.moves is always explore.line.slice(0, explore.idx). Both sides move freely, no engine replies, nothing saved to stats.
@@ -536,8 +536,8 @@ let me = null;           // logged-in user
 
 function save() {
   try {
-    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc } = state;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc }));
+    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings } = state;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings }));
   } catch (e) { /* storage unavailable */ }
 }
 function load() {
@@ -565,6 +565,7 @@ function load() {
       explore: s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? s.explore : null,
       odds: ODDS[s.odds] ? s.odds : 'none',
       think: s.think === 'instant' ? 'instant' : 'human',
+      humanOpenings: s.humanOpenings !== false,
       customTc: s.customTc && s.customTc.min > 0 ? { min: +s.customTc.min, inc: +s.customTc.inc || 0 } : { min: 10, inc: 5 },
     });
     TIME_CONTROLS.custom.base = Math.round(state.customTc.min * 60); TIME_CONTROLS.custom.inc = state.customTc.inc;
@@ -662,6 +663,38 @@ function renderClocks() {
   }
 }
 
+// ---------------------------------------------------------------- human openings
+// In normal chess, Stockfish opens like real people of its rating: for the first moves it plays a move
+// that players at that level actually chose, weighted by how often (2.5 million rated blitz, rapid and
+// classical games from September 2025; bullet left out). Once the game leaves those lines, Stockfish takes over.
+let humanBook = null, humanBookLoading = null;
+function loadHumanBook() {
+  if (!humanBookLoading) humanBookLoading = fetch('/data/human-book.json').then(r => r.json()).then(j => (humanBook = j)).catch(() => null);
+  return humanBookLoading;
+}
+const humanBookApplies = () => state.humanOpenings && state.variant === 'standard' && state.startFen === STANDARD_FEN &&
+  !state.opening && (!state.odds || state.odds === 'none') && derived.history.length < 16;
+function humanBookMove() {
+  if (!humanBook || !humanBookApplies() || derived.history.length >= humanBook.maxPly) return null;
+  const entry = humanBook.pos[derived.history.map(h => h.san).join(' ')];
+  if (!entry) return null;
+  const parts = entry.split('|');
+  const elo = state.preset === 'max' ? 3500 : (DIFFICULTY[state.preset] || { elo: 1500 }).elo;
+  let bi = 0;
+  humanBook.bands.forEach((lo, i) => { if (elo >= lo) bi = i; });
+  // This rating band first, then the nearest bands if it has no data for the position.
+  for (const i of [bi, bi - 1, bi + 1, bi - 2, bi + 2]) {
+    const part = parts[i];
+    if (!part) continue;
+    const moves = part.split(' ').map(x => { const k = x.lastIndexOf(':'); return { san: x.slice(0, k), n: +x.slice(k + 1) }; });
+    if (state.variety === 'strict') return moves.reduce((a, b) => (b.n > a.n ? b : a)).san;
+    let r = Math.random() * moves.reduce((a, b) => a + b.n, 0);
+    for (const mv of moves) { r -= mv.n; if (r <= 0) return mv.san; }
+    return moves[0].san;
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------- engine turns
 async function maybeEngineMove() {
   const { pos, outcome } = derived;
@@ -678,6 +711,21 @@ async function maybeEngineMove() {
     await new Promise(r => setTimeout(r, 450));
     thinking = false;
     if (m && state.moves.length === ply && !review) { applyMove(makeUci(m)); return; }
+  }
+  // Human openings: a move real players at this rating play here.
+  if (humanBookApplies()) {
+    const ply = state.moves.length, token = moveToken;
+    if (!humanBook) { thinking = true; render(); await loadHumanBook(); thinking = false; }
+    const san = humanBookMove();
+    const m = san && state.moves.length === ply && token === moveToken ? parseSan(derived.pos, san) : null;
+    if (m) {
+      thinking = true; render();
+      await new Promise(r => setTimeout(r, state.think === 'instant' ? 120 : 350 + Math.random() * (clockOn() ? Math.min(1500, timeLeft(pos.turn) / 60) : 900)));
+      thinking = false;
+      if (token === moveToken && state.moves.length === ply && !review && !derived.outcome) { applyMove(makeUci(m)); return; }
+      render(); return;
+    }
+    if (state.moves.length !== ply || token !== moveToken) { render(); return; }
   }
   if (!engineIsReady()) return;
   thinking = true; render();
@@ -1943,6 +1991,8 @@ function boot() {
   $('tc-min').value = state.customTc.min; $('tc-inc').value = state.customTc.inc;
   $('think').value = state.think;
   $('think').onchange = e => { state.think = e.target.value === 'instant' ? 'instant' : 'human'; save(); };
+  $('human-openings').checked = state.humanOpenings;
+  $('human-openings').onchange = e => { state.humanOpenings = e.target.checked; save(); };
   $('variant').onchange = syncNew; $('opening').onchange = syncNew; $('mode').onchange = syncNew; $('tc').onchange = syncNew; syncNew();
   $('difficulty').onchange = e => { state.preset = e.target.value; save(); };
   $('variety').onchange = e => { state.variety = e.target.value; save(); };
