@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1b1e23">
-<title>Rook_Replay · Puzzles</title>
+<title>Chess Ascent · Puzzles</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
 <style>
 :root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --light:#eeeed2; --dark:#769656; --good:#7fb069; --bad:#e5604f; }
@@ -67,7 +67,7 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Rook_Replay">
+<meta name="apple-mobile-web-app-title" content="Chess Ascent">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <style>
 #install-sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px; }
@@ -93,16 +93,16 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
     var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
     var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
     if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
-    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. Rook_Replay appears on your home screen.</li></ol>';
-    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. Rook_Replay opens in its own window from the Dock.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. Chess Ascent appears on your home screen.</li></ol>';
+    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. Chess Ascent opens in its own window from the Dock.</li></ol>';
     return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
   }
   function sheet() {
     var el = document.getElementById('install-sheet');
     if (!el) {
       el = document.createElement('div'); el.id = 'install-sheet';
-      el.innerHTML = '<div class="box" role="dialog" aria-label="Install Rook_Replay"><h3><img src="/icons/icon-192.png" alt="">Install Rook_Replay</h3>' +
-        '<div>Get Rook_Replay on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
+      el.innerHTML = '<div class="box" role="dialog" aria-label="Install Chess Ascent"><h3><img src="/icons/icon-192.png" alt="">Install Chess Ascent</h3>' +
+        '<div>Get Chess Ascent on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
         steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
       el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.hidden = true; });
       document.body.appendChild(el);
@@ -126,7 +126,7 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
 <body>
 <div class="wrap">
   <header>
-    <h1>♜ Rook_Replay · Puzzles</h1>
+    <h1>♜ Chess Ascent · Puzzles</h1>
     <div><a href="/">← Back to chess</a> · <a href="/database">Database</a> · <a href="/endgames">Endgames</a> · <a href="/stats">Stats</a></div>
   </header>
   <div class="tabs">
@@ -179,7 +179,7 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
       <section class="card" id="side-daily" hidden>
         <h2>Daily puzzle</h2>
         <div id="daily-date" class="muted"></div>
-        <div class="muted small" style="margin-top:6px">Everyone on Rook_Replay gets the same puzzle today. It doesn't change your rating. A new one comes every day.</div>
+        <div class="muted small" style="margin-top:6px">Everyone on Chess Ascent gets the same puzzle today. It doesn't change your rating. A new one comes every day.</div>
       </section>
 
       <section class="card" id="side-themes" hidden>

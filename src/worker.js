@@ -1,4 +1,4 @@
-// Rook_Replay — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
+// Chess Ascent — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
 // Needs a D1 binding named DB (Pages project > Settings > Bindings).
 
 const SESSION_COOKIE = 'rr_session';
@@ -361,7 +361,7 @@ async function dbProxy(env, url) {
   try { target = new URL(url.searchParams.get('url') || ''); } catch (e) { return err('Bad address.'); }
   if (target.protocol !== 'https:' || !DB_HOSTS.includes(target.hostname)) return err('Only Lichess and Chess.com addresses are allowed.');
   const accept = target.hostname === 'lichess.org' ? 'application/x-chess-pgn' : 'application/json';
-  const r = await fetch(target.toString(), { headers: { 'user-agent': 'Rook_Replay chess site (games database import)', accept } });
+  const r = await fetch(target.toString(), { headers: { 'user-agent': 'Chess Ascent chess site (games database import)', accept } });
   return new Response(r.body, { status: r.status, headers: { 'content-type': r.headers.get('content-type') || 'text/plain', 'cache-control': 'no-store' } });
 }
 
@@ -381,7 +381,7 @@ async function lichessExplorer(env, url) {
   const key = new Request(target);
   let r = await cache.match(key);
   if (!r) {
-    const up = await fetch(target, { headers: { authorization: 'Bearer ' + env.LICHESS_TOKEN, accept: 'application/json', 'user-agent': 'Rook_Replay chess site' } });
+    const up = await fetch(target, { headers: { authorization: 'Bearer ' + env.LICHESS_TOKEN, accept: 'application/json', 'user-agent': 'Chess Ascent chess site' } });
     if (up.status === 401 || up.status === 403) return json({ badToken: true }, 503);
     if (up.status === 429) return err('Lichess is busy right now (too many requests). Try again in a minute.', 503);
     if (!up.ok) return err(`Lichess explorer error (${up.status}).`, 502);
@@ -395,7 +395,7 @@ async function lichessGamePgn(env, url) {
   const id = url.searchParams.get('id') || '';
   if (!/^[A-Za-z0-9]{8}$/.test(id)) return err('Bad game id.');
   const target = db === 'masters' ? `https://explorer.lichess.org/masters/pgn/${id}` : `https://lichess.org/game/export/${id}?clocks=false&evals=false`;
-  const headers = { accept: 'application/x-chess-pgn', 'user-agent': 'Rook_Replay chess site' };
+  const headers = { accept: 'application/x-chess-pgn', 'user-agent': 'Chess Ascent chess site' };
   if (env.LICHESS_TOKEN) headers.authorization = 'Bearer ' + env.LICHESS_TOKEN;
   const up = await fetch(target, { headers });
   if (!up.ok) return err(up.status === 404 ? 'Game not found on Lichess.' : `Lichess error (${up.status}).`, up.status === 404 ? 404 : 502);

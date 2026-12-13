@@ -1,4 +1,4 @@
-// Rook_Replay — chess, Chess960 and variants vs Stockfish (browser port of chess_service.py)
+// Chess Ascent — chess, Chess960 and variants vs Stockfish (browser port of chess_service.py)
 import { normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan, parseSan } from 'chessops/san';
@@ -1001,7 +1001,7 @@ function pgnFor(g) {
   const sf = `Stockfish (${DIFFICULTY[g.preset] ? DIFFICULTY[g.preset].label : 'Stockfish'})`;
   const res = resultString(g.outcome);
   const headers = [
-    ['Event', g.event || 'Casual Game vs Stockfish'], ['Site', 'Rook_Replay'], ['Date', date], ['Round', '?'],
+    ['Event', g.event || 'Casual Game vs Stockfish'], ['Site', 'Chess Ascent'], ['Date', date], ['Round', '?'],
     ['White', g.names ? g.names.white : g.player === 'white' ? g.you : sf], ['Black', g.names ? g.names.black : g.player === 'black' ? g.you : sf],
     ['Result', res],
   ];
@@ -1808,7 +1808,7 @@ function setupBoardInput() {
   board.addEventListener('pointercancel', e => { if (press && press.ghost) press.ghost.remove(); press = null; render(); });
 }
 
-// ---------------------------------------------------------------- account bar (only when served by the Rook_Replay server)
+// ---------------------------------------------------------------- account bar (only when served by the Chess Ascent server)
 async function setupUserBar() {
   try {
     const r = await fetch('/api/me', { credentials: 'same-origin' });

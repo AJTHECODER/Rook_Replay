@@ -1,6 +1,6 @@
 {
-  "name": "Rook_Replay",
-  "short_name": "Rook_Replay",
+  "name": "Chess Ascent",
+  "short_name": "Chess Ascent",
   "description": "Chess against Stockfish, variants, puzzles and game review.",
   "id": "/",
   "start_url": "/",
