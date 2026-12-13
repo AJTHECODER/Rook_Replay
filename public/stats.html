@@ -29,6 +29,11 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .btn { display:inline-block; padding:5px 10px; border-radius:8px; background:var(--panel2); border:1px solid var(--line); color:var(--text); text-decoration:none; font-size:13px; }
 .muted { color:var(--muted); }
 .rt-top { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+.wk-chart { display:flex; gap:8px; align-items:flex-end; height:110px; margin-top:12px; }
+.wk-chart .d { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; height:100%; justify-content:flex-end; }
+.wk-chart .b { width:100%; max-width:44px; border-radius:6px 6px 0 0; background:var(--accent); min-height:2px; }
+.wk-chart .p { width:100%; max-width:44px; background:#3d8bfd; min-height:0; }
+.wk-chart span { font-size:11px; color:var(--muted); }
 .rt-big.streak { color:#ffb86b; }
 .goal { display:flex; align-items:center; gap:10px; padding:6px 0; }
 .goal .gb { flex:1; height:8px; border-radius:4px; background:var(--panel2); overflow:hidden; } .goal .gb i { display:block; height:100%; background:var(--accent); }
@@ -134,6 +139,13 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
     <div class="muted" style="font-size:12px;margin-top:8px">Each variant has its own rating, starting at 1000. Fair games against a Stockfish level count (no take-backs, hints or odds). Your main rating above combines normal chess and Chess960.</div>
   </section>
 
+  <section class="card" id="week">
+    <h2>This week</h2>
+    <div class="tiles" id="wk-tiles"></div>
+    <div class="wk-chart" id="wk-chart"></div>
+    <div class="muted" style="font-size:13px;margin-top:8px" id="wk-text"></div>
+  </section>
+
   <section class="card" id="goals">
     <h2>Streak and daily goals</h2>
     <div class="rt-top"><div class="rt-big streak" id="st-big">🔥 0</div><div style="flex:1;min-width:220px" id="st-goals"></div></div>
@@ -185,7 +197,24 @@ const fmt = ms => new Date(Number(ms)).toLocaleDateString(undefined, { day: 'num
   new Date(Number(ms)).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 const pct = r => r.games ? Math.round(100 * (Number(r.wins) + 0.5 * Number(r.draws)) / Number(r.games)) + '%' : '—';
 const bar = r => r.games ? `<div class="bar"><i class="bw" style="width:${100 * r.wins / r.games}%"></i><i class="bd" style="width:${100 * r.draws / r.games}%"></i><i class="bl" style="width:${100 * r.losses / r.games}%"></i></div>` : '';
+function renderWeek(W) {
+  if (!W) return;
+  const dlt = (now, before) => before ? ` <span class="muted">(${now >= before ? '+' : ''}${now - before} vs last week)</span>` : '';
+  $('wk-tiles').innerHTML = `<div class="tile"><b>${W.games}</b><span>Games${W.games ? ` · ${W.wins}W ${W.draws}D ${W.losses}L` : ''}</span></div>
+    <div class="tile"><b>${W.puzzles}</b><span>Puzzles solved</span></div>
+    <div class="tile ${W.ratingChange > 0 ? 'w' : W.ratingChange < 0 ? 'l' : ''}"><b>${W.ratedGames ? (W.ratingChange > 0 ? '+' : '') + W.ratingChange : '—'}</b><span>Rating change</span></div>
+    <div class="tile"><b>${W.activeDays}/7</b><span>Active days</span></div>`;
+  const max = Math.max(1, ...W.perDay.map(d => d.games + d.puzzles));
+  const DN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  $('wk-chart').innerHTML = W.perDay.map(d => `<div class="d" title="${d.games} games, ${d.puzzles} puzzles"><div class="p" style="height:${70 * d.puzzles / max}%"></div><div class="b" style="height:${70 * d.games / max}%"></div><span>${DN[d.weekday]}</span></div>`).join('');
+  const bits = [];
+  bits.push(`<b>${W.games}</b> ${W.games === 1 ? 'game' : 'games'}${dlt(W.games, W.prevGames)} and <b>${W.puzzles}</b> ${W.puzzles === 1 ? 'puzzle' : 'puzzles'} solved${dlt(W.puzzles, W.prevPuzzles)}`);
+  if (W.bestWin) bits.push(`best win: <b>Stockfish ${W.bestWin.opp === 3200 ? 'Max' : W.bestWin.opp}</b> on ${DN[new Date(W.bestWin.t).getDay()]}${W.bestWin.variant !== 'standard' ? ` (${esc(VARIANTS[W.bestWin.variant] || W.bestWin.variant)})` : ''}`);
+  if (W.topVariant && W.topVariant[0] !== 'standard') bits.push(`favourite variant: <b>${esc(VARIANTS[W.topVariant[0]] || W.topVariant[0])}</b>`);
+  $('wk-text').innerHTML = (W.games || W.puzzles ? 'Last 7 days: ' + bits.join(' · ') + '.' : 'Nothing played in the last 7 days yet — a game or a few puzzles will start your week.') + ' <span class="muted">Green = games, blue = puzzles.</span>';
+}
 function renderProgress(P) {
+  renderWeek(P.week);
   $('st-big').textContent = `🔥 ${P.streak}`;
   $('st-goals').innerHTML = '<div class="muted" style="font-size:12px;margin-bottom:4px">Today\'s goals</div>' + P.goals.map(g => `<div class="goal ${g.done ? 'done' : ''}"><span class="gl">${g.done ? '✅' : '⬜'} ${esc(g.label)}</span>
     <div class="gb"><i style="width:${100 * g.have / g.need}%"></i></div><span class="muted" style="font-size:12px">${g.have}/${g.need}</span></div>`).join('');

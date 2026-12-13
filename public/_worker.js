@@ -328,7 +328,7 @@ async function progress(env, user, url) {
   if (!(tz >= -840 && tz <= 840)) tz = 0; // minutes, as from Date.getTimezoneOffset()
   const dayOf = t => Math.floor((Number(t) - tz * 60000) / DAY);
   const [gm, pz, rated] = await Promise.all([
-    env.DB.prepare('SELECT created_at, result, variant FROM games WHERE user_id = ?').bind(user.id).all(),
+    env.DB.prepare('SELECT created_at, result, variant, preset FROM games WHERE user_id = ?').bind(user.id).all(),
     env.DB.prepare('SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?').bind(user.id).all(),
     env.DB.prepare(RATED_SQL + ' AND user_id = ? ORDER BY created_at, id').bind(user.id).all(),
   ]);
@@ -370,7 +370,35 @@ async function progress(env, user, url) {
     B('perfect-1', '✅', 'Perfect day', 'Complete all daily goals in one day', perfect, 1),
     B('perfect-7', '🏅', 'Perfect week', 'Complete all daily goals on 7 days', perfect, 7),
   ];
-  return json({ streak, bestStreak: best, todayDone: active(today), goals, perfectDays: perfect, badges,
+  // This week (the last 7 days, today included) compared with the 7 days before.
+  const weekStart = today - 6, prevStart = today - 13;
+  const perDay = Array.from({ length: 7 }, (_, i) => ({ day: weekStart + i, games: 0, puzzles: 0 }));
+  const wk = { games: 0, wins: 0, draws: 0, losses: 0, puzzles: 0, prevGames: 0, prevPuzzles: 0, bestWin: null, variants: {} };
+  for (const g of gm.results) {
+    const d = dayOf(g.created_at);
+    if (d >= weekStart) {
+      wk.games++; perDay[d - weekStart].games++;
+      if (g.result === 'win') {
+        wk.wins++;
+        const o = botElo(g.preset);
+        if (o && (!wk.bestWin || o > wk.bestWin.opp)) wk.bestWin = { opp: o, variant: g.variant, t: Number(g.created_at) };
+      } else if (g.result === 'draw') wk.draws++; else wk.losses++;
+      wk.variants[g.variant] = (wk.variants[g.variant] || 0) + 1;
+    } else if (d >= prevStart) wk.prevGames++;
+  }
+  for (const p of pz.results) {
+    const d = dayOf(p.created_at);
+    if (!p.ok) continue;
+    if (d >= weekStart) { wk.puzzles++; perDay[d - weekStart].puzzles++; } else if (d >= prevStart) wk.prevPuzzles++;
+  }
+  const weekMs = (weekStart * DAY) + tz * 60000;
+  wk.ratingChange = R.history.filter(h => Number(h.t) >= weekMs).reduce((a, h) => a + h.d, 0);
+  wk.ratedGames = R.history.filter(h => Number(h.t) >= weekMs).length;
+  wk.activeDays = perDay.filter(x => x.games || x.puzzles).length;
+  wk.topVariant = Object.entries(wk.variants).sort((a, b) => b[1] - a[1])[0] || null;
+  wk.perDay = perDay.map(x => ({ games: x.games, puzzles: x.puzzles, weekday: new Date(x.day * DAY + 12 * 3600000).getUTCDay() }));
+  delete wk.variants;
+  return json({ streak, bestStreak: best, todayDone: active(today), goals, perfectDays: perfect, badges, week: wk,
     totals: { games, wins, solved, activeDays: days.size } });
 }
 async function listGames(env, user) {
