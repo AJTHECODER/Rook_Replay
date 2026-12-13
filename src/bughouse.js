@@ -6,7 +6,7 @@ import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { setupPosition, defaultPosition } from 'chessops/variant';
 import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
-import PIECES from './pieces.json';
+import { pieceImg, THEME_PAIRS } from './style.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
 
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV } from './weak-play.js';
@@ -26,7 +26,6 @@ const OLD_LEVELS = { casual: 'e1200', intermediate: 'e1600', club: 'e1900', stro
 const PACES = { match: { label: 'Match my speed' }, slow: { label: 'Slow (~8 s a move)', ms: 8000 }, normal: { label: 'Normal (~4 s a move)', ms: 4000 }, fast: { label: 'Fast (~1 s a move)', ms: 900 } };
 const TIMES = { '1': '1 min', '2': '2 min', '3': '3 min', '5': '5 min', '0': 'No clock' };
 const SETTINGS_KEY = 'rook-replay-settings';
-const pieceImg = (c, r) => PIECES[(c === 'white' ? 'w' : 'b') + r];
 
 // ---------------------------------------------------------------- engine (one Fairy-Stockfish shared by the three bots)
 class Fairy {
@@ -312,7 +311,7 @@ function playSound(k) {
 }
 function loadSettings() {
   try { settings = Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
-  const T = { green: ['#eeeed2', '#769656'], brown: ['#f0d9b5', '#b58863'], blue: ['#dee3e6', '#8ca2ad'], grey: ['#e3e3e3', '#a3a3a3'], purple: ['#ece4f7', '#9f87c4'], coral: ['#f6e4d8', '#d58a6e'], night: ['#a5adb8', '#4f5966'] }[settings.theme];
+  const T = THEME_PAIRS[settings.theme];
   if (T) { document.documentElement.style.setProperty('--light', T[0]); document.documentElement.style.setProperty('--dark', T[1]); }
   try { const b = JSON.parse(localStorage.getItem('rook-replay-bughouse') || '{}'); for (const k of ['b-time', 'b-level', 'b-color', 'b-partner', 'b-pace']) if (b[k]) $(k).value = OLD_LEVELS[b[k]] && k === 'b-level' ? OLD_LEVELS[b[k]] : b[k]; } catch (e) {}
   if (!LEVELS[$('b-level').value]) $('b-level').value = 'e1200';

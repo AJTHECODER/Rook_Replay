@@ -5,7 +5,7 @@ import { parsePgn, startingPosition } from 'chessops/pgn';
 import { makeSquare, makeUci, parseUci, squareFile, squareRank, opposite } from 'chessops/util';
 import { normalizeMove } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
-import PIECES from './pieces.json';
+import { pieceImg, THEME_PAIRS } from './style.js';
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 
 const $ = id => document.getElementById(id);
@@ -106,7 +106,7 @@ function drawBoard(el, pos, last, flipped) {
     d.className = 'sq ' + ((rank + file) % 2 ? 'light' : 'dark') + (last && (sq === last.from || sq === last.to) ? ' last' : '');
     d.dataset.sq = makeSquare(sq);
     const p = pos.board.get(sq);
-    if (p) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${PIECES[(p.color === 'white' ? 'w' : 'b') + p.role]}")`; d.appendChild(pc); }
+    if (p) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`; d.appendChild(pc); }
     if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; d.appendChild(s); }
     if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
     frag.appendChild(d);
@@ -646,7 +646,7 @@ function tab(name) {
 async function boot() {
   try {
     const st = JSON.parse(localStorage.getItem('rook-replay-settings') || '{}');
-    const T = { green: ['#eeeed2', '#769656'], brown: ['#f0d9b5', '#b58863'], blue: ['#dee3e6', '#8ca2ad'], grey: ['#e3e3e3', '#a3a3a3'], purple: ['#ece4f7', '#9f87c4'], coral: ['#f6e4d8', '#d58a6e'], night: ['#a5adb8', '#4f5966'] }[st.theme];
+    const T = THEME_PAIRS[st.theme];
     if (T) { document.documentElement.style.setProperty('--light', T[0]); document.documentElement.style.setProperty('--dark', T[1]); }
   } catch (e) {}
   for (const t of ['explorer', 'famous', 'search', 'openings', 'import']) $('t-' + t).onclick = () => tab(t);

@@ -5,7 +5,7 @@ import { makeSan, parseSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { defaultPosition, setupPosition } from 'chessops/variant';
 import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
-import PIECES from './pieces.json';
+import { BOARD_THEMES, PIECE_SETS, pieceImg, setPieceSet, currentPieceSet } from './style.js';
 import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './openings.js';
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
@@ -114,18 +114,11 @@ const VALUES = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
 const ROLE_ORDER = ['queen', 'rook', 'bishop', 'knight', 'pawn', 'king'];
 const STORE_KEY = 'chess960-vs-stockfish-v1';
 const SETTINGS_KEY = 'rook-replay-settings';
-const THEMES = {
-  green:  { label: 'Green',  light: '#eeeed2', dark: '#769656' },
-  brown:  { label: 'Brown',  light: '#f0d9b5', dark: '#b58863' },
-  blue:   { label: 'Blue',   light: '#dee3e6', dark: '#8ca2ad' },
-  grey:   { label: 'Grey',   light: '#e3e3e3', dark: '#a3a3a3' },
-  purple: { label: 'Purple', light: '#ece4f7', dark: '#9f87c4' },
-  coral:  { label: 'Coral',  light: '#f6e4d8', dark: '#d58a6e' },
-  night:  { label: 'Night',  light: '#a5adb8', dark: '#4f5966' },
-};
+const THEMES = BOARD_THEMES;
 const settings = { theme: 'green', sound: true, autoFlip: false };
 function loadSettings() { try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {} if (!THEMES[settings.theme]) settings.theme = 'green'; }
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
+function renderPieceCredit() { const el = $('piece-credit'); if (el) el.textContent = `Pieces: ${PIECE_SETS[currentPieceSet()].label} by ${PIECE_SETS[currentPieceSet()].credit}`; }
 function applyTheme() { const t = THEMES[settings.theme]; document.documentElement.style.setProperty('--light', t.light); document.documentElement.style.setProperty('--dark', t.dark); }
 
 // ---------------------------------------------------------------- sounds (synthesised, no files)
@@ -962,7 +955,7 @@ function askPromotion(color, allowKing) {
     for (const role of roles) {
       const b = document.createElement('button');
       b.className = 'promo-btn';
-      b.style.backgroundImage = `url("${PIECES[(color === 'white' ? 'w' : 'b') + role]}")`;
+      b.style.backgroundImage = `url("${pieceImg(color, role)}")`;
       b.setAttribute('aria-label', role);
       b.onclick = () => { box.hidden = true; resolve(role); };
       row.appendChild(b);
@@ -1816,7 +1809,6 @@ function renderReviewPanel() {
 }
 
 // ---------------------------------------------------------------- rendering
-const pieceImg = (color, role) => PIECES[(color === 'white' ? 'w' : 'b') + role];
 
 function render() {
   const rv = review;
@@ -2139,6 +2131,9 @@ function boot() {
   loadOpenings().then(() => render());
   fillSelect($('theme'), THEMES, settings.theme);
   $('theme').onchange = e => { settings.theme = e.target.value; saveSettings(); applyTheme(); };
+  fillSelect($('pieces'), Object.fromEntries(Object.entries(PIECE_SETS).map(([k, v]) => [k, { label: v.label }])), currentPieceSet());
+  $('pieces').onchange = e => { settings.pieces = e.target.value; saveSettings(); setPieceSet(settings.pieces); render(); renderPieceCredit(); };
+  renderPieceCredit();
   $('sound').checked = settings.sound;
   $('sound').onchange = e => { settings.sound = e.target.checked; saveSettings(); if (settings.sound) playSound('move'); };
   $('autoflip').checked = settings.autoFlip;

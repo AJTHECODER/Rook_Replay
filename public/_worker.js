@@ -778,6 +778,12 @@ export default {
 
     // Engine files (public). Served with cross-origin isolation so the variant engine can use threads.
     if ((path.startsWith('/engine/') || path.startsWith('/data/')) && request.method === 'GET') return isolate(await env.ASSETS.fetch(request));
+    // Piece sets (public SVG files).
+    if (/^\/pieces\/[a-z-]+\/[wb][KQRBNP]\.svg$/.test(path) && request.method === 'GET') {
+      const r = isolate(await env.ASSETS.fetch(request));
+      if (r.ok) r.headers.set('cache-control', 'public, max-age=86400');
+      return r;
+    }
     // Install-as-app files (public, so the home-screen icon works before logging in).
     if ((path === '/manifest.webmanifest' || path === '/sw.js' || /^\/icons\/[a-z0-9-]+\.png$/.test(path)) && request.method === 'GET') {
       const r = isolate(await env.ASSETS.fetch(request));

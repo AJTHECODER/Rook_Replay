@@ -240,6 +240,7 @@ optgroup { color: var(--muted); }
     <section class="card">
       <h2>Board</h2>
       <div class="row"><label for="theme">Colours</label><select id="theme"></select></div>
+      <div class="row"><label for="pieces">Pieces</label><select id="pieces"></select></div>
       <label class="check-row"><input type="checkbox" id="sound"> Move sounds</label>
       <label class="check-row" id="autoflip-row" style="margin-top:6px"><input type="checkbox" id="autoflip"> Two players: turn the board after each move</label>
       <div class="muted" style="font-size:12px;margin-top:8px">Tap a piece then a square, or drag it.</div>
@@ -254,7 +255,7 @@ optgroup { color: var(--muted); }
       <h2>Moves</h2>
       <div id="moves"></div>
     </section>
-    <footer>Engines: Stockfish 19 lite (stockfish.js, GPL) for normal chess and Chess960; Fairy-Stockfish (GPL) for the other variants. Both run in your browser. Pieces: cburnett (CC BY-SA 3.0). Strength labels are approximate. Your game is saved on this device.</footer>
+    <footer>Engines: Stockfish 19 lite (stockfish.js, GPL) for normal chess and Chess960; Fairy-Stockfish (GPL) for the other variants. Both run in your browser. <span id="piece-credit">Pieces: Classic by Colin M.L. Burnett (CC BY-SA 3.0)</span>. Strength labels are approximate. Your game is saved on this device.</footer>
   </aside>
 </div>
 <div id="promo" hidden><div class="promo-card"><div>Promote to</div><div id="promo-row"></div><button id="promo-cancel">Cancel</button></div></div>

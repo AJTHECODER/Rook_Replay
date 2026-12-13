@@ -5,11 +5,10 @@ import { parseFen, makeFen, EMPTY_FEN } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare, squareRank, squareFile, opposite } from 'chessops/util';
 import { SquareSet } from 'chessops/squareSet';
-import PIECES from './pieces.json';
+import { pieceImg, THEME_PAIRS } from './style.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const pieceImg = (c, r) => PIECES[(c === 'white' ? 'w' : 'b') + r];
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
 const EXAMPLES = [
