@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Endgame tablebase</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --light:#eeeed2; --dark:#769656; --win:#7fb069; --draw:#9aa0a8; --loss:#e5604f; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:1080px; margin:0 auto; padding:14px 12px 40px; }
+header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+h1 { font-size:20px; margin:0; } a { color:var(--accent); }
+button, select, input { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+button { cursor:pointer; } button:disabled { opacity:.45; cursor:default; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; }
+button.on { border-color:var(--accent); color:var(--accent); font-weight:700; }
+.intro { color:var(--muted); font-size:14px; margin:8px 0 12px; }
+.layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
+@media (min-width: 880px) { .layout { grid-template-columns:minmax(0,1fr) 360px; align-items:start; } }
+.card { background:var(--panel); border-radius:12px; padding:12px; margin-bottom:12px; }
+.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 8px; }
+.verdict { padding:12px; border-radius:10px; background:var(--panel); margin-bottom:10px; }
+.verdict .big { font-size:22px; font-weight:800; }
+.verdict .sub { color:var(--muted); font-size:14px; margin-top:2px; }
+.verdict.win { background:#24361f; } .verdict.win .big { color:#b9e3a3; }
+.verdict.loss { background:#3d2220; } .verdict.loss .big { color:#ffb4a8; }
+.verdict.bad { background:#3d2220; }
+.board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; box-shadow:0 6px 24px rgba(0,0,0,.35); }
+.sq { position:relative; cursor:pointer; } .sq.light { background:var(--light); } .sq.dark { background:var(--dark); }
+.sq.last.light { background:#f6f68a; } .sq.last.dark { background:#baca44; }
+.sq.sel { box-shadow:inset 0 0 0 4px rgba(20,85,30,.75); }
+.sq.check { background:radial-gradient(circle,#ff3b30 0%,rgba(255,59,48,.55) 45%,transparent 75%),var(--dark); }
+.pc { position:absolute; inset:0; background-size:100%; background-repeat:no-repeat; z-index:1; }
+.sq.dot::after { content:""; position:absolute; left:36%; top:36%; width:28%; height:28%; border-radius:50%; background:rgba(20,85,30,.45); z-index:2; }
+.sq.cap::after { content:""; position:absolute; inset:4%; border-radius:50%; border:5px solid rgba(20,85,30,.45); z-index:2; }
+.coord { position:absolute; font-size:10px; font-weight:700; z-index:3; pointer-events:none; } .coord.r { left:3px; top:2px; } .coord.f { right:3px; bottom:1px; }
+.sq.light .coord { color:var(--dark); } .sq.dark .coord { color:var(--light); }
+.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+.palette { display:grid; grid-template-columns:repeat(7, 1fr); gap:6px; margin-top:10px; }
+.palette button { aspect-ratio:1; padding:0; background-size:82%; background-position:center; background-repeat:no-repeat; background-color:var(--light); }
+.palette button.on { box-shadow:0 0 0 3px var(--accent); }
+.palette button.erase { background:var(--panel2); font-size:20px; }
+.moves { max-height:420px; overflow-y:auto; }
+.mv { display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%; text-align:left; margin:0 0 4px; padding:7px 10px; border-left:5px solid var(--draw); background:var(--panel2); }
+.mv.win { border-left-color:var(--win); } .mv.loss { border-left-color:var(--loss); }
+.mv b { font-size:16px; } .mv span { color:var(--muted); font-size:13px; }
+.hist { font-size:14px; color:var(--muted); min-height:20px; margin-top:8px; }
+.muted { color:var(--muted); } .small { font-size:13px; }
+#promo { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:30; }
+#promo[hidden] { display:none; }
+.promo-card { background:var(--panel); padding:16px; border-radius:12px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
+.promo-btn { width:64px; height:64px; background-color:var(--light); background-size:90%; background-position:center; background-repeat:no-repeat; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>♜ Endgame tablebase</h1>
+    <div><a href="/">← Back to chess</a> · <a href="/endgames">Endgames</a> · <a href="/puzzles">Puzzles</a></div>
+  </header>
+  <div class="intro">Every chess position with <b>7 pieces or fewer</b> (kings included) has been solved completely. Set up a position and see the exact result, every move ranked, and how many moves to mate. Then play it against perfect play.</div>
+
+  <div class="layout">
+    <div>
+      <div class="verdict" id="verdict"><div class="big" id="v-big">Loading…</div><div class="sub" id="v-sub"></div></div>
+      <div class="board" id="board"></div>
+      <div class="row" id="play-btns">
+        <button id="b-back">↶ Take back</button>
+        <button id="b-reset">⟲ Back to start</button>
+        <button id="b-flip">Flip</button>
+        <button id="b-edit">✏️ Set up position</button>
+      </div>
+      <div class="hist" id="hist"></div>
+
+      <div class="card" id="editor" hidden style="margin-top:12px">
+        <h2>Set up a position</h2>
+        <div class="muted small">Pick a piece, then tap squares to place it. Tap a piece on the board again to remove it. Up to 7 pieces, one king each.</div>
+        <div class="palette" id="palette"></div>
+        <div class="row">
+          <select id="e-turn"><option value="white">White to move</option><option value="black">Black to move</option></select>
+          <button id="e-clear">Clear board</button>
+          <button class="primary" id="e-done">Done</button>
+        </div>
+        <div class="row"><input id="e-fen" placeholder="…or paste a FEN" style="flex:1;min-width:200px"><button id="e-fen-go">Load</button></div>
+        <div class="small" id="e-msg" style="margin-top:8px;color:#ffb4a8"></div>
+      </div>
+    </div>
+
+    <aside>
+      <section class="card">
+        <h2>Play against perfect play</h2>
+        <div class="row" style="margin-top:0">
+          <select id="vs"><option value="none">Just analyse (move both sides)</option><option value="white">I play White</option><option value="black">I play Black</option></select>
+        </div>
+        <div class="muted small" style="margin-top:8px">The computer always plays the best move from the tablebase. If you are winning, it defends as long as possible; if it is winning, it mates as fast as possible.</div>
+        <div class="small" id="judge" style="margin-top:8px"></div>
+      </section>
+      <section class="card">
+        <h2>Famous endgames</h2>
+        <select id="examples" style="width:100%"></select>
+      </section>
+      <section class="card">
+        <h2>Every move, ranked</h2>
+        <div class="moves" id="moves"><div class="muted small">…</div></div>
+      </section>
+      <div class="muted small">Win, draw or loss with best play from both sides. "Mate in N" counts full moves. A win marked "50-move rule" can't be forced in time: it's a draw under the 50-move rule.</div>
+    </aside>
+  </div>
+</div>
+<div id="promo" hidden><div class="promo-card"><div>Promote to</div><div id="promo-row"></div><button id="promo-cancel">Cancel</button></div></div>
+<script>/*__APP__*/</script>
+</body>
+</html>

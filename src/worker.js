@@ -365,6 +365,32 @@ async function dbProxy(env, url) {
   return new Response(r.body, { status: r.status, headers: { 'content-type': r.headers.get('content-type') || 'text/plain', 'cache-control': 'no-store' } });
 }
 
+// Endgame tablebase: every position with up to 7 pieces is solved (Syzygy 7-piece tables, 18.4 TB),
+// looked up on the free public tablebase server. Results never change, so they are cached for a month.
+const TB_FEN_RE = /^[1-8pnbrqkPNBRQK\/]{15,72} [wb] - (-|[a-h][36]) \d+ \d+$/;
+async function tablebase(env, url) {
+  const fen = String(url.searchParams.get('fen') || '').trim().replace(/_/g, ' ');
+  if (!TB_FEN_RE.test(fen)) return err('Bad position (castling rights are not allowed in tablebase positions).');
+  const pieces = fen.split(' ')[0].replace(/[^a-zA-Z]/g, '').length;
+  if (pieces > 7) return err('The tablebase covers positions with at most 7 pieces (kings included).');
+  const base = env.TB_UPSTREAM || 'https://tablebase.lichess.ovh';
+  const target = `${base}/standard?fen=${encodeURIComponent(fen)}`;
+  const cache = caches.default;
+  const key = new Request('https://tablebase.cache/standard?fen=' + encodeURIComponent(fen));
+  let r = await cache.match(key);
+  if (!r) {
+    let up;
+    try { up = await fetch(target, { headers: { accept: 'application/json', 'user-agent': 'CheckBlitz chess site' } }); }
+    catch (e) { return err('The tablebase server could not be reached. Try again in a moment.', 502); }
+    if (up.status === 429) return err('The tablebase is busy. Try again in a few seconds.', 503);
+    if (up.status === 404) return err('This position is not in the tablebase.', 404);
+    if (!up.ok) return err(`Tablebase error (${up.status}).`, 502);
+    r = new Response(await up.text(), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=2592000' } });
+    await cache.put(key, r.clone());
+  }
+  return new Response(r.body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+}
+
 // Lichess opening explorer (Masters = OTB games of 2200+ players since 1952; Lichess = all rated Lichess games).
 // Needs a Lichess personal API token saved as the Worker secret LICHESS_TOKEN.
 const UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
@@ -590,6 +616,7 @@ async function handleApi(request, env, path) {
   const mk = path.match(/^\/api\/mistakes\/(\d+)(\/result)?$/);
   if (mk && mk[2] && method === 'POST') return mistakesResult(request, env, user, mk[1]);
   if (mk && !mk[2] && method === 'DELETE') return mistakesDelete(env, user, mk[1]);
+  if (path === '/api/tablebase' && method === 'GET') return tablebase(env, new URL(request.url));
   if (path === '/api/db/lichess' && method === 'GET') return lichessExplorer(env, new URL(request.url));
   if (path === '/api/db/lichess-pgn' && method === 'GET') return lichessGamePgn(env, new URL(request.url));
   if (path.startsWith('/api/db/') && method !== 'GET' || path === '/api/db/proxy') {
@@ -659,7 +686,7 @@ export default {
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
-    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames';
+    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/tablebase';
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -675,6 +702,7 @@ export default {
     if (clean === '/database') return page(env, request, '/database');
     if (clean === '/bughouse') return page(env, request, '/bughouse');
     if (clean === '/puzzles') return page(env, request, '/puzzles');
+    if (clean === '/tablebase') return page(env, request, '/tablebase');
     if (clean === '/endgames') return page(env, request, '/endgames');
     return page(env, request, '/');
   },

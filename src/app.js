@@ -727,6 +727,21 @@ async function maybeEngineMove() {
     }
     if (state.moves.length !== ply || token !== moveToken) { render(); return; }
   }
+  // Stockfish Max plays perfect endgames: with 7 pieces or fewer it takes the tablebase's best move.
+  if (state.preset === 'max' && VARIANTS[state.variant].rules === 'chess' && [...pos.board.occupied].length <= 7 && pos.castles.castlingRights.isEmpty()) {
+    const ply = state.moves.length, token = moveToken;
+    thinking = true; render();
+    let m = null;
+    try {
+      const r = await fetch('/api/tablebase?fen=' + encodeURIComponent(makeFen(pos.toSetup())), { credentials: 'same-origin' });
+      const j = r.ok ? await r.json() : null;
+      if (j && j.moves && j.moves.length) m = engineMove(derived.pos, j.moves[0].uci);
+    } catch (e) {}
+    if (m) await new Promise(r => setTimeout(r, state.think === 'instant' ? 100 : 400 + Math.random() * 600));
+    thinking = false;
+    if (token !== moveToken || state.moves.length !== ply || review || derived.outcome) { render(); return; }
+    if (m) { applyMove(makeUci(m)); return; }
+  }
   if (!engineIsReady()) return;
   thinking = true; render();
   const preset = strengthFor(state.preset, VARIANTS[state.variant].engine);
@@ -1833,6 +1848,7 @@ function render() {
   // buttons
   const ex = !rv && exploring() ? state.explore : null;
   $('game-btns').hidden = !!rv || !!ex;
+  $('tb-btn').hidden = VARIANTS[state.variant].rules !== 'chess' || [...derived.pos.board.occupied].length > 7;
   $('rv-nav').hidden = !rv;
   $('ex-nav').hidden = !ex;
   $('ex-note').hidden = true;
@@ -1990,6 +2006,7 @@ function boot() {
   fillSelect($('odds'), ODDS, state.odds);
   $('tc-min').value = state.customTc.min; $('tc-inc').value = state.customTc.inc;
   $('think').value = state.think;
+  $('tb-btn').onclick = () => { location.href = '/tablebase?fen=' + encodeURIComponent(makeFen(derived.pos.toSetup())).replace(/%20/g, '_'); };
   $('think').onchange = e => { state.think = e.target.value === 'instant' ? 'instant' : 'human'; save(); };
   $('human-openings').checked = state.humanOpenings;
   $('human-openings').onchange = e => { state.humanOpenings = e.target.checked; save(); };

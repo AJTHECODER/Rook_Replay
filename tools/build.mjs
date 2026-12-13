@@ -25,6 +25,7 @@ await page('app.js', 'template.html', 'index.html');
 await page('database.js', 'database.html', 'database.html');
 await page('bughouse.js', 'bughouse.html', 'bughouse.html');
 await page('puzzles.js', 'puzzles.html', 'puzzles.html');
+await page('tablebase.js', 'tablebase.html', 'tablebase.html');
 await page('endgames.js', 'endgames.html', 'endgames.html');
 for (const f of ['login.html', 'admin.html', 'stats.html']) writeFileSync('../public/' + f, withPwa(readFileSync('../src/' + f, 'utf8')));
 writeFileSync('../public/_worker.js', readFileSync('../src/worker.js', 'utf8'));
