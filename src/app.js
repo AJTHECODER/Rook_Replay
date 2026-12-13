@@ -530,7 +530,7 @@ let selectedDrop = null; // crazyhouse pocket role
 let targets = new Map(); // target square -> move
 let thinking = false;
 let analysis = null;     // { forPly, eval, lines, best }
-let hintMove = null;
+let hintMove = null, hintStage = 0; // hint coach: 1 = which piece + idea, 2 = the whole move
 let review = null;       // game review in progress (see startReview)
 let me = null;           // logged-in user
 
@@ -1046,20 +1046,52 @@ function resign() {
   recompute(); afterChange(); save(); render(); runAnalysis();
 }
 
+// Hint coach: the first tap points at the piece and gives the idea, the second shows the whole move.
+const ROLE_WORD = { pawn: 'pawn', knight: 'knight', bishop: 'bishop', rook: 'rook', queen: 'queen', king: 'king' };
+function coachIdea(uci) {
+  const pos = derived.pos, m = parseUci(uci);
+  if (!m || m.from === undefined) return 'Look for a good move.';
+  const p = pos.board.get(m.from), target = pos.board.get(m.to);
+  const after = pos.clone(); after.play(normalizeMove(pos, m));
+  const piece = ROLE_WORD[p ? p.role : 'pawn'];
+  if (after.isCheckmate()) return `There's a checkmate! Look at your ${piece}.`;
+  if (target && target.color !== pos.turn && p && !(p.role === 'king' && target.role === 'rook')) return `You can win material — look for a capture with your ${piece}.`;
+  if (after.isCheck()) return `Look for a check with your ${piece}.`;
+  const hang = hangingMap(pos, pos.turn);
+  if (hang.size) {
+    let worst = null; for (const [sq, h] of hang) if (!worst || h.gain > worst.gain) worst = { sq, gain: h.gain };
+    const wp = pos.board.get(worst.sq);
+    if (worst.sq === m.from) return `Your ${ROLE_WORD[wp.role]} on ${makeSquare(worst.sq)} is under attack — find it a safe square.`;
+    return `Your ${ROLE_WORD[wp.role]} on ${makeSquare(worst.sq)} is under attack. The best answer uses your ${piece}.`;
+  }
+  if (p && p.role === 'pawn' && (m.to >> 3 === 7 || m.to >> 3 === 0)) return 'A pawn can promote!';
+  if (p && p.role === 'king' && target && target.role === 'rook' && target.color === pos.turn) return 'Think about your king\'s safety — can you castle?';
+  return `Improve your position: think about a good square for your ${piece}.`;
+}
+function showCoach() {
+  const el = $('coach');
+  if (!el) return;
+  if (!hintMove || hintMove === 'pending' || hintStage === 0) { el.hidden = true; return; }
+  el.hidden = false;
+  if (hintStage === 1) el.textContent = '💡 ' + coachIdea(hintMove) + ' Tap “Show move” to see the answer.';
+  else { const m = parseUci(hintMove); el.textContent = '💡 Best move: ' + (m ? sanOf(derived.pos, normalizeMove(derived.pos, m)) : hintMove); }
+}
 async function hint() {
   if (!myTurn()) return;
+  if (hintMove && hintMove !== 'pending' && hintStage === 1) { hintStage = 2; render(); return; }
   if (!human()) { state.hintsUsed = (state.hintsUsed || 0) + 1; save(); }
   if (inPractice()) {
     const san = [...derived.book.children.values()][0].san;
     const m = parseSan(derived.pos, san);
-    if (m) { hintMove = makeUci(m); render(); }
+    if (m) { hintMove = makeUci(m); hintStage = 1; render(); }
     return;
   }
-  if (analysis && analysis.forPly === state.moves.length && analysis.best) { hintMove = analysis.best; render(); return; }
+  if (analysis && analysis.forPly === state.moves.length && analysis.best) { hintMove = analysis.best; hintStage = 1; render(); return; }
   hintMove = 'pending'; render();
   stopEngines();
   await runAnalysis();
   hintMove = analysis && analysis.forPly === state.moves.length ? analysis.best : null;
+  hintStage = hintMove ? 1 : 0;
   render();
 }
 
@@ -1748,7 +1780,7 @@ function render() {
       if (last && (sq === last.from || sq === last.to)) el.classList.add('last');
       if (sq === selected && !rv) el.classList.add('sel');
       if (sq === checkSq) el.classList.add('check');
-      if (hm && (sq === hm.from || sq === hm.to)) el.classList.add('hint');
+      if (hm && (sq === hm.from || (hintStage === 2 && sq === hm.to))) el.classList.add('hint');
       if (bestSq && (sq === bestSq.from || sq === bestSq.to)) el.classList.add('best');
       if (v.rules === 'kingofthehill' && (sq === 27 || sq === 28 || sq === 35 || sq === 36)) el.classList.add('hill');
       const p = pos.board.get(sq);
@@ -1923,7 +1955,8 @@ function render() {
     if (note) { $('ex-note').textContent = note; $('ex-note').hidden = false; }
   }
   $('hint').disabled = !myTurn() || (!engineIsReady() && !inPractice());
-  $('hint').textContent = hintMove === 'pending' ? 'Thinking…' : 'Hint';
+  $('hint').textContent = hintMove === 'pending' ? 'Thinking…' : hintMove && hintStage === 1 ? 'Show move' : 'Hint';
+  showCoach();
   $('undo').disabled = !state.moves.length || clockOn() || !!state.resigned || !!state.flag;
   $('resign').hidden = !!derived.outcome;
   $('resign').disabled = !state.moves.length;
