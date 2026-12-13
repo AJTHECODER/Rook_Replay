@@ -1,4 +1,4 @@
-// Rook_Replay puzzles page: rated puzzles, Puzzle Sprint, daily puzzle and themes (Lichess puzzle set, CC0).
+// CheckBlitz puzzles page: rated puzzles, Puzzle Sprint, daily puzzle and themes (Lichess puzzle set, CC0).
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';

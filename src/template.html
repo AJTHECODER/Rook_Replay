@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b1e23">
-<title>Rook_Replay · Chess vs Stockfish</title>
+<title>CheckBlitz · Chess vs Stockfish</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
 <style>
 :root {
@@ -100,6 +100,7 @@ footer { color: var(--muted); font-size: 11px; margin-top: 6px; }
 .userbar { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
 .userbar a { color: var(--accent); font-weight: 600; text-decoration: none; }
 #userbar a, #userbar button.link { white-space: nowrap; }
+h1 .byline { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 4px; }
 button.link { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; font-size: 13px; }
 #userbar[hidden], #ub-admin[hidden], #color-row[hidden], #opening-row[hidden], #autoflip-row[hidden] { display: none; }
 .pline { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
@@ -143,7 +144,7 @@ optgroup { color: var(--muted); }
 <body>
 <div class="app">
   <main>
-    <div class="topbar"><h1>♜ Rook_Replay</h1>
+    <div class="topbar"><h1>♜ CheckBlitz <small class="byline">by Rook_Replay</small></h1>
       <div class="userbar" id="userbar" hidden><span id="ub-name"></span><a href="/stats">Stats</a><a href="/database">Database</a><a href="/bughouse">Bughouse</a><a href="/puzzles">Puzzles</a><a href="/endgames">Endgames</a><a id="ub-admin" href="/admin" hidden>Admin</a><button id="ub-pw" class="link">Password</button><button id="ub-logout" class="link">Log out</button></div></div>
     <div class="sub" id="pos-label"></div>
     <div class="status" id="status">Loading…</div>
@@ -207,7 +208,7 @@ optgroup { color: var(--muted); }
       <button id="open-explorer" style="width:100%;margin-top:8px">📂 Open Explorer — import a PGN</button>
       <a href="/puzzles" style="display:block;text-align:center;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);text-decoration:none">🧩 Puzzles — rated, Sprint, daily, your mistakes</a>
       <a href="/endgames" style="display:block;text-align:center;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);text-decoration:none">♔ Endgame studies — mates, pawn and rook endings</a>
-      <a href="#" class="install-app" hidden style="display:block;text-align:center;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);text-decoration:none">📲 Install Rook_Replay as an app</a>
+      <a href="#" class="install-app" hidden style="display:block;text-align:center;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);text-decoration:none">📲 Install CheckBlitz as an app</a>
       <a href="/bughouse" class="muted" style="display:block;font-size:13px;margin-top:8px">♞ Play Bughouse (2 boards, with a Stockfish partner) →</a>
       <div class="muted" style="font-size:12px;margin-top:8px">Chess960: leave the number empty for a random starting position (0–959).</div>
     </section>

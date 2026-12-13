@@ -1,4 +1,4 @@
-// Rook_Replay games & openings database page.
+// CheckBlitz games & openings database page.
 import { Chess } from 'chessops/chess';
 import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';

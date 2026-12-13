@@ -1,6 +1,6 @@
 {
-  "name": "Rook_Replay",
-  "short_name": "Rook_Replay",
+  "name": "CheckBlitz",
+  "short_name": "CheckBlitz",
   "description": "Chess against Stockfish, variants, puzzles and game review.",
   "id": "/",
   "start_url": "/",

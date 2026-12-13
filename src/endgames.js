@@ -1,4 +1,4 @@
-// Rook_Replay endgame studies: play key endgame positions against full-strength Stockfish with a goal.
+// CheckBlitz endgame studies: play key endgame positions against full-strength Stockfish with a goal.
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';

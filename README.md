@@ -1,4 +1,4 @@
-# Rook_Replay
+# CheckBlitz
 
 Chess and Chess960 against Stockfish, with invite-only accounts and an admin page.
 
