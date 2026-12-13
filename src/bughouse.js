@@ -1,4 +1,4 @@
-// Chess Ascent Bughouse: you + a Stockfish partner vs two Stockfish opponents, on two boards.
+// Rook_Replay Bughouse: you + a Stockfish partner vs two Stockfish opponents, on two boards.
 // Board A: you vs Opponent A. Board B: your partner (opposite colour) vs Opponent B.
 // Every capture goes to the capturer's PARTNER's pocket on the other board.
 import { normalizeMove } from 'chessops/chess';
@@ -174,7 +174,7 @@ async function saveToStats() {
   if (!A.ucis.length && !Bb.ucis.length) return;
   const num = sans => sans.map((x, i) => (i % 2 === 0 ? `${i / 2 + 1}. ` : '') + x).join(' ');
   const res = G.over.winnerTeam === 'us' ? 'win' : G.over.winnerTeam === 'them' ? 'loss' : 'draw';
-  const pgn = `[Event "Bughouse vs Stockfish"]\n[Site "Chess Ascent"]\n[Variant "Bughouse"]\n[Result "${res}"]\n[Termination "${G.over.reason}"]\n\n` +
+  const pgn = `[Event "Bughouse vs Stockfish"]\n[Site "Rook_Replay"]\n[Variant "Bughouse"]\n[Result "${res}"]\n[Termination "${G.over.reason}"]\n\n` +
     `{Board A — you (${G.you})} ${num(A.sans)}\n\n{Board B — ${G.partnerHuman ? 'you, partner seat' : 'Stockfish partner'} (${opposite(G.you)})} ${num(Bb.sans)}\n`;
   try {
     await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
