@@ -9,6 +9,7 @@ import PIECES from './pieces.json';
 import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './openings.js';
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
+import { hangingMap, pieceValue } from './sacrifice.js';
 
 // ---------------------------------------------------------------- presets
 // Same presets as DIFFICULTY_PRESETS in chess_service.py.
@@ -1237,50 +1238,100 @@ async function startReview(g) {
   await engine.startPromise;
   if (!review || review.gen !== myGen || engine.failed) { render(); return; }
   const n = r.positions.length;
-  // Analyse every position (scores from the side to move's point of view).
-  for (let i = 0; i < n; i++) {
-    if (!review || review.gen !== myGen) return;
+  // Analyse one position (scores from the side to move's point of view). Returns null if interrupted.
+  const analysePos = async (i, ms) => {
     const pos = r.positions[i];
     const over = pos.outcome();
-    let item;
-    if (over) {
-      item = { w: !over.winner ? 50 : over.winner === pos.turn ? 100 : 0, w2: null, best: null, pv: [], end: over.winner || 'draw' };
-    } else {
-      const res = await engine.search({
-        variant: VARIANTS[g.variant].uci, c960: !!VARIANTS[g.variant].c960, position: enginePositionFor(g.variant, g.startFen, r.history.slice(0, i)),
-        skill: 20, limit: false, multipv: 2, ms: REVIEW_MS, depth: null,
-      });
-      if (!review || review.gen !== myGen) return;
-      if (!res) { i--; continue; } // an engine search was interrupted; retry this position
-      const l1 = res.lines[0], l2 = res.lines[1];
-      const bm = engineMove(pos, (l1 && l1.pv[0]) || res.bestmove);
-      item = { w: l1 ? winPct(l1.score) : 50, w2: l2 && l2.score ? winPct(l2.score) : null, best: bm ? makeUci(bm) : null, pv: l1 ? l1.pv : [], sc: l1 ? l1.score : null };
-    }
+    if (over) return { w: !over.winner ? 50 : over.winner === pos.turn ? 100 : 0, w2: null, best: null, pv: [], end: over.winner || 'draw' };
+    const res = await engine.search({
+      variant: VARIANTS[g.variant].uci, c960: !!VARIANTS[g.variant].c960, position: enginePositionFor(g.variant, g.startFen, r.history.slice(0, i)),
+      skill: 20, limit: false, multipv: 2, ms, depth: null,
+    });
+    if (!res) return null;
+    const l1 = res.lines[0], l2 = res.lines[1];
+    const bm = engineMove(pos, (l1 && l1.pv[0]) || res.bestmove);
+    return { w: l1 ? winPct(l1.score) : 50, w2: l2 && l2.score ? winPct(l2.score) : null, best: bm ? makeUci(bm) : null, pv: l1 ? l1.pv : [], sc: l1 ? l1.score : null };
+  };
+  // Quick pass over every position.
+  for (let i = 0; i < n; i++) {
+    if (!review || review.gen !== myGen) return;
+    const item = await analysePos(i, REVIEW_MS);
+    if (!review || review.gen !== myGen) return;
+    if (!item) { i--; continue; } // an engine search was interrupted; retry this position
     review.results[i] = item;
-    review.progress = (i + 1) / n;
+    review.progress = (i + 1) / n * 0.8;
     renderReviewPanel();
     if (i === review.idx) renderReviewBar();
   }
-  // Classify every move.
   const sans = r.history.map(h => h.san);
-  for (let i = 0; i < r.history.length; i++) {
-    const h = r.history[i];
-    const a = review.results[i], b = review.results[i + 1];
-    let sacrifice = false;
-    if (b.pv && b.pv.length) {
-      const p = r.positions[i + 1].clone();
-      for (const u of b.pv.slice(0, 2)) { const m = engineMove(p, u); if (!m) break; p.play(m); }
-      sacrifice = balance(r.positions[i], h.color) - balance(p, h.color) >= 2;
+  // Material the mover leaves hanging with this move (a sacrifice), net of anything just captured.
+  const sacrificeOf = i => {
+    const h = r.history[i], before = r.positions[i], after = r.positions[i + 1];
+    if (!['chess', 'crazyhouse', 'kingofthehill', '3check'].includes(rules)) return 0;
+    const moved = engineMove(before, h.uci);
+    const captured = moved && moved.to !== undefined && before.board.get(moved.to) && before.board.get(moved.to).color !== h.color ? pieceValue(before.board.get(moved.to).role) : 0;
+    // Material left en prise after the move. A threatened piece that captures on its way out (a desperado)
+    // doesn't count; a piece left hanging, or moved onto a square where it can be taken, does.
+    const wasMoved = moved && moved.from !== undefined ? (hangingMap(before, h.color).get(moved.from) || 0) : 0;
+    let sac = 0;
+    for (const [sq, gain] of hangingMap(after, h.color)) {
+      const dest = moved && sq === moved.to;
+      if (dest && wasMoved >= 2 && captured > 0) continue; // desperado: a lost piece grabbing what it can
+      sac = Math.max(sac, dest ? gain - captured : gain);
     }
-    const book = review.useBook && !!bookNode(null, sans.slice(0, i + 1));
-    const { cls, loss } = classify({
-      book, isBest: a.best === h.uci, wBest: a.w, wAfter: 100 - b.w, wSecond: a.w2, sacrifice,
-      allowBrilliant: !['antichess', 'horde', 'racingkings'].includes(rules),
-    });
-    let bestSan = null;
-    if (a.best && a.best !== h.uci) { const bm = engineMove(r.positions[i], a.best); if (bm) bestSan = sanOf(r.positions[i], bm); }
-    review.moves[i] = { cls, loss, acc: book ? 100 : moveAccuracy(loss), best: a.best, bestSan };
+    // Also count material actually given up in Stockfish's best line (opponent takes, we can't take back).
+    const b = review.results[i + 1];
+    // Compare after the opponent's reply and our answer (2 plies) and two more (4 plies): material that is
+    // still missing at both points was really given up, not just traded.
+    if (b && b.pv && b.pv.length >= 2) {
+      const p = after.clone(); const losses = [];
+      for (let k = 0; k < Math.min(4, b.pv.length); k++) {
+        const m = engineMove(p, b.pv[k]); if (!m) break; p.play(m);
+        if (k === 1 || k === 3) losses.push(balance(before, h.color) - balance(p, h.color));
+      }
+      if (losses.length) sac = Math.max(sac, Math.min(...losses));
+    }
+    return sac;
+  };
+  const classifyAll = () => {
+    for (let i = 0; i < r.history.length; i++) {
+      const h = r.history[i];
+      const a = review.results[i], b = review.results[i + 1];
+      const book = review.useBook && !!bookNode(null, sans.slice(0, i + 1));
+      const sac = book ? 0 : sacrificeOf(i);
+      const { cls, loss } = classify({
+        book, isBest: a.best === h.uci, wBest: a.w, wAfter: 100 - b.w, wSecond: a.w2, sacrifice: sac >= 2,
+        forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
+        allowBrilliant: !['antichess', 'horde', 'racingkings', 'atomic'].includes(rules),
+      });
+      let bestSan = null;
+      if (a.best && a.best !== h.uci) { const bm = engineMove(r.positions[i], a.best); if (bm) bestSan = sanOf(r.positions[i], bm); }
+      review.moves[i] = { cls, loss, acc: book ? 100 : moveAccuracy(loss), best: a.best, bestSan, sac };
+    }
+  };
+  classifyAll();
+  // Double-check the key moves with a longer search: possible brilliancies, great moves, mistakes and blunders.
+  const key = [];
+  review.moves.forEach((m, i) => {
+    if (m.cls === 'book') return;
+    const pr = m.sac >= 2 ? 0 : m.cls === 'blunder' ? 1 : m.cls === 'mistake' ? 2 : m.cls === 'great' ? 3 : m.cls === 'brilliant' ? 0 : 9;
+    if (pr < 9) key.push([pr, i]);
+  });
+  key.sort((x, y) => x[0] - y[0]);
+  const toCheck = [...new Set(key.slice(0, 14).flatMap(([, i]) => [i, i + 1]))].sort((x, y) => x - y);
+  review.phase = 'verify';
+  for (let k = 0; k < toCheck.length; k++) {
+    const i = toCheck[k];
+    if (!review || review.gen !== myGen) return;
+    if (review.results[i] && review.results[i].end) continue;
+    const item = await analysePos(i, REVIEW_MS * 4);
+    if (!review || review.gen !== myGen) return;
+    if (item) review.results[i] = item;
+    review.progress = 0.8 + 0.2 * (k + 1) / toCheck.length;
+    renderReviewPanel();
+    if (i === review.idx) renderReviewBar();
   }
+  classifyAll();
   const acc = color => {
     const v = review.moves.filter((m, i) => r.history[i].color === color).map(m => m.acc);
     return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
@@ -1348,7 +1399,7 @@ function renderReviewPanel() {
   $('rv-progress-wrap').hidden = rv.done;
   $('rv-progress').style.width = Math.round((rv.progress || 0) * 100) + '%';
   $('rv-progress-text').textContent = engine && engine.failed ? 'Could not load the engine for review. Please refresh.'
-    : !engineIsReady() ? 'Loading Stockfish…' : `Analysing every move… ${Math.round((rv.progress || 0) * 100)}%`;
+    : !engineIsReady() ? 'Loading Stockfish…' : rv.phase === 'verify' ? `Double-checking the key moves… ${Math.round((rv.progress || 0) * 100)}%` : `Analysing every move… ${Math.round((rv.progress || 0) * 100)}%`;
   $('rv-summary').hidden = !rv.done;
   if (!rv.done) return;
   const you = rv.player, sf = opposite(rv.player);

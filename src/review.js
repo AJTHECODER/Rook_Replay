@@ -24,7 +24,7 @@ export function moveAccuracy(loss) {
   return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
 }
 
-// m: { book, isBest, wBest, wAfter, wSecond (or null), sacrifice, allowBrilliant }
+// m: { book, isBest, wBest, wAfter, wSecond (or null), sacrifice, forcesMate, allowBrilliant }
 export function classify(m) {
   if (m.book) return { cls: 'book', loss: 0 };
   const loss = Math.max(0, m.wBest - m.wAfter);
@@ -37,7 +37,9 @@ export function classify(m) {
   else cls = 'blunder';
   // Already totally winning (or lost) and still so: don't punish small slips.
   if ((cls === 'inaccuracy' || cls === 'mistake') && ((m.wBest >= 97 && m.wAfter >= 90) || (m.wBest <= 3 && m.wAfter <= 3))) cls = 'good';
-  if ((cls === 'best' || cls === 'excellent') && m.allowBrilliant && m.sacrifice && m.wAfter >= 50 && m.wBest <= 97) cls = 'brilliant';
+  // Brilliant: a real sacrifice (material left en prise or given up) on a best or near-best move,
+  // leaving you no worse, when you weren't already totally winning anyway.
+  if ((cls === 'best' || (cls === 'excellent' && loss <= 1.5)) && m.allowBrilliant && m.sacrifice && m.wAfter >= 45 && (m.wBest <= 97 || m.forcesMate)) cls = 'brilliant';
   else if (cls === 'best' && m.wSecond != null && m.wBest - m.wSecond >= 15 && m.wAfter >= 30) cls = 'great';
   return { cls, loss };
 }
