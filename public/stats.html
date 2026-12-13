@@ -26,6 +26,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .tbl tr.me td { background:rgba(127,176,105,.08); }
 .scroll { overflow-x:auto; }
 .res { font-weight:700; } .res.win { color:var(--accent); } .res.loss { color:var(--bad); } .res.draw { color:var(--warn); }
+.btn.done { background:#24361f; border-color:#3d5a32; color:#b9e3a3; }
 .btn { display:inline-block; padding:5px 10px; border-radius:8px; background:var(--panel2); border:1px solid var(--line); color:var(--text); text-decoration:none; font-size:13px; }
 .muted { color:var(--muted); }
 .rt-top { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
@@ -258,7 +259,8 @@ async function api(url) {
   return r.json();
 }
 (async () => {
-  const [{ user }, stats, list, lb] = await Promise.all([api('/api/me'), api('/api/stats'), api('/api/games'), api('/api/leaderboard')]);
+  const [{ user }, stats, list, lb, rv] = await Promise.all([api('/api/me'), api('/api/stats'), api('/api/games'), api('/api/leaderboard'), api('/api/reviewed').catch(() => ({ ids: [] }))]);
+  const reviewed = new Set((rv && rv.ids) || []);
   $('me').textContent = 'Signed in as ' + user.username;
   const tot = stats.byVariant.reduce((a, r) => ({ games: a.games + r.games, wins: a.wins + r.wins, draws: a.draws + r.draws, losses: a.losses + r.losses }), { games: 0, wins: 0, draws: 0, losses: 0 });
   $('tiles').innerHTML = `<div class="tile"><b>${tot.games}</b><span>Games</span></div><div class="tile w"><b>${tot.wins}</b><span>Won</span></div>
@@ -270,7 +272,7 @@ async function api(url) {
   $('games').innerHTML = list.games.map(g => `<tr><td>${fmt(g.created_at)}</td><td>${esc(VARIANTS[g.variant] || g.variant)}${g.opening ? ' · ' + esc(g.opening) : ''}</td>
     <td class="res ${g.result}">${g.result === 'win' ? 'Won' : g.result === 'loss' ? 'Lost' : 'Draw'}</td><td>${esc(g.termination || '')}</td>
     <td>${esc(g.variant === 'bughouse' ? 'Stockfish team' : levelName(g.preset))}</td><td>${Math.ceil(g.ply_count / 2)}</td><td>${esc(g.time_control || '—')}</td>
-    <td><a class="btn" href="${g.variant === 'bughouse' ? '/bughouse?review=' : '/?review='}${g.id}">Review</a></td></tr>`).join('')
+    <td><a class="btn${reviewed.has(g.id) ? ' done' : ''}" href="${g.variant === 'bughouse' ? '/bughouse?review=' : '/?review='}${g.id}"${reviewed.has(g.id) ? ' title="Already reviewed: open it again"' : ''}>${reviewed.has(g.id) ? '✓ Reviewed' : 'Review'}</a></td></tr>`).join('')
     || '<tr><td colspan="8" class="muted">No games yet.</td></tr>';
   renderRating(stats.rating);
   $('vratings').innerHTML = (stats.variantRatings || []).map(v => `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><b>${v.rating}${v.provisional ? '?' : ''}</b></td><td>${v.games}</td><td>${v.peak || '—'}</td></tr>`).join('')

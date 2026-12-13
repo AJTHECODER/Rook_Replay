@@ -814,6 +814,28 @@ async function mistakesDelete(env, user, id) {
   return json({ ok: true });
 }
 
+// ------------------------------------------------------------ API: which saved games you have reviewed
+let reviewedTable = false;
+async function ensureReviewed(env) {
+  if (reviewedTable) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS reviewed_games (user_id INTEGER NOT NULL, game_id INTEGER NOT NULL, reviewed_at INTEGER NOT NULL, PRIMARY KEY (user_id, game_id))').run();
+  reviewedTable = true;
+}
+async function reviewedList(env, user) {
+  await ensureReviewed(env);
+  const { results } = await env.DB.prepare('SELECT game_id FROM reviewed_games WHERE user_id = ?').bind(user.id).all();
+  return json({ ids: results.map(r => r.game_id) });
+}
+async function reviewedMark(request, env, user) {
+  await ensureReviewed(env);
+  const id = parseInt((await readJson(request)).id, 10);
+  if (!(id > 0)) return err('Bad game.');
+  const g = await env.DB.prepare('SELECT 1 FROM games WHERE id = ? AND user_id = ?').bind(id, user.id).first();
+  if (!g) return err('Not your game.', 404);
+  await env.DB.prepare('INSERT OR REPLACE INTO reviewed_games (user_id, game_id, reviewed_at) VALUES (?, ?, ?)').bind(user.id, id, now()).run();
+  return json({ ok: true });
+}
+
 // ------------------------------------------------------------ router
 async function handleApi(request, env, path) {
   const method = request.method;
@@ -830,6 +852,8 @@ async function handleApi(request, env, path) {
   if (!user) return err('Not logged in.', 401);
   if (path === '/api/password' && method === 'POST') return changePassword(request, env, user);
   if (path === '/api/games' && method === 'POST') return saveGame(request, env, user);
+  if (path === '/api/reviewed' && method === 'GET') return reviewedList(env, user);
+  if (path === '/api/reviewed' && method === 'POST') return reviewedMark(request, env, user);
   if (path === '/api/games' && method === 'GET') return listGames(env, user);
   const gm = path.match(/^\/api\/games\/(\d+)$/);
   if (gm && method === 'GET') return getGame(env, user, gm[1]);

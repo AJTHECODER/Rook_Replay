@@ -470,6 +470,7 @@ async function startReview(data) {
   }
   R.done = true;
   render();
+  if (reviewGameId) fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: reviewGameId }) }).catch(() => {});
 }
 function seatR(b, color) {
   if (b === 0) return color === R.you ? 'You' : 'Opponent A';
@@ -588,7 +589,9 @@ function exitReview() {
   if (location.search.includes('review=')) history.replaceState(null, '', '/bughouse');
   render();
 }
+let reviewGameId = null; // the saved game being reviewed (to tick it as reviewed)
 async function openSaved(id) {
+  reviewGameId = id;
   try {
     const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
     const g = r.ok ? (await r.json()).game : null;

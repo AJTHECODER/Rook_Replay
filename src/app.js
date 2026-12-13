@@ -1761,6 +1761,7 @@ async function startReview(g) {
   review.done = true;
   render();
   saveMistakes(review);
+  if (review.gameId && review.mine) fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: review.gameId }) }).catch(() => {});
 }
 
 // ---------------------------------------------------------------- learn from your mistakes

@@ -26,6 +26,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .tbl tr.me td { background:rgba(127,176,105,.08); }
 .scroll { overflow-x:auto; }
 .res { font-weight:700; } .res.win { color:var(--accent); } .res.loss { color:var(--bad); } .res.draw { color:var(--warn); }
+.btn.done { background:#24361f; border-color:#3d5a32; color:#b9e3a3; }
 .btn { display:inline-block; padding:5px 10px; border-radius:8px; background:var(--panel2); border:1px solid var(--line); color:var(--text); text-decoration:none; font-size:13px; }
 .muted { color:var(--muted); }
 .rt-top { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
@@ -152,6 +153,9 @@ const day = t => new Date(Number(t)).toLocaleDateString(undefined, { day: 'numer
   let name = new URLSearchParams(location.search).get('u');
   if (!name) { const r = await fetch('/api/me', { credentials: 'same-origin' }); if (r.status === 401) { location.href = '/login'; return; } name = (await r.json()).user.username; }
   const r = await fetch('/api/profile/' + encodeURIComponent(name) + '?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' });
+  let reviewed = new Set();
+  try { const rr = await fetch('/api/reviewed', { credentials: 'same-origin' }); if (rr.ok) reviewed = new Set((await rr.json()).ids || []); } catch (e) {}
+  const rvBtn = (href, id) => reviewed.has(id) ? `<a class="btn done" href="${href}" title="Already reviewed: open it again">✓ Reviewed</a>` : `<a class="btn" href="${href}">Review</a>`;
   if (r.status === 401) { location.href = '/login'; return; }
   const P = await r.json();
   if (!r.ok) { $('pf-name').textContent = P.error || 'Not found'; return; }
@@ -176,10 +180,10 @@ const day = t => new Date(Number(t)).toLocaleDateString(undefined, { day: 'numer
   $('pf-bcount').textContent = `· ${P.badges.length} of ${P.badgeTotal}`;
   $('pf-badges').innerHTML = P.badges.map(b => `<span class="bdg" title="${esc(b.desc)}">${b.icon}<b>${esc(b.name)}</b></span>`).join('') || '<span class="muted">No badges yet.</span>';
   $('pf-vr').innerHTML = P.variantRatings.map(v => `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><b>${v.rating}${v.provisional ? '?' : ''}</b></td><td>${v.games}</td><td>${v.peak || '—'}</td></tr>`).join('') || '<tr><td class="muted" colspan="4">No variant games yet.</td></tr>';
-  $('pf-wins').innerHTML = P.bestWins.map(w => `<tr><td>🏆 Beat <b>${w.opp === 3200 ? 'Stockfish Max' : 'Stockfish ' + w.opp}</b></td><td class="muted">${day(w.t)}</td><td>${P.me ? `<a class="btn" href="/?review=${w.id}">Review</a>` : ''}</td></tr>`).join('') || '<tr><td class="muted">No rated wins yet.</td></tr>';
+  $('pf-wins').innerHTML = P.bestWins.map(w => `<tr><td>🏆 Beat <b>${w.opp === 3200 ? 'Stockfish Max' : 'Stockfish ' + w.opp}</b></td><td class="muted">${day(w.t)}</td><td>${P.me ? rvBtn('/?review=' + w.id, w.id) : ''}</td></tr>`).join('') || '<tr><td class="muted">No rated wins yet.</td></tr>';
   $('pf-games').innerHTML = P.recent.map(g => `<tr><td>${day(g.created_at)}</td><td>${esc(VARIANTS[g.variant] || g.variant)}</td>
     <td class="res ${g.result}">${g.result === 'win' ? 'Won' : g.result === 'loss' ? 'Lost' : 'Draw'}</td><td>${esc(g.variant === 'bughouse' ? 'Stockfish team' : bot(g.preset))}</td><td>${Math.ceil(g.ply_count / 2)}</td>
-    <td>${g.share ? `<a class="btn" href="/g/${g.share}">Replay</a>` : g.id ? `<a class="btn" href="${g.variant === 'bughouse' ? '/bughouse?review=' : '/?review='}${g.id}">Review</a>` : ''}</td></tr>`).join('') || '<tr><td class="muted" colspan="6">No games yet.</td></tr>';
+    <td>${g.share ? `<a class="btn" href="/g/${g.share}">Replay</a>` : g.id ? rvBtn((g.variant === 'bughouse' ? '/bughouse?review=' : '/?review=') + g.id, g.id) : ''}</td></tr>`).join('') || '<tr><td class="muted" colspan="6">No games yet.</td></tr>';
 })();
 </script>
 </body>
