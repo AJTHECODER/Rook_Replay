@@ -1360,10 +1360,10 @@ function renderMyRating() {
 }
 let autoReviewing = false;
 // ---------------------------------------------------------------- counting brilliant moves in past games
-// While you're not playing or reviewing, older saved games are reviewed quietly, one at a time, with the same
+// While you're not playing or reviewing (also when the tab or app is minimised or in the background), older saved games are reviewed quietly, one at a time, with the same
 // checks as a normal review, and their brilliant and great moves are added to your totals.
 let bgJob = null, bgTimer = null, bgDone = new Set();
-const bgIdle = () => !!me && !review && !thinking && !exploring() && (!!derived.outcome || state.moves.length === 0) && !document.hidden;
+const bgIdle = () => !!me && !review && !thinking && !exploring() && (!!derived.outcome || state.moves.length === 0);
 function cancelBackgroundReview() {
   if (!bgJob) return;
   bgJob = null;
