@@ -983,6 +983,16 @@ function submitTyped() {
 function renderBlind() {
   const on = blindOn() && !derived.outcome;
   $('blind-bar').hidden = !on;
+  const b = $('blind-btn');
+  if (b) { const set = settings.blind === 'opp' || settings.blind === 'all'; b.textContent = set ? '👁 Show pieces' : '🙈 Blindfold'; b.classList.toggle('primary', set); }
+}
+// The Blindfold button: one tap hides every piece and opens the move box; tap again to see the board.
+function toggleBlindfold() {
+  const set = settings.blind === 'opp' || settings.blind === 'all';
+  settings.blind = set ? 'off' : 'all';
+  $('blind').value = settings.blind;
+  saveSettings(); render();
+  if (!set) setTimeout(() => { const box = $('san-input'); if (box && !$('blind-bar').hidden) box.focus(); }, 60);
 }
 
 // ---------------------------------------------------------------- premoves (queue your move while the bot thinks)
@@ -2316,6 +2326,7 @@ function boot() {
   $('anim').onchange = e => { settings.anim = e.target.value; saveSettings(); };
   fillSelect($('blind'), { off: { label: 'Off' }, opp: { label: "Hide the opponent's pieces" }, all: { label: 'Hide all pieces' } }, settings.blind || 'off');
   $('blind').onchange = e => { settings.blind = e.target.value; saveSettings(); render(); };
+  $('blind-btn').onclick = toggleBlindfold;
   $('san-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitTyped(); } });
   $('san-go').onclick = submitTyped;
   const peekOn = e => { e.preventDefault(); peek = true; render(); }, peekOff = () => { if (peek) { peek = false; render(); } };
