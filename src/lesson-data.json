@@ -188,7 +188,8 @@
     "hint": "Move the king two squares toward the h1 rook.",
     "after": "O-O! The king is safe on g1 and the rook is ready on f1."
    }
-  ]
+  ],
+  "puzzles": "castling"
  },
  {
   "id": "en-passant",
@@ -209,7 +210,8 @@
     "hint": "Your pawn moves diagonally to d6, the square the black pawn skipped over.",
     "after": "exd6 e.p.! Your pawn moved to d6 and the black pawn on d5 disappeared."
    }
-  ]
+  ],
+  "puzzles": "enPassant"
  },
  {
   "id": "mate-stalemate",
@@ -267,8 +269,35 @@
     "prompt": "Fork two pieces with a pawn.",
     "hint": "Push the pawn so it attacks c6 and e6 at once.",
     "after": "d5! The pawn attacks the knight and the bishop. Black will lose one of them — and if the bishop takes d5, your rook takes back."
+   },
+   {
+    "fen": "6k1/p3P1p1/3n2Pp/3p4/r2P4/P4r2/1P3P2/1KR5 w - - 1 37",
+    "goal": "line",
+    "moves": [
+     "c1c8",
+     "d6c8",
+     "e7e8q",
+     "f3f8",
+     "e8a4"
+    ],
+    "prompt": "White to move. Find a fork.",
+    "hint": "Look for a move that attacks two things at once. A check is best.",
+    "after": "A fork! The whole line: Rc8+! Nxc8 e8=Q+ Rf8 Qxa4."
+   },
+   {
+    "fen": "5rk1/2R5/pp2pq1p/3b2p1/1P4QP/P7/3B1PP1/6K1 b - - 1 26",
+    "goal": "line",
+    "moves": [
+     "f6f2",
+     "g1h2",
+     "f2d2"
+    ],
+    "prompt": "Black to move. Find a fork.",
+    "hint": "Look for a move that attacks two things at once. A check is best.",
+    "after": "A fork! The whole line: Qxf2+! Kh2 Qxd2."
    }
-  ]
+  ],
+  "puzzles": "fork"
  },
  {
   "id": "pin",
@@ -289,8 +318,33 @@
     "prompt": "The knight on e5 is pinned to the king by your rook. Attack it with a pawn!",
     "hint": "Which pawns can attack the e5 square?",
     "after": "The pinned knight can't move away, so White wins it for a pawn."
+   },
+   {
+    "fen": "7k/1p4p1/7p/p4r2/P1Q1R3/8/1PP3PK/5q2 b - - 4 39",
+    "goal": "line",
+    "moves": [
+     "f5h5",
+     "e4h4",
+     "f1c4"
+    ],
+    "prompt": "Black to move. Use a pin to win material.",
+    "hint": "Find the piece that can't move away, because something more valuable stands behind it.",
+    "after": "The pin decided it. The whole line: Rh5+! Rh4 Qxc4."
+   },
+   {
+    "fen": "2r5/5p1k/8/p5B1/2P5/5b2/P4P2/2R3K1 b - - 0 35",
+    "goal": "line",
+    "moves": [
+     "c8g8",
+     "c1c3",
+     "g8g5"
+    ],
+    "prompt": "Black to move. Use a pin to win material.",
+    "hint": "Find the piece that can't move away, because something more valuable stands behind it.",
+    "after": "The pin decided it. The whole line: Rg8! Rc3 Rxg5+."
    }
-  ]
+  ],
+  "puzzles": "pin"
  },
  {
   "id": "skewer",
@@ -312,8 +366,33 @@
     "prompt": "Check the king so that the queen behind it is left hanging.",
     "hint": "Line your rook up on the 7th rank.",
     "after": "Ra7+ skewered the king and queen: the king had to step away, and Rxh7 won the queen."
+   },
+   {
+    "fen": "r2q1r1k/pb4p1/1p2p3/2p1B3/3pB2P/2P1P3/PPQK1P2/R6R b - - 0 18",
+    "goal": "line",
+    "moves": [
+     "f8f2",
+     "d2c1",
+     "f2c2"
+    ],
+    "prompt": "Black to move. Find the skewer.",
+    "hint": "Attack the most valuable piece first, so the piece behind it falls when it moves.",
+    "after": "A skewer! The whole line: Rxf2+! Kc1 Rxc2+."
+   },
+   {
+    "fen": "8/p1Bp4/4p1N1/3b2k1/3R4/2KB4/2P5/6q1 b - - 6 39",
+    "goal": "line",
+    "moves": [
+     "g1a1",
+     "c3d2",
+     "a1d4"
+    ],
+    "prompt": "Black to move. Find the skewer.",
+    "hint": "Attack the most valuable piece first, so the piece behind it falls when it moves.",
+    "after": "A skewer! The whole line: Qa1+! Kd2 Qxd4."
    }
-  ]
+  ],
+  "puzzles": "skewer"
  },
  {
   "id": "discovered",
@@ -333,8 +412,33 @@
     "prompt": "Move the knight to uncover a check from your bishop — and take something big at the same time.",
     "hint": "The bishop on b2 is aiming at the black king.",
     "after": "Nxd7+! The knight grabbed the queen while the bishop gave check. Black must answer the check and cannot win the knight back."
+   },
+   {
+    "fen": "r2k1b1r/pp5p/2n1pNq1/5pBQ/3p4/2P5/PP4PP/R5K1 w - - 0 20",
+    "goal": "line",
+    "moves": [
+     "f6h7",
+     "g6g5",
+     "h5g5"
+    ],
+    "prompt": "White to move. Win material with a discovered check.",
+    "hint": "Move a piece out of the way so that the piece behind it gives check.",
+    "after": "A discovered check! The whole line: Nxh7+! Qxg5 Qxg5+."
+   },
+   {
+    "fen": "r2q1rk1/1p4bp/2pp1n2/2PPp3/P3Pp2/BQN2BPb/7P/R4RK1 w - - 1 22",
+    "goal": "line",
+    "moves": [
+     "d5c6",
+     "g8h8",
+     "c6b7"
+    ],
+    "prompt": "White to move. Win material with a discovered check.",
+    "hint": "Move a piece out of the way so that the piece behind it gives check.",
+    "after": "A discovered check! The whole line: dxc6+! Kh8 cxb7."
    }
-  ]
+  ],
+  "puzzles": "discoveredAttack"
  },
  {
   "id": "double-check",
@@ -351,8 +455,33 @@
     "prompt": "Give a double check, and it's checkmate!",
     "hint": "Move the knight so it checks the king and also uncovers your rook on e1.",
     "after": "Nd6# (Nf6# works too). The knight and the rook both give check. Black can't block or capture two checks at once, and the king has no square to go to."
+   },
+   {
+    "fen": "1B4k1/5p1p/1qP1p3/8/2Q1P3/2Pn2P1/5nBP/R5K1 b - - 0 26",
+    "goal": "line",
+    "moves": [
+     "f2h3",
+     "g1f1",
+     "b6f2"
+    ],
+    "prompt": "Black to move. Give a double check.",
+    "hint": "Find a move where two of your pieces give check at the same time.",
+    "after": "Double check: only the king could move. The whole line: Nh3+! Kf1 Qf2#."
+   },
+   {
+    "fen": "3q1rk1/5p1p/2ppb1P1/2nB4/4P3/6R1/P5PP/Q5K1 w - - 1 25",
+    "goal": "line",
+    "moves": [
+     "g6h7",
+     "g8h7",
+     "a1g7"
+    ],
+    "prompt": "White to move. Give a double check.",
+    "hint": "Find a move where two of your pieces give check at the same time.",
+    "after": "Double check: only the king could move. The whole line: gxh7+! Kxh7 Qg7#."
    }
-  ]
+  ],
+  "puzzles": "doubleCheck"
  },
  {
   "id": "remove-defender",
@@ -372,8 +501,33 @@
     "prompt": "Your queen and bishop both aim at h7, but the knight on f6 guards it. Remove the guard!",
     "hint": "Which of your pieces can capture the knight on f6?",
     "after": "Bxf6! The knight was the only piece guarding h7, so now Qxh7 is checkmate next move. Taking the bishop back doesn't help: ...gxf6 Qxh7#."
+   },
+   {
+    "fen": "1r1qk2r/2p3pp/p4p2/1p2P3/1n1Q1BN1/4P3/PP1bKPPP/R6R b k - 1 18",
+    "goal": "line",
+    "moves": [
+     "d8d4",
+     "e3d4",
+     "d2f4"
+    ],
+    "prompt": "Black to move. Remove the defender.",
+    "hint": "Which enemy piece is guarding something important? Take it.",
+    "after": "The defender was removed. The whole line: Qxd4! exd4 Bxf4."
+   },
+   {
+    "fen": "r1bq2k1/2pp1pp1/p1n2n1p/4r3/B2pP2B/1R1P2Q1/P1P2PPP/5RK1 w - - 4 18",
+    "goal": "line",
+    "moves": [
+     "a4c6",
+     "d7c6",
+     "g3e5"
+    ],
+    "prompt": "White to move. Remove the defender.",
+    "hint": "Which enemy piece is guarding something important? Take it.",
+    "after": "The defender was removed. The whole line: Bxc6! dxc6 Qxe5."
    }
-  ]
+  ],
+  "puzzles": "capturingDefender"
  },
  {
   "id": "deflection",
@@ -398,8 +552,35 @@
     "prompt": "Your pawn wants to become a queen, but the rook on b8 guards the square. Pull the rook away!",
     "hint": "Give a check on the back rank that only the b8 rook can answer.",
     "after": "Rc8+! The rook had to take, which pulled it away from b8. Then bxc8=Q was checkmate."
+   },
+   {
+    "fen": "6k1/7p/3q2p1/p2p1pP1/2pPR3/2R1P1QP/P5PK/1r6 b - - 0 37",
+    "goal": "line",
+    "moves": [
+     "b1h1",
+     "h2h1",
+     "d6g3"
+    ],
+    "prompt": "Black to move. Deflect a defender.",
+    "hint": "Force a defending piece away from the square or piece it guards.",
+    "after": "The defender was pulled away. The whole line: Rh1+! Kxh1 Qxg3."
+   },
+   {
+    "fen": "r1bk1br1/5p1p/p2p1N2/2p5/Pp2PP1n/6Pq/1PP1BR1P/RN1Q2K1 b - - 2 20",
+    "goal": "line",
+    "moves": [
+     "g8g3",
+     "h2g3",
+     "h3g3",
+     "g1h1",
+     "g3f2"
+    ],
+    "prompt": "Black to move. Deflect a defender.",
+    "hint": "Force a defending piece away from the square or piece it guards.",
+    "after": "The defender was pulled away. The whole line: Rxg3+! hxg3 Qxg3+ Kh1 Qxf2."
    }
-  ]
+  ],
+  "puzzles": "deflection"
  },
  {
   "id": "decoy",
@@ -423,8 +604,37 @@
     "prompt": "Lure the black king onto h8, then fork it with your knight and win the queen.",
     "hint": "Sacrifice your rook with check on h8. The king has to take it.",
     "after": "Rh8+! Kxh8 dragged the king onto h8. Then Nxf7+ forked the king and the queen, and Nxd8 won the queen. You gave up a rook and got the queen for it."
+   },
+   {
+    "fen": "8/3qbrpk/3p3p/p3pN2/Pp2n3/6RQ/1r1B1PPP/3R2K1 w - - 0 27",
+    "goal": "line",
+    "moves": [
+     "g3g7",
+     "f7g7",
+     "h3h6",
+     "h7g8",
+     "h6g7"
+    ],
+    "prompt": "White to move. Lure a piece onto a bad square.",
+    "hint": "Offer a sacrifice that the opponent has to accept.",
+    "after": "The decoy worked. The whole line: Rxg7+! Rxg7 Qxh6+ Kg8 Qxg7#."
+   },
+   {
+    "fen": "r5k1/p6p/6p1/2N5/2p5/4nN1P/PRP1rRP1/6K1 b - - 4 23",
+    "goal": "line",
+    "moves": [
+     "e2f2",
+     "g1f2",
+     "e3d1",
+     "f2e2",
+     "d1b2"
+    ],
+    "prompt": "Black to move. Lure a piece onto a bad square.",
+    "hint": "Offer a sacrifice that the opponent has to accept.",
+    "after": "The decoy worked. The whole line: Rxf2! Kxf2 Nd1+ Ke2 Nxb2."
    }
-  ]
+  ],
+  "puzzles": "attraction"
  },
  {
   "id": "overload",
@@ -467,8 +677,333 @@
     "prompt": "Black has just taken your queen on d1. Don't take back yet: find a stronger move first!",
     "hint": "A check comes first. Look at the black rook on c8.",
     "after": "Rxc8+! The in-between check won the rook. Then Rxd1 took back the queen anyway, so you're a whole rook ahead. (If Black blocks with ...Qd8 instead, Rxd8+ wins the queen.) Taking back on d1 straight away would only have traded queens."
+   },
+   {
+    "fen": "4r1k1/p3Qppp/6q1/8/8/1P2P1P1/PB1R1PKP/8 b - - 0 24",
+    "goal": "line",
+    "moves": [
+     "g6c6",
+     "g2g1",
+     "e8e7",
+     "d2d8",
+     "e7e8"
+    ],
+    "prompt": "Black to move. Find the in-between move.",
+    "hint": "Before the obvious move, look for a check or a capture that comes first.",
+    "after": "The in-between move came first. The whole line: Qc6+! Kg1 Rxe7 Rd8+ Re8."
+   },
+   {
+    "fen": "r4rk1/p5p1/2p3b1/1p1p4/3PNp2/PQ1BP3/1P3q2/2KR2R1 b - - 0 24",
+    "goal": "line",
+    "moves": [
+     "f2e3",
+     "c1c2",
+     "g6e4"
+    ],
+    "prompt": "Black to move. Find the in-between move.",
+    "hint": "Before the obvious move, look for a check or a capture that comes first.",
+    "after": "The in-between move came first. The whole line: Qxe3+! Kc2 Bxe4."
    }
-  ]
+  ],
+  "puzzles": "intermezzo"
+ },
+ {
+  "id": "hanging",
+  "group": "Tactics",
+  "title": "Free pieces",
+  "text": [
+   "The simplest tactic of all: take what your opponent left undefended. Most games between beginners are decided by pieces left hanging.",
+   "Before every move, ask two questions: did my opponent just leave something unprotected? And is anything of mine unprotected?"
+  ],
+  "exercises": [
+   {
+    "fen": "rnbqk2r/pp2bppp/2pp4/4N2n/2P1P3/2NB3P/PP1P1PP1/R1BQ1RK1 b kq - 0 8",
+    "goal": "line",
+    "moves": [
+     "d6e5",
+     "d1h5",
+     "d8d3"
+    ],
+    "prompt": "Black to move. Find the free piece.",
+    "hint": "Look for an enemy piece that is not defended, or not defended enough.",
+    "after": "Free material! The whole line: dxe5! Qxh5 Qxd3."
+   },
+   {
+    "fen": "r4k2/1p1n1pp1/p1pb1n1p/3p4/3P2b1/1PP2NB1/1PBNrPPP/4R1K1 w - - 0 18",
+    "goal": "line",
+    "moves": [
+     "g3d6",
+     "f8g8",
+     "e1e2"
+    ],
+    "prompt": "White to move. Find the free piece.",
+    "hint": "Look for an enemy piece that is not defended, or not defended enough.",
+    "after": "Free material! The whole line: Bxd6+! Kg8 Rxe2."
+   },
+   {
+    "fen": "rn1qkbnr/ppp2ppp/3pb3/4p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R b KQkq - 0 4",
+    "goal": "line",
+    "moves": [
+     "e6c4",
+     "d1a4",
+     "b7b5"
+    ],
+    "prompt": "Black to move. Find the free piece.",
+    "hint": "Look for an enemy piece that is not defended, or not defended enough.",
+    "after": "Free material! The whole line: Bxc4! Qa4+ b5."
+   }
+  ],
+  "puzzles": "hangingPiece"
+ },
+ {
+  "id": "trapped",
+  "group": "Tactics",
+  "title": "Trapping a piece",
+  "text": [
+   "A piece is trapped when it is attacked and has no safe square to escape to. Then you can win it, often with a pawn or a smaller piece.",
+   "Bishops and queens that grab pawns deep in enemy territory, and knights on the edge of the board, are the easiest to trap."
+  ],
+  "exercises": [
+   {
+    "fen": "rnq1rk2/pppb2b1/3p1npp/4p3/2P5/PQNP2P1/1P2PPBP/R1B2RK1 w - - 2 13",
+    "goal": "line",
+    "moves": [
+     "g2b7",
+     "c8d8",
+     "b7a8"
+    ],
+    "prompt": "White to move. Trap a piece.",
+    "hint": "Find an enemy piece that has no safe square to go to.",
+    "after": "The piece was trapped. The whole line: Bxb7! Qd8 Bxa8."
+   },
+   {
+    "fen": "r6r/1Qpkn1pq/p2p1p1p/8/4P3/3PB1R1/PPP3PP/5RK1 b - - 0 20",
+    "goal": "line",
+    "moves": [
+     "h8b8",
+     "b7a8",
+     "b8a8"
+    ],
+    "prompt": "Black to move. Trap a piece.",
+    "hint": "Find an enemy piece that has no safe square to go to.",
+    "after": "The piece was trapped. The whole line: Rhb8! Qxa8 Rxa8."
+   },
+   {
+    "fen": "rnQ2b1r/p1p1kppp/2q5/4p3/8/8/PP1P1PPP/RNB1R1K1 b - - 4 12",
+    "goal": "line",
+    "moves": [
+     "b8d7",
+     "c8a8",
+     "c6a8"
+    ],
+    "prompt": "Black to move. Trap a piece.",
+    "hint": "Find an enemy piece that has no safe square to go to.",
+    "after": "The piece was trapped. The whole line: Nd7! Qxa8 Qxa8."
+   }
+  ],
+  "puzzles": "trappedPiece"
+ },
+ {
+  "id": "xray",
+  "group": "Tactics",
+  "title": "X-ray attack",
+  "text": [
+   "In an X-ray, a rook, bishop or queen works through an enemy piece on the same line, as if it could see through it.",
+   "When the piece in between moves or is captured, your piece's power reaches the square behind it."
+  ],
+  "exercises": [
+   {
+    "fen": "2R5/p1Rr1kpp/5p2/8/8/r3P3/5PPP/6K1 b - - 5 30",
+    "goal": "line",
+    "moves": [
+     "a3a1",
+     "c7c1",
+     "d7d1",
+     "c1d1",
+     "a1d1"
+    ],
+    "prompt": "Black to move. Find the X-ray.",
+    "hint": "Your piece works through an enemy piece on the same line.",
+    "after": "An X-ray! The whole line: Ra1+! Rc1 Rd1+ Rxd1 Rxd1#."
+   },
+   {
+    "fen": "rnb2rk1/pp2qpbp/3p1np1/2pP2B1/4N3/4Q3/PP2PPPP/R3KBNR w KQ - 6 10",
+    "goal": "line",
+    "moves": [
+     "e4f6",
+     "g7f6",
+     "e3e7",
+     "f6e7",
+     "g5e7"
+    ],
+    "prompt": "White to move. Find the X-ray.",
+    "hint": "Your piece works through an enemy piece on the same line.",
+    "after": "An X-ray! The whole line: Nxf6+! Bxf6 Qxe7 Bxe7 Bxe7."
+   },
+   {
+    "fen": "r5k1/5ppp/1q6/2p5/1p6/r3NQP1/5P1P/R5K1 w - - 0 32",
+    "goal": "line",
+    "moves": [
+     "f3a8",
+     "a3a8",
+     "a1a8",
+     "b6b8",
+     "a8b8"
+    ],
+    "prompt": "White to move. Find the X-ray.",
+    "hint": "Your piece works through an enemy piece on the same line.",
+    "after": "An X-ray! The whole line: Qxa8+! Rxa8 Rxa8+ Qb8 Rxb8#."
+   }
+  ],
+  "puzzles": "xRayAttack"
+ },
+ {
+  "id": "interference",
+  "group": "Tactics",
+  "title": "Interference",
+  "text": [
+   "Interference means putting one of your pieces between an enemy piece and the square or piece it is defending.",
+   "Once the line is blocked, the defender can no longer do its job, and you win what it was guarding."
+  ],
+  "exercises": [
+   {
+    "fen": "3rr1k1/pppq1ppp/2n3n1/2B3Q1/2B5/P2P3P/1PP2PP1/3R1RK1 b - - 10 19",
+    "goal": "line",
+    "moves": [
+     "e8e5",
+     "g5c1",
+     "e5c5"
+    ],
+    "prompt": "Black to move. Cut the defender off.",
+    "hint": "Put a piece in between the defender and what it guards.",
+    "after": "Interference! The whole line: Re5! Qc1 Rxc5."
+   },
+   {
+    "fen": "rn2k1nr/pp3ppp/4p3/q1bpPb2/8/2N1B3/PPP2PPP/R2QKBNR w KQkq - 0 9",
+    "goal": "line",
+    "moves": [
+     "f1b5",
+     "b8c6",
+     "e3c5"
+    ],
+    "prompt": "White to move. Cut the defender off.",
+    "hint": "Put a piece in between the defender and what it guards.",
+    "after": "Interference! The whole line: Bb5+! Nc6 Bxc5."
+   },
+   {
+    "fen": "r1bq1rk1/pp3pbp/3B2p1/2p4n/2B1P3/2N2P2/PPP3PP/R2Q1RK1 b - - 0 12",
+    "goal": "line",
+    "moves": [
+     "g7d4",
+     "g1h1",
+     "d8d6"
+    ],
+    "prompt": "Black to move. Cut the defender off.",
+    "hint": "Put a piece in between the defender and what it guards.",
+    "after": "Interference! The whole line: Bd4+! Kh1 Qxd6."
+   }
+  ],
+  "puzzles": "interference"
+ },
+ {
+  "id": "clearance",
+  "group": "Tactics",
+  "title": "Clearance",
+  "text": [
+   "Sometimes your own piece is in the way: it stands on a square or a line that another of your pieces needs.",
+   "A clearance moves that piece out of the way, ideally with a check or a threat, so the other piece can strike."
+  ],
+  "exercises": [
+   {
+    "fen": "4R3/pp1r1rpk/5pRp/3q4/8/6QP/P4PP1/6K1 w - - 3 32",
+    "goal": "line",
+    "moves": [
+     "g6h6",
+     "g7h6",
+     "g3g8"
+    ],
+    "prompt": "White to move. Clear the way.",
+    "hint": "One of your pieces is standing on the square or line another piece needs. Move it with a threat.",
+    "after": "The way was cleared. The whole line: Rxh6+! gxh6 Qg8#."
+   },
+   {
+    "fen": "6k1/5p1p/6p1/r6n/1pN1P3/1P1NbPP1/3r2BP/1R3R1K b - - 8 35",
+    "goal": "line",
+    "moves": [
+     "h5g3",
+     "h2g3",
+     "a5h5",
+     "g2h3",
+     "h5h3"
+    ],
+    "prompt": "Black to move. Clear the way.",
+    "hint": "One of your pieces is standing on the square or line another piece needs. Move it with a threat.",
+    "after": "The way was cleared. The whole line: Nxg3+! hxg3 Rh5+ Bh3 Rxh3#."
+   },
+   {
+    "fen": "2rr4/1p3p1k/1q2pPNp/8/1p3PQ1/P3p2P/6PK/5R2 w - - 1 30",
+    "goal": "line",
+    "moves": [
+     "g6f8",
+     "d8f8",
+     "g4g7"
+    ],
+    "prompt": "White to move. Clear the way.",
+    "hint": "One of your pieces is standing on the square or line another piece needs. Move it with a threat.",
+    "after": "The way was cleared. The whole line: Nf8+! Rxf8 Qg7#."
+   }
+  ],
+  "puzzles": "clearance"
+ },
+ {
+  "id": "f7",
+  "group": "Tactics",
+  "title": "Attacking f7 and f2",
+  "text": [
+   "At the start of the game, the f7 pawn (f2 for White) is only defended by the king. That makes it the weakest point in the position.",
+   "Many quick wins and traps start with a capture on f7 or f2, usually by a bishop, knight or queen."
+  ],
+  "exercises": [
+   {
+    "fen": "r4r1k/bp1pN1pp/4p3/p3q3/2P5/P5P1/1PQ1NP2/3RKB1R b K - 0 20",
+    "goal": "line",
+    "moves": [
+     "a7f2",
+     "e1d2",
+     "e5e3"
+    ],
+    "prompt": "Black to move. Attack the weak square.",
+    "hint": "f7 (or f2) is only defended by the king. Hit it!",
+    "after": "f7/f2 fell. The whole line: Bxf2+! Kd2 Qe3#."
+   },
+   {
+    "fen": "rnbqk2r/1p3ppp/p4n2/2b1p3/2P5/PN3N2/1P2PPPP/R1BQKB1R b KQkq - 1 9",
+    "goal": "line",
+    "moves": [
+     "c5f2",
+     "e1f2",
+     "d8d1"
+    ],
+    "prompt": "Black to move. Attack the weak square.",
+    "hint": "f7 (or f2) is only defended by the king. Hit it!",
+    "after": "f7/f2 fell. The whole line: Bxf2+! Kxf2 Qxd1."
+   },
+   {
+    "fen": "r1b1k2r/1pp1np2/p7/P6q/1PB1P1p1/1QP3P1/5P2/3RR1K1 w kq - 3 26",
+    "goal": "line",
+    "moves": [
+     "c4f7",
+     "h5f7",
+     "d1d8",
+     "e8d8",
+     "b3f7"
+    ],
+    "prompt": "White to move. Attack the weak square.",
+    "hint": "f7 (or f2) is only defended by the king. Hit it!",
+    "after": "f7/f2 fell. The whole line: Bxf7+! Qxf7 Rd8+ Kxd8 Qxf7."
+   }
+  ],
+  "puzzles": "attackingF2F7"
  },
  {
   "id": "back-rank",
@@ -502,8 +1037,21 @@
      "c2c1",
      "f2f3"
     ]
+   },
+   {
+    "fen": "2r1brk1/pp4pp/8/1P1p1N2/P2Pp3/8/1B4PP/4bRK1 w - - 0 31",
+    "goal": "line",
+    "moves": [
+     "f5e7",
+     "g8h8",
+     "f1f8"
+    ],
+    "prompt": "White to move. Mate on the back rank.",
+    "hint": "The king is stuck behind its own pawns.",
+    "after": "Back-rank mate! The whole line: Ne7+! Kh8 Rxf8#."
    }
-  ]
+  ],
+  "puzzles": "backRankMate"
  },
  {
   "id": "ladder",
@@ -543,8 +1091,23 @@
     "prompt": "Smother the king with your knight.",
     "hint": "Find the knight check against h8.",
     "after": "Nf7#! The king is smothered by its own rook and pawns."
+   },
+   {
+    "fen": "5rk1/5Npp/2p5/p1P5/2Qp4/P4P2/4KP2/q7 w - - 8 40",
+    "goal": "line",
+    "moves": [
+     "f7h6",
+     "g8h8",
+     "c4g8",
+     "f8g8",
+     "h6f7"
+    ],
+    "prompt": "White to move. Find the smothered mate.",
+    "hint": "The king is surrounded by its own pieces. A knight can finish it.",
+    "after": "Smothered mate! The whole line: Nh6+! Kh8 Qg8+ Rxg8 Nf7#."
    }
-  ]
+  ],
+  "puzzles": "smotheredMate"
  },
  {
   "id": "scholars",
@@ -576,6 +1139,152 @@
     ]
    }
   ]
+ },
+ {
+  "id": "arabian",
+  "group": "Checkmate patterns",
+  "title": "Arabian mate",
+  "text": [
+   "The Arabian mate is one of the oldest known checkmates. A knight and a rook trap the king in a corner.",
+   "The rook gives check right next to the king, and the knight protects the rook and covers the last escape square."
+  ],
+  "exercises": [
+   {
+    "fen": "r6k/1p3R2/1p2p2p/7N/8/p7/6PP/7K w - - 0 38",
+    "goal": "line",
+    "moves": [
+     "h5f6",
+     "a3a2",
+     "f7h7"
+    ],
+    "prompt": "White to move. Find the Arabian mate.",
+    "hint": "Knight and rook work together against a king in the corner.",
+    "after": "Arabian mate! The whole line: Nf6! a2 Rh7#."
+   },
+   {
+    "fen": "2kr3r/1pp5/4p1p1/R2pPn2/Q2n1Pp1/8/P4B1P/5RK1 b - - 0 21",
+    "goal": "line",
+    "moves": [
+     "d4f3",
+     "g1h1",
+     "h8h2"
+    ],
+    "prompt": "Black to move. Find the Arabian mate.",
+    "hint": "Knight and rook work together against a king in the corner.",
+    "after": "Arabian mate! The whole line: Nf3+! Kh1 Rxh2#."
+   },
+   {
+    "fen": "4r1k1/pR5p/2p3p1/8/3pNB2/3P2P1/1Pr2PKP/4q3 w - - 6 29",
+    "goal": "line",
+    "moves": [
+     "e4f6",
+     "g8h8",
+     "b7h7"
+    ],
+    "prompt": "White to move. Find the Arabian mate.",
+    "hint": "Knight and rook work together against a king in the corner.",
+    "after": "Arabian mate! The whole line: Nf6+! Kh8 Rxh7#."
+   }
+  ],
+  "puzzles": "arabianMate"
+ },
+ {
+  "id": "anastasia",
+  "group": "Checkmate patterns",
+  "title": "Anastasia's mate",
+  "text": [
+   "In Anastasia's mate, the king is stuck on the edge of the board, blocked by its own pawn.",
+   "A knight takes away the king's escape squares, and a rook or queen gives checkmate along the edge."
+  ],
+  "exercises": [
+   {
+    "fen": "2rr4/1p6/p7/8/5Np1/1KN3k1/5R2/8 w - - 2 45",
+    "goal": "line",
+    "moves": [
+     "c3e4",
+     "g3h4",
+     "f2h2"
+    ],
+    "prompt": "White to move. Find Anastasia's mate.",
+    "hint": "A knight cuts off the king's escape, and a rook or queen mates on the edge.",
+    "after": "Anastasia's mate! The whole line: Ne4+! Kh4 Rh2#."
+   },
+   {
+    "fen": "r1b1r2k/1p1pNppp/1pp5/8/4P3/3P2P1/PP1K1PP1/R6R w - - 4 18",
+    "goal": "line",
+    "moves": [
+     "h1h7",
+     "h8h7",
+     "a1h1"
+    ],
+    "prompt": "White to move. Find Anastasia's mate.",
+    "hint": "A knight cuts off the king's escape, and a rook or queen mates on the edge.",
+    "after": "Anastasia's mate! The whole line: Rxh7+! Kxh7 Rh1#."
+   },
+   {
+    "fen": "r4rk1/pp3ppp/1bbpn3/3Np2R/1PP1P3/P2BP1qP/4Q1P1/R5K1 w - - 7 21",
+    "goal": "line",
+    "moves": [
+     "d5e7",
+     "g8h8",
+     "h5h7",
+     "h8h7",
+     "e2h5"
+    ],
+    "prompt": "White to move. Find Anastasia's mate.",
+    "hint": "A knight cuts off the king's escape, and a rook or queen mates on the edge.",
+    "after": "Anastasia's mate! The whole line: Ne7+! Kh8 Rxh7+ Kxh7 Qh5#."
+   }
+  ],
+  "puzzles": "anastasiaMate"
+ },
+ {
+  "id": "boden",
+  "group": "Checkmate patterns",
+  "title": "Boden's mate",
+  "text": [
+   "In Boden's mate, two bishops on crossing diagonals checkmate a king that is boxed in by its own pieces.",
+   "It often happens against a king that has castled queenside, so watch for open diagonals near your king."
+  ],
+  "exercises": [
+   {
+    "fen": "r3k1nr/pp2b2p/2p3p1/q3Pp2/3PpB2/1BPb3Q/PP1N2PP/2KR3R b kq - 7 15",
+    "goal": "line",
+    "moves": [
+     "a5c3",
+     "b2c3",
+     "e7a3"
+    ],
+    "prompt": "Black to move. Find Boden's mate.",
+    "hint": "Two bishops on crossing diagonals can mate a king that is boxed in by its own pieces.",
+    "after": "Boden's mate! The whole line: Qxc3+! bxc3 Ba3#."
+   },
+   {
+    "fen": "r1b1qk1r/ppppb3/5np1/6Qp/2BnP3/8/PP3PPP/RNB1K2R w KQ - 0 12",
+    "goal": "line",
+    "moves": [
+     "g5h6",
+     "h8h6",
+     "c1h6"
+    ],
+    "prompt": "White to move. Find Boden's mate.",
+    "hint": "Two bishops on crossing diagonals can mate a king that is boxed in by its own pieces.",
+    "after": "Boden's mate! The whole line: Qh6+! Rxh6 Bxh6#."
+   },
+   {
+    "fen": "2kr1b1r/ppp3pp/2n1bp2/4p3/8/1PP1BNPP/P3PPB1/R1K4R b - - 0 12",
+    "goal": "line",
+    "moves": [
+     "f8a3",
+     "c1b1",
+     "e6f5"
+    ],
+    "prompt": "Black to move. Find Boden's mate.",
+    "hint": "Two bishops on crossing diagonals can mate a king that is boxed in by its own pieces.",
+    "after": "Boden's mate! The whole line: Ba3+! Kb1 Bf5#."
+   }
+  ],
+  "puzzles": "bodenMate"
  },
  {
   "id": "opening-center",
@@ -673,6 +1382,60 @@
     "hint": "Kings facing each other on the same file, one square apart, with Black to move.",
     "after": "Ke5! You have the opposition. Black's king has to step aside, and yours walks past it: ...Kd7 Kf6, or ...Kf7 Kd6. Then the pawn follows. With White to move here, it would be a draw."
    }
-  ]
+  ],
+  "puzzles": "zugzwang"
+ },
+ {
+  "id": "promotion",
+  "group": "Endgame ideas",
+  "title": "Promoting a pawn",
+  "text": [
+   "A pawn that reaches the last rank becomes a queen (or a rook, bishop or knight). Getting a new queen almost always wins the game.",
+   "Look for ways to clear the pawn's path: checks, sacrifices that deflect the blocker, or a rook that covers the promotion square."
+  ],
+  "exercises": [
+   {
+    "fen": "r4k2/2bq1P2/b1p2R2/1pPppn2/p2P4/P1N1P3/1P4Qp/3K4 w - - 0 26",
+    "goal": "line",
+    "moves": [
+     "g2g8",
+     "f8e7",
+     "f7f8q",
+     "a8f8",
+     "g8f8"
+    ],
+    "prompt": "White to move. Make a new queen.",
+    "hint": "Clear the way for your pawn to reach the last rank.",
+    "after": "The pawn promoted! The whole line: Qg8+! Ke7 f8=Q+ Rxf8 Qxf8#."
+   },
+   {
+    "fen": "1rb2rk1/p5pp/8/6N1/6nP/1P4Q1/P1P1p1P1/R6K b - - 0 24",
+    "goal": "line",
+    "moves": [
+     "f8f1",
+     "a1f1",
+     "e2f1q"
+    ],
+    "prompt": "Black to move. Make a new queen.",
+    "hint": "Clear the way for your pawn to reach the last rank.",
+    "after": "The pawn promoted! The whole line: Rf1+! Rxf1 exf1=Q#.",
+    "accept": [
+     "e2f1r"
+    ]
+   },
+   {
+    "fen": "8/6bk/4p1p1/2n1P2p/p4P1P/P2p2P1/1q4BK/2Q1R3 b - - 1 43",
+    "goal": "line",
+    "moves": [
+     "d3d2",
+     "c1b2",
+     "d2e1q"
+    ],
+    "prompt": "Black to move. Make a new queen.",
+    "hint": "Clear the way for your pawn to reach the last rank.",
+    "after": "The pawn promoted! The whole line: d2! Qxb2 dxe1=Q."
+   }
+  ],
+  "puzzles": "promotion"
  }
 ]

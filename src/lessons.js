@@ -48,7 +48,7 @@ function startLesson(lesson, i = 0) {
   $('l-title').textContent = L.title;
   $('l-group').textContent = `${L.group} · Exercise ${xi + 1} of ${L.exercises.length}`;
   $('l-text').innerHTML = L.text.map(p => `<p class="para">${esc(p)}</p>`).join('');
-  $('hintbox').hidden = true; $('after').hidden = true; $('b-next').hidden = true; $('b-answer').hidden = true;
+  $('hintbox').hidden = true; $('after').hidden = true; $('b-next').hidden = true; $('b-practise').hidden = true; $('b-answer').hidden = true;
   setStatus('neutral', X.prompt);
   history.replaceState(null, '', '/lessons?l=' + L.id);
   renderList(); render();
@@ -120,6 +120,10 @@ function solved() {
   const li = LESSONS.indexOf(L);
   $('b-next').hidden = xi + 1 >= L.exercises.length && li + 1 >= LESSONS.length;
   $('b-next').textContent = xi + 1 < L.exercises.length ? 'Next exercise →' : 'Next lesson →';
+  // After the last exercise, offer real puzzles on the same idea.
+  const last = xi + 1 >= L.exercises.length;
+  $('b-practise').hidden = !(last && L.puzzles);
+  if (last && L.puzzles) $('b-practise').href = '/puzzles?mode=themes&theme=' + encodeURIComponent(L.puzzles);
   renderList(); render();
 }
 function showHint() {

@@ -59,6 +59,8 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
 .promo-btn { width:64px; height:64px; background-color:var(--light); background-size:90%; background-position:center; background-repeat:no-repeat; }
 [hidden] { display:none !important; }
 .para { margin:0 0 8px; }
+.practise { display:inline-flex; align-items:center; padding:8px 14px; border-radius:8px; background:#2c4a24; color:#cfeec0; text-decoration:none; font-weight:600; font-size:14px; }
+.practise[hidden] { display:none; }
 .after { margin-top:10px; background:#24361f; color:#cfeec0; border-radius:10px; padding:10px 12px; font-size:14px; }
 .hintbox { margin-top:10px; background:var(--panel2); border-left:3px solid #3d8bfd; border-radius:6px; padding:8px 10px; font-size:14px; }
 .dots { display:flex; gap:6px; margin-top:8px; } .dots i { width:10px; height:10px; border-radius:50%; background:var(--panel2); display:block; } .dots i.on { background:var(--accent); } .dots i.cur { outline:2px solid var(--accent); }
@@ -85,6 +87,7 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
         <button id="b-retry">↺ Try again</button>
         <button id="b-flip">Flip</button>
         <button class="primary" id="b-next" hidden>Next →</button>
+        <a class="practise" id="b-practise" hidden>🧩 Practise with puzzles</a>
       </div>
       <div class="dots" id="dots"></div>
       <div class="hintbox" id="hintbox" hidden></div>

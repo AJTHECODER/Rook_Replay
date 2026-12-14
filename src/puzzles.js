@@ -14,6 +14,11 @@ const THEMES = [
   ['defensiveMove', 'Defence'], ['zugzwang', 'Zugzwang'], ['kingsideAttack', 'Kingside attack'], ['exposedKing', 'Exposed king'],
   ['advancedPawn', 'Advanced pawn'], ['opening', 'Opening'], ['middlegame', 'Middlegame'], ['endgame', 'Endgame'],
   ['rookEndgame', 'Rook endgame'], ['pawnEndgame', 'Pawn endgame'],
+  ['doubleCheck', 'Double check'], ['discoveredCheck', 'Discovered check'], ['capturingDefender', 'Remove the defender'],
+  ['intermezzo', 'In-between move'], ['trappedPiece', 'Trapped piece'], ['xRayAttack', 'X-ray'], ['interference', 'Interference'],
+  ['clearance', 'Clearance'], ['attackingF2F7', 'Attack on f2/f7'], ['smotheredMate', 'Smothered mate'], ['arabianMate', 'Arabian mate'],
+  ['anastasiaMate', "Anastasia's mate"], ['bodenMate', "Boden's mate"], ['hookMate', 'Hook mate'], ['underPromotion', 'Underpromotion'],
+  ['enPassant', 'En passant'], ['castling', 'Castling'],
 ];
 const THEME_NAME = Object.assign(Object.fromEntries(THEMES), {
   mate: 'Checkmate', mateIn4: 'Mate in 4', mateIn5: 'Mate in 5+', crushing: 'Crushing', advantage: 'Advantage', equality: 'Equality',
