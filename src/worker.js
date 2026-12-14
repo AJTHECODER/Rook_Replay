@@ -717,13 +717,14 @@ async function myStats(env, user) {
   ).bind(user.id).all();
   return json({ byVariant: results, byLevel: byLevel.results, rating: await userRating(env, user.id), variantRatings: await variantRatings(env, user.id), moves: await brilliantTotals(env, user.id) });
 }
-async function leaderboard(env) {
+// Admin accounts are left off the leaderboards (the admin page asks for everyone with ?all=1).
+async function leaderboard(env, everyone = false) {
   const { results } = await env.DB.prepare(
     `SELECT u.id, u.username, COUNT(g.id) AS games, COALESCE(SUM(g.result = 'win'), 0) AS wins,
             COALESCE(SUM(g.result = 'draw'), 0) AS draws, COALESCE(SUM(g.result = 'loss'), 0) AS losses, MAX(g.created_at) AS last_game
-     FROM users u LEFT JOIN games g ON g.user_id = u.id WHERE u.disabled = 0
+     FROM users u LEFT JOIN games g ON g.user_id = u.id WHERE u.disabled = 0 AND (? OR u.role != 'admin')
      GROUP BY u.id ORDER BY (COALESCE(SUM(g.result = 'win'), 0) + 0.5 * COALESCE(SUM(g.result = 'draw'), 0)) DESC, games DESC LIMIT 200`
-  ).all();
+  ).bind(everyone ? 1 : 0).all();
   const rated = await env.DB.prepare(RATED_SQL + ' ORDER BY user_id, created_at, id').all();
   const byUser = new Map();
   for (const g of rated.results) { if (!byUser.has(g.user_id)) byUser.set(g.user_id, []); byUser.get(g.user_id).push(g); }
@@ -918,7 +919,7 @@ async function puzzlesRush(request, env, user) {
 async function puzzlesLeaderboard(env) {
   const { results } = await env.DB.prepare(
     `SELECT u.username, ROUND(p.rating) AS rating, p.played, p.solved, p.best_streak, p.rush3_best, p.rush5_best
-     FROM puzzle_stats p JOIN users u ON u.id = p.user_id WHERE p.played > 0 OR p.rush3_best > 0 OR p.rush5_best > 0
+     FROM puzzle_stats p JOIN users u ON u.id = p.user_id WHERE u.role != 'admin' AND u.disabled = 0 AND (p.played > 0 OR p.rush3_best > 0 OR p.rush5_best > 0)
      ORDER BY p.rating DESC LIMIT 100`).all();
   return json({ players: results });
 }
@@ -1114,7 +1115,7 @@ async function handleApi(request, env, path) {
   if (path === '/api/repertoire' && method === 'PUT') return putRepertoire(request, env, user);
   if (path === '/api/progress' && method === 'GET') return progress(env, user, new URL(request.url));
   if (path === '/api/rating' && method === 'GET') { const r = await userRating(env, user.id); delete r.history; return json(r); }
-  if (path === '/api/leaderboard' && method === 'GET') return leaderboard(env);
+  if (path === '/api/leaderboard' && method === 'GET') return leaderboard(env, user.role === 'admin' && new URL(request.url).searchParams.get('all') === '1');
   if (path === '/api/db/meta' && method === 'GET') return dbMeta(env);
   if (path === '/api/db/games' && method === 'GET') return dbList(env, new URL(request.url));
   const dm = path.match(/^\/api\/db\/games\/(\d+)$/);

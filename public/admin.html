@@ -173,7 +173,7 @@ async function loadCodes() {
   }).join('') || '<tr><td colspan="8" class="muted">No codes yet.</td></tr>';
 }
 async function loadUsers() {
-  const [{ users }, lb] = await Promise.all([api('/api/admin/users'), api('/api/leaderboard')]);
+  const [{ users }, lb] = await Promise.all([api('/api/admin/users'), api('/api/leaderboard?all=1')]);
   const st = {}; for (const p of lb.players) st[p.id] = p;
   $('users').innerHTML = users.map(u => `<tr><td><b>${esc(u.username)}</b></td>
     <td>${u.disabled ? '<span class="tag off">Disabled</span>' : '<span class="tag ok">Active</span>'}</td>
