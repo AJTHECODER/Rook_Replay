@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Privacy policy</title>
+<meta name="description" content="How CheckBlitz handles your data: what is stored, why, and how to have it deleted.">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+a { color:var(--accent); }
+.wrap { max-width:760px; margin:0 auto; padding:24px 20px 60px; }
+.brand { font-size:20px; font-weight:800; text-decoration:none; color:var(--text); }
+h1 { font-size:32px; margin:28px 0 4px; }
+.muted { color:var(--muted); }
+h2 { font-size:20px; margin:30px 0 6px; }
+li { margin:5px 0; }
+</style>
+<style>
+/* Light site theme (Board settings on the main page). Overrides the dark colours every page defines on :root. */
+html.light { --bg:#f3f4f6; --panel:#ffffff; --panel2:#eceef2; --text:#1c2128; --muted:#5b6470; --line:#d3d8df; --accent:#4e8a39; --bad:#c9372c; --warn:#a46a00; color-scheme: light; }
+html.light body { background:var(--bg); color:var(--text); }
+html.light .status.good, html.light .after { background:#e3f2dc !important; color:#244a17 !important; }
+html.light .status.bad { background:#fbe3e0 !important; color:#7a1f16 !important; }
+html.light button.primary, html.light .btn.primary { color:#fff !important; }
+html.light #install-sheet .box { background:#fff; color:#1c2128; }
+</style>
+<script>try { if ((JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}).site === 'light') document.documentElement.classList.add('light'); } catch (e) {}</script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CheckBlitz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+#install-sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px; }
+#install-sheet[hidden] { display:none; }
+#install-sheet .box { background:#24282f; color:#e8e6e3; border-radius:14px; padding:18px; max-width:420px; width:100%; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+#install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
+#install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
+#install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
+#install-sheet .muted { color:#9aa0a8; font-size:13px; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:8px; border:0; background:#7fb069; color:#102010; font-weight:700; cursor:pointer; }
+.install-app[hidden] { display:none !important; }
+</style>
+<script>
+(function () {
+  // Install as an app: service worker (offline + installable) and the "Install app" button.
+  if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  var promptEvent = null;
+  var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
+  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  function steps() {
+    var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
+    var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
+    if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
+  }
+  function sheet() {
+    var el = document.getElementById('install-sheet');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'install-sheet';
+      el.innerHTML = '<div class="box" role="dialog" aria-label="Install CheckBlitz"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+        '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
+        steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.hidden = true; });
+      document.body.appendChild(el);
+    }
+    el.hidden = false;
+  }
+  window.rrInstall = function () {
+    if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
+    sheet();
+  };
+  addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.install-app').forEach(function (b) {
+      if (standalone()) { b.hidden = true; return; }
+      b.hidden = false;
+      b.addEventListener('click', function (e) { e.preventDefault(); window.rrInstall(); });
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="wrap">
+<a class="brand" href="/">♜ CheckBlitz</a>
+<h1>Privacy policy</h1>
+<p class="muted">Last updated 14 December 2026</p>
+
+<p>CheckBlitz is a chess learning website made by Rook_Replay. This page explains what the site stores about you and why. In short: only what's needed to run your account and your chess training. No ads, no tracking, and nothing is sold.</p>
+
+<h2>What we store</h2>
+<ul>
+  <li><b>Your account:</b> your username and your password. The password is stored only in a scrambled (hashed) form, so nobody can read it.</li>
+  <li><b>Your chess:</b> the games you play, your game reviews, your puzzle and lesson progress, the positions saved from your mistakes, your blindfold training results and your ratings.</li>
+  <li><b>Your login:</b> a cookie that keeps you logged in. It is only used for logging in.</li>
+  <li><b>Settings on your device:</b> things like your board colours and finished lessons are saved in your browser, on your own device.</li>
+</ul>
+
+<h2>What we don't do</h2>
+<ul>
+  <li>We don't ask for your real name, email address or phone number.</li>
+  <li>We don't show ads or use advertising or tracking cookies.</li>
+  <li>We don't sell or share your data with anyone.</li>
+</ul>
+
+<h2>Other people</h2>
+<p>Your username and ratings can appear on leaderboards. A game you share with a link can be seen by anyone who has that link.</p>
+
+<h2>Where it's kept</h2>
+<p>The site runs on Cloudflare, so your data is stored on Cloudflare's servers. When you look up an opening or an endgame position, or use the games database, the chess position is sent to an outside chess database service to get the answer. Nothing about you is sent with it.</p>
+
+<h2>Deleting your data</h2>
+<p>To have your account and everything linked to it deleted, contact Rook_Replay through the YouTube channel and tell us your username.</p>
+
+<h2>Changes</h2>
+<p>If this policy changes, the new version will be posted on this page with a new date.</p>
+
+<p style="margin-top:36px"><a href="/">← Back to CheckBlitz</a></p>
+</div>
+</body>
+</html>

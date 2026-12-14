@@ -29,8 +29,8 @@ async function pageFirst(request) {
   const key = url.origin + (url.pathname.replace(/\.html$/, '').replace(/\/index$/, '/') || '/');
   try {
     const res = await fetch(request);
-    // Only keep real pages, not the login redirect.
-    if (res.ok && !res.redirected && res.type === 'basic') {
+    // Only keep real pages, not the login redirect or the logged-out landing page.
+    if (res.ok && !res.redirected && res.type === 'basic' && !res.headers.get('x-public-page')) {
       const copy = res.clone();
       caches.open(PAGES).then(c => c.put(key, copy)).catch(() => {});
     }

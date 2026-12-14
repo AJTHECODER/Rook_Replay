@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Learn chess by playing it</title>
+<meta name="description" content="CheckBlitz is a chess learning website: play Stockfish at your level, review every game, turn your mistakes into puzzles, take lessons, train blindfold and solve endgames with a 7-piece tablebase.">
+<link rel="canonical" href="__ORIGIN__/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CheckBlitz">
+<meta property="og:title" content="CheckBlitz · Learn chess by playing it">
+<meta property="og:description" content="Play Stockfish at your level, review your games, practise your own mistakes as puzzles, and train blindfold. By Rook_Replay.">
+<meta property="og:url" content="__ORIGIN__/">
+<meta property="og:image" content="__ORIGIN__/landing/play.webp">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; }
+* { box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+a { color:var(--accent); }
+.wrap { max-width:1120px; margin:0 auto; padding:0 20px; }
+header.top { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:18px 0; }
+.brand { font-size:21px; font-weight:800; text-decoration:none; color:var(--text); }
+.brand small { font-size:13px; font-weight:500; color:var(--muted); margin-left:6px; }
+.btn { display:inline-block; text-decoration:none; font-weight:700; border-radius:10px; padding:12px 20px; border:1px solid var(--line); color:var(--text); background:var(--panel); white-space:nowrap; }
+.btn.primary { background:var(--accent); border-color:var(--accent); color:#102010; }
+.btn:hover { filter:brightness(1.08); }
+.top .btn { padding:9px 16px; font-size:15px; }
+.hero { display:grid; grid-template-columns:1fr 1.15fr; gap:40px; align-items:center; padding:36px 0 56px; }
+.hero h1 { font-size:46px; line-height:1.08; margin:0 0 16px; letter-spacing:-.02em; }
+.hero h1 em { font-style:normal; color:var(--accent); }
+.hero p.lead { font-size:19px; color:#c9cdd2; margin:0 0 26px; }
+.hero .ctas { display:flex; gap:12px; flex-wrap:wrap; }
+.note { color:var(--muted); font-size:14px; margin-top:14px; }
+.shot { width:100%; height:auto; display:block; border-radius:14px; border:1px solid var(--line); box-shadow:0 18px 50px rgba(0,0,0,.45); background:var(--panel); }
+section { padding:48px 0; border-top:1px solid var(--line); }
+h2 { font-size:30px; margin:0 0 8px; letter-spacing:-.01em; }
+.sub { color:var(--muted); margin:0 0 30px; font-size:17px; }
+.feature { display:grid; grid-template-columns:1fr 1fr; gap:36px; align-items:center; margin-bottom:56px; }
+.feature:last-child { margin-bottom:0; }
+.feature:nth-child(even) .text { order:2; }
+.feature h3 { font-size:24px; margin:0 0 10px; }
+.feature p { color:#c9cdd2; margin:0 0 10px; }
+.feature ul { margin:8px 0 0; padding-left:20px; color:#c9cdd2; }
+.feature li { margin:4px 0; }
+.tag { display:inline-block; font-size:13px; font-weight:700; color:var(--accent); text-transform:uppercase; letter-spacing:.06em; margin-bottom:6px; }
+.grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; }
+.card b { display:block; font-size:17px; margin-bottom:4px; }
+.card span { color:var(--muted); font-size:15px; }
+.yt { display:flex; gap:24px; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:26px; }
+.yt .logo { flex:none; width:84px; height:84px; border-radius:50%; background:#2f3540; display:flex; align-items:center; justify-content:center; font-size:46px; }
+.yt h2 { font-size:26px; }
+.yt p { color:#c9cdd2; margin:4px 0 14px; }
+.final { text-align:center; }
+.final .ctas { justify-content:center; display:flex; gap:12px; flex-wrap:wrap; margin-top:20px; }
+footer { border-top:1px solid var(--line); padding:26px 0 40px; color:var(--muted); font-size:14px; display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+footer a { color:var(--muted); }
+@media (max-width:860px) {
+  .hero, .feature { grid-template-columns:1fr; gap:22px; }
+  .feature:nth-child(even) .text { order:0; }
+  .hero h1 { font-size:36px; }
+  .grid { grid-template-columns:1fr 1fr; }
+  .yt { flex-direction:column; text-align:center; }
+}
+@media (max-width:520px) { .grid { grid-template-columns:1fr; } .top .login-only { display:none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="/">♜ CheckBlitz<small>by Rook_Replay</small></a>
+  <nav style="display:flex;gap:10px">
+    <a class="btn" href="/login">Log in</a>
+    <a class="btn primary login-only" href="/login?signup=1">Create account</a>
+  </nav>
+</header>
+
+<div class="hero">
+  <div>
+    <h1>Learn chess by <em>playing</em> it.</h1>
+    <p class="lead">Play Stockfish at exactly your level, see what went wrong after every game, and practise your own mistakes until you stop making them.</p>
+    <div class="ctas">
+      <a class="btn primary" href="/login?signup=1">Create a free account</a>
+      <a class="btn" href="/login">Log in</a>
+    </div>
+    <p class="note">CheckBlitz is free and invite-only during early access. You'll need an invite code to sign up.</p>
+  </div>
+  <img class="shot" src="/landing/play.webp" width="1080" height="787" alt="A game against Stockfish on CheckBlitz, with the clock and new-game options">
+</div>
+</div>
+
+<section>
+<div class="wrap">
+  <h2>Everything you need to get better</h2>
+  <p class="sub">One place to play, review, practise and train.</p>
+
+  <div class="feature">
+    <div class="text">
+      <div class="tag">Game review</div>
+      <h3>Find out what really happened</h3>
+      <p>Every game gets a full review: your accuracy, each move rated from brilliant to blunder, and the better move whenever you missed one.</p>
+      <ul><li>A short report on your opening, middlegame and endgame</li><li>Your mistakes and blunders are saved as puzzles</li><li>Share any game with a link</li></ul>
+    </div>
+    <img class="shot" src="/landing/review.webp" width="1080" height="787" loading="lazy" alt="Game review showing accuracy, a move list rated by quality and a game report">
+  </div>
+
+  <div class="feature">
+    <div class="text">
+      <div class="tag">Puzzles</div>
+      <h3>Practise the positions you got wrong</h3>
+      <p>Rated puzzles that adapt to you, a Puzzle Sprint against the clock, a daily puzzle and puzzles by theme.</p>
+      <ul><li><b>My mistakes:</b> positions from your own games come back until you solve them, spaced out so they stick</li></ul>
+    </div>
+    <img class="shot" src="/landing/puzzles.webp" width="1080" height="787" loading="lazy" alt="A rated puzzle with the player's puzzle rating">
+  </div>
+
+  <div class="feature">
+    <div class="text">
+      <div class="tag">Lessons</div>
+      <h3>Start from zero</h3>
+      <p>Short lessons with exercises on a real board: how the pieces move, the special rules, tactics like forks, pins, deflections and in-between moves, checkmate patterns, opening principles and endgame ideas like zugzwang.</p>
+    </div>
+    <img class="shot" src="/landing/lessons.webp" width="1080" height="787" loading="lazy" alt="A lesson on the fork with an exercise board and the list of lessons">
+  </div>
+
+  <div class="feature">
+    <div class="text">
+      <div class="tag">Blindfold training</div>
+      <h3>See the board in your head</h3>
+      <p>Five levels, from seeing only a few pieces to pure blindfold. Type your moves and use your peeks wisely.</p>
+    </div>
+    <img class="shot" src="/landing/blindfold.webp" width="1080" height="787" loading="lazy" alt="Blindfold training, level 2: only the queens and rooks are shown">
+  </div>
+
+  <div class="feature">
+    <div class="text">
+      <div class="tag">Endgames</div>
+      <h3>Endgames with perfect answers</h3>
+      <p>Every position with 7 pieces or fewer has been solved. Set one up and see the exact result and every move ranked, then try to win it against perfect defence.</p>
+      <ul><li>Famous endgames like the Lucena and Philidor positions</li><li>Endgame studies to practise</li></ul>
+    </div>
+    <img class="shot" src="/landing/tablebase.webp" width="1080" height="787" loading="lazy" alt="The 7-piece endgame tablebase showing the Lucena position and every move ranked">
+  </div>
+</div>
+</section>
+
+<section>
+<div class="wrap">
+  <h2>And more</h2>
+  <p class="sub">Little tools that help along the way.</p>
+  <div class="grid">
+    <div class="card"><b>🤖 Stockfish at every level</b><span>From beginner bots to full strength, playing the openings real people play.</span></div>
+    <div class="card"><b>♞ Chess960 and variants</b><span>Different starting positions and other ways to play.</span></div>
+    <div class="card"><b>👥 Play a friend</b><span>Send an invite link and play online.</span></div>
+    <div class="card"><b>📚 Opening repertoire</b><span>Save your openings and drill them.</span></div>
+    <div class="card"><b>🎯 Coordinates trainer</b><span>Learn every square's name fast.</span></div>
+    <div class="card"><b>📲 Install as an app</b><span>On your phone, tablet or computer. Works offline too.</span></div>
+  </div>
+</div>
+</section>
+
+<section>
+<div class="wrap">
+  <div class="yt">
+    <div class="logo">♜</div>
+    <div>
+      <h2>Made by Rook_Replay</h2>
+      <p>CheckBlitz is built by the creator of the Rook_Replay chess channel on YouTube. Watch chess Shorts, game breakdowns and openings there.</p>
+      <a class="btn" id="yt-link" href="https://www.youtube.com/results?search_query=Rook_Replay+chess" target="_blank" rel="noopener">▶ Watch on YouTube</a>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="final">
+<div class="wrap">
+  <h2>Ready to play?</h2>
+  <p class="sub" style="margin:0">Create an account with your invite code, or log in.</p>
+  <div class="ctas">
+    <a class="btn primary" href="/login?signup=1">Create a free account</a>
+    <a class="btn" href="/login">Log in</a>
+  </div>
+</div>
+</section>
+
+<div class="wrap">
+<footer>
+  <span>© 2026 CheckBlitz · by Rook_Replay</span>
+  <span><a href="/privacy">Privacy policy</a></span>
+</footer>
+</div>
+</body>
+</html>

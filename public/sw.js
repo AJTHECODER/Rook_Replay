@@ -1,7 +1,7 @@
 // CheckBlitz service worker: lets the site install as an app and keeps working without internet.
 // Pages: network first (so logins and updates always win), saved copy when offline.
 // Engines and puzzle data: kept after the first download. API calls: never cached.
-const VERSION = '677623a8f0c4';
+const VERSION = 'c558f22f35c7';
 const PAGES = 'rr-pages-v1';
 const ASSETS = 'rr-assets-' + VERSION;
 const PRECACHE = [
@@ -29,8 +29,8 @@ async function pageFirst(request) {
   const key = url.origin + (url.pathname.replace(/\.html$/, '').replace(/\/index$/, '/') || '/');
   try {
     const res = await fetch(request);
-    // Only keep real pages, not the login redirect.
-    if (res.ok && !res.redirected && res.type === 'basic') {
+    // Only keep real pages, not the login redirect or the logged-out landing page.
+    if (res.ok && !res.redirected && res.type === 'basic' && !res.headers.get('x-public-page')) {
       const copy = res.clone();
       caches.open(PAGES).then(c => c.put(key, copy)).catch(() => {});
     }

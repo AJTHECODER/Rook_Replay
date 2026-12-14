@@ -2737,6 +2737,13 @@ async function page(env, request, name) {
   url.search = "";
   return isolate(await env.ASSETS.fetch(new Request(url.toString(), { method: "GET", headers: request.headers })));
 }
+async function publicPage(res, origin) {
+  if (!res.ok) return res;
+  const r = new Response((await res.text()).split("__ORIGIN__").join(origin), res);
+  r.headers.set("x-public-page", "1");
+  r.headers.set("cache-control", "no-cache");
+  return r;
+}
 function noDbPage() {
   return new Response(
     `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -2771,6 +2778,25 @@ var worker_default = {
       if (path === "/manifest.webmanifest") r.headers.set("content-type", "application/manifest+json");
       return r;
     }
+    if (/^\/landing\/[a-z-]+\.webp$/.test(path) && request.method === "GET") {
+      const r = isolate(await env.ASSETS.fetch(request));
+      if (r.ok) r.headers.set("cache-control", "public, max-age=86400");
+      return r;
+    }
+    if (path === "/robots.txt") return new Response(`User-agent: *
+Allow: /$
+Allow: /privacy
+Allow: /landing/
+Disallow: /
+
+Sitemap: ${url.origin}/sitemap.xml
+`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
+    if (path === "/sitemap.xml") return new Response(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>${url.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>${url.origin}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+</urlset>
+`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
     const clean = path.replace(/\.html$/, "").replace(/\/index$/, "/") || "/";
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === "GET") return env.DB ? page(env, request, "/share") : noDbPage();
     if (/^\/play\/[A-Za-z0-9_-]{6,20}$/.test(path) && request.method === "GET") {
@@ -2778,7 +2804,7 @@ var worker_default = {
       const u = await currentUser(request, env);
       return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
     }
-    const isPage = clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold";
+    const isPage = clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/privacy";
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -2789,6 +2815,8 @@ var worker_default = {
       const nx = url.searchParams.get("next");
       return user ? redirect(nx && /^\/[A-Za-z0-9/_-]*$/.test(nx) && !nx.startsWith("//") ? nx : "/") : page(env, request, "/login");
     }
+    if (clean === "/privacy") return publicPage(await page(env, request, "/privacy"), url.origin);
+    if (!user && clean === "/") return publicPage(await page(env, request, "/welcome"), url.origin);
     if (!user) return redirect("/login");
     if (clean === "/admin") return user.role === "admin" ? page(env, request, "/admin") : redirect("/");
     if (clean === "/stats") return page(env, request, "/stats");

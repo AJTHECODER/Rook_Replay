@@ -1167,6 +1167,15 @@ async function page(env, request, name) {
   url.search = '';
   return isolate(await env.ASSETS.fetch(new Request(url.toString(), { method: 'GET', headers: request.headers })));
 }
+// Public pages: fill in the site address (for search engines and link previews), and tell the
+// offline cache not to keep them, so a logged-out page never replaces the app's saved copy of "/".
+async function publicPage(res, origin) {
+  if (!res.ok) return res;
+  const r = new Response((await res.text()).split('__ORIGIN__').join(origin), res);
+  r.headers.set('x-public-page', '1');
+  r.headers.set('cache-control', 'no-cache');
+  return r;
+}
 function noDbPage() {
   return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <body style="font-family:system-ui;background:#1b1e23;color:#e8e6e3;padding:32px;max-width:560px;margin:auto">
@@ -1203,6 +1212,16 @@ export default {
       return r;
     }
 
+    // Landing-page screenshots (public).
+    if (/^\/landing\/[a-z-]+\.webp$/.test(path) && request.method === 'GET') {
+      const r = isolate(await env.ASSETS.fetch(request));
+      if (r.ok) r.headers.set('cache-control', 'public, max-age=86400');
+      return r;
+    }
+    // Search engines: only the public pages are listed; everything else needs a login anyway.
+    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /privacy\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${url.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${url.origin}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === 'GET') return env.DB ? page(env, request, '/share') : noDbPage();
@@ -1211,7 +1230,7 @@ export default {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold';
+    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy';
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -1221,6 +1240,9 @@ export default {
 
     const user = await currentUser(request, env);
     if (clean === '/login') { const nx = url.searchParams.get('next'); return user ? redirect(nx && /^\/[A-Za-z0-9/_-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/') : page(env, request, '/login'); }
+    if (clean === '/privacy') return publicPage(await page(env, request, '/privacy'), url.origin);
+    // Logged-out visitors to the home page see the public landing page; everything else needs a login.
+    if (!user && clean === '/') return publicPage(await page(env, request, '/welcome'), url.origin);
     if (!user) return redirect('/login');
     if (clean === '/admin') return user.role === 'admin' ? page(env, request, '/admin') : redirect('/');
     if (clean === '/stats') return page(env, request, '/stats');

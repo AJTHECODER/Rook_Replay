@@ -133,6 +133,7 @@ $('t-login').onclick = () => tab('login');
 $('t-signup').onclick = () => tab('signup');
 const params = new URLSearchParams(location.search);
 if (params.get('code')) { tab('signup'); $('s-code').value = params.get('code'); }
+else if (params.get('signup')) tab('signup');
 
 async function post(url, body, form) {
   const btn = form.querySelector('button[type=submit]');

@@ -337,6 +337,140 @@
   ]
  },
  {
+  "id": "double-check",
+  "group": "Tactics",
+  "title": "Double check",
+  "text": [
+   "A double check is two checks at once. It happens when a piece moves out of the way to uncover a check from the piece behind it, and gives check itself as well.",
+   "Against a double check, blocking or capturing can never stop both checks. The king has to move, and if it has nowhere to go, it's checkmate."
+  ],
+  "exercises": [
+   {
+    "fen": "3qkb1r/pp1p1ppp/8/8/4N3/8/PPP2PPP/4R1K1 w - - 0 1",
+    "goal": "mate",
+    "prompt": "Give a double check, and it's checkmate!",
+    "hint": "Move the knight so it checks the king and also uncovers your rook on e1.",
+    "after": "Nd6# (Nf6# works too). The knight and the rook both give check. Black can't block or capture two checks at once, and the king has no square to go to."
+   }
+  ]
+ },
+ {
+  "id": "remove-defender",
+  "group": "Tactics",
+  "title": "Removing the defender",
+  "text": [
+   "Sometimes a single enemy piece is the only thing guarding an important square or piece. Capture that defender, and whatever it was guarding falls.",
+   "Before you attack, ask yourself: which piece is holding the opponent's position together?"
+  ],
+  "exercises": [
+   {
+    "fen": "r4rk1/pp3ppp/2p2n2/6B1/8/3Q4/PPB2PPP/R5K1 w - - 0 1",
+    "goal": "line",
+    "moves": [
+     "g5f6"
+    ],
+    "prompt": "Your queen and bishop both aim at h7, but the knight on f6 guards it. Remove the guard!",
+    "hint": "Which of your pieces can capture the knight on f6?",
+    "after": "Bxf6! The knight was the only piece guarding h7, so now Qxh7 is checkmate next move. Taking the bishop back doesn't help: ...gxf6 Qxh7#."
+   }
+  ]
+ },
+ {
+  "id": "deflection",
+  "group": "Tactics",
+  "title": "Deflection",
+  "text": [
+   "A deflection forces a defending piece away from the job it is doing, usually with a check or a capture that it can't ignore.",
+   "Once the defender has been pulled away, the square it was guarding is yours."
+  ],
+  "exercises": [
+   {
+    "fen": "1r4k1/1P3ppp/8/8/8/8/5PPP/2R3K1 w - - 0 1",
+    "goal": "line",
+    "moves": [
+     "c1c8",
+     "b8c8",
+     "b7c8q"
+    ],
+    "accept": [
+     "b7c8r"
+    ],
+    "prompt": "Your pawn wants to become a queen, but the rook on b8 guards the square. Pull the rook away!",
+    "hint": "Give a check on the back rank that only the b8 rook can answer.",
+    "after": "Rc8+! The rook had to take, which pulled it away from b8. Then bxc8=Q was checkmate."
+   }
+  ]
+ },
+ {
+  "id": "decoy",
+  "group": "Tactics",
+  "title": "Decoy",
+  "text": [
+   "A decoy (also called attraction) is the opposite of a deflection: instead of pulling a piece away, you lure it onto a bad square, often by offering a sacrifice it has to take.",
+   "The king is the favourite target. Drag it onto a square where it can be forked or checkmated."
+  ],
+  "exercises": [
+   {
+    "fen": "3q1bk1/ppp2pp1/8/6N1/8/8/PPP2PP1/6KR w - - 0 1",
+    "goal": "line",
+    "moves": [
+     "h1h8",
+     "g8h8",
+     "g5f7",
+     "h8h7",
+     "f7d8"
+    ],
+    "prompt": "Lure the black king onto h8, then fork it with your knight and win the queen.",
+    "hint": "Sacrifice your rook with check on h8. The king has to take it.",
+    "after": "Rh8+! Kxh8 dragged the king onto h8. Then Nxf7+ forked the king and the queen, and Nxd8 won the queen. You gave up a rook and got the queen for it."
+   }
+  ]
+ },
+ {
+  "id": "overload",
+  "group": "Tactics",
+  "title": "Overloading",
+  "text": [
+   "A piece is overloaded when it has two jobs at once, for example guarding a piece and guarding the back rank. It can't do both.",
+   "Attack one of the things it guards. If the defender takes, it gives up its other job."
+  ],
+  "exercises": [
+   {
+    "fen": "3r2k1/pp3ppp/6q1/3n4/8/1Q3N1P/PP3PP1/4R1K1 w - - 0 1",
+    "goal": "line",
+    "moves": [
+     "b3d5"
+    ],
+    "prompt": "The rook on d8 has two jobs. Take advantage of it!",
+    "hint": "The rook guards the knight on d5 and the back rank. What happens if it has to take on d5?",
+    "after": "Qxd5! If ...Rxd5, then Re8 is checkmate, because the rook has left the back rank. So Black just loses the knight."
+   }
+  ]
+ },
+ {
+  "id": "zwischenzug",
+  "group": "Tactics",
+  "title": "Zwischenzug (in-between move)",
+  "text": [
+   "Zwischenzug is German for “in-between move”. When your opponent captures one of your pieces, you don't always have to take back straight away.",
+   "First look for a forcing move, like a check or a capture, that wins something. Take back afterwards. Never recapture on autopilot!"
+  ],
+  "exercises": [
+   {
+    "fen": "2r3k1/pp3pp1/7p/4n3/8/8/PP3PPP/2Rq1RK1 w - - 0 1",
+    "goal": "line",
+    "moves": [
+     "c1c8",
+     "g8h7",
+     "f1d1"
+    ],
+    "prompt": "Black has just taken your queen on d1. Don't take back yet: find a stronger move first!",
+    "hint": "A check comes first. Look at the black rook on c8.",
+    "after": "Rxc8+! The in-between check won the rook. Then Rxd1 took back the queen anyway, so you're a whole rook ahead. (If Black blocks with ...Qd8 instead, Rxd8+ wins the queen.) Taking back on d1 straight away would only have traded queens."
+   }
+  ]
+ },
+ {
   "id": "back-rank",
   "group": "Checkmate patterns",
   "title": "Back-rank mate",
@@ -507,6 +641,37 @@
     "prompt": "Your knight and bishop are out. Get your king safe.",
     "hint": "The squares between your king and the h1 rook are empty.",
     "after": "O-O! The king is safe and the rook is ready to join the game."
+   }
+  ]
+ },
+ {
+  "id": "zugzwang",
+  "group": "Endgame ideas",
+  "title": "Zugzwang and the opposition",
+  "text": [
+   "Zugzwang is German for “compulsion to move”. It's a position where whoever has to move makes their own position worse. In chess you're not allowed to pass, so you have to move anyway.",
+   "It decides many king-and-pawn endgames. When the two kings face each other with one square between them, the side that doesn't have to move has the opposition. The other king must step aside and let the enemy king through."
+  ],
+  "exercises": [
+   {
+    "fen": "3k4/8/4P3/3K4/8/8/8/8 w - - 0 1",
+    "goal": "choice",
+    "accept": [
+     "d5d6"
+    ],
+    "prompt": "Only one move wins. Put Black in zugzwang!",
+    "hint": "Put your king right in front of the black king, with one square between them.",
+    "after": "Kd6! Now Black has to move, and every move loses: ...Ke8 e7, or ...Kc8 e7, and the pawn queens. If it were White's move in this position, it would only be a draw."
+   },
+   {
+    "fen": "8/4k3/8/3K4/4P3/8/8/8 w - - 0 1",
+    "goal": "choice",
+    "accept": [
+     "d5e5"
+    ],
+    "prompt": "Take the opposition! Only one move wins.",
+    "hint": "Kings facing each other on the same file, one square apart, with Black to move.",
+    "after": "Ke5! You have the opposition. Black's king has to step aside, and yours walks past it: ...Kd7 Kf6, or ...Kf7 Kd6. Then the pawn follows. With White to move here, it would be a draw."
    }
   ]
  }
