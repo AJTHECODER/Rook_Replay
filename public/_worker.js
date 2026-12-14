@@ -2628,6 +2628,27 @@ async function reviewedMark(request, env, user) {
   ]);
   return json({ ok: true, totals: await brilliantTotals(env, user.id) });
 }
+var blindfoldTable = false;
+async function ensureBlindfold(env) {
+  if (blindfoldTable) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS blindfold_stats (user_id INTEGER NOT NULL, level INTEGER NOT NULL, wins INTEGER NOT NULL DEFAULT 0, draws INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, level))").run();
+  blindfoldTable = true;
+}
+async function blindfoldGet(env, user) {
+  await ensureBlindfold(env);
+  const { results } = await env.DB.prepare("SELECT level, wins, draws, losses FROM blindfold_stats WHERE user_id = ?").bind(user.id).all();
+  return json({ levels: Object.fromEntries(results.map((r) => [r.level, { wins: r.wins, draws: r.draws, losses: r.losses }])) });
+}
+async function blindfoldResult(request, env, user) {
+  await ensureBlindfold(env);
+  const b = await readJson(request);
+  const level = parseInt(b.level, 10);
+  const col = { win: "wins", draw: "draws", loss: "losses" }[b.result];
+  if (!(level >= 1 && level <= 5) || !col) return err("Bad result.");
+  await env.DB.prepare(`INSERT INTO blindfold_stats (user_id, level, ${col}, updated_at) VALUES (?, ?, 1, ?)
+    ON CONFLICT(user_id, level) DO UPDATE SET ${col} = ${col} + 1, updated_at = excluded.updated_at`).bind(user.id, level, now()).run();
+  return json({ ok: true });
+}
 async function handleApi(request, env, path) {
   const method = request.method;
   if (method !== "GET" && !sameOrigin(request)) return err("Bad origin.", 403);
@@ -2641,6 +2662,8 @@ async function handleApi(request, env, path) {
   if (!user) return err("Not logged in.", 401);
   if (path === "/api/password" && method === "POST") return changePassword(request, env, user);
   if (path === "/api/games" && method === "POST") return saveGame(request, env, user);
+  if (path === "/api/blindfold" && method === "GET") return blindfoldGet(env, user);
+  if (path === "/api/blindfold/result" && method === "POST") return blindfoldResult(request, env, user);
   if (path === "/api/reviewed" && method === "GET") return reviewedList(env, user);
   if (path === "/api/reviewed" && method === "POST") return reviewedMark(request, env, user);
   if (path === "/api/games" && method === "GET") return listGames(env, user);
@@ -2755,7 +2778,7 @@ var worker_default = {
       const u = await currentUser(request, env);
       return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
     }
-    const isPage = clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/endgames/tablebase" || clean === "/tablebase";
+    const isPage = clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold";
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -2779,6 +2802,7 @@ var worker_default = {
     if (clean === "/clock") return page(env, request, "/clock");
     if (clean === "/profile") return page(env, request, "/profile");
     if (clean === "/coords") return page(env, request, "/coords");
+    if (clean === "/blindfold") return page(env, request, "/blindfold");
     if (clean === "/analysis") return page(env, request, "/analysis");
     if (clean === "/repertoire") return page(env, request, "/repertoire");
     if (clean === "/play") return page(env, request, "/play");

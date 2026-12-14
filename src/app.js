@@ -514,7 +514,7 @@ const state = {
   variant: 'standard', posId: 518, startFen: STANDARD_FEN, moves: [], player: 'white',
   preset: 'e1200', variety: 'balanced', showEval: true, flipped: false,
   tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false,
-  mode: 'engine', customOpening: null, explore: null, odds: 'none', think: 'human', customTc: { min: 10, inc: 5 }, humanOpenings: true,
+  mode: 'engine', customOpening: null, explore: null, odds: 'none', think: 'human', customTc: { min: 10, inc: 5 }, humanOpenings: true, bf: null,
 };
 // Explorer: state.explore = { names, event, result, game: [uci], notes: [text], line: [uci], idx }
 // state.moves is always explore.line.slice(0, explore.idx). Both sides move freely, no engine replies, nothing saved to stats.
@@ -533,8 +533,8 @@ let me = null;           // logged-in user
 
 function save() {
   try {
-    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings } = state;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings }));
+    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf } = state;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf }));
   } catch (e) { /* storage unavailable */ }
 }
 function load() {
@@ -563,6 +563,7 @@ function load() {
       odds: ODDS[s.odds] ? s.odds : 'none',
       think: s.think === 'instant' ? 'instant' : 'human',
       humanOpenings: s.humanOpenings !== false,
+      bf: s.bf && s.bf.level >= 1 && s.bf.level <= 5 ? { level: s.bf.level | 0, peeks: Math.max(0, s.bf.peeks | 0), recorded: !!s.bf.recorded } : null,
       customTc: s.customTc && s.customTc.min > 0 ? { min: +s.customTc.min, inc: +s.customTc.inc || 0 } : { min: 10, inc: 5 },
     });
     TIME_CONTROLS.custom.base = Math.round(state.customTc.min * 60); TIME_CONTROLS.custom.inc = state.customTc.inc;
@@ -602,6 +603,7 @@ function afterChange() {
     state.saved = true;
     save();
     if (!human()) saveGameToServer(); // two-player games aren't added to stats
+    bfRecord();
   }
 }
 const inPractice = () => !human() && !state.bookOff && !!(state.opening && derived.book && derived.book.children.size);
@@ -954,10 +956,22 @@ function renderBotCard() {
 }
 
 // ---------------------------------------------------------------- blindfold mode
-let peek = false;
-const blindOn = () => (settings.blind === 'opp' || settings.blind === 'all') && !review;
+let peek = false, peekTimer = null;
+// Blindfold training (the /blindfold page): five levels.
+const BF_LEVELS = {
+  1: { name: 'Pawns only', peeks: 5, show: p => p.role === 'pawn' },
+  2: { name: 'Queens and rooks only', peeks: 3, show: p => p.role === 'queen' || p.role === 'rook' },
+  3: { name: 'Empty board, 2 peeks', peeks: 2, show: () => false },
+  4: { name: 'Empty board, 1 peek', peeks: 1, show: () => false },
+  5: { name: 'Pure blindfold', peeks: 0, show: () => false },
+};
+const PEEK_MS = 3000;
+const bfActive = () => !!state.bf && !review && !exploring();
+const bfHidesMoves = () => false; // every level shows the move list
+const blindOn = () => ((settings.blind === 'opp' || settings.blind === 'all') || !!state.bf) && !review;
 function blindHides(p, rv) {
   if (rv || peek || !blindOn()) return false;
+  if (state.bf) return !derived.outcome && !BF_LEVELS[state.bf.level].show(p);
   if (settings.blind === 'all') return true;
   return human() ? false : p.color !== state.player;
 }
@@ -984,7 +998,34 @@ function renderBlind() {
   const on = blindOn() && !derived.outcome;
   $('blind-bar').hidden = !on;
   const b = $('blind-btn');
-  if (b) { const set = settings.blind === 'opp' || settings.blind === 'all'; b.textContent = set ? '👁 Show pieces' : '🙈 Blindfold'; b.classList.toggle('primary', set); }
+  if (b) { const set = settings.blind === 'opp' || settings.blind === 'all'; b.textContent = set ? '👁 Show pieces' : '🙈 Blindfold'; b.classList.toggle('primary', set); b.hidden = !!state.bf; }
+  const lab = $('blind-label'), pk = $('peek');
+  if (state.bf) {
+    const L = BF_LEVELS[state.bf.level], p = state.bf.peeks;
+    lab.textContent = `🙈 Level ${state.bf.level}: ${L.name}` + (p === Infinity || p === null || state.bf.level === 5 ? '' : p > 0 ? ` · ${p} peek${p === 1 ? '' : 's'} left` : ' · no peeks left');
+    pk.hidden = state.bf.level === 5;
+    pk.disabled = !peek && Number.isFinite(state.bf.peeks) && state.bf.peeks <= 0;
+    pk.textContent = `👁 Peek (${PEEK_MS / 1000}s)`;
+  } else { lab.textContent = '🙈 Blindfold'; pk.hidden = false; pk.disabled = false; pk.textContent = '👁 Peek'; }
+}
+// Peeking in blindfold training (levels 1-4): a tap shows the board for 3 seconds and uses up one peek.
+function bfPeek() {
+  if (!state.bf || peek || derived.outcome) return;
+  if (state.bf.level === 5) return;
+  if (Number.isFinite(state.bf.peeks)) {
+    if (state.bf.peeks <= 0) { flash('No peeks left in this game.'); return; }
+    state.bf.peeks--; save();
+  }
+  peek = true; render();
+  clearTimeout(peekTimer);
+  peekTimer = setTimeout(() => { peek = false; render(); }, PEEK_MS);
+}
+async function bfRecord() {
+  if (!state.bf || state.bf.recorded || !derived.outcome || human()) return;
+  state.bf.recorded = true; save();
+  const o = derived.outcome, result = !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss';
+  try { await fetch('/api/blindfold/result', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ level: state.bf.level, result }) }); } catch (e) {}
+  flash(result === 'win' ? `⭐ You beat blindfold level ${state.bf.level}!` : `Blindfold level ${state.bf.level}: ${result === 'draw' ? 'draw' : 'lost'}. Here is the real board.`);
 }
 // The Blindfold button: one tap hides every piece and opens the move box; tap again to see the board.
 function toggleBlindfold() {
@@ -1102,6 +1143,7 @@ function startGame(variant, id, color, opts = {}) {
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
     flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false, savedId: null, takebacks: 0, hintsUsed: 0,
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds, bot: opts.bot || null,
+    bf: opts.bf ? { level: opts.bf, peeks: BF_LEVELS[opts.bf].peeks, recorded: false } : null,
   });
   closeExplorerDialog();
   if (state.mode === 'human') { state.player = 'white'; state.flipped = false; state.opening = null; }
@@ -2044,7 +2086,7 @@ function render() {
       const el = document.createElement('div');
       el.className = 'sq ' + ((rank + file) % 2 ? 'light' : 'dark');
       el.dataset.sq = makeSquare(sq);
-      if (last && (sq === last.from || sq === last.to)) el.classList.add('last');
+      if (last && (sq === last.from || sq === last.to) && !bfHidesMoves()) el.classList.add('last');
       if (sq === selected && !rv) el.classList.add('sel');
       if (!rv && (sq === preSel || (premove && (sq === premove.from || sq === premove.to)))) el.classList.add('pre');
       if (!rv && preTargets.has(sq)) el.classList.add('pdot');
@@ -2054,7 +2096,7 @@ function render() {
       if (v.rules === 'kingofthehill' && (sq === 27 || sq === 28 || sq === 35 || sq === 36)) el.classList.add('hill');
       const p = pos.board.get(sq);
       if (p && !blindHides(p, rv)) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`; el.appendChild(pc); }
-      if (!rv && targets.has(sq)) el.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
+      if (!rv && targets.has(sq) && !(state.bf && !peek && !derived.outcome)) el.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
       if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; el.appendChild(s); }
       if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; el.appendChild(s); }
       frag.appendChild(el);
@@ -2097,7 +2139,7 @@ function render() {
   const startFenNow = rv ? rv.startFen : state.startFen;
   if (v.rules === 'chess' && startFenNow === STANDARD_FEN) {
     const on = openingFor(history.slice(0, rv ? rv.idx : history.length).map(h => h.san));
-    if (on) label += ` · ${on.eco} ${on.name}`;
+    if (on && !bfHidesMoves()) label += ` · ${on.eco} ${on.name}`;
   }
   $('pos-label').textContent = label + (rv && rv.names ? ` · ${rv.names.white} – ${rv.names.black}`
     : !rv && exploring() ? ` · ${state.explore.names.white} – ${state.explore.names.black}${state.explore.event ? ' · ' + state.explore.event : ''}`
@@ -2166,6 +2208,7 @@ function render() {
       html += `<span class="mv${i === ex.idx - 1 ? ' at' : ''}${i >= ex.idx ? ' ahead' : ''}${i >= split ? ' own' : ''}" data-i="${i}">${h.san}</span>`;
     });
   }
+  if (!rv && bfHidesMoves()) html = `<span class="muted">Moves are hidden at level 5 (${history.length} played). Keep the game in your head!</span>`;
   ml.innerHTML = html || '<span class="muted">No moves yet.</span>';
   ml.classList.toggle('exploring', !rv && exploring());
   if (!rv && exploring()) {
@@ -2354,7 +2397,8 @@ function boot() {
   $('blind-btn').onclick = toggleBlindfold;
   $('san-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitTyped(); } });
   $('san-go').onclick = submitTyped;
-  const peekOn = e => { e.preventDefault(); peek = true; render(); }, peekOff = () => { if (peek) { peek = false; render(); } };
+  const peekOn = e => { e.preventDefault(); if (state.bf) { bfPeek(); return; } peek = true; render(); },
+    peekOff = () => { if (state.bf) return; if (peek) { peek = false; render(); } };
   $('peek').addEventListener('pointerdown', peekOn);
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('peek').addEventListener(ev, peekOff);
   $('auto-review').checked = settings.autoReview !== false;
@@ -2487,7 +2531,15 @@ function boot() {
   render();
   setupUserBar();
   const q = new URLSearchParams(location.search);
-  if (q.get('review')) openSavedGame(q.get('review'));
+  if (q.get('bf')) {
+    const level = Math.max(1, Math.min(5, parseInt(q.get('bf'), 10) || 1));
+    let color = q.get('color'); if (color !== 'white' && color !== 'black') color = Math.random() < 0.5 ? 'white' : 'black';
+    if (DIFFICULTY[q.get('strength')]) { state.preset = q.get('strength'); $('difficulty').value = state.preset; }
+    if ($('bot')) $('bot').value = '';
+    history.replaceState(null, '', '/');
+    startGame('standard', 518, color, { tc: 'none', mode: 'engine', bf: level });
+  }
+  else if (q.get('review')) openSavedGame(q.get('review'));
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
   else if (q.get('explore')) exploreDbGame(q.get('explore'));
   else if (q.get('lichess')) exploreLichessGame(q.get('lichess'), q.get('db'));

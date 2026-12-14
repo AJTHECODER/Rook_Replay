@@ -34,7 +34,7 @@ await page('coords.js', 'coords.html', 'coords.html');
 await page('analysis.js', 'analysis.html', 'analysis.html');
 await page('repertoire.js', 'repertoire.html', 'repertoire.html');
 await page('play.js', 'play.html', 'play.html');
-for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html']) writeFileSync('../public/' + f, withPwa(readFileSync('../src/' + f, 'utf8')));
+for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'blindfold.html']) writeFileSync('../public/' + f, withPwa(readFileSync('../src/' + f, 'utf8')));
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',

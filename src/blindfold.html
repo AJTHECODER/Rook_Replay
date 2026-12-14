@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Blindfold training</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --gold:#f2c94c; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:820px; margin:0 auto; padding:14px 12px 40px; }
+header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+h1 { font-size:20px; margin:0; } a { color:var(--accent); }
+.intro { color:var(--muted); margin:4px 0 14px; }
+.opts { display:flex; gap:10px; flex-wrap:wrap; background:var(--panel); border-radius:12px; padding:12px; margin-bottom:14px; align-items:center; }
+.opts label { color:var(--muted); font-size:13px; }
+select, button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+button { cursor:pointer; }
+.level { display:grid; grid-template-columns:64px 1fr auto; gap:12px; align-items:center; background:var(--panel); border-radius:12px; padding:12px; margin-bottom:10px; }
+.num { width:56px; height:56px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:26px; font-weight:800; background:var(--panel2); position:relative; }
+.num .star { position:absolute; top:-8px; right:-8px; font-size:20px; }
+.level.beaten .num { background:#3b3418; color:var(--gold); }
+.level h3 { margin:0 0 2px; font-size:16px; }
+.level .what { color:var(--muted); font-size:14px; }
+.level .rec { font-size:12px; color:var(--muted); margin-top:4px; }
+.level button { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; padding:10px 16px; }
+.mini { display:grid; grid-template-columns:repeat(8, 1fr); width:56px; height:56px; border-radius:6px; overflow:hidden; flex:none; }
+.tips { background:var(--panel); border-radius:12px; padding:12px 14px; color:var(--muted); font-size:14px; margin-top:16px; }
+.tips b { color:var(--text); }
+@media (max-width: 520px) { .level { grid-template-columns:56px 1fr; } .level button { grid-column:1 / -1; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🙈 Blindfold training</h1>
+    <div><a href="/">← Back to chess</a> · <a href="/coords">Coordinates</a> · <a href="/puzzles">Puzzles</a></div>
+  </header>
+  <div class="intro">Play Stockfish while the pieces disappear. Type your moves (e4, Nf3, O-O) or tap the squares. Each level hides more. Beat a level to earn its ⭐.</div>
+
+  <div class="opts">
+    <label for="color">Play as</label>
+    <select id="color"><option value="white">White</option><option value="black">Black</option><option value="random">Random</option></select>
+    <label for="strength">Stockfish</label>
+    <select id="strength"></select>
+  </div>
+
+  <div id="levels"></div>
+
+  <div class="tips">
+    <b>Tips:</b> say the moves in your head as you play. Before each move, picture where every piece is.
+    A peek shows the whole board for 3 seconds: 5 per game at level 1, 3 at level 2, 2 at level 3 and 1 at level 4. Save them for when you're lost.
+    When the game ends you always see the real board, and you can review the game.
+  </div>
+</div>
+<script>
+const LEVELS = [
+  { n: 1, title: 'Pawns only · 5 peeks', what: 'You see every pawn (both sides). All other pieces are hidden. 5 peeks per game, 3 seconds each.' },
+  { n: 2, title: 'Queens and rooks only · 3 peeks', what: 'You see the queens and rooks of both sides. Kings, bishops, knights and pawns are hidden. 3 peeks per game, 3 seconds each.' },
+  { n: 3, title: 'Empty board · 2 peeks', what: 'Every piece is hidden. You can peek twice per game, 3 seconds each.' },
+  { n: 4, title: 'Empty board · 1 peek', what: 'Every piece is hidden. One 3-second peek per game.' },
+  { n: 5, title: 'Pure blindfold', what: 'Every piece is hidden and there are no peeks. The move list is still shown.' },
+];
+const KEY = 'checkblitz-blindfold-opts';
+const $ = id => document.getElementById(id);
+const strengths = [];
+for (let e = 100; e <= 3100; e += 100) strengths.push(['e' + e, e + ' Elo']);
+strengths.push(['max', 'Stockfish Max']);
+let opts = { color: 'white', strength: 'e800' };
+try { opts = Object.assign(opts, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+$('strength').innerHTML = strengths.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+$('strength').value = opts.strength; $('color').value = opts.color;
+const keep = () => { opts = { color: $('color').value, strength: $('strength').value }; try { localStorage.setItem(KEY, JSON.stringify(opts)); } catch (e) {} };
+$('strength').onchange = keep; $('color').onchange = keep;
+function render(rec) {
+  $('levels').innerHTML = LEVELS.map(L => {
+    const r = rec[L.n] || { wins: 0, draws: 0, losses: 0 };
+    const played = r.wins + r.draws + r.losses;
+    return `<div class="level${r.wins ? ' beaten' : ''}">
+      <div class="num">${L.n}${r.wins ? '<span class="star">⭐</span>' : ''}</div>
+      <div><h3>Level ${L.n}: ${L.title}</h3><div class="what">${L.what}</div>
+        <div class="rec">${played ? `Won ${r.wins} · Drawn ${r.draws} · Lost ${r.losses}` : 'Not played yet'}</div></div>
+      <button data-n="${L.n}">Play</button></div>`;
+  }).join('');
+  for (const b of $('levels').querySelectorAll('button')) b.onclick = () => {
+    keep();
+    location.href = `/?bf=${b.dataset.n}&color=${encodeURIComponent(opts.color)}&strength=${encodeURIComponent(opts.strength)}`;
+  };
+}
+render({});
+fetch('/api/blindfold', { credentials: 'same-origin' }).then(r => r.status === 401 ? (location.href = '/login') : r.json()).then(j => j && j.levels && render(j.levels)).catch(() => {});
+</script>
+</body>
+</html>

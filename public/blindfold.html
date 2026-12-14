@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Blindfold training</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --gold:#f2c94c; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:820px; margin:0 auto; padding:14px 12px 40px; }
+header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+h1 { font-size:20px; margin:0; } a { color:var(--accent); }
+.intro { color:var(--muted); margin:4px 0 14px; }
+.opts { display:flex; gap:10px; flex-wrap:wrap; background:var(--panel); border-radius:12px; padding:12px; margin-bottom:14px; align-items:center; }
+.opts label { color:var(--muted); font-size:13px; }
+select, button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+button { cursor:pointer; }
+.level { display:grid; grid-template-columns:64px 1fr auto; gap:12px; align-items:center; background:var(--panel); border-radius:12px; padding:12px; margin-bottom:10px; }
+.num { width:56px; height:56px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:26px; font-weight:800; background:var(--panel2); position:relative; }
+.num .star { position:absolute; top:-8px; right:-8px; font-size:20px; }
+.level.beaten .num { background:#3b3418; color:var(--gold); }
+.level h3 { margin:0 0 2px; font-size:16px; }
+.level .what { color:var(--muted); font-size:14px; }
+.level .rec { font-size:12px; color:var(--muted); margin-top:4px; }
+.level button { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; padding:10px 16px; }
+.mini { display:grid; grid-template-columns:repeat(8, 1fr); width:56px; height:56px; border-radius:6px; overflow:hidden; flex:none; }
+.tips { background:var(--panel); border-radius:12px; padding:12px 14px; color:var(--muted); font-size:14px; margin-top:16px; }
+.tips b { color:var(--text); }
+@media (max-width: 520px) { .level { grid-template-columns:56px 1fr; } .level button { grid-column:1 / -1; } }
+</style>
+<style>
+/* Light site theme (Board settings on the main page). Overrides the dark colours every page defines on :root. */
+html.light { --bg:#f3f4f6; --panel:#ffffff; --panel2:#eceef2; --text:#1c2128; --muted:#5b6470; --line:#d3d8df; --accent:#4e8a39; --bad:#c9372c; --warn:#a46a00; color-scheme: light; }
+html.light body { background:var(--bg); color:var(--text); }
+html.light .status.good, html.light .after { background:#e3f2dc !important; color:#244a17 !important; }
+html.light .status.bad { background:#fbe3e0 !important; color:#7a1f16 !important; }
+html.light button.primary, html.light .btn.primary { color:#fff !important; }
+html.light #install-sheet .box { background:#fff; color:#1c2128; }
+</style>
+<script>try { if ((JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}).site === 'light') document.documentElement.classList.add('light'); } catch (e) {}</script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CheckBlitz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+#install-sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px; }
+#install-sheet[hidden] { display:none; }
+#install-sheet .box { background:#24282f; color:#e8e6e3; border-radius:14px; padding:18px; max-width:420px; width:100%; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+#install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
+#install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
+#install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
+#install-sheet .muted { color:#9aa0a8; font-size:13px; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:8px; border:0; background:#7fb069; color:#102010; font-weight:700; cursor:pointer; }
+.install-app[hidden] { display:none !important; }
+</style>
+<script>
+(function () {
+  // Install as an app: service worker (offline + installable) and the "Install app" button.
+  if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  var promptEvent = null;
+  var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
+  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  function steps() {
+    var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
+    var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
+    if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
+  }
+  function sheet() {
+    var el = document.getElementById('install-sheet');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'install-sheet';
+      el.innerHTML = '<div class="box" role="dialog" aria-label="Install CheckBlitz"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+        '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
+        steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.hidden = true; });
+      document.body.appendChild(el);
+    }
+    el.hidden = false;
+  }
+  window.rrInstall = function () {
+    if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
+    sheet();
+  };
+  addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.install-app').forEach(function (b) {
+      if (standalone()) { b.hidden = true; return; }
+      b.hidden = false;
+      b.addEventListener('click', function (e) { e.preventDefault(); window.rrInstall(); });
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🙈 Blindfold training</h1>
+    <div><a href="/">← Back to chess</a> · <a href="/coords">Coordinates</a> · <a href="/puzzles">Puzzles</a></div>
+  </header>
+  <div class="intro">Play Stockfish while the pieces disappear. Type your moves (e4, Nf3, O-O) or tap the squares. Each level hides more. Beat a level to earn its ⭐.</div>
+
+  <div class="opts">
+    <label for="color">Play as</label>
+    <select id="color"><option value="white">White</option><option value="black">Black</option><option value="random">Random</option></select>
+    <label for="strength">Stockfish</label>
+    <select id="strength"></select>
+  </div>
+
+  <div id="levels"></div>
+
+  <div class="tips">
+    <b>Tips:</b> say the moves in your head as you play. Before each move, picture where every piece is.
+    A peek shows the whole board for 3 seconds: 5 per game at level 1, 3 at level 2, 2 at level 3 and 1 at level 4. Save them for when you're lost.
+    When the game ends you always see the real board, and you can review the game.
+  </div>
+</div>
+<script>
+const LEVELS = [
+  { n: 1, title: 'Pawns only · 5 peeks', what: 'You see every pawn (both sides). All other pieces are hidden. 5 peeks per game, 3 seconds each.' },
+  { n: 2, title: 'Queens and rooks only · 3 peeks', what: 'You see the queens and rooks of both sides. Kings, bishops, knights and pawns are hidden. 3 peeks per game, 3 seconds each.' },
+  { n: 3, title: 'Empty board · 2 peeks', what: 'Every piece is hidden. You can peek twice per game, 3 seconds each.' },
+  { n: 4, title: 'Empty board · 1 peek', what: 'Every piece is hidden. One 3-second peek per game.' },
+  { n: 5, title: 'Pure blindfold', what: 'Every piece is hidden and there are no peeks. The move list is still shown.' },
+];
+const KEY = 'checkblitz-blindfold-opts';
+const $ = id => document.getElementById(id);
+const strengths = [];
+for (let e = 100; e <= 3100; e += 100) strengths.push(['e' + e, e + ' Elo']);
+strengths.push(['max', 'Stockfish Max']);
+let opts = { color: 'white', strength: 'e800' };
+try { opts = Object.assign(opts, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+$('strength').innerHTML = strengths.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+$('strength').value = opts.strength; $('color').value = opts.color;
+const keep = () => { opts = { color: $('color').value, strength: $('strength').value }; try { localStorage.setItem(KEY, JSON.stringify(opts)); } catch (e) {} };
+$('strength').onchange = keep; $('color').onchange = keep;
+function render(rec) {
+  $('levels').innerHTML = LEVELS.map(L => {
+    const r = rec[L.n] || { wins: 0, draws: 0, losses: 0 };
+    const played = r.wins + r.draws + r.losses;
+    return `<div class="level${r.wins ? ' beaten' : ''}">
+      <div class="num">${L.n}${r.wins ? '<span class="star">⭐</span>' : ''}</div>
+      <div><h3>Level ${L.n}: ${L.title}</h3><div class="what">${L.what}</div>
+        <div class="rec">${played ? `Won ${r.wins} · Drawn ${r.draws} · Lost ${r.losses}` : 'Not played yet'}</div></div>
+      <button data-n="${L.n}">Play</button></div>`;
+  }).join('');
+  for (const b of $('levels').querySelectorAll('button')) b.onclick = () => {
+    keep();
+    location.href = `/?bf=${b.dataset.n}&color=${encodeURIComponent(opts.color)}&strength=${encodeURIComponent(opts.strength)}`;
+  };
+}
+render({});
+fetch('/api/blindfold', { credentials: 'same-origin' }).then(r => r.status === 401 ? (location.href = '/login') : r.json()).then(j => j && j.levels && render(j.levels)).catch(() => {});
+</script>
+</body>
+</html>
