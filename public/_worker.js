@@ -1919,6 +1919,7 @@ async function profile(env, viewer, name, url) {
     bestStreak: P.bestStreak,
     badges: P.badges.filter((b) => b.earned).map(({ id, icon, name: name2, desc }) => ({ id, icon, name: name2, desc })),
     badgeTotal: P.badges.length,
+    moves: await brilliantTotals(env, u.id),
     bestWins,
     recent: recent.results.map((g) => ({ ...g, share: shareOf[g.id] || null, id: isMe || viewer.role === "admin" ? g.id : null }))
   });
@@ -2272,7 +2273,7 @@ async function myStats(env, user) {
     `SELECT preset, COUNT(*) AS games, SUM(result = 'win') AS wins, SUM(result = 'draw') AS draws, SUM(result = 'loss') AS losses
      FROM games WHERE user_id = ? GROUP BY preset ORDER BY games DESC`
   ).bind(user.id).all();
-  return json({ byVariant: results, byLevel: byLevel.results, rating: await userRating(env, user.id), variantRatings: await variantRatings(env, user.id) });
+  return json({ byVariant: results, byLevel: byLevel.results, rating: await userRating(env, user.id), variantRatings: await variantRatings(env, user.id), moves: await brilliantTotals(env, user.id) });
 }
 async function leaderboard(env) {
   const { results } = await env.DB.prepare(
@@ -2595,8 +2596,17 @@ async function mistakesDelete(env, user, id) {
 var reviewedTable = false;
 async function ensureReviewed(env) {
   if (reviewedTable) return;
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS reviewed_games (user_id INTEGER NOT NULL, game_id INTEGER NOT NULL, reviewed_at INTEGER NOT NULL, PRIMARY KEY (user_id, game_id))").run();
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS reviewed_games (user_id INTEGER NOT NULL, game_id INTEGER NOT NULL, reviewed_at INTEGER NOT NULL, PRIMARY KEY (user_id, game_id))"),
+    // How many brilliant and great moves the player made in each reviewed game (one row per game, so re-reviewing never double-counts).
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS review_counts (user_id INTEGER NOT NULL, game_id INTEGER NOT NULL, brilliant INTEGER NOT NULL, great INTEGER NOT NULL, PRIMARY KEY (user_id, game_id))")
+  ]);
   reviewedTable = true;
+}
+async function brilliantTotals(env, userId) {
+  await ensureReviewed(env);
+  const r = await env.DB.prepare("SELECT COALESCE(SUM(brilliant), 0) AS brilliant, COALESCE(SUM(great), 0) AS great, COUNT(*) AS games FROM review_counts WHERE user_id = ?").bind(userId).first();
+  return { brilliant: r.brilliant, great: r.great, reviewed: r.games };
 }
 async function reviewedList(env, user) {
   await ensureReviewed(env);
@@ -2605,12 +2615,18 @@ async function reviewedList(env, user) {
 }
 async function reviewedMark(request, env, user) {
   await ensureReviewed(env);
-  const id = parseInt((await readJson(request)).id, 10);
+  const b = await readJson(request);
+  const id = parseInt(b.id, 10);
   if (!(id > 0)) return err("Bad game.");
-  const g = await env.DB.prepare("SELECT 1 FROM games WHERE id = ? AND user_id = ?").bind(id, user.id).first();
+  const g = await env.DB.prepare("SELECT ply_count FROM games WHERE id = ? AND user_id = ?").bind(id, user.id).first();
   if (!g) return err("Not your game.", 404);
-  await env.DB.prepare("INSERT OR REPLACE INTO reviewed_games (user_id, game_id, reviewed_at) VALUES (?, ?, ?)").bind(user.id, id, now()).run();
-  return json({ ok: true });
+  const cap = Math.ceil((g.ply_count || 0) / 2);
+  const br = Math.max(0, Math.min(cap, parseInt(b.brilliant, 10) || 0)), gr = Math.max(0, Math.min(cap, parseInt(b.great, 10) || 0));
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR REPLACE INTO reviewed_games (user_id, game_id, reviewed_at) VALUES (?, ?, ?)").bind(user.id, id, now()),
+    env.DB.prepare("INSERT OR REPLACE INTO review_counts (user_id, game_id, brilliant, great) VALUES (?, ?, ?, ?)").bind(user.id, id, br, gr)
+  ]);
+  return json({ ok: true, totals: await brilliantTotals(env, user.id) });
 }
 async function handleApi(request, env, path) {
   const method = request.method;

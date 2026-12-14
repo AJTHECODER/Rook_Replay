@@ -1833,7 +1833,15 @@ async function startReview(g) {
   review.done = true;
   render();
   saveMistakes(review);
-  if (review.gameId && review.mine) fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: review.gameId }) }).catch(() => {});
+  if (review.gameId && review.mine) {
+    // Count my brilliant and great moves in this game toward my lifetime totals.
+    const rv = review, mineOf = cls => rv.history.filter((h, i) => h.color === rv.player && rv.moves[i] && rv.moves[i].cls === cls).length;
+    const brilliant = mineOf('brilliant'), great = mineOf('great');
+    fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: rv.gameId, brilliant, great }) })
+      .then(r => r.json()).then(j => {
+        if (brilliant && j && j.totals) flash(`💎 ${brilliant === 1 ? 'A brilliant move' : brilliant + ' brilliant moves'} in this game — ${j.totals.brilliant} in total!`);
+      }).catch(() => {});
+  }
 }
 
 // ---------------------------------------------------------------- learn from your mistakes

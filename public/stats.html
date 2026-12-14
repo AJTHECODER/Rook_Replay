@@ -225,10 +225,12 @@ function renderProgress(P) {
   $('badges').innerHTML = P.badges.map(b => `<div class="badge ${b.earned ? 'on' : ''}" title="${esc(b.desc)}"><div class="ic">${b.icon}</div><b>${esc(b.name)}</b><span>${esc(b.desc)}</span>
     ${b.earned ? '' : `<div class="pr"><i style="width:${100 * b.have / b.need}%"></i></div><span>${b.have}/${b.need}</span>`}</div>`).join('');
 }
+let MOVES = null;
+const brillTile = () => MOVES ? `<div class="tile" title="Counted from the games you have reviewed (${MOVES.reviewed})"><b>💎 ${MOVES.brilliant}</b><span>Brilliant moves · ${MOVES.great} great</span></div>` : '';
 function renderRating(R) {
   if (!R || !R.games) {
     $('rt-big').textContent = '—';
-    $('rt-tiles').innerHTML = '<div class="muted">No rating yet — finish a rated game against Stockfish.</div>';
+    $('rt-tiles').innerHTML = '<div class="muted">No rating yet — finish a rated game against Stockfish.</div>' + brillTile();
     return;
   }
   $('rt-big').textContent = R.rating + (R.provisional ? '?' : '');
@@ -238,7 +240,7 @@ function renderRating(R) {
     <div class="tile ${last.d >= 0 ? 'w' : 'l'}"><b>${last.d >= 0 ? '+' : ''}${last.d}</b><span>Last game</span></div>
     <div class="tile"><b>${R.peak || '—'}</b><span>Highest (after 10 games)</span></div>
     <div class="tile w"><b>${R.bestWin ? R.bestWin.opp : '—'}</b><span>Best win (bot level)</span></div>
-    <div class="tile"><b>${w}/${d}/${R.games - w - d}</b><span>Won / drawn / lost</span></div>`;
+    <div class="tile"><b>${w}/${d}/${R.games - w - d}</b><span>Won / drawn / lost</span></div>` + brillTile();
   const pts = [1000].concat(R.history.map(h => h.r));
   if (pts.length < 2) return;
   const g = $('rt-graph'); g.hidden = false;
@@ -274,6 +276,7 @@ async function api(url) {
     <td>${esc(g.variant === 'bughouse' ? 'Stockfish team' : g.opponent ? '👥 ' + g.opponent : levelName(g.preset))}</td><td>${Math.ceil(g.ply_count / 2)}</td><td>${esc(g.time_control || '—')}</td>
     <td><a class="btn${reviewed.has(g.id) ? ' done' : ''}" href="${g.variant === 'bughouse' ? '/bughouse?review=' : '/?review='}${g.id}"${reviewed.has(g.id) ? ' title="Already reviewed: open it again"' : ''}>${reviewed.has(g.id) ? '✓ Reviewed' : 'Review'}</a></td></tr>`).join('')
     || '<tr><td colspan="8" class="muted">No games yet.</td></tr>';
+  MOVES = stats.moves || null;
   renderRating(stats.rating);
   $('vratings').innerHTML = (stats.variantRatings || []).map(v => `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><b>${v.rating}${v.provisional ? '?' : ''}</b></td><td>${v.games}</td><td>${v.peak || '—'}</td></tr>`).join('')
     || '<tr><td colspan="4" class="muted">Play a variant against Stockfish to get a rating for it.</td></tr>';
