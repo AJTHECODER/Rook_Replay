@@ -1400,7 +1400,7 @@ function finishBackgroundReview(R) {
     .then(r => r.json()).then(j => {
       if (brilliant && j && j.totals && !review) {
         const when = job && job.date ? new Date(Number(job.date)).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'an older game';
-        flash(`💎 Found ${brilliant === 1 ? 'a brilliant move' : brilliant + ' brilliant moves'} in your game from ${when} — ${j.totals.brilliant} in total!`);
+        flash(`<span class="bril" title="Brilliant">!!</span> Found ${brilliant === 1 ? 'a brilliant move' : brilliant + ' brilliant moves'} in your game from ${escH(when)} — ${j.totals.brilliant} in total!`, true);
       }
     }).catch(() => {});
   bgJob = null;
@@ -1409,7 +1409,7 @@ function finishBackgroundReview(R) {
 function reviewSummary(rv) {
   const mine = rv.history.map((h, i) => h.color === rv.player && rv.moves[i] ? rv.moves[i].cls : null).filter(Boolean);
   const n = c => mine.filter(x => x === c).length;
-  const parts = [['brilliant', '💎', 'brilliant'], ['great', '❗', 'great'], ['best', '★', 'best'], ['excellent', '👍', 'excellent'], ['good', '✓', 'good'],
+  const parts = [['brilliant', '!!', 'brilliant'], ['great', '!', 'great'], ['best', '★', 'best'], ['excellent', '✓', 'excellent'], ['good', '✓', 'good'],
     ['inaccuracy', '?!', 'inaccuracy'], ['mistake', '?', 'mistake'], ['blunder', '??', 'blunder']].map(([c, i, l]) => [n(c), i, l]).filter(([k]) => k);
   const good = n('brilliant') + n('great') + n('best') + n('excellent') + n('good'), bad = n('inaccuracy') + n('mistake') + n('blunder');
   return { good, bad, text: parts.map(([k, i, l]) => `${i} ${k} ${k > 1 ? (l === 'inaccuracy' ? 'inaccuracies' : l === 'best' ? 'best' : l + 's') : l}`).join(' · '), acc: rv.acc && rv.acc[rv.player] };
@@ -1445,8 +1445,8 @@ async function saveGameToServer() {
 }
 
 let flashTimer = null;
-function flash(msg) {
-  const el = $('flash'); el.textContent = msg; el.hidden = false;
+function flash(msg, html = false) {
+  const el = $('flash'); if (html) el.innerHTML = msg; else el.textContent = msg; el.hidden = false;
   clearTimeout(flashTimer); flashTimer = setTimeout(() => { el.hidden = true; }, 2800);
 }
 
@@ -1945,7 +1945,7 @@ async function startReview(g, opts = {}) {
     const brilliant = mineOf('brilliant'), great = mineOf('great');
     fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: rv.gameId, brilliant, great }) })
       .then(r => r.json()).then(j => {
-        if (brilliant && j && j.totals) setTimeout(() => flash(`💎 ${brilliant === 1 ? 'A brilliant move' : brilliant + ' brilliant moves'} in this game — ${j.totals.brilliant} in total!`), autoReviewing ? 3500 : 0);
+        if (brilliant && j && j.totals) setTimeout(() => flash(`<span class="bril" title="Brilliant">!!</span> ${brilliant === 1 ? 'A brilliant move' : brilliant + ' brilliant moves'} in this game — ${j.totals.brilliant} in total!`, true), autoReviewing ? 3500 : 0);
       }).catch(() => {});
   }
   // The move count summary, shown after every review (and right after the game when the review starts by itself).

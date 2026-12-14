@@ -40,6 +40,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .goal .gb { flex:1; height:8px; border-radius:4px; background:var(--panel2); overflow:hidden; } .goal .gb i { display:block; height:100%; background:var(--accent); }
 .goal .gl { min-width:200px; } .goal.done .gl { color:var(--accent); }
 .badges { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+.bril, .tile .bril { display:inline-flex; align-items:center; justify-content:center; width:1.9em; height:1.9em; border-radius:50%; background:#26c2a3; color:#fff !important; font-weight:900; font-size:.66em !important; margin:0 !important; letter-spacing:-.05em; vertical-align:.15em; line-height:1; font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif; }
 .badge { background:var(--panel2); border-radius:10px; padding:10px; text-align:center; opacity:.45; filter:grayscale(1); }
 .badge.on { opacity:1; filter:none; outline:1px solid rgba(127,176,105,.5); }
 .badge .ic { font-size:30px; } .badge b { display:block; margin-top:4px; } .badge span { color:var(--muted); font-size:12px; display:block; }
@@ -157,7 +158,7 @@ function renderProgress(P) {
     ${b.earned ? '' : `<div class="pr"><i style="width:${100 * b.have / b.need}%"></i></div><span>${b.have}/${b.need}</span>`}</div>`).join('');
 }
 let MOVES = null;
-const brillTile = () => MOVES ? `<div class="tile" title="Counted from the games you have reviewed (${MOVES.reviewed})"><b>💎 ${MOVES.brilliant}</b><span>Brilliant moves · ${MOVES.great} great</span></div>` : '';
+const brillTile = () => MOVES ? `<div class="tile" title="Counted from the games you have reviewed (${MOVES.reviewed})"><b><span class="bril" title="Brilliant">!!</span> ${MOVES.brilliant}</b><span>Brilliant moves · ${MOVES.great} great</span></div>` : '';
 function renderRating(R) {
   if (!R || !R.games) {
     $('rt-big').textContent = '—';

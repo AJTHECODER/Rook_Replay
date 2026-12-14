@@ -40,6 +40,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .goal .gb { flex:1; height:8px; border-radius:4px; background:var(--panel2); overflow:hidden; } .goal .gb i { display:block; height:100%; background:var(--accent); }
 .goal .gl { min-width:200px; } .goal.done .gl { color:var(--accent); }
 .badges { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+.bril, .tile .bril { display:inline-flex; align-items:center; justify-content:center; width:1.9em; height:1.9em; border-radius:50%; background:#26c2a3; color:#fff !important; font-weight:900; font-size:.66em !important; margin:0 !important; letter-spacing:-.05em; vertical-align:.15em; line-height:1; font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif; }
 .badge { background:var(--panel2); border-radius:10px; padding:10px; text-align:center; opacity:.45; filter:grayscale(1); }
 .badge.on { opacity:1; filter:none; outline:1px solid rgba(127,176,105,.5); }
 .badge .ic { font-size:30px; } .badge b { display:block; margin-top:4px; } .badge span { color:var(--muted); font-size:12px; display:block; }
@@ -100,7 +101,7 @@ const day = t => new Date(Number(t)).toLocaleDateString(undefined, { day: 'numer
     <div class="tile"><b>${P.puzzles ? P.puzzles.rating : '—'}</b><span>Puzzle rating${P.puzzles ? ' · ' + P.puzzles.solved + ' solved' : ''}</span></div>
     <div class="tile"><b>🔥 ${P.streak}</b><span>Day streak (best ${P.bestStreak})</span></div>
     <div class="tile"><b>${T.games}</b><span>Games · ${T.wins}W ${T.draws}D ${T.losses}L</span></div>
-    <div class="tile" title="From reviewed games"><b>💎 ${P.moves ? P.moves.brilliant : 0}</b><span>Brilliant moves · ${P.moves ? P.moves.great : 0} great</span></div>`;
+    <div class="tile" title="From reviewed games"><b><span class="bril" title="Brilliant">!!</span> ${P.moves ? P.moves.brilliant : 0}</b><span>Brilliant moves · ${P.moves ? P.moves.great : 0} great</span></div>`;
   if (R.history.length > 1) {
     const g = $('pf-graph'); g.hidden = false;
     const pts = [1000].concat(R.history), W = Math.max(300, g.clientWidth || 600), H = 120;
