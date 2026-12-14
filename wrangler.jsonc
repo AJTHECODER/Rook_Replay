@@ -1,7 +1,7 @@
 // Used when this repository is deployed as a Cloudflare Worker (Workers & Pages > Import a repository).
 // Cloudflare Pages ignores this file and serves the "public" folder with public/_worker.js.
 {
-  "name": "chess2",
+  "name": "learn",
   "main": "public/_worker.js",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
