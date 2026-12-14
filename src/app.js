@@ -229,9 +229,12 @@ function replay(startFen, ucis, rules) {
   const bump = p => { const k = repetitionKey(p); reps.set(k, (reps.get(k) || 0) + 1); return reps.get(k); };
   bump(pos);
   let lastRep = 1;
-  for (const uci of ucis) {
-    const move = parseUci(uci);
+  for (const raw of ucis) {
+    const parsed = parseUci(raw);
+    // Saved or imported games may write castling as e1g1; the engines here run in Chess960 mode and need e1h1.
+    const move = parsed && normalizeMove(pos, parsed);
     if (!move || !pos.isLegal(move)) break;
+    const uci = makeUci(move);
     const color = pos.turn;
     const moveNumber = pos.fullmoves;
     const san = sanOf(pos, move);
@@ -699,6 +702,7 @@ async function maybeEngineMove() {
   const { pos, outcome } = derived;
   const engine = currentEngine();
   if (review || human() || outcome || pos.turn === state.player || thinking) return;
+  cancelBackgroundReview();
   stopEngines(); // stop any analysis
   // Opening practice: Stockfish plays a book reply while the line lasts.
   if (inPractice()) {
@@ -852,6 +856,7 @@ async function runAnalysis() {
   if (clockOn() && !hintMove) return; // no engine help shown during timed games
   const pos = derived.pos;
   const variantAtStart = state.variant;
+  if (bgJob) cancelBackgroundReview();
   const res = await engine.search({
     variant: VARIANTS[state.variant].uci, c960: !!VARIANTS[state.variant].c960, position: enginePositionFor(state.variant, state.startFen, derived.history),
     skill: 20, limit: false, multipv: 3, ms: 700, depth: null,
@@ -1129,6 +1134,7 @@ function askPromotion(color, allowKing) {
 
 // ---------------------------------------------------------------- controls
 function startGame(variant, id, color, opts = {}) {
+  cancelBackgroundReview();
   clearPremove();
   if (review) exitReview(true);
   stopEngines();
@@ -1353,6 +1359,52 @@ function renderMyRating() {
   el.title = myRating.games ? `Your CheckBlitz rating vs the bots (${myRating.games} rated game${myRating.games === 1 ? '' : 's'}${myRating.provisional ? ', provisional' : ''})` : 'Play a rated game against Stockfish to get a rating';
 }
 let autoReviewing = false;
+// ---------------------------------------------------------------- counting brilliant moves in past games
+// While you're not playing or reviewing, older saved games are reviewed quietly, one at a time, with the same
+// checks as a normal review, and their brilliant and great moves are added to your totals.
+let bgJob = null, bgTimer = null, bgDone = new Set();
+const bgIdle = () => !!me && !review && !thinking && !exploring() && (!!derived.outcome || state.moves.length === 0) && !document.hidden;
+function cancelBackgroundReview() {
+  if (!bgJob) return;
+  bgJob = null;
+  try { stopEngines(); } catch (e) {}
+  scheduleBackgroundReview(30000);
+}
+function scheduleBackgroundReview(ms = 15000) { clearTimeout(bgTimer); bgTimer = setTimeout(runBackgroundReview, ms); }
+async function runBackgroundReview() {
+  if (bgJob || settings.countPast === false) return;
+  if (!bgIdle()) { scheduleBackgroundReview(30000); return; }
+  try {
+    const [rl, gl] = await Promise.all([fetch('/api/reviewed', { credentials: 'same-origin' }).then(r => r.json()), fetch('/api/games', { credentials: 'same-origin' }).then(r => r.json())]);
+    const reviewed = new Set(rl.ids || []);
+    const todo = (gl.games || []).filter(g => !reviewed.has(g.id) && !bgDone.has(g.id) && VARIANTS[g.variant] && g.variant !== 'bughouse' && g.ply_count >= 2);
+    if (!todo.length) return; // everything is counted
+    const pick = todo[0];
+    bgDone.add(pick.id);
+    const full = await fetch(`/api/games/${pick.id}`, { credentials: 'same-origin' }).then(r => r.json());
+    const g = full.game;
+    if (!g || !bgIdle()) { bgDone.delete(pick.id); scheduleBackgroundReview(30000); return; }
+    bgJob = { id: g.id, gen: null, date: g.created_at, left: todo.length - 1 };
+    const ending = g.termination ? { winner: g.result === 'draw' ? null : (g.result === 'win' ? g.player_color : opposite(g.player_color)), termination: g.termination } : null;
+    await startReview({ variant: g.variant, startFen: g.start_fen, moves: g.moves, player: g.player_color, preset: g.preset, tc: g.time_control || 'none',
+      opening: g.opening, outcome: ending, you: g.username, gameId: g.id, mine: true, notes: [], share: null }, { headless: true });
+  } catch (e) { bgJob = null; }
+  if (bgJob) { bgJob = null; } // finished (or gave up on) this game
+  scheduleBackgroundReview(4000);
+}
+function finishBackgroundReview(R) {
+  const job = bgJob;
+  const mineOf = cls => R.history.filter((h, i) => h.color === R.player && R.moves[i] && R.moves[i].cls === cls).length;
+  const brilliant = mineOf('brilliant'), great = mineOf('great');
+  fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: R.gameId, brilliant, great }) })
+    .then(r => r.json()).then(j => {
+      if (brilliant && j && j.totals && !review) {
+        const when = job && job.date ? new Date(Number(job.date)).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'an older game';
+        flash(`💎 Found ${brilliant === 1 ? 'a brilliant move' : brilliant + ' brilliant moves'} in your game from ${when} — ${j.totals.brilliant} in total!`);
+      }
+    }).catch(() => {});
+  bgJob = null;
+}
 // After a review: count my moves by label and show a short summary.
 function reviewSummary(rv) {
   const mine = rv.history.map((h, i) => h.color === rv.player && rv.moves[i] ? rv.moves[i].cls : null).filter(Boolean);
@@ -1724,24 +1776,25 @@ function renderReport(rv) {
   el.innerHTML = html;
   for (const b of el.querySelectorAll('[data-ply]')) b.onclick = () => reviewGo(+b.dataset.ply + 1);
 }
-async function startReview(g) {
-  clearPremove();
-  stopEngines(); thinking = false; clearSelection(); hintMove = null;
+async function startReview(g, opts = {}) {
+  const headless = !!opts.headless;
+  if (!headless) { cancelBackgroundReview(); clearPremove(); stopEngines(); thinking = false; clearSelection(); hintMove = null; }
   const rules = VARIANTS[g.variant].rules;
   const r = replay(g.startFen, g.moves, rules);
   const outcome = g.outcome || rulesOutcome(r.pos, r.lastRep, rules);
   const useBook = (g.variant === 'standard' || g.variant === 'chess960') && g.startFen === STANDARD_FEN;
   const myGen = Math.random();
-  review = {
+  const R = {
     ...g, rules, positions: r.positions, history: r.history, outcome, idx: r.history.length,
     flipped: g.player === 'black', results: [], moves: [], targets: [], captured: [], lineSac: [], unreal: null, done: false, gen: myGen, progress: 0,
     useBook, pgn: pgnFor({ ...g, outcome, history: r.history, you: g.you || (me ? me.username : 'You') }),
     noteMap: Object.fromEntries((g.notes || []).map(n => [n.ply, n.text])),
   };
-  render();
+  if (headless) bgJob.gen = myGen; else { review = R; render(); }
+  const alive = () => headless ? !!(bgJob && bgJob.gen === myGen) : !!(review && review === R && R.gen === myGen);
   const engine = ensureEngine(g.variant);
   await engine.startPromise;
-  if (!review || review.gen !== myGen || engine.failed) { render(); return; }
+  if (!alive() || engine.failed) { if (!headless) render(); return; }
   const n = r.positions.length;
   // Analyse one position (scores from the side to move's point of view). Returns null if interrupted.
   const analysePos = async (i, ms) => {
@@ -1760,14 +1813,14 @@ async function startReview(g) {
   };
   // Quick pass over every position.
   for (let i = 0; i < n; i++) {
-    if (!review || review.gen !== myGen) return;
+    if (!alive()) return;
     const item = await analysePos(i, settings.reviewDepth === 'full' ? REVIEW_MS * 4 : REVIEW_MS);
-    if (!review || review.gen !== myGen) return;
+    if (!alive()) return;
     if (!item) { i--; continue; } // an engine search was interrupted; retry this position
-    review.results[i] = item;
-    review.progress = (i + 1) / n * 0.8;
-    renderReviewPanel();
-    if (i === review.idx) renderReviewBar();
+    R.results[i] = item;
+    R.progress = (i + 1) / n * 0.8;
+    if (headless && bgJob) bgJob.progress = R.progress;
+    if (!headless) { renderReviewPanel(); if (i === R.idx) renderReviewBar(); }
   }
   const sans = r.history.map(h => h.san);
   // Material the mover leaves hanging with this move (a sacrifice), net of anything just captured.
@@ -1786,9 +1839,9 @@ async function startReview(g) {
       const v = dest ? gain - captured : gain;
       if (v > sac) { sac = v; target = { sq, from }; }
     }
-    if (review.unreal && review.unreal.has(i)) { sac = 0; target = null; }
+    if (R.unreal && R.unreal.has(i)) { sac = 0; target = null; }
     // Also count material actually given up in Stockfish's best line (opponent takes, we can't take back).
-    const b = review.results[i + 1];
+    const b = R.results[i + 1];
     // Compare after the opponent's reply and our answer (2 plies) and two more (4 plies): material that is
     // still missing at both points was really given up, not just traded.
     if (b && b.pv && b.pv.length >= 2) {
@@ -1797,17 +1850,17 @@ async function startReview(g) {
         const m = engineMove(p, b.pv[k]); if (!m) break; p.play(m);
         if (k === 1 || k === 3) losses.push(balance(before, h.color) - balance(p, h.color));
       }
-      if (losses.length) { const pvSac = Math.min(...losses); if (pvSac >= 2 && pvSac >= sac) { sac = pvSac; target = null; review.lineSac[i] = pvSac; } }
+      if (losses.length) { const pvSac = Math.min(...losses); if (pvSac >= 2 && pvSac >= sac) { sac = pvSac; target = null; R.lineSac[i] = pvSac; } }
     }
-    review.targets[i] = target;
-    review.captured[i] = captured;
+    R.targets[i] = target;
+    R.captured[i] = captured;
     return sac;
   };
   // Is a sacrifice real? Let the opponent take, ask Stockfish for our best answer, and see whether the
   // material is still given up afterwards (or we mate). Rxd5 in the Gold Coins game fails this: after
   // ...exd5 White simply wins the rook back with Qxe8+.
   const sacrificeIsReal = async i => {
-    const t = review.targets[i];
+    const t = R.targets[i];
     if (!t) return true; // the material was really given up in Stockfish's own line
     const h = r.history[i], p = r.positions[i + 1].clone();
     const a = p.board.get(t.from);
@@ -1830,8 +1883,8 @@ async function startReview(g) {
   const classifyAll = () => {
     for (let i = 0; i < r.history.length; i++) {
       const h = r.history[i];
-      const a = review.results[i], b = review.results[i + 1];
-      const book = review.useBook && !!bookNode(null, sans.slice(0, i + 1));
+      const a = R.results[i], b = R.results[i + 1];
+      const book = R.useBook && !!bookNode(null, sans.slice(0, i + 1));
       const sac = book ? 0 : sacrificeOf(i);
       const { cls, loss } = classify({
         book, isBest: a.best === h.uci, wBest: a.w, wAfter: 100 - b.w, wSecond: a.w2, sacrifice: sac >= 2,
@@ -1840,55 +1893,55 @@ async function startReview(g) {
       });
       let bestSan = null;
       if (a.best && a.best !== h.uci) { const bm = engineMove(r.positions[i], a.best); if (bm) bestSan = sanOf(r.positions[i], bm); }
-      review.moves[i] = { cls, loss, acc: book ? 100 : moveAccuracy(loss), best: a.best, bestSan, sac };
-      try { review.moves[i].why = explainMove({ i, h, a, b, cls, bestSan, forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
-        target: review.targets[i], captured: review.captured[i] || 0, lineSac: review.lineSac[i] || 0, positions: r.positions }); } catch (e) { review.moves[i].why = null; }
+      R.moves[i] = { cls, loss, acc: book ? 100 : moveAccuracy(loss), best: a.best, bestSan, sac };
+      try { R.moves[i].why = explainMove({ i, h, a, b, cls, bestSan, forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
+        target: R.targets[i], captured: R.captured[i] || 0, lineSac: R.lineSac[i] || 0, positions: r.positions }); } catch (e) { R.moves[i].why = null; }
     }
   };
   classifyAll();
   // Double-check the key moves with a longer search: possible brilliancies, great moves, mistakes and blunders.
   const key = [];
-  review.moves.forEach((m, i) => {
+  R.moves.forEach((m, i) => {
     if (m.cls === 'book') return;
     const pr = m.sac >= 2 ? 0 : m.cls === 'blunder' ? 1 : m.cls === 'mistake' ? 2 : m.cls === 'great' ? 3 : m.cls === 'brilliant' ? 0 : 9;
     if (pr < 9) key.push([pr, i]);
   });
   key.sort((x, y) => x[0] - y[0]);
   const toCheck = [...new Set(key.slice(0, 14).flatMap(([, i]) => [i, i + 1]))].sort((x, y) => x - y);
-  review.phase = 'verify';
+  R.phase = 'verify';
   for (let k = 0; k < toCheck.length; k++) {
     const i = toCheck[k];
-    if (!review || review.gen !== myGen) return;
-    if (review.results[i] && review.results[i].end) continue;
+    if (!alive()) return;
+    if (R.results[i] && R.results[i].end) continue;
     const item = await analysePos(i, settings.reviewDepth === 'full' ? REVIEW_MS * 10 : REVIEW_MS * 4);
-    if (!review || review.gen !== myGen) return;
-    if (item) review.results[i] = item;
-    review.progress = 0.8 + 0.2 * (k + 1) / toCheck.length;
-    renderReviewPanel();
-    if (i === review.idx) renderReviewBar();
+    if (!alive()) return;
+    if (item) R.results[i] = item;
+    R.progress = 0.8 + 0.2 * (k + 1) / toCheck.length;
+    if (!headless) { renderReviewPanel(); if (i === R.idx) renderReviewBar(); }
   }
   classifyAll();
   // Make sure every Brilliant really is a sacrifice.
-  review.unreal = new Set();
-  for (let i = 0; i < review.moves.length; i++) {
-    if (!review || review.gen !== myGen) return;
-    if (review.moves[i].cls !== 'brilliant') continue;
-    if (!(await sacrificeIsReal(i))) review.unreal.add(i);
+  R.unreal = new Set();
+  for (let i = 0; i < R.moves.length; i++) {
+    if (!alive()) return;
+    if (R.moves[i].cls !== 'brilliant') continue;
+    if (!(await sacrificeIsReal(i))) R.unreal.add(i);
   }
-  if (!review || review.gen !== myGen) return;
-  if (review.unreal.size) classifyAll();
+  if (!alive()) return;
+  if (R.unreal.size) classifyAll();
   const acc = color => {
-    const v = review.moves.filter((m, i) => r.history[i].color === color).map(m => m.acc);
+    const v = R.moves.filter((m, i) => r.history[i].color === color).map(m => m.acc);
     return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
   };
-  review.acc = { white: acc('white'), black: acc('black') };
-  try { review.report = buildReport(review); } catch (e) { review.report = null; }
-  review.done = true;
+  R.acc = { white: acc('white'), black: acc('black') };
+  try { R.report = buildReport(R); } catch (e) { R.report = null; }
+  R.done = true;
+  if (headless) return finishBackgroundReview(R);
   render();
-  saveMistakes(review);
-  if (review.gameId && review.mine) {
+  saveMistakes(R);
+  if (R.gameId && R.mine) {
     // Count my brilliant and great moves in this game toward my lifetime totals.
-    const rv = review, mineOf = cls => rv.history.filter((h, i) => h.color === rv.player && rv.moves[i] && rv.moves[i].cls === cls).length;
+    const rv = R, mineOf = cls => rv.history.filter((h, i) => h.color === rv.player && rv.moves[i] && rv.moves[i].cls === cls).length;
     const brilliant = mineOf('brilliant'), great = mineOf('great');
     fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: rv.gameId, brilliant, great }) })
       .then(r => r.json()).then(j => {
@@ -1896,7 +1949,7 @@ async function startReview(g) {
       }).catch(() => {});
   }
   // The move count summary, shown after every review (and right after the game when the review starts by itself).
-  { const S = reviewSummary(review); if (S.text) { review.summaryText = S; flash(`${autoReviewing ? 'Game reviewed: ' : ''}${S.good} good, ${S.bad} bad moves${S.acc != null ? ` · accuracy ${Math.round(S.acc)}%` : ''}`); } }
+  { const S = reviewSummary(R); if (S.text) { R.summaryText = S; flash(`${autoReviewing ? 'Game reviewed: ' : ''}${S.good} good, ${S.bad} bad moves${S.acc != null ? ` · accuracy ${Math.round(S.acc)}%` : ''}`); } }
   autoReviewing = false;
   renderReviewPanel();
 }
@@ -2354,6 +2407,7 @@ async function setupUserBar() {
   if (!me) return;
   $('ub-name').textContent = me.username;
   loadMyRating(); loadProgress();
+  scheduleBackgroundReview(20000);
   $('ub-admin').hidden = me.role !== 'admin';
   $('userbar').hidden = false;
   $('ub-logout').onclick = async () => {
@@ -2401,6 +2455,8 @@ function boot() {
     peekOff = () => { if (state.bf) return; if (peek) { peek = false; render(); } };
   $('peek').addEventListener('pointerdown', peekOn);
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('peek').addEventListener(ev, peekOff);
+  $('count-past').checked = settings.countPast !== false;
+  $('count-past').onchange = e => { settings.countPast = e.target.checked; saveSettings(); if (!settings.countPast) cancelBackgroundReview(); else scheduleBackgroundReview(5000); };
   $('auto-review').checked = settings.autoReview !== false;
   $('auto-review').onchange = e => { settings.autoReview = e.target.checked; saveSettings(); };
   fillSelect($('review-depth'), { quick: { label: 'Quick (about 30 seconds)' }, full: { label: 'Full depth (slower, more accurate)' } }, settings.reviewDepth === 'full' ? 'full' : 'quick');
@@ -2565,7 +2621,7 @@ function boot() {
     ensureEngine(vk);
     kick();
   };
-  window.__chessApp = { state, strengthFor, openExplorer, exploreGo, gamesFromPgn, loadPgnText, get derived() { return derived; }, applyMove, setPosition, startGame, startReview, chess960BackRank, chess960Fen, pgnText,
+  window.__chessApp = { get bgJob() { return bgJob; }, state, strengthFor, openExplorer, exploreGo, gamesFromPgn, loadPgnText, get derived() { return derived; }, applyMove, setPosition, startGame, startReview, chess960BackRank, chess960Fen, pgnText,
     variantStartFen, get thinking() { return thinking; }, get engineReady() { return engineIsReady(); }, get review() { return review; },
     get engineName() { const e = currentEngine(); return e && e.name; }, get analysis() { return analysis; }, settings, openingFor };
 }
