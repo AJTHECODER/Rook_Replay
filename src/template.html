@@ -135,6 +135,8 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 .rv-counts td { padding: 3px 4px; } .rv-counts td.n { text-align: center; font-variant-numeric: tabular-nums; width: 64px; }
 #rv-graph { width: 100%; height: 70px; display: block; background: #3a3f47; border-radius: 6px; cursor: pointer; }
 .topbar { position: relative; }
+#stop-book { margin: 6px 0; } #stop-book[hidden] { display: none; }
+.rv-counts { background: var(--panel2); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 13px; line-height: 1.6; }
 #bot-row[hidden], .bot-card[hidden] { display: none; }
 .bot-card { display: flex; gap: 10px; align-items: center; background: var(--panel2); border-radius: 10px; padding: 8px 10px; margin: 4px 0 8px; font-size: 14px; }
 .bot-card .bot-ic { font-size: 30px; } .bot-card .small { font-size: 12px; }
@@ -175,6 +177,7 @@ optgroup { color: var(--muted); }
     <div class="sub" id="pos-label"></div>
     <div class="status" id="status">Loading…</div>
     <div class="goal" id="goal" hidden></div>
+    <button id="stop-book" hidden title="End the book line and play on against Stockfish">⏹ Stop book moves</button>
     <div class="pline"><div class="capline" id="cap-top"></div><div class="clock" id="clock-top" hidden></div></div>
     <div class="bwrap"><div class="evbar" id="rv-evbar" hidden><i></i><span></span></div><div id="board" class="bd" aria-label="Chess board"></div></div>
     <div class="pline"><div class="capline" id="cap-bot"></div><div class="clock" id="clock-bot" hidden></div></div>
@@ -275,6 +278,8 @@ optgroup { color: var(--muted); }
       <div class="row"><label for="volume">Volume</label><input type="range" id="volume" min="0" max="100" step="5" style="flex:1"></div>
       <div class="row"><label for="anim">Animation</label><select id="anim"></select></div>
       <div class="row"><label for="blind">Blindfold</label><select id="blind"></select></div>
+      <label class="check-row"><input type="checkbox" id="auto-review"> Review each game automatically when it ends</label>
+      <div class="row"><label for="review-depth">Review</label><select id="review-depth"></select></div>
       <label class="check-row"><input type="checkbox" id="premove"> Premoves: tap a move while Stockfish is thinking</label>
       <label class="check-row" id="autoflip-row" style="margin-top:6px"><input type="checkbox" id="autoflip"> Two players: turn the board after each move</label>
       <div class="muted" style="font-size:12px;margin-top:8px">Tap a piece then a square, or drag it.</div>

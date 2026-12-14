@@ -604,7 +604,7 @@ function afterChange() {
     if (!human()) saveGameToServer(); // two-player games aren't added to stats
   }
 }
-const inPractice = () => !human() && !!(state.opening && derived.book && derived.book.children.size);
+const inPractice = () => !human() && !state.bookOff && !!(state.opening && derived.book && derived.book.children.size);
 
 // ---------------------------------------------------------------- clocks
 const clockOn = () => !!(state.clock && TIME_CONTROLS[state.tc] && TIME_CONTROLS[state.tc].base);
@@ -1310,6 +1310,16 @@ function renderMyRating() {
   el.textContent = myRating.games ? `${myRating.rating}${myRating.provisional ? '?' : ''}` : 'Unrated';
   el.title = myRating.games ? `Your CheckBlitz rating vs the bots (${myRating.games} rated game${myRating.games === 1 ? '' : 's'}${myRating.provisional ? ', provisional' : ''})` : 'Play a rated game against Stockfish to get a rating';
 }
+let autoReviewing = false;
+// After a review: count my moves by label and show a short summary.
+function reviewSummary(rv) {
+  const mine = rv.history.map((h, i) => h.color === rv.player && rv.moves[i] ? rv.moves[i].cls : null).filter(Boolean);
+  const n = c => mine.filter(x => x === c).length;
+  const parts = [['brilliant', '💎', 'brilliant'], ['great', '❗', 'great'], ['best', '★', 'best'], ['excellent', '👍', 'excellent'], ['good', '✓', 'good'],
+    ['inaccuracy', '?!', 'inaccuracy'], ['mistake', '?', 'mistake'], ['blunder', '??', 'blunder']].map(([c, i, l]) => [n(c), i, l]).filter(([k]) => k);
+  const good = n('brilliant') + n('great') + n('best') + n('excellent') + n('good'), bad = n('inaccuracy') + n('mistake') + n('blunder');
+  return { good, bad, text: parts.map(([k, i, l]) => `${i} ${k} ${k > 1 ? (l === 'inaccuracy' ? 'inaccuracies' : l === 'best' ? 'best' : l + 's') : l}`).join(' · '), acc: rv.acc && rv.acc[rv.player] };
+}
 async function saveGameToServer() {
   const o = derived.outcome;
   const op = openingById(state.opening);
@@ -1325,6 +1335,7 @@ async function saveGameToServer() {
     if (r.ok) {
       const j = await r.json().catch(() => ({}));
       if (j.id) state.savedId = j.id;
+      if (j.id && settings.autoReview !== false && derived.outcome && !review) setTimeout(() => { if (!review && state.savedId === j.id) { autoReviewing = true; $('review-btn').click(); } }, 1600);
       if (j.variantRating && !['standard', 'chess960'].includes(j.variantRating.variant)) {
         const v = j.variantRating, d = v.after - v.before;
         flash(`${VARIANTS[v.variant] ? VARIANTS[v.variant].label : v.variant} rating ${v.before} → ${v.after}${v.provisional ? '?' : ''} (${d >= 0 ? '+' : ''}${d})`);
@@ -1708,7 +1719,7 @@ async function startReview(g) {
   // Quick pass over every position.
   for (let i = 0; i < n; i++) {
     if (!review || review.gen !== myGen) return;
-    const item = await analysePos(i, REVIEW_MS);
+    const item = await analysePos(i, settings.reviewDepth === 'full' ? REVIEW_MS * 4 : REVIEW_MS);
     if (!review || review.gen !== myGen) return;
     if (!item) { i--; continue; } // an engine search was interrupted; retry this position
     review.results[i] = item;
@@ -1807,7 +1818,7 @@ async function startReview(g) {
     const i = toCheck[k];
     if (!review || review.gen !== myGen) return;
     if (review.results[i] && review.results[i].end) continue;
-    const item = await analysePos(i, REVIEW_MS * 4);
+    const item = await analysePos(i, settings.reviewDepth === 'full' ? REVIEW_MS * 10 : REVIEW_MS * 4);
     if (!review || review.gen !== myGen) return;
     if (item) review.results[i] = item;
     review.progress = 0.8 + 0.2 * (k + 1) / toCheck.length;
@@ -1839,9 +1850,13 @@ async function startReview(g) {
     const brilliant = mineOf('brilliant'), great = mineOf('great');
     fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: rv.gameId, brilliant, great }) })
       .then(r => r.json()).then(j => {
-        if (brilliant && j && j.totals) flash(`💎 ${brilliant === 1 ? 'A brilliant move' : brilliant + ' brilliant moves'} in this game — ${j.totals.brilliant} in total!`);
+        if (brilliant && j && j.totals) setTimeout(() => flash(`💎 ${brilliant === 1 ? 'A brilliant move' : brilliant + ' brilliant moves'} in this game — ${j.totals.brilliant} in total!`), autoReviewing ? 3500 : 0);
       }).catch(() => {});
   }
+  // The move count summary, shown after every review (and right after the game when the review starts by itself).
+  { const S = reviewSummary(review); if (S.text) { review.summaryText = S; flash(`${autoReviewing ? 'Game reviewed: ' : ''}${S.good} good, ${S.bad} bad moves${S.acc != null ? ` · accuracy ${Math.round(S.acc)}%` : ''}`); } }
+  autoReviewing = false;
+  renderReviewPanel();
 }
 
 // ---------------------------------------------------------------- learn from your mistakes
@@ -2090,12 +2105,14 @@ function render() {
   const op = !rv && openingById(state.opening);
   let goalText = v.goal || '';
   if (op) {
-    goalText = derived.book && derived.book.children.size
+    goalText = state.bookOff ? `Book moves stopped${state.moves.length ? ` after ${Math.ceil(state.moves.length / 2)} ${Math.ceil(state.moves.length / 2) === 1 ? 'move' : 'moves'} of the ${op.name}` : ''}. Now play on against Stockfish.`
+      : derived.book && derived.book.children.size
       ? `Opening practice: ${op.name} — find the book move for ${op.side === 'white' ? 'White' : 'Black'}. Mistakes: ${state.bookMistakes}`
       : `✓ ${op.name} complete with ${state.bookMistakes} mistake${state.bookMistakes === 1 ? '' : 's'}. Now play on against Stockfish.`;
   }
   $('goal').hidden = !goalText || !!rv;
   $('goal').textContent = goalText;
+  $('stop-book').hidden = !(!rv && inPractice() && !derived.outcome);
 
   // captured pieces / crazyhouse pockets
   const topColor = flipped ? 'white' : 'black';
@@ -2340,6 +2357,10 @@ function boot() {
   const peekOn = e => { e.preventDefault(); peek = true; render(); }, peekOff = () => { if (peek) { peek = false; render(); } };
   $('peek').addEventListener('pointerdown', peekOn);
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('peek').addEventListener(ev, peekOff);
+  $('auto-review').checked = settings.autoReview !== false;
+  $('auto-review').onchange = e => { settings.autoReview = e.target.checked; saveSettings(); };
+  fillSelect($('review-depth'), { quick: { label: 'Quick (about 30 seconds)' }, full: { label: 'Full depth (slower, more accurate)' } }, settings.reviewDepth === 'full' ? 'full' : 'quick');
+  $('review-depth').onchange = e => { settings.reviewDepth = e.target.value; saveSettings(); };
   $('premove').checked = settings.premove !== false;
   $('premove').onchange = e => { settings.premove = e.target.checked; saveSettings(); if (!settings.premove) { clearPremove(); render(); } };
   $('volume').value = settings.volume == null ? 100 : settings.volume;
@@ -2400,6 +2421,11 @@ function boot() {
     location.href = `/analysis?fen=${encodeURIComponent(rv.startFen)}&moves=${rv.history.map(h => h.uci).join(',')}&ply=${rv.idx}`;
   };
   $('rv-notes').oninput = noteInput;
+  $('stop-book').onclick = () => {
+    if (!inPractice()) return;
+    state.bookOff = true; save(); flash('Book moves stopped — Stockfish plays freely from here.'); render();
+    if (!derived.outcome && derived.pos.turn !== state.player) maybeEngineMove().then(() => runAnalysis());
+  };
   $('review-btn').onclick = () => {
     const op = openingById(state.opening);
     startReview({ variant: state.variant, startFen: state.startFen, moves: state.moves.slice(), player: state.player,
