@@ -1,42 +1,58 @@
 // How the bots play below 1320 Elo (the lowest rating Stockfish's own strength limit supports).
 //
-// Stockfish looks at its 10 best moves. Most of the time the bot picks among them with a "softmax"
-// (moves close to the best are likely, clearly worse ones less so: `temp` is in centipawns). With
-// probability `mistake` it instead picks one of the clearly worse moves on that list (80+ centipawns
-// worse) — a plausible-looking move that drops something, the way real players go wrong. Only the lowest
-// levels also play an occasional completely random move (`random`). In the first 10 moves mistakes are
-// halved and random moves are off: real players of every level play the opening fairly accurately.
+// Stockfish looks at its 10 best moves, and each move is sorted by how much it loses compared with the
+// best one (in centipawns, 100 = one pawn):
+//   ok      under 60     – a normal move
+//   slip    60 to 150    – a small inaccuracy
+//   mistake 150 to 350   – drops a pawn or two, or a bad exchange
+//   blunder 350 to 800   – hangs a piece
+//   huge    over 800     – hangs the queen or a rook, or walks into mate
+// Every move, the bot first rolls for a mistake, a blunder or a huge blunder, with chances that depend on
+// its rating. Otherwise it plays a normal or slightly inaccurate move (a "softmax": moves close to the best
+// are likely, worse ones less so, `temp` in centipawns).
 //
-// Calibrated to human play: share of moves losing 100+ centipawns in undecided positions, measured in
-// bot self-play (8 games per setting, Stockfish 19 lite, 150 ms a move). Human reference (chess.com 3+0
-// blitz, 336M moves): players rated 1200-1299 lose 100+ cp on 14.7% of moves in undecided positions —
-// the 1300 setting measures 14.7%. Below that no published figure exists, so the targets extend the curve:
-// 800 → 19% (measured 18.5%), 400 → 24.5% (23.4%), 100 → 30% (32.2%).
-const TABLE = [ // [elo, temp, mistake, random]
-  [100, 145, 0.41, 0.035],
-  [400, 130, 0.36, 0.02],
-  [800, 95, 0.21, 0],
-  [1300, 80, 0.16, 0],
-  [1320, 75, 0.15, 0],
+// Real players make mistakes of every size, but small ones much more often than big ones, and they keep
+// trying when they are losing. So the chances stay the same whatever the score: a bot that is behind
+// doesn't start throwing everything away. In the first 10 moves the chances are halved, because players of
+// every level play the opening more carefully. Only the very lowest levels sometimes play a random move.
+//
+// The chances are for when such a move is among Stockfish's top 10; often none is, so the real rates are
+// lower. Measured at 800 against Stockfish set to 1350 (bot moves checked at depth 13): about 3-4 mistakes,
+// one hung piece and one hung queen/rook every two or three games, per 40-move game.
+const TABLE = [ // [elo, temp, mistake, blunder, huge, random]
+  [100, 110, 0.22, 0.12, 0.035, 0.02],
+  [400, 95, 0.19, 0.10, 0.024, 0.008],
+  [800, 75, 0.15, 0.075, 0.014, 0],
+  [1100, 60, 0.12, 0.05, 0.008, 0],
+  [1320, 50, 0.10, 0.035, 0.005, 0],
 ];
 export const WEAK_LIMIT = 1320;
 export const WEAK_MULTIPV = 10;
-export const WEAK_MS = 150;
+export const WEAK_MS = 350;
 
 export function weakParams(elo) {
   const e = Math.max(TABLE[0][0], Math.min(WEAK_LIMIT, elo));
+  const keys = ['temp', 'mistake', 'blunder', 'huge', 'random'];
   for (let k = 1; k < TABLE.length; k++) {
-    const [e1, t1, m1, r1] = TABLE[k - 1], [e2, t2, m2, r2] = TABLE[k];
-    if (e <= e2) {
-      const f = (e - e1) / (e2 - e1);
-      return { temp: t1 + (t2 - t1) * f, mistake: m1 + (m2 - m1) * f, random: r1 + (r2 - r1) * f };
+    const a = TABLE[k - 1], b = TABLE[k];
+    if (e <= b[0]) {
+      const f = (e - a[0]) / (b[0] - a[0]);
+      const out = {};
+      keys.forEach((key, i) => { out[key] = a[i + 1] + (b[i + 1] - a[i + 1]) * f; });
+      return out;
     }
   }
   const last = TABLE[TABLE.length - 1];
-  return { temp: last[1], mistake: last[2], random: last[3] };
+  const out = {};
+  keys.forEach((key, i) => { out[key] = last[i + 1]; });
+  return out;
 }
 
-const cpOf = score => score.type === 'mate' ? (score.value > 0 ? 10000 - score.value * 10 : -10000 - score.value * 10) : score.value;
+// Scores in centipawns, capped so that "winning by a lot" and "winning by a huge amount" don't look
+// different, and mates counted as more than any material.
+const cpOf = score => score.type === 'mate'
+  ? (score.value > 0 ? 3000 - score.value : -3000 - score.value)
+  : Math.max(-2000, Math.min(2000, score.value));
 
 // lines: [{ score: {type, value}, pv: [uci, ...] }]; legal: () => [uci]; fullmove: the move number.
 // Returns a uci move or null.
@@ -49,12 +65,21 @@ export function pickWeakMove(lines, legal, p, rnd = Math.random, fullmove = 99) 
   const scored = lines.filter(l => l && l.pv && l.pv.length && l.score).map(l => ({ uci: l.pv[0], cp: cpOf(l.score) }));
   if (!scored.length) return null;
   const best = Math.max(...scored.map(s => s.cp));
-  if (p.mistake && rnd() < p.mistake * (opening ? 0.5 : 1)) {
-    const bad = scored.filter(s => best - s.cp >= 80);
-    if (bad.length) return bad[Math.floor(rnd() * bad.length)].uci;
-  }
-  const w = scored.map(s => Math.exp(Math.max(-30, (s.cp - best) / p.temp)));
-  let r = rnd() * w.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < scored.length; i++) { r -= w[i]; if (r <= 0) return scored[i].uci; }
-  return scored[scored.length - 1].uci;
+  for (const s of scored) s.loss = best - s.cp;
+  const pick = list => list[Math.floor(rnd() * list.length)].uci;
+  const f = opening ? 0.5 : 1;
+  const r = rnd();
+  const huge = scored.filter(s => s.loss > 800);
+  const blunder = scored.filter(s => s.loss > 350 && s.loss <= 800);
+  const mistake = scored.filter(s => s.loss >= 150 && s.loss <= 350);
+  let edge = (p.huge || 0) * f;
+  if (r < edge) { if (huge.length) return pick(huge); }
+  else if (r < (edge += (p.blunder || 0) * f)) { if (blunder.length) return pick(blunder); }
+  else if (r < (edge += (p.mistake || 0) * f)) { if (mistake.length) return pick(mistake); }
+  // A normal move, sometimes a small inaccuracy: never one that loses more than 1.5 pawns.
+  const ok = scored.filter(s => s.loss < 150);
+  const w = ok.map(s => Math.exp(-s.loss / p.temp));
+  let x = rnd() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < ok.length; i++) { x -= w[i]; if (x <= 0) return ok[i].uci; }
+  return ok[ok.length - 1].uci;
 }
