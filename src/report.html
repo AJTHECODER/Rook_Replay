@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Weekly report</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --blue:#5b9bd5; --line:#3a404a; --gold:#f2c94c; --bad:#e07a5f; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:900px; margin:0 auto; padding:14px 12px 40px; }
+header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+h1 { font-size:20px; margin:0; } a { color:var(--accent); }
+h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 10px; }
+.intro { color:var(--muted); margin:4px 0 14px; }
+.card { background:var(--panel); border-radius:12px; padding:12px 14px; margin-bottom:14px; }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; } .grid .card { margin-bottom:0; }
+.stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
+.stat { background:var(--panel2); border-radius:10px; padding:10px; }
+.stat .v { font-size:22px; font-weight:800; } .stat .l { color:var(--muted); font-size:12px; }
+.up { color:var(--accent); } .down { color:var(--bad); }
+.days { display:grid; grid-template-columns:repeat(7, 1fr); gap:6px; align-items:end; height:110px; margin-top:6px; }
+.day { display:flex; flex-direction:column; justify-content:flex-end; height:100%; gap:2px; text-align:center; }
+.day i { display:block; border-radius:4px 4px 0 0; } .day .g { background:var(--accent); } .day .p { background:var(--blue); }
+.day span { font-size:11px; color:var(--muted); margin-top:3px; }
+.tac { display:grid; grid-template-columns:1fr 90px 44px; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; }
+.tac:last-child { border-bottom:0; }
+.tac .bar { height:8px; background:var(--panel2); border-radius:4px; overflow:hidden; } .tac .bar i { display:block; height:100%; }
+.tac .pct { text-align:right; font-weight:700; }
+.todo { display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-bottom:1px solid var(--line); }
+.todo:last-child { border-bottom:0; }
+.todo .ic { font-size:22px; line-height:1; } .todo p { margin:0 0 4px; }
+.todo a.go { display:inline-block; font-size:13px; font-weight:700; text-decoration:none; background:#2c4a24; color:#cfeec0; padding:5px 10px; border-radius:7px; }
+.muted { color:var(--muted); } .small { font-size:13px; }
+@media (max-width:640px) { .grid { grid-template-columns:1fr; } .stats { grid-template-columns:repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📊 Weekly report</h1>
+    <div><a href="/">← Back to chess</a> · <a href="/stats">Stats</a> · <a href="/ladder">Ladder</a></div>
+  </header>
+  <div class="intro" id="intro">Your last 7 days, and what to work on next.</div>
+
+  <div class="card">
+    <h2>This week</h2>
+    <div class="stats" id="stats"><div class="muted">Loading…</div></div>
+    <div class="days" id="days"></div>
+    <div class="muted small" style="margin-top:6px">Green = games, blue = puzzles solved.</div>
+  </div>
+
+  <div class="card">
+    <h2>What to practise next</h2>
+    <div id="todo"></div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><h2>Your weakest tactics</h2><div id="weak"></div></div>
+    <div class="card"><h2>Your strongest tactics</h2><div id="strong"></div></div>
+  </div>
+  <div class="muted small" style="margin:8px 2px 14px">Tactics are worked out from all the puzzles you've ever done (at least 5 of a kind).</div>
+
+  <div class="card">
+    <h2>Other progress</h2>
+    <div class="stats" id="other"></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sign = n => n > 0 ? `<span class="up">+${n}</span>` : n < 0 ? `<span class="down">${n}</span>` : '0';
+const stat = (v, l) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`;
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function tacRows(list, good) {
+  if (!list.length) return `<div class="muted small">${good ? 'None yet.' : 'No weak spots right now. 👍'} Tactics show up here once you've done at least 5 puzzles of a kind (fork, pin and so on).</div>`;
+  return list.map(t => `<div class="tac"><div>${t.lesson ? `<a href="/lessons?l=${esc(t.lesson)}">${esc(t.name)}</a>` : esc(t.name)} <span class="muted small">${t.solved}/${t.played}</span></div>
+    <div class="bar"><i style="width:${t.pct}%;background:${good ? 'var(--accent)' : 'var(--bad)'}"></i></div><div class="pct">${t.pct}%</div></div>`).join('');
+}
+function render(R) {
+  const W = R.week;
+  $('intro').textContent = R.streak ? `🔥 ${R.streak}-day streak (best ${R.bestStreak}). Here's your last 7 days, and what to work on next.` : "Your last 7 days, and what to work on next.";
+  $('stats').innerHTML = [
+    stat(W.games, `games · ${W.wins}W ${W.draws}D ${W.losses}L`),
+    stat(sign(W.ratingChange), `rating change · now ${R.rating.now}${R.rating.provisional ? ' (still settling)' : ''}`),
+    stat(`${R.puzzles.solved}/${R.puzzles.tried}`, 'puzzles solved'),
+    stat(sign(R.puzzles.change), `puzzle rating change${R.puzzles.ratingNow ? ' · now ' + R.puzzles.ratingNow : ''}`),
+    stat(W.activeDays + '/7', 'days you played'),
+    stat(R.lessonsThisWeek, 'lessons finished'),
+    stat(R.reviews, 'games reviewed'),
+    stat(R.mistakes.new, 'new mistakes to practise'),
+  ].join('');
+  const mx = Math.max(1, ...W.perDay.map(d => d.games + d.puzzles));
+  $('days').innerHTML = W.perDay.map(d => `<div class="day"><i class="p" style="height:${70 * d.puzzles / mx}%"></i><i class="g" style="height:${70 * d.games / mx}%"></i><span>${DAYS[d.weekday]}</span></div>`).join('');
+  $('todo').innerHTML = R.todo.length ? R.todo.map(t => `<div class="todo"><div class="ic">${t.icon}</div><div><p>${esc(t.text)}</p><a class="go" href="${esc(t.link)}">${esc(t.label)} →</a></div></div>`).join('')
+    : '<div class="muted">Nothing to suggest right now. Great work! Keep playing and solving puzzles.</div>';
+  $('weak').innerHTML = tacRows(R.weakest, false);
+  $('strong').innerHTML = tacRows(R.strongest, true);
+  $('other').innerHTML = [
+    stat(`${R.ladder.beaten}/${R.ladder.total}`, '<a href="/ladder">bot ladder levels</a>'),
+    stat(`${R.badges}/${R.badgeTotal}`, '<a href="/stats">badges</a>'),
+    stat(R.lessonsTotal, '<a href="/lessons">lessons finished</a>'),
+    stat(R.guess.games ? R.guess.best + '%' : '–', `<a href="/guess">Guess the move</a> best this week`),
+  ].join('');
+}
+fetch('/api/report?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : Promise.reject()).then(render)
+  .catch(() => { $('stats').innerHTML = '<div class="muted">Could not load your report. Are you logged in?</div>'; });
+</script>
+</body>
+</html>

@@ -32,6 +32,23 @@ let done = {};
 try { done = JSON.parse(localStorage.getItem(DONE_KEY) || '{}') || {}; } catch (e) {}
 const saveDone = () => { try { localStorage.setItem(DONE_KEY, JSON.stringify(done)); } catch (e) {} };
 
+// Finished lessons are also saved to your account (for badges, the weekly report and other devices).
+function postDone(ids) {
+  if (!ids.length) return;
+  fetch('/api/lessons/done', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids }) }).catch(() => {});
+}
+async function syncDone() {
+  try {
+    const r = await fetch('/api/lessons/done', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const server = new Set((await r.json()).done);
+    const valid = new Set(LESSONS.map(l => l.id));
+    let changed = false;
+    for (const id of server) if (valid.has(id) && !done[id]) { done[id] = true; changed = true; }
+    postDone(Object.keys(done).filter(id => done[id] && valid.has(id) && !server.has(id)));
+    if (changed) { saveDone(); renderList(); }
+  } catch (e) {}
+}
 let L = null, xi = 0, X = null;   // lesson, exercise index, exercise
 let S = null;                      // { pos, me, step, last, wrong, solved, busy }
 let selected = null, targets = new Map(), hintSq = null, flipped = false;
@@ -117,7 +134,7 @@ function solved() {
   setStatus('good', xi + 1 < L.exercises.length ? 'Correct!' : 'Correct — lesson complete! 🎉');
   $('after').hidden = false; $('after').textContent = X.after;
   $('hintbox').hidden = true; $('b-answer').hidden = true;
-  if (xi + 1 >= L.exercises.length) { done[L.id] = true; saveDone(); }
+  if (xi + 1 >= L.exercises.length) { done[L.id] = true; saveDone(); postDone([L.id]); }
   const li = LESSONS.indexOf(L);
   $('b-next').hidden = xi + 1 >= L.exercises.length && li + 1 >= LESSONS.length;
   $('b-next').textContent = xi + 1 < L.exercises.length ? 'Next exercise →' : 'Next lesson →';
@@ -292,6 +309,7 @@ function boot() {
   const want = new URLSearchParams(location.search).get('l');
   startLesson(LESSONS.find(l => l.id === want) || LESSONS.find(l => !done[l.id]) || LESSONS[0]);
   loadThemeStats();
+  syncDone();
   window.__lessons = { get S() { return S; }, get L() { return L; }, get xi() { return xi; }, LESSONS, startLesson, tryMove: (u) => tryMove(parseUci(u)), firstAnswer, done: () => done, get themeStats() { return themeStats; } };
 }
 document.addEventListener('DOMContentLoaded', boot);
