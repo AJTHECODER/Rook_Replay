@@ -40,6 +40,11 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .goal .gb { flex:1; height:8px; border-radius:4px; background:var(--panel2); overflow:hidden; } .goal .gb i { display:block; height:100%; background:var(--accent); }
 .goal .gl { min-width:200px; } .goal.done .gl { color:var(--accent); }
 .badges { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+.mv-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+.mv-cell { display:flex; align-items:center; gap:10px; background:var(--panel2); border-radius:10px; padding:9px 11px; }
+.mv-cell b { font-size:20px; font-variant-numeric:tabular-nums; display:block; line-height:1.1; }
+.mv-cell small { color:var(--muted); font-size:12px; }
+.mvb { flex:none; display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:50%; color:#fff; font-weight:900; font-size:13px; letter-spacing:-.05em; font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif; }
 .bril, .tile .bril { display:inline-flex; align-items:center; justify-content:center; width:1.9em; height:1.9em; border-radius:50%; background:#26c2a3; color:#fff !important; font-weight:900; font-size:.66em !important; margin:0 !important; letter-spacing:-.05em; vertical-align:.15em; line-height:1; font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif; }
 .badge { background:var(--panel2); border-radius:10px; padding:10px; text-align:center; opacity:.45; filter:grayscale(1); }
 .badge.on { opacity:1; filter:none; outline:1px solid rgba(127,176,105,.5); }
@@ -135,6 +140,10 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
     <div class="muted" style="font-size:12px;margin-top:8px" id="rt-note">Your rating goes up when you beat a Stockfish level and down when you lose — more for an upset, less for an expected result. It starts at 1000 and settles after 10 games (until then it shows a <b>?</b>). Only fair games count: normal chess or Chess960 against a Stockfish level, with no take-backs, hints, odds or opening practice.</div>
   </section>
 
+  <section class="card" id="moves-card">
+    <h2>My moves</h2>
+    <div id="mv-totals"></div>
+  </section>
   <section class="card" id="vratings-card">
     <h2>Ratings by variant</h2>
     <div class="scroll"><table class="tbl"><thead><tr><th>Variant</th><th>Rating</th><th>Rated games</th><th>Highest</th></tr></thead><tbody id="vratings"></tbody></table></div>
@@ -226,6 +235,16 @@ function renderProgress(P) {
   $('badges').innerHTML = P.badges.map(b => `<div class="badge ${b.earned ? 'on' : ''}" title="${esc(b.desc)}"><div class="ic">${b.icon}</div><b>${esc(b.name)}</b><span>${esc(b.desc)}</span>
     ${b.earned ? '' : `<div class="pr"><i style="width:${100 * b.have / b.need}%"></i></div><span>${b.have}/${b.need}</span>`}</div>`).join('');
 }
+// Every move label, in review order, with the review's own symbols and colours.
+const MOVE_KINDS = [['brilliant', 'Brilliant', '!!', '#26c2a3'], ['great', 'Great', '!', '#5c8bb0'], ['best', 'Best', '★', '#81b64c'], ['excellent', 'Excellent', '✓', '#96bc4b'],
+  ['good', 'Good', '✓', '#7f9a6a'], ['book', 'Book', '📖', '#a88865'], ['forced', 'Forced', '→', '#9a9a9a'], ['inaccuracy', 'Inaccuracy', '?!', '#f7c631'],
+  ['mistake', 'Mistake', '?', '#ffa459'], ['miss', 'Miss', '✕', '#ff7769'], ['blunder', 'Blunder', '??', '#fa412d']];
+function moveTotalsHtml(M) {
+  if (!M || !M.counts) return '<div class="muted">Review a game to start counting your moves.</div>';
+  const n = M.counts, all = MOVE_KINDS.reduce((t, [k]) => t + (n[k] || 0), 0);
+  return `<div class="mv-grid">${MOVE_KINDS.map(([k, label, sym, col]) => `<div class="mv-cell"><span class="mvb" style="background:${col}">${sym}</span><div><b>${(n[k] || 0).toLocaleString()}</b><small>${label}</small></div></div>`).join('')}</div>
+    <div class="muted" style="margin-top:8px;font-size:12px">${all.toLocaleString()} moves in ${M.counted} reviewed game${M.counted === 1 ? '' : 's'}${M.reviewed > M.counted ? ` · ${M.reviewed - M.counted} older review${M.reviewed - M.counted === 1 ? ' is' : 's are'} being recounted in the background` : ''}.</div>`;
+}
 let MOVES = null;
 const brillTile = () => MOVES ? `<div class="tile" title="Counted from the games you have reviewed (${MOVES.reviewed})"><b><span class="bril" title="Brilliant">!!</span> ${MOVES.brilliant}</b><span>Brilliant moves · ${MOVES.great} great</span></div>` : '';
 function renderRating(R) {
@@ -278,6 +297,7 @@ async function api(url) {
     <td><a class="btn${reviewed.has(g.id) ? ' done' : ''}" href="${g.variant === 'bughouse' ? '/bughouse?review=' : '/?review='}${g.id}"${reviewed.has(g.id) ? ' title="Already reviewed: open it again"' : ''}>${reviewed.has(g.id) ? '✓ Reviewed' : 'Review'}</a></td></tr>`).join('')
     || '<tr><td colspan="8" class="muted">No games yet.</td></tr>';
   MOVES = stats.moves || null;
+  $('mv-totals').innerHTML = moveTotalsHtml(MOVES);
   renderRating(stats.rating);
   $('vratings').innerHTML = (stats.variantRatings || []).map(v => `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><b>${v.rating}${v.provisional ? '?' : ''}</b></td><td>${v.games}</td><td>${v.peak || '—'}</td></tr>`).join('')
     || '<tr><td colspan="4" class="muted">Play a variant against Stockfish to get a rating for it.</td></tr>';

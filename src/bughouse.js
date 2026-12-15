@@ -572,7 +572,7 @@ function renderReviewPanel() {
     const acc = ev.length ? ev.reduce((x, e) => x + e.acc, 0) / ev.length : null;
     return `<div><b>${acc == null ? '–' : acc.toFixed(1) + '%'}</b><span>${label}</span></div>`;
   }).join('');
-  $('rv-counts').innerHTML = `<tr><td></td>${seats.map(s => `<td class="n muted">${s[2]}</td>`).join('')}</tr>` + CLASS_ORDER.filter(k => k !== 'brilliant' && k !== 'book').map(k =>
+  $('rv-counts').innerHTML = `<tr><td></td>${seats.map(s => `<td class="n muted">${s[2]}</td>`).join('')}</tr>` + CLASS_ORDER.filter(k => !['brilliant', 'book', 'forced', 'miss'].includes(k)).map(k =>
     `<tr><td><span class="badge" style="background:${CLASSES[k].color}">${CLASSES[k].sym}</span> ${CLASSES[k].label}</td>${seats.map(([b, c]) => `<td class="n">${pick(b, c).filter(e => e.cls === k).length}</td>`).join('')}</tr>`).join('');
   const cur = R.idx > 0 ? R.events[R.idx - 1] : null;
   if (cur) {

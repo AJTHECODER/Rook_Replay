@@ -8,7 +8,7 @@ import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squar
 import { BOARD_THEMES, PIECE_SETS, ANIM_SPEEDS, pieceImg, setPieceSet, currentPieceSet, volume, maybeAnimate, markDragDrop } from './style.js';
 import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './openings.js';
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
-import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
+import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
 import { hangingMap, pieceValue } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
 import { SquareSet } from 'chessops/squareSet';
@@ -248,6 +248,16 @@ function replay(startFen, ucis, rules) {
   return { pos, positions, history, lastRep };
 }
 
+// True when the side to move has exactly one legal move (a promotion with four choices doesn't count).
+function onlyMove(pos) {
+  if (pos.outcome()) return false;
+  if (pos.pockets && pos.pockets[pos.turn] && pos.pockets[pos.turn].nonEmpty()) return false; // drops are possible
+  let n = 0, last = null;
+  for (const [from, ds] of pos.allDests()) { n += ds.size(); if (n > 1) return false; if (ds.size()) last = [from, ds.first()]; }
+  if (n !== 1) return false;
+  const p = pos.board.get(last[0]);
+  return !(p && p.role === 'pawn' && (last[1] >> 3 === 0 || last[1] >> 3 === 7));
+}
 function rulesOutcome(pos, lastRep, rules) {
   const o = pos.outcome();
   if (o) {
@@ -398,6 +408,7 @@ class Engine {
         await this.isReady();
         this.variant = job.variant;
       }
+      if (job.fresh) { this.post('ucinewgame'); await this.isReady(); } // clear the hash so the result doesn't depend on earlier searches
       if (myGen !== this.gen) return null;
       return new Promise(resolve => {
         this.busy = true;
@@ -1376,7 +1387,7 @@ async function runBackgroundReview() {
   if (!bgIdle()) { scheduleBackgroundReview(30000); return; }
   try {
     const [rl, gl] = await Promise.all([fetch('/api/reviewed', { credentials: 'same-origin' }).then(r => r.json()), fetch('/api/games', { credentials: 'same-origin' }).then(r => r.json())]);
-    const reviewed = new Set(rl.ids || []);
+    const reviewed = new Set(rl.full || rl.ids || []); // games whose move totals are already counted
     const todo = (gl.games || []).filter(g => !reviewed.has(g.id) && !bgDone.has(g.id) && VARIANTS[g.variant] && g.variant !== 'bughouse' && g.ply_count >= 2);
     if (!todo.length) return; // everything is counted
     const pick = todo[0];
@@ -1395,8 +1406,8 @@ async function runBackgroundReview() {
 function finishBackgroundReview(R) {
   const job = bgJob;
   const mineOf = cls => R.history.filter((h, i) => h.color === R.player && R.moves[i] && R.moves[i].cls === cls).length;
-  const brilliant = mineOf('brilliant'), great = mineOf('great');
-  fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: R.gameId, brilliant, great }) })
+  const brilliant = mineOf('brilliant'), great = mineOf('great'), counts = Object.fromEntries(CLASS_ORDER.map(c => [c, mineOf(c)]));
+  fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: R.gameId, brilliant, great, counts }) })
     .then(r => r.json()).then(j => {
       if (brilliant && j && j.totals && !review) {
         const when = job && job.date ? new Date(Number(job.date)).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'an older game';
@@ -1409,10 +1420,11 @@ function finishBackgroundReview(R) {
 function reviewSummary(rv) {
   const mine = rv.history.map((h, i) => h.color === rv.player && rv.moves[i] ? rv.moves[i].cls : null).filter(Boolean);
   const n = c => mine.filter(x => x === c).length;
-  const parts = [['brilliant', '!!', 'brilliant'], ['great', '!', 'great'], ['best', '★', 'best'], ['excellent', '✓', 'excellent'], ['good', '✓', 'good'],
-    ['inaccuracy', '?!', 'inaccuracy'], ['mistake', '?', 'mistake'], ['blunder', '??', 'blunder']].map(([c, i, l]) => [n(c), i, l]).filter(([k]) => k);
-  const good = n('brilliant') + n('great') + n('best') + n('excellent') + n('good'), bad = n('inaccuracy') + n('mistake') + n('blunder');
-  return { good, bad, text: parts.map(([k, i, l]) => `${i} ${k} ${k > 1 ? (l === 'inaccuracy' ? 'inaccuracies' : l === 'best' ? 'best' : l + 's') : l}`).join(' · '), acc: rv.acc && rv.acc[rv.player] };
+  const plural = (c, k) => k === 1 ? c : c === 'inaccuracy' ? 'inaccuracies' : ['best', 'book', 'forced'].includes(c) ? c : c === 'miss' ? 'misses' : c + 's';
+  const parts = CLASS_ORDER.map(c => [n(c), CLASSES[c].sym, c]).filter(([k]) => k);
+  const sum = list => list.reduce((t, c) => t + n(c), 0);
+  return { good: sum(GOOD_CLASSES), bad: sum(BAD_CLASSES), counts: Object.fromEntries(CLASS_ORDER.map(c => [c, n(c)])),
+    text: parts.map(([k, i, l]) => `${i} ${k} ${plural(l, k)}`).join(' · '), acc: rv.acc && rv.acc[rv.player] };
 }
 async function saveGameToServer() {
   const o = derived.outcome;
@@ -1611,7 +1623,7 @@ function renderReviewBar() {
 const ROLE_NAME = { pawn: 'pawn', knight: 'knight', bishop: 'bishop', rook: 'rook', queen: 'queen', king: 'king' };
 const withArticle = w => (/^[aeiou]/.test(w) ? 'an ' : 'a ') + w;
 const pointsWord = n => n + (n === 1 ? ' point' : ' points');
-function explainMove({ i, h, a, b, cls, bestSan, forcesMate, target, captured, lineSac, positions }) {
+function explainMove({ i, h, a, b, cls, bestSan, mateChance, forcesMate, target, captured, lineSac, positions }) {
   const before = positions[i], after = positions[i + 1];
   const side = h.color === 'white' ? 'White' : 'Black', opp = h.color === 'white' ? 'Black' : 'White';
   const wB = Math.round(a.w), wA = Math.round(100 - b.w);
@@ -1621,6 +1633,7 @@ function explainMove({ i, h, a, b, cls, bestSan, forcesMate, target, captured, l
   const chances = `${side}'s winning chances went from ${wB}% to ${wA}%.`;
   switch (cls) {
     case 'book': return 'A known opening move — it is in the opening book.';
+    case 'forced': return 'Forced — it was the only legal move in this position.';
     case 'brilliant': {
       let t = '';
       if (target) {
@@ -1656,8 +1669,10 @@ function explainMove({ i, h, a, b, cls, bestSan, forcesMate, target, captured, l
     case 'excellent': return `Almost as good as the best move${bestSan ? ', ' + bestSan : ''}. ${chances}`;
     case 'good': return `A decent move, a little weaker than ${bestSan || 'the best move'}. ${chances}`;
     default: {
-      const label = cls === 'inaccuracy' ? 'An inaccuracy' : cls === 'mistake' ? 'A mistake' : cls === 'blunder' ? 'A blunder' : 'This move';
+      const label = cls === 'inaccuracy' ? 'An inaccuracy' : cls === 'mistake' ? 'A mistake' : cls === 'miss' ? 'A miss' : cls === 'blunder' ? 'A blunder' : 'This move';
       let t = `${label}. ${chances}`;
+      if (cls === 'miss') t = mateChance && a.sc ? `A miss — ${side} had a forced mate in ${a.sc.value} and let it go. ${chances}`
+        : `A miss — ${opp}'s last move was a mistake, and this move didn't punish it. ${chances}`;
       if (bestSan) t += ` Better was ${bestSan}.`;
       if (b.sc && b.sc.type === 'mate' && b.sc.value > 0) t += ` Now ${opp} has a forced mate in ${b.sc.value}${reply ? ', starting with ' + reply : ''}.`;
       else if (reply) { const cap = after.board.get(replyTo); t += ` ${opp}'s best reply is ${reply}${cap && cap.color === h.color ? ', winning the ' + ROLE_NAME[cap.role] + ' on ' + makeSquare(replyTo) : ''}.`; }
@@ -1677,10 +1692,10 @@ function buildReport(rv) {
   rv.history.forEach((h, i) => { if (h.color === me && rv.moves[i] && rv.moves[i].cls !== 'book') mine.push(i); });
   if (!mine.length) return null;
   const phases = { opening: [], middlegame: [], endgame: [] };
-  for (const i of mine) phases[phaseOf(rv.positions[i], rv.history[i].moveNumber)].push(rv.moves[i].acc);
+  for (const i of mine) if (rv.moves[i].acc != null) phases[phaseOf(rv.positions[i], rv.history[i].moveNumber)].push(rv.moves[i].acc);
   const phaseAcc = Object.fromEntries(Object.entries(phases).map(([k, v]) => [k, v.length ? { acc: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : null]));
   const bad = mine.filter(i => ['blunder', 'mistake', 'inaccuracy'].includes(rv.moves[i].cls)).sort((a, b) => rv.moves[b].loss - rv.moves[a].loss).slice(0, 3);
-  const missed = mine.filter(i => i > 0 && ['blunder', 'mistake'].includes((rv.moves[i - 1] || {}).cls) && rv.moves[i].loss >= 8).slice(0, 3);
+  const missed = mine.filter(i => rv.moves[i].cls === 'miss' || (i > 0 && ['blunder', 'mistake'].includes((rv.moves[i - 1] || {}).cls) && rv.moves[i].loss >= 8)).slice(0, 3);
   // Patterns behind the mistakes.
   let hanging = 0, tactic = 0, mate = 0;
   for (const i of mine) {
@@ -1869,7 +1884,7 @@ async function startReview(g, opts = {}) {
     p.play(cap);
     if (p.outcome()) return true;
     const res = await engine.search({ variant: VARIANTS[g.variant].uci, c960: !!VARIANTS[g.variant].c960, position: 'fen ' + makeFen(p.toSetup()),
-      skill: 20, limit: false, multipv: 1, ms: 1000, depth: null });
+      skill: 20, limit: false, multipv: 1, ms: 1000, depth: null, fresh: true });
     if (!res) return true;
     const pv = res.lines[0] && res.lines[0].pv.length ? res.lines[0].pv : [res.bestmove];
     const q = p.clone(), losses = [];
@@ -1886,15 +1901,23 @@ async function startReview(g, opts = {}) {
       const a = R.results[i], b = R.results[i + 1];
       const book = R.useBook && !!bookNode(null, sans.slice(0, i + 1));
       const sac = book ? 0 : sacrificeOf(i);
+      const forced = onlyMove(r.positions[i]);
+      // A missed chance: the opponent's last move handed you a big opportunity (your best chances rose by 10%+, to 60%+),
+      // and this move threw most of it away without leaving you worse than before their error. Or a forced mate
+      // was on the board, and you let it go but are still at least level.
+      const mineBefore = i > 0 && R.results[i - 1] ? 100 - R.results[i - 1].w : null, wAfter = 100 - b.w;
+      const gain = mineBefore == null ? 0 : a.w - mineBefore;
+      const chance = !!(gain >= 10 && a.w >= 60 && wAfter >= mineBefore - 3 && wAfter - mineBefore < gain / 2)
+        || !!(a.sc && a.sc.type === 'mate' && a.sc.value > 0 && wAfter >= 50);
       const { cls, loss } = classify({
-        book, isBest: a.best === h.uci, wBest: a.w, wAfter: 100 - b.w, wSecond: a.w2, sacrifice: sac >= 2,
+        forced, chance, book, isBest: a.best === h.uci, wBest: a.w, wAfter: 100 - b.w, wSecond: a.w2, sacrifice: sac >= 2,
         forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
         allowBrilliant: !['antichess', 'horde', 'racingkings', 'atomic'].includes(rules),
       });
       let bestSan = null;
       if (a.best && a.best !== h.uci) { const bm = engineMove(r.positions[i], a.best); if (bm) bestSan = sanOf(r.positions[i], bm); }
-      R.moves[i] = { cls, loss, acc: book ? 100 : moveAccuracy(loss), best: a.best, bestSan, sac };
-      try { R.moves[i].why = explainMove({ i, h, a, b, cls, bestSan, forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
+      R.moves[i] = { cls, loss, acc: cls === 'forced' ? null : book ? 100 : moveAccuracy(loss), best: a.best, bestSan, sac, mateChance: !!(a.sc && a.sc.type === 'mate' && a.sc.value > 0) };
+      try { R.moves[i].why = explainMove({ i, h, a, b, cls, bestSan, mateChance: R.moves[i].mateChance, forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
         target: R.targets[i], captured: R.captured[i] || 0, lineSac: R.lineSac[i] || 0, positions: r.positions }); } catch (e) { R.moves[i].why = null; }
     }
   };
@@ -1903,7 +1926,7 @@ async function startReview(g, opts = {}) {
   const key = [];
   R.moves.forEach((m, i) => {
     if (m.cls === 'book') return;
-    const pr = m.sac >= 2 ? 0 : m.cls === 'blunder' ? 1 : m.cls === 'mistake' ? 2 : m.cls === 'great' ? 3 : m.cls === 'brilliant' ? 0 : 9;
+    const pr = m.sac >= 2 ? 0 : m.cls === 'blunder' ? 1 : m.cls === 'mistake' || m.cls === 'miss' ? 2 : m.cls === 'great' ? 3 : m.cls === 'brilliant' ? 0 : 9;
     if (pr < 9) key.push([pr, i]);
   });
   key.sort((x, y) => x[0] - y[0]);
@@ -1930,7 +1953,7 @@ async function startReview(g, opts = {}) {
   if (!alive()) return;
   if (R.unreal.size) classifyAll();
   const acc = color => {
-    const v = R.moves.filter((m, i) => r.history[i].color === color).map(m => m.acc);
+    const v = R.moves.filter((m, i) => r.history[i].color === color && m.acc != null).map(m => m.acc);
     return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
   };
   R.acc = { white: acc('white'), black: acc('black') };
@@ -1942,8 +1965,8 @@ async function startReview(g, opts = {}) {
   if (R.gameId && R.mine) {
     // Count my brilliant and great moves in this game toward my lifetime totals.
     const rv = R, mineOf = cls => rv.history.filter((h, i) => h.color === rv.player && rv.moves[i] && rv.moves[i].cls === cls).length;
-    const brilliant = mineOf('brilliant'), great = mineOf('great');
-    fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: rv.gameId, brilliant, great }) })
+    const brilliant = mineOf('brilliant'), great = mineOf('great'), counts = Object.fromEntries(CLASS_ORDER.map(c => [c, mineOf(c)]));
+    fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: rv.gameId, brilliant, great, counts }) })
       .then(r => r.json()).then(j => {
         if (brilliant && j && j.totals) setTimeout(() => flash(`<span class="bril" title="Brilliant">!!</span> ${brilliant === 1 ? 'A brilliant move' : brilliant + ' brilliant moves'} in this game — ${j.totals.brilliant} in total!`, true), autoReviewing ? 3500 : 0);
       }).catch(() => {});
@@ -1963,7 +1986,7 @@ function mistakesFrom(rv) {
   const label = [VARIANTS[rv.variant].label, who ? 'vs Stockfish ' + who : 'vs Stockfish', rv.tc && rv.tc !== 'none' ? tcName(rv.tc) : null].filter(Boolean).join(' · ');
   rv.moves.forEach((m, i) => {
     const h = rv.history[i], a = rv.results[i];
-    if (h.color !== rv.player || (m.cls !== 'mistake' && m.cls !== 'blunder') || !m.best || !a) return;
+    if (h.color !== rv.player || !['mistake', 'miss', 'blunder'].includes(m.cls) || !m.best || !a) return;
     const before = rv.positions[i];
     // The answer: the best move, or the whole forced mate when Stockfish found one (up to mate in 5).
     let moves = [m.best];
