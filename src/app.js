@@ -618,7 +618,6 @@ function afterChange() {
     save();
     if (!human()) saveGameToServer(); // two-player games aren't added to stats
     bfRecord();
-    ladderRecord();
   }
 }
 const inPractice = () => !human() && !state.bookOff && !!(state.opening && derived.book && derived.book.children.size);
@@ -1037,16 +1036,6 @@ function bfPeek() {
   clearTimeout(peekTimer);
   peekTimer = setTimeout(() => { peek = false; render(); }, PEEK_MS);
 }
-// Bot ladder: tell the player when a ladder game beats the level (the ladder itself is worked out from rated games).
-function ladderRecord() {
-  if (!state.ladder || state.ladder.recorded || !derived.outcome || human()) return;
-  state.ladder.recorded = true; save();
-  const o = derived.outcome, n = state.ladder.level;
-  const won = o.winner && o.winner === state.player;
-  if (won && ratedGame()) flash(`🪜 Level ${n} beaten! ${n < 12 ? `Level ${n + 1} is unlocked.` : 'You beat the whole ladder!'} <a href="/ladder">Back to the ladder →</a>`, true, 9000);
-  else if (won) flash('You won, but takebacks, hints or odds were used, so it doesn\'t count for the ladder. <a href="/ladder">Ladder →</a>', true, 9000);
-  else flash(`Ladder level ${n}: ${o.winner ? 'lost' : 'draw'}. Try again! <a href="/ladder">Ladder →</a>`, true, 7000);
-}
 async function bfRecord() {
   if (!state.bf || state.bf.recorded || !derived.outcome || human()) return;
   state.bf.recorded = true; save();
@@ -1172,7 +1161,6 @@ function startGame(variant, id, color, opts = {}) {
     flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false, savedId: null, takebacks: 0, hintsUsed: 0,
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds, bot: opts.bot || null,
     bf: opts.bf ? { level: opts.bf, peeks: BF_LEVELS[opts.bf].peeks, recorded: false } : null,
-    ladder: opts.ladder ? { level: opts.ladder, recorded: false } : null,
   });
   closeExplorerDialog();
   if (state.mode === 'human') { state.player = 'white'; state.flipped = false; state.opening = null; }
@@ -2629,15 +2617,6 @@ function boot() {
     if ($('bot')) $('bot').value = '';
     history.replaceState(null, '', '/');
     startGame('standard', 518, color, { tc: 'none', mode: 'engine', bf: level });
-  }
-  else if (q.get('ladder')) {
-    const level = Math.max(1, Math.min(12, parseInt(q.get('ladder'), 10) || 1));
-    let color = q.get('color'); if (color !== 'white' && color !== 'black') color = Math.random() < 0.5 ? 'white' : 'black';
-    if (DIFFICULTY[q.get('strength')]) { state.preset = q.get('strength'); $('difficulty').value = state.preset; }
-    if ($('bot')) $('bot').value = '';
-    history.replaceState(null, '', '/');
-    startGame('standard', 518, color, { tc: TIME_CONTROLS[q.get('tc')] ? q.get('tc') : 'none', mode: 'engine', ladder: level });
-    flash(`🪜 Ladder level ${level}: beat Stockfish ${state.preset === 'max' ? 'at full strength' : DIFFICULTY[state.preset].elo}. No takebacks or hints!`, false, 4500);
   }
   else if (q.get('review')) openSavedGame(q.get('review'));
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));

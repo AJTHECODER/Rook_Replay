@@ -110,7 +110,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
 <div class="wrap">
   <header>
     <h1>📊 Weekly report</h1>
-    <div><a href="/">← Back to chess</a> · <a href="/stats">Stats</a> · <a href="/ladder">Ladder</a></div>
+    <div><a href="/">← Back to chess</a> · <a href="/stats">Stats</a></div>
   </header>
   <div class="intro" id="intro">Your last 7 days, and what to work on next.</div>
 
@@ -168,10 +168,10 @@ function render(R) {
   $('weak').innerHTML = tacRows(R.weakest, false);
   $('strong').innerHTML = tacRows(R.strongest, true);
   $('other').innerHTML = [
-    stat(`${R.ladder.beaten}/${R.ladder.total}`, '<a href="/ladder">bot ladder levels</a>'),
     stat(`${R.badges}/${R.badgeTotal}`, '<a href="/stats">badges</a>'),
     stat(R.lessonsTotal, '<a href="/lessons">lessons finished</a>'),
-    stat(R.guess.games ? R.guess.best + '%' : '–', `<a href="/guess">Guess the move</a> best this week`),
+    stat(R.bestStreak, 'best streak (days)'),
+    stat(R.rating.games, 'rated games in total'),
   ].join('');
 }
 fetch('/api/report?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : Promise.reject()).then(render)

@@ -1827,7 +1827,7 @@ async function progressData(env, user, url) {
   const goals = GOALS.map((g) => ({ ...g, have: Math.min(g.need, t[g.id] || 0), done: (t[g.id] || 0) >= g.need }));
   const R = ratingFrom(rated.results);
   const bestWin = R.bestWin ? R.bestWin.opp : 0, peak = R.peak || 0;
-  const F = await featureStats(env, user.id), LT = ladderFrom(R);
+  const F = await featureStats(env, user.id);
   const th = (t2) => (F.themes[t2] || { solved: 0 }).solved;
   const B = (id, icon, name, desc, have, need) => ({ id, icon, name, desc, have: Math.min(have, need), need, earned: have >= need });
   const badges = [
@@ -1849,7 +1849,7 @@ async function progressData(env, user, url) {
     B("puzzles-500", "\u{1F9E0}", "Puzzle master", "Solve 500 puzzles", solved, 500),
     B("perfect-1", "\u2705", "Perfect day", "Complete all daily goals in one day", perfect, 1),
     B("perfect-7", "\u{1F3C5}", "Perfect week", "Complete all daily goals on 7 days", perfect, 7),
-    // Lessons, tactics, blindfold, Guess the move, reviews and the bot ladder.
+    // Lessons, tactics, blindfold and reviews.
     B("lesson-1", "\u{1F4D8}", "First lesson", "Finish a lesson", F.lessons, 1),
     B("lessons-10", "\u{1F4DA}", "Student", "Finish 10 lessons", F.lessons, 10),
     B("lessons-all", "\u{1F393}", "Graduate", "Finish all 38 lessons", F.lessons, 38),
@@ -1858,11 +1858,8 @@ async function progressData(env, user, url) {
     B("mate-50", "\u2620\uFE0F", "Mate finder", "Solve 50 checkmate puzzles", th("mate"), 50),
     B("blind-1", "\u{1F648}", "Blind trust", "Win a blindfold training game", F.bfWins, 1),
     B("blind-5", "\u{1F441}\uFE0F", "Mind's eye", "Win at blindfold level 5", F.bfTop >= 5 ? 1 : 0, 1),
-    B("guess-1", "\u{1F52E}", "Master's apprentice", "Finish a Guess the move game", F.guessGames, 1),
-    B("guess-80", "\u{1F9D9}", "Think like a master", "Score 80% or more in Guess the move", F.guessBest >= 80 ? 1 : 0, 1),
     B("review-10", "\u{1F50D}", "Self-critic", "Review 10 of your games", F.reviews, 10),
-    B("brilliant-1", "\u{1F48E}", "Brilliant!", "Play a brilliant move (found in a game review)", F.brilliant, 1),
-    ...LT.trophies.map((t2) => B("ladder-" + t2.id, t2.icon, t2.name, t2.at === LADDER.length ? "Beat every level of the bot ladder" : `Climb the bot ladder past the ${t2.need} level`, LT.beaten, t2.at))
+    B("brilliant-1", "\u{1F48E}", "Brilliant!", "Play a brilliant move (found in a game review)", F.brilliant, 1)
   ];
   const weekStart = today - 6, prevStart = today - 13;
   const perDay = Array.from({ length: 7 }, (_, i) => ({ day: weekStart + i, games: 0, puzzles: 0 }));
@@ -1907,56 +1904,17 @@ async function progressData(env, user, url) {
     totals: { games, wins, solved, activeDays: days.size }
   };
 }
-var LADDER = [
-  { elo: 400, name: "Pawn" },
-  { elo: 600, name: "Knight" },
-  { elo: 800, name: "Bishop" },
-  { elo: 1e3, name: "Rook" },
-  { elo: 1200, name: "Queen" },
-  { elo: 1400, name: "King" },
-  { elo: 1600, name: "Club player" },
-  { elo: 1800, name: "Expert" },
-  { elo: 2e3, name: "Candidate master" },
-  { elo: 2300, name: "Master" },
-  { elo: 2600, name: "Grandmaster" },
-  { elo: 3200, name: "Stockfish Max", preset: "max" }
-];
-var TROPHIES = [
-  { id: "bronze", icon: "\u{1F949}", name: "Bronze trophy", at: 3 },
-  { id: "silver", icon: "\u{1F948}", name: "Silver trophy", at: 6 },
-  { id: "gold", icon: "\u{1F947}", name: "Gold trophy", at: 9 },
-  { id: "diamond", icon: "\u{1F48E}", name: "Diamond trophy", at: 11 },
-  { id: "champion", icon: "\u{1F3C6}", name: "Champion", at: 12 }
-];
-function ladderFrom(R) {
-  const wins = R.history.filter((h) => h.res === "win");
-  let open = true;
-  const rungs = LADDER.map((L, i) => {
-    const w = wins.filter((h) => h.opp >= L.elo).sort((a, b) => a.t - b.t)[0];
-    const status = w && open ? "beaten" : open ? "current" : "locked";
-    if (status !== "beaten") open = false;
-    return { n: i + 1, elo: L.elo, name: L.name, preset: L.preset || "e" + L.elo, status, beatenAt: status === "beaten" ? Number(w.t) : null, game: status === "beaten" ? w.id : null };
-  });
-  const beaten = rungs.filter((r) => r.status === "beaten").length;
-  return { rungs, beaten, trophies: TROPHIES.map((t) => ({ ...t, earned: beaten >= t.at, need: LADDER[t.at - 1].elo })) };
-}
 var featureTablesReady = false;
 async function ensureFeatureTables(env) {
   if (featureTablesReady) return;
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS lesson_done (user_id INTEGER NOT NULL, lesson_id TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, lesson_id))"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS guess_scores (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, game_key TEXT NOT NULL, side TEXT NOT NULL, score INTEGER NOT NULL, max INTEGER NOT NULL, matched INTEGER NOT NULL, guesses INTEGER NOT NULL, created_at INTEGER NOT NULL)"),
-    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_guess_user ON guess_scores(user_id, created_at)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS puzzle_theme_stats (user_id INTEGER NOT NULL, theme TEXT NOT NULL, played INTEGER NOT NULL DEFAULT 0, solved INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, theme))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS blindfold_stats (user_id INTEGER NOT NULL, level INTEGER NOT NULL, wins INTEGER NOT NULL DEFAULT 0, draws INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, level))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS reviewed_games (user_id INTEGER NOT NULL, game_id INTEGER NOT NULL, reviewed_at INTEGER NOT NULL, PRIMARY KEY (user_id, game_id))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS review_counts (user_id INTEGER NOT NULL, game_id INTEGER NOT NULL, brilliant INTEGER NOT NULL, great INTEGER NOT NULL, PRIMARY KEY (user_id, game_id))")
   ]);
   featureTablesReady = true;
-}
-async function ladder(env, user) {
-  const { results } = await env.DB.prepare(RATED_SQL + " AND user_id = ? ORDER BY created_at, id").bind(user.id).all();
-  return json(ladderFrom(ratingFrom(results)));
 }
 var LESSON_ID = /^[a-z0-9-]{2,40}$/;
 async function lessonsDone(env, user) {
@@ -1972,35 +1930,18 @@ async function lessonDone(request, env, user) {
   await env.DB.batch(ids.map((id) => env.DB.prepare("INSERT OR IGNORE INTO lesson_done (user_id, lesson_id, created_at) VALUES (?, ?, ?)").bind(user.id, id, now())));
   return json({ ok: true });
 }
-async function guessResult(request, env, user) {
-  const b = await readJson(request);
-  const key = String(b.game || "");
-  if (!/^[a-z0-9-]{2,40}$/.test(key) || !["white", "black"].includes(b.side)) return err("Bad game.");
-  const n = (v, hi) => Math.max(0, Math.min(hi, parseInt(v, 10) || 0));
-  const max = n(b.max, 2e3), score = Math.min(n(b.score, 2e3), max), guesses = n(b.guesses, 400), matched = Math.min(n(b.matched, 400), guesses);
-  if (!max || !guesses) return err("Nothing to save.");
-  await ensureFeatureTables(env);
-  await env.DB.prepare("INSERT INTO guess_scores (user_id, game_key, side, score, max, matched, guesses, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(user.id, key, b.side, score, max, matched, guesses, now()).run();
-  return json({ ok: true });
-}
-async function guessScores(env, user) {
-  await ensureFeatureTables(env);
-  const { results } = await env.DB.prepare("SELECT game_key, side, MAX(score * 1000 / max) AS best, COUNT(*) AS plays FROM guess_scores WHERE user_id = ? GROUP BY game_key, side").bind(user.id).all();
-  return json({ scores: results.map((r) => ({ game: r.game_key, side: r.side, best: Math.round(r.best / 10), plays: r.plays })) });
-}
 async function featureStats(env, userId) {
   await ensureFeatureTables(env);
   const one = (sql) => env.DB.prepare(sql).bind(userId).first();
-  const [ls, th, bf, gs, rv, br] = await Promise.all([
+  const [ls, th, bf, rv, br] = await Promise.all([
     one("SELECT COUNT(*) AS n FROM lesson_done WHERE user_id = ?"),
     env.DB.prepare("SELECT theme, played, solved FROM puzzle_theme_stats WHERE user_id = ?").bind(userId).all(),
     one("SELECT COALESCE(SUM(wins), 0) AS wins, COALESCE(MAX(CASE WHEN wins > 0 THEN level END), 0) AS top FROM blindfold_stats WHERE user_id = ?"),
-    one("SELECT COUNT(*) AS n, COALESCE(MAX(score * 100 / max), 0) AS best FROM guess_scores WHERE user_id = ?"),
     one("SELECT COUNT(*) AS n FROM reviewed_games WHERE user_id = ?"),
     one("SELECT COALESCE(SUM(brilliant), 0) AS n FROM review_counts WHERE user_id = ?")
   ]);
   const themes = Object.fromEntries(th.results.map((r) => [r.theme, { played: r.played, solved: r.solved }]));
-  return { lessons: ls.n, themes, bfWins: bf.wins, bfTop: bf.top, guessGames: gs.n, guessBest: gs.best, reviews: rv.n, brilliant: br.n };
+  return { lessons: ls.n, themes, bfWins: bf.wins, bfTop: bf.top, reviews: rv.n, brilliant: br.n };
 }
 var REPORT_THEMES = {
   fork: ["Forks", "fork"],
@@ -2035,10 +1976,9 @@ async function report(env, user, url) {
   const F = await featureStats(env, user.id);
   const dayOf = (t) => Math.floor((Number(t) - tz * 6e4) / DAY);
   const today = dayOf(Date.now()), weekMs = (today - 6) * DAY + tz * 6e4;
-  const [pz, ls, gs, rv, mk, rated] = await Promise.all([
+  const [pz, ls, rv, mk, rated] = await Promise.all([
     env.DB.prepare("SELECT ok, rating_after, created_at FROM puzzle_attempts WHERE user_id = ? ORDER BY id").bind(user.id).all(),
     env.DB.prepare("SELECT lesson_id FROM lesson_done WHERE user_id = ? AND created_at >= ?").bind(user.id, weekMs).all(),
-    env.DB.prepare("SELECT game_key, score, max FROM guess_scores WHERE user_id = ? AND created_at >= ?").bind(user.id, weekMs).all(),
     env.DB.prepare("SELECT COUNT(*) AS n FROM reviewed_games WHERE user_id = ? AND reviewed_at >= ?").bind(user.id, weekMs).first(),
     env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(solved), 0) AS fixed FROM mistakes WHERE user_id = ? AND created_at >= ?").bind(user.id, weekMs).first().catch(() => ({ n: 0, fixed: 0 })),
     env.DB.prepare(RATED_SQL + " AND user_id = ? ORDER BY created_at, id").bind(user.id).all()
@@ -2053,14 +1993,11 @@ async function report(env, user, url) {
   const bar = overall === null ? 60 : overall;
   const weakest = tried.filter((x) => x.pct < bar).sort((a, b) => a.pct - b.pct || b.played - a.played).slice(0, 3);
   const strongest = tried.filter((x) => x.pct >= bar).sort((a, b) => b.pct - a.pct || b.played - a.played).slice(0, 3);
-  const L = ladderFrom(R);
-  const next = L.rungs.find((r) => r.status === "current") || null;
   const todo = [];
   if (weakest[0] && overall !== null && weakest[0].pct < overall) todo.push({ icon: "\u{1F9E9}", text: `${weakest[0].name} are your weakest tactic (${weakest[0].pct}% solved, against ${overall}% overall). Do the lesson, then 10 puzzles on it.`, link: weakest[0].lesson ? "/lessons?l=" + weakest[0].lesson : "/puzzles?mode=themes&theme=" + weakest[0].theme, label: weakest[0].lesson ? "Open the lesson" : "Practise" });
   if (P.week.games && !rv.n) todo.push({ icon: "\u{1F50D}", text: `You played ${P.week.games} game${P.week.games === 1 ? "" : "s"} this week but reviewed none. Reviewing shows your mistakes and turns them into puzzles.`, link: "/stats", label: "Your games" });
   if (mk.n) todo.push({ icon: "\u{1F9E0}", text: `${mk.n} mistake${mk.n === 1 ? "" : "s"} from your games this week ${mk.n === 1 ? "is" : "are"} waiting as puzzles.`, link: "/puzzles?mode=mistakes", label: "My mistakes" });
   if (puzzles.tried < 20) todo.push({ icon: "\u26A1", text: `Only ${puzzles.tried} puzzle${puzzles.tried === 1 ? "" : "s"} this week. Five a day is a great habit for spotting tactics.`, link: "/puzzles", label: "Puzzles" });
-  if (next) todo.push({ icon: "\u{1FA9C}", text: `Next on the ladder: level ${next.n}, the ${next.elo === 3200 ? "full-strength Stockfish" : next.elo + " bot"} (\u201C${next.name}\u201D).`, link: "/ladder", label: "Ladder" });
   if (F.lessons < 38) todo.push({ icon: "\u{1F393}", text: `You've finished ${F.lessons} of the lessons. The next one only takes a few minutes.`, link: "/lessons", label: "Lessons" });
   return json({
     week: P.week,
@@ -2073,10 +2010,8 @@ async function report(env, user, url) {
     strongest,
     lessonsThisWeek: ls.results.length,
     lessonsTotal: F.lessons,
-    guess: { games: gs.results.length, best: gs.results.length ? Math.max(...gs.results.map((g) => Math.round(100 * g.score / g.max))) : null },
     reviews: rv.n,
     mistakes: { new: mk.n, fixed: mk.fixed },
-    ladder: { beaten: L.beaten, total: L.rungs.length, next },
     badges: P.badges.filter((b) => b.earned).length,
     badgeTotal: P.badges.length,
     todo: todo.slice(0, 4)
@@ -2925,11 +2860,8 @@ async function handleApi(request, env, path) {
   if (path === "/api/repertoire" && method === "GET") return getRepertoire(env, user);
   if (path === "/api/repertoire" && method === "PUT") return putRepertoire(request, env, user);
   if (path === "/api/progress" && method === "GET") return progress(env, user, new URL(request.url));
-  if (path === "/api/ladder" && method === "GET") return ladder(env, user);
   if (path === "/api/lessons/done" && method === "GET") return lessonsDone(env, user);
   if (path === "/api/lessons/done" && method === "POST") return lessonDone(request, env, user);
-  if (path === "/api/guess/result" && method === "POST") return guessResult(request, env, user);
-  if (path === "/api/guess" && method === "GET") return guessScores(env, user);
   if (path === "/api/report" && method === "GET") return report(env, user, new URL(request.url));
   if (path === "/api/rating" && method === "GET") {
     const r = await userRating(env, user.id);
@@ -3053,7 +2985,7 @@ Sitemap: ${url.origin}/sitemap.xml
       const u = await currentUser(request, env);
       return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
     }
-    const isPage = clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/privacy" || clean === "/ladder" || clean === "/guess" || clean === "/report";
+    const isPage = clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/privacy" || clean === "/report";
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -3080,8 +3012,6 @@ Sitemap: ${url.origin}/sitemap.xml
     if (clean === "/profile") return page(env, request, "/profile");
     if (clean === "/coords") return page(env, request, "/coords");
     if (clean === "/blindfold") return page(env, request, "/blindfold");
-    if (clean === "/ladder") return page(env, request, "/ladder");
-    if (clean === "/guess") return page(env, request, "/guess");
     if (clean === "/report") return page(env, request, "/report");
     if (clean === "/analysis") return page(env, request, "/analysis");
     if (clean === "/repertoire") return page(env, request, "/repertoire");
