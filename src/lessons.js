@@ -48,7 +48,8 @@ function startLesson(lesson, i = 0) {
   $('l-title').textContent = L.title;
   $('l-group').textContent = `${L.group} · Exercise ${xi + 1} of ${L.exercises.length}`;
   $('l-text').innerHTML = L.text.map(p => `<p class="para">${esc(p)}</p>`).join('');
-  $('hintbox').hidden = true; $('after').hidden = true; $('b-next').hidden = true; $('b-practise').hidden = true; $('b-answer').hidden = true;
+  renderPractice();
+  $('hintbox').hidden = true; $('after').hidden = true; $('b-next').hidden = true; $('b-answer').hidden = true;
   setStatus('neutral', X.prompt);
   history.replaceState(null, '', '/lessons?l=' + L.id);
   renderList(); render();
@@ -120,10 +121,6 @@ function solved() {
   const li = LESSONS.indexOf(L);
   $('b-next').hidden = xi + 1 >= L.exercises.length && li + 1 >= LESSONS.length;
   $('b-next').textContent = xi + 1 < L.exercises.length ? 'Next exercise →' : 'Next lesson →';
-  // After the last exercise, offer real puzzles on the same idea.
-  const last = xi + 1 >= L.exercises.length;
-  $('b-practise').hidden = !(last && L.puzzles);
-  if (last && L.puzzles) $('b-practise').href = '/puzzles?mode=themes&theme=' + encodeURIComponent(L.puzzles);
   renderList(); render();
 }
 function showHint() {
@@ -167,11 +164,59 @@ function render() {
   $('b-hint').disabled = S.solved;
   $('dots').innerHTML = L.exercises.map((_, i) => `<i class="${i < xi || (i === xi && S.solved) ? 'on' : ''}${i === xi ? ' cur' : ''}"></i>`).join('');
 }
+// ---------------------------------------------------------------- practise panel: puzzles on this lesson's tactic
+const THEME_NAMES = { fork: 'fork', pin: 'pin', skewer: 'skewer', discoveredAttack: 'discovered attack', doubleCheck: 'double check',
+  capturingDefender: 'remove the defender', deflection: 'deflection', attraction: 'decoy', intermezzo: 'in-between move',
+  hangingPiece: 'free piece', trappedPiece: 'trapped piece', xRayAttack: 'X-ray', interference: 'interference', clearance: 'clearance',
+  attackingF2F7: 'attack on f2/f7', backRankMate: 'back-rank mate', smotheredMate: 'smothered mate', arabianMate: 'Arabian mate',
+  anastasiaMate: "Anastasia's mate", bodenMate: "Boden's mate", zugzwang: 'zugzwang', promotion: 'promotion', enPassant: 'en passant', castling: 'castling' };
+let themeStats = null;   // { overall: {played, solved}, themes: { fork: {played, solved}, ... } }
+function themeVerdict(theme) {
+  if (!themeStats) return null;
+  const t = themeStats.themes[theme] || { played: 0, solved: 0 };
+  const o = themeStats.overall || { played: 0, solved: 0 };
+  const pct = t.played ? Math.round(100 * t.solved / t.played) : 0;
+  const opct = o.played ? Math.round(100 * o.solved / o.played) : 0;
+  let kind = '';
+  if (t.played >= 5 && (pct <= opct - 10 || pct < 50)) kind = 'weak';
+  else if (t.played >= 5 && pct >= opct) kind = 'good';
+  return { ...t, pct, opct, kind };
+}
+function renderPractice() {
+  const box = $('practice');
+  if (!L || !L.puzzles) { box.hidden = true; return; }
+  const name = THEME_NAMES[L.puzzles] || L.puzzles;
+  box.hidden = false;
+  $('p-title').textContent = `🧩 Practise ${name} puzzles`;
+  $('p-go').href = '/puzzles?mode=themes&theme=' + encodeURIComponent(L.puzzles);
+  const v = themeVerdict(L.puzzles);
+  box.classList.toggle('weak', !!v && v.kind === 'weak');
+  box.classList.toggle('good', !!v && v.kind === 'good');
+  let txt = 'Real puzzles from games, picked near your puzzle rating.';
+  if (v && !v.played) txt = `You haven't tried any ${name} puzzles yet.`;
+  else if (v) {
+    txt = `You've solved ${v.solved} of ${v.played} (${v.pct}%).`;
+    if (v.kind === 'weak') txt += ` ⚠️ A weak spot: your overall puzzle score is ${v.opct}%.`;
+    else if (v.kind === 'good') txt += ' 👍 You\'re good at these.';
+    else if (v.played < 5) txt += ' Try a few more to see how you do.';
+  }
+  $('p-stats').textContent = txt;
+}
+async function loadThemeStats() {
+  try {
+    const r = await fetch('/api/puzzles/themes', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    themeStats = await r.json();
+    renderPractice(); renderList();
+  } catch (e) {}
+}
+
 function renderList() {
   let html = '', group = '';
   for (const l of LESSONS) {
     if (l.group !== group) { group = l.group; html += `<div class="group">${esc(group)}</div>`; }
-    html += `<button class="lesson${L && L.id === l.id ? ' on' : ''}" data-id="${l.id}"><span class="tick">${done[l.id] ? '✓' : ''}</span>${esc(l.title)}<span class="g">${l.exercises.length} ${l.exercises.length === 1 ? 'exercise' : 'exercises'}</span></button>`;
+    const weak = l.puzzles && (themeVerdict(l.puzzles) || {}).kind === 'weak' ? '<span class="weak-tag" title="You find these puzzles hard. Practise them!">weak</span>' : '';
+    html += `<button class="lesson${L && L.id === l.id ? ' on' : ''}" data-id="${l.id}"><span class="tick">${done[l.id] ? '✓' : ''}</span>${esc(l.title)}${weak}<span class="g">${l.exercises.length} ${l.exercises.length === 1 ? 'exercise' : 'exercises'}</span></button>`;
   }
   $('lesson-list').innerHTML = html;
   for (const b of $('lesson-list').querySelectorAll('.lesson')) b.onclick = () => { startLesson(LESSONS.find(l => l.id === b.dataset.id)); window.scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -246,6 +291,7 @@ function boot() {
   };
   const want = new URLSearchParams(location.search).get('l');
   startLesson(LESSONS.find(l => l.id === want) || LESSONS.find(l => !done[l.id]) || LESSONS[0]);
-  window.__lessons = { get S() { return S; }, get L() { return L; }, get xi() { return xi; }, LESSONS, startLesson, tryMove: (u) => tryMove(parseUci(u)), firstAnswer, done: () => done };
+  loadThemeStats();
+  window.__lessons = { get S() { return S; }, get L() { return L; }, get xi() { return xi; }, LESSONS, startLesson, tryMove: (u) => tryMove(parseUci(u)), firstAnswer, done: () => done, get themeStats() { return themeStats; } };
 }
 document.addEventListener('DOMContentLoaded', boot);

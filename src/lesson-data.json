@@ -655,7 +655,8 @@
     "hint": "The rook guards the knight on d5 and the back rank. What happens if it has to take on d5?",
     "after": "Qxd5! If ...Rxd5, then Re8 is checkmate, because the rook has left the back rank. So Black just loses the knight."
    }
-  ]
+  ],
+  "puzzles": "deflection"
  },
  {
   "id": "zwischenzug",
@@ -1138,7 +1139,8 @@
      "d8f6"
     ]
    }
-  ]
+  ],
+  "puzzles": "attackingF2F7"
  },
  {
   "id": "arabian",

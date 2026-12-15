@@ -92,6 +92,14 @@ CREATE TABLE IF NOT EXISTS puzzle_attempts (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_puzzle_attempts_user ON puzzle_attempts(user_id, id);
+-- Solved/played counts per puzzle theme (fork, pin, ...), shown in the lessons.
+CREATE TABLE IF NOT EXISTS puzzle_theme_stats (
+  user_id INTEGER NOT NULL,
+  theme TEXT NOT NULL,
+  played INTEGER NOT NULL DEFAULT 0,
+  solved INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, theme)
+);
 
 -- Learn from your mistakes: each player's own mistakes and blunders (from game review), practised with spaced repetition.
 CREATE TABLE IF NOT EXISTS mistakes (

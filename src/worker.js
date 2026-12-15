@@ -905,7 +905,29 @@ async function puzzlesResult(request, env, user) {
       .bind(rating, ok, streak, streak, now(), user.id),
     env.DB.prepare('INSERT INTO puzzle_attempts (user_id, puzzle_id, ok, rating_after, created_at) VALUES (?, ?, ?, ?, ?)').bind(user.id, id, ok, Math.round(rating), now()),
   ]);
+  // Keep a solved/played count per theme (fork, pin, ...) so lessons can show where you're weak.
+  try {
+    await ensureThemeStats(env);
+    const themes = String(pz[4] || '').split(' ').filter(t => /^[A-Za-z0-9]{2,30}$/.test(t)).slice(0, 12);
+    if (themes.length) await env.DB.batch(themes.map(t => env.DB.prepare(
+      'INSERT INTO puzzle_theme_stats (user_id, theme, played, solved) VALUES (?, ?, 1, ?) ON CONFLICT(user_id, theme) DO UPDATE SET played = played + 1, solved = solved + excluded.solved'
+    ).bind(user.id, t, ok)));
+  } catch (e) {}
   return json({ rated: true, rating: Math.round(rating), delta: Math.round(rating) - Math.round(st.rating), streak });
+}
+let themeStatsReady = false;
+async function ensureThemeStats(env) {
+  if (themeStatsReady) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS puzzle_theme_stats (user_id INTEGER NOT NULL, theme TEXT NOT NULL, played INTEGER NOT NULL DEFAULT 0, solved INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, theme))').run();
+  themeStatsReady = true;
+}
+async function puzzlesThemes(env, user) {
+  await ensureThemeStats(env);
+  const st = await puzzleStats(env, user);
+  const { results } = await env.DB.prepare('SELECT theme, played, solved FROM puzzle_theme_stats WHERE user_id = ?').bind(user.id).all();
+  const themes = {};
+  for (const r of results) themes[r.theme] = { played: r.played, solved: r.solved };
+  return json({ overall: { played: st.played, solved: st.solved }, themes });
 }
 async function puzzlesRush(request, env, user) {
   const b = await readJson(request);
@@ -1138,6 +1160,7 @@ async function handleApi(request, env, path) {
   const dm = path.match(/^\/api\/db\/games\/(\d+)$/);
   if (dm && method === 'GET') return dbGet(env, dm[1]);
   if (path === '/api/puzzles/me' && method === 'GET') return puzzlesMe(env, user);
+  if (path === '/api/puzzles/themes' && method === 'GET') return puzzlesThemes(env, user);
   if (path === '/api/puzzles/result' && method === 'POST') return puzzlesResult(request, env, user);
   if (path === '/api/puzzles/rush' && method === 'POST') return puzzlesRush(request, env, user);
   if (path === '/api/puzzles/leaderboard' && method === 'GET') return puzzlesLeaderboard(env);
