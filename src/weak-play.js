@@ -49,9 +49,10 @@ export function weakParams(elo) {
 }
 
 // Scores in centipawns, capped so that "winning by a lot" and "winning by a huge amount" don't look
-// different, and mates counted as more than any material.
+// different, and mates counted as more than any material. A longer mate counts 40 less per extra move, so a
+// bot that has found a mate usually heads for the quicker one instead of drifting between them.
 const cpOf = score => score.type === 'mate'
-  ? (score.value > 0 ? 3000 - score.value : -3000 - score.value)
+  ? (score.value > 0 ? Math.max(2100, 3000 - 40 * score.value) : Math.min(-2100, -3000 - 40 * score.value))
   : Math.max(-2000, Math.min(2000, score.value));
 
 // lines: [{ score: {type, value}, pv: [uci, ...] }]; legal: () => [uci]; fullmove: the move number.

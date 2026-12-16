@@ -248,6 +248,13 @@ function replay(startFen, ucis, rules) {
   return { pos, positions, history, lastRep };
 }
 
+// True when the side to move's opponent has nothing left but their king (and nothing in hand to drop).
+function opponentBareKing(pos) {
+  const opp = pos.turn === 'white' ? 'black' : 'white';
+  if (state.variant !== 'standard' && state.variant !== 'chess960') return false;
+  if (pos.pockets && pos.pockets[opp] && pos.pockets[opp].nonEmpty()) return false;
+  return pos.board[opp].diff(pos.board.king).isEmpty();
+}
 // True when the side to move has exactly one legal move (a promotion with four choices doesn't count).
 function onlyMove(pos) {
   if (pos.outcome()) return false;
@@ -798,7 +805,10 @@ async function maybeEngineMove() {
     }
     return all;
   };
-  if (bot && bot.style !== 'none' && !preset.weak) {
+  if (opponentBareKing(derived.pos) && (preset.weak || (bot && bot.style !== 'none'))) {
+    // Finishing off a lone king: play Stockfish's best move (the quickest mate) instead of wandering around.
+    choice = res.bestmove;
+  } else if (bot && bot.style !== 'none' && !preset.weak) {
     // Bot personality: among the good moves, the one that suits its style.
     choice = pickStyled(res.lines, derived.pos, bot.style, derived.pos.turn, u => engineMove(derived.pos, u)) || res.bestmove;
   } else if (preset.weak) {
