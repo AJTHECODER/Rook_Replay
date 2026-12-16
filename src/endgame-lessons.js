@@ -92,6 +92,39 @@ export const LESSONS = [
     notes: { 0: 'All three white pieces head for the centre.', 19: 'The black king runs to h8, a dark corner. You can\'t mate there with a light-squared bishop, so it must be driven along the 8th rank to a8.', 32: 'The knight joins in. Knight and bishop together stop the king coming back out of the corner.', 44: 'Ng6+ forces the king along the back rank towards the a8 corner.', 52: 'The white king follows the black king to the queenside.', 70: 'Checkmate in the light a8 corner: the bishop gives check, the knight covers a7, and the king covers b7 and b8.' },
   },
   {
+    id: 'nn-mate', group: 'Basic checkmates', title: 'Two knights (with a pawn to help)', goal: 'mate', fen: '7k/2N5/6K1/8/2p5/2N5/8/8 w - - 0 1',
+    text: 'Against a lone king, two knights can\'t force mate. Here Black has a pawn, and that pawn is what makes the mate possible.',
+    explain: {
+      idea: 'King and two knights against a lone king is a draw: just when the king is trapped in the corner, it has no moves left and it is stalemate. If the defender also has a pawn, it can always push the pawn instead, so there is no stalemate and the mate can be forced. One knight holds the pawn back (blockades it) while your king and the other knight trap the enemy king in the corner. Then the blockading knight is let go to help mate while the pawn runs.',
+      steps: [
+        'Keep the pawn blocked with one knight while your king and the other knight push the enemy king into a corner.',
+        'Once the king is trapped, release the blockading knight. The pawn moves, so Black is never stalemated.',
+        'Use the free knight to take away the last squares, then mate with a knight check while the pawn is still far from promoting.',
+      ],
+      mistakes: [
+        'Letting the pawn go too early: it may run through and promote before you mate.',
+        'Taking the pawn: then it is a lone king again, and two knights can\'t force mate.',
+      ],
+    },
+    demo: 'c7e6 h8g8 c3d5 c4c3 d5f6 g8h8 e6g5 c3c2 g5f7',
+    notes: { 0: 'Ne6 takes away g7 and f8. With your king on g6, the black king can only go to g8.', 2: 'The knight on c3 stops blocking the pawn and heads for the king. Now Black can always push the pawn, so there won\'t be a stalemate.', 4: 'Nf6+ forces the king back into the corner.', 6: 'Ng5: the black king has no moves at all. Without the pawn this would be stalemate, but Black still has ...c2.', 8: 'Checkmate! Nf7 gives check, and every other square is covered.' },
+  },
+  {
+    id: 'nn-defend', group: 'Basic checkmates', title: 'Defend: two knights can\'t mate you', goal: 'draw', survive: 15, fen: '6k1/8/5K2/4NN2/8/8/8/8 b - - 0 1',
+    text: 'You have only your king against king and two knights. Survive 15 moves without walking into a checkmate.',
+    explain: {
+      idea: 'King and two knights cannot force mate, so with correct defence this is a draw. The danger is stepping into a corner when a knight is ready to give the final check while the other one covers the last escape square.',
+      steps: [
+        'Before every move, look at where each knight can give check next move.',
+        'Going into the corner is only safe if no knight can check you there while your way out is also covered.',
+        'Stay close to the escape square next to the corner, and keep going back and forth if you have to.',
+      ],
+      mistakes: ['Walking into the corner when one knight already covers your only way out and the other can give check.'],
+    },
+    demo: 'g8h8 f6f7 h8h7 e5d3 h7h8 d3f4 h8h7 f4e2 h7h8 e2c1 h8h7 c1a2 h7h8 a2b4 h8h7 b4c2 h7h8 c2a1 h8h7 a1c2 h7h8 c2e1 h8h7 e1g2 h7h8 g2e1 h8h7 e1f3 h7h8 f3e5',
+    notes: { 2: 'The white king on f7 takes g7 and g8, so the black king goes back and forth between h8 and h7.', 3: 'The knights go round looking for a mate, but whenever one is ready to check, the other is not covering the escape square.', 29: 'Fifteen moves and still no mate. Two knights can\'t force it: with good defence it is a draw.' },
+  },
+  {
     id: 'kp-win', group: 'Pawn endgames', title: 'King in front of the pawn', goal: 'promote', fen: '8/4k3/8/4K3/8/4P3/8/8 w - - 0 1',
     text: 'Your king is two squares in front of its pawn, so you win whoever moves. Escort the pawn and make a queen.',
     explain: {
