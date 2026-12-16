@@ -49,21 +49,22 @@ export function weakParams(elo) {
 }
 
 // Scores in centipawns, capped so that "winning by a lot" and "winning by a huge amount" don't look
-// different, and mates counted as more than any material. A longer mate counts 40 less per extra move, so a
-// bot that has found a mate usually heads for the quicker one instead of drifting between them.
-const cpOf = score => score.type === 'mate'
-  ? (score.value > 0 ? Math.max(2100, 3000 - 40 * score.value) : Math.min(-2100, -3000 - 40 * score.value))
+// different, and mates counted as more than any material. In the endgame a longer mate counts 40 less per
+// extra move, so a bot that has found a mate usually heads for the quicker one instead of drifting between them.
+const cpOf = (score, endgame) => score.type === 'mate'
+  ? (endgame ? (score.value > 0 ? Math.max(2100, 3000 - 40 * score.value) : Math.min(-2100, -3000 - 40 * score.value))
+    : (score.value > 0 ? 3000 - score.value : -3000 - score.value))
   : Math.max(-2000, Math.min(2000, score.value));
 
 // lines: [{ score: {type, value}, pv: [uci, ...] }]; legal: () => [uci]; fullmove: the move number.
 // Returns a uci move or null.
-export function pickWeakMove(lines, legal, p, rnd = Math.random, fullmove = 99) {
+export function pickWeakMove(lines, legal, p, rnd = Math.random, fullmove = 99, endgame = false) {
   const opening = fullmove <= 10;
   if (!opening && p.random && rnd() < p.random) {
     const all = legal();
     if (all.length) return all[Math.floor(rnd() * all.length)];
   }
-  const scored = lines.filter(l => l && l.pv && l.pv.length && l.score).map(l => ({ uci: l.pv[0], cp: cpOf(l.score) }));
+  const scored = lines.filter(l => l && l.pv && l.pv.length && l.score).map(l => ({ uci: l.pv[0], cp: cpOf(l.score, endgame) }));
   if (!scored.length) return null;
   const best = Math.max(...scored.map(s => s.cp));
   for (const s of scored) s.loss = best - s.cp;

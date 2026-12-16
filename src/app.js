@@ -248,6 +248,38 @@ function replay(startFen, ucis, rules) {
   return { pos, positions, history, lastRep };
 }
 
+// Finishing off a lone king. Mating with a queen or rook (or pawns to promote) is easy, so every bot does it
+// quickly. Mating with only bishops and knights (bishop + knight, two bishops) is hard: only bots rated above
+// 1500 can do it, and weaker ones never deliver mate there (the game ends in a draw by the fifty-move rule).
+const HARD_MATE_ELO = 1500;
+function finishMode(pos, elo) {
+  if (!opponentBareKing(pos)) return null;
+  const me = pos.board[pos.turn], b = pos.board;
+  const easy = me.intersect(b.queen.union(b.rook).union(b.pawn)).nonEmpty();
+  return easy || elo > HARD_MATE_ELO ? 'finish' : 'no-mate';
+}
+// A move for a bot that can't do the hard minor-piece mate: any move that doesn't mate, stalemate, or leave a
+// piece where the lone king can take it for free.
+function nonMatingMove(pos) {
+  const moves = [];
+  for (const [from, dests] of pos.allDests()) for (const to of dests) moves.push({ from, to });
+  const safe = moves.filter(m => {
+    const p = pos.clone(); p.play(m);
+    if (p.isCheckmate() || p.isStalemate()) return false;
+    const king = p.board.kingOf(p.turn), me = pos.turn;
+    for (const sq of p.board[me].diff(p.board.king)) {
+      if (attacks({ role: 'king', color: p.turn }, king, p.board.occupied).has(sq) && p.kingAttackers(sq, me, p.board.occupied.without(sq)).isEmpty()) return false;
+    }
+    return true;
+  });
+  const list = safe.length ? safe : moves.filter(m => { const p = pos.clone(); p.play(m); return !p.isCheckmate(); });
+  const m = list.length ? list[Math.floor(Math.random() * list.length)] : null;
+  return m ? makeUci(m) : null;
+}
+// Endgame: at most 4 pieces left besides kings and pawns (for example a rook each and a minor piece each).
+function isEndgame(pos) {
+  return pos.board.occupied.diff(pos.board.king).diff(pos.board.pawn).size() <= 4;
+}
 // True when the side to move's opponent has nothing left but their king (and nothing in hand to drop).
 function opponentBareKing(pos) {
   const opp = pos.turn === 'white' ? 'black' : 'white';
@@ -788,10 +820,13 @@ async function maybeEngineMove() {
     const left = timeLeft(pos.turn);
     ms = Math.max(50, Math.min(preset.ms, left / 40 + TIME_CONTROLS[state.tc].inc * 600));
   }
+  // Against a lone king, a bot that can mate searches at full strength (a bit longer when there's no clock).
+  const finish = finishMode(pos, preset.elo);
+  if (finish === 'finish' && !clockOn()) ms = Math.max(ms, 800);
   const t0 = Date.now();
   const res = await engine.search({
     variant: VARIANTS[state.variant].uci, c960: !!VARIANTS[state.variant].c960, position: enginePositionFor(state.variant, state.startFen, derived.history),
-    skill: preset.skill, limit: preset.limit, elo: preset.elo,
+    skill: finish === 'finish' ? 20 : preset.skill, limit: finish === 'finish' ? false : preset.limit, elo: preset.elo,
     multipv: Math.max(preset.weak ? WEAK_MULTIPV : 1, variety.multipv, bot && bot.style !== 'none' ? 6 : 1), ms, depth: preset.depth,
   });
   thinking = false;
@@ -805,15 +840,17 @@ async function maybeEngineMove() {
     }
     return all;
   };
-  if (opponentBareKing(derived.pos) && (preset.weak || (bot && bot.style !== 'none'))) {
+  if (finish === 'finish') {
     // Finishing off a lone king: play Stockfish's best move (the quickest mate) instead of wandering around.
     choice = res.bestmove;
+  } else if (finish === 'no-mate') {
+    choice = nonMatingMove(derived.pos) || res.bestmove;
   } else if (bot && bot.style !== 'none' && !preset.weak) {
     // Bot personality: among the good moves, the one that suits its style.
     choice = pickStyled(res.lines, derived.pos, bot.style, derived.pos.turn, u => engineMove(derived.pos, u)) || res.bestmove;
   } else if (preset.weak) {
     // Below 1320: choose among Stockfish's top moves like a player of that rating (see weak-play.js).
-    choice = pickWeakMove(res.lines, legalAll, preset.weak, Math.random, derived.pos.fullmoves) || res.bestmove;
+    choice = pickWeakMove(res.lines, legalAll, preset.weak, Math.random, derived.pos.fullmoves, isEndgame(derived.pos)) || res.bestmove;
   } else if (preset.blunder && Math.random() < preset.blunder) {
     // A human-style mistake: any legal move.
     const all = legalAll();
