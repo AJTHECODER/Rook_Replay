@@ -249,14 +249,14 @@ function replay(startFen, ucis, rules) {
 }
 
 // Finishing off a lone king. Mating with a queen or rook (or pawns to promote) is easy, so every bot does it
-// quickly. Mating with only bishops and knights (bishop + knight, two bishops) is hard: only bots rated above
-// 1500 can do it, and weaker ones never deliver mate there (the game ends in a draw by the fifty-move rule).
+// quickly. Mating with only bishops and knights (bishop + knight, two bishops) is hard: only bots rated 1500 or
+// above can do it, and weaker ones never deliver mate there (the game ends in a draw by the fifty-move rule).
 const HARD_MATE_ELO = 1500;
 function finishMode(pos, elo) {
   if (!opponentBareKing(pos)) return null;
   const me = pos.board[pos.turn], b = pos.board;
   const easy = me.intersect(b.queen.union(b.rook).union(b.pawn)).nonEmpty();
-  return easy || elo > HARD_MATE_ELO ? 'finish' : 'no-mate';
+  return easy || elo >= HARD_MATE_ELO ? 'finish' : 'no-mate';
 }
 // A move for a bot that can't do the hard minor-piece mate: any move that doesn't mate, stalemate, or leave a
 // piece where the lone king can take it for free.
