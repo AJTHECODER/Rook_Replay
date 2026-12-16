@@ -72,6 +72,17 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
 .hintbox { margin-top:10px; background:var(--panel2); border-left:3px solid #3d8bfd; border-radius:6px; padding:8px 10px; font-size:14px; }
 .dots { display:flex; gap:6px; margin-top:8px; } .dots i { width:10px; height:10px; border-radius:50%; background:var(--panel2); display:block; } .dots i.on { background:var(--accent); } .dots i.cur { outline:2px solid var(--accent); }
 </style>
+<style>
+.mt-link { display:block; margin:10px 0 4px; padding:9px 12px; border-radius:10px; background:var(--panel2, rgba(127,127,127,.12)); color:inherit; text-decoration:none; font-weight:600; }
+#mate-table-card { margin-top:16px; }
+#mate-table { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:12px; margin-top:12px; }
+.mt { display:flex; gap:12px; align-items:flex-start; text-align:left; background:var(--panel2, rgba(127,127,127,.1)); border:0; border-radius:12px; padding:10px; color:inherit; font:inherit; cursor:pointer; }
+.mt:hover { outline:2px solid var(--accent, #81b64c); }
+.mt .mini { flex:none; width:112px; height:112px; display:grid; grid-template-columns:repeat(8, 1fr); border-radius:4px; overflow:hidden; }
+.mt .mini i { background:var(--light); background-size:contain; } .mt .mini i.d { background-color:var(--dark); }
+.mt .mini i.k { box-shadow: inset 0 0 0 2px #e23; }
+.mt b { display:block; margin-bottom:3px; } .mt small { display:block; opacity:.8; line-height:1.35; } .mt .tag { font-size:11px; opacity:.65; margin-top:5px; }
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -108,9 +119,15 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
         <h2>Lessons</h2>
         <div class="muted small"><b id="done-count">0</b> of <b id="total-count">0</b> lessons completed</div>
         <div class="progress"><i id="done-bar" style="width:0"></i></div>
+        <a class="mt-link" href="#mate-table-card">♚ Mate table: every checkmate on one page</a>
         <div id="lesson-list"></div>
       </div>
     </div>
+  </div>
+  <div class="card" id="mate-table-card">
+    <h2>♚ Mate table</h2>
+    <div class="muted small">Every checkmate pattern, with the final position. Tap one to practise it.</div>
+    <div id="mate-table"></div>
   </div>
 </div>
 <div id="promo" hidden><div class="promo-card"><b>Promote to</b><div id="promo-row"></div><button id="promo-cancel">Cancel</button></div></div>

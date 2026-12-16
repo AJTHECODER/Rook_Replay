@@ -501,7 +501,7 @@ async function report(env, user, url) {
   if (P.week.games && !rv.n) todo.push({ icon: '🔍', text: `You played ${P.week.games} game${P.week.games === 1 ? '' : 's'} this week but reviewed none. Reviewing shows your mistakes and turns them into puzzles.`, link: '/stats', label: 'Your games' });
   if (mk.n) todo.push({ icon: '🧠', text: `${mk.n} mistake${mk.n === 1 ? '' : 's'} from your games this week ${mk.n === 1 ? 'is' : 'are'} waiting as puzzles.`, link: '/puzzles?mode=mistakes', label: 'My mistakes' });
   if (puzzles.tried < 20) todo.push({ icon: '⚡', text: `Only ${puzzles.tried} puzzle${puzzles.tried === 1 ? '' : 's'} this week. Five a day is a great habit for spotting tactics.`, link: '/puzzles', label: 'Puzzles' });
-  if (F.lessons < 38) todo.push({ icon: '🎓', text: `You've finished ${F.lessons} of the lessons. The next one only takes a few minutes.`, link: '/lessons', label: 'Lessons' });
+  if (F.lessons < 59) todo.push({ icon: '🎓', text: `You've finished ${F.lessons} of the lessons. The next one only takes a few minutes.`, link: '/lessons', label: 'Lessons' });
   return json({
     week: P.week, streak: P.streak, bestStreak: P.bestStreak, rating: { now: R.rating, games: R.games, provisional: R.provisional },
     puzzles, overall, weakest, strongest, lessonsThisWeek: ls.results.length, lessonsTotal: F.lessons,

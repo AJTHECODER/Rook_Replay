@@ -5,6 +5,7 @@ import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
 import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
 import LESSONS from './lesson-data.json';
+import { LESSONS as ENDGAME_LESSONS } from './endgame-lessons.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -186,7 +187,7 @@ const THEME_NAMES = { fork: 'fork', pin: 'pin', skewer: 'skewer', discoveredAtta
   capturingDefender: 'remove the defender', deflection: 'deflection', attraction: 'decoy', intermezzo: 'in-between move',
   hangingPiece: 'free piece', trappedPiece: 'trapped piece', xRayAttack: 'X-ray', interference: 'interference', clearance: 'clearance',
   attackingF2F7: 'attack on f2/f7', backRankMate: 'back-rank mate', smotheredMate: 'smothered mate', arabianMate: 'Arabian mate',
-  anastasiaMate: "Anastasia's mate", bodenMate: "Boden's mate", zugzwang: 'zugzwang', promotion: 'promotion', enPassant: 'en passant', castling: 'castling' };
+  anastasiaMate: "Anastasia's mate", bodenMate: "Boden's mate", hookMate: 'hook mate', operaMate: 'Opera mate', pillsburysMate: "Pillsbury's mate", epauletteMate: 'epaulette mate', zugzwang: 'zugzwang', promotion: 'promotion', enPassant: 'en passant', castling: 'castling' };
 let themeStats = null;   // { overall: {played, solved}, themes: { fork: {played, solved}, ... } }
 function themeVerdict(theme) {
   if (!themeStats) return null;
@@ -228,6 +229,52 @@ async function loadThemeStats() {
   } catch (e) {}
 }
 
+// The mate table: every checkmate pattern (and the basic endgame mates) with its final mating position.
+function finalMate(fen, moves) {
+  const setup = parseFen(fen); if (setup.isErr) return null;
+  const pos = Chess.fromSetup(setup.value); if (pos.isErr) return null;
+  const p = pos.value;
+  for (const u of moves || []) { const m = parseUci(u); if (!m) return null; p.play(normalizeMove(p, m)); }
+  if (!p.isCheckmate()) {
+    let found = null;
+    for (const [from, dests] of p.allDests()) for (const to of dests) {
+      if (found) break;
+      const pc = p.board.get(from);
+      const m = { from, to, promotion: pc.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0) ? 'queen' : undefined };
+      const q = p.clone(); q.play(m); if (q.isCheckmate()) found = q;
+    }
+    return found;
+  }
+  return p;
+}
+function miniBoard(pos) {
+  const loser = pos.turn, flip = loser === 'white'; // show the board from the mating side
+  let html = '';
+  for (let r = 7; r >= 0; r--) for (let f = 0; f < 8; f++) {
+    const sq = flip ? (7 - r) * 8 + (7 - f) : r * 8 + f, pc = pos.board.get(sq);
+    const king = pc && pc.role === 'king' && pc.color === loser;
+    html += `<i class="${(((sq >> 3) + (sq & 7)) % 2 === 0) ? 'd' : ''}${king ? ' k' : ''}"${pc ? ` style="background-image:url('${pieceImg(pc.color, pc.role)}')"` : ''}></i>`;
+  }
+  return `<div class="mini">${html}</div>`;
+}
+function renderMateTable() {
+  const rows = [];
+  for (const l of ENDGAME_LESSONS.filter(l => l.group === 'Basic checkmates' && l.goal === 'mate')) {
+    const p = finalMate(l.fen, l.demo.split(' '));
+    if (p) rows.push({ html: miniBoard(p), title: l.title, text: l.text, tag: 'Endgame · step by step', href: '/endgames?l=' + l.id });
+  }
+  for (const l of LESSONS.filter(l => l.group === 'Checkmate patterns')) {
+    const X = l.exercises.find(x => x.goal === 'mate' || x.goal === 'line');
+    const p = X && finalMate(X.fen, X.goal === 'line' ? X.moves : []);
+    if (p) rows.push({ html: miniBoard(p), title: l.title, text: Array.isArray(l.text) ? l.text[0] : l.text, tag: `${l.exercises.length} ${l.exercises.length === 1 ? 'exercise' : 'exercises'}${done[l.id] ? ' · ✓ done' : ''}`, id: l.id });
+  }
+  $('mate-table').innerHTML = rows.map((r, i) => `<button class="mt" data-i="${i}">${r.html}<div><b>${esc(r.title)}</b><small>${esc(r.text)}</small><div class="tag">${esc(r.tag)}</div></div></button>`).join('');
+  for (const b of $('mate-table').querySelectorAll('.mt')) b.onclick = () => {
+    const r = rows[+b.dataset.i];
+    if (r.href) { location.href = r.href; return; }
+    startLesson(LESSONS.find(l => l.id === r.id)); window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+}
 function renderList() {
   let html = '', group = '';
   for (const l of LESSONS) {
@@ -240,6 +287,7 @@ function renderList() {
   const n = LESSONS.filter(l => done[l.id]).length;
   $('done-count').textContent = n; $('total-count').textContent = LESSONS.length;
   $('done-bar').style.width = (100 * n / LESSONS.length) + '%';
+  try { renderMateTable(); } catch (e) { console.warn(e); }
 }
 function askPromotion(color) {
   return new Promise(res => {

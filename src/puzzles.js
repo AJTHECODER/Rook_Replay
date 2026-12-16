@@ -17,7 +17,8 @@ const THEMES = [
   ['doubleCheck', 'Double check'], ['discoveredCheck', 'Discovered check'], ['capturingDefender', 'Remove the defender'],
   ['intermezzo', 'In-between move'], ['trappedPiece', 'Trapped piece'], ['xRayAttack', 'X-ray'], ['interference', 'Interference'],
   ['clearance', 'Clearance'], ['attackingF2F7', 'Attack on f2/f7'], ['smotheredMate', 'Smothered mate'], ['arabianMate', 'Arabian mate'],
-  ['anastasiaMate', "Anastasia's mate"], ['bodenMate', "Boden's mate"], ['hookMate', 'Hook mate'], ['underPromotion', 'Underpromotion'],
+  ['anastasiaMate', "Anastasia's mate"], ['bodenMate', "Boden's mate"], ['hookMate', 'Hook mate'], ['operaMate', 'Opera mate'],
+  ['pillsburysMate', "Pillsbury's mate"], ['epauletteMate', 'Epaulette mate'], ['underPromotion', 'Underpromotion'],
   ['enPassant', 'En passant'], ['castling', 'Castling'],
 ];
 const THEME_NAME = Object.assign(Object.fromEntries(THEMES), {

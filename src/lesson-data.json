@@ -1289,6 +1289,644 @@
   "puzzles": "bodenMate"
  },
  {
+  "id": "hook",
+  "group": "Checkmate patterns",
+  "title": "Hook mate",
+  "text": [
+   "A rook, a knight and a pawn work together: the rook gives check next to the king, the knight protects the rook and the pawn protects the knight.",
+   "One of the defender's own pawns blocks the king's last escape square."
+  ],
+  "exercises": [
+   {
+    "fen": "r1kr4/1Np2p2/2P2p2/7p/4P1q1/2P3P1/PP3b1P/1K1RR3 w - - 0 25",
+    "goal": "mate",
+    "prompt": "White to move. Find the hook mate.",
+    "hint": "Rook check next to the king, protected by your knight.",
+    "after": "Hook mate! 25.Rxd8#."
+   },
+   {
+    "fen": "8/6R1/p2R2bp/4p1k1/4Pn2/4BPK1/1r6/8 b - - 7 48",
+    "goal": "mate",
+    "prompt": "Black to move. Find the hook mate.",
+    "hint": "Rook check next to the king, protected by your knight.",
+    "after": "Hook mate! 48...Rg2#."
+   },
+   {
+    "fen": "1rb2k2/6Nr/p6P/1p1B4/2n5/5P2/PPP5/1K2R3 w - - 3 33",
+    "goal": "mate",
+    "prompt": "White to move. Find the hook mate.",
+    "hint": "Rook check next to the king, protected by your knight.",
+    "after": "Hook mate! 33.Re8#."
+   }
+  ],
+  "puzzles": "hookMate"
+ },
+ {
+  "id": "opera",
+  "group": "Checkmate patterns",
+  "title": "Opera mate",
+  "text": [
+   "A rook checks the king on its back rank, and a bishop protects the rook so the king can't take it.",
+   "It is named after Morphy's famous Opera Game (Paris, 1858), which ended this way."
+  ],
+  "exercises": [
+   {
+    "fen": "2N5/5kp1/2p2r1p/1p1p4/1P5Q/P3R1Pb/2B1P2P/6K1 b - - 0 45",
+    "goal": "mate",
+    "prompt": "Black to move. Find the Opera mate.",
+    "hint": "Give a rook check that your bishop protects.",
+    "after": "Opera mate! 45...Rf1#."
+   },
+   {
+    "fen": "6k1/p3Qpb1/5r2/6pp/2pP4/2P1B1Pb/PP2R2P/5RK1 b - - 0 26",
+    "goal": "mate",
+    "prompt": "Black to move. Find the Opera mate.",
+    "hint": "Give a rook check that your bishop protects.",
+    "after": "Opera mate! 26...Rxf1#."
+   },
+   {
+    "fen": "2kr4/ppp1bppp/8/8/1P6/1b2PP2/1B4PP/2K2BNR b - - 0 16",
+    "goal": "mate",
+    "prompt": "Black to move. Find the Opera mate.",
+    "hint": "Give a rook check that your bishop protects.",
+    "after": "Opera mate! 16...Rd1#."
+   }
+  ],
+  "puzzles": "operaMate"
+ },
+ {
+  "id": "pillsbury",
+  "group": "Checkmate patterns",
+  "title": "Pillsbury's mate",
+  "text": [
+   "A rook gives the checkmate, and a bishop helps by covering the squares the king would escape to."
+  ],
+  "exercises": [
+   {
+    "fen": "2k1r3/1pp5/p5Qp/5Np1/1Pb2b2/P1P4P/6P1/4R2K b - - 0 29",
+    "goal": "mate",
+    "prompt": "Black to move. Find the Pillsbury's mate.",
+    "hint": "Your rook gives check; your bishop covers the escape square.",
+    "after": "Pillsbury's mate! 29...Rxe1#."
+   },
+   {
+    "fen": "1b3r1k/6p1/p5p1/8/1PP3Q1/P6P/6P1/5R1K b - - 0 38",
+    "goal": "mate",
+    "prompt": "Black to move. Find the Pillsbury's mate.",
+    "hint": "Your rook gives check; your bishop covers the escape square.",
+    "after": "Pillsbury's mate! 38...Rxf1#."
+   },
+   {
+    "fen": "r1k2b1r/6pp/1nP5/1P1pR3/p3bB2/2P2N2/P4PPP/R5K1 w - - 3 23",
+    "goal": "mate",
+    "prompt": "White to move. Find the Pillsbury's mate.",
+    "hint": "Your rook gives check; your bishop covers the escape square.",
+    "after": "Pillsbury's mate! 23.Re8#."
+   }
+  ],
+  "puzzles": "pillsburysMate"
+ },
+ {
+  "id": "morphy",
+  "group": "Checkmate patterns",
+  "title": "Morphy's mate",
+  "text": [
+   "The opposite of Pillsbury's mate: a bishop gives the checkmate, and a rook helps by keeping the king trapped."
+  ],
+  "exercises": [
+   {
+    "fen": "r4rk1/ppp2Rpp/8/4n3/2B5/2P2R1P/P1P3P1/6K1 w - - 0 19",
+    "goal": "mate",
+    "prompt": "White to move. Find the Morphy's mate.",
+    "hint": "The bishop gives check; the rook takes away the escape squares.",
+    "after": "Morphy's mate! 19.Rxf8#."
+   },
+   {
+    "fen": "r3kbr1/pbp2p2/5n1p/4p3/8/2N2Q2/PPPP1N1P/R1B2R1K b q - 0 15",
+    "goal": "mate",
+    "prompt": "Black to move. Find the Morphy's mate.",
+    "hint": "The bishop gives check; the rook takes away the escape squares.",
+    "after": "Morphy's mate! 15...Bxf3#."
+   },
+   {
+    "fen": "3r3k/pp5p/2p2q2/8/2P5/4P3/PBB4P/4K1R1 w - - 0 29",
+    "goal": "mate",
+    "prompt": "White to move. Find the Morphy's mate.",
+    "hint": "The bishop gives check; the rook takes away the escape squares.",
+    "after": "Morphy's mate! 29.Bxf6#."
+   }
+  ]
+ },
+ {
+  "id": "epaulette",
+  "group": "Checkmate patterns",
+  "title": "Epaulette mate",
+  "text": [
+   "The king is in check, and the two squares on either side of it are blocked by its own pieces, like the epaulettes on the shoulders of a uniform."
+  ],
+  "exercises": [
+   {
+    "fen": "2r1k2r/2q1bpp1/p3p1p1/1p1pP1P1/7P/P3BPQ1/1PP5/1NKR3R b k - 0 21",
+    "goal": "mate",
+    "prompt": "Black to move. Find the epaulette mate.",
+    "hint": "The king's own pieces stand on both sides of it.",
+    "after": "Epaulette mate! 21...Qxc2#."
+   },
+   {
+    "fen": "2r1k2r/1b1p1ppp/2q1p3/p4P2/1p2P1P1/4Q3/PPP3BP/1NKR1R2 b k - 0 18",
+    "goal": "mate",
+    "prompt": "Black to move. Find the epaulette mate.",
+    "hint": "The king's own pieces stand on both sides of it.",
+    "after": "Epaulette mate! 18...Qxc2#."
+   },
+   {
+    "fen": "8/r5p1/k6p/p1Ppp3/3p4/6P1/3KPP1P/1R6 w - - 2 38",
+    "goal": "mate",
+    "prompt": "White to move. Find the epaulette mate.",
+    "hint": "The king's own pieces stand on both sides of it.",
+    "after": "Epaulette mate! 38.Rb6#."
+   }
+  ],
+  "puzzles": "epauletteMate"
+ },
+ {
+  "id": "swallowstail",
+  "group": "Checkmate patterns",
+  "title": "Swallow's tail mate",
+  "text": [
+   "Also called the Guéridon mate. The pieces around the mated king form a V shape, like a swallow's tail: a protected queen checks the king up close, and the king's own pieces block the squares it would run to."
+  ],
+  "exercises": [
+   {
+    "fen": "8/p4p1p/1b3qpk/3B4/4P3/P2Q3P/5BK1/7R b - - 0 40",
+    "goal": "mate",
+    "prompt": "Black to move. Find the swallow's tail mate.",
+    "hint": "A protected queen check right next to the king.",
+    "after": "Swallow's tail mate! 40...Qxf2#."
+   },
+   {
+    "fen": "r2q1b1r/ppp1k1pp/2npbn2/4p1N1/2Q1P3/2P5/PP1P1PPP/RNB1K2R w KQ - 4 9",
+    "goal": "mate",
+    "prompt": "White to move. Find the swallow's tail mate.",
+    "hint": "A protected queen check right next to the king.",
+    "after": "Swallow's tail mate! 9.Qxe6#."
+   },
+   {
+    "fen": "r2r4/6Q1/2k1q3/1p1pBpP1/p2P4/P1P5/1P6/5RK1 w - - 4 40",
+    "goal": "mate",
+    "prompt": "White to move. Find the swallow's tail mate.",
+    "hint": "A protected queen check right next to the king.",
+    "after": "Swallow's tail mate! 40.Qc7#."
+   }
+  ]
+ },
+ {
+  "id": "corner",
+  "group": "Checkmate patterns",
+  "title": "Corner mate",
+  "text": [
+   "A rook or queen keeps the king stuck in the corner, and a knight gives the checkmate."
+  ],
+  "exercises": [
+   {
+    "fen": "6k1/pp2R1pp/3R4/2p5/6r1/7n/PP5P/5B1K b - - 0 26",
+    "goal": "line",
+    "prompt": "Black to move. Find the corner mate.",
+    "hint": "The king is stuck in the corner. Which knight check finishes it?",
+    "after": "Corner mate! 26...Nf2#.",
+    "moves": [
+     "h3f2"
+    ]
+   },
+   {
+    "fen": "r1bqn1rk/ppp1n2p/3p4/3Pp1NN/4Pp2/2PB3P/PP2KP2/R5QR w - - 1 19",
+    "goal": "mate",
+    "prompt": "White to move. Find the corner mate.",
+    "hint": "The king is stuck in the corner. Which knight check finishes it?",
+    "after": "Corner mate! 19.Nf7#."
+   },
+   {
+    "fen": "r1br2k1/ppp1npp1/7p/4N2P/3nN3/P7/1PP1PPP1/1RB1KB1R b K - 2 12",
+    "goal": "mate",
+    "prompt": "Black to move. Find the corner mate.",
+    "hint": "The king is stuck in the corner. Which knight check finishes it?",
+    "after": "Corner mate! 12...Nxc2#."
+   }
+  ]
+ },
+ {
+  "id": "double-bishop",
+  "group": "Checkmate patterns",
+  "title": "Double bishop mate",
+  "text": [
+   "Two bishops on neighbouring diagonals give mate to a king that is blocked in by its own pieces.",
+   "Compare Boden's mate, where the two bishops' diagonals cross instead."
+  ],
+  "exercises": [
+   {
+    "fen": "5k2/7p/p3p3/2bb4/2N3p1/P2B1P2/2P4P/1R5K b - - 0 32",
+    "goal": "mate",
+    "prompt": "Black to move. Find the double bishop mate.",
+    "hint": "Your two bishops work side by side.",
+    "after": "Double bishop mate! 32...Bxf3#."
+   },
+   {
+    "fen": "r7/ppk2ppp/2p5/2bbP3/5P2/2P2BP1/PB5P/R6K b - - 2 21",
+    "goal": "mate",
+    "prompt": "Black to move. Find the double bishop mate.",
+    "hint": "Your two bishops work side by side.",
+    "after": "Double bishop mate! 21...Bxf3#."
+   },
+   {
+    "fen": "2n2bk1/7p/p1n1pBp1/1p2P3/8/P5PP/BP3PK1/8 w - - 0 39",
+    "goal": "mate",
+    "prompt": "White to move. Find the double bishop mate.",
+    "hint": "Your two bishops work side by side.",
+    "after": "Double bishop mate! 39.Bxe6#."
+   }
+  ]
+ },
+ {
+  "id": "dovetail",
+  "group": "Checkmate patterns",
+  "title": "Dovetail mate",
+  "text": [
+   "Also called Cozio's mate. A queen gives check right next to the king, and the king's only two escape squares are blocked by its own pieces."
+  ],
+  "exercises": [
+   {
+    "fen": "6k1/2p2qpp/1pQ5/p3p3/4P3/P1B3KP/2P3P1/8 b - - 0 26",
+    "goal": "mate",
+    "prompt": "Black to move. Find the dovetail mate.",
+    "hint": "Queen check next to the king; its own pieces do the rest.",
+    "after": "Dovetail mate! 26...Qf4#."
+   },
+   {
+    "fen": "r1b2rk1/pppp1ppp/5q2/8/3bP1P1/2NP2KP/PPP1N3/R2Q1B1R b - - 2 13",
+    "goal": "mate",
+    "prompt": "Black to move. Find the dovetail mate.",
+    "hint": "Queen check next to the king; its own pieces do the rest.",
+    "after": "Dovetail mate! 13...Qf2#."
+   },
+   {
+    "fen": "2kr3r/ppp1p1b1/8/1P2P2q/P1QP4/2P2RK1/3B2P1/4R3 b - - 0 27",
+    "goal": "mate",
+    "prompt": "Black to move. Find the dovetail mate.",
+    "hint": "Queen check next to the king; its own pieces do the rest.",
+    "after": "Dovetail mate! 27...Qh4#."
+   }
+  ]
+ },
+ {
+  "id": "kill-box",
+  "group": "Checkmate patterns",
+  "title": "Kill box mate",
+  "text": [
+   "A rook gives check right next to the enemy king, protected by a queen that also covers the escape squares. Together they trap the king in a 3 by 3 box."
+  ],
+  "exercises": [
+   {
+    "fen": "k6r/pp4p1/5n2/8/3P3Q/PP3P1K/5qP1/R1R5 b - - 2 32",
+    "goal": "line",
+    "prompt": "Black to move. Find the kill box mate.",
+    "hint": "Rook next to the king, queen behind it.",
+    "after": "Kill box mate! 32...Rxh4#.",
+    "moves": [
+     "h8h4"
+    ]
+   },
+   {
+    "fen": "r2q3r/ppp5/3p1Qbk/8/5R2/7P/PPP1B3/2K5 w - - 0 32",
+    "goal": "mate",
+    "prompt": "White to move. Find the kill box mate.",
+    "hint": "Rook next to the king, queen behind it.",
+    "after": "Kill box mate! 32.Rh4#."
+   },
+   {
+    "fen": "2r4k/ppr3p1/7p/4N3/8/q7/Q3RPPP/1K1R4 b - - 2 27",
+    "goal": "line",
+    "moves": [
+     "c7c1",
+     "d1c1",
+     "c8c1"
+    ],
+    "prompt": "Black to move. Find the kill box mate in 2 moves.",
+    "hint": "Rook next to the king, queen behind it.",
+    "after": "Kill box mate! The whole line: 27...Rc1+ 28.Rxc1 Rxc1#."
+   }
+  ]
+ },
+ {
+  "id": "triangle",
+  "group": "Checkmate patterns",
+  "title": "Triangle mate",
+  "text": [
+   "A queen and a rook stand on the same rank or file with one square between them, each one square away from the enemy king. The three pieces form a triangle, and the king has nowhere to go."
+  ],
+  "exercises": [
+   {
+    "fen": "r3k1nr/p2R1pp1/b1p1p3/3pP1p1/3P1Q2/q1b5/P1P1NPPP/3K1B1R w kq - 0 15",
+    "goal": "mate",
+    "prompt": "White to move. Find the triangle mate.",
+    "hint": "Queen and rook make a triangle with the king.",
+    "after": "Triangle mate! 15.Qxf7#."
+   },
+   {
+    "fen": "7k/5Q1p/1p6/2p1q3/8/P2P1R2/2P3r1/R4K2 b - - 7 41",
+    "goal": "mate",
+    "prompt": "Black to move. Find the triangle mate.",
+    "hint": "Queen and rook make a triangle with the king.",
+    "after": "Triangle mate! 41...Qe2#."
+   },
+   {
+    "fen": "7r/3R4/p3kpp1/8/Pp5p/1P3Q2/2q3PP/7K w - - 0 33",
+    "goal": "mate",
+    "prompt": "White to move. Find the triangle mate.",
+    "hint": "Queen and rook make a triangle with the king.",
+    "after": "Triangle mate! 33.Qd5#."
+   }
+  ]
+ },
+ {
+  "id": "blind-swine",
+  "group": "Checkmate patterns",
+  "title": "Blind swine mate",
+  "text": [
+   "Two rooks on the 7th rank (the \"blind swine\") team up to mate the king in a 2 by 2 corner area."
+  ],
+  "exercises": [
+   {
+    "fen": "7R/r4pk1/p3b1p1/1p2P1p1/4r3/P7/1P3PK1/7R w - - 0 35",
+    "goal": "mate",
+    "prompt": "White to move. Find the blind swine mate.",
+    "hint": "Double up your rooks on the 7th rank.",
+    "after": "Blind swine mate! 35.R1h7#."
+   },
+   {
+    "fen": "r2r2k1/p2b1p1R/2p1p1p1/3nP3/3p3R/1P1B3P/6P1/6K1 w - - 1 34",
+    "goal": "line",
+    "moves": [
+     "h7h8",
+     "g8g7"
+    ],
+    "then": "mate",
+    "prompt": "White to move. Find the blind swine mate in 2 moves.",
+    "hint": "Double up your rooks on the 7th rank.",
+    "after": "Blind swine mate! The whole line: 34.Rh8+ Kg7 35.R4h7#."
+   },
+   {
+    "fen": "r1b3k1/pp5p/2p1p1r1/2PpP1P1/4pR2/6P1/PP2B3/5RK1 w - - 1 27",
+    "goal": "line",
+    "moves": [
+     "f4f8",
+     "g8g7"
+    ],
+    "then": "mate",
+    "prompt": "White to move. Find the blind swine mate in 2 moves.",
+    "hint": "Double up your rooks on the 7th rank.",
+    "after": "Blind swine mate! The whole line: 27.Rf8+ Kg7 28.R1f7#."
+   }
+  ]
+ },
+ {
+  "id": "balestra",
+  "group": "Checkmate patterns",
+  "title": "Balestra mate",
+  "text": [
+   "A bishop gives the checkmate, while a queen blocks the king's remaining escape squares."
+  ],
+  "exercises": [
+   {
+    "fen": "r2qk2r/pp1b1ppp/3Q4/4p1N1/1PB1P1n1/P7/2P2PPP/b1B2RK1 w kq - 0 14",
+    "goal": "mate",
+    "prompt": "White to move. Find the Balestra mate.",
+    "hint": "The bishop gives check from a distance.",
+    "after": "Balestra mate! 14.Bxf7#."
+   },
+   {
+    "fen": "rn3rk1/pp2b1pn/2p4p/3pP3/8/5PPq/PP1N3P/R1BQR1KB b - - 0 18",
+    "goal": "line",
+    "moves": [
+     "e7c5",
+     "e1e3"
+    ],
+    "then": "mate",
+    "prompt": "Black to move. Find the Balestra mate in 2 moves.",
+    "hint": "The bishop gives check from a distance.",
+    "after": "Balestra mate! The whole line: 18...Bc5+ 19.Re3 Bxe3#."
+   },
+   {
+    "fen": "R3Q3/1pkr2pp/1bp2p2/1Pp5/4P3/7q/1B6/R5K1 b - - 1 35",
+    "goal": "line",
+    "moves": [
+     "c5c4",
+     "b2d4"
+    ],
+    "then": "mate",
+    "prompt": "Black to move. Find the Balestra mate in 2 moves.",
+    "hint": "The bishop gives check from a distance.",
+    "after": "Balestra mate! The whole line: 35...c4+ 36.Bd4 Bxd4#."
+   }
+  ]
+ },
+ {
+  "id": "vukovic",
+  "group": "Checkmate patterns",
+  "title": "Vuković mate",
+  "text": [
+   "A rook and a knight team up: the rook gives mate, supported by a third piece (often a pawn), and the knight blocks the king's escape squares.",
+   "These puzzles need an underpromotion: make a knight, not a queen!"
+  ],
+  "exercises": [
+   {
+    "fen": "8/8/8/k7/1n3Q2/1K6/p1r5/8 b - - 3 55",
+    "goal": "line",
+    "moves": [
+     "a2a1n",
+     "b3a3"
+    ],
+    "then": "mate",
+    "prompt": "Black to move. Find the Vuković mate in 2 moves.",
+    "hint": "Promote to a knight with check.",
+    "after": "Vuković mate! The whole line: 55...a1=N+ 56.Ka3 Ra2#."
+   },
+   {
+    "fen": "5r1k/3p1B2/p5Pp/1p2pP2/3qP3/4n3/PP5P/6RK w - - 0 29",
+    "goal": "line",
+    "moves": [
+     "g6g7",
+     "h8h7",
+     "g7f8n",
+     "h7h8"
+    ],
+    "then": "mate",
+    "prompt": "White to move. Find the Vuković mate in 3 moves.",
+    "hint": "Promote to a knight with check.",
+    "after": "Vuković mate! The whole line: 29.g7+ Kh7 30.gxf8=N+ Kh8 31.Rg8#."
+   },
+   {
+    "fen": "1r5k/5Q1p/3p4/3Pp2P/8/Pp6/3n4/K1R5 b - - 0 37",
+    "goal": "line",
+    "moves": [
+     "b3b2",
+     "a1a2",
+     "b2c1n",
+     "a2a1"
+    ],
+    "then": "mate",
+    "prompt": "Black to move. Find the Vuković mate in 3 moves.",
+    "hint": "Promote to a knight with check.",
+    "after": "Vuković mate! The whole line: 37...b2+ 38.Ka2 bxc1=N+ 39.Ka1 Rb1#."
+   }
+  ]
+ },
+ {
+  "id": "fools",
+  "group": "Checkmate patterns",
+  "title": "Fool's mate",
+  "text": [
+   "The fastest possible checkmate: it can happen after just two moves by White.",
+   "After f3 (or f4) and g4, the diagonal from the black queen to the white king is wide open."
+  ],
+  "exercises": [
+   {
+    "fen": "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2",
+    "goal": "mate",
+    "prompt": "Black to move. Find the Fool's mate.",
+    "hint": "The diagonal from d8 to e1 is open.",
+    "after": "Fool's mate! 2...Qh4#."
+   },
+   {
+    "fen": "rnbqkbnr/pppp1ppp/4p3/8/5PP1/8/PPPPP2P/RNBQKBNR b KQkq - 0 2",
+    "goal": "mate",
+    "prompt": "Black to move. Find the Fool's mate.",
+    "hint": "The diagonal from d8 to e1 is open.",
+    "after": "Fool's mate! 2...Qh4#."
+   }
+  ]
+ },
+ {
+  "id": "legal",
+  "group": "Checkmate patterns",
+  "title": "Légal's mate",
+  "text": [
+   "A famous opening trap: White gives away the queen, and if Black greedily takes it, two knights and a bishop mate the king.",
+   "It is named after the French player Légal de Kermur (18th century)."
+  ],
+  "exercises": [
+   {
+    "fen": "rn1qkbnr/ppp2p1p/3p2p1/4p3/2B1P1b1/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 5",
+    "goal": "line",
+    "moves": [
+     "f3e5",
+     "g4d1",
+     "c4f7",
+     "e8e7"
+    ],
+    "then": "mate",
+    "prompt": "White to move. Black has just pinned your knight with ...Bg4. Spring Légal's trap: if Black grabs your queen, mate follows.",
+    "hint": "Ignore the pin: take on e5!",
+    "after": "Légal's mate! The whole line: 5.Nxe5 Bxd1 6.Bxf7+ Ke7 7.Nd5#."
+   }
+  ]
+ },
+ {
+  "id": "damiano",
+  "group": "Checkmate patterns",
+  "title": "Damiano's mate",
+  "text": [
+   "A queen mates on h7 (or h2), protected by a pawn on g6 (or g3).",
+   "The king's own rook on f8 blocks its escape."
+  ],
+  "exercises": [
+   {
+    "fen": "5rk1/5p2/6P1/7Q/8/8/5PPP/6K1 w - - 0 1",
+    "goal": "mate",
+    "prompt": "White to move. Find the Damiano's mate.",
+    "hint": "Your g6 pawn protects h7.",
+    "after": "Damiano's mate! 1.Qh7#."
+   }
+  ]
+ },
+ {
+  "id": "lolli",
+  "group": "Checkmate patterns",
+  "title": "Lolli's mate",
+  "text": [
+   "A pawn on f6 protects the queen as it mates on g7.",
+   "It is very common after the defender has played ...g6."
+  ],
+  "exercises": [
+   {
+    "fen": "5rk1/5p1p/5PpQ/8/8/8/5PPP/6K1 w - - 0 1",
+    "goal": "mate",
+    "prompt": "White to move. Find the Lolli's mate.",
+    "hint": "Your f6 pawn guards g7.",
+    "after": "Lolli's mate! 1.Qg7#."
+   }
+  ]
+ },
+ {
+  "id": "greco",
+  "group": "Checkmate patterns",
+  "title": "Greco's mate",
+  "text": [
+   "A bishop on the long diagonal to g8 takes that square away, and the queen (or a rook) gives check along the h-file.",
+   "The king's own g7 pawn blocks the last square."
+  ],
+  "exercises": [
+   {
+    "fen": "7k/6p1/8/8/2B5/8/5PPP/3Q2K1 w - - 0 1",
+    "goal": "mate",
+    "prompt": "White to move. Find the Greco's mate.",
+    "hint": "Your bishop covers g8. Check along the h-file!",
+    "after": "Greco's mate! 1.Qh5#."
+   }
+  ]
+ },
+ {
+  "id": "blackburne",
+  "group": "Checkmate patterns",
+  "title": "Blackburne's mate",
+  "text": [
+   "Two bishops and a knight: one bishop on the long diagonal covers g7, the knight on g5 protects h7, and the other bishop gives mate on h7."
+  ],
+  "exercises": [
+   {
+    "fen": "5rk1/5p2/8/6N1/8/3B4/1B3PPP/6K1 w - - 0 1",
+    "goal": "mate",
+    "prompt": "White to move. Find the Blackburne's mate.",
+    "hint": "The knight on g5 protects h7.",
+    "after": "Blackburne's mate! 1.Bh7#."
+   }
+  ]
+ },
+ {
+  "id": "reti",
+  "group": "Checkmate patterns",
+  "title": "Réti's mate",
+  "text": [
+   "From Réti vs Tartakower, Vienna 1910: White sacrifices the queen on d8, and the two bishops and a rook mate the king.",
+   "The king is boxed in by its own pieces."
+  ],
+  "exercises": [
+   {
+    "fen": "rnb1kb1r/pp3ppp/2p5/4q3/4n3/3Q4/PPPB1PPP/2KR1BNR w kq - 0 9",
+    "goal": "line",
+    "moves": [
+     "d3d8",
+     "e8d8",
+     "d2g5",
+     "d8c7"
+    ],
+    "then": "mate",
+    "prompt": "White to move. Find the Réti's mate in 3 moves.",
+    "hint": "A queen sacrifice: Qd8+!",
+    "after": "Réti's mate! The whole line: 9.Qd8+ Kxd8 10.Bg5+ Kc7 11.Bd8#."
+   }
+  ]
+ },
+ {
   "id": "opening-center",
   "group": "Opening principles",
   "title": "Take the centre",

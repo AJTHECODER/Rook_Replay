@@ -1998,7 +1998,7 @@ async function report(env, user, url) {
   if (P.week.games && !rv.n) todo.push({ icon: "\u{1F50D}", text: `You played ${P.week.games} game${P.week.games === 1 ? "" : "s"} this week but reviewed none. Reviewing shows your mistakes and turns them into puzzles.`, link: "/stats", label: "Your games" });
   if (mk.n) todo.push({ icon: "\u{1F9E0}", text: `${mk.n} mistake${mk.n === 1 ? "" : "s"} from your games this week ${mk.n === 1 ? "is" : "are"} waiting as puzzles.`, link: "/puzzles?mode=mistakes", label: "My mistakes" });
   if (puzzles.tried < 20) todo.push({ icon: "\u26A1", text: `Only ${puzzles.tried} puzzle${puzzles.tried === 1 ? "" : "s"} this week. Five a day is a great habit for spotting tactics.`, link: "/puzzles", label: "Puzzles" });
-  if (F.lessons < 38) todo.push({ icon: "\u{1F393}", text: `You've finished ${F.lessons} of the lessons. The next one only takes a few minutes.`, link: "/lessons", label: "Lessons" });
+  if (F.lessons < 59) todo.push({ icon: "\u{1F393}", text: `You've finished ${F.lessons} of the lessons. The next one only takes a few minutes.`, link: "/lessons", label: "Lessons" });
   return json({
     week: P.week,
     streak: P.streak,
