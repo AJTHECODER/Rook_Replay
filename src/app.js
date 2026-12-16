@@ -2475,22 +2475,10 @@ async function setupUserBar() {
     me = (await r.json()).user;
   } catch (e) { return; }
   if (!me) return;
-  $('ub-name').textContent = me.username;
+  // The menu bar at the top (src/nav.html) shows the account menu; the rating and streak chips are filled in here.
+  if (window.cbNavReady) window.cbNavReady(me);
   loadMyRating(); loadProgress();
   scheduleBackgroundReview(20000);
-  $('ub-admin').hidden = me.role !== 'admin';
-  $('userbar').hidden = false;
-  $('ub-logout').onclick = async () => {
-    try { await fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin' }); } catch (e) {}
-    location.href = '/login';
-  };
-  $('ub-pw').onclick = async () => {
-    const current = prompt('Current password:'); if (!current) return;
-    const next = prompt('New password (at least 8 characters):'); if (!next) return;
-    const r = await fetch('/api/password', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ current, next }) });
-    const d = await r.json().catch(() => ({}));
-    flash(r.ok ? 'Password changed.' : (d.error || 'Could not change password.'));
-  };
   render();
 }
 
@@ -2603,6 +2591,14 @@ function boot() {
       names: human() ? { white: 'White', black: 'Black' } : null, gameId: !human() && state.savedId ? state.savedId : null, mine: true, notes: [], share: null });
   };
   $('open-explorer').onclick = showExplorerDialog;
+  // Fold-out settings sections remember whether they were open; "More options" opens by itself when one is in use.
+  for (const id of ['fold-engine', 'fold-board']) {
+    const el = $(id); if (!el) continue;
+    try { el.open = localStorage.getItem('rook-replay-' + id) === 'open'; } catch (e) {}
+    el.addEventListener('toggle', () => { try { localStorage.setItem('rook-replay-' + id, el.open ? 'open' : 'closed'); } catch (e) {} });
+  }
+  if ($('more-opts') && ($('opening').selectedIndex > 0 || $('odds').selectedIndex > 0)) $('more-opts').open = true;
+  if (new URLSearchParams(location.search).get('explorer')) { history.replaceState(null, '', '/'); setTimeout(showExplorerDialog, 300); }
   $('ex-cancel').onclick = closeExplorerDialog;
   $('ex-open').onclick = () => loadPgnText($('ex-text').value);
   $('ex-blank').onclick = () => openExplorer({ variant: 'standard', startFen: STANDARD_FEN, moves: [], names: { white: 'White', black: 'Black' }, event: '' });

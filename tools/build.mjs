@@ -4,6 +4,10 @@ import { createHash } from 'crypto';
 
 // Install-as-app tags (manifest, icons, service worker, Install button), added to every page.
 const PWA_HEAD = readFileSync('../src/pwa-head.html', 'utf8');
+// The menu bar (src/nav.html) goes at the top of every page except the logged-out ones and the full-screen clock.
+const NAV = readFileSync('../src/nav.html', 'utf8');
+const NO_NAV = ['login.html', 'welcome.html', 'privacy.html', 'clock.html', 'share.html'];
+const withNav = (html, name) => NO_NAV.includes(name) ? html : html.replace(/<body[^>]*>/, m => m + '\n' + NAV);
 const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </head>'); return html.replace('</head>', () => PWA_HEAD + '</head>'); };
 
 // Bundle a page script and inline it into its HTML template.
@@ -15,7 +19,7 @@ async function page(entry, template, out) {
   });
   const js = res.outputFiles[0].text;
   if (/<\/script/i.test(js)) throw new Error(entry + ' contains </script');
-  const html = withPwa(readFileSync('../src/' + template, 'utf8')).replace('/*__APP__*/', () => js);
+  const html = withNav(withPwa(readFileSync('../src/' + template, 'utf8')), out).replace('/*__APP__*/', () => js);
   writeFileSync('../public/' + out, html);
   console.log(out, (html.length / 1024).toFixed(0), 'KB');
 }
@@ -34,7 +38,7 @@ await page('coords.js', 'coords.html', 'coords.html');
 await page('analysis.js', 'analysis.html', 'analysis.html');
 await page('repertoire.js', 'repertoire.html', 'repertoire.html');
 await page('play.js', 'play.html', 'play.html');
-for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'blindfold.html', 'welcome.html', 'privacy.html', 'report.html']) writeFileSync('../public/' + f, withPwa(readFileSync('../src/' + f, 'utf8')));
+for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'blindfold.html', 'welcome.html', 'privacy.html', 'report.html']) writeFileSync('../public/' + f, withNav(withPwa(readFileSync('../src/' + f, 'utf8')), f));
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',

@@ -63,6 +63,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .card { background: var(--panel); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
 .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 0 0 10px; }
 .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+.row[hidden], .bot-card[hidden] { display: none !important; }
 .row label { min-width: 80px; color: var(--muted); font-size: 13px; }
 .row select, .row input { flex: 1; min-width: 0; }
 #pos-id { width: 110px; flex: 0 0 110px; }
@@ -169,13 +170,22 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 #rv-note .why { margin-top: 6px; font-size: 13px; line-height: 1.45; opacity: .9; }
 .progress { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; margin: 6px 0; } .progress i { display: block; height: 100%; background: var(--accent); width: 0; }
 optgroup { color: var(--muted); }
+details.more { margin:4px 0 10px; }
+details.more > summary { cursor:pointer; color:var(--muted); font-size:13px; padding:4px 0; list-style:none; }
+details.more > summary::before { content:"▸ "; } details.more[open] > summary::before { content:"▾ "; }
+details.more > summary::-webkit-details-marker, details.fold > summary::-webkit-details-marker { display:none; }
+details.fold > summary { cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; }
+details.fold > summary h2 { margin:0; }
+details.fold > summary::after { content:"▸"; color:var(--muted); font-size:14px; }
+details.fold[open] > summary::after { content:"▾"; }
+details.fold[open] > summary { margin-bottom:10px; }
+.quick { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+.quick a, .quick button { display:flex; align-items:center; justify-content:center; text-align:center; font-size:13px; padding:8px 6px; border:1px solid var(--line); border-radius:8px; background:var(--panel2); color:var(--text); text-decoration:none; width:100%; margin:0; }
 </style>
 </head>
-<body>
+<body data-app="main">
 <div class="app">
   <main>
-    <div class="topbar"><a href="#" class="install-app corner-install" hidden title="Install CheckBlitz as an app">📲 Install app</a><h1>♜ CheckBlitz <small class="byline">by Rook_Replay</small></h1>
-      <div class="userbar" id="userbar" hidden><a href="/profile" id="ub-name" title="Your profile"></a><a href="/stats" id="ub-rating" class="ub-rating" hidden></a><a href="/stats#goals" id="ub-streak" class="ub-rating ub-streak" hidden></a><a href="/stats">Stats</a><a href="/database">Database</a><a href="/bughouse">Bughouse</a><a href="/puzzles">Puzzles</a><a href="/endgames">Endgames</a><a href="/lessons">Lessons</a><a href="/clock">Clock</a><a id="ub-admin" href="/admin" hidden>Admin</a><button id="ub-pw" class="link">Password</button><button id="ub-logout" class="link">Log out</button></div></div>
     <div class="sub" id="pos-label"></div>
     <div class="status" id="status">Loading…</div>
     <div class="goal" id="goal" hidden></div>
@@ -243,38 +253,32 @@ optgroup { color: var(--muted); }
       <div class="row"><label for="mode">Opponent</label><select id="mode"><option value="engine">Stockfish</option><option value="human">Two players (this device)</option></select></div>
       <div class="row" id="bot-row"><label for="bot">Bot</label><select id="bot"></select></div>
       <div class="bot-card" id="bot-card" hidden></div>
+      <div class="row"><label for="difficulty">Strength</label><select id="difficulty"></select></div>
       <div class="row"><label for="variant">Variant</label><select id="variant"></select></div>
-      <div class="row" id="pos-row"><label for="pos-id">Position #</label><input id="pos-id" type="number" min="0" max="959" inputmode="numeric" placeholder="random"><button id="random-id" title="Pick a random number">🎲</button></div>
+      <div class="row" id="pos-row"><label for="pos-id">Position #</label><input id="pos-id" type="number" min="0" max="959" inputmode="numeric" placeholder="random (0–959)"><button id="random-id" title="Pick a random number">🎲</button></div>
       <div class="row" id="color-row"><label for="color">Play as</label><select id="color"><option value="white">White</option><option value="black">Black</option><option value="random">Random</option></select></div>
-      <div class="row" id="opening-row"><label for="opening">Practise</label><select id="opening"></select></div>
-      <div class="row" id="odds-row"><label for="odds">Odds</label><select id="odds"></select></div>
       <div class="row"><label for="tc">Clock</label><select id="tc"></select></div>
       <div class="row" id="tc-custom-row" hidden><label for="tc-min">Custom</label><input id="tc-min" type="number" min="0.5" max="180" step="0.5" style="width:80px" inputmode="decimal"> <span class="muted">min +</span> <input id="tc-inc" type="number" min="0" max="60" step="1" style="width:70px" inputmode="numeric"> <span class="muted">sec</span></div>
+      <details class="more" id="more-opts">
+        <summary>More options: opening practice, odds</summary>
+      <div class="row" id="opening-row"><label for="opening">Practise</label><select id="opening"></select></div>
+      <div class="row" id="odds-row"><label for="odds">Odds</label><select id="odds"></select></div>
+      </details>
       <button class="primary" id="new-game" style="width:100%">Start new game</button>
-      <button id="open-explorer" style="width:100%;margin-top:8px">📂 Open Explorer — import a PGN</button>
-      <a href="/puzzles" style="display:block;text-align:center;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);text-decoration:none">🧩 Puzzles — rated, Sprint, daily, your mistakes</a>
-      <a href="/play" style="display:block;text-align:center;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);text-decoration:none">👥 Play a friend online — send an invite link</a>
-      <a href="/lessons" style="display:block;text-align:center;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);text-decoration:none">🎓 Lessons — learn chess from zero</a>
-      <a href="/endgames" style="display:block;text-align:center;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);text-decoration:none">♔ Endgames — studies, and the 7-piece tablebase</a>
-      <a href="/repertoire" class="muted" style="display:block;font-size:13px;margin-top:8px">📚 Opening repertoire — save and drill your openings →</a>
-      <a href="/analysis" class="muted" style="display:block;font-size:13px;margin-top:8px">🔬 Analysis board — set up and study any position →</a>
-      <a href="/coords" class="muted" style="display:block;font-size:13px;margin-top:8px">🎯 Coordinates trainer — learn every square →</a>
-      <a href="/blindfold" class="muted" style="display:block;font-size:13px;margin-top:8px">🙈 Blindfold training — 5 levels, from pawns-only to pure blindfold →</a>
-      <a href="/report" class="muted" style="display:block;font-size:13px;margin-top:8px">📊 Weekly report — your progress and what to practise next →</a>
-      <a href="/clock" class="muted" style="display:block;font-size:13px;margin-top:8px">⏱ Chess clock for a real board →</a>
-      <a href="/bughouse" class="muted" style="display:block;font-size:13px;margin-top:8px">♞ Play Bughouse (2 boards, with a Stockfish partner) →</a>
-      <div class="muted" style="font-size:12px;margin-top:8px">Chess960: leave the number empty for a random starting position (0–959).</div>
+      <div class="quick">
+        <a href="/play">👥 Play a friend online</a>
+        <button id="open-explorer">📂 Import a game (PGN)</button>
+      </div>
     </section>
-    <section class="card">
-      <h2>Stockfish</h2>
-      <div class="row"><label for="difficulty">Strength</label><select id="difficulty"></select></div>
+    <details class="card fold" id="fold-engine">
+      <summary><h2>⚙️ Stockfish settings</h2></summary>
       <div class="row"><label for="variety">Style</label><select id="variety"></select></div>
       <div class="row"><label for="think">Thinking</label><select id="think"><option value="human">Like a person (uses its clock)</option><option value="instant">Instant</option></select></div>
       <label class="check-row"><input type="checkbox" id="human-openings"> Human openings: opens with the moves real players at this rating choose</label>
       <label class="check-row"><input type="checkbox" id="show-eval"> Show evaluation &amp; top lines</label>
-    </section>
-    <section class="card">
-      <h2>Board</h2>
+    </details>
+    <details class="card fold" id="fold-board">
+      <summary><h2>🎨 Board, sound &amp; review settings</h2></summary>
       <div class="row"><label for="site-theme">Site</label><select id="site-theme"></select></div>
       <div class="row"><label for="theme">Colours</label><select id="theme"></select></div>
       <div class="row"><label for="pieces">Pieces</label><select id="pieces"></select></div>
@@ -288,7 +292,7 @@ optgroup { color: var(--muted); }
       <label class="check-row"><input type="checkbox" id="premove"> Premoves: tap a move while Stockfish is thinking</label>
       <label class="check-row" id="autoflip-row" style="margin-top:6px"><input type="checkbox" id="autoflip"> Two players: turn the board after each move</label>
       <div class="muted" style="font-size:12px;margin-top:8px">Tap a piece then a square, or drag it.</div>
-    </section>
+    </details>
     <section class="card" id="eval-wrap">
       <h2>Evaluation</h2>
       <div class="evalhead"><span id="eval-num">…</span><span id="eval-desc"></span></div>
