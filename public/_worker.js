@@ -4366,6 +4366,7 @@ async function handle(request, env) {
 Allow: /$
 Allow: /privacy
 Allow: /credits
+Allow: /openings/
 Allow: /landing/
 Disallow: /
 
@@ -4378,6 +4379,7 @@ Sitemap: ${url.origin}/sitemap.xml
 </urlset>
 `, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
     const clean = path.replace(/\.html$/, "").replace(/\/index$/, "/") || "/";
+    if (path === "/openings") return Response.redirect(new URL("/openings/", request.url).toString(), 301);
     if (/^\/g\/[A-Za-z0-9_-]{8,20}\.jpg$/.test(path) && request.method === "GET") return env.DB ? shareImage(env, path.slice(3, -4)) : noDbPage();
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === "GET") return env.DB ? sharePageWithPreview(await page(env, request, "/share"), env, path.slice(3), url.origin) : noDbPage();
     if (/^\/play\/[A-Za-z0-9_-]{6,20}$/.test(path) && request.method === "GET") {
@@ -4398,7 +4400,10 @@ Sitemap: ${url.origin}/sitemap.xml
     }
     if (clean === "/privacy") return publicPage(await page(env, request, "/privacy"), url.origin);
     if (clean === "/credits") return publicPage(await page(env, request, "/credits"), url.origin);
-    if (!user && clean === "/guest") return new Response(null, { status: 302, headers: { location: "/", "set-cookie": "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure" } });
+    if (clean === "/guest") {
+      const to = "/" + (url.searchParams.get("practice") ? "?practice=" + encodeURIComponent(url.searchParams.get("practice")) : "");
+      return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, "set-cookie": "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure" } });
+    }
     const guest = !user && getCookie(request, "cb_guest") === "1";
     if (!user && clean === "/" && !guest) return publicPage(await page(env, request, "/welcome"), url.origin);
     if (!user && !GUEST_PAGES.has(clean)) return redirect("/login?next=" + encodeURIComponent(clean));

@@ -1578,11 +1578,12 @@ async function handle(request, env) {
       return r;
     }
     // Search engines: only the public pages are listed; everything else needs a login anyway.
-    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /privacy\nAllow: /credits\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /privacy\nAllow: /credits\nAllow: /openings/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${url.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${url.origin}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
+    if (path === '/openings') return Response.redirect(new URL('/openings/', request.url).toString(), 301);
     if (/^\/g\/[A-Za-z0-9_-]{8,20}\.jpg$/.test(path) && request.method === 'GET') return env.DB ? shareImage(env, path.slice(3, -4)) : noDbPage();
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === 'GET') return env.DB ? sharePageWithPreview(await page(env, request, '/share'), env, path.slice(3), url.origin) : noDbPage();
     if (/^\/play\/[A-Za-z0-9_-]{6,20}$/.test(path) && request.method === 'GET') {
@@ -1605,7 +1606,10 @@ async function handle(request, env) {
     // Logged-out visitors: the home page shows the landing page, unless they chose "Play now" (/guest), which
     // lets them play the bots and use puzzles, lessons, endgames, the analysis board and the trainers without an
     // account. Games, ratings and stats need an account.
-    if (!user && clean === '/guest') return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure' } });
+    if (clean === '/guest') {
+      const to = '/' + (url.searchParams.get('practice') ? '?practice=' + encodeURIComponent(url.searchParams.get('practice')) : '');
+      return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, 'set-cookie': 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure' } });
+    }
     const guest = !user && getCookie(request, 'cb_guest') === '1';
     if (!user && clean === '/' && !guest) return publicPage(await page(env, request, '/welcome'), url.origin);
     if (!user && !GUEST_PAGES.has(clean)) return redirect('/login?next=' + encodeURIComponent(clean));

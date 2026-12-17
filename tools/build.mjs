@@ -55,6 +55,19 @@ mkdirSync('../public/engine/fairy', { recursive: true });
 for (const f of ['stockfish.js', 'stockfish.wasm', 'stockfish.worker.js']) copyFileSync('node_modules/fairy-stockfish-nnue.wasm/' + f, '../public/engine/fairy/' + f);
 mkdirSync('../public/data', { recursive: true });
 copyFileSync('../src/openings-data.json', '../public/data/openings.json');
+// The Classic (cburnett) pieces are built into the pages as data; also write them as files for the opening pages.
+{
+  const P = JSON.parse(readFileSync('../src/pieces.json', 'utf8')), L = { pawn: 'P', knight: 'N', bishop: 'B', rook: 'R', queen: 'Q', king: 'K' };
+  mkdirSync('../public/pieces/cburnett', { recursive: true });
+  for (const [k, uri] of Object.entries(P)) writeFileSync(`../public/pieces/cburnett/${k[0]}${L[k.slice(1)]}.svg`, Buffer.from(uri.split(',')[1], 'base64'));
+}
+// Opening pages for search engines, and the sitemap that lists them (both served without the Worker).
+{
+  const { buildOpeningPages } = await import('./opening-pages.mjs');
+  const urls = ['/', '/openings/', '/privacy', '/credits', ...buildOpeningPages('../src/openings-data.json', '../public/openings').slice(1)];
+  writeFileSync('../public/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+    urls.map(u => `  <url><loc>https://checkblitz.com${u}</loc></url>`).join('\n') + '\n</urlset>\n');
+}
 copyFileSync('../src/famous-games.json', '../public/data/famous.json');
 copyFileSync('../src/human-book.json', '../public/data/human-book.json');
 copyFileSync('../src/peak-ratings.json', '../public/data/peaks.json');

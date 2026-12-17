@@ -2691,6 +2691,9 @@ function boot() {
     try { el.open = localStorage.getItem('rook-replay-' + id) === 'open'; } catch (e) {}
     el.addEventListener('toggle', () => { try { localStorage.setItem('rook-replay-' + id, el.open ? 'open' : 'closed'); } catch (e) {} });
   }
+  // ?practice=<opening id> (from an opening page): pick that opening for the next game.
+  { const pr = new URLSearchParams(location.search).get('practice');
+    if (pr && openingById(pr)) { $('mode').value = 'engine'; $('opening').value = pr; syncNew(); history.replaceState(null, '', '/'); flash(`Press New game to practise the ${openingById(pr).name}.`); } }
   if ($('more-opts') && ($('opening').selectedIndex > 0 || $('odds').selectedIndex > 0)) $('more-opts').open = true;
   if (new URLSearchParams(location.search).get('explorer')) { history.replaceState(null, '', '/'); setTimeout(showExplorerDialog, 300); }
   $('ex-cancel').onclick = closeExplorerDialog;
