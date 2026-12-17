@@ -2939,6 +2939,10 @@ var worker_default = {
   async fetch(request, env) {
     const url = new URL(request.url);
     let path = url.pathname;
+    const host = url.hostname;
+    if ((host.endsWith(".workers.dev") || host === "www.checkblitz.com") && (request.method === "GET" || request.method === "HEAD")) {
+      return Response.redirect("https://checkblitz.com" + url.pathname + url.search, 301);
+    }
     if (path.startsWith("/api/")) {
       if (!env.DB) return err("Database not connected.", 503);
       try {

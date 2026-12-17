@@ -1337,6 +1337,14 @@ export default {
     const url = new URL(request.url);
     let path = url.pathname;
 
+    // The site lives at checkblitz.com: the old workers.dev address and www. forward there, keeping the rest
+    // of the address. Only page loads (GET/HEAD) move; anything else (a game in progress on an old tab,
+    // say) keeps working where it is.
+    const host = url.hostname;
+    if ((host.endsWith('.workers.dev') || host === 'www.checkblitz.com') && (request.method === 'GET' || request.method === 'HEAD')) {
+      return Response.redirect('https://checkblitz.com' + url.pathname + url.search, 301);
+    }
+
     if (path.startsWith('/api/')) {
       if (!env.DB) return err('Database not connected.', 503);
       try { return await handleApi(request, env, path); }
