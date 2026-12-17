@@ -73,6 +73,12 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
 .mlist { font-size:14px; line-height:1.9; max-height:220px; overflow-y:auto; } .mlist .num { color:var(--muted); margin:0 3px 0 6px; }
 </style>
 <style>
+/* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
+   and drop-downs tall enough to tap easily. */
+@media (max-width: 600px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size:16px !important; }
+  select { min-height:40px; }
+}
 /* Light site theme (Board settings on the main page). Overrides the dark colours every page defines on :root. */
 html.light { --bg:#f3f4f6; --panel:#ffffff; --panel2:#eceef2; --text:#1c2128; --muted:#5b6470; --line:#d3d8df; --accent:#4e8a39; --bad:#c9372c; --warn:#a46a00; color-scheme: light; }
 html.light body { background:var(--bg); color:var(--text); }
@@ -184,6 +190,16 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   #cb-nav .nv-menu > a.nv-top { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:#9aa0a8; padding:12px 6px 4px; box-shadow:none; }
   #cb-nav .nv-user .nm, #cb-nav .nv-install, #cb-nav .nv-brand small { display:none; }
   #cb-nav .nv-right .nv-dd { min-width:200px; }
+}
+/* Small phones (360-420 px): tighter spacing so the whole bar fits without scrolling sideways. */
+@media (max-width: 420px) {
+  #cb-nav .nv-brand { font-size:16px; padding:6px 4px; margin-right:2px; }
+  #cb-nav .nv-right { gap:4px; }
+  #cb-nav .nv-chip { padding:4px 8px; font-size:12px; }
+  #cb-nav .nv-user { padding:6px 4px; gap:2px; }
+  #cb-nav .nv-user .nv-caret { display:none; }
+  #cb-nav .nv-burger { padding:6px 4px 6px 6px; }
+  #cb-nav #nv-login { padding:5px 8px; font-size:12px; }
 }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
