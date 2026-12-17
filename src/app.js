@@ -1818,6 +1818,52 @@ function renderReviewTools(rv) {
     const el = $('rv-note'); el.innerHTML += `<div class="why">📝 ${escH(rv.noteMap[rv.idx])}</div>`;
   }
 }
+// A picture card of one brilliant move (1080×1350, the shape Instagram and WhatsApp Status use): the position
+// after the move from the mover's side, the move highlighted with the !! badge, the players and the site.
+async function shareBrilliantCard(rv, i) {
+  const h = rv.history[i], pos = rv.positions[i + 1], mover = h.color;
+  const W = 1080, H = 1350, B = 880, x0 = 100, y0 = 280, sq = B / 8, flip = mover === 'black';
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const css = getComputedStyle(document.documentElement);
+  const light = css.getPropertyValue('--light').trim() || '#eeeed2', dark = css.getPropertyValue('--dark').trim() || '#769656';
+  g.fillStyle = '#1b1e23'; g.fillRect(0, 0, W, H);
+  const mv = parseUci(h.uci), xy = s => { const f = s & 7, r = s >> 3; return [x0 + (flip ? 7 - f : f) * sq, y0 + (flip ? r : 7 - r) * sq]; };
+  const load = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+  for (let s = 0; s < 64; s++) {
+    const [x, y] = xy(s);
+    g.fillStyle = ((s >> 3) + (s & 7)) % 2 ? light : dark; g.fillRect(x, y, sq, sq);
+    if (mv && (s === mv.to || s === mv.from)) { g.fillStyle = 'rgba(38,194,163,.45)'; g.fillRect(x, y, sq, sq); }
+  }
+  for (let s = 0; s < 64; s++) { const p = pos.board.get(s); if (!p) continue; const im = await load(pieceImg(p.color, p.role)); const [x, y] = xy(s); if (im) g.drawImage(im, x, y, sq, sq); }
+  if (mv) { // the !! badge on the destination square
+    const [x, y] = xy(mv.to);
+    g.fillStyle = '#26c2a3'; g.beginPath(); g.arc(x + sq - 6, y + 6, 30, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#1b1e23'; g.lineWidth = 4; g.stroke();
+    g.fillStyle = '#fff'; g.font = '900 30px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!!', x + sq - 6, y + 8);
+  }
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.fillStyle = '#81b64c'; g.font = '700 36px system-ui, sans-serif'; g.fillText('CheckBlitz', x0, 80);
+  g.fillStyle = '#26c2a3'; g.beginPath(); g.arc(x0 + 38, 168, 38, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#fff'; g.font = '900 40px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('!!', x0 + 38, 182); g.textAlign = 'left';
+  g.fillStyle = '#e8e6e3'; g.font = '800 64px system-ui, sans-serif'; g.fillText(`${h.moveNumber}${mover === 'black' ? '…' : '.'} ${h.san}`, x0 + 100, 190);
+  g.fillStyle = '#9aa0a6'; g.font = '500 34px system-ui, sans-serif'; g.fillText('Brilliant move', x0 + 100, 236);
+  const bot = rv.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(rv.preset || '') ? `Stockfish ${rv.preset.slice(1)}` : 'Stockfish';
+  const you = rv.you || (me ? me.username : 'You');
+  const nameOf = col => rv.names ? rv.names[col] : col === rv.player ? you : bot;
+  g.fillStyle = '#e8e6e3'; g.font = '600 38px system-ui, sans-serif';
+  g.fillText(`${nameOf('white')} vs ${nameOf('black')}`.slice(0, 40), x0, y0 + B + 75);
+  g.fillStyle = '#9aa0a6'; g.font = '500 32px system-ui, sans-serif'; g.fillText('Play and review your games free at checkblitz.com', x0, y0 + B + 125);
+  const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+  if (!blob) throw new Error('no image');
+  const file = new File([blob], 'checkblitz-brilliant-move.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], text: `!! Brilliant move: ${h.san} — checkblitz.com` }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  flash('Picture saved. Post it anywhere!');
+}
 // The picture chat apps show for a shared game link (1200×630): the final position, the players, the result
 // and the player's brilliant moves. Drawn here with the board colours and piece set in use, then uploaded.
 async function uploadShareImage(rv) {
@@ -2262,8 +2308,10 @@ function renderReviewPanel() {
     note = `<b>${h.moveNumber}${h.color === 'black' ? '…' : '.'} ${h.san}</b> <span class="badge" style="background:${c.color}">${c.sym}</span> ${who}: <b style="color:${c.color}">${c.label}</b>`;
     if (m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) note += ` · Best was <b>${m.bestSan}</b> (shown in blue)`;
     if (m.why) note += `<div class="why">${m.why.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]))}</div>`;
+    if (m.cls === 'brilliant') note += `<button class="card-btn" data-card="${rv.idx - 1}">📸 Share this brilliant move as a picture</button>`;
   } else note = 'Start position. Use ▶ or tap a move.';
   $('rv-note').innerHTML = note;
+  $('rv-note').onclick = e => { const b = e.target.closest('[data-card]'); if (b) shareBrilliantCard(rv, +b.dataset.card).catch(() => flash('Could not make the picture.')); };
 }
 
 // ---------------------------------------------------------------- rendering
