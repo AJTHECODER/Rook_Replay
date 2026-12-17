@@ -52,6 +52,7 @@ mkdirSync('../public/data', { recursive: true });
 copyFileSync('../src/openings-data.json', '../public/data/openings.json');
 copyFileSync('../src/famous-games.json', '../public/data/famous.json');
 copyFileSync('../src/human-book.json', '../public/data/human-book.json');
+copyFileSync('../src/peak-ratings.json', '../public/data/peaks.json');
 // Piece sets (SVG files, each set credited on the main page).
 for (const set of readdirSync('../src/pieces')) {
   mkdirSync('../public/pieces/' + set, { recursive: true });

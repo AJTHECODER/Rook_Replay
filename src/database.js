@@ -10,7 +10,7 @@ import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const SOURCES = { famous: 'Famous games', 'lichess-study': 'Historical', lichess: 'Lichess player', chesscom: 'Chess.com player', pgn: 'PGN file' };
+const SOURCES = { famous: 'Famous games', broadcast: 'Top events (added automatically)', 'lichess-study': 'Historical', lichess: 'Lichess player', chesscom: 'Chess.com player', pgn: 'PGN file' };
 
 // Historical collections published as Lichess studies (World Championship matches 1886 onwards + classics).
 const STUDIES = [
@@ -91,6 +91,44 @@ async function loadGames(fresh) {
   renderSearch();
   renderFamous();
 }
+
+// ---------------------------------------------------------------- player ratings
+// Elo shown next to a name: the rating recorded in that game when there is one,
+// otherwise the player's best-ever FIDE rating (★) from Wikipedia's peak-rating list.
+// FIDE ratings began in 1971, so older masters (Morphy, Capablanca…) have none.
+let peaks = null, peakIdx = null;
+const plain = t => String(t || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\./g, ' ').trim();
+// Other spellings of the same surname found in old game records.
+const SPELLINGS = { kortchnoi: 'korchnoi', kortschnoj: 'korchnoi', polugayevsky: 'polugaevsky', polugayevski: 'polugaevsky', huebner: 'hubner',
+  smyslow: 'smyslov', petrosyan: 'petrosian', ljubojevich: 'ljubojevic', 'gukesh d': 'gukesh dommaraju' };
+function nameKey(n) {
+  let s = plain(n); s = SPELLINGS[s] || s;
+  s = s.replace(/^[a-z]+(?=,|$)/, w => SPELLINGS[w] || w);
+  if (s.includes(',')) { const [last, first] = s.split(',').map(x => x.trim()); return [last, first.slice(0, 1)]; }
+  const p = s.split(/\s+/); return [p[p.length - 1] || '', p.length > 1 ? p[0].slice(0, 1) : ''];
+}
+async function loadPeaks() {
+  try { peaks = await (await fetch('/data/peaks.json')).json(); } catch (e) { return; }
+  peakIdx = new Map();
+  const add = (k, n) => { const a = peakIdx.get(k) || new Set(); a.add(n); peakIdx.set(k, a); };
+  for (const n of Object.keys(peaks)) { const [l, f] = nameKey(n); add(l + '|' + f, n); add(l + '|', n); }
+  if (games.length) { renderFamous(); renderSearch(); renderExplorer(); }
+}
+function peakFor(name) {
+  if (!peakIdx || !name) return null;
+  const [l, f] = nameKey(name);
+  const c = peakIdx.get(l + '|' + f) || (!f ? peakIdx.get(l + '|') : null);
+  return c && c.size === 1 ? Object.assign({ name: [...c][0] }, peaks[[...c][0]]) : null;
+}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function eloTag(name, elo) {
+  if (elo) return ` <span class="elo" title="Rating at the time of this game">${elo}</span>`;
+  const p = peakFor(name); if (!p) return '';
+  const when = `${MONTHS[+p.d.slice(5, 7) - 1]} ${p.d.slice(0, 4)}`;
+  const tip = p.x ? `${p.name}'s highest-ever FIDE rating: ${p.r} (${when})` : `${p.name}'s best FIDE rating on the lists since 1971: ${p.r} (${when}). Earlier years had no FIDE ratings.`;
+  return ` <span class="elo peak" title="${esc(tip)}">★${p.r}</span>`;
+}
+function playerCell(name, elo) { return esc(name || '?') + eloTag(name, elo); }
 
 // ---------------------------------------------------------------- board
 function positionFor(sans) {
@@ -237,7 +275,7 @@ function renderExplorer() {
   $('ex-back').disabled = !line.length;
 }
 function gameRows(list) {
-  return list.map(g => `<tr data-id="${g.id}"><td>${esc(g.w || '?')}${g.we ? ` <span class="muted">${g.we}</span>` : ''}</td><td>${esc(g.b || '?')}${g.be ? ` <span class="muted">${g.be}</span>` : ''}</td>
+  return list.map(g => `<tr data-id="${g.id}"><td>${playerCell(g.w, g.we)}</td><td>${playerCell(g.b, g.be)}</td>
     <td class="res">${esc(g.r === '1/2-1/2' ? '½–½' : g.r || '*')}</td><td>${g.y || ''}</td><td class="muted">${esc(g.ev || '')}</td><td class="muted">${esc(g.eco || '')}</td></tr>`).join('')
     || '<tr><td colspan="6" class="muted">No games.</td></tr>';
 }
@@ -315,18 +353,19 @@ const NICKS = new Set(["Petrov's Immortal", 'Immortal Game', 'Evergreen Game', '
   'Game of the Century', 'Immortal Losing Game', 'Blue Bird Game', 'Pearl of Wijk aan Zee', "Kasparov's Immortal", "Anand's Immortal", '21st-century Immortal',
   'Steinitz – von Bardeleben', 'Deep Blue beats Kasparov', 'Greco miniature']);
 function renderFamous() {
-  const all = games.filter(g => g.src === 'famous');
+  const all = games.filter(g => g.src === 'famous' || g.src === 'broadcast');
+  const fresh = all.filter(g => g.src === 'broadcast').length;
   const q = $('f-search').value.trim().toLowerCase();
   const list = all.filter(g => !q || [g.w, g.b, g.ev, g.y, g.op].some(v => String(v || '').toLowerCase().includes(q)))
     .sort((a, b) => (a.y || 0) - (b.y || 0));
-  $('f-load').hidden = !(me && me.role === 'admin' && all.length < 700);
-  $('f-count').textContent = all.length ? `${all.length.toLocaleString()} famous games${q ? ` · ${list.length} match` : ''}${list.length > 400 ? ' — showing the first 400' : ''}`
+  $('f-load').hidden = !(me && me.role === 'admin' && all.length - fresh < 700);
+  $('f-count').textContent = all.length ? `${all.length.toLocaleString()} famous games${fresh ? ` (${fresh} added automatically from top events)` : ''}${q ? ` · ${list.length} match` : ''}${list.length > 400 ? ' — showing the first 400' : ''}`
     : (me && me.role === 'admin' ? 'Not loaded yet — tap “Load famous games” below.' : 'The site admin has not loaded the famous games yet.');
   $('f-games').innerHTML = list.slice(0, 400).map(g => {
     const parts = (g.ev || '').split(' · ');
-    const nick = NICKS.has(parts[0]) ? parts[0] : '';
-    const rest = nick ? parts.slice(1).join(' · ') : (g.ev || '');
-    return `<tr data-id="${g.id}"><td>${g.y || ''}</td><td>${nick ? `<span class="nick">⭐ ${esc(nick)}</span> ` : ''}<span class="muted">${esc(rest)}</span></td><td>${esc(g.w || '?')}</td><td>${esc(g.b || '?')}</td><td class="res">${esc(g.r === '1/2-1/2' ? '½–½' : g.r || '*')}</td></tr>`;
+    const nick = NICKS.has(parts[0]) ? parts[0] : g.src === 'broadcast' ? '🏆 New' : '';
+    const rest = nick && g.src !== 'broadcast' ? parts.slice(1).join(' · ') : (g.ev || '');
+    return `<tr data-id="${g.id}"><td>${g.y || ''}</td><td>${nick ? `<span class="nick">${g.src === 'broadcast' ? '' : '⭐ '}${esc(nick)}</span> ` : ''}<span class="muted">${esc(rest)}</span></td><td>${playerCell(g.w, g.we)}</td><td>${playerCell(g.b, g.be)}</td><td class="res">${esc(g.r === '1/2-1/2' ? '½–½' : g.r || '*')}</td></tr>`;
   }).join('') || '<tr><td colspan="5" class="muted">No games.</td></tr>';
   bindGameRows($('f-games'));
 }
@@ -512,7 +551,7 @@ async function openViewer(id) {
   const g = (await r.json()).game;
   viewer = { game: g, sans: g.moves.split(' '), idx: g.moves.split(' ').length };
   $('viewer').hidden = false;
-  $('v-title').textContent = `${g.white || '?'} – ${g.black || '?'}  ${g.result || ''}`;
+  $('v-title').innerHTML = `${playerCell(g.white, g.white_elo)} – ${playerCell(g.black, g.black_elo)}  ${esc(g.result || '')}`;
   $('v-sub').textContent = [g.event, g.site && !/^https?:/.test(g.site) ? g.site : null, g.date, g.eco ? `${g.eco} ${g.opening || ''}` : g.opening].filter(Boolean).join(' · ');
   $('v-review').href = '/?dbgame=' + g.id;
   $('v-openex').href = '/?explore=' + g.id;
@@ -719,6 +758,7 @@ async function boot() {
   await loadOpenings();
   tab('explorer');
   renderExplorer();
+  loadPeaks();
   await loadGames();
 }
 document.addEventListener('DOMContentLoaded', boot);

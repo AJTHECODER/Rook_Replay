@@ -1430,7 +1430,7 @@ async function loadProgress() {
 }
 let myRating = null;
 async function loadMyRating() {
-  try { const r = await fetch('/api/rating', { credentials: 'same-origin' }); if (r.ok) { myRating = await r.json(); renderMyRating(); } } catch (e) {}
+  try { const r = await fetch('/api/rating', { credentials: 'same-origin' }); if (r.ok) { myRating = await r.json(); renderMyRating(); render(); } } catch (e) {}
 }
 function renderMyRating() {
   const el = $('ub-rating'); if (!el || !myRating) return;
@@ -1650,7 +1650,7 @@ async function exploreDbGame(id) {
     const ucis = [];
     for (const san of g.moves.split(' ')) { const m = parseSan(pos, san); if (!m) break; ucis.push(makeUci(m)); pos.play(m); }
     history.replaceState(null, '', '/');
-    openExplorer({ variant: 'standard', startFen: STANDARD_FEN, moves: ucis, notes: [], names: { white: g.white || 'White', black: g.black || 'Black' },
+    openExplorer({ variant: 'standard', startFen: STANDARD_FEN, moves: ucis, notes: [], names: { white: (g.white || 'White') + (g.white_elo ? ` (${g.white_elo})` : ''), black: (g.black || 'Black') + (g.black_elo ? ` (${g.black_elo})` : '') },
       event: [g.event, g.year].filter(Boolean).join(' '), result: ['1-0', '0-1', '1/2-1/2'].includes(g.result) ? g.result : null });
   } catch (e) { flash('Could not open that game.'); }
 }
@@ -2181,7 +2181,7 @@ async function openDbGame(id) {
     const winner = g.result === '1-0' ? 'white' : g.result === '0-1' ? 'black' : null;
     const ending = g.result && g.result !== '*' ? { winner, termination: [g.event, g.year].filter(Boolean).join(' ') || 'Result' } : null;
     startReview({ variant: 'standard', startFen: STANDARD_FEN, moves: ucis, player: 'white', preset: null, tc: 'none',
-      opening: g.opening, outcome: ending, names: { white: g.white || 'White', black: g.black || 'Black' } });
+      opening: g.opening, outcome: ending, names: { white: (g.white || 'White') + (g.white_elo ? ` (${g.white_elo})` : ''), black: (g.black || 'Black') + (g.black_elo ? ` (${g.black_elo})` : '') } });
   } catch (e) { flash('Could not open that game.'); }
 }
 async function startPracticeFromDb(index, side) {
@@ -2370,7 +2370,13 @@ function render() {
   // captured pieces / crazyhouse pockets
   const topColor = flipped ? 'white' : 'black';
   const botColor = opposite(topColor);
-  const name = c => (rv && rv.names ? rv.names[c] : !rv && exploring() ? state.explore.names[c] : !rv && human() ? sideName(c) : c === player ? (me ? me.username : 'You') : (!rv && currentBot() ? `${currentBot().icon} ${currentBot().name} (${currentBot().elo})` : 'Stockfish'));
+  // Ratings next to the names while playing: yours (CheckBlitz rating) and the bot's Elo.
+  const myTag = () => !myRating ? '' : myRating.games ? ` <span class="elo" title="Your CheckBlitz rating">${myRating.rating}${myRating.provisional ? '?' : ''}</span>`
+    : ' <span class="elo" title="Finish a rated game against Stockfish to get a rating">Unrated</span>';
+  const botTag = () => ` <span class="elo" title="Bot strength (Elo)">${state.preset === 'max' ? 'Max' : DIFFICULTY[state.preset] ? DIFFICULTY[state.preset].elo : ''}</span>`;
+  const name = c => (rv && rv.names ? escH(rv.names[c]) : !rv && exploring() ? escH(state.explore.names[c]) : !rv && human() ? escH(sideName(c))
+    : c === player ? (me ? escH(me.username) : 'You') + (!rv ? myTag() : '')
+    : (!rv && currentBot() ? `${currentBot().icon} ${escH(currentBot().name)} <span class="elo">${currentBot().elo}</span>` : 'Stockfish' + (!rv ? botTag() : '')));
   if (pos.pockets) {
     const pocketHtml = c => {
       const side = pos.pockets[c];

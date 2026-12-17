@@ -1,6 +1,8 @@
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
 import { parseUci, makeUci } from 'chessops/util';
+import { parseSan, makeSan } from 'chessops/san';
+import { parsePgn, startingPosition } from 'chessops/pgn';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
 // Needs a D1 binding named DB (Pages project > Settings > Bindings).
 
@@ -976,6 +978,67 @@ async function dbDelete(request, env) {
     : await env.DB.prepare('DELETE FROM db_games WHERE source = ? AND source_ref = ?').bind(String(b.source), String(b.source_ref)).run();
   return json({ ok: true, deleted: res.meta.changes });
 }
+// ---------------------------------------------------------------- top events, added automatically
+// Every few hours (a Cloudflare cron trigger) the site asks Lichess for the chess events it is broadcasting
+// and copies the finished games of the important ones into the games database, with both players' Elo.
+// "Important" = Lichess's top tier (5), or anything named like a World Championship, Candidates,
+// World Cup or Olympiad. Games still being played are skipped and picked up on a later run.
+const LICHESS_UA = { 'user-agent': 'CheckBlitz (checkblitz.com) top-event import' };
+const BIG_EVENT = /world (chess )?championship|candidates|world cup|olympiad/i;
+function importantTour(t) {
+  if (!t || !t.name || /by lichess/i.test(t.name)) return false;     // Lichess's own online shows
+  return (t.tier || 0) >= 5 || BIG_EVENT.test(t.name);
+}
+function broadcastRows(pgnText, tourName) {
+  const rows = [];
+  for (const game of parsePgn(pgnText)) {
+    const h = game.headers;
+    const result = h.get('Result');
+    if (!['1-0', '0-1', '1/2-1/2'].includes(result)) continue;            // still being played
+    if (h.get('FEN') || !['standard', 'chess'].includes((h.get('Variant') || 'standard').toLowerCase())) continue;
+    const start = startingPosition(h); if (start.isErr) continue;
+    const pos = start.value, sans = [];
+    for (const node of game.moves.mainline()) { const m = parseSan(pos, node.san); if (!m) break; sans.push(makeSan(pos, m)); pos.play(m); }
+    if (sans.length < 2) continue;
+    const date = (h.get('Date') || h.get('UTCDate') || '').replace(/\?/g, '').replace(/\.+$/, '');
+    const white = h.get('White') || '', black = h.get('Black') || '', round = h.get('Round') || '';
+    const year = parseInt(date.slice(0, 4), 10);
+    rows.push({
+      ref: tourName, white, black, we: parseInt(h.get('WhiteElo'), 10) || null, be: parseInt(h.get('BlackElo'), 10) || null, result, date,
+      year: year > 0 ? year : null, event: (h.get('Event') || tourName) + (round ? ` · Round ${round}` : ''),
+      site: h.get('GameURL') || h.get('Site') || null, eco: h.get('ECO') || null, opening: h.get('Opening') || null, moves: sans.join(' '),
+      dedupe: [white, black, date, round, sans.slice(0, 40).join(' ')].join('|').slice(0, 200),
+    });
+  }
+  return rows;
+}
+async function importTopEvents(env) {
+  const tours = new Map();
+  for (const page of [1, 2]) {
+    const r = await fetch(`https://lichess.org/api/broadcast/top?page=${page}`, { headers: { ...LICHESS_UA, accept: 'application/json' } });
+    if (!r.ok) break;
+    const d = await r.json();
+    const list = [...(page === 1 ? d.active || [] : []), ...((d.past && d.past.currentPageResults) || [])];
+    for (const b of list) if (importantTour(b.tour)) tours.set(b.tour.id, b.tour.name);
+  }
+  let added = 0; const done = [];
+  for (const [id, name] of [...tours].slice(0, 20)) {
+    const r = await fetch(`https://lichess.org/api/broadcast/${id}.pgn`, { headers: LICHESS_UA });
+    if (!r.ok) continue;
+    const rows = broadcastRows(await r.text(), name);
+    const t = now();
+    for (let i = 0; i < rows.length; i += 50) {
+      const res = await env.DB.batch(rows.slice(i, i + 50).map(g => env.DB.prepare(
+        `INSERT OR IGNORE INTO db_games (source, source_ref, white, black, white_elo, black_elo, result, date, year, event, site, eco, opening, moves, ply, dedupe, created_at)
+         VALUES ('broadcast', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(str(g.ref, 120), str(g.white, 80), str(g.black, 80), g.we, g.be, g.result, str(g.date, 12), g.year, str(g.event, 120), str(g.site, 160),
+        str(g.eco, 4), str(g.opening, 120), g.moves, g.moves.split(' ').length, g.dedupe, t)));
+      added += res.reduce((n, x) => n + ((x.meta && x.meta.changes) || 0), 0);
+    }
+    done.push({ event: name, finished: rows.length });
+  }
+  return { added, events: done };
+}
 // Admin-only pass-through to Lichess / Chess.com public endpoints (avoids browser cross-site limits).
 async function dbProxy(env, url) {
   let target;
@@ -1372,6 +1435,7 @@ async function handleApi(request, env, path) {
     if (path === '/api/db/import' && method === 'POST') return dbImport(request, env);
     if (path === '/api/db/delete' && method === 'POST') return dbDelete(request, env);
     if (path === '/api/db/proxy' && method === 'GET') return dbProxy(env, new URL(request.url));
+    if (path === '/api/db/top-events' && method === 'POST') return json({ ok: true, ...(await importTopEvents(env)) });
   }
 
   if (path.startsWith('/api/admin/')) {
@@ -1423,6 +1487,10 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
 const GUEST_PAGES = new Set(['/', '/puzzles', '/lessons', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/clock', '/analysis']);
 export default {
+  // Cron trigger (see wrangler.jsonc): add finished games from World Championships and other top events.
+  async scheduled(event, env, ctx) {
+    if (env.DB) ctx.waitUntil(importTopEvents(env).catch(e => console.log('top-event import failed', e && e.message)));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     let path = url.pathname;
