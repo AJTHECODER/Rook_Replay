@@ -67,7 +67,7 @@ function loadBand(b) {
 }
 async function api(url, opt) {
   const r = await fetch(url, Object.assign({ credentials: 'same-origin' }, opt || {}));
-  if (r.status === 401) { location.href = '/login'; throw new Error('login'); }
+  if (r.status === 401) throw new Error('login'); // playing as a guest: nothing is saved
   return r;
 }
 const post = (url, body) => api(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -76,6 +76,7 @@ const post = (url, body) => api(url, { method: 'POST', headers: { 'content-type'
 let mode = 'rated';
 let theme = 'mateIn2';
 let stats = null;
+let guest = false; // no account: puzzle rating kept in this browser
 let recent = new Set();
 let P = null;            // the puzzle on the board
 let selected = null, targets = new Map(), wrongSqs = null, hintSq = null, flipped = false, busy = false;
@@ -193,6 +194,15 @@ async function report(ok) {
   if (!P || P.reported || (P.kind !== 'rated' && P.kind !== 'theme')) return;
   P.reported = true;
   recent.add(P.id);
+  if (guest) {
+    // Guests get a puzzle rating kept in this browser only.
+    const exp = 1 / (1 + Math.pow(10, ((P.rating || 1200) - stats.rating) / 400)), delta = Math.round(24 * ((ok ? 1 : 0) - exp));
+    stats.rating += delta; stats.played++; if (ok) stats.solved++; stats.streak = ok ? stats.streak + 1 : 0; stats.best_streak = Math.max(stats.best_streak, stats.streak);
+    try { localStorage.setItem('cb-guest-puzzles', JSON.stringify(stats)); } catch (e) {}
+    const d = $('my-delta'); d.textContent = (delta >= 0 ? '+' : '') + delta; d.className = 'delta ' + (delta >= 0 ? 'up' : 'down');
+    renderStats();
+    return;
+  }
   try {
     const r = await post('/api/puzzles/result', { id: P.id, band: P.band, ok });
     const j = await r.json();
@@ -547,7 +557,12 @@ async function boot() {
   try {
     const j = await (await api('/api/puzzles/me')).json();
     stats = j.stats; recent = new Set((j.recent || []).map(r => r.id));
-  } catch (e) { stats = { rating: 1200, played: 0, solved: 0, streak: 0, best_streak: 0, rush3_best: 0, rush5_best: 0 }; }
+  } catch (e) {
+    guest = true;
+    stats = { rating: 1200, played: 0, solved: 0, streak: 0, best_streak: 0, rush3_best: 0, rush5_best: 0 };
+    try { Object.assign(stats, JSON.parse(localStorage.getItem('cb-guest-puzzles') || '{}')); } catch (e2) {}
+    const l = document.getElementById('nv-login'); if (l) l.hidden = false;
+  }
   renderStats();
   loadLeaderboard();
   const wantTheme = new URLSearchParams(location.search).get('theme');

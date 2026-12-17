@@ -1495,7 +1495,12 @@ function reviewSummary(rv) {
   return { good: sum(GOOD_CLASSES), bad: sum(BAD_CLASSES), counts: Object.fromEntries(CLASS_ORDER.map(c => [c, n(c)])),
     text: parts.map(([k, i, l]) => `${i} ${k} ${plural(l, k)}`).join(' · '), acc: rv.acc && rv.acc[rv.player] };
 }
+// Playing without an account: show the sign-up chip in the menu bar; games aren't saved.
+function guestMode() {
+  const l = document.getElementById('nv-login'); if (l) l.hidden = false;
+}
 async function saveGameToServer() {
+  if (!me) { flash('Nice game! Make a free account to save your games and get a rating.'); return; }
   const o = derived.outcome;
   const op = openingById(state.opening);
   const body = {
@@ -2514,7 +2519,7 @@ function setupBoardInput() {
 async function setupUserBar() {
   try {
     const r = await fetch('/api/me', { credentials: 'same-origin' });
-    if (!r.ok) return;
+    if (!r.ok) { guestMode(); return; }
     me = (await r.json()).user;
   } catch (e) { return; }
   if (!me) return;

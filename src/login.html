@@ -40,13 +40,14 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
   </form>
 
   <form id="f-signup" hidden autocomplete="on">
-    <label for="s-code">Invite code</label><input id="s-code" name="code" required autocapitalize="characters" spellcheck="false" placeholder="ABCD-1234">
-    <div class="hint">You need a code from the site owner to create an account.</div>
     <label for="s-user">Choose a username</label><input id="s-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9_\-]{3,20}">
     <div class="hint">3–20 letters, numbers, _ or -</div>
     <label for="s-pass">Choose a password</label><input id="s-pass" name="password" type="password" autocomplete="new-password" required minlength="8">
     <div class="hint">At least 8 characters</div>
+    <details class="hint" id="s-code-box"><summary>Have an invite code?</summary><input id="s-code" name="code" autocapitalize="characters" spellcheck="false" placeholder="ABCD-1234"></details>
+    <input id="s-web" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
     <button class="go" type="submit">Create account</button>
+    <div class="hint" style="text-align:center;margin-top:10px">Just looking? <a href="/guest">Play without an account</a></div>
   </form>
   <div class="msg" id="msg" role="alert"></div>
   <div style="text-align:center;margin-top:14px"><a href="#" class="install-app" hidden style="color:#7fb069;font-size:14px">📲 Install CheckBlitz as an app</a></div>
@@ -63,7 +64,7 @@ function tab(which) {
 $('t-login').onclick = () => tab('login');
 $('t-signup').onclick = () => tab('signup');
 const params = new URLSearchParams(location.search);
-if (params.get('code')) { tab('signup'); $('s-code').value = params.get('code'); }
+if (params.get('code')) { tab('signup'); $('s-code').value = params.get('code'); $('s-code-box').open = true; }
 else if (params.get('signup')) tab('signup');
 
 async function post(url, body, form) {
@@ -78,7 +79,7 @@ async function post(url, body, form) {
   finally { btn.disabled = false; }
 }
 $('f-login').onsubmit = e => { e.preventDefault(); post('/api/login', { username: $('l-user').value, password: $('l-pass').value }, e.target); };
-$('f-signup').onsubmit = e => { e.preventDefault(); post('/api/signup', { code: $('s-code').value, username: $('s-user').value, password: $('s-pass').value }, e.target); };
+$('f-signup').onsubmit = e => { e.preventDefault(); post('/api/signup', { code: $('s-code').value, username: $('s-user').value, password: $('s-pass').value, website: $('s-web').value }, e.target); };
 </script>
 </body>
 </html>

@@ -104,12 +104,37 @@ async function signup(request, env) {
   const code = normCode(body.code);
   if (!/^[A-Za-z0-9_-]{3,20}$/.test(username)) return err('Username must be 3–20 letters, numbers, _ or -.');
   if (password.length < 8 || password.length > 200) return err('Password must be at least 8 characters.');
-  if (!code) return err('An invite code is required.');
+  if (body.website) return err('Sign-up failed.'); // a hidden field only bots fill in
 
   const taken = await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first();
   if (taken) return err('That username is already taken.');
 
   const t = now();
+  // Sign-up is open to everyone. An invite code is optional (admin codes still give the admin role).
+  // To stop floods of accounts: at most 3 new accounts per network per hour, and 300 a day in all.
+  if (!code) {
+    await env.DB.prepare('CREATE TABLE IF NOT EXISTS signup_log (ip_hash TEXT NOT NULL, t INTEGER NOT NULL)').run();
+    const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+    const ipHash = (await sha256('signup:' + ip)).slice(0, 32);
+    const hour = await env.DB.prepare('SELECT COUNT(*) AS n FROM signup_log WHERE ip_hash = ? AND t > ?').bind(ipHash, t - 3600 * 1000).first();
+    if (hour && hour.n >= 3) return err('Too many new accounts from your network. Please try again in an hour.', 429);
+    const day = await env.DB.prepare('SELECT COUNT(*) AS n FROM signup_log WHERE t > ?').bind(t - 86400 * 1000).first();
+    if (day && day.n >= 300) return err('Lots of people are signing up today. Please try again tomorrow.', 429);
+    const { hash, salt } = await hashPassword(password);
+    let userId;
+    try {
+      const res = await env.DB.prepare(
+        'INSERT INTO users (username, password_hash, password_salt, role, invite_code, created_at, last_login_at) VALUES (?, ?, ?, ?, NULL, ?, ?)'
+      ).bind(username, hash, salt, 'player', t, t).run();
+      userId = res.meta.last_row_id;
+    } catch (e) { return err('That username is already taken.'); }
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO signup_log (ip_hash, t) VALUES (?, ?)').bind(ipHash, t),
+      env.DB.prepare('DELETE FROM signup_log WHERE t < ?').bind(t - 2 * 86400 * 1000),
+    ]);
+    const cookie = await startSession(env, userId);
+    return json({ ok: true, user: { username, role: 'player' } }, 200, { 'set-cookie': cookie });
+  }
   const invite = await env.DB.prepare('SELECT role FROM invite_codes WHERE code = ?').bind(code).first();
   // Claim one use of the code atomically.
   const claim = await env.DB.prepare(
@@ -1231,6 +1256,8 @@ async function handleApi(request, env, path) {
 
   const sg = path.match(/^\/api\/shared\/([A-Za-z0-9_-]+)$/);
   if (sg && method === 'GET') return sharedGame(env, sg[1]);
+  // Endgame tablebase lookups work for guests too (the tablebase page is open to everyone).
+  if (path === '/api/tablebase' && method === 'GET') return tablebase(env, new URL(request.url));
   const user = await currentUser(request, env);
   if (path === '/api/me' && method === 'GET') return user ? json({ user }) : err('Not logged in.', 401);
   if (!user) return err('Not logged in.', 401);
@@ -1332,6 +1359,8 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
     { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
+// Pages a visitor can use without an account (after choosing "Play now" for the home page).
+const GUEST_PAGES = new Set(['/', '/puzzles', '/lessons', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/clock', '/analysis']);
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1385,7 +1414,7 @@ export default {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy' || clean === '/report';
+    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy' || clean === '/report';
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -1396,9 +1425,13 @@ export default {
     const user = await currentUser(request, env);
     if (clean === '/login') { const nx = url.searchParams.get('next'); return user ? redirect(nx && /^\/[A-Za-z0-9/_-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/') : page(env, request, '/login'); }
     if (clean === '/privacy') return publicPage(await page(env, request, '/privacy'), url.origin);
-    // Logged-out visitors to the home page see the public landing page; everything else needs a login.
-    if (!user && clean === '/') return publicPage(await page(env, request, '/welcome'), url.origin);
-    if (!user) return redirect('/login');
+    // Logged-out visitors: the home page shows the landing page, unless they chose "Play now" (/guest), which
+    // lets them play the bots and use puzzles, lessons, endgames, the analysis board and the trainers without an
+    // account. Games, ratings and stats need an account.
+    if (!user && clean === '/guest') return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure' } });
+    const guest = !user && getCookie(request, 'cb_guest') === '1';
+    if (!user && clean === '/' && !guest) return publicPage(await page(env, request, '/welcome'), url.origin);
+    if (!user && !GUEST_PAGES.has(clean)) return redirect('/login?next=' + encodeURIComponent(clean));
     if (clean === '/admin') return user.role === 'admin' ? page(env, request, '/admin') : redirect('/');
     if (clean === '/stats') return page(env, request, '/stats');
     if (clean === '/database') return page(env, request, '/database');
