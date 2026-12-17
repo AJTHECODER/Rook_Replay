@@ -4367,6 +4367,9 @@ Allow: /$
 Allow: /privacy
 Allow: /credits
 Allow: /openings/
+Allow: /sitemap.xml
+Allow: /pieces/
+Allow: /icons/
 Allow: /landing/
 Disallow: /
 
