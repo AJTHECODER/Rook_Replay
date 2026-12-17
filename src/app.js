@@ -2636,7 +2636,9 @@ function boot() {
   load();
   recompute();
   setupBoardInput();
-  loadOpenings().then(() => render());
+  // The opening names (50 KB) wait until the engine has downloaded or 4 seconds have passed, so on a slow
+  // phone connection the engine (needed for the bot's first move) gets the bandwidth first.
+  { const t0 = Date.now(); const later = () => { if (engineIsReady() || Date.now() - t0 > 4000) loadOpenings().then(() => render()); else setTimeout(later, 250); }; later(); }
   fillSelect($('theme'), THEMES, settings.theme);
   $('theme').onchange = e => { settings.theme = e.target.value; saveSettings(); applyTheme(); };
   fillSelect($('pieces'), Object.fromEntries(Object.entries(PIECE_SETS).map(([k, v]) => [k, { label: v.label }])), currentPieceSet());
