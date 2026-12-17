@@ -34,6 +34,11 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
 .tbl .actions { flex-wrap:nowrap; } .tbl td { white-space:nowrap; }
 #flash { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#111; padding:10px 16px; border-radius:8px; z-index:9; }
 [hidden] { display:none !important; }
+.vs-sum { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:12px; }
+.vs-sum div { background:rgba(127,127,127,.12); border-radius:10px; padding:10px 12px; } .vs-sum b { display:block; font-size:22px; } .vs-sum span { font-size:12px; opacity:.75; }
+.vs-chart { display:flex; align-items:flex-end; gap:3px; height:110px; padding:6px 0; border-bottom:1px solid rgba(127,127,127,.3); }
+.vs-chart i { flex:1; background:#81b64c; border-radius:3px 3px 0 0; min-height:2px; position:relative; }
+.vs-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:16px; margin-top:14px; } .vs-cols h3 { font-size:14px; margin:0 0 6px; }
 </style>
 <style>
 /* Light site theme (Board settings on the main page). Overrides the dark colours every page defines on :root. */
@@ -288,6 +293,17 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
     <div class="actions"><span class="muted" id="me"></span></div>
   </header>
 
+  <section class="card" id="visits-card">
+    <h2>Visitors (last 30 days)</h2>
+    <div class="vs-sum" id="vs-sum"></div>
+    <div class="vs-chart" id="vs-chart" title="Visitors per day"></div>
+    <div class="vs-cols">
+      <div><h3>Most visited pages</h3><table class="tbl"><thead><tr><th>Page</th><th>Views</th><th>Visitors</th></tr></thead><tbody id="vs-pages"></tbody></table></div>
+      <div><h3>Where visitors came from</h3><table class="tbl"><thead><tr><th>Site</th><th>Visitors</th></tr></thead><tbody id="vs-refs"></tbody></table>
+        <div class="muted" style="font-size:12px;margin-top:6px">Tip: add <code>?utm_source=youtube</code> to links you post, so they show up here by name.</div></div>
+    </div>
+  </section>
+
   <section class="card">
     <h2>Create invite codes</h2>
     <form id="f-codes">
@@ -335,6 +351,21 @@ async function copy(text) {
   catch (e) { prompt('Copy this:', text); }
 }
 
+async function loadVisits() {
+  const v = await api('/api/admin/visits');
+  const byDay = Object.fromEntries(v.days.map(d => [d.day, d])), sign = Object.fromEntries(v.signups.map(d => [d.day, d.n]));
+  const days = []; for (let i = 29; i >= 0; i--) days.push(new Date(Date.now() - i * 86400000).toISOString().slice(0, 10));
+  const sum = (list, k) => list.reduce((t, d) => t + ((byDay[d] || {})[k] || 0), 0);
+  const today = days.slice(-1), week = days.slice(-7);
+  const signs = list => list.reduce((t, d) => t + (sign[d] || 0), 0);
+  $('vs-sum').innerHTML = [['Visitors today', sum(today, 'visitors')], ['Visitors, 7 days', sum(week, 'visitors')], ['Visitors, 30 days', sum(days, 'visitors')],
+    ['Page views, 30 days', sum(days, 'views')], ['Sign-ups, 7 days', signs(week)], ['Sign-ups, 30 days', signs(days)]]
+    .map(([l, n]) => `<div><b>${n.toLocaleString()}</b><span>${l}</span></div>`).join('');
+  const max = Math.max(1, ...days.map(d => (byDay[d] || {}).visitors || 0));
+  $('vs-chart').innerHTML = days.map(d => { const n = (byDay[d] || {}).visitors || 0; return `<i style="height:${Math.round(100 * n / max)}%" title="${d}: ${n} visitors, ${(byDay[d] || {}).views || 0} views, ${sign[d] || 0} sign-ups"></i>`; }).join('');
+  $('vs-pages').innerHTML = v.pages.map(p => `<tr><td>${esc(p.path)}</td><td>${p.views}</td><td>${p.visitors}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No visits yet.</td></tr>';
+  $('vs-refs').innerHTML = v.refs.map(r => `<tr><td>${esc(r.ref)}</td><td>${r.visitors}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">No links from other sites yet.</td></tr>';
+}
 async function loadCodes() {
   const { codes } = await api('/api/admin/codes');
   const nowMs = Date.now();
@@ -395,7 +426,7 @@ document.addEventListener('click', async e => {
   const { user } = await api('/api/me');
   window.ME = user.username;
   $('me').textContent = 'Signed in as ' + user.username;
-  await Promise.all([loadCodes(), loadUsers()]);
+  await Promise.all([loadCodes(), loadUsers(), loadVisits().catch(() => { $('vs-sum').textContent = 'Visitor stats are not available yet.'; })]);
 })();
 </script>
 </body>

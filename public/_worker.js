@@ -4238,6 +4238,7 @@ async function handleApi(request, env, path) {
     let m = path.match(/^\/api\/admin\/codes\/([A-Za-z0-9-]+)$/);
     if (m && method === "DELETE") return adminRevokeCode(env, m[1]);
     if (path === "/api/admin/users" && method === "GET") return adminListUsers(env);
+    if (path === "/api/admin/visits" && method === "GET") return adminVisits(env);
     m = path.match(/^\/api\/admin\/users\/(\d+)$/);
     if (m && method === "POST") return adminUpdateUser(request, env, user, m[1]);
     if (m && method === "DELETE") return adminDeleteUser(env, user, m[1]);
@@ -4275,12 +4276,61 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
   );
 }
 var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/puzzles", "/lessons", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/clock", "/analysis"]);
+var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
+var VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path TEXT NOT NULL, ref TEXT, vid TEXT NOT NULL, member INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL)";
+async function logVisit(request, env, url) {
+  const ua = request.headers.get("user-agent") || "";
+  if (!ua || BOT_UA.test(ua)) return;
+  const t = now(), day = new Date(t).toISOString().slice(0, 10);
+  let path = url.pathname.replace(/\.html$/, "") || "/";
+  if (path.startsWith("/g/")) path = "/g/\u2026";
+  else if (path.startsWith("/play/")) path = "/play/\u2026";
+  let ref = (url.searchParams.get("utm_source") || "").slice(0, 40);
+  if (!ref) {
+    try {
+      const r = new URL(request.headers.get("referer") || "");
+      if (r.hostname !== url.hostname && !r.hostname.endsWith("checkblitz.com")) ref = r.hostname.replace(/^www\./, "");
+    } catch (e) {
+    }
+  }
+  const vid = (await sha256([request.headers.get("cf-connecting-ip") || "", ua, day].join("|"))).slice(0, 16);
+  const member = getCookie(request, SESSION_COOKIE) ? 1 : 0;
+  await env.DB.prepare(VISITS_TABLE).run();
+  await env.DB.prepare("INSERT INTO visits (day, path, ref, vid, member, t) VALUES (?, ?, ?, ?, ?, ?)").bind(day, path, ref || null, vid, member, t).run();
+  if (Math.random() < 0.02) {
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS visits_day ON visits (day)").run();
+    await env.DB.prepare("DELETE FROM visits WHERE t < ?").bind(t - 120 * 86400 * 1e3).run();
+  }
+}
+async function adminVisits(env) {
+  await env.DB.prepare(VISITS_TABLE).run();
+  const t = now(), from = new Date(t - 29 * 86400 * 1e3).toISOString().slice(0, 10);
+  const [days, pages, refs, signups] = await Promise.all([
+    env.DB.prepare("SELECT day, COUNT(*) AS views, COUNT(DISTINCT vid) AS visitors, COUNT(DISTINCT CASE WHEN member = 0 THEN vid END) AS guests FROM visits WHERE day >= ? GROUP BY day ORDER BY day").bind(from).all(),
+    env.DB.prepare("SELECT path, COUNT(*) AS views, COUNT(DISTINCT vid || day) AS visitors FROM visits WHERE day >= ? GROUP BY path ORDER BY views DESC LIMIT 15").bind(from).all(),
+    env.DB.prepare("SELECT ref, COUNT(DISTINCT vid || day) AS visitors FROM visits WHERE day >= ? AND ref IS NOT NULL GROUP BY ref ORDER BY visitors DESC LIMIT 15").bind(from).all(),
+    env.DB.prepare("SELECT strftime('%Y-%m-%d', created_at / 1000, 'unixepoch') AS day, COUNT(*) AS n FROM users WHERE created_at >= ? GROUP BY day").bind(t - 30 * 86400 * 1e3).all()
+  ]);
+  return json({ from, days: days.results, pages: pages.results, refs: refs.results, signups: signups.results });
+}
 var worker_default = {
   // Cron trigger (see wrangler.jsonc): add finished games from World Championships and other top events.
   async scheduled(event, env, ctx) {
     if (env.DB) ctx.waitUntil(importTopEvents(env).catch((e) => console.log("top-event import failed", e && e.message)));
   },
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
+    const res = await handle(request, env);
+    try {
+      const url = new URL(request.url);
+      if (request.method === "GET" && env.DB && ctx && res.status === 200 && !url.pathname.startsWith("/api/") && (res.headers.get("content-type") || "").includes("text/html")) ctx.waitUntil(logVisit(request, env, url).catch(() => {
+      }));
+    } catch (e) {
+    }
+    return res;
+  }
+};
+async function handle(request, env) {
+  {
     const url = new URL(request.url);
     let path = url.pathname;
     const host = url.hostname;
@@ -4369,7 +4419,7 @@ Sitemap: ${url.origin}/sitemap.xml
     if (clean === "/play") return page(env, request, "/play");
     return page(env, request, "/");
   }
-};
+}
 export {
   worker_default as default
 };
