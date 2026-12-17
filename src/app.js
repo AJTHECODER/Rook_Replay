@@ -7,7 +7,7 @@ import { defaultPosition, setupPosition } from 'chessops/variant';
 import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
 import { BOARD_THEMES, PIECE_SETS, ANIM_SPEEDS, pieceImg, setPieceSet, currentPieceSet, volume, maybeAnimate, markDragDrop } from './style.js';
 import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './openings.js';
-import { loadOpenings, openingFor, openingsList } from './opening-names.js';
+import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
 import { hangingMap, pieceValue } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
@@ -1907,6 +1907,27 @@ async function startReview(g, opts = {}) {
     if (!headless) { renderReviewPanel(); if (i === R.idx) renderReviewBar(); }
   }
   const sans = r.history.map(h => h.san);
+  // Book moves: a move is "book" while the game is still in opening theory, which means one of:
+  //  - the position after it is on one of the 3,865 named opening lines (any move order),
+  //  - at least 4% of players chose it there in the human opening book (2.5 million games, first 16 half-moves),
+  //  - it's in one of the opening practice lines.
+  // Book stops at the first move that isn't, and never goes past move 32.
+  R.bookFlags = null;
+  if (useBook && g.variant === 'standard') {
+    await Promise.all([loadOpenings(), loadHumanBook()]);
+    const named = namedBookPositions();
+    const flags = []; let still = true;
+    for (let i = 0; i < r.history.length; i++) {
+      if (still && i < 64) {   // up to move 32
+        const inNamed = !!(named && named.has(positionKey(r.positions[i + 1])));
+        const entry = humanBook && i < humanBook.maxPly ? humanBook.pos[sans.slice(0, i).join(' ')] : null;
+        const inHuman = !!(entry && entry.split('|').some(b => b.split(' ').some(x => x.slice(0, x.lastIndexOf(':')) === sans[i])));
+        still = inNamed || inHuman || !!bookNode(null, sans.slice(0, i + 1));
+      } else still = false;
+      flags.push(still);
+    }
+    R.bookFlags = flags;
+  }
   // Material the mover leaves hanging with this move (a sacrifice), net of anything just captured.
   const sacrificeOf = i => {
     const h = r.history[i], before = r.positions[i], after = r.positions[i + 1];
@@ -1968,7 +1989,7 @@ async function startReview(g, opts = {}) {
     for (let i = 0; i < r.history.length; i++) {
       const h = r.history[i];
       const a = R.results[i], b = R.results[i + 1];
-      const book = R.useBook && !!bookNode(null, sans.slice(0, i + 1));
+      const book = R.bookFlags ? R.bookFlags[i] : R.useBook && !!bookNode(null, sans.slice(0, i + 1));
       const sac = book ? 0 : sacrificeOf(i);
       const forced = onlyMove(r.positions[i]);
       // A missed chance: the opponent's last move handed you a big opportunity (your best chances rose by 10%+, to 60%+),
