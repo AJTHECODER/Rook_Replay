@@ -2129,6 +2129,73 @@ async function shareGame(env, user, id, on) {
   await env.DB.prepare("INSERT INTO game_shares (token, game_id, user_id, created_at) VALUES (?, ?, ?, ?)").bind(token, g.id, g.user_id, now()).run();
   return json({ ok: true, token });
 }
+async function ensureShareImages(env) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS share_images (token TEXT PRIMARY KEY, img BLOB NOT NULL, created_at INTEGER NOT NULL)").run();
+}
+async function saveShareImage(request, env, user, id) {
+  await ensureExtraTables(env);
+  const g = await ownGame(env, user, id);
+  if (!g) return err("Game not found.", 404);
+  const sh = await env.DB.prepare("SELECT token FROM game_shares WHERE game_id = ?").bind(g.id).first();
+  if (!sh) return err("This game is not shared.", 400);
+  if ((request.headers.get("content-type") || "") !== "image/jpeg") return err("Expected a JPEG.", 415);
+  const buf = await request.arrayBuffer();
+  const b = new Uint8Array(buf);
+  if (buf.byteLength < 1e3 || buf.byteLength > 4e5 || b[0] !== 255 || b[1] !== 216) return err("Bad image.");
+  await ensureShareImages(env);
+  await env.DB.prepare("INSERT INTO share_images (token, img, created_at) VALUES (?, ?, ?) ON CONFLICT (token) DO UPDATE SET img = excluded.img, created_at = excluded.created_at").bind(sh.token, buf, now()).run();
+  return json({ ok: true });
+}
+async function shareImage(env, token) {
+  await ensureShareImages(env);
+  const row = await env.DB.prepare("SELECT i.img FROM share_images i JOIN game_shares s ON s.token = i.token WHERE i.token = ?").bind(token).first();
+  if (!row) return new Response("Not found", { status: 404 });
+  return new Response(new Uint8Array(row.img), { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } });
+}
+var escAttr = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+async function sharePageWithPreview(res, env, token, origin) {
+  if (!res.ok) return res;
+  let html = await res.text();
+  try {
+    await ensureExtraTables(env);
+    const g = await env.DB.prepare(
+      `SELECT g.id, g.user_id, g.player_color, g.preset, g.result, g.termination, g.opening, g.ply_count, g.extra, u.username
+       FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id WHERE s.token = ?`
+    ).bind(token).first();
+    if (g) {
+      let extra = {};
+      try {
+        extra = JSON.parse(g.extra || "{}") || {};
+      } catch (e) {
+      }
+      const opp = extra.opponent || (g.preset === "max" ? "Stockfish Max" : /^e\d+$/.test(g.preset || "") ? `Stockfish ${g.preset.slice(1)}` : "Stockfish");
+      const white = g.player_color === "white" ? g.username : opp, black = g.player_color === "white" ? opp : g.username;
+      const res2 = g.result === "draw" ? "Draw" : g.result === "win" === (g.player_color === "white") ? "White won" : "Black won";
+      let brilliant = 0;
+      try {
+        await ensureReviewed(env);
+        const rc = await env.DB.prepare("SELECT brilliant FROM review_counts WHERE game_id = ? AND user_id = ?").bind(g.id, g.user_id).first();
+        brilliant = rc ? rc.brilliant : 0;
+      } catch (e) {
+      }
+      const title = `${white} vs ${black} \xB7 ${res2}${g.termination ? " (" + g.termination.toLowerCase() + ")" : ""}`;
+      const desc = [brilliant ? `!! ${brilliant} brilliant move${brilliant === 1 ? "" : "s"} by ${g.username}` : "", g.opening || "", `${Math.ceil((g.ply_count || 0) / 2)} moves`, "Replay it move by move on CheckBlitz"].filter(Boolean).join(" \xB7 ");
+      await ensureShareImages(env);
+      const hasImg = await env.DB.prepare("SELECT 1 FROM share_images WHERE token = ?").bind(token).first();
+      const img = hasImg ? `${origin}/g/${token}.jpg` : `${origin}/icons/icon-512.png`;
+      const meta = `<meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz">
+<meta property="og:title" content="${escAttr(title)}"><meta property="og:description" content="${escAttr(desc)}">
+<meta property="og:url" content="${escAttr(origin + "/g/" + token)}"><meta property="og:image" content="${escAttr(img)}">
+${hasImg ? '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' : ""}
+<meta name="twitter:card" content="${hasImg ? "summary_large_image" : "summary"}"><meta name="description" content="${escAttr(desc)}">`;
+      html = html.replace("<title>CheckBlitz \xB7 Shared game</title>", `<title>${escAttr(title)} \xB7 CheckBlitz</title>`).replace("</head>", meta + "\n</head>");
+    }
+  } catch (e) {
+  }
+  const r = new Response(html, res);
+  r.headers.set("cache-control", "no-cache");
+  return r;
+}
 async function notesFor(env, gameId) {
   const { results } = await env.DB.prepare("SELECT ply, text FROM game_notes WHERE game_id = ? ORDER BY ply").bind(gameId).all();
   return results;
@@ -2874,6 +2941,8 @@ async function handleApi(request, env, path) {
   if (gm && method === "GET") return getGame(env, user, gm[1]);
   const gs = path.match(/^\/api\/games\/(\d+)\/share$/);
   if (gs && (method === "POST" || method === "DELETE")) return shareGame(env, user, gs[1], method === "POST");
+  const gsi = path.match(/^\/api\/games\/(\d+)\/share\/image$/);
+  if (gsi && method === "PUT") return saveShareImage(request, env, user, gsi[1]);
   const gn = path.match(/^\/api\/games\/(\d+)\/notes$/);
   if (gn && method === "PUT") return saveNote(request, env, user, gn[1]);
   if (path === "/api/stats" && method === "GET") return myStats(env, user);
@@ -3010,7 +3079,8 @@ Sitemap: ${url.origin}/sitemap.xml
 </urlset>
 `, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
     const clean = path.replace(/\.html$/, "").replace(/\/index$/, "/") || "/";
-    if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === "GET") return env.DB ? page(env, request, "/share") : noDbPage();
+    if (/^\/g\/[A-Za-z0-9_-]{8,20}\.jpg$/.test(path) && request.method === "GET") return env.DB ? shareImage(env, path.slice(3, -4)) : noDbPage();
+    if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === "GET") return env.DB ? sharePageWithPreview(await page(env, request, "/share"), env, path.slice(3), url.origin) : noDbPage();
     if (/^\/play\/[A-Za-z0-9_-]{6,20}$/.test(path) && request.method === "GET") {
       if (!env.DB) return noDbPage();
       const u = await currentUser(request, env);

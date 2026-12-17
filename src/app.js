@@ -1818,6 +1818,46 @@ function renderReviewTools(rv) {
     const el = $('rv-note'); el.innerHTML += `<div class="why">📝 ${escH(rv.noteMap[rv.idx])}</div>`;
   }
 }
+// The picture chat apps show for a shared game link (1200×630): the final position, the players, the result
+// and the player's brilliant moves. Drawn here with the board colours and piece set in use, then uploaded.
+async function uploadShareImage(rv) {
+  const W = 1200, H = 630, B = 560, x0 = 35, y0 = 35, sq = B / 8;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const css = getComputedStyle(document.documentElement);
+  const light = css.getPropertyValue('--light').trim() || '#eeeed2', dark = css.getPropertyValue('--dark').trim() || '#769656';
+  g.fillStyle = '#1b1e23'; g.fillRect(0, 0, W, H);
+  const pos = rv.positions[rv.positions.length - 1], flip = rv.player === 'black';
+  const imgs = new Map();
+  const load = src => imgs.get(src) || imgs.set(src, new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; })).get(src);
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+    const file = flip ? 7 - f : f, rank = flip ? r : 7 - r, s = rank * 8 + file;
+    g.fillStyle = (rank + file) % 2 ? light : dark; g.fillRect(x0 + f * sq, y0 + r * sq, sq, sq);
+    const pc = pos.board.get(s);
+    if (pc) { const im = await load(pieceImg(pc.color, pc.role)); if (im) g.drawImage(im, x0 + f * sq, y0 + r * sq, sq, sq); }
+  }
+  const mine = i => rv.history[i].color === rv.player;
+  const brilliant = rv.moves.filter((m, i) => m && m.cls === 'brilliant' && mine(i)).length;
+  const o = rv.outcome, result = !o ? 'Unfinished' : !o.winner ? 'Draw' : o.winner === 'white' ? 'White won' : 'Black won';
+  const tx = 640;
+  g.fillStyle = '#81b64c'; g.font = '700 30px system-ui, sans-serif'; g.fillText('CheckBlitz', tx, 85);
+  g.fillStyle = '#e8e6e3'; g.font = '700 46px system-ui, sans-serif';
+  const bot = rv.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(rv.preset || '') ? `Stockfish ${rv.preset.slice(1)}` : 'Stockfish';
+  const you = rv.you || (me ? me.username : 'You');
+  const names = rv.names ? [rv.names.white, rv.names.black] : rv.player === 'black' ? [bot, you] : [you, bot];
+  g.fillText(String(names[0]).slice(0, 18), tx, 190); g.font = '400 28px system-ui, sans-serif'; g.fillStyle = '#9aa0a6'; g.fillText('vs', tx, 240);
+  g.fillStyle = '#e8e6e3'; g.font = '700 46px system-ui, sans-serif'; g.fillText(String(names[1]).slice(0, 18), tx, 300);
+  g.font = '600 34px system-ui, sans-serif'; g.fillText(result + (o && o.termination ? ' · ' + o.termination : ''), tx, 380);
+  if (brilliant) {
+    g.fillStyle = '#26c2a3'; g.beginPath(); g.arc(tx + 28, 450, 28, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.font = '900 28px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('!!', tx + 28, 460); g.textAlign = 'left';
+    g.fillStyle = '#e8e6e3'; g.font = '600 32px system-ui, sans-serif'; g.fillText(`${brilliant} brilliant move${brilliant === 1 ? '' : 's'}`, tx + 72, 461);
+  }
+  g.fillStyle = '#9aa0a6'; g.font = '400 26px system-ui, sans-serif'; g.fillText('Replay it on checkblitz.com', tx, 580);
+  const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
+  if (!blob) return;
+  await fetch(`/api/games/${rv.gameId}/share/image`, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'image/jpeg' }, body: blob });
+}
 async function setShare(on) {
   const rv = review; if (!rv || !rv.gameId) return;
   try {
@@ -1825,7 +1865,7 @@ async function setShare(on) {
     const j = await r.json();
     if (!r.ok) { flash(j.error || 'Could not change sharing.'); return; }
     rv.share = j.token; renderReviewPanel();
-    if (on) flash('Share link created — anyone with the link can replay this game.');
+    if (on) { flash('Share link created — anyone with the link can replay this game.'); uploadShareImage(rv).catch(() => {}); }
   } catch (e) { flash('Could not reach the server.'); }
 }
 function noteInput() {
