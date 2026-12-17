@@ -11,6 +11,28 @@ const withNav = (html, name) => NO_NAV.includes(name) ? html : html.replace(/<bo
 const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </head>'); return html.replace('</head>', () => PWA_HEAD + '</head>'); };
 
 // Bundle a page script and inline it into its HTML template.
+// Pages that visitors without an account (and search engines) can open: a description, canonical address
+// and link-preview tags, so Google and chat apps show something useful.
+const SEO = {
+  'puzzles.html': ['/puzzles', 'Chess puzzles · CheckBlitz', 'Free chess puzzles rated to your level: forks, pins, skewers, mates and more, plus Puzzle Rush. No account needed.'],
+  'lessons.html': ['/lessons', 'Chess lessons · CheckBlitz', 'Free interactive chess lessons: checkmate patterns, tactics like forks and pins, zugzwang, zwischenzug and more. Learn by playing the moves.'],
+  'endgames.html': ['/endgames', 'Endgame studies · CheckBlitz', 'Practise key chess endgame positions against full-strength Stockfish, each with a goal to reach. Free, no account needed.'],
+  'tablebase.html': ['/endgames/tablebase', 'Endgame tablebase · CheckBlitz', 'Set up any chess endgame with up to 7 pieces and see the perfect result and best moves from the tablebase.'],
+  'coords.html': ['/coords', 'Coordinates trainer · CheckBlitz', 'Learn the chessboard squares fast: a free coordinates trainer for beginners.'],
+  'analysis.html': ['/analysis', 'Analysis board · CheckBlitz', 'Free chess analysis board with Stockfish: set up a position, paste a PGN and see the best moves.'],
+};
+const escA = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+const withSeo = (html, name) => {
+  const m = SEO[name]; if (!m) return html;
+  const [path, title, desc] = m, url = 'https://checkblitz.com' + path;
+  return html.replace(/<title>[^<]*<\/title>/, () => `<title>${escA(title)}</title>
+<meta name="description" content="${escA(desc)}">
+<link rel="canonical" href="${url}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz">
+<meta property="og:title" content="${escA(title)}"><meta property="og:description" content="${escA(desc)}"><meta property="og:url" content="${url}">
+<meta property="og:image" content="https://checkblitz.com/landing/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">`);
+};
 async function page(entry, template, out) {
   const res = await build({
     entryPoints: ['../src/' + entry], bundle: true, format: 'iife', minify: true, write: false,
@@ -19,7 +41,7 @@ async function page(entry, template, out) {
   });
   const js = res.outputFiles[0].text;
   if (/<\/script/i.test(js)) throw new Error(entry + ' contains </script');
-  const html = withNav(withPwa(readFileSync('../src/' + template, 'utf8')), out).replace('/*__APP__*/', () => js);
+  const html = withSeo(withNav(withPwa(readFileSync('../src/' + template, 'utf8')), out), out).replace('/*__APP__*/', () => js);
   writeFileSync('../public/' + out, html);
   console.log(out, (html.length / 1024).toFixed(0), 'KB');
 }
@@ -65,7 +87,7 @@ copyFileSync('../src/openings-data.json', '../public/data/openings.json');
 // Opening pages for search engines, and the sitemap that lists them (both served without the Worker).
 {
   const { buildOpeningPages } = await import('./opening-pages.mjs');
-  const urls = ['/', '/openings/', '/privacy', '/credits', ...buildOpeningPages('../src/openings-data.json', '../public/openings').slice(1)];
+  const urls = ['/', ...Object.values(SEO).map(x => x[0]), '/openings/', '/privacy', '/credits', ...buildOpeningPages('../src/openings-data.json', '../public/openings').slice(1)];
   writeFileSync('../public/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.map(u => `  <url><loc>https://checkblitz.com${u}</loc></url>`).join('\n') + '\n</urlset>\n');
 }

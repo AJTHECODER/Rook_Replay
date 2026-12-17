@@ -4367,6 +4367,13 @@ Allow: /$
 Allow: /privacy
 Allow: /credits
 Allow: /openings/
+Allow: /puzzles$
+Allow: /lessons$
+Allow: /endgames$
+Allow: /endgames/tablebase$
+Allow: /coords$
+Allow: /analysis$
+Allow: /data/
 Allow: /sitemap.xml
 Allow: /pieces/
 Allow: /icons/
