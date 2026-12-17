@@ -11,7 +11,11 @@
   "assets": {
     "directory": "public",
     "binding": "ASSETS",
-    "run_worker_first": true
+    // The Worker runs for pages and the API (it checks logins). Static files (pieces, engine, puzzle and
+    // opening data, icons, landing pictures) are served straight from Cloudflare's cache: free, not counted
+    // in the free plan's 100,000 Worker requests a day, and still served if that limit is ever reached.
+    // Their headers come from public/_headers.
+    "run_worker_first": ["/*", "!/pieces/*", "!/engine/*", "!/data/*", "!/icons/*", "!/landing/*"]
   },
   "d1_databases": [
     {

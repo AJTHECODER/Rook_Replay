@@ -25,6 +25,11 @@ async function page(entry, template, out) {
 }
 
 mkdirSync('../public', { recursive: true });
+// Headers for the static files that skip the Worker (see run_worker_first in wrangler.jsonc): the same
+// cross-origin isolation headers the Worker adds to pages, so the engines keep working, plus caching.
+writeFileSync('../public/_headers', ['/pieces/*', '/engine/*', '/data/*', '/icons/*', '/landing/*'].map(p =>
+  `${p}\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  Cross-Origin-Resource-Policy: same-origin\n` +
+  (p === '/engine/*' || p === '/data/*' ? '' : '  Cache-Control: public, max-age=86400\n')).join('\n'));
 await page('app.js', 'template.html', 'index.html');
 await page('database.js', 'database.html', 'database.html');
 await page('bughouse.js', 'bughouse.html', 'bughouse.html');

@@ -135,11 +135,18 @@ function render() {
   $('moves').innerHTML = html || '<span class="muted small">No moves yet.</span>';
   $('moves').scrollTop = 1e6;
 }
+let quiet = 0, lastVer = null; // polls in a row with no change
 async function poll() {
   clearTimeout(pollT);
   try { if (!sending) apply(await api(`/api/online/${S ? S.id : gameId()}?ver=${S ? S.ver : -1}`)); } catch (e) { if (e.message !== 'login') $('status-text').textContent = e.message; }
-  const fast = !S || S.status === 'waiting' || (S.status === 'active' && !myTurn());
-  if (!S || S.status === 'waiting' || S.status === 'active' || (S.status !== 'active' && !S.rematch)) pollT = setTimeout(poll, document.hidden ? 4000 : fast ? 900 : 2000);
+  // How often to check for the other player's move. Each check is one request to the server, and the free
+  // plan allows 100,000 a day, so: quick while waiting for their move (slowing down from 1.2 s to 3 s while
+  // nothing changes), every 4 s on your own move, every 3 s in the lobby and every 10 s in a hidden tab.
+  if (S && S.ver === lastVer) quiet++; else quiet = 0;
+  lastVer = S ? S.ver : null;
+  const theirMove = S && S.status === 'active' && !myTurn();
+  const wait = document.hidden ? 10000 : theirMove ? Math.min(3000, 1200 * Math.pow(1.15, quiet)) : S && S.status === 'active' ? 4000 : 3000;
+  if (!S || S.status === 'waiting' || S.status === 'active' || (S.status !== 'active' && !S.rematch)) pollT = setTimeout(poll, wait);
 }
 const gameId = () => location.pathname.split('/')[2];
 async function send(action, body = {}) {
