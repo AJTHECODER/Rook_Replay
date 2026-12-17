@@ -26,7 +26,19 @@ const TABLE = [ // [elo, temp, mistake, blunder, huge, random]
   [1100, 60, 0.12, 0.05, 0.008, 0],
   [1320, 50, 0.10, 0.035, 0.005, 0],
 ];
+// Obvious moves: taking back after a capture, grabbing a piece left hanging, saving an attacked queen and
+// mate in one. Players of every level see these nearly every time, so when one is a good move (within one
+// pawn of the best) the bot plays it, apart from the small chance below of overlooking it.
+const MISS = [[100, 0.2], [400, 0.1], [800, 0.04], [1100, 0.02], [1320, 0.01]]; // [elo, chance to overlook]
 export const WEAK_LIMIT = 1320;
+export function missChance(elo) {
+  const e = Math.max(MISS[0][0], Math.min(WEAK_LIMIT, elo));
+  for (let k = 1; k < MISS.length; k++) {
+    const [ea, a] = MISS[k - 1], [eb, b] = MISS[k];
+    if (e <= eb) return a + (b - a) * (e - ea) / (eb - ea);
+  }
+  return MISS[MISS.length - 1][1];
+}
 export const WEAK_MULTIPV = 10;
 export const WEAK_MS = 350;
 
@@ -37,13 +49,13 @@ export function weakParams(elo) {
     const a = TABLE[k - 1], b = TABLE[k];
     if (e <= b[0]) {
       const f = (e - a[0]) / (b[0] - a[0]);
-      const out = {};
+      const out = { miss: missChance(e) };
       keys.forEach((key, i) => { out[key] = a[i + 1] + (b[i + 1] - a[i + 1]) * f; });
       return out;
     }
   }
   const last = TABLE[TABLE.length - 1];
-  const out = {};
+  const out = { miss: missChance(e) };
   keys.forEach((key, i) => { out[key] = last[i + 1]; });
   return out;
 }
@@ -56,10 +68,16 @@ const cpOf = (score, endgame) => score.type === 'mate'
     : (score.value > 0 ? 3000 - score.value : -3000 - score.value))
   : Math.max(-2000, Math.min(2000, score.value));
 
-// lines: [{ score: {type, value}, pv: [uci, ...] }]; legal: () => [uci]; fullmove: the move number.
-// Returns a uci move or null.
-export function pickWeakMove(lines, legal, p, rnd = Math.random, fullmove = 99, endgame = false) {
+// lines: [{ score: {type, value}, pv: [uci, ...] }]; legal: () => [uci]; fullmove: the move number;
+// obvious: uci moves that are obvious in the position (see above). Returns a uci move or null.
+export function pickWeakMove(lines, legal, p, rnd = Math.random, fullmove = 99, endgame = false, obvious = []) {
   const opening = fullmove <= 10;
+  if (obvious.length) {
+    const good = lines.filter(l => l && l.pv && l.pv.length && l.score).map(l => ({ uci: l.pv[0], cp: cpOf(l.score, endgame) }));
+    const top = good.length ? Math.max(...good.map(s => s.cp)) : 0;
+    const seen = good.filter(s => obvious.includes(s.uci) && top - s.cp < 100).sort((a, b) => b.cp - a.cp);
+    if (seen.length && rnd() >= (p.miss == null ? 0.05 : p.miss)) return seen[0].uci;
+  }
   if (!opening && p.random && rnd() < p.random) {
     const all = legal();
     if (all.length) return all[Math.floor(rnd() * all.length)];

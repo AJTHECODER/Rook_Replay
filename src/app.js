@@ -276,6 +276,29 @@ function nonMatingMove(pos) {
   const m = list.length ? list[Math.floor(Math.random() * list.length)] : null;
   return m ? makeUci(m) : null;
 }
+// Moves any player would see (the weak bots nearly always play them when they're good, see weak-play.js):
+// taking back on the square where the opponent just captured, taking a piece that is left hanging (or worth
+// more than the piece taking it), moving an attacked queen, and mate in one.
+function obviousMoves(pos, history) {
+  const out = new Set(), me = pos.turn, opp = me === 'white' ? 'black' : 'white';
+  const last = history.length ? history[history.length - 1] : null;
+  const lastTo = last && last.san && last.san.includes('x') ? parseUci(last.uci).to : null;
+  const queenAttacked = [...pos.board.pieces(me, 'queen')].some(q => pos.kingAttackers(q, opp, pos.board.occupied).nonEmpty());
+  for (const [from, dests] of pos.allDests()) for (const to of dests) {
+    const pc = pos.board.get(from), victim = pos.board.get(to);
+    const m = { from, to, promotion: pc.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0) ? 'queen' : undefined };
+    const after = pos.clone(); after.play(m);
+    let obvious = after.isCheckmate();
+    if (victim && victim.color === opp) {
+      if (to === lastTo) obvious = true; // taking back
+      const defended = after.kingAttackers(to, opp, after.board.occupied).nonEmpty();
+      if (VALUES[victim.role] >= 3 && (!defended || VALUES[victim.role] > VALUES[pc.role])) obvious = true; // a free or cheap piece
+    }
+    if (queenAttacked && pc.role === 'queen') obvious = true; // getting the queen out of danger
+    if (obvious) out.add(makeUci(m));
+  }
+  return [...out];
+}
 // Endgame: at most 4 pieces left besides kings and pawns (for example a rook each and a minor piece each).
 function isEndgame(pos) {
   return pos.board.occupied.diff(pos.board.king).diff(pos.board.pawn).size() <= 4;
@@ -850,7 +873,7 @@ async function maybeEngineMove() {
     choice = pickStyled(res.lines, derived.pos, bot.style, derived.pos.turn, u => engineMove(derived.pos, u)) || res.bestmove;
   } else if (preset.weak) {
     // Below 1320: choose among Stockfish's top moves like a player of that rating (see weak-play.js).
-    choice = pickWeakMove(res.lines, legalAll, preset.weak, Math.random, derived.pos.fullmoves, isEndgame(derived.pos)) || res.bestmove;
+    choice = pickWeakMove(res.lines, legalAll, preset.weak, Math.random, derived.pos.fullmoves, isEndgame(derived.pos), obviousMoves(derived.pos, derived.history)) || res.bestmove;
   } else if (preset.blunder && Math.random() < preset.blunder) {
     // A human-style mistake: any legal move.
     const all = legalAll();
