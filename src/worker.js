@@ -1578,7 +1578,7 @@ async function handle(request, env) {
       return r;
     }
     // Search engines: only the public pages are listed; everything else needs a login anyway.
-    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /privacy\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /privacy\nAllow: /credits\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${url.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${url.origin}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
@@ -1590,7 +1590,7 @@ async function handle(request, env) {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy' || clean === '/report';
+    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy' || clean === '/credits' || clean === '/report';
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -1601,6 +1601,7 @@ async function handle(request, env) {
     const user = await currentUser(request, env);
     if (clean === '/login') { const nx = url.searchParams.get('next'); return user ? redirect(nx && /^\/[A-Za-z0-9/_-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/') : page(env, request, '/login'); }
     if (clean === '/privacy') return publicPage(await page(env, request, '/privacy'), url.origin);
+    if (clean === '/credits') return publicPage(await page(env, request, '/credits'), url.origin);
     // Logged-out visitors: the home page shows the landing page, unless they chose "Play now" (/guest), which
     // lets them play the bots and use puzzles, lessons, endgames, the analysis board and the trainers without an
     // account. Games, ratings and stats need an account.

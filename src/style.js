@@ -20,7 +20,7 @@ export const BOARD_THEMES = {
 export const THEME_PAIRS = Object.fromEntries(Object.entries(BOARD_THEMES).map(([k, t]) => [k, [t.light, t.dark]]));
 // Piece sets and their licences (all free to use with credit). Files live in /pieces/<set>/.
 export const PIECE_SETS = {
-  cburnett:     { label: 'Classic',   credit: 'Colin M.L. Burnett (CC BY-SA 3.0)' },
+  cburnett:     { label: 'Classic',   credit: 'Colin M.L. Burnett (GPLv2+)' },
   merida:       { label: 'Merida',    credit: 'Armando Hernandez Marroquin (GPLv2+)' },
   chessnut:     { label: 'Chessnut',  credit: 'Alexis Luengas (Apache 2.0)' },
   fantasy:      { label: 'Fantasy',   credit: 'Maurizio Monge (MIT)' },
@@ -55,7 +55,7 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
   const d = document.createElement('div');
   d.id = 'piece-credit';
   d.style.cssText = 'text-align:center;font-size:11px;color:#9aa0a8;margin:16px 0 20px';
-  d.textContent = `Pieces: ${PIECE_SETS[pieceSet].label} by ${PIECE_SETS[pieceSet].credit}`;
+  d.innerHTML = `Pieces: ${PIECE_SETS[pieceSet].label} by ${PIECE_SETS[pieceSet].credit} · <a href="/credits" style="color:inherit">Credits and licences</a>`;
   document.body.appendChild(d);
 });
 

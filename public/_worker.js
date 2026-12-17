@@ -4365,6 +4365,7 @@ async function handle(request, env) {
     if (path === "/robots.txt") return new Response(`User-agent: *
 Allow: /$
 Allow: /privacy
+Allow: /credits
 Allow: /landing/
 Disallow: /
 
@@ -4384,7 +4385,7 @@ Sitemap: ${url.origin}/sitemap.xml
       const u = await currentUser(request, env);
       return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
     }
-    const isPage = clean === "/guest" || clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/privacy" || clean === "/report";
+    const isPage = clean === "/guest" || clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/privacy" || clean === "/credits" || clean === "/report";
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -4396,6 +4397,7 @@ Sitemap: ${url.origin}/sitemap.xml
       return user ? redirect(nx && /^\/[A-Za-z0-9/_-]*$/.test(nx) && !nx.startsWith("//") ? nx : "/") : page(env, request, "/login");
     }
     if (clean === "/privacy") return publicPage(await page(env, request, "/privacy"), url.origin);
+    if (clean === "/credits") return publicPage(await page(env, request, "/credits"), url.origin);
     if (!user && clean === "/guest") return new Response(null, { status: 302, headers: { location: "/", "set-cookie": "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure" } });
     const guest = !user && getCookie(request, "cb_guest") === "1";
     if (!user && clean === "/" && !guest) return publicPage(await page(env, request, "/welcome"), url.origin);
