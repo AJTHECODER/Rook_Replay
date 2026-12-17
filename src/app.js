@@ -17,9 +17,8 @@ import { BOTS, bookMove, pickStyled } from './bots.js';
 
 // ---------------------------------------------------------------- presets
 // Same presets as DIFFICULTY_PRESETS in chess_service.py.
-// Strength by rating, 100 to 3100. Stockfish's own UCI_Elo only goes down to 1320, so below that we use
-// Skill Level 0 plus human-style mistakes: a random legal move now and then, and a loose choice among the
-// top lines. The lower the rating, the more often that happens. Ratings are approximate.
+// Strength by rating, 100 to 3100. Below 2000 the bots play like real chess.com players of that rating
+// (see weak-play.js); from 2000 up Stockfish's own UCI_Elo limit is used. Ratings are approximate.
 const DIFFICULTY = {};
 for (let e = 100; e <= 3100; e += 100) DIFFICULTY['e' + e] = { label: e + ' Elo', elo: e };
 DIFFICULTY.max = { label: 'Stockfish Max (full strength)', elo: 3500 };
@@ -872,7 +871,7 @@ async function maybeEngineMove() {
     // Bot personality: among the good moves, the one that suits its style.
     choice = pickStyled(res.lines, derived.pos, bot.style, derived.pos.turn, u => engineMove(derived.pos, u)) || res.bestmove;
   } else if (preset.weak) {
-    // Below 1320: choose among Stockfish's top moves like a player of that rating (see weak-play.js).
+    // Below 2000: choose among Stockfish's top moves like a real player of that rating (see weak-play.js).
     choice = pickWeakMove(res.lines, legalAll, preset.weak, Math.random, derived.pos.fullmoves, isEndgame(derived.pos), obviousMoves(derived.pos, derived.history)) || res.bestmove;
   } else if (preset.blunder && Math.random() < preset.blunder) {
     // A human-style mistake: any legal move.

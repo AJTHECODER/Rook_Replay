@@ -1,4 +1,4 @@
-// How the bots play below 1320 Elo (the lowest rating Stockfish's own strength limit supports).
+// How the bots play below 2000 Elo. (From 2000 up, Stockfish's own strength limit is used.)
 //
 // Stockfish looks at its 10 best moves, and each move is sorted by how much it loses compared with the
 // best one (in centipawns, 100 = one pawn):
@@ -11,26 +11,43 @@
 // its rating. Otherwise it plays a normal or slightly inaccurate move (a "softmax": moves close to the best
 // are likely, worse ones less so, `temp` in centipawns).
 //
-// Real players make mistakes of every size, but small ones much more often than big ones, and they keep
-// trying when they are losing. So the chances stay the same whatever the score: a bot that is behind
-// doesn't start throwing everything away. In the first 10 moves the chances are halved, because players of
-// every level play the opening more carefully. Only the very lowest levels sometimes play a random move.
+// Calibrated on real chess.com games (Dec 2026): 14 rated rapid games in every 100-point band from 100 to
+// 1999 (266 games, about 11,500 moves), where both players were in the band. Stockfish (depth 11, top 10
+// moves, as the bot sees them) measured how much each human move lost. The numbers below were then fitted so
+// that the bot's mix of normal moves, slips, mistakes, blunders and huge blunders matches the humans at each
+// rating, with the chances only ever falling as the rating rises. Real players also often play a move that
+// isn't among Stockfish's top 10 at all (about 29% of moves at 100, 15% at 1000, 6% at 1900): that's the
+// "wild" chance, a random legal move outside the top 10.
 //
-// The chances are for when such a move is among Stockfish's top 10; often none is, so the real rates are
-// lower. Measured at 800 against Stockfish set to 1350 (bot moves checked at depth 13): about 3-4 mistakes,
-// one hung piece and one hung queen/rook every two or three games, per 40-move game.
-const TABLE = [ // [elo, temp, mistake, blunder, huge, random]
-  [100, 110, 0.22, 0.12, 0.035, 0.02],
-  [400, 95, 0.19, 0.10, 0.024, 0.008],
-  [800, 75, 0.15, 0.075, 0.014, 0],
-  [1100, 60, 0.12, 0.05, 0.008, 0],
-  [1320, 50, 0.10, 0.035, 0.005, 0],
+// The chances apply when such a move is among the top 10 (the "wild" one whenever there are other moves).
+// In the first 10 moves they are halved, because every level plays the opening more carefully.
+const TABLE = [ // [elo, temp, mistake, blunder, huge, wild]
+  [100, 110, 0.410, 0.345, 0.438, 0.115],
+  [200, 108, 0.394, 0.327, 0.418, 0.105],
+  [300, 105, 0.377, 0.308, 0.398, 0.094],
+  [400, 101, 0.361, 0.290, 0.378, 0.084],
+  [500, 97, 0.345, 0.271, 0.358, 0.073],
+  [600, 94, 0.329, 0.253, 0.339, 0.063],
+  [700, 90, 0.313, 0.234, 0.319, 0.056],
+  [800, 87, 0.297, 0.216, 0.298, 0.054],
+  [900, 83, 0.281, 0.198, 0.279, 0.051],
+  [1000, 79, 0.264, 0.179, 0.259, 0.049],
+  [1100, 76, 0.248, 0.161, 0.239, 0.046],
+  [1200, 72, 0.232, 0.142, 0.219, 0.044],
+  [1300, 68, 0.216, 0.124, 0.199, 0.042],
+  [1400, 65, 0.200, 0.105, 0.179, 0.039],
+  [1500, 61, 0.183, 0.087, 0.159, 0.037],
+  [1600, 58, 0.167, 0.068, 0.139, 0.034],
+  [1700, 54, 0.151, 0.050, 0.119, 0.032],
+  [1800, 50, 0.135, 0.031, 0.099, 0.029],
+  [1900, 47, 0.119, 0.013, 0.079, 0.027],
+  [2000, 45, 0.111, 0.004, 0.069, 0.025],
 ];
 // Obvious moves: taking back after a capture, grabbing a piece left hanging, saving an attacked queen and
 // mate in one. Players of every level see these nearly every time, so when one is a good move (within one
 // pawn of the best) the bot plays it, apart from the small chance below of overlooking it.
-const MISS = [[100, 0.2], [400, 0.1], [800, 0.04], [1100, 0.02], [1320, 0.01]]; // [elo, chance to overlook]
-export const WEAK_LIMIT = 1320;
+const MISS = [[100, 0.2], [400, 0.1], [800, 0.04], [1100, 0.02], [1320, 0.01], [2000, 0.005]]; // [elo, chance to overlook]
+export const WEAK_LIMIT = 2000;
 export function missChance(elo) {
   const e = Math.max(MISS[0][0], Math.min(WEAK_LIMIT, elo));
   for (let k = 1; k < MISS.length; k++) {
@@ -44,7 +61,7 @@ export const WEAK_MS = 350;
 
 export function weakParams(elo) {
   const e = Math.max(TABLE[0][0], Math.min(WEAK_LIMIT, elo));
-  const keys = ['temp', 'mistake', 'blunder', 'huge', 'random'];
+  const keys = ['temp', 'mistake', 'blunder', 'huge', 'wild'];
   for (let k = 1; k < TABLE.length; k++) {
     const a = TABLE[k - 1], b = TABLE[k];
     if (e <= b[0]) {
@@ -78,10 +95,6 @@ export function pickWeakMove(lines, legal, p, rnd = Math.random, fullmove = 99, 
     const seen = good.filter(s => obvious.includes(s.uci) && top - s.cp < 100).sort((a, b) => b.cp - a.cp);
     if (seen.length && rnd() >= (p.miss == null ? 0.05 : p.miss)) return seen[0].uci;
   }
-  if (!opening && p.random && rnd() < p.random) {
-    const all = legal();
-    if (all.length) return all[Math.floor(rnd() * all.length)];
-  }
   const scored = lines.filter(l => l && l.pv && l.pv.length && l.score).map(l => ({ uci: l.pv[0], cp: cpOf(l.score, endgame) }));
   if (!scored.length) return null;
   const best = Math.max(...scored.map(s => s.cp));
@@ -96,6 +109,12 @@ export function pickWeakMove(lines, legal, p, rnd = Math.random, fullmove = 99, 
   if (r < edge) { if (huge.length) return pick(huge); }
   else if (r < (edge += (p.blunder || 0) * f)) { if (blunder.length) return pick(blunder); }
   else if (r < (edge += (p.mistake || 0) * f)) { if (mistake.length) return pick(mistake); }
+  else if (r < (edge += (p.wild || 0) * f)) {
+    // A move Stockfish didn't even consider: what real players do surprisingly often at lower levels.
+    const top = new Set(scored.map(s => s.uci));
+    const others = legal().filter(u => !top.has(u));
+    if (others.length) return others[Math.floor(rnd() * others.length)];
+  }
   // A normal move, sometimes a small inaccuracy: never one that loses more than 1.5 pawns.
   const ok = scored.filter(s => s.loss < 150);
   const w = ok.map(s => Math.exp(-s.loss / p.temp));
