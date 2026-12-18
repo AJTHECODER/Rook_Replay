@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Contact</title>
+<meta name="description" content="Contact CheckBlitz: questions, problems, payments, refunds, bug reports and ideas.">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+a { color:var(--accent); }
+.wrap { max-width:760px; margin:0 auto; padding:24px 20px 60px; }
+.brand { font-size:20px; font-weight:800; text-decoration:none; color:var(--text); }
+h1 { font-size:32px; margin:28px 0 4px; }
+.muted { color:var(--muted); }
+h2 { font-size:20px; margin:30px 0 6px; }
+li { margin:5px 0; }
+
+label { display:block; margin:14px 0 5px; font-weight:600; }
+input, select, textarea { width:100%; box-sizing:border-box; font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; }
+button { margin-top:16px; font:inherit; font-weight:700; border:0; border-radius:10px; padding:11px 20px; background:var(--accent); color:#102010; cursor:pointer; }
+button:disabled { opacity:.6; } .hp { position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden; }
+.bad { color:#ff7b72; } .ok { background:#243a1d; color:#d8f0cc; border-radius:10px; padding:14px; font-weight:600; }
+</style>
+<script>
+// Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
+(function () {
+  var sent = 0, seen = {};
+  function report(message, source, stack) {
+    try {
+      message = String(message || '');
+      if (!message || sent >= 5 || seen[message] || /ResizeObserver loop|Script error\.?$|AbortError|Load failed|NetworkError|Failed to fetch/i.test(message)) return;
+      if (source && source.indexOf(location.origin) !== 0) return;
+      seen[message] = 1; sent++;
+      fetch('/api/errors', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: location.pathname, message: message.slice(0, 300), source: source ? String(source).replace(location.origin, '') : '', stack: String(stack || '').slice(0, 1500) }) }).catch(function () {});
+    } catch (e) {}
+  }
+  addEventListener('error', function (e) { if (e && e.message) report(e.message, e.filename ? e.filename + ':' + e.lineno + ':' + e.colno : '', e.error && e.error.stack); });
+  addEventListener('unhandledrejection', function (e) { var r = e && e.reason; report(r && r.message ? r.message : String(r), location.href, r && r.stack); });
+})();
+</script>
+<style>
+/* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
+   and drop-downs tall enough to tap easily. */
+@media (max-width: 600px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size:16px !important; }
+  select { min-height:40px; }
+}
+/* Light site theme (Board settings on the main page). Overrides the dark colours every page defines on :root. */
+html.light { --bg:#f3f4f6; --panel:#ffffff; --panel2:#eceef2; --text:#1c2128; --muted:#5b6470; --line:#d3d8df; --accent:#4e8a39; --bad:#c9372c; --warn:#a46a00; color-scheme: light; }
+html.light body { background:var(--bg); color:var(--text); }
+html.light .status.good, html.light .after { background:#e3f2dc !important; color:#244a17 !important; }
+html.light .status.bad { background:#fbe3e0 !important; color:#7a1f16 !important; }
+html.light button.primary, html.light .btn.primary { color:#fff !important; }
+html.light #install-sheet .box { background:#fff; color:#1c2128; }
+</style>
+<script>try { if ((JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}).site === 'light') document.documentElement.classList.add('light'); } catch (e) {}</script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CheckBlitz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+#install-sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px; }
+#install-sheet[hidden] { display:none; }
+#install-sheet .box { background:#24282f; color:#e8e6e3; border-radius:14px; padding:18px; max-width:420px; width:100%; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+#install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
+#install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
+#install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
+#install-sheet .muted { color:#9aa0a8; font-size:13px; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:8px; border:0; background:#7fb069; color:#102010; font-weight:700; cursor:pointer; }
+.install-app[hidden] { display:none !important; }
+</style>
+<script>
+(function () {
+  // Install as an app: service worker (offline + installable) and the "Install app" button.
+  if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  var promptEvent = null;
+  var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
+  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  function steps() {
+    var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
+    var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
+    if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
+  }
+  function sheet() {
+    var el = document.getElementById('install-sheet');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'install-sheet';
+      el.innerHTML = '<div class="box" role="dialog" aria-label="Install CheckBlitz"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+        '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
+        steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.hidden = true; });
+      document.body.appendChild(el);
+    }
+    el.hidden = false;
+  }
+  window.rrInstall = function () {
+    if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
+    sheet();
+  };
+  addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.install-app').forEach(function (b) {
+      if (standalone()) { b.hidden = true; return; }
+      b.hidden = false;
+      b.addEventListener('click', function (e) { e.preventDefault(); window.rrInstall(); });
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<main class="wrap">
+<a class="brand" href="/">♜ CheckBlitz</a>
+<h1>Contact us</h1>
+<p>Questions, problems with your account or a payment, refund requests, bug reports or ideas for the site: send us a message here. We read every one.</p>
+<form id="cf" novalidate>
+  <label for="cf-topic">What is it about?</label>
+  <select id="cf-topic">
+    <option value="help">A question or help with the site</option>
+    <option value="bug">Something isn't working</option>
+    <option value="idea">An idea for CheckBlitz</option>
+    <option value="payment">A payment or Pro</option>
+    <option value="refund">A refund</option>
+    <option value="other">Something else</option>
+  </select>
+  <label for="cf-msg">Your message</label>
+  <textarea id="cf-msg" rows="7" maxlength="3000" placeholder="Tell us what happened or what you'd like. If it's about your account, include your username."></textarea>
+  <label for="cf-name">Your name <span class="muted">(optional)</span></label>
+  <input id="cf-name" maxlength="80" autocomplete="name">
+  <label for="cf-email">Email for our reply <span class="muted">(optional; without it we can't write back)</span></label>
+  <input id="cf-email" type="email" maxlength="120" autocomplete="email">
+  <div class="hp" aria-hidden="true"><label for="cf-web">Leave this empty</label><input id="cf-web" tabindex="-1" autocomplete="off"></div>
+  <button id="cf-send" type="submit">Send message</button>
+  <p id="cf-status" role="status"></p>
+</form>
+<p class="muted" style="font-size:14px">Your message is only used to answer you. See the <a href="/privacy">privacy policy</a>.</p>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var q = new URLSearchParams(location.search).get('topic');
+  if (q && $('cf-topic').querySelector('option[value="' + q + '"]')) $('cf-topic').value = q;
+  $('cf').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var st = $('cf-status'), b = $('cf-send');
+    if ($('cf-msg').value.trim().length < 5) { st.className = 'bad'; st.textContent = 'Please write a message first.'; return; }
+    b.disabled = true; st.className = ''; st.textContent = 'Sending…';
+    try {
+      var r = await fetch('/api/contact', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+        topic: $('cf-topic').value, message: $('cf-msg').value, name: $('cf-name').value, email: $('cf-email').value, website: $('cf-web').value }) });
+      var j = await r.json().catch(function () { return {}; });
+      if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+      $('cf').innerHTML = '<p class="ok">✅ Thanks! Your message has been sent.' + ($('cf-email') && $('cf-email').value ? '' : '') + '</p>';
+    } catch (err) { st.className = 'bad'; st.textContent = err.message; b.disabled = false; }
+  });
+})();
+</script>
+<p style="margin-top:36px" class="muted"><a href="/">← Back to CheckBlitz</a> · <a href="/terms">Terms</a> · <a href="/refunds">Refunds and cancellation</a> · <a href="/privacy">Privacy</a> · <a href="/contact">Contact</a></p>
+</main>
+</body>
+</html>

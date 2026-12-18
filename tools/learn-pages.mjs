@@ -72,7 +72,7 @@ function diagram(pos, label, flip) {
   let cells = '';
   for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
     const r = flip ? i : 7 - i, f = flip ? 7 - j : j, sq = r * 8 + f, p = pos.board.get(sq);
-    cells += `<i class="${(r + f) % 2 ? 'l' : 'd'}">${p ? `<img src="/pieces/cburnett/${p.color[0]}${ROLE[p.role]}.svg" alt="">` : ''}</i>`;
+    cells += `<i class="${(r + f) % 2 ? 'l' : 'd'}">${p ? `<img src="/pieces/cburnett/${p.color[0]}${ROLE[p.role]}.svg" width="45" height="45" alt="">` : ''}</i>`;
   }
   return `<div class="board" role="img" aria-label="${esc(label)}">${cells}</div>`;
 }
@@ -99,11 +99,11 @@ const page = ({ title, desc, path, body }) => `<!DOCTYPE html>
 <link rel="canonical" href="${SITE}${path}"><link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <meta property="og:type" content="article"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${SITE}${path}"><meta property="og:image" content="${SITE}/landing/og.jpg">
-<style>${CSS}</style></head><body><div class="wrap">
+<style>${CSS}</style></head><body><main class="wrap">
 <div class="top"><a class="brand" href="/">♜ CheckBlitz</a><a class="btn" href="/learn/">All guides</a><a class="btn" href="/openings/">Openings</a><a class="btn primary" href="/guest">Play now</a></div>
 ${body}
-<footer>CheckBlitz by Rook_Replay · <a href="/learn/">Chess guides</a> · <a href="/openings/">Openings</a> · <a href="/credits">Credits</a> · <a href="/privacy">Privacy</a></footer>
-</div></body></html>
+<footer>CheckBlitz by Rook_Replay · <a href="/learn/">Chess guides</a> · <a href="/openings/">Openings</a> · <a href="/credits">Credits</a> · <a href="/privacy">Privacy</a> · <a href="/contact">Contact</a></footer>
+</main></body></html>
 `;
 const short = (s, n = 158) => s.length <= n ? s : s.slice(0, s.lastIndexOf(' ', n - 1)) + '…';
 

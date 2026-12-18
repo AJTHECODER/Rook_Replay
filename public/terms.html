@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Terms of use</title>
+<meta name="description" content="The rules for using CheckBlitz, the chess learning website by Rook_Replay: accounts, fair play, Pro plans and payments.">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+a { color:var(--accent); }
+.wrap { max-width:760px; margin:0 auto; padding:24px 20px 60px; }
+.brand { font-size:20px; font-weight:800; text-decoration:none; color:var(--text); }
+h1 { font-size:32px; margin:28px 0 4px; }
+.muted { color:var(--muted); }
+h2 { font-size:20px; margin:30px 0 6px; }
+li { margin:5px 0; }
+</style>
+<script>
+// Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
+(function () {
+  var sent = 0, seen = {};
+  function report(message, source, stack) {
+    try {
+      message = String(message || '');
+      if (!message || sent >= 5 || seen[message] || /ResizeObserver loop|Script error\.?$|AbortError|Load failed|NetworkError|Failed to fetch/i.test(message)) return;
+      if (source && source.indexOf(location.origin) !== 0) return;
+      seen[message] = 1; sent++;
+      fetch('/api/errors', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: location.pathname, message: message.slice(0, 300), source: source ? String(source).replace(location.origin, '') : '', stack: String(stack || '').slice(0, 1500) }) }).catch(function () {});
+    } catch (e) {}
+  }
+  addEventListener('error', function (e) { if (e && e.message) report(e.message, e.filename ? e.filename + ':' + e.lineno + ':' + e.colno : '', e.error && e.error.stack); });
+  addEventListener('unhandledrejection', function (e) { var r = e && e.reason; report(r && r.message ? r.message : String(r), location.href, r && r.stack); });
+})();
+</script>
+<style>
+/* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
+   and drop-downs tall enough to tap easily. */
+@media (max-width: 600px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size:16px !important; }
+  select { min-height:40px; }
+}
+/* Light site theme (Board settings on the main page). Overrides the dark colours every page defines on :root. */
+html.light { --bg:#f3f4f6; --panel:#ffffff; --panel2:#eceef2; --text:#1c2128; --muted:#5b6470; --line:#d3d8df; --accent:#4e8a39; --bad:#c9372c; --warn:#a46a00; color-scheme: light; }
+html.light body { background:var(--bg); color:var(--text); }
+html.light .status.good, html.light .after { background:#e3f2dc !important; color:#244a17 !important; }
+html.light .status.bad { background:#fbe3e0 !important; color:#7a1f16 !important; }
+html.light button.primary, html.light .btn.primary { color:#fff !important; }
+html.light #install-sheet .box { background:#fff; color:#1c2128; }
+</style>
+<script>try { if ((JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}).site === 'light') document.documentElement.classList.add('light'); } catch (e) {}</script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CheckBlitz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+#install-sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px; }
+#install-sheet[hidden] { display:none; }
+#install-sheet .box { background:#24282f; color:#e8e6e3; border-radius:14px; padding:18px; max-width:420px; width:100%; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+#install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
+#install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
+#install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
+#install-sheet .muted { color:#9aa0a8; font-size:13px; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:8px; border:0; background:#7fb069; color:#102010; font-weight:700; cursor:pointer; }
+.install-app[hidden] { display:none !important; }
+</style>
+<script>
+(function () {
+  // Install as an app: service worker (offline + installable) and the "Install app" button.
+  if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  var promptEvent = null;
+  var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
+  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  function steps() {
+    var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
+    var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
+    if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
+  }
+  function sheet() {
+    var el = document.getElementById('install-sheet');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'install-sheet';
+      el.innerHTML = '<div class="box" role="dialog" aria-label="Install CheckBlitz"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+        '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
+        steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.hidden = true; });
+      document.body.appendChild(el);
+    }
+    el.hidden = false;
+  }
+  window.rrInstall = function () {
+    if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
+    sheet();
+  };
+  addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.install-app').forEach(function (b) {
+      if (standalone()) { b.hidden = true; return; }
+      b.hidden = false;
+      b.addEventListener('click', function (e) { e.preventDefault(); window.rrInstall(); });
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<main class="wrap">
+<a class="brand" href="/">♜ CheckBlitz</a>
+<h1>Terms of use</h1>
+<p class="muted">Last updated 18 December 2026</p>
+
+<p>CheckBlitz (checkblitz.com) is a chess learning website made by Rook_Replay. By using the site you agree to these terms. They are written in plain words; if anything is unclear, <a href="/contact">ask us</a>.</p>
+
+<h2>Using CheckBlitz</h2>
+<ul>
+  <li>You can play the bots, puzzles, lessons and other tools without an account. Some features need a free account.</li>
+  <li>If you are under 18, please use CheckBlitz with the permission of a parent or guardian.</li>
+  <li>Keep your password to yourself. You are responsible for what happens on your account.</li>
+  <li>Pick a username that isn't rude, hurtful or pretending to be someone else. We may change or remove usernames that break this rule.</li>
+</ul>
+
+<h2>Fair play</h2>
+<ul>
+  <li>Don't use a chess engine, another person, or any other help during games against friends, puzzles that count for your rating, or the weekly challenge.</li>
+  <li>Don't try to break, overload or get around the site's limits and security, and don't use other people's accounts.</li>
+  <li>Be kind to the people you play with.</li>
+</ul>
+<p>We may remove ratings or results, or close accounts, that break these rules.</p>
+
+<h2>Free and Pro plans</h2>
+<ul>
+  <li>CheckBlitz is free to use. Some features have daily limits on the free plan; see the <a href="/pro">plans page</a> for the current list.</li>
+  <li>⭐ Pro removes those limits and unlocks extra features for a set number of days. New accounts get Pro free for their first 7 days.</li>
+  <li>Pro can be given with a Pro code. Online payment for Pro is not open yet. When it opens, the prices will be shown on the plans page before you pay: currently planned at ₹99 for one month or ₹799 for one year.</li>
+  <li>Pro is a one-time payment for a fixed time. It does not renew by itself, and you are never charged again unless you choose to buy more time.</li>
+  <li>Pro is a digital service: nothing is posted to you. It starts on your account as soon as the payment is confirmed.</li>
+  <li>Refunds are explained on the <a href="/refunds">refunds and cancellation page</a>.</li>
+</ul>
+
+<h2>Your games and content</h2>
+<p>Your games and notes are yours. When you share a game with a link, anyone with that link can see it. Shared games may also appear as link previews in chat apps.</p>
+
+<h2>The site and its code</h2>
+<p>CheckBlitz is free software: its code is published under the GNU General Public License, version 3. The names "CheckBlitz" and "Rook_Replay" and their logos are not covered by that licence. The chess engines, piece sets and chess data come from other people and are listed on the <a href="/credits">credits page</a> with their licences.</p>
+
+<h2>No guarantees</h2>
+<p>We work hard to keep CheckBlitz running and correct, but it is provided as it is. Engine evaluations, ratings and bot strengths are estimates. The site may sometimes be unavailable, and features may change. As far as the law allows, we are not responsible for losses caused by using the site or by it being unavailable.</p>
+
+<h2>Changes</h2>
+<p>If these terms change, the new version will be posted on this page with a new date. Using the site after a change means you accept the new terms.</p>
+
+<h2>Law</h2>
+<p>These terms are governed by the laws of India.</p>
+
+<h2>Contact</h2>
+<p>Questions, problems or requests: use the <a href="/contact">contact page</a>.</p>
+<p style="margin-top:36px" class="muted"><a href="/">← Back to CheckBlitz</a> · <a href="/terms">Terms</a> · <a href="/refunds">Refunds and cancellation</a> · <a href="/privacy">Privacy</a> · <a href="/contact">Contact</a></p>
+</main>
+</body>
+</html>

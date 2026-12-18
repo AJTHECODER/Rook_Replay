@@ -36,6 +36,24 @@ h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(-
 .muted { color:var(--muted); } .small { font-size:13px; }
 @media (max-width:640px) { .grid { grid-template-columns:1fr; } .stats { grid-template-columns:repeat(2, 1fr); } }
 </style>
+<script>
+// Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
+(function () {
+  var sent = 0, seen = {};
+  function report(message, source, stack) {
+    try {
+      message = String(message || '');
+      if (!message || sent >= 5 || seen[message] || /ResizeObserver loop|Script error\.?$|AbortError|Load failed|NetworkError|Failed to fetch/i.test(message)) return;
+      if (source && source.indexOf(location.origin) !== 0) return;
+      seen[message] = 1; sent++;
+      fetch('/api/errors', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: location.pathname, message: message.slice(0, 300), source: source ? String(source).replace(location.origin, '') : '', stack: String(stack || '').slice(0, 1500) }) }).catch(function () {});
+    } catch (e) {}
+  }
+  addEventListener('error', function (e) { if (e && e.message) report(e.message, e.filename ? e.filename + ':' + e.lineno + ':' + e.colno : '', e.error && e.error.stack); });
+  addEventListener('unhandledrejection', function (e) { var r = e && e.reason; report(r && r.message ? r.message : String(r), location.href, r && r.stack); });
+})();
+</script>
 <style>
 /* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
    and drop-downs tall enough to tap easily. */
@@ -176,6 +194,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <div class="nv-dd">
           <a href="/"><span class="ic">🤖</span><span><b>Play Stockfish</b><span class="d">Every level, from 100 to full strength</span></span></a>
           <a href="/play"><span class="ic">👥</span><span><b>Play a friend online</b><span class="d">Send an invite link</span></span></a>
+          <a href="/tournaments"><span class="ic">🏆</span><span><b>Friend tournaments</b><span class="d">Everyone plays everyone</span></span></a>
           <a href="/challenge"><span class="ic">🏁</span><span><b>Weekly challenge</b><span class="d">Beat this week’s bot in the fewest moves</span></span></a>
           <a href="/bughouse"><span class="ic">♞</span><span><b>Bughouse</b><span class="d">2 boards, with a Stockfish partner</span></span></a>
           <a href="/blindfold"><span class="ic">🙈</span><span><b>Blindfold training</b><span class="d">5 levels, up to pure blindfold</span></span></a>
@@ -248,7 +267,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which section and item is open now.
-  var SEC = { '/': 'play', '/play': 'play', '/bughouse': 'play', '/blindfold': 'play', '/clock': 'play', '/puzzles': 'puzzles',
+  var SEC = { '/': 'play', '/play': 'play', '/tournaments': 'play', '/bughouse': 'play', '/blindfold': 'play', '/clock': 'play', '/puzzles': 'puzzles',
     '/lessons': 'learn', '/endgames': 'learn', '/endgames/tablebase': 'learn', '/repertoire': 'learn', '/coords': 'learn',
     '/analysis': 'analyse', '/database': 'analyse', '/stats': 'progress', '/report': 'progress', '/profile': 'progress' };
   var sec = SEC[path];

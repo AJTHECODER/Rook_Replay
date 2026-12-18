@@ -89,6 +89,7 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
         <div class="row"><label>You play</label><select id="c-color"><option value="random">Random</option><option value="white">White</option><option value="black">Black</option></select></div>
         <div class="row"><button class="primary" id="c-go" style="width:100%">Create invite link</button></div>
       </div>
+      <div class="card"><h2>🏆 Tournaments</h2><div class="small" style="margin-bottom:8px">Play a round-robin tournament with a group of friends: everyone plays everyone.</div><a class="btn" href="/tournaments" style="text-decoration:none;color:var(--accent)">Friend tournaments →</a></div>
       <div class="card"><h2>Your games</h2><div class="games" id="mygames"><span class="muted small">Loading…</span></div></div>
     </div>
   </div>
@@ -101,6 +102,7 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
         <div class="row" id="g-btns"><button id="b-resign">Resign</button><button id="b-draw">½ Offer draw</button><button id="b-flip">Flip</button></div>
       </div>
       <div>
+        <div class="banner" id="tour-link" hidden></div>
         <div class="status" id="status"><span id="status-text">Loading…</span></div>
         <div class="banner invite" id="invite" hidden><b>Send this link to your friend</b><input id="invite-url" readonly><div class="row"><button class="primary" id="b-copy">Copy link</button><button id="b-share">Share…</button></div><div class="muted small">The game starts as soon as they join. Keep this page open.</div></div>
         <div class="banner" id="join" hidden><b id="join-text"></b><div class="row"><button class="primary" id="b-join">Join the game</button></div></div>

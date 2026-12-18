@@ -18,6 +18,24 @@ h1 { font-size:32px; margin:28px 0 4px; }
 h2 { font-size:20px; margin:30px 0 6px; }
 li { margin:5px 0; }
 </style>
+<script>
+// Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
+(function () {
+  var sent = 0, seen = {};
+  function report(message, source, stack) {
+    try {
+      message = String(message || '');
+      if (!message || sent >= 5 || seen[message] || /ResizeObserver loop|Script error\.?$|AbortError|Load failed|NetworkError|Failed to fetch/i.test(message)) return;
+      if (source && source.indexOf(location.origin) !== 0) return;
+      seen[message] = 1; sent++;
+      fetch('/api/errors', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: location.pathname, message: message.slice(0, 300), source: source ? String(source).replace(location.origin, '') : '', stack: String(stack || '').slice(0, 1500) }) }).catch(function () {});
+    } catch (e) {}
+  }
+  addEventListener('error', function (e) { if (e && e.message) report(e.message, e.filename ? e.filename + ':' + e.lineno + ':' + e.colno : '', e.error && e.error.stack); });
+  addEventListener('unhandledrejection', function (e) { var r = e && e.reason; report(r && r.message ? r.message : String(r), location.href, r && r.stack); });
+})();
+</script>
 <style>
 /* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
    and drop-downs tall enough to tap easily. */
@@ -95,10 +113,10 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
 </script>
 </head>
 <body>
-<div class="wrap">
+<main class="wrap">
 <a class="brand" href="/">♜ CheckBlitz</a>
 <h1>Privacy policy</h1>
-<p class="muted">Last updated 17 December 2026</p>
+<p class="muted">Last updated 18 December 2026</p>
 
 <p>CheckBlitz is a chess learning website made by Rook_Replay. This page explains what the site stores about you and why. In short: only what's needed to run your account and your chess training. No ads, no tracking, and nothing is sold.</p>
 
@@ -109,12 +127,15 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   <li><b>Your login:</b> a cookie that keeps you logged in. It is only used for logging in.</li>
   <li><b>Settings on your device:</b> things like your board colours and finished lessons are saved in your browser, on your own device. If you play without an account, your puzzle rating is kept there too.</li>
   <li><b>Visit counts:</b> for each page view we count the page, the day, and the website you came from (for example YouTube). To count each visitor once a day, we keep a one-way code made from your internet address and browser for that day; it can't be turned back into your address and can't link your visits on different days. No cookie is used for this, and the counts are deleted after 120 days.</li>
+  <li><b>Messages you send us:</b> if you use the <a href="/contact">contact page</a>, we keep your message and, only if you give them, your name and email address, so we can answer. To stop spam, a one-way code of your network address is kept with it.</li>
+  <li><b>Error reports:</b> if part of the site goes wrong in your browser, the error message, the page and your browser's name are sent to us so we can fix it. These reports are deleted after 30 days.</li>
+  <li><b>Backups:</b> copies of the database are kept for up to about 6 months, so nothing is lost if something breaks.</li>
   <li><b>Sign-up limit:</b> to stop spam accounts, we keep a one-way code of the network address used to create an account, for two days.</li>
 </ul>
 
 <h2>What we don't do</h2>
 <ul>
-  <li>We don't ask for your real name, email address or phone number.</li>
+  <li>We don't ask for your real name, email address or phone number (except optionally on the contact page, so we can reply).</li>
   <li>We don't show ads or use advertising or tracking cookies.</li>
   <li>We don't sell or share your data with anyone.</li>
 </ul>
@@ -126,7 +147,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
 <p>The site runs on Cloudflare, so your data is stored on Cloudflare's servers. When you look up an opening or an endgame position, or use the games database, the chess position is sent to an outside chess database service to get the answer. Nothing about you is sent with it.</p>
 
 <h2>Deleting your data</h2>
-<p>To have your account and everything linked to it deleted, contact Rook_Replay through the YouTube channel and tell us your username.</p>
+<p>To have your account and everything linked to it deleted, send a message on the <a href="/contact">contact page</a> (or contact Rook_Replay through the YouTube channel) and tell us your username.</p>
 
 <h2>Changes</h2>
 <p>If this policy changes, the new version will be posted on this page with a new date.</p>
@@ -135,6 +156,6 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
 <p>CheckBlitz is built with free and open-source software, chess pieces and chess data. See the <a href="/credits">credits and licences</a>.</p>
 
 <p style="margin-top:36px"><a href="/">← Back to CheckBlitz</a></p>
-</div>
+</main>
 </body>
 </html>

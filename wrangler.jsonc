@@ -17,6 +17,8 @@
     // Their headers come from public/_headers.
     "run_worker_first": ["/*", "!/pieces/*", "!/engine/*", "!/data/*", "!/icons/*", "!/landing/*", "!/openings/*", "!/learn/*", "!/sitemap.xml"]
   },
+  // Daily copies of the database (see backupStep in src/worker.js).
+  "kv_namespaces": [{ "binding": "BACKUPS", "id": "0912bf0ac3f44cb0be0675d127f435a2" }],
   "d1_databases": [
     {
       "binding": "DB",

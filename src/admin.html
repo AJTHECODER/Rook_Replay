@@ -39,6 +39,11 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
 .vs-chart { display:flex; align-items:flex-end; gap:3px; height:110px; padding:6px 0; border-bottom:1px solid rgba(127,127,127,.3); }
 .vs-chart i { flex:1; background:#81b64c; border-radius:3px 3px 0 0; min-height:2px; position:relative; }
 .vs-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:16px; margin-top:14px; } .vs-cols h3 { font-size:14px; margin:0 0 6px; }
+.msg { background:var(--bg); border-radius:8px; padding:10px; margin-bottom:8px; font-size:14px; } .msg.done { opacity:.55; }
+.msg .meta { font-size:12px; color:var(--muted); margin-bottom:4px; } .msg p { margin:4px 0 8px; white-space:pre-wrap; word-break:break-word; }
+.errrow { background:var(--bg); border-radius:8px; padding:8px 10px; margin-bottom:6px; font-size:13px; } .errrow.new { border-left:3px solid var(--bad); }
+.errrow b { word-break:break-word; } .errrow details pre { white-space:pre-wrap; word-break:break-all; font-size:11px; color:var(--muted); max-height:180px; overflow:auto; }
+.badge { background:var(--bad); color:#fff; border-radius:999px; padding:1px 8px; font-size:12px; letter-spacing:0; }
 </style>
 </head>
 <body>
@@ -47,6 +52,14 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
     <h1>Admin</h1>
     <div class="actions"><span class="muted" id="me"></span></div>
   </header>
+
+  <section class="card" id="alerts-card">
+    <h2>Alerts <span id="al-badge"></span></h2>
+    <div class="vs-cols" style="margin-top:0">
+      <div><h3>✉️ Messages from the Contact page</h3><div id="msg-list" class="muted">Loading…</div></div>
+      <div><h3>⚠️ Errors <button class="small" id="err-seen">Mark all as seen</button> <button class="small danger" id="err-clear">Clear</button></h3><div id="err-list" class="muted">Loading…</div></div>
+    </div>
+  </section>
 
   <section class="card" id="visits-card">
     <h2>Visitors (last 30 days)</h2>
@@ -57,6 +70,13 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
       <div><h3>Where visitors came from</h3><table class="tbl"><thead><tr><th>Site</th><th>Visitors</th></tr></thead><tbody id="vs-refs"></tbody></table>
         <div class="muted" style="font-size:12px;margin-top:6px">Tip: add <code>?utm_source=youtube</code> to links you post, so they show up here by name.</div></div>
     </div>
+  </section>
+
+  <section class="card" id="backup-card">
+    <h2>💾 Backups</h2>
+    <p class="muted" style="margin:0 0 10px;font-size:13px">A copy of the database is made automatically about once a day and kept for 15 days (copies made on the 1st of a month are kept for about 6 months). Cloudflare also keeps a restorable copy of every minute of the last 7 days. Download a copy now and then to keep one on your own computer: it contains passwords (scrambled) and emails, so keep it private.</p>
+    <div class="actions" style="margin-bottom:10px"><button class="primary" id="bk-now">Back up now</button><span class="muted" id="bk-status"></span></div>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Made</th><th>Rows</th><th>Size</th><th>Kept for</th><th></th></tr></thead><tbody id="bk-list"></tbody></table></div>
   </section>
 
   <section class="card">
@@ -206,11 +226,68 @@ document.addEventListener('click', async e => {
   if (b.dataset.del) { if (!confirm('Delete the account ' + b.dataset.name + '? This cannot be undone.')) return; await api('/api/admin/users/' + b.dataset.del, 'DELETE'); flash('Account deleted'); return loadUsers(); }
 });
 
+// ---- alerts: contact messages and errors
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+let alertCounts = { msgs: 0, errs: 0 };
+function alertBadge() { const n = alertCounts.msgs + alertCounts.errs; $('al-badge').innerHTML = n ? `<span class="badge">${n} new</span>` : ''; }
+const TOPIC = { help: 'Help', payment: 'Payment', refund: 'Refund', bug: 'Bug report', idea: 'Idea', other: 'Other' };
+function showMessages(d) {
+  alertCounts.msgs = d.open; alertBadge();
+  $('msg-list').innerHTML = d.messages.length ? d.messages.map(m => `<div class="msg ${m.done ? 'done' : ''}"><div class="meta">${esc(TOPIC[m.topic] || m.topic)} · ${ago(m.t)} · ${esc(m.username ? m.username + ' (account)' : m.name || 'Visitor')}${m.reply_to ? ` · reply to <a href="mailto:${esc(m.reply_to)}">${esc(m.reply_to)}</a>` : ''}</div>
+    <p>${esc(m.message)}</p><div class="actions">${m.done ? '' : `<button class="small" data-mdone="${m.id}">Mark as done</button>`}<button class="small danger" data-mdel="${m.id}">Delete</button></div></div>`).join('') : 'No messages yet.';
+}
+function showErrors(d) {
+  alertCounts.errs = d.unseen; alertBadge();
+  $('err-list').innerHTML = d.errors.length ? d.errors.map(e => `<div class="errrow ${e.seen ? '' : 'new'}"><b>${esc(e.message)}</b><div class="muted">${e.kind === 'browser' ? '🌐 In a browser' : e.kind === 'backup' ? '💾 Backup' : '🖥️ On the server'} · ${esc(e.path || '')} · ${e.count}× · last ${ago(e.last_t)}</div>
+    ${e.detail || e.ua ? `<details><summary class="muted">Details</summary><pre>${esc([e.detail, e.ua].filter(Boolean).join('\n\n'))}</pre></details>` : ''}</div>`).join('') : 'No errors. 🎉';
+}
+async function loadAlerts() {
+  const [m, e] = await Promise.all([api('/api/admin/messages'), api('/api/admin/errors')]);
+  showMessages(m); showErrors(e);
+}
+$('msg-list').addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.mdone) showMessages(await api('/api/admin/messages', 'POST', { action: 'done', id: +b.dataset.mdone }));
+  if (b.dataset.mdel && confirm('Delete this message?')) showMessages(await api('/api/admin/messages', 'POST', { action: 'delete', id: +b.dataset.mdel }));
+});
+$('err-seen').onclick = async () => showErrors(await api('/api/admin/errors', 'POST', { action: 'seen' }));
+$('err-clear').onclick = async () => { if (confirm('Delete all recorded errors?')) showErrors(await api('/api/admin/errors', 'POST', { action: 'clear' })); };
+
+// ---- backups
+const kb = n => n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1000)) + ' KB';
+async function loadBackups() {
+  const d = await api('/api/admin/backups');
+  if (!d.connected) { $('bk-status').textContent = 'Backups are not connected yet (they start after the next update).'; $('bk-now').disabled = true; return; }
+  $('bk-status').textContent = d.progress ? `A copy is being made (${d.progress.tablesDone} of ${d.progress.tables} tables so far)…` : d.backups.length ? `Last copy: ${new Date(d.backups[0].started).toLocaleString()}` : 'No copies yet.';
+  $('bk-list').innerHTML = d.backups.map(b => `<tr><td>${esc(new Date(b.started).toLocaleString())}</td><td>${(b.rows || 0).toLocaleString()}</td><td>${kb(b.bytes || 0)}</td><td>${b.keepDays} days</td>
+    <td><button class="small" data-bk="${esc(b.id)}">Download</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">The first copy is made within a few hours, or press "Back up now".</td></tr>';
+}
+$('bk-now').onclick = async () => {
+  const b = $('bk-now'); b.disabled = true;
+  try {
+    for (let i = 0; i < 200; i++) { const st = await api('/api/admin/backups/step', 'POST', {}); $('bk-status').textContent = `Copying… ${st.ti} of ${st.tables.length} tables`; if (st.done) break; }
+    flash('Backup made'); await loadBackups();
+  } finally { b.disabled = false; }
+};
+$('bk-list').addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-bk]'); if (!b) return;
+  b.disabled = true; b.textContent = 'Downloading…';
+  try {
+    const id = b.dataset.bk, m = await api('/api/admin/backups/' + id), data = {};
+    for (const t of m.tables) data[t.name] = [];
+    for (let i = 0; i < m.chunks; i++) for (const part of await api(`/api/admin/backups/${id}/${i}`)) data[part.table].push(...part.rows);
+    const file = JSON.stringify({ site: 'checkblitz.com', made: new Date(m.started).toISOString(), tables: m.tables.map(t => ({ name: t.name, sql: t.sql, rows: data[t.name] })) });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([file], { type: 'application/json' }));
+    a.download = `checkblitz-backup-${id.slice(0, 8)}-${id.slice(8)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { flash('Download failed'); }
+  b.disabled = false; b.textContent = 'Download';
+});
+
 (async () => {
   const { user } = await api('/api/me');
   window.ME = user.username;
   $('me').textContent = 'Signed in as ' + user.username;
-  await Promise.all([loadCodes(), loadProCodes(), loadUsers(), loadVisits().catch(() => { $('vs-sum').textContent = 'Visitor stats are not available yet.'; })]);
+  await Promise.all([loadCodes(), loadProCodes(), loadUsers(), loadVisits().catch(() => { $('vs-sum').textContent = 'Visitor stats are not available yet.'; }), loadAlerts().catch(() => {}), loadBackups().catch(() => {})]);
 })();
 </script>
 </body>

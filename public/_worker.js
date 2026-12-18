@@ -3010,7 +3010,8 @@ async function progressData(env, user, url) {
   const goals = GOALS.map((g) => ({ ...g, have: Math.min(g.need, t[g.id] || 0), done: (t[g.id] || 0) >= g.need }));
   const R = ratingFrom(rated.results);
   const bestWin = R.bestWin ? R.bestWin.opp : 0, peak = R.peak || 0;
-  const [F, invited] = await Promise.all([featureStats(env, user.id), friendsInvited(env, user.id)]);
+  const todayKey = new Date(Date.now() - tz * 6e4).toISOString().slice(0, 10);
+  const [F, invited, DP] = await Promise.all([featureStats(env, user.id), friendsInvited(env, user.id), dailyStreak(env, user.id, todayKey)]);
   const th = (t2) => (F.themes[t2] || { solved: 0 }).solved;
   const B = (id, icon, name, desc, have, need) => ({ id, icon, name, desc, have: Math.min(have, need), need, earned: have >= need });
   const badges = [
@@ -3030,6 +3031,8 @@ async function progressData(env, user, url) {
     B("rating-1800", "\u{1F451}", "Royalty", "Reach an 1800 rating (after 10 rated games)", peak >= 1800 ? 1 : 0, 1),
     B("puzzles-50", "\u{1F9E9}", "Puzzle solver", "Solve 50 puzzles", solved, 50),
     B("puzzles-500", "\u{1F9E0}", "Puzzle master", "Solve 500 puzzles", solved, 500),
+    B("daily-7", "\u{1F5D3}\uFE0F", "Daily solver", "Solve the daily puzzle 7 days in a row", DP.best, 7),
+    B("daily-30", "\u{1F9E9}", "Puzzle habit", "Solve the daily puzzle 30 days in a row", DP.best, 30),
     B("perfect-1", "\u2705", "Perfect day", "Complete all daily goals in one day", perfect, 1),
     B("perfect-7", "\u{1F3C5}", "Perfect week", "Complete all daily goals on 7 days", perfect, 7),
     // Lessons, tactics, blindfold and reviews.
@@ -3084,12 +3087,47 @@ async function progressData(env, user, url) {
     streak,
     bestStreak: best,
     todayDone: active(today),
+    daily: DP,
     goals,
     perfectDays: perfect,
     badges,
     week: wk,
     totals: { games, wins, solved, activeDays: days.size }
   };
+}
+var DAILY_TABLE = "CREATE TABLE IF NOT EXISTS daily_puzzle (user_id INTEGER NOT NULL, day TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, day))";
+var dayNum = (key) => Math.floor(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10)) / DAY);
+var validDay = (key) => /^\d{4}-\d{2}-\d{2}$/.test(key || "") && Math.abs(dayNum(key) - Math.floor(now() / DAY)) <= 1;
+async function dailyStreak(env, userId, today) {
+  await env.DB.prepare(DAILY_TABLE).run();
+  const { results } = await env.DB.prepare("SELECT day FROM daily_puzzle WHERE user_id = ? ORDER BY day").bind(userId).all();
+  const days = new Set(results.map((r) => dayNum(r.day)));
+  let best = 0, run = 0, prev = null;
+  for (const d2 of [...days].sort((a, b) => a - b)) {
+    run = prev !== null && d2 === prev + 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = d2;
+  }
+  const t = dayNum(today);
+  let streak = 0, d = days.has(t) ? t : t - 1;
+  while (days.has(d)) {
+    streak++;
+    d--;
+  }
+  return { streak, best, doneToday: days.has(t), total: days.size };
+}
+async function dailyPuzzleApi(request, env, user) {
+  const url = new URL(request.url);
+  if (request.method === "GET") {
+    const today = url.searchParams.get("today");
+    if (!validDay(today)) return err("Bad date.");
+    return json(await dailyStreak(env, user.id, today));
+  }
+  const b = await readJson(request);
+  if (!validDay(b.today)) return err("Bad date.");
+  await env.DB.prepare(DAILY_TABLE).run();
+  if (b.solved) await env.DB.prepare("INSERT OR IGNORE INTO daily_puzzle (user_id, day, t) VALUES (?, ?, ?)").bind(user.id, b.today, now()).run();
+  return json(await dailyStreak(env, user.id, b.today));
 }
 var featureTablesReady = false;
 async function ensureFeatureTables(env) {
@@ -3230,6 +3268,7 @@ async function profile(env, viewer, name, url) {
     puzzles: pz ? { rating: Math.round(pz.rating), solved: pz.solved, bestStreak: pz.best_streak } : null,
     streak: P.streak,
     bestStreak: P.bestStreak,
+    daily: P.daily,
     badges: P.badges.filter((b) => b.earned).map(({ id, icon, name: name2, desc }) => ({ id, icon, name: name2, desc })),
     badgeTotal: P.badges.length,
     moves: await brilliantTotals(env, u.id),
@@ -3892,6 +3931,14 @@ async function onlineFinish(env, g, result, termination, extra = {}) {
   }
   return true;
 }
+async function gameTournament(env, gameId) {
+  try {
+    const r = await env.DB.prepare("SELECT t.id, t.name FROM tournament_games tg JOIN tournaments t ON t.id = tg.t_id WHERE tg.game_id = ?").bind(gameId).first();
+    return r ? { id: r.id, name: r.name } : null;
+  } catch (e) {
+    return null;
+  }
+}
 async function onlineView(env, g, user) {
   const t = now();
   if (g.status === "active" && g.base_ms && g.turn_since) {
@@ -3925,7 +3972,8 @@ async function onlineView(env, g, user) {
     drawOffer: g.draw_offer,
     rematch: g.rematch_id,
     ver: g.ver,
-    now: t
+    now: t,
+    tournament: await gameTournament(env, g.id)
   };
 }
 async function onlineCreate(request, env, user) {
@@ -4034,6 +4082,195 @@ async function onlineAction(request, env, user, id, action) {
       VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`).bind(nid, g.variant, fen, g.black_id, g.white_id, user.id, g.base_ms, g.inc_ms, g.base_ms, g.base_ms, now(), now()).run();
     await onlineUpdate(env, g, { rematch_id: nid });
     return json({ id: nid });
+  }
+  return err("Unknown action.", 400);
+}
+var TOUR_MAX_OPEN = 5;
+async function ensureTourTables(env) {
+  await ensureExtraTables(env);
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS tournaments (id TEXT PRIMARY KEY, name TEXT NOT NULL, creator_id INTEGER NOT NULL, status TEXT NOT NULL, variant TEXT NOT NULL,
+      base_ms INTEGER NOT NULL, inc_ms INTEGER NOT NULL, max_players INTEGER NOT NULL, double INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER)`),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS tournament_players (t_id TEXT NOT NULL, user_id INTEGER NOT NULL, joined_at INTEGER NOT NULL, PRIMARY KEY (t_id, user_id))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS tournament_games (game_id TEXT PRIMARY KEY, t_id TEXT NOT NULL, round INTEGER NOT NULL, white_id INTEGER NOT NULL, black_id INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_tgames_t ON tournament_games(t_id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_tplayers_user ON tournament_players(user_id)")
+  ]);
+}
+function roundRobin(n, double) {
+  const ids = Array.from({ length: n }, (_, i) => i);
+  if (n % 2) ids.push(-1);
+  const m = ids.length, out = [], whites = Array(n).fill(0), blacks = Array(n).fill(0), last = Array(n).fill("");
+  for (let r = 0; r < m - 1; r++) {
+    for (let i = 0; i < m / 2; i++) {
+      const a = ids[i], b = ids[m - 1 - i];
+      if (a < 0 || b < 0) continue;
+      const wa = whites[a] - blacks[a], wb = whites[b] - blacks[b];
+      const aWhite = wa !== wb ? wa < wb : last[a] !== "w";
+      const [w, bl] = aWhite ? [a, b] : [b, a];
+      whites[w]++;
+      blacks[bl]++;
+      last[w] = "w";
+      last[bl] = "b";
+      out.push([r + 1, w, bl]);
+    }
+    ids.splice(1, 0, ids.pop());
+  }
+  if (double) for (const [r, w, b] of out.slice()) out.push([r + m - 1, b, w]);
+  return out;
+}
+function tourStandings(players, games) {
+  const S = new Map(players.map((p) => [p.user_id, { id: p.user_id, name: p.username, played: 0, w: 0, d: 0, l: 0, pts: 0, sb: 0 }]));
+  const res = [];
+  for (const g of games) {
+    if (g.status !== "finished" || !g.result) continue;
+    const W = S.get(g.white_id), B = S.get(g.black_id);
+    if (!W || !B) continue;
+    const ws = g.result === "1-0" ? 1 : g.result === "0-1" ? 0 : 0.5;
+    W.played++;
+    B.played++;
+    W.pts += ws;
+    B.pts += 1 - ws;
+    if (ws === 1) {
+      W.w++;
+      B.l++;
+    } else if (ws === 0) {
+      B.w++;
+      W.l++;
+    } else {
+      W.d++;
+      B.d++;
+    }
+    res.push([W, B, ws]);
+  }
+  for (const [W, B, ws] of res) {
+    W.sb += ws * B.pts;
+    B.sb += (1 - ws) * W.pts;
+  }
+  const list = [...S.values()].sort((a, b) => b.pts - a.pts || b.sb - a.sb || b.w - a.w || a.name.localeCompare(b.name));
+  list.forEach((p, i) => {
+    p.rank = i > 0 && p.pts === list[i - 1].pts && p.sb === list[i - 1].sb && p.w === list[i - 1].w ? list[i - 1].rank : i + 1;
+  });
+  return list;
+}
+async function tourView(env, t, user) {
+  const [pl, gm] = await Promise.all([
+    env.DB.prepare("SELECT p.user_id, p.joined_at, u.username FROM tournament_players p JOIN users u ON u.id = p.user_id WHERE p.t_id = ? ORDER BY p.joined_at").bind(t.id).all(),
+    env.DB.prepare(`SELECT tg.game_id, tg.round, tg.white_id, tg.black_id, o.status, o.result, o.termination, o.moves FROM tournament_games tg LEFT JOIN online_games o ON o.id = tg.game_id
+      WHERE tg.t_id = ? ORDER BY tg.round, tg.game_id`).bind(t.id).all()
+  ]);
+  const players = pl.results, games = gm.results;
+  if (t.status === "playing" && games.length && games.every((g) => g.status === "finished" || g.status === "aborted")) {
+    await env.DB.prepare("UPDATE tournaments SET status = 'finished', finished_at = ? WHERE id = ? AND status = 'playing'").bind(now(), t.id).run();
+    t = Object.assign({}, t, { status: "finished", finished_at: now() });
+  }
+  const nm = Object.fromEntries(players.map((p) => [p.user_id, p.username]));
+  const creator = await env.DB.prepare("SELECT username FROM users WHERE id = ?").bind(t.creator_id).first();
+  return {
+    id: t.id,
+    name: t.name,
+    status: t.status,
+    variant: t.variant,
+    base: t.base_ms,
+    inc: t.inc_ms,
+    maxPlayers: t.max_players,
+    double: !!t.double,
+    creator: creator ? creator.username : "?",
+    isCreator: user.id === t.creator_id,
+    joined: players.some((p) => p.user_id === user.id),
+    you: user.username,
+    created: t.created_at,
+    started: t.started_at,
+    finished: t.finished_at,
+    players: players.map((p) => p.username),
+    standings: tourStandings(players, games).map(({ id, ...rest }) => rest),
+    games: games.map((g) => ({
+      id: g.game_id,
+      round: g.round,
+      white: nm[g.white_id] || "?",
+      black: nm[g.black_id] || "?",
+      status: g.status || "aborted",
+      result: g.result,
+      termination: g.termination,
+      plies: g.moves ? g.moves.split(" ").length : 0,
+      mine: g.white_id === user.id || g.black_id === user.id
+    }))
+  };
+}
+async function tourCreate(request, env, user) {
+  await ensureTourTables(env);
+  const b = await readJson(request);
+  const name = String(b.name || "").trim().replace(/\s+/g, " ").slice(0, 50) || `${user.username}'s tournament`;
+  const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM tournaments WHERE creator_id = ? AND status IN ('joining', 'playing')").bind(user.id).first();
+  if (open.n >= TOUR_MAX_OPEN) return err(`You already have ${TOUR_MAX_OPEN} tournaments going. Finish one first.`, 409);
+  const base = Math.round(Math.max(0, Math.min(60, Number(b.minutes) || 0)) * 6e4), inc = Math.round(Math.max(0, Math.min(30, Number(b.increment) || 0)) * 1e3);
+  const max = Math.max(3, Math.min(10, parseInt(b.maxPlayers, 10) || 8));
+  const id = newToken().slice(0, 10), t = now();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO tournaments (id, name, creator_id, status, variant, base_ms, inc_ms, max_players, double, created_at) VALUES (?, ?, ?, 'joining', ?, ?, ?, ?, ?, ?)`).bind(id, name, user.id, b.variant === "chess960" ? "chess960" : "standard", base, inc, max, b.double ? 1 : 0, t),
+    env.DB.prepare("INSERT INTO tournament_players (t_id, user_id, joined_at) VALUES (?, ?, ?)").bind(id, user.id, t)
+  ]);
+  return json({ id });
+}
+async function tourList(env, user) {
+  await ensureTourTables(env);
+  const { results } = await env.DB.prepare(`SELECT t.id, t.name, t.status, t.base_ms, t.inc_ms, t.variant, t.created_at, (SELECT COUNT(*) FROM tournament_players x WHERE x.t_id = t.id) AS players
+    FROM tournaments t JOIN tournament_players p ON p.t_id = t.id AND p.user_id = ? ORDER BY CASE t.status WHEN 'playing' THEN 0 WHEN 'joining' THEN 1 ELSE 2 END, t.created_at DESC LIMIT 30`).bind(user.id).all();
+  return json({ tournaments: results.map((r) => ({ id: r.id, name: r.name, status: r.status, base: r.base_ms, inc: r.inc_ms, variant: r.variant, players: r.players, created: r.created_at })) });
+}
+async function tourAction(request, env, user, id, action) {
+  await ensureTourTables(env);
+  const t = await env.DB.prepare("SELECT * FROM tournaments WHERE id = ?").bind(id).first();
+  if (!t) return err("Tournament not found.", 404);
+  if (action === "view") return json(await tourView(env, t, user));
+  if (action === "join") {
+    if (t.status !== "joining") return err("This tournament has already started.", 409);
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM tournament_players WHERE t_id = ?").bind(id).first();
+    if (n.n >= t.max_players) return err("This tournament is full.", 409);
+    await env.DB.prepare("INSERT OR IGNORE INTO tournament_players (t_id, user_id, joined_at) VALUES (?, ?, ?)").bind(id, user.id, now()).run();
+    return json(await tourView(env, t, user));
+  }
+  if (action === "leave") {
+    if (t.status !== "joining") return err("You can only leave before the tournament starts.", 409);
+    if (t.creator_id === user.id) return err("You made this tournament, so you can\u2019t leave it. You can cancel it instead.", 400);
+    await env.DB.prepare("DELETE FROM tournament_players WHERE t_id = ? AND user_id = ?").bind(id, user.id).run();
+    return json(await tourView(env, t, user));
+  }
+  if (t.creator_id !== user.id && user.role !== "admin") return err("Only the person who made the tournament can do that.", 403);
+  if (action === "start") {
+    if (t.status !== "joining") return err("The tournament has already started.", 409);
+    const { results: pl } = await env.DB.prepare("SELECT user_id FROM tournament_players WHERE t_id = ? ORDER BY joined_at").bind(id).all();
+    if (pl.length < 3) return err("A tournament needs at least 3 players. Share the link with more friends.", 400);
+    const ids = pl.map((p) => p.user_id);
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    const ok = await env.DB.prepare("UPDATE tournaments SET status = 'playing', started_at = ? WHERE id = ? AND status = 'joining'").bind(now(), id).run();
+    if (ok.meta.changes !== 1) return err("The tournament has already started.", 409);
+    const tm = now(), stmts = [];
+    for (const [round, wi, bi] of roundRobin(ids.length, !!t.double)) {
+      const gid = newToken().slice(0, 10);
+      const fen = t.variant === "chess960" ? chess960StartFen(Math.floor(Math.random() * 960)) : STD_FEN;
+      stmts.push(env.DB.prepare(`INSERT INTO online_games (id, variant, start_fen, white_id, black_id, creator_id, status, base_ms, inc_ms, white_ms, black_ms, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`).bind(gid, t.variant, fen, ids[wi], ids[bi], t.creator_id, t.base_ms, t.inc_ms, t.base_ms, t.base_ms, tm, tm));
+      stmts.push(env.DB.prepare("INSERT INTO tournament_games (game_id, t_id, round, white_id, black_id) VALUES (?, ?, ?, ?, ?)").bind(gid, id, round, ids[wi], ids[bi]));
+    }
+    await env.DB.batch(stmts);
+    return json(await tourView(env, await env.DB.prepare("SELECT * FROM tournaments WHERE id = ?").bind(id).first(), user));
+  }
+  if (action === "finish") {
+    if (t.status === "finished") return json(await tourView(env, t, user));
+    if (t.status === "joining") {
+      await env.DB.batch([env.DB.prepare("DELETE FROM tournament_players WHERE t_id = ?").bind(id), env.DB.prepare("DELETE FROM tournaments WHERE id = ?").bind(id)]);
+      return json({ deleted: true });
+    }
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE online_games SET status = 'aborted', termination = 'Aborted', updated_at = ?, ver = ver + 1
+        WHERE id IN (SELECT game_id FROM tournament_games WHERE t_id = ?) AND status = 'active' AND (moves = '' OR moves NOT LIKE '% %')`).bind(now(), id),
+      env.DB.prepare("UPDATE tournaments SET status = 'finished', finished_at = ? WHERE id = ?").bind(now(), id)
+    ]);
+    return json(await tourView(env, await env.DB.prepare("SELECT * FROM tournaments WHERE id = ?").bind(id).first(), user));
   }
   return err("Unknown action.", 400);
 }
@@ -4600,6 +4837,8 @@ async function handleApi(request, env, path) {
   const sg = path.match(/^\/api\/shared\/([A-Za-z0-9_-]+)$/);
   if (sg && method === "GET") return sharedGame(env, sg[1]);
   if (path === "/api/tablebase" && method === "GET") return tablebase(env, new URL(request.url));
+  if (path === "/api/errors" && method === "POST") return browserError(request, env);
+  if (path === "/api/contact" && method === "POST") return contactSend(request, env);
   const user = await currentUser(request, env);
   if (path === "/api/challenge" && method === "GET") return challengeApi(env, user);
   if (path === "/api/push/key" && method === "GET") return json({ key: (await vapidKeys(env)).public_key });
@@ -4629,6 +4868,10 @@ async function handleApi(request, env, path) {
   if (path === "/api/online" && method === "GET") return onlineList(env, user);
   const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch))?$/);
   if (ol) return onlineAction(request, env, user, ol[1], ol[2] || "view");
+  if (path === "/api/tournaments" && method === "POST") return tourCreate(request, env, user);
+  if (path === "/api/tournaments" && method === "GET") return tourList(env, user);
+  const tr = path.match(/^\/api\/tournaments\/([A-Za-z0-9_-]{6,20})(?:\/(join|leave|start|finish))?$/);
+  if (tr && (tr[2] ? method === "POST" : method === "GET")) return tourAction(request, env, user, tr[1], tr[2] || "view");
   if (path === "/api/repertoire" && method === "GET") return getRepertoire(env, user);
   if (path === "/api/repertoire" && method === "PUT") return putRepertoire(request, env, user);
   if (path === "/api/progress" && method === "GET") return progress(env, user, new URL(request.url));
@@ -4648,6 +4891,7 @@ async function handleApi(request, env, path) {
   if (path === "/api/puzzles/me" && method === "GET") return puzzlesMe(env, user);
   if (path === "/api/puzzles/themes" && method === "GET") return puzzlesThemes(env, user);
   if (path === "/api/puzzles/result" && method === "POST") return puzzlesResult(request, env, user);
+  if (path === "/api/puzzles/daily" && (method === "GET" || method === "POST")) return dailyPuzzleApi(request, env, user);
   if (path === "/api/plan" && method === "GET") return planInfo(env, user);
   if (path === "/api/invites" && method === "GET") return json({ link: "https://checkblitz.com/invite/" + encodeURIComponent(user.username), count: await friendsInvited(env, user.id) });
   if (path === "/api/quota" && method === "POST") return quotaApi(request, env, user);
@@ -4681,6 +4925,14 @@ async function handleApi(request, env, path) {
     if (m && method === "DELETE") return adminRevokeCode(env, m[1]);
     if (path === "/api/admin/users" && method === "GET") return adminListUsers(env);
     if (path === "/api/admin/visits" && method === "GET") return adminVisits(env);
+    if (path === "/api/admin/backups" && method === "GET") return adminBackups(env);
+    if (path === "/api/admin/backups/step" && method === "POST") return json(await backupStep(env, true));
+    const bkm = path.match(/^\/api\/admin\/backups\/(\d{12})(?:\/(\d{1,4}))?$/);
+    if (bkm && method === "GET") return adminBackupPart(env, bkm[1], bkm[2] === void 0 ? null : parseInt(bkm[2], 10));
+    if (path === "/api/admin/errors" && method === "GET") return adminErrors(env);
+    if (path === "/api/admin/errors" && method === "POST") return adminErrorsAction(request, env);
+    if (path === "/api/admin/messages" && method === "GET") return adminMessages(env);
+    if (path === "/api/admin/messages" && method === "POST") return adminMessageAction(request, env);
     m = path.match(/^\/api\/admin\/users\/(\d+)$/);
     if (m && method === "POST") return adminUpdateUser(request, env, user, m[1]);
     if (m && method === "DELETE") return adminDeleteUser(env, user, m[1]);
@@ -4755,6 +5007,163 @@ async function adminVisits(env) {
   ]);
   return json({ from, days: days.results, pages: pages.results, refs: refs.results, signups: signups.results });
 }
+var BK_SKIP = /* @__PURE__ */ new Set(["sessions", "visits", "usage", "signup_log", "share_images", "errors", "sqlite_sequence"]);
+var BK_BUDGET = 15e4;
+var BK_PAGE = 250;
+var bkCell = (v) => v instanceof ArrayBuffer ? { $b64: b64(v) } : Array.isArray(v) ? { $b64: b64(new Uint8Array(v)) } : v;
+async function backupStep(env, force = false) {
+  if (!env.BACKUPS) return { error: "Backups are not connected." };
+  const t = now();
+  let st = await env.BACKUPS.get("bk:state", "json");
+  if (!st || st.done) {
+    if (st && st.done && !force && t - st.started < 20 * 36e5) return st;
+    const { results } = await env.DB.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table' ORDER BY name").all();
+    const tables = results.filter((r) => !BK_SKIP.has(r.name) && !/^(sqlite_|_cf_)/.test(r.name));
+    st = {
+      id: new Date(t).toISOString().slice(0, 16).replace(/\D/g, ""),
+      started: t,
+      tables: tables.map((r) => ({ name: r.name, sql: r.sql, rows: 0, rowid: !/WITHOUT ROWID/i.test(r.sql) })),
+      ti: 0,
+      after: 0,
+      chunk: 0,
+      bytes: 0,
+      done: false
+    };
+  }
+  const ttl = new Date(st.started).getUTCDate() === 1 ? 190 * 86400 : 15 * 86400;
+  const parts = [];
+  let size = 0;
+  while (st.ti < st.tables.length && size < BK_BUDGET) {
+    const tb = st.tables[st.ti], name = '"' + tb.name.replace(/"/g, '""') + '"';
+    const q = tb.rowid ? env.DB.prepare(`SELECT rowid AS __rowid, * FROM ${name} WHERE rowid > ? ORDER BY rowid LIMIT ${BK_PAGE}`).bind(st.after) : env.DB.prepare(`SELECT * FROM ${name} LIMIT ${BK_PAGE} OFFSET ?`).bind(st.after);
+    const { results } = await q.all();
+    if (results.length) {
+      const rows = results.map((r) => {
+        const o = {};
+        for (const k in r) if (k !== "__rowid") o[k] = bkCell(r[k]);
+        return o;
+      });
+      const text = JSON.stringify(rows);
+      parts.push({ table: tb.name, rows });
+      size += text.length;
+      tb.rows += rows.length;
+      st.after = tb.rowid ? results[results.length - 1].__rowid : st.after + results.length;
+    }
+    if (results.length < BK_PAGE) {
+      st.ti++;
+      st.after = 0;
+    }
+  }
+  if (parts.length) {
+    await env.BACKUPS.put(`bk:c:${st.id}:${st.chunk}`, JSON.stringify(parts), { expirationTtl: ttl });
+    st.chunk++;
+    st.bytes += size;
+  }
+  if (st.ti >= st.tables.length) {
+    st.done = true;
+    st.finished = now();
+    const manifest = {
+      id: st.id,
+      started: st.started,
+      finished: st.finished,
+      chunks: st.chunk,
+      bytes: st.bytes,
+      keepDays: ttl / 86400,
+      tables: st.tables.map((x) => ({ name: x.name, sql: x.sql, rows: x.rows }))
+    };
+    await env.BACKUPS.put(`bk:m:${st.id}`, JSON.stringify(manifest), {
+      expirationTtl: ttl,
+      metadata: { started: st.started, finished: st.finished, chunks: st.chunk, bytes: st.bytes, rows: st.tables.reduce((a, x) => a + x.rows, 0), keepDays: ttl / 86400 }
+    });
+  }
+  await env.BACKUPS.put("bk:state", JSON.stringify(st));
+  return st;
+}
+async function adminBackups(env) {
+  if (!env.BACKUPS) return json({ connected: false, backups: [] });
+  const [list, st] = await Promise.all([env.BACKUPS.list({ prefix: "bk:m:" }), env.BACKUPS.get("bk:state", "json")]);
+  const backups = list.keys.map((k) => ({ id: k.name.slice(5), ...k.metadata || {} })).sort((a, b) => b.started - a.started);
+  const progress2 = st && !st.done ? { id: st.id, started: st.started, tables: st.tables.length, tablesDone: st.ti, chunks: st.chunk } : null;
+  return json({ connected: true, backups, progress: progress2 });
+}
+async function adminBackupPart(env, id, part) {
+  if (!env.BACKUPS || !/^\d{12}$/.test(id)) return err("Not found.", 404);
+  const v = await env.BACKUPS.get(part === null ? `bk:m:${id}` : `bk:c:${id}:${part}`);
+  return v === null ? err("Not found.", 404) : new Response(v, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+}
+var ERRORS_TABLE = "CREATE TABLE IF NOT EXISTS errors (sig TEXT PRIMARY KEY, kind TEXT NOT NULL, path TEXT, message TEXT NOT NULL, detail TEXT, ua TEXT, user_id INTEGER, count INTEGER NOT NULL, first_t INTEGER NOT NULL, last_t INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0)";
+async function logError(env, kind, path, message, detail, ua, userId) {
+  try {
+    if (!env.DB) return;
+    message = String(message || "Unknown error").slice(0, 300);
+    detail = detail ? String(detail).slice(0, 1500) : null;
+    path = String(path || "").replace(/\?.*$/, "").replace(/^\/(play|g|games|tournaments)\/[^/]+/, "/$1/\u2026").slice(0, 120);
+    const sig = (await sha256([kind, path, message].join("|"))).slice(0, 24), t = now();
+    await env.DB.prepare(ERRORS_TABLE).run();
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM errors").first();
+    if (n.n >= 1e3) {
+      await env.DB.prepare("DELETE FROM errors WHERE last_t < ?").bind(t - 30 * 864e5).run();
+    }
+    await env.DB.prepare(`INSERT INTO errors (sig, kind, path, message, detail, ua, user_id, count, first_t, last_t) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      ON CONFLICT(sig) DO UPDATE SET count = count + 1, last_t = excluded.last_t, detail = excluded.detail, ua = excluded.ua, user_id = excluded.user_id, seen = 0`).bind(sig, kind, path, message, detail, ua ? String(ua).slice(0, 200) : null, userId || null, t, t).run();
+  } catch (e) {
+    console.log("logError failed", e && e.message);
+  }
+}
+async function browserError(request, env) {
+  let b;
+  try {
+    b = await readJson(request);
+  } catch (e) {
+    return json({ ok: false });
+  }
+  const u = await currentUser(request, env).catch(() => null);
+  await logError(env, "browser", b.path, b.message, [b.source, b.stack].filter(Boolean).join("\n"), request.headers.get("user-agent"), u && u.id);
+  return json({ ok: true });
+}
+async function adminErrors(env) {
+  await env.DB.prepare(ERRORS_TABLE).run();
+  const { results } = await env.DB.prepare("SELECT sig, kind, path, message, detail, ua, count, first_t, last_t, seen FROM errors ORDER BY last_t DESC LIMIT 60").all();
+  return json({ errors: results, unseen: results.filter((r) => !r.seen).length });
+}
+async function adminErrorsAction(request, env) {
+  await env.DB.prepare(ERRORS_TABLE).run();
+  const b = await readJson(request);
+  if (b.action === "seen") await env.DB.prepare("UPDATE errors SET seen = 1").run();
+  else if (b.action === "clear") await env.DB.prepare("DELETE FROM errors").run();
+  return adminErrors(env);
+}
+var CONTACT_TABLE = "CREATE TABLE IF NOT EXISTS contact_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, reply_to TEXT, topic TEXT, message TEXT NOT NULL, ip_hash TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)";
+async function contactSend(request, env) {
+  const b = await readJson(request);
+  if (b.website) return json({ ok: true });
+  const message = String(b.message || "").trim();
+  if (message.length < 5) return err("Please write a message.");
+  if (message.length > 3e3) return err("Please keep your message under 3,000 characters.");
+  const replyTo = String(b.email || "").trim().slice(0, 120);
+  if (replyTo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(replyTo)) return err("That email address doesn\u2019t look right.");
+  await env.DB.prepare(CONTACT_TABLE).run();
+  const ipHash = (await sha256("contact:" + (request.headers.get("cf-connecting-ip") || "unknown"))).slice(0, 32), t = now();
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM contact_messages WHERE ip_hash = ? AND t > ?").bind(ipHash, t - 864e5).first();
+  if (n.n >= 5) return err("You\u2019ve sent a lot of messages today. Please try again tomorrow.", 429);
+  const u = await currentUser(request, env).catch(() => null);
+  const topic = ["help", "payment", "refund", "bug", "idea", "other"].includes(b.topic) ? b.topic : "other";
+  await env.DB.prepare("INSERT INTO contact_messages (t, user_id, name, reply_to, topic, message, ip_hash) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(t, u ? u.id : null, String(b.name || "").trim().slice(0, 80) || null, replyTo || null, topic, message, ipHash).run();
+  return json({ ok: true });
+}
+async function adminMessages(env) {
+  await env.DB.prepare(CONTACT_TABLE).run();
+  const { results } = await env.DB.prepare(`SELECT m.id, m.t, m.name, m.reply_to, m.topic, m.message, m.done, u.username FROM contact_messages m LEFT JOIN users u ON u.id = m.user_id
+    ORDER BY m.done, m.t DESC LIMIT 100`).all();
+  return json({ messages: results, open: results.filter((m) => !m.done).length });
+}
+async function adminMessageAction(request, env) {
+  await env.DB.prepare(CONTACT_TABLE).run();
+  const b = await readJson(request), id = parseInt(b.id, 10);
+  if (b.action === "done") await env.DB.prepare("UPDATE contact_messages SET done = 1 WHERE id = ?").bind(id).run();
+  else if (b.action === "delete") await env.DB.prepare("DELETE FROM contact_messages WHERE id = ?").bind(id).run();
+  return adminMessages(env);
+}
 var worker_default = {
   // Cron trigger (see wrangler.jsonc): add finished games from World Championships and other top events.
   async scheduled(event, env, ctx) {
@@ -4764,9 +5173,16 @@ var worker_default = {
       return;
     }
     ctx.waitUntil(importTopEvents(env).catch((e) => console.log("top-event import failed", e && e.message)));
+    ctx.waitUntil(backupStep(env).catch((e) => logError(env, "backup", "cron", e && e.message, e && e.stack)));
   },
   async fetch(request, env, ctx) {
-    const res = await handle(request, env);
+    let res;
+    try {
+      res = await handle(request, env, ctx);
+    } catch (e) {
+      if (ctx) ctx.waitUntil(logError(env, "server", new URL(request.url).pathname, e && e.message, e && e.stack, request.headers.get("user-agent")));
+      return new Response("Something went wrong. Please try again in a minute.", { status: 500, headers: { "content-type": "text/plain; charset=utf-8" } });
+    }
     try {
       const url = new URL(request.url);
       if (request.method === "GET" && env.DB && ctx && res.status === 200 && !url.pathname.startsWith("/api/") && (res.headers.get("content-type") || "").includes("text/html")) ctx.waitUntil(logVisit(request, env, url).catch(() => {
@@ -4776,7 +5192,7 @@ var worker_default = {
     return res;
   }
 };
-async function handle(request, env) {
+async function handle(request, env, ctx) {
   {
     const url = new URL(request.url);
     let path = url.pathname;
@@ -4796,6 +5212,11 @@ async function handle(request, env) {
       try {
         return await handleApi(request, env, path);
       } catch (e) {
+        if (!(e && e.message === "Expected JSON")) {
+          const p = logError(env, "server", path, e && e.message, e && e.stack, request.headers.get("user-agent"));
+          if (ctx) ctx.waitUntil(p);
+          else await p;
+        }
         return err(e && e.message === "Expected JSON" ? "Expected JSON." : "Something went wrong.", 500);
       }
     }
@@ -4826,6 +5247,9 @@ async function handle(request, env) {
 Allow: /$
 Allow: /privacy
 Allow: /credits
+Allow: /terms$
+Allow: /refunds$
+Allow: /contact$
 Allow: /openings/
 Allow: /learn/
 Allow: /puzzles$
@@ -4857,12 +5281,17 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (path === "/openings") return Response.redirect(new URL("/openings/", request.url).toString(), 301);
     if (/^\/g\/[A-Za-z0-9_-]{8,20}\.jpg$/.test(path) && request.method === "GET") return env.DB ? shareImage(env, path.slice(3, -4)) : noDbPage();
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === "GET") return env.DB ? sharePageWithPreview(await page(env, request, "/share"), env, path.slice(3), url.origin) : noDbPage();
+    if (/^\/tournaments\/[A-Za-z0-9_-]{6,20}$/.test(path) && request.method === "GET") {
+      if (!env.DB) return noDbPage();
+      const u = await currentUser(request, env);
+      return u ? page(env, request, "/tournaments") : redirect("/login?signup=1&next=" + encodeURIComponent(path));
+    }
     if (/^\/play\/[A-Za-z0-9_-]{6,20}$/.test(path) && request.method === "GET") {
       if (!env.DB) return noDbPage();
       const u = await currentUser(request, env);
       return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
     }
-    const isPage = clean === "/guest" || clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/privacy" || clean === "/credits" || clean === "/report" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === "/guest" || clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/report" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -4875,6 +5304,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     }
     if (clean === "/privacy") return publicPage(await page(env, request, "/privacy"), url.origin);
     if (clean === "/credits") return publicPage(await page(env, request, "/credits"), url.origin);
+    if (clean === "/terms" || clean === "/refunds" || clean === "/contact") return publicPage(await page(env, request, clean), url.origin);
     if (clean === "/guest") {
       const to = "/" + (url.searchParams.get("practice") ? "?practice=" + encodeURIComponent(url.searchParams.get("practice")) : "");
       return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, "set-cookie": "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure" } });
@@ -4908,6 +5338,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/analysis") return page(env, request, "/analysis");
     if (clean === "/repertoire") return page(env, request, "/repertoire");
     if (clean === "/play") return page(env, request, "/play");
+    if (clean === "/tournaments") return page(env, request, "/tournaments");
     return page(env, request, "/");
   }
 }

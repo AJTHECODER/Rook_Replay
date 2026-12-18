@@ -202,7 +202,7 @@ function solved() {
     render(); return;
   }
   if (!P.failed) report(true);
-  if (P.kind === 'daily') { try { localStorage.setItem(DAILY_KEY, todayKey() + (P.failed ? ':helped' : ':solved')); } catch (e) {} }
+  if (P.kind === 'daily') { try { localStorage.setItem(DAILY_KEY, todayKey() + (P.failed ? ':helped' : ':solved')); } catch (e) {} if (!P.shown) dailySolved(); }
   setStatus('good', P.failed ? 'Solved — but it counted as a miss.' : 'Puzzle solved! 🎉');
   render();
 }
@@ -242,7 +242,7 @@ function hint() {
 }
 async function showSolution() {
   if (!P || P.done || busy) return;
-  fail(); P.helped = true; busy = true; hintSq = null; wrongSqs = null; selected = null; targets = new Map();
+  fail(); P.helped = true; P.shown = true; busy = true; hintSq = null; wrongSqs = null; selected = null; targets = new Map();
   setStatus('neutral', 'Solution…');
   while (P.idx < P.moves.length) {
     playUci(P.moves[P.idx]); P.idx++; render();
@@ -410,6 +410,44 @@ async function startDaily() {
   startPuzzle(daily, 'daily');
   let done = null; try { done = localStorage.getItem(DAILY_KEY); } catch (e) {}
   if (done && done.startsWith(key)) setTimeout(() => { if (P && P.kind === 'daily' && !P.done) setStatus('neutral', `You already ${done.endsWith('solved') ? 'solved' : 'saw'} today's puzzle — play it again if you like.`); }, 700);
+}
+
+
+// ---------------------------------------------------------------- daily puzzle streak
+// Finishing the daily puzzle without "Show solution" keeps the streak going (wrong tries and hints are fine).
+// Accounts: kept on the server. Guests: kept in this browser.
+const GUEST_DAILY = 'cb-guest-daily';
+function guestDailyDays() { try { return JSON.parse(localStorage.getItem(GUEST_DAILY) || '[]'); } catch (e) { return []; } }
+function localStreak(days, today) {
+  const n = k => Math.floor(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) / 86400000), set = new Set(days.map(n)), t = n(today);
+  let best = 0, run = 0, prev = null;
+  for (const d of [...set].sort((a, b) => a - b)) { run = prev !== null && d === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = d; }
+  let streak = 0, d = set.has(t) ? t : t - 1; while (set.has(d)) { streak++; d--; }
+  return { streak, best, doneToday: set.has(t), total: set.size };
+}
+let dailyInfo = null;
+function renderDailyStreak(justSolved) {
+  const D = dailyInfo, el = $('daily-streak'), tab = $('t-daily');
+  if (!D) return;
+  tab.textContent = '📅 Daily puzzle' + (D.streak ? ` 🔥${D.streak}` : '');
+  el.hidden = false;
+  el.innerHTML = D.streak
+    ? `<b class="fire">🔥 ${D.streak}-day streak</b><span>${D.doneToday ? (justSolved ? 'Solved! Come back tomorrow to make it ' + (D.streak + 1) + '.' : 'Done for today. Come back tomorrow!') : 'Solve today’s puzzle to keep it going!'}</span><span class="muted">Best: ${D.best} day${D.best === 1 ? '' : 's'}${guest ? ' · saved in this browser' : ''}</span>`
+    : `<b class="fire">🔥 Start a streak</b><span>Solve the daily puzzle every day to build a streak.</span>${D.best ? `<span class="muted">Best: ${D.best} day${D.best === 1 ? '' : 's'}</span>` : ''}`;
+}
+async function loadDailyStreak() {
+  const today = todayKey();
+  if (guest) { dailyInfo = localStreak(guestDailyDays(), today); renderDailyStreak(); return; }
+  try { const r = await api('/api/puzzles/daily?today=' + today); if (r.ok) { dailyInfo = await r.json(); renderDailyStreak(); } } catch (e) {}
+}
+async function dailySolved() {
+  const today = todayKey();
+  if (guest) {
+    const days = guestDailyDays(); if (!days.includes(today)) days.push(today);
+    try { localStorage.setItem(GUEST_DAILY, JSON.stringify(days.slice(-400))); } catch (e) {}
+    dailyInfo = localStreak(days, today); renderDailyStreak(true); return;
+  }
+  try { const r = await post('/api/puzzles/daily', { today, solved: true }); if (r.ok) { dailyInfo = await r.json(); renderDailyStreak(true); } } catch (e) {}
 }
 
 // ---------------------------------------------------------------- analyse in the Explorer
@@ -598,6 +636,7 @@ async function boot() {
   }
   renderStats();
   loadLeaderboard();
+  loadDailyStreak();
   const wantTheme = new URLSearchParams(location.search).get('theme');
   if (wantTheme && THEMES.some(([k]) => k === wantTheme)) theme = wantTheme;
   $('theme-list').innerHTML = THEMES.map(([k, n]) => `<button data-t="${k}" class="${k === theme ? 'on' : ''}">${esc(n)}</button>`).join('');

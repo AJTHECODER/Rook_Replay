@@ -6,7 +6,7 @@ import { createHash } from 'crypto';
 const PWA_HEAD = readFileSync('../src/pwa-head.html', 'utf8');
 // The menu bar (src/nav.html) goes at the top of every page except the logged-out ones and the full-screen clock.
 const NAV = readFileSync('../src/nav.html', 'utf8');
-const NO_NAV = ['login.html', 'welcome.html', 'privacy.html', 'credits.html', 'clock.html', 'share.html'];
+const NO_NAV = ['login.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'clock.html', 'share.html'];
 const withNav = (html, name) => NO_NAV.includes(name) ? html : html.replace(/<body[^>]*>/, m => m + '\n' + NAV);
 const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </head>'); return html.replace('</head>', () => PWA_HEAD + '</head>'); };
 
@@ -67,9 +67,10 @@ await page('coords.js', 'coords.html', 'coords.html');
 await page('analysis.js', 'analysis.html', 'analysis.html');
 await page('repertoire.js', 'repertoire.html', 'repertoire.html');
 await page('play.js', 'play.html', 'play.html');
+await page('tournaments.js', 'tournaments.html', 'tournaments.html');
 await page('game.js', 'gamepage.html', 'gamepage.html');
 await page('gif.js', 'gif.html', 'gif.html');
-for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'blindfold.html', 'welcome.html', 'privacy.html', 'credits.html', 'report.html', 'pro.html', 'challenge.html']) writeFileSync('../public/' + f, withNav(withPwa(readFileSync('../src/' + f, 'utf8')), f));
+for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'blindfold.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html']) writeFileSync('../public/' + f, withNav(withPwa(readFileSync('../src/' + f, 'utf8')), f));
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',
@@ -91,7 +92,7 @@ copyFileSync('../src/openings-data.json', '../public/data/openings.json');
 {
   const { buildOpeningPages } = await import('./opening-pages.mjs');
   const { buildLearnPages } = await import('./learn-pages.mjs');
-  const urls = ['/', '/games', '/challenge', ...Object.values(SEO).map(x => x[0]), '/openings/', '/privacy', '/credits', ...buildOpeningPages('../src/openings-data.json', '../public/openings').slice(1), ...(await buildLearnPages('../public/learn'))];
+  const urls = ['/', '/games', '/challenge', ...Object.values(SEO).map(x => x[0]), '/openings/', '/privacy', '/credits', '/terms', '/refunds', '/contact', ...buildOpeningPages('../src/openings-data.json', '../public/openings').slice(1), ...(await buildLearnPages('../public/learn'))];
   writeFileSync('../public/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.map(u => `  <url><loc>https://checkblitz.com${u}</loc></url>`).join('\n') + '\n</urlset>\n');
 }

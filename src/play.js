@@ -115,11 +115,13 @@ function render() {
   $('offer').hidden = !(S.status === 'active' && S.drawOffer && S.you && S.drawOffer !== S.you);
   const over = S.status === 'finished' || S.status === 'aborted';
   $('over').hidden = !over;
+  $('tour-link').hidden = !S.tournament;
+  if (S.tournament) $('tour-link').innerHTML = `🏆 Tournament game: <a href="/tournaments/${esc(S.tournament.id)}">${esc(S.tournament.name)}</a>${over ? ' · <b>see the standings</b>' : ''}`;
   if (over) {
     const r = S.result, me = S.you;
     $('over-text').textContent = S.status === 'aborted' ? 'Game aborted.' :
       `${r === '1/2-1/2' ? 'Draw' : (r === '1-0') === (me === 'white') && me ? 'You won! 🎉' : me ? 'You lost.' : (r === '1-0' ? 'White won' : 'Black won')} — ${S.termination}${S.status === 'finished' ? ' · saved to your Stats' : ''}`;
-    $('b-rematch').hidden = !S.you; $('b-rematch').textContent = S.rematch ? 'Join the rematch' : 'Rematch';
+    $('b-rematch').hidden = !S.you || !!S.tournament; $('b-rematch').textContent = S.rematch ? 'Join the rematch' : 'Rematch';
   }
   $('g-btns').hidden = !(S.status === 'active' && S.you);
   $('b-resign').textContent = S.moves.length < 2 ? 'Abort' : 'Resign';
