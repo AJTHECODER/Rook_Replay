@@ -4827,6 +4827,7 @@ Allow: /$
 Allow: /privacy
 Allow: /credits
 Allow: /openings/
+Allow: /learn/
 Allow: /puzzles$
 Allow: /lessons$
 Allow: /endgames$

@@ -15,7 +15,7 @@
     // opening data, icons, landing pictures) are served straight from Cloudflare's cache: free, not counted
     // in the free plan's 100,000 Worker requests a day, and still served if that limit is ever reached.
     // Their headers come from public/_headers.
-    "run_worker_first": ["/*", "!/pieces/*", "!/engine/*", "!/data/*", "!/icons/*", "!/landing/*", "!/openings/*", "!/sitemap.xml"]
+    "run_worker_first": ["/*", "!/pieces/*", "!/engine/*", "!/data/*", "!/icons/*", "!/landing/*", "!/openings/*", "!/learn/*", "!/sitemap.xml"]
   },
   "d1_databases": [
     {

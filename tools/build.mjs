@@ -51,9 +51,9 @@ mkdirSync('../public', { recursive: true });
 // Headers for the static files that skip the Worker (see run_worker_first in wrangler.jsonc): the same
 // cross-origin isolation headers the Worker adds to pages, so the engines keep working, plus caching:
 // a day for files (the offline cache in sw.js takes care of updates), an hour for the opening pages.
-writeFileSync('../public/_headers', ['/pieces/*', '/engine/*', '/data/*', '/icons/*', '/landing/*', '/openings/*'].map(p =>
+writeFileSync('../public/_headers', ['/pieces/*', '/engine/*', '/data/*', '/icons/*', '/landing/*', '/openings/*', '/learn/*'].map(p =>
   `${p}\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  Cross-Origin-Resource-Policy: same-origin\n` +
-  (p === '/openings/*' ? '  Cache-Control: public, max-age=3600\n' : '  Cache-Control: public, max-age=86400\n')).join('\n'));
+  (p === '/openings/*' || p === '/learn/*' ? '  Cache-Control: public, max-age=3600\n' : '  Cache-Control: public, max-age=86400\n')).join('\n'));
 await page('app.js', 'template.html', 'index.html');
 await page('database.js', 'database.html', 'database.html');
 await page('bughouse.js', 'bughouse.html', 'bughouse.html');
@@ -90,7 +90,8 @@ copyFileSync('../src/openings-data.json', '../public/data/openings.json');
 // Opening pages for search engines, and the sitemap that lists them (both served without the Worker).
 {
   const { buildOpeningPages } = await import('./opening-pages.mjs');
-  const urls = ['/', '/games', '/challenge', ...Object.values(SEO).map(x => x[0]), '/openings/', '/privacy', '/credits', ...buildOpeningPages('../src/openings-data.json', '../public/openings').slice(1)];
+  const { buildLearnPages } = await import('./learn-pages.mjs');
+  const urls = ['/', '/games', '/challenge', ...Object.values(SEO).map(x => x[0]), '/openings/', '/privacy', '/credits', ...buildOpeningPages('../src/openings-data.json', '../public/openings').slice(1), ...(await buildLearnPages('../public/learn'))];
   writeFileSync('../public/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.map(u => `  <url><loc>https://checkblitz.com${u}</loc></url>`).join('\n') + '\n</urlset>\n');
 }
