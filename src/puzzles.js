@@ -183,6 +183,7 @@ async function tryMove(move) {
   wrongSqs = [move.from, move.to];
   fail();
   if (P.kind === 'rush') { rushMiss(); render(); return; }
+  if (P.kind === 'battle') { battleMiss(); render(); return; }
   setStatus('bad', 'Not the right move. Try again, or tap Show solution.');
   render();
 }
@@ -196,6 +197,7 @@ function solved() {
   P.done = true; busy = false;
   sound.good();
   if (P.kind === 'rush') { rushHit(); render(); return; }
+  if (P.kind === 'battle') { battleHit(); render(); return; }
   if (P.kind === 'mistake') {
     if (!P.failed) mistakeReport(true);
     else setStatus('good', "Solved, but it counted as a miss. You'll see it again in a few minutes.");
@@ -450,6 +452,182 @@ async function dailySolved() {
   try { const r = await post('/api/puzzles/daily', { today, solved: true }); if (r.ok) { dailyInfo = await r.json(); renderDailyStreak(true); } } catch (e) {}
 }
 
+
+
+// ---------------------------------------------------------------- puzzle battle (race a friend)
+// Both players get the same puzzles, picked from the battle's shared seed (same files, same order), getting
+// harder as they go. Each player moves through the list at their own speed; the score goes to the server
+// after every puzzle and the other player's score comes back by polling.
+let battle = null; // { id, view, idx, score, misses, out, seq: [], poll, tick }
+function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+async function battlePuzzle(i) {
+  while (battle.seq.length <= i) {
+    const n = battle.seq.length, target = Math.min(2600, 600 + n * 70);
+    const list = (await loadBand(target)).filter(p => p.moves.length >= 2);
+    const rnd = battle.rng();
+    let pz = list[Math.floor(rnd * list.length)];
+    for (let k = 0; k < 5 && battle.seq.some(x => x.id === pz.id); k++) pz = list[Math.floor(battle.rng() * list.length)];
+    battle.seq.push(pz);
+  }
+  return battle.seq[i];
+}
+async function battleApi(path, body) {
+  const r = await (body ? post(path, body) : api(path));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+  return j;
+}
+const battleMe = () => battle && battle.view ? battle.view[battle.view.you] : null;
+const battleThem = () => battle && battle.view ? battle.view[battle.view.you === 'c' ? 'o' : 'c'] : null;
+function battleTop() {
+  const v = battle && battle.view, el = $('battle-top');
+  if (!v || mode !== 'battle' || v.status === 'waiting') { el.hidden = true; return; }
+  el.hidden = false;
+  const clockOffset = battle.offset || 0, t = Date.now() + clockOffset;
+  let clock = '';
+  if (v.status === 'countdown' || t < v.startsAt) clock = 'Starts in ' + Math.max(1, Math.ceil((v.startsAt - t) / 1000));
+  else { const left = Math.max(0, Math.ceil((v.endsAt - t) / 1000)); clock = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); }
+  const me = { score: battle.score, misses: battle.misses }, them = battleThem() || { name: '?', score: 0, misses: 0 };
+  const hearts = m => '♥'.repeat(Math.max(0, v.strikes - m)) + '♡'.repeat(Math.min(v.strikes, m));
+  el.innerHTML = `<div class="who ${me.score > them.score ? 'lead' : ''}"><b>${me.score}</b><span>You ${hearts(me.misses)}</span></div><div class="clockb">${clock}</div>
+    <div class="who ${them.score > me.score ? 'lead' : ''}"><b>${them.score}</b><span>${esc(them.name || 'Friend')} ${hearts(them.misses)}</span></div>`;
+}
+function battleSide() {
+  const v = battle && battle.view, box = $('bt-body');
+  if (!v) return;
+  if (v.status === 'waiting') {
+    const url = location.origin + '/battle/' + v.id;
+    box.innerHTML = v.you === 'c' ? `<b>Send this link to a friend</b><input class="bt-link" id="bt-url" readonly value="${esc(url)}">
+      <div class="row"><button class="primary" id="bt-copy">Copy link</button>${navigator.share ? '<button id="bt-share">Share…</button>' : ''}</div>
+      <div class="muted small" style="margin-top:6px">⏳ Waiting for your friend. The battle starts 5 seconds after they open the link. Keep this page open.</div>`
+      : `<b>${esc(v.c.name)} wants a ${v.minutes}-minute puzzle battle!</b><div class="row"><button class="primary" id="bt-join">Join the battle</button></div>`;
+    if ($('bt-copy')) $('bt-copy').onclick = async () => { try { await navigator.clipboard.writeText(url); $('bt-copy').textContent = 'Copied ✓'; } catch (e) { $('bt-url').select(); } };
+    if ($('bt-share')) $('bt-share').onclick = () => navigator.share({ title: 'Puzzle battle', text: 'Race me through chess puzzles on CheckBlitz!', url }).catch(() => {});
+    if ($('bt-join')) $('bt-join').onclick = async () => { try { battleSet(await battleApi(`/api/battles/${v.id}/join`, {})); } catch (e) { alert(e.message); } };
+    return;
+  }
+  if (v.status === 'finished') {
+    const me = battleMe(), them = battleThem();
+    const res = v.winner === 'draw' ? '🤝 It’s a draw!' : v.winner === v.you ? '🏆 You win!' : `${esc(them.name)} wins!`;
+    box.innerHTML = `<div class="bt-result">${res}</div><div>You <b>${me.score}</b> — <b>${them.score}</b> ${esc(them.name)}</div>
+      <div class="row"><button class="primary" id="bt-rematch">${v.rematch ? 'Join the rematch' : 'Rematch'}</button><button id="bt-new">New battle</button></div>`;
+    $('bt-rematch').onclick = async () => { try { const j = v.rematch ? { id: v.rematch } : await battleApi(`/api/battles/${v.id}/rematch`, {}); location.href = '/puzzles?battle=' + j.id; } catch (e) { alert(e.message); } };
+    $('bt-new').onclick = () => { location.href = '/puzzles?mode=battle'; };
+    return;
+  }
+  box.innerHTML = `<div class="muted small">Battle against <b>${esc((battleThem() || {}).name || 'your friend')}</b> · ${v.minutes} minutes. Solve as many as you can; three mistakes and you're out.</div>`
+    + (battle.out ? '<div style="margin-top:8px"><b>You’re out of hearts.</b> Waiting for the battle to end…</div>' : '');
+}
+function battleSet(v) {
+  const prev = battle.view ? battle.view.status : null;
+  battle.view = v; battle.offset = v.now - Date.now();
+  if (!battle.rng) battle.rng = seeded(v.seed);
+  if (v.you && v[v.you]) { battle.score = Math.max(battle.score, v[v.you].score); battle.misses = Math.max(battle.misses, v[v.you].misses); }
+  battleSide(); battleTop();
+  if (v.status === 'finished' && prev !== 'finished') { if (P) P.done = true; busy = false; setStatus('neutral', 'Battle over!'); render(); }
+  if (v.rematch && v.status === 'finished' && !battle.toldRematch) { battle.toldRematch = true; setStatus('good', `${esc((battleThem() || {}).name || 'Your friend')} wants a rematch! Press "Join the rematch".`); }
+}
+async function battlePoll() {
+  if (!battle || mode !== 'battle') return;
+  try { battleSet(await battleApi('/api/battles/' + battle.id)); } catch (e) {}
+  const st = battle.view && battle.view.status;
+  battle.poll = setTimeout(battlePoll, st === 'playing' || st === 'countdown' ? 2000 : st === 'finished' ? 6000 : 2500);
+}
+function battleClock() {
+  if (!battle || !battle.view) return;
+  battleTop();
+  const v = battle.view, t = Date.now() + (battle.offset || 0);
+  if (v.you && !battle.started && v.startsAt && t >= v.startsAt && t < v.endsAt) { battle.started = true; battle.view.status = 'playing'; battleSide(); battleNext(); }
+  if (battle.started && !battle.ended && t >= v.endsAt) { battle.ended = true; battleSend(true); if (P) { P.done = true; busy = false; } setStatus('neutral', "Time's up! Waiting for the result…"); render(); }
+}
+async function battleNext() {
+  if (!battle || battle.out || battle.ended || mode !== 'battle') return;
+  const pz = await battlePuzzle(battle.idx);
+  if (battle && !battle.ended && mode === 'battle') startPuzzle(pz, 'battle');
+}
+async function battleSend(done) {
+  try { battleSet(await battleApi(`/api/battles/${battle.id}/score`, { score: battle.score, misses: battle.misses, done: !!done })); } catch (e) {}
+}
+function battleHit() {
+  battle.score++; battle.idx++; battleTop();
+  battleSend(false);
+  setTimeout(battleNext, 300);
+}
+function battleMiss() {
+  battle.misses++; battle.idx++; battleTop();
+  if (battle.misses >= battle.view.strikes) { battle.out = true; P.done = true; busy = false; battleSend(true); battleSide(); setStatus('bad', 'Three mistakes — you’re out! Waiting for your friend to finish…'); return; }
+  battleSend(false);
+  setStatus('bad', 'Wrong move! Next puzzle…');
+  setTimeout(battleNext, 700);
+}
+async function battleOpen(id) {
+  if (battle) { clearTimeout(battle.poll); clearInterval(battle.tick); }
+  battle = { id, view: null, idx: 0, score: 0, misses: 0, out: false, seq: [], rng: null, started: false, ended: false };
+  P = null; render();
+  try { battleSet(await battleApi('/api/battles/' + id)); }
+  catch (e) { setStatus('bad', e.message === 'login' ? 'Log in to battle a friend.' : e.message); return; }
+  const v = battle.view;
+  if (v.status === 'playing' && v.you) { battle.started = true; battleNext(); }
+  else if (v.status === 'waiting') setStatus('neutral', v.you === 'c' ? 'Waiting for your friend to join…' : 'Join the battle when you’re ready!');
+  else if (v.status === 'countdown') setStatus('neutral', 'Get ready…');
+  battle.tick = setInterval(battleClock, 200);
+  battlePoll();
+}
+async function battleCreate() {
+  if (guest) { location.href = '/login?signup=1'; return; }
+  $('bt-create').disabled = true;
+  try { const j = await battleApi('/api/battles', { minutes: +$('bt-minutes').value }); history.replaceState(null, '', '/puzzles?battle=' + j.id); battleOpen(j.id); }
+  catch (e) { alert(e.message); $('bt-create').disabled = false; }
+}
+
+// ---------------------------------------------------------------- share the daily puzzle
+// A picture of today's puzzle (the position the solver starts from) with a link to solve it, for WhatsApp etc.
+async function shareDaily() {
+  if (!daily) return;
+  const btn = $('daily-share'); btn.disabled = true;
+  try {
+    const pos = Chess.fromSetup(parseFen(daily.fen).unwrap()).unwrap();
+    const first = normalizeMove(pos, parseUci(daily.moves[0])); pos.play(first);
+    const side = pos.turn, flip = side === 'black';
+    const W = 1080, H = 1350, B = 880, x0 = 100, y0 = 300, sq = B / 8;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const css = getComputedStyle(document.documentElement);
+    const light = css.getPropertyValue('--light').trim() || '#eeeed2', dark = css.getPropertyValue('--dark').trim() || '#769656';
+    g.fillStyle = '#1b1e23'; g.fillRect(0, 0, W, H);
+    const xy = s => { const f = s & 7, r = s >> 3; return [x0 + (flip ? 7 - f : f) * sq, y0 + (flip ? r : 7 - r) * sq]; };
+    const load = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+    for (let s = 0; s < 64; s++) {
+      const [x, y] = xy(s);
+      g.fillStyle = ((s >> 3) + (s & 7)) % 2 ? light : dark; g.fillRect(x, y, sq, sq);
+      if (s === first.to || s === first.from) { g.fillStyle = 'rgba(255,235,59,.38)'; g.fillRect(x, y, sq, sq); }
+    }
+    for (let s = 0; s < 64; s++) { const p = pos.board.get(s); if (!p) continue; const im = await load(pieceImg(p.color, p.role)); const [x, y] = xy(s); if (im) g.drawImage(im, x, y, sq, sq); }
+    g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    g.fillStyle = '#81b64c'; g.font = '700 36px system-ui, sans-serif'; g.fillText('CheckBlitz', x0, 80);
+    g.fillStyle = '#e8e6e3'; g.font = '800 66px system-ui, sans-serif'; g.fillText('Daily puzzle', x0, 175);
+    g.fillStyle = '#9aa0a6'; g.font = '500 34px system-ui, sans-serif';
+    g.fillText(new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), x0, 232);
+    g.fillStyle = side === 'white' ? '#f2f2f2' : '#111'; g.strokeStyle = '#9aa0a6'; g.lineWidth = 3;
+    g.beginPath(); g.arc(x0 + 22, y0 + B + 62, 18, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#e8e6e3'; { const msg = `${side === 'white' ? 'White' : 'Black'} to move. Can you find the best move?`; let fs = 44; do { g.font = `700 ${fs}px system-ui, sans-serif`; fs -= 2; } while (g.measureText(msg).width > W - x0 - 56 - 40 && fs > 24); g.fillText(msg, x0 + 56, y0 + B + 77); }
+    g.fillStyle = '#9aa0a6'; g.font = '500 32px system-ui, sans-serif'; g.fillText('Solve it free at checkblitz.com/puzzles', x0, y0 + B + 132);
+    const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+    if (!blob) throw new Error('no image');
+    const url = location.origin + '/puzzles?mode=daily&utm_source=share';
+    const text = `🧩 Today's chess puzzle on CheckBlitz: ${side === 'white' ? 'White' : 'Black'} to move. Can you solve it?`;
+    const file = new File([blob], 'checkblitz-daily-puzzle.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], text: text + ' ' + url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    try { await navigator.clipboard.writeText(text + ' ' + url); setStatus('good', 'Picture saved and the link copied. Paste it with the picture on WhatsApp!'); }
+    catch (e) { setStatus('good', 'Picture saved. Share it with this link: ' + url); }
+  } catch (e) { setStatus('bad', 'Could not make the picture.'); }
+  finally { btn.disabled = false; }
+}
+
 // ---------------------------------------------------------------- analyse in the Explorer
 function analyse() {
   if (!P) return;
@@ -499,13 +677,13 @@ function render() {
   if (P) maybeAnimate(board, P.last, flipped, (P.id || '') + ':' + (P.idx || 0) + ':' + (P.last ? P.last.from + '-' + P.last.to : ''));
   $('side-dot').style.background = P ? (P.color === 'white' ? '#f2f2f2' : '#222') : 'transparent';
   const live = P && !P.done;
-  $('b-hint').hidden = !P || P.kind === 'rush';
-  $('b-solution').hidden = !P || P.kind === 'rush';
+  $('b-hint').hidden = !P || P.kind === 'rush' || P.kind === 'battle';
+  $('b-solution').hidden = !P || P.kind === 'rush' || P.kind === 'battle';
   $('b-hint').disabled = $('b-solution').disabled = !live || busy;
-  $('b-next').hidden = !P || P.kind === 'rush' || (!P.done && !P.failed);
+  $('b-next').hidden = !P || P.kind === 'rush' || P.kind === 'battle' || (!P.done && !P.failed);
   $('b-next').textContent = P && P.kind === 'daily' ? 'Back to rated puzzles →' : P && P.kind === 'mistake' ? 'Next mistake →' : 'Next puzzle →';
   $('mk-delete').hidden = !P || P.kind !== 'mistake';
-  $('b-analyse').hidden = !P || !P.done || P.kind === 'rush';
+  $('b-analyse').hidden = !P || !P.done || P.kind === 'rush' || P.kind === 'battle';
   $('rush-start').textContent = rush && !rush.over ? 'Restart' : 'Start';
   let info = '';
   if (P && P.kind === 'mistake') {
@@ -538,7 +716,16 @@ async function loadLeaderboard() {
     $('lb').innerHTML = (j.players || []).map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.username)}</td><td>${p.played ? p.rating : '—'}</td><td>${p.rush3_best || 0} / ${p.rush5_best || 0}</td></tr>`).join('')
       || '<tr><td colspan="4" class="muted">No one has played yet.</td></tr>';
   } catch (e) {}
+  try {
+    const r = await api('/api/leaderboard/week'); if (!r.ok) throw new Error();
+    const W = await r.json();
+    $('wlb').innerHTML = W.puzzles.map((p, i) => `<tr><td>${i + 1}${i < 3 ? ' ' + ['🥇', '🥈', '🥉'][i] : ''}</td><td>${esc(p.username)}</td><td><b>${p.solved}</b></td><td>${p.tried}</td></tr>`).join('')
+      || '<tr><td colspan="4" class="muted">Nobody has solved a rated puzzle this week yet. Be the first!</td></tr>';
+    const left = Math.max(0, W.end - Date.now()), d = Math.floor(left / 86400000), h = Math.floor(left / 3600000) % 24;
+    $('wlb-note').textContent = `Rated puzzles solved since Monday. Starts again in ${d ? d + 'd ' : ''}${h}h.`;
+  } catch (e) { lbTab(false); }
 }
+function lbTab(w) { $('lb-week').classList.toggle('on', w); $('lb-all').classList.toggle('on', !w); $('lb-weekbox').hidden = !w; $('lb-allbox').hidden = w; }
 function askPromotion(color) {
   return new Promise(res => {
     const row = $('promo-row');
@@ -613,13 +800,15 @@ function setupInput() {
 function setMode(m) {
   mode = m;
   $('limit-box').innerHTML = '';
-  for (const t of ['rated', 'rush', 'daily', 'themes', 'mistakes']) {
+  for (const t of ['rated', 'rush', 'daily', 'themes', 'mistakes', 'battle']) {
     $('t-' + t).classList.toggle('on', t === m);
     $('side-' + t).hidden = t !== m;
   }
   if (m !== 'rush' && rush && rush.timer) { clearInterval(rush.timer); rush.over = true; }
   $('rush-top').hidden = m !== 'rush' || !rush;
   if (m === 'rush') { P = null; setStatus('neutral', 'Press Start when you are ready.'); render(); return; }
+  if (m !== 'battle') { $('battle-top').hidden = true; if (battle) { clearTimeout(battle.poll); clearInterval(battle.tick); battle = null; } }
+  if (m === 'battle') { if (!battle) { P = null; setStatus('neutral', guest ? 'Sign up free to battle a friend.' : 'Make a battle link and send it to a friend.'); render(); } return; }
   nextPuzzle();
 }
 async function boot() {
@@ -645,7 +834,10 @@ async function boot() {
     for (const o of $('theme-list').querySelectorAll('button')) o.classList.toggle('on', o === b);
     nextPuzzle();
   };
-  for (const t of ['rated', 'rush', 'daily', 'themes', 'mistakes']) $('t-' + t).onclick = () => setMode(t);
+  for (const t of ['rated', 'rush', 'daily', 'themes', 'mistakes', 'battle']) $('t-' + t).onclick = () => setMode(t);
+  $('bt-create').onclick = battleCreate;
+  $('daily-share').onclick = shareDaily;
+  $('lb-week').onclick = () => lbTab(true); $('lb-all').onclick = () => lbTab(false);
   $('mk-delete').onclick = mistakeDelete;
   loadMistakes();
   $('b-hint').onclick = hint;
@@ -656,7 +848,9 @@ async function boot() {
   $('rush-start').onclick = rushStart;
   setupReminder($('remind-btn'), $('remind-note')).catch(() => {});
   const q = new URLSearchParams(location.search).get('mode');
-  setMode(['rush', 'daily', 'themes', 'mistakes'].includes(q) ? q : 'rated');
+  const wantBattle = new URLSearchParams(location.search).get('battle');
+  if (wantBattle && /^[A-Za-z0-9_-]{6,20}$/.test(wantBattle)) { setMode('battle'); battleOpen(wantBattle); }
+  else setMode(['rush', 'daily', 'themes', 'mistakes', 'battle'].includes(q) ? q : 'rated');
   window.__pz = { get P() { return P; }, get stats() { return stats; }, get rush() { return rush; }, tryMove, startPuzzle, loadBand, pickPuzzle, setMode, solutionMove: () => P && normalizeMove(P.pos, parseUci(P.moves[P.idx])),
     legalMoves: () => { const out = []; if (P) for (const [from, d] of P.pos.allDests()) for (const to of d) out.push({ from, to }); return out; },
     sq: n => makeSquare(n) };

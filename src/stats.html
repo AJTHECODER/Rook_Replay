@@ -59,6 +59,8 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .pro-only.locked > :not(h2):not(.lockbox) { filter:blur(6px); opacity:.5; pointer-events:none; user-select:none; }
 .lockbox { position:absolute; left:50%; top:50%; transform:translate(-50%,-30%); z-index:2; background:#2c2a1f; border:1px solid #6b5a22; border-radius:12px; padding:12px 16px; text-align:center; width:min(90%,340px); }
 .lockbox a { display:inline-block; margin-top:8px; background:#f2c94c; color:#2a2000; font-weight:800; text-decoration:none; padding:7px 14px; border-radius:9px; }
+.lbtabs { display:flex; gap:6px; margin:0 0 10px; } .lbtabs button { font:inherit; font-size:13px; padding:6px 12px; border-radius:999px; border:1px solid var(--line); background:transparent; color:var(--muted); cursor:pointer; }
+.lbtabs button.on { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; }
 </style>
 </head>
 <body>
@@ -125,8 +127,15 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 
   <section class="card">
     <h2>Leaderboard</h2>
+    <div class="lbtabs"><button type="button" id="lb-week" class="on">This week</button><button type="button" id="lb-all">All time</button></div>
+    <div id="lb-weekbox">
+      <div class="scroll"><table class="tbl"><thead><tr><th>#</th><th>Player</th><th>Points</th><th>Games</th><th>Won</th><th>Drawn</th><th>Lost</th><th>Rating change</th></tr></thead><tbody id="wboard"></tbody></table></div>
+      <div class="muted" style="font-size:12px;margin-top:8px" id="wnote"></div>
+    </div>
+    <div id="lb-allbox" hidden>
     <div class="scroll"><table class="tbl"><thead><tr><th>#</th><th>Player</th><th>Rating</th><th>Games</th><th>Won</th><th>Drawn</th><th>Lost</th><th>Score</th></tr></thead><tbody id="board"></tbody></table></div>
     <div class="muted" style="font-size:12px;margin-top:8px">Ranked by CheckBlitz rating (? = fewer than 10 rated games). Score = wins + ½ × draws, against Stockfish at any level.</div>
+    </div>
   </section>
 </div>
 <script>
@@ -245,6 +254,18 @@ async function api(url) {
   $('board').innerHTML = lb.players.map((p, i) => `<tr class="${p.username === user.username ? 'me' : ''}"><td>${i + 1}</td><td><a href="/profile?u=${encodeURIComponent(p.username)}"><b>${esc(p.username)}</b></a></td>
     <td><b>${p.rating != null ? p.rating + (p.provisional ? '?' : '') : '<span class="muted">—</span>'}</b></td>
     <td>${p.games}</td><td>${p.wins}</td><td>${p.draws}</td><td>${p.losses}</td><td>${(Number(p.wins) + 0.5 * Number(p.draws)).toFixed(1)}</td></tr>`).join('');
+  // This week (starts Monday, India time).
+  const lbTab = w => { $('lb-week').classList.toggle('on', w); $('lb-all').classList.toggle('on', !w); $('lb-weekbox').hidden = !w; $('lb-allbox').hidden = w; };
+  $('lb-week').onclick = () => lbTab(true); $('lb-all').onclick = () => lbTab(false);
+  try {
+    const W = await api('/api/leaderboard/week');
+    const pts = x => (Math.floor(x) || (x % 1 ? '' : '0')) + (x % 1 ? '½' : '');
+    $('wboard').innerHTML = W.bots.map((p, i) => `<tr class="${p.username === user.username ? 'me' : ''}"><td>${i + 1}${i < 3 ? ' ' + ['🥇', '🥈', '🥉'][i] : ''}</td><td><a href="/profile?u=${encodeURIComponent(p.username)}"><b>${esc(p.username)}</b></a></td>
+      <td><b>${pts(p.points)}</b></td><td>${p.games}</td><td>${p.wins}</td><td>${p.draws}</td><td>${p.losses}</td><td>${p.ratingChange > 0 ? '+' : ''}${p.ratingChange || 0}</td></tr>`).join('')
+      || '<tr><td colspan="8" class="muted">Nobody has played the bots this week yet. Play a game to be first!</td></tr>';
+    const left = Math.max(0, W.end - Date.now()), d = Math.floor(left / 86400000), h = Math.floor(left / 3600000) % 24;
+    $('wnote').textContent = `Points = wins + ½ × draws against the bots since Monday. Starts again in ${d ? d + ' day' + (d === 1 ? '' : 's') + ' ' : ''}${h} hour${h === 1 ? '' : 's'}.`;
+  } catch (e) { lbTab(false); }
 })();
 </script>
 </body>

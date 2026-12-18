@@ -39,7 +39,26 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
     <label for="l-user">Username</label><input id="l-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false">
     <label for="l-pass">Password</label><input id="l-pass" name="password" type="password" autocomplete="current-password" required>
     <button class="go" type="submit">Log in</button>
+    <div class="hint" style="text-align:center;margin-top:10px"><a href="#" id="forgot-link" style="color:#7fb069">Forgot password?</a></div>
   </form>
+
+  <form id="f-forgot" hidden autocomplete="on">
+    <p style="margin:0 0 6px;font-size:14px">Use the <b>recovery code</b> you got when you made your account (or from <b>Recovery code</b> in your account menu) to choose a new password.</p>
+    <label for="r-user">Username</label><input id="r-user" autocomplete="username" required autocapitalize="none" spellcheck="false">
+    <label for="r-code">Recovery code</label><input id="r-code" required autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-JKLM" autocomplete="off">
+    <label for="r-pass">New password</label><input id="r-pass" type="password" autocomplete="new-password" required minlength="8">
+    <button class="go" type="submit">Set new password</button>
+    <div class="hint" style="margin-top:10px">No recovery code? <a href="/contact?topic=help" style="color:#7fb069">Send us a message</a> with your username and we'll help.</div>
+    <div class="hint" style="text-align:center;margin-top:8px"><a href="#" id="back-login" style="color:#7fb069">← Back to log in</a></div>
+  </form>
+
+  <div id="rc-show" hidden>
+    <h2 style="font-size:18px;margin:4px 0 6px">🧾 Your recovery code</h2>
+    <p style="margin:0 0 8px;font-size:14px" id="rc-why">If you ever forget your password, this code lets you choose a new one. <b>Write it down or take a photo</b> and keep it private. It is shown only now.</p>
+    <div id="rc-code" style="font:700 21px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;background:var(--bg);border-radius:10px;padding:12px;text-align:center;user-select:all"></div>
+    <button class="go" type="button" id="rc-copy" style="background:var(--panel2);color:var(--text);border:1px solid var(--line)">Copy code</button>
+    <button class="go" type="button" id="rc-done" style="margin-top:8px">I've saved it — continue</button>
+  </div>
 
   <form id="f-signup" hidden autocomplete="on">
     <div id="s-perks" class="perks"></div>
@@ -63,9 +82,12 @@ function tab(which) {
   $('t-signup').classList.toggle('on', which === 'signup');
   $('f-login').hidden = which !== 'login';
   $('f-signup').hidden = which !== 'signup';
+  $('f-forgot').hidden = which !== 'forgot';
   $('msg').textContent = '';
 }
 $('t-login').onclick = () => tab('login');
+$('forgot-link').onclick = e => { e.preventDefault(); tab('forgot'); };
+$('back-login').onclick = e => { e.preventDefault(); tab('login'); };
 $('t-signup').onclick = () => tab('signup');
 const params = new URLSearchParams(location.search);
 if (params.get('code')) { tab('signup'); $('s-code').value = params.get('code'); $('s-code-box').open = true; }
@@ -81,10 +103,23 @@ async function post(url, body, form) {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) { $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.'); return; }
-    { const nx = params.get('next'); location.href = nx && /^\/[A-Za-z0-9/_-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/'; }
+    const code = data.recoveryCode || data.code;
+    if (code) { showCode(code, !!data.recoveryCode); return; }
+    goOn();
   } catch (e) { $('msg').textContent = 'Network problem. Please try again.'; }
   finally { btn.disabled = false; }
 }
+function goOn() { const nx = params.get('next'); location.href = nx && /^\/[A-Za-z0-9/_-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/'; }
+// After sign-up (or after using a recovery code): show the (new) recovery code once before going on.
+function showCode(code, isNew) {
+  for (const id of ['f-login', 'f-signup', 'f-forgot']) $(id).hidden = true;
+  document.querySelector('.tabs').hidden = true;
+  if (!isNew) $('rc-why').innerHTML = '✅ Your password has been changed and you are logged in. Your old recovery code is used up; <b>here is your new one</b>. Write it down and keep it private.';
+  $('rc-code').textContent = code; $('rc-show').hidden = false;
+  $('rc-copy').onclick = async () => { try { await navigator.clipboard.writeText(code); $('rc-copy').textContent = 'Copied ✓'; } catch (e) {} };
+  $('rc-done').onclick = goOn;
+}
+$('f-forgot').onsubmit = e => { e.preventDefault(); post('/api/recover', { username: $('r-user').value, code: $('r-code').value, password: $('r-pass').value }, e.target); };
 $('f-login').onsubmit = e => { e.preventDefault(); post('/api/login', { username: $('l-user').value, password: $('l-pass').value }, e.target); };
 $('f-signup').onsubmit = e => { e.preventDefault(); post('/api/signup', { code: $('s-code').value, username: $('s-user').value, password: $('s-pass').value, website: $('s-web').value, ref: params.get('ref') || '' }, e.target); };
 </script>

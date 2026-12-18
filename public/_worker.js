@@ -2711,7 +2711,7 @@ async function signup(request, env) {
     await startTrial(env, userId2);
     await afterSignup(env, request, body, userId2);
     const cookie2 = await startSession(env, userId2);
-    return json({ ok: true, user: { username, role: "player" } }, 200, { "set-cookie": cookie2 });
+    return json({ ok: true, recoveryCode: await newRecoveryCode(env, userId2), user: { username, role: "player" } }, 200, { "set-cookie": cookie2 });
   }
   const invite = await env.DB.prepare("SELECT role FROM invite_codes WHERE code = ?").bind(code).first();
   const claim = await env.DB.prepare(
@@ -2732,7 +2732,7 @@ async function signup(request, env) {
   await startTrial(env, userId);
   await afterSignup(env, request, body, userId);
   const cookie = await startSession(env, userId);
-  return json({ ok: true, user: { username, role: invite.role } }, 200, { "set-cookie": cookie });
+  return json({ ok: true, recoveryCode: await newRecoveryCode(env, userId), user: { username, role: invite.role } }, 200, { "set-cookie": cookie });
 }
 async function login(request, env) {
   const body = await readJson(request);
@@ -3051,14 +3051,14 @@ async function progressData(env, user, url) {
     B("invite-3", "\u{1F4E3}", "Club builder", "3 friends join with your invite link", invited, 3),
     B("invite-10", "\u{1F3DB}\uFE0F", "Chess ambassador", "10 friends join with your invite link", invited, 10)
   ];
-  const weekStart = today - 6, prevStart = today - 13;
-  const perDay = Array.from({ length: 7 }, (_, i) => ({ day: weekStart + i, games: 0, puzzles: 0 }));
+  const weekStart2 = today - 6, prevStart = today - 13;
+  const perDay = Array.from({ length: 7 }, (_, i) => ({ day: weekStart2 + i, games: 0, puzzles: 0 }));
   const wk = { games: 0, wins: 0, draws: 0, losses: 0, puzzles: 0, prevGames: 0, prevPuzzles: 0, bestWin: null, variants: {} };
   for (const g of gm.results) {
     const d2 = dayOf(g.created_at);
-    if (d2 >= weekStart) {
+    if (d2 >= weekStart2) {
       wk.games++;
-      perDay[d2 - weekStart].games++;
+      perDay[d2 - weekStart2].games++;
       if (g.result === "win") {
         wk.wins++;
         const o = botElo(g.preset);
@@ -3071,12 +3071,12 @@ async function progressData(env, user, url) {
   for (const p of pz.results) {
     const d2 = dayOf(p.created_at);
     if (!p.ok) continue;
-    if (d2 >= weekStart) {
+    if (d2 >= weekStart2) {
       wk.puzzles++;
-      perDay[d2 - weekStart].puzzles++;
+      perDay[d2 - weekStart2].puzzles++;
     } else if (d2 >= prevStart) wk.prevPuzzles++;
   }
-  const weekMs = weekStart * DAY + tz * 6e4;
+  const weekMs = weekStart2 * DAY + tz * 6e4;
   wk.ratingChange = R.history.filter((h) => Number(h.t) >= weekMs).reduce((a, h) => a + h.d, 0);
   wk.ratedGames = R.history.filter((h) => Number(h.t) >= weekMs).length;
   wk.activeDays = perDay.filter((x) => x.games || x.puzzles).length;
@@ -4834,6 +4834,7 @@ async function handleApi(request, env, path) {
   if (path === "/api/signup" && method === "POST") return signup(request, env);
   if (path === "/api/login" && method === "POST") return login(request, env);
   if (path === "/api/logout" && method === "POST") return logout(request, env);
+  if (path === "/api/recover" && method === "POST") return recover(request, env);
   const sg = path.match(/^\/api\/shared\/([A-Za-z0-9_-]+)$/);
   if (sg && method === "GET") return sharedGame(env, sg[1]);
   if (path === "/api/tablebase" && method === "GET") return tablebase(env, new URL(request.url));
@@ -4844,9 +4845,11 @@ async function handleApi(request, env, path) {
   if (path === "/api/push/key" && method === "GET") return json({ key: (await vapidKeys(env)).public_key });
   if (path === "/api/push/subscribe" && method === "POST") return pushSubscribe(request, env, user);
   if (path === "/api/push/unsubscribe" && method === "POST") return pushUnsubscribe(request, env);
-  if (path === "/api/me" && method === "GET") return user ? json({ user: { ...user, ...await planOf(env, user) } }) : err("Not logged in.", 401);
+  if (path === "/api/me" && method === "GET") return user ? json({ user: { ...user, ...await planOf(env, user), recovery: await hasRecovery(env, user.id) } }) : err("Not logged in.", 401);
   if (!user) return err("Not logged in.", 401);
   if (path === "/api/password" && method === "POST") return changePassword(request, env, user);
+  if (path === "/api/recovery" && method === "POST") return recoveryCreate(request, env, user);
+  if (path === "/api/leaderboard/week" && method === "GET") return weeklyLeaderboard(env);
   if (path === "/api/games" && method === "POST") return saveGame(request, env, user);
   if (path === "/api/blindfold" && method === "GET") return blindfoldGet(env, user);
   if (path === "/api/blindfold/result" && method === "POST") return blindfoldResult(request, env, user);
@@ -4892,6 +4895,9 @@ async function handleApi(request, env, path) {
   if (path === "/api/puzzles/themes" && method === "GET") return puzzlesThemes(env, user);
   if (path === "/api/puzzles/result" && method === "POST") return puzzlesResult(request, env, user);
   if (path === "/api/puzzles/daily" && (method === "GET" || method === "POST")) return dailyPuzzleApi(request, env, user);
+  if (path === "/api/battles" && method === "POST") return battleCreate(request, env, user);
+  const bt = path.match(/^\/api\/battles\/([A-Za-z0-9_-]{6,20})(?:\/(join|score|rematch))?$/);
+  if (bt && (bt[2] ? method === "POST" : method === "GET")) return battleAction(request, env, user, bt[1], bt[2] || "view");
   if (path === "/api/plan" && method === "GET") return planInfo(env, user);
   if (path === "/api/invites" && method === "GET") return json({ link: "https://checkblitz.com/invite/" + encodeURIComponent(user.username), count: await friendsInvited(env, user.id) });
   if (path === "/api/quota" && method === "POST") return quotaApi(request, env, user);
@@ -5006,6 +5012,170 @@ async function adminVisits(env) {
     env.DB.prepare("SELECT strftime('%Y-%m-%d', created_at / 1000, 'unixepoch') AS day, COUNT(*) AS n FROM users WHERE created_at >= ? GROUP BY day").bind(t - 30 * 86400 * 1e3).all()
   ]);
   return json({ from, days: days.results, pages: pages.results, refs: refs.results, signups: signups.results });
+}
+var RECOVERY_TABLE = "CREATE TABLE IF NOT EXISTS recovery_codes (user_id INTEGER PRIMARY KEY, code_hash TEXT NOT NULL, created_at INTEGER NOT NULL)";
+var RECOVER_LOG = "CREATE TABLE IF NOT EXISTS recover_log (k TEXT NOT NULL, t INTEGER NOT NULL)";
+var normRecovery = (c) => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+function makeRecoveryCode() {
+  const r = randomBytes(12);
+  let s = "";
+  for (const b of r) s += CODE_ALPHABET[b % CODE_ALPHABET.length];
+  return s.match(/.{4}/g).join("-");
+}
+async function newRecoveryCode(env, userId) {
+  await env.DB.prepare(RECOVERY_TABLE).run();
+  const code = makeRecoveryCode();
+  await env.DB.prepare("INSERT INTO recovery_codes (user_id, code_hash, created_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET code_hash = excluded.code_hash, created_at = excluded.created_at").bind(userId, await sha256("recovery:" + userId + ":" + normRecovery(code)), now()).run();
+  return code;
+}
+async function hasRecovery(env, userId) {
+  try {
+    return !!await env.DB.prepare("SELECT 1 FROM recovery_codes WHERE user_id = ?").bind(userId).first();
+  } catch (e) {
+    return false;
+  }
+}
+async function recoveryCreate(request, env, user) {
+  const b = await readJson(request);
+  const u = await env.DB.prepare("SELECT password_hash, password_salt FROM users WHERE id = ?").bind(user.id).first();
+  if (!u || !await checkPassword(String(b.password || ""), u.password_hash, u.password_salt)) return err("That password is not right.", 403);
+  return json({ ok: true, code: await newRecoveryCode(env, user.id) });
+}
+async function recover(request, env) {
+  const b = await readJson(request);
+  const username = String(b.username || "").trim(), code = normRecovery(b.code), password = String(b.password || "");
+  if (password.length < 8 || password.length > 200) return err("The new password must be at least 8 characters.");
+  await env.DB.prepare(RECOVER_LOG).run();
+  const t = now(), ipKey = "ip:" + (await sha256("recover:" + (request.headers.get("cf-connecting-ip") || "unknown"))).slice(0, 24), userKey = "u:" + username.toLowerCase();
+  const tries = await env.DB.prepare("SELECT SUM(k = ?) AS ip, SUM(k = ?) AS usr FROM recover_log WHERE t > ?").bind(ipKey, userKey, t - 36e5).first();
+  if ((tries.ip || 0) >= 10 || (tries.usr || 0) >= 5) return err("Too many tries. Please wait an hour and try again.", 429);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO recover_log (k, t) VALUES (?, ?), (?, ?)").bind(ipKey, t, userKey, t),
+    env.DB.prepare("DELETE FROM recover_log WHERE t < ?").bind(t - 864e5)
+  ]);
+  const wrong = "That username and recovery code don\u2019t match.";
+  const u = await env.DB.prepare("SELECT id, username, role, disabled FROM users WHERE username = ?").bind(username).first();
+  await env.DB.prepare(RECOVERY_TABLE).run();
+  const rc = u ? await env.DB.prepare("SELECT code_hash FROM recovery_codes WHERE user_id = ?").bind(u.id).first() : null;
+  if (!u || !rc || code.length !== 12 || !safeEqual(new TextEncoder().encode(await sha256("recovery:" + u.id + ":" + code)), new TextEncoder().encode(rc.code_hash))) return err(wrong, 403);
+  if (u.disabled) return err("This account has been disabled.", 403);
+  const fresh = await hashPassword(password);
+  await env.DB.batch([
+    env.DB.prepare("UPDATE users SET password_hash = ?, password_salt = ?, failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?").bind(fresh.hash, fresh.salt, t, u.id),
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(u.id)
+  ]);
+  const next = await newRecoveryCode(env, u.id);
+  const cookie = await startSession(env, u.id);
+  return json({ ok: true, code: next, user: { username: u.username, role: u.role } }, 200, { "set-cookie": cookie });
+}
+var IST_MS = 5.5 * 36e5;
+function weekStart(t = now()) {
+  const day = Math.floor((t + IST_MS) / DAY), dow = (day + 3) % 7;
+  return (day - dow) * DAY - IST_MS;
+}
+async function weeklyLeaderboard(env) {
+  const start = weekStart(), end = start + 7 * DAY;
+  const [games, rated, pz] = await Promise.all([
+    env.DB.prepare(`SELECT u.username, g.user_id, COUNT(*) AS games, SUM(g.result = 'win') AS wins, SUM(g.result = 'draw') AS draws, SUM(g.result = 'loss') AS losses
+      FROM games g JOIN users u ON u.id = g.user_id WHERE g.created_at >= ? AND u.role != 'admin' AND u.disabled = 0 AND g.preset IS NOT NULL GROUP BY g.user_id`).bind(start).all(),
+    env.DB.prepare(RATED_SQL + " AND user_id IN (SELECT DISTINCT user_id FROM games WHERE created_at >= ?) ORDER BY user_id, created_at, id").bind(start).all(),
+    env.DB.prepare(`SELECT u.username, COUNT(*) AS tried, SUM(a.ok) AS solved FROM puzzle_attempts a JOIN users u ON u.id = a.user_id
+      WHERE a.created_at >= ? AND u.role != 'admin' AND u.disabled = 0 GROUP BY a.user_id`).bind(start).all()
+  ]);
+  const byUser = /* @__PURE__ */ new Map();
+  for (const g of rated.results) {
+    if (!byUser.has(g.user_id)) byUser.set(g.user_id, []);
+    byUser.get(g.user_id).push(g);
+  }
+  const bots = games.results.map((p) => {
+    const R = byUser.has(p.user_id) ? ratingFrom(byUser.get(p.user_id)) : null;
+    const change = R ? R.history.filter((h) => Number(h.t) >= start).reduce((a, h) => a + h.d, 0) : 0;
+    return { username: p.username, games: p.games, wins: p.wins, draws: p.draws, losses: p.losses, points: p.wins + p.draws / 2, ratingChange: Math.round(change) };
+  }).sort((a, b) => b.points - a.points || b.ratingChange - a.ratingChange || b.games - a.games).slice(0, 50);
+  const puzzles = pz.results.map((p) => ({ username: p.username, solved: p.solved || 0, tried: p.tried })).filter((p) => p.solved).sort((a, b) => b.solved - a.solved || a.tried - b.tried).slice(0, 50);
+  return json({ start, end, bots, puzzles });
+}
+var BATTLE_TABLE = `CREATE TABLE IF NOT EXISTS puzzle_battles (id TEXT PRIMARY KEY, creator_id INTEGER NOT NULL, opponent_id INTEGER, seed INTEGER NOT NULL, minutes INTEGER NOT NULL,
+  starts_at INTEGER, c_score INTEGER NOT NULL DEFAULT 0, o_score INTEGER NOT NULL DEFAULT 0, c_miss INTEGER NOT NULL DEFAULT 0, o_miss INTEGER NOT NULL DEFAULT 0,
+  c_done INTEGER NOT NULL DEFAULT 0, o_done INTEGER NOT NULL DEFAULT 0, rematch_id TEXT, created_at INTEGER NOT NULL)`;
+var BATTLE_COUNTDOWN = 5e3;
+var BATTLE_STRIKES = 3;
+var battleEnd = (b) => b.starts_at ? b.starts_at + b.minutes * 6e4 : null;
+function battleStatus(b, t = now()) {
+  if (!b.opponent_id || !b.starts_at) return "waiting";
+  if (t < b.starts_at) return "countdown";
+  if (t >= battleEnd(b) + 1500 || b.c_done && b.o_done) return "finished";
+  return "playing";
+}
+async function battleView(env, b, user) {
+  const ids = [b.creator_id, b.opponent_id].filter(Boolean);
+  const { results } = await env.DB.prepare(`SELECT id, username FROM users WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
+  const nm = Object.fromEntries(results.map((u) => [u.id, u.username]));
+  const t = now(), status = battleStatus(b, t);
+  const you = user.id === b.creator_id ? "c" : user.id === b.opponent_id ? "o" : null;
+  const side = (k) => ({ name: nm[k === "c" ? b.creator_id : b.opponent_id] || null, score: b[k + "_score"], misses: b[k + "_miss"], done: !!b[k + "_done"] || status === "finished" });
+  let winner = null;
+  if (status === "finished") winner = b.c_score === b.o_score ? "draw" : b.c_score > b.o_score ? "c" : "o";
+  return {
+    id: b.id,
+    minutes: b.minutes,
+    seed: b.seed,
+    status,
+    startsAt: b.starts_at,
+    endsAt: battleEnd(b),
+    now: t,
+    you,
+    strikes: BATTLE_STRIKES,
+    c: side("c"),
+    o: side("o"),
+    winner,
+    rematch: b.rematch_id
+  };
+}
+async function battleCreate(request, env, user) {
+  await env.DB.prepare(BATTLE_TABLE).run();
+  const b = await readJson(request);
+  const id = newToken().slice(0, 10), seed = randomBytes(4).reduce((a, x) => a * 256 + x, 0) >>> 0;
+  await env.DB.prepare("INSERT INTO puzzle_battles (id, creator_id, seed, minutes, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, user.id, seed, b.minutes === 5 ? 5 : 3, now()).run();
+  return json({ id });
+}
+async function battleAction(request, env, user, id, action) {
+  await env.DB.prepare(BATTLE_TABLE).run();
+  const b = await env.DB.prepare("SELECT * FROM puzzle_battles WHERE id = ?").bind(id).first();
+  if (!b) return err("Battle not found.", 404);
+  if (action === "view") return json(await battleView(env, b, user));
+  if (action === "join") {
+    if (b.creator_id === user.id) return err("Send the link to a friend \u2014 you can\u2019t battle yourself.", 400);
+    if (b.opponent_id && b.opponent_id !== user.id) return err("Someone else already joined this battle.", 409);
+    if (!b.opponent_id) {
+      const r = await env.DB.prepare("UPDATE puzzle_battles SET opponent_id = ?, starts_at = ? WHERE id = ? AND opponent_id IS NULL").bind(user.id, now() + BATTLE_COUNTDOWN, id).run();
+      if (r.meta.changes !== 1) return err("Someone else already joined this battle.", 409);
+    }
+    return json(await battleView(env, await env.DB.prepare("SELECT * FROM puzzle_battles WHERE id = ?").bind(id).first(), user));
+  }
+  const k = user.id === b.creator_id ? "c" : user.id === b.opponent_id ? "o" : null;
+  if (!k) return err("You are not in this battle.", 403);
+  if (action === "score") {
+    const st = battleStatus(b), t = now(), lateOk = t >= battleEnd(b) && t < battleEnd(b) + 5e3;
+    if (b[k + "_done"] || st === "waiting" || st === "countdown" || st === "finished" && !lateOk) return json(await battleView(env, b, user));
+    const body = await readJson(request);
+    const maxScore = Math.max(0, Math.floor((Math.min(now(), battleEnd(b)) - b.starts_at) / 1e3));
+    const score = Math.max(b[k + "_score"], Math.min(maxScore, parseInt(body.score, 10) || 0));
+    const miss = Math.max(b[k + "_miss"], Math.min(BATTLE_STRIKES, parseInt(body.misses, 10) || 0));
+    const done = body.done || miss >= BATTLE_STRIKES ? 1 : b[k + "_done"];
+    await env.DB.prepare(`UPDATE puzzle_battles SET ${k}_score = ?, ${k}_miss = ?, ${k}_done = ? WHERE id = ?`).bind(score, miss, done, id).run();
+    return json(await battleView(env, await env.DB.prepare("SELECT * FROM puzzle_battles WHERE id = ?").bind(id).first(), user));
+  }
+  if (action === "rematch") {
+    if (battleStatus(b) !== "finished") return err("The battle is still going.", 409);
+    if (b.rematch_id) return json({ id: b.rematch_id });
+    const nid = newToken().slice(0, 10), seed = randomBytes(4).reduce((a, x) => a * 256 + x, 0) >>> 0;
+    await env.DB.prepare("INSERT INTO puzzle_battles (id, creator_id, opponent_id, seed, minutes, starts_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(nid, user.id, k === "c" ? b.opponent_id : b.creator_id, seed, b.minutes, now() + 8e3, now()).run();
+    await env.DB.prepare("UPDATE puzzle_battles SET rematch_id = ? WHERE id = ? AND rematch_id IS NULL").bind(nid, id).run();
+    const after = await env.DB.prepare("SELECT rematch_id FROM puzzle_battles WHERE id = ?").bind(id).first();
+    return json({ id: after.rematch_id });
+  }
+  return err("Unknown action.", 400);
 }
 var BK_SKIP = /* @__PURE__ */ new Set(["sessions", "visits", "usage", "signup_log", "share_images", "errors", "sqlite_sequence"]);
 var BK_BUDGET = 15e4;
@@ -5281,6 +5451,11 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (path === "/openings") return Response.redirect(new URL("/openings/", request.url).toString(), 301);
     if (/^\/g\/[A-Za-z0-9_-]{8,20}\.jpg$/.test(path) && request.method === "GET") return env.DB ? shareImage(env, path.slice(3, -4)) : noDbPage();
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === "GET") return env.DB ? sharePageWithPreview(await page(env, request, "/share"), env, path.slice(3), url.origin) : noDbPage();
+    if (/^\/battle\/[A-Za-z0-9_-]{6,20}$/.test(path) && request.method === "GET") {
+      if (!env.DB) return noDbPage();
+      const u = await currentUser(request, env);
+      return redirect(u ? "/puzzles?battle=" + path.slice(8) : "/login?signup=1&next=" + encodeURIComponent(path));
+    }
     if (/^\/tournaments\/[A-Za-z0-9_-]{6,20}$/.test(path) && request.method === "GET") {
       if (!env.DB) return noDbPage();
       const u = await currentUser(request, env);

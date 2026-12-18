@@ -1001,7 +1001,82 @@ function tryPlayerMove(move) {
       return;
     }
   }
+  if (coachActive()) { if (!state.coached) { state.coached = true; save(); } coachCheck(move); return; }
   applyMove(makeUci(move));
+}
+
+// ---------------------------------------------------------------- coach mode
+// Against the bots, the coach looks at your move before it is played. If it throws away a lot (a piece, a
+// mate, or a winning position), it says why and lets you take it back. Coach games don't count for rating.
+let coachBusy = false, coachPending = null;
+const coachActive = () => !!settings.coach && !human() && !review && !inPractice() && !state.bf && !derived.outcome;
+const scoreOf = (l, sign) => l && l.score ? { type: l.score.type, value: l.score.value * sign } : null;
+async function coachEval(pos) {
+  const engine = currentEngine();
+  if (!engineIsReady()) return null;
+  if (bgJob) cancelBackgroundReview();
+  const fen = makeFen(pos.toSetup());
+  const res = await engine.search({ variant: VARIANTS[state.variant].uci, c960: !!VARIANTS[state.variant].c960, position: 'fen ' + fen,
+    skill: 20, limit: false, multipv: 1, ms: 350, depth: null });
+  return res && res.lines && res.lines[0] ? res : null;
+}
+async function coachCheck(move) {
+  if (coachBusy) return;
+  const before = derived.pos, ply = state.moves.length, me = before.turn;
+  const after = before.clone(); after.play(move);
+  if (after.isCheckmate() || after.outcome()) { applyMove(makeUci(move)); return; }
+  coachBusy = true; clearSelection(); render();
+  const el = $('coach'); el.hidden = false; el.textContent = '🎓 Coach is looking at your move…';
+  try {
+    const [b, a] = [await coachEval(before), await coachEval(after)];
+    if (state.moves.length !== ply || !b || !a) { coachBusy = false; if (state.moves.length === ply) applyMove(makeUci(move)); return; }
+    const best = scoreOf(b.lines[0], 1), got = scoreOf(a.lines[0], -1); // both from my side
+    const drop = winPct(best) - winPct(got);
+    const reason = coachReason(before, after, move, best, got);
+    if (drop < 22 || !reason) { coachBusy = false; el.hidden = true; applyMove(makeUci(move)); return; }
+    const san = sanOf(before, move);
+    coachPending = move;
+    el.innerHTML = `<b>🎓 Coach: careful with ${escHtml(san)}!</b> ${escHtml(reason)}<div class="row" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="primary" id="coach-back">↩ Choose another move</button><button id="coach-go">Play ${escHtml(san)} anyway</button><button id="coach-hint">💡 Hint</button></div>`;
+    $('coach-back').onclick = () => { coachPending = null; state.coachSaves = (state.coachSaves || 0) + 1; save(); el.hidden = true; render(); };
+    $('coach-go').onclick = () => { const m = coachPending; coachPending = null; el.hidden = true; if (m && state.moves.length === ply) applyMove(makeUci(m)); };
+    $('coach-hint').onclick = () => { coachPending = null; el.hidden = true; hint(); };
+    playSound('wrong');
+  } catch (e) { el.hidden = true; if (state.moves.length === ply) applyMove(makeUci(move)); }
+  coachBusy = false;
+}
+const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Why the move is bad, in plain words.
+function coachReason(before, after, move, best, got) {
+  const me = before.turn, them = opposite(me);
+  // Opponent can mate soon?
+  if (got && got.type === 'mate' && got.value < 0) return got.value === -1 ? 'Your opponent can checkmate you straight away.' : `Your opponent can force checkmate in ${-got.value} moves.`;
+  // Missed a mate of our own?
+  if (best && best.type === 'mate' && best.value > 0 && !(got && got.type === 'mate' && got.value > 0)) return 'You have a checkmate here — look again!';
+  // A piece left hanging (or the moved piece itself)?
+  const hang = hangingMap(after, me);
+  let worst = null; for (const [sq, h] of hang) if (!worst || h.gain > worst.gain) worst = { sq, gain: h.gain };
+  if (worst && worst.gain >= 2) {
+    const p = after.board.get(worst.sq);
+    return worst.sq === move.to ? `Your ${ROLE_WORD[p.role]} on ${makeSquare(worst.sq)} can be taken for free (or for less than it's worth).`
+      : `This leaves your ${ROLE_WORD[p.role]} on ${makeSquare(worst.sq)} unprotected — it can be taken.`;
+  }
+  // Did we miss winning something?
+  const theirHang = hangingMap(before, them);
+  let missed = null; for (const [sq, h] of theirHang) if (!missed || h.gain > missed.gain) missed = { sq, gain: h.gain };
+  if (missed && missed.gain >= 2) { const p = before.board.get(missed.sq); return `You can win the ${ROLE_WORD[p.role]} on ${makeSquare(missed.sq)} instead.`; }
+  const cp = v => v ? (v.type === 'mate' ? (v.value > 0 ? 10000 : -10000) : v.value) : 0;
+  const loss = Math.round((cp(best) - cp(got)) / 100);
+  if (loss >= 2) return `This move gives away about ${loss} pawns' worth of advantage. There's a much better move.`;
+  return 'There is a much better move. Your opponent gets a strong reply after this.';
+}
+function toggleCoach() {
+  settings.coach = !settings.coach; saveSettings();
+  if (settings.coach && !human() && state.moves.length && !derived.outcome && !state.coached) {
+    state.coached = true; save();
+    flash('🎓 Coach is on. This game no longer counts for your rating.');
+  } else flash(settings.coach ? '🎓 Coach is on: it warns you before big mistakes. Coach games don’t count for your rating.' : 'Coach is off.');
+  render();
 }
 
 function computeTargets(sq) {
@@ -1229,7 +1304,7 @@ function startGame(variant, id, color, opts = {}) {
   Object.assign(state, {
     variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
-    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false, savedId: null, takebacks: 0, hintsUsed: 0,
+    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false, savedId: null, takebacks: 0, hintsUsed: 0, coached: !!settings.coach && opts.mode !== 'human', coachSaves: 0,
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds, bot: opts.bot || null,
     bf: opts.bf ? { level: opts.bf, peeks: BF_LEVELS[opts.bf].peeks, recorded: false } : null,
   });
@@ -1319,6 +1394,7 @@ function coachIdea(uci) {
 function showCoach() {
   const el = $('coach');
   if (!el) return;
+  if (coachBusy || coachPending) return; // the coach's own warning is showing
   if (!hintMove || hintMove === 'pending' || hintStage === 0) { el.hidden = true; return; }
   el.hidden = false;
   if (hintStage === 1) el.textContent = '💡 ' + coachIdea(hintMove) + ' Tap “Show move” to see the answer.';
@@ -1393,13 +1469,13 @@ async function copyPgn() {
 
 // A game counts for your CheckBlitz rating when it's a fair game against a Stockfish level.
 function ratedGame() {
-  return !human() && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed &&
+  return !human() && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed && !state.coached &&
     (state.preset === 'max' || !!DIFFICULTY[state.preset]) &&
     ((state.variant === 'standard' && state.startFen === STANDARD_FEN) || state.variant === 'chess960');
 }
 // Fair games in any variant count for that variant's own rating.
 function variantRatedGame() {
-  return !human() && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed &&
+  return !human() && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed && !state.coached &&
     (state.preset === 'max' || !!DIFFICULTY[state.preset]);
 }
 function unratedReason() {
@@ -1408,6 +1484,7 @@ function unratedReason() {
   if (state.odds && state.odds !== 'none') return 'odds game';
   if (state.takebacks) return 'take-back used';
   if (state.hintsUsed) return 'hint used';
+  if (state.coached) return 'coach mode';
   return null;
 }
 let myProgress = null;
@@ -1510,7 +1587,7 @@ async function saveGameToServer() {
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op ? op.name : null, pgn: pgnText(),
-    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0 }),
+    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached }),
   };
   try {
     const r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -2573,6 +2650,7 @@ function render() {
   $('hint').textContent = hintMove === 'pending' ? 'Thinking…' : hintMove && hintStage === 1 ? 'Show move' : 'Hint';
   showCoach();
   $('undo').disabled = !state.moves.length || clockOn() || !!state.resigned || !!state.flag;
+  { const cb = $('coach-btn'); if (cb) { cb.classList.toggle('on', !!settings.coach); cb.textContent = settings.coach ? '🎓 Coach: on' : '🎓 Coach'; cb.hidden = human() || !!review; } }
   $('resign').hidden = !!derived.outcome;
   $('resign').disabled = !state.moves.length;
   $('review-btn').hidden = !derived.outcome || !state.moves.length;
@@ -2749,6 +2827,7 @@ function boot() {
   $('resign').onclick = resign;
   $('flip').onclick = () => { state.flipped = !state.flipped; render(); };
   $('hint').onclick = hint;
+  $('coach-btn').onclick = toggleCoach;
   $('pgn').onclick = copyPgn;
   $('rv-share').onclick = () => setShare(true);
   $('rv-analyse').onclick = () => {
@@ -2878,7 +2957,7 @@ function boot() {
   };
   window.__chessApp = { get bgJob() { return bgJob; }, state, strengthFor, openExplorer, exploreGo, gamesFromPgn, loadPgnText, get derived() { return derived; }, applyMove, setPosition, startGame, startReview, reviewGo, chess960BackRank, chess960Fen, pgnText,
     variantStartFen, get thinking() { return thinking; }, get engineReady() { return engineIsReady(); }, get review() { return review; },
-    get engineName() { const e = currentEngine(); return e && e.name; }, get analysis() { return analysis; }, settings, openingFor };
+    get engineName() { const e = currentEngine(); return e && e.name; }, get analysis() { return analysis; }, settings, openingFor, tryMove: m => tryPlayerMove(m), unratedReason };
 }
 
 document.addEventListener('DOMContentLoaded', boot);
