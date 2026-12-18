@@ -2962,6 +2962,14 @@ function boot() {
     startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine' });
     flash(`🏁 Weekly challenge: beat the ${DIFFICULTY[state.preset].elo} bot in as few moves as you can. No takebacks or hints, or it won’t count.`, false, 7000);
   }
+  else if (q.get('strength') && DIFFICULTY[q.get('strength')]) {
+    // From the level test: set the suggested bot and start a game against it.
+    state.preset = q.get('strength'); $('difficulty').value = state.preset;
+    if ($('bot')) $('bot').value = '';
+    history.replaceState(null, '', '/');
+    startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine' });
+    flash(`🎯 Playing the ${DIFFICULTY[state.preset].elo} bot, the level the test suggested. Good luck!`, false, 6000);
+  }
   else if (q.get('review')) openSavedGame(q.get('review'));
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
   else if (q.get('explore')) exploreDbGame(q.get('explore'));

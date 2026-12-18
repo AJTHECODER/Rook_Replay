@@ -3518,6 +3518,63 @@ async function sendDailyReminders(env) {
   }
   return { sent, gone, tried: results.length };
 }
+async function leaderboardsApi(env, user) {
+  const me = user ? user.username : null;
+  const mark = (rows) => rows.map((r) => ({ ...r, me: r.username === me }));
+  const [puz, rush3, rush5, daily, games, ch, pros] = await Promise.all([
+    env.DB.prepare(`SELECT u.username, ROUND(p.rating) AS rating, p.played FROM puzzle_stats p JOIN users u ON u.id = p.user_id
+      WHERE u.role != 'admin' AND u.disabled = 0 AND p.played >= 20 ORDER BY p.rating DESC LIMIT 15`).all(),
+    env.DB.prepare(`SELECT u.username, p.rush3_best AS score FROM puzzle_stats p JOIN users u ON u.id = p.user_id
+      WHERE u.role != 'admin' AND u.disabled = 0 AND p.rush3_best > 0 ORDER BY p.rush3_best DESC LIMIT 10`).all(),
+    env.DB.prepare(`SELECT u.username, p.rush5_best AS score FROM puzzle_stats p JOIN users u ON u.id = p.user_id
+      WHERE u.role != 'admin' AND u.disabled = 0 AND p.rush5_best > 0 ORDER BY p.rush5_best DESC LIMIT 10`).all(),
+    (async () => {
+      await env.DB.prepare(DAILY_TABLE).run();
+      return env.DB.prepare(`SELECT u.username, d.day FROM daily_puzzle d JOIN users u ON u.id = d.user_id
+        WHERE u.role != 'admin' AND u.disabled = 0 AND d.day >= ? ORDER BY u.username, d.day`).bind(new Date(Date.now() - 400 * DAY).toISOString().slice(0, 10)).all();
+    })(),
+    leaderboard(env).then((r) => r.json()),
+    challengeApi(env, null).then((r) => r.json()).catch(() => null),
+    (async () => {
+      await ensurePlanTables(env);
+      return env.DB.prepare("SELECT u.username FROM pro_plans p JOIN users u ON u.id = p.user_id WHERE p.pro_until > ?").bind(now()).all();
+    })()
+  ]);
+  const today = dayNum(new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10));
+  const byUser = /* @__PURE__ */ new Map();
+  for (const r of daily.results) {
+    if (!byUser.has(r.username)) byUser.set(r.username, /* @__PURE__ */ new Set());
+    byUser.get(r.username).add(dayNum(r.day));
+  }
+  const streaks = [];
+  for (const [username, days] of byUser) {
+    let d = days.has(today) ? today : today - 1, n = 0;
+    while (days.has(d)) {
+      n++;
+      d--;
+    }
+    if (n > 0) streaks.push({ username, streak: n });
+  }
+  streaks.sort((a, b) => b.streak - a.streak);
+  const rated = games.players.filter((p) => p.rating != null && p.rated_games >= 5).slice(0, 15).map((p) => ({ username: p.username, rating: p.rating, games: p.rated_games }));
+  let challenge = null;
+  if (ch) {
+    const w = challengeWeek();
+    const { results } = await env.DB.prepare(`SELECT u.username, MIN(g.ply_count) AS ply FROM games g JOIN users u ON u.id = g.user_id
+      WHERE g.preset = ? AND g.variant = 'standard' AND g.result = 'win' AND g.created_at >= ? AND g.created_at < ? AND g.extra LIKE '%"rated":true%' AND u.disabled = 0 AND u.role != 'admin'
+      GROUP BY u.id ORDER BY ply, MIN(g.created_at) LIMIT 3`).bind(w.target, w.start, w.end).all();
+    challenge = { elo: ch.elo, players: ch.players, top: mark(results.map((r) => ({ username: r.username, moves: Math.ceil(r.ply / 2) }))) };
+  }
+  return json({
+    pro: pros.results.map((r) => r.username),
+    games: mark(rated),
+    puzzles: mark(puz.results),
+    streaks: mark(streaks.slice(0, 10)),
+    rush3: mark(rush3.results),
+    rush5: mark(rush5.results),
+    challenge
+  }, 200, { "cache-control": "no-store" });
+}
 var FREE_LIMITS = { review: 5, puzzle: 15, rush: 5, weak: 1 };
 var FREE_REPERTOIRE_LINES = 3;
 var dayKey = () => new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10);
@@ -4889,6 +4946,7 @@ async function handleApi(request, env, path) {
   if (path === "/api/contact" && method === "POST") return contactSend(request, env);
   const user = await currentUser(request, env);
   if (path === "/api/challenge" && method === "GET") return challengeApi(env, user);
+  if (path === "/api/leaderboards" && method === "GET") return leaderboardsApi(env, user);
   if (path === "/api/push/key" && method === "GET") return json({ key: (await vapidKeys(env)).public_key });
   if (path === "/api/push/subscribe" && method === "POST") return pushSubscribe(request, env, user);
   if (path === "/api/push/unsubscribe" && method === "POST") return pushUnsubscribe(request, env);
@@ -4956,6 +5014,15 @@ async function handleApi(request, env, path) {
   if (path === "/api/pro/verify" && method === "POST") return verifyProPayment(request, env, user);
   if (path === "/api/puzzles/rush" && method === "POST") return puzzlesRush(request, env, user);
   if (path === "/api/puzzles/leaderboard" && method === "GET") return puzzlesLeaderboard(env);
+  if (path === "/api/puzzles/seed" && method === "POST") {
+    const b = await readJson(request);
+    if (!Number.isFinite(Number(b.rating))) return err("Bad rating.");
+    const r = Math.round(Math.max(400, Math.min(2600, Number(b.rating))));
+    const st = await puzzleStats(env, user);
+    if (st.played >= 10) return json({ ok: false, kept: Math.round(st.rating), reason: "You already have a puzzle rating from your puzzles." });
+    await env.DB.prepare("UPDATE puzzle_stats SET rating = ?, updated_at = ? WHERE user_id = ?").bind(r, now(), user.id).run();
+    return json({ ok: true, rating: r });
+  }
   if (path === "/api/mistakes" && method === "GET") return mistakesList(env, user);
   if (path === "/api/mistakes" && method === "POST") return mistakesSave(request, env, user);
   const mk = path.match(/^\/api\/mistakes\/(\d+)(\/result)?$/);
@@ -5026,7 +5093,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
     { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
   );
 }
-var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/pro", "/challenge", "/puzzles", "/lessons", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/analysis"]);
+var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/pro", "/challenge", "/level", "/leaderboard", "/puzzles", "/lessons", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/analysis"]);
 var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
 var VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path TEXT NOT NULL, ref TEXT, vid TEXT NOT NULL, member INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL)";
 async function logVisit(request, env, url) {
@@ -5595,6 +5662,17 @@ async function handle(request, env, ctx) {
       if (r.ok) r.headers.set("cache-control", "public, max-age=86400");
       return r;
     }
+    if ((path === "/embed/daily" || path === "/embed") && (request.method === "GET" || request.method === "HEAD")) {
+      const res = await env.ASSETS.fetch(new Request(new URL(path === "/embed" ? "/embedinfo" : "/embed", url).toString(), { headers: request.headers }));
+      const r = new Response(res.body, res);
+      r.headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+      if (path === "/embed/daily") {
+        r.headers.set("Content-Security-Policy", "frame-ancestors *");
+        r.headers.set("Cache-Control", "public, max-age=600");
+        r.headers.delete("X-Frame-Options");
+      }
+      return r;
+    }
     if (path === "/sitemap-games.xml" && env.DB) return gamesSitemap(env);
     if (env.DB && (path === "/games" || path === "/games/")) return gamesIndex(env, request);
     {
@@ -5603,6 +5681,8 @@ async function handle(request, env, ctx) {
     }
     if (path === "/robots.txt") return new Response(`User-agent: *
 Allow: /$
+Allow: /level$
+Allow: /embed$
 Allow: /privacy
 Allow: /credits
 Allow: /terms$
@@ -5658,7 +5738,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
       const u = await currentUser(request, env);
       return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
     }
-    const isPage = clean === "/guest" || clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/vision" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === "/guest" || clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/vision" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -5675,7 +5755,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/game-of-the-week") return publicPage(await page(env, request, "/gotw"), url.origin);
     if (clean === "/guest") {
       const keep = new URLSearchParams();
-      for (const k of ["practice", "fen", "side"]) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
+      for (const k of ["practice", "fen", "side", "strength"]) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
       const to = "/" + (keep.toString() ? "?" + keep.toString() : "");
       return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, "set-cookie": "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure" } });
     }
@@ -5708,6 +5788,8 @@ Sitemap: ${url.origin}/sitemap-games.xml
       return r;
     }
     if (clean === "/challenge") return page(env, request, "/challenge");
+    if (clean === "/level") return page(env, request, "/level");
+    if (clean === "/leaderboard") return page(env, request, "/leaderboard");
     if (clean === "/analysis") return page(env, request, "/analysis");
     if (clean === "/repertoire") return page(env, request, "/repertoire");
     if (clean === "/play") return page(env, request, "/play");

@@ -6,7 +6,7 @@ import { createHash } from 'crypto';
 const PWA_HEAD = readFileSync('../src/pwa-head.html', 'utf8');
 // The menu bar (src/nav.html) goes at the top of every page except the logged-out ones and the full-screen clock.
 const NAV = readFileSync('../src/nav.html', 'utf8');
-const NO_NAV = ['login.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'clock.html', 'share.html'];
+const NO_NAV = ['login.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'clock.html', 'share.html', 'embed.html'];
 const withNav = (html, name) => NO_NAV.includes(name) ? html : html.replace(/<body[^>]*>/, m => m + '\n' + NAV);
 const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </head>'); return html.replace('</head>', () => PWA_HEAD + '</head>'); };
 
@@ -19,6 +19,7 @@ const SEO = {
   'endgames.html': ['/endgames', 'Endgame studies · CheckBlitz', 'Practise key chess endgame positions against full-strength Stockfish, each with a goal to reach. Free, no account needed.'],
   'tablebase.html': ['/endgames/tablebase', 'Endgame tablebase · CheckBlitz', 'Set up any chess endgame with up to 7 pieces and see the perfect result and best moves from the tablebase.'],
   'coords.html': ['/coords', 'Coordinates trainer · CheckBlitz', 'Learn the chessboard squares fast: a free coordinates trainer for beginners.'],
+  'level.html': ['/level', 'What’s your chess level? Free 2-minute test · CheckBlitz', 'Solve up to 8 puzzles that adapt to you and find your chess level in about 2 minutes. Get the right bot, puzzles and lessons for you. Free.'],
   'gif.html': ['/gif', 'Chess game to GIF maker · CheckBlitz', 'Turn any chess game into an animated GIF in seconds. Paste a PGN, choose the size and speed, and download. Free, no account needed.'],
   'gotw.html': ['/game-of-the-week', 'Game of the week · CheckBlitz', 'The best chess game played on CheckBlitz each week: a win against a strong Stockfish bot, move by move.'],
   'vision.html': ['/vision', 'Chess vision trainer · CheckBlitz', 'Train your chess vision: spot free pieces, find every check, and tell safe pieces from pieces in danger. Free 60-second drills.'],
@@ -45,7 +46,9 @@ async function page(entry, template, out) {
   });
   const js = res.outputFiles[0].text;
   if (/<\/script/i.test(js)) throw new Error(entry + ' contains </script');
-  const html = withSeo(withNav(withPwa(readFileSync('../src/' + template, 'utf8')), out), out).replace('/*__APP__*/', () => js);
+  // The embeddable puzzle runs inside other websites: no install code (service worker) there.
+  const src = readFileSync('../src/' + template, 'utf8');
+  const html = withSeo(withNav(out === 'embed.html' ? src : withPwa(src), out), out).replace('/*__APP__*/', () => js);
   writeFileSync('../public/' + out, html);
   console.log(out, (html.length / 1024).toFixed(0), 'KB');
 }
@@ -86,7 +89,9 @@ await page('achievements.js', 'achievements.html', 'achievements.html');
 
 await page('game.js', 'gamepage.html', 'gamepage.html');
 await page('gif.js', 'gif.html', 'gif.html');
-for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'blindfold.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html']) writeFileSync('../public/' + f, withNav(withPwa(readFileSync('../src/' + f, 'utf8')), f));
+await page('level.js', 'level.html', 'level.html');
+await page('embed.js', 'embed.html', 'embed.html');
+for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'blindfold.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html']) writeFileSync('../public/' + f, withNav(withPwa(readFileSync('../src/' + f, 'utf8')), f));
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',

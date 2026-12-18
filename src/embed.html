@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Daily chess puzzle · CheckBlitz</title>
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --bad:#e07a5f; }
+body.light { --bg:#ffffff; --panel:#f1f3f5; --text:#1b1e23; --muted:#5f6670; --accent:#3d7a2a; --line:#d5d9de; --bad:#b4442c; }
+* { box-sizing:border-box; }
+html, body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.box { max-width:480px; margin:0 auto; padding:10px; }
+.top { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; gap:8px; }
+.top b { font-size:15px; } .top span { color:var(--muted); font-size:12px; }
+.status { min-height:38px; margin:8px 0 6px; font-weight:600; } .status.good { color:var(--accent); } .status.bad { color:var(--bad); }
+.row { display:flex; gap:6px; }
+.row button { flex:1; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 4px; font-weight:600; font-size:13px; cursor:pointer; min-height:40px; }
+.foot { display:flex; justify-content:space-between; align-items:center; margin-top:8px; font-size:12px; color:var(--muted); }
+.foot a { color:var(--accent); font-weight:700; text-decoration:none; }
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="top"><b>♟ Daily chess puzzle</b><span id="date"></span></div>
+  <div id="board"></div>
+  <div class="status" id="status">Loading…</div>
+  <div class="row"><button id="b-hint" type="button">💡 Hint</button><button id="b-answer" type="button">Show answer</button><button id="b-again" type="button">↺ Retry</button></div>
+  <div class="foot"><span>A new puzzle every day</span><a href="https://checkblitz.com/puzzles?mode=daily" target="_blank" rel="noopener">More at checkblitz.com ↗</a></div>
+</div>
+<script>/*__APP__*/</script>
+</body>
+</html>

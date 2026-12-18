@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<meta name="robots" content="noindex">
+<title>Leaderboards · CheckBlitz</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --gold:#f2c94c; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:1100px; margin:0 auto; padding:18px 12px 40px; } a { color:var(--accent); }
+h1 { font-size:26px; margin:0 0 4px; } .intro { color:var(--muted); margin:0 0 16px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:14px; }
+.card { background:var(--panel); border-radius:12px; padding:14px 16px; }
+h2 { font-size:15px; margin:0 0 2px; } .sub { color:var(--muted); font-size:13px; margin:0 0 10px; }
+table { width:100%; border-collapse:collapse; font-size:14px; }
+td { padding:6px 4px; border-bottom:1px solid var(--line); } tr:last-child td { border-bottom:0; }
+td.n { width:34px; color:var(--muted); font-weight:700; } td.v { text-align:right; font-weight:800; white-space:nowrap; }
+tr.top1 td.n { color:var(--gold); } tr.me td { background:#2c4a24; }
+td a { color:var(--text); text-decoration:none; } td a:hover { text-decoration:underline; }
+.pro { background:var(--gold); color:#2a2000; font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; }
+.empty { color:var(--muted); font-size:14px; margin:6px 0; }
+.share { margin-top:14px; } .share button { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:9px 14px; font-weight:700; cursor:pointer; }
+.muted { color:var(--muted); } .small { font-size:13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🏆 Leaderboards</h1>
+  <p class="intro">The best CheckBlitz players right now. Climb a board by playing rated games, solving puzzles, keeping your daily-puzzle streak and beating the weekly challenge.</p>
+  <div class="grid" id="grid"><div class="card"><p class="empty">Loading…</p></div></div>
+  <div class="share"><button id="b-share" type="button">📣 Share the leaderboards</button> <span class="muted small" id="me-note"></span></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let PRO = new Set();
+function board(title, sub, rows, value, link) {
+  const body = rows && rows.length
+    ? `<table>${rows.map((r, i) => `<tr class="${i === 0 ? 'top1' : ''}${r.me ? ' me' : ''}"><td class="n">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</td><td><a href="/profile?u=${encodeURIComponent(r.username)}">${esc(r.username)}</a>${PRO.has(r.username) ? '<span class="pro">⭐ PRO</span>' : ''}</td><td class="v">${value(r)}</td></tr>`).join('')}</table>`
+    : '<p class="empty">Nobody here yet. Be the first!</p>';
+  return `<div class="card"><h2>${title}</h2><p class="sub">${sub}${link ? ` · <a href="${link[1]}">${link[0]}</a>` : ''}</p>${body}</div>`;
+}
+(async () => {
+  const d = await (await fetch('/api/leaderboards', { credentials: 'same-origin' })).json();
+  PRO = new Set(d.pro || []);
+  const ch = d.challenge;
+  $('grid').innerHTML = [
+    board('♟️ Game rating', 'Rated games against the bots (at least 5)', d.games, r => r.rating, ['Play', '/']),
+    board('🧩 Puzzle rating', 'At least 20 rated puzzles', d.puzzles, r => r.rating, ['Puzzles', '/puzzles']),
+    board('🔥 Daily-puzzle streak', 'Days in a row solving the daily puzzle', d.streaks, r => r.streak + (r.streak === 1 ? ' day' : ' days'), ['Today’s puzzle', '/puzzles?mode=daily']),
+    ch ? board(`🏁 Weekly challenge: the ${ch.elo} bot`, `Fewest moves to win this week (top 3; full list for Pro)`, ch.top, r => r.moves + ' moves', ['Play the challenge', '/challenge']) : '',
+    board('⚡ Puzzle Rush (3 min)', 'Most puzzles solved in 3 minutes', d.rush3, r => r.score, ['Rush', '/puzzles?mode=rush']),
+    board('⚡ Puzzle Rush (5 min)', 'Most puzzles solved in 5 minutes', d.rush5, r => r.score, ['Rush', '/puzzles?mode=rush']),
+  ].join('');
+  const mine = [...(d.games || []), ...(d.puzzles || []), ...(d.streaks || [])].some(r => r.me);
+  if (mine) $('me-note').textContent = 'You’re on the board, highlighted in green!';
+  window.__lb = d;
+})();
+$('b-share').onclick = () => {
+  const text = 'Check out the CheckBlitz chess leaderboards. Can you make the top 10?', url = 'https://checkblitz.com/leaderboard';
+  if (navigator.share) navigator.share({ title: 'CheckBlitz leaderboards', text, url }).catch(() => {});
+  else navigator.clipboard.writeText(text + ' ' + url).then(() => { $('b-share').textContent = 'Copied!'; });
+};
+</script>
+</body>
+</html>
