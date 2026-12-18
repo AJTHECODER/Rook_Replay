@@ -4,6 +4,7 @@ import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare, squareFile, squareRank, opposite } from 'chessops/util';
 import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
+import { useQuota, limitHtml, proLockHtml } from './plan.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -100,7 +101,21 @@ async function pickPuzzle(target, opts = {}) {
 }
 
 // ---------------------------------------------------------------- puzzle flow
+// Daily limits (Free and Pro): returns false and shows a message when today's allowance is used up.
+async function gate(kind, ref) {
+  const q = await useQuota(kind, ref);
+  if (q.ok) return true;
+  showLimit(limitHtml(kind, q));
+  return false;
+}
+function showLimit(html) {
+  P = null; render();
+  setStatus('neutral', 'Daily limit reached.');
+  $('limit-box').innerHTML = html;
+  $('b-next').hidden = true;
+}
 function startPuzzle(pz, kind) {
+  $('limit-box').innerHTML = '';
   const setup = parseFen(pz.fen).unwrap();
   const pos = Chess.fromSetup(setup).unwrap();
   P = { ...pz, kind, pos, idx: 0, color: pz.noSetup ? pos.turn : opposite(pos.turn), failed: false, helped: false, done: false, last: null, reported: false, ratingBefore: stats ? stats.rating : null };
@@ -206,6 +221,7 @@ async function report(ok) {
   try {
     const r = await post('/api/puzzles/result', { id: P.id, band: P.band, ok });
     const j = await r.json();
+    if (r.status === 402) { $('limit-box').innerHTML = limitHtml('puzzle', { used: j.used, limit: j.max }); return; }
     if (!r.ok) return;
     if (j.rated) {
       stats.rating = j.rating; stats.played++; if (ok) stats.solved++; stats.streak = ok ? stats.streak + 1 : 0; stats.best_streak = Math.max(stats.best_streak, stats.streak);
@@ -243,7 +259,9 @@ function mistakePuzzle(it) {
 }
 async function loadMistakes() {
   try {
-    const j = await (await api('/api/mistakes')).json();
+    const r = await api('/api/mistakes');
+    const j = await r.json();
+    if (r.status === 402) { mkLocked = true; mkCounts = mkCounts || { total: 0, due: 0, learned: 0 }; renderMistakeCounts(); return; }
     mkCounts = j.counts;
     const seen = new Set(mkQueue.map(x => x.id).concat(P && P.kind === 'mistake' ? [P.id] : []));
     for (const it of j.items || []) if (!seen.has(it.id)) mkQueue.push(it);
@@ -261,8 +279,11 @@ function whenText(ms) {
   const h = Math.round(m / 60); if (h < 36) return `in ${h} hour${h === 1 ? '' : 's'}`;
   const d = Math.round(h / 24); return `in ${d} day${d === 1 ? '' : 's'}`;
 }
+let mkLocked = false; // Free plan: your mistakes as puzzles is a Pro feature
 async function mistakeNext() {
+  if (guest) { showLimit(limitHtml('mistakes', { signup: true })); return; }
   if (!mkQueue.length) await loadMistakes();
+  if (mkLocked) { showLimit(proLockHtml('Your mistakes as puzzles', 'After each game, the mistakes you made come back as puzzles until you’ve learned them. Your mistakes are still being saved, so they’ll be waiting for you.')); setStatus('neutral', 'A Pro feature.'); return; }
   const it = mkQueue.shift();
   if (!it) {
     P = null; render();
@@ -301,16 +322,26 @@ async function mistakeDelete() {
 }
 
 async function nextPuzzle() {
-  if (mode === 'rated') startPuzzle(await pickPuzzle(stats.rating + (Math.random() * 160 - 70)), 'rated');
-  else if (mode === 'themes') startPuzzle(await pickPuzzle(stats.rating + (Math.random() * 160 - 70), { theme }), 'theme');
+  $('limit-box').innerHTML = '';
+  if (mode === 'rated') {
+    const pz = await pickPuzzle(stats.rating + (Math.random() * 160 - 70));
+    if (mode === 'rated' && await gate('puzzle', pz.id)) startPuzzle(pz, 'rated');
+  } else if (mode === 'themes') {
+    // Training a weak tactic: Free accounts get one tactic a day; each puzzle also counts as a rated puzzle.
+    if (!await gate('weak', theme)) return;
+    const pz = await pickPuzzle(stats.rating + (Math.random() * 160 - 70), { theme });
+    if (mode === 'themes' && await gate('puzzle', pz.id)) startPuzzle(pz, 'theme');
+  }
   else if (mode === 'daily') startDaily();
   else if (mode === 'rush') rushStart();
   else if (mode === 'mistakes') mistakeNext();
 }
 
 // ---------------------------------------------------------------- Puzzle Sprint
-function rushStart() {
+async function rushStart() {
   if (rush && rush.timer) clearInterval(rush.timer);
+  if (!await gate('rush', Date.now().toString(36) + Math.random().toString(36).slice(2, 6))) { rush = null; $('rush-top').hidden = true; return; }
+  $('limit-box').innerHTML = '';
   const mins = $('rush-mode').value === '5' ? 5 : 3;
   rush = { mode: String(mins), end: Date.now() + mins * 60000, score: 0, strikes: 0, used: new Set(), over: false, timer: null };
   rush.timer = setInterval(rushTick, 100);
@@ -542,6 +573,7 @@ function setupInput() {
 // ---------------------------------------------------------------- tabs & boot
 function setMode(m) {
   mode = m;
+  $('limit-box').innerHTML = '';
   for (const t of ['rated', 'rush', 'daily', 'themes', 'mistakes']) {
     $('t-' + t).classList.toggle('on', t === m);
     $('side-' + t).hidden = t !== m;

@@ -78,6 +78,7 @@ textarea { width:100%; min-height:110px; }
 [hidden] { display:none !important; }
 .elo { color: var(--muted); font-size: 12px; margin-left: 3px; }
 .elo.peak { color: #c9a227; cursor: help; }
+.pro-tag { background:#f2c94c; color:#2a2000; font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:3px; }
 </style>
 </head>
 <body>
@@ -87,13 +88,14 @@ textarea { width:100%; min-height:110px; }
     <div><span class="muted" id="db-status">Loading…</span> <button class="small" id="db-reload">Refresh</button></div>
   </header>
   <div class="tabs">
-    <button id="t-explorer">Opening explorer</button>
+    <button id="t-explorer">Opening explorer <span class="pro-tag" id="ex-pro" hidden>⭐ Pro</span></button>
     <button id="t-famous">⭐ Famous games</button>
     <button id="t-search">Search games</button>
     <button id="t-openings">Openings (A–E)</button>
     <button id="t-import" hidden>Import &amp; sources</button>
   </div>
 
+  <section id="ex-lock" hidden></section>
   <section id="explorer">
     <div class="two">
       <div class="card">

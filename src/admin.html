@@ -75,6 +75,21 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
   </section>
 
   <section class="card">
+    <h2>⭐ Pro codes</h2>
+    <p class="muted" style="margin:0 0 10px">Each code gives one person Pro for the number of days you choose. They enter it on the <a href="/pro">Pro page</a>.</p>
+    <form id="f-pro">
+      <div class="grid">
+        <div><label for="p-count">How many codes</label><input id="p-count" type="number" min="1" max="50" value="1"></div>
+        <div><label for="p-days">Pro for (days)</label><input id="p-days" type="number" min="1" max="3650" value="30"></div>
+        <div style="grid-column:1/-1"><label for="p-note">Note (who is it for?)</label><input id="p-note" maxlength="80" placeholder="e.g. Ravi, paid by UPI"></div>
+      </div>
+      <button class="primary" type="submit" style="margin-top:12px">Create Pro code</button>
+    </form>
+    <div class="new" id="new-pro" hidden></div>
+    <div class="scroll" style="margin-top:12px"><table class="tbl"><thead><tr><th>Code</th><th>Days</th><th>Used by</th><th>Note</th><th>Created</th></tr></thead><tbody id="pro-codes"></tbody></table></div>
+  </section>
+
+  <section class="card">
     <h2>Invite codes</h2>
     <div class="scroll"><table class="tbl"><thead><tr><th>Code</th><th>Status</th><th>Used</th><th>Used by</th><th>Note</th><th>Type</th><th>Expires</th><th></th></tr></thead><tbody id="codes"></tbody></table></div>
   </section>
@@ -121,6 +136,20 @@ async function loadVisits() {
   $('vs-pages').innerHTML = v.pages.map(p => `<tr><td>${esc(p.path)}</td><td>${p.views}</td><td>${p.visitors}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No visits yet.</td></tr>';
   $('vs-refs').innerHTML = v.refs.map(r => `<tr><td>${esc(r.ref)}</td><td>${r.visitors}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">No links from other sites yet.</td></tr>';
 }
+async function loadProCodes() {
+  const { codes } = await api('/api/admin/pro-codes');
+  $('pro-codes').innerHTML = codes.map(c => `<tr><td><code>${esc(c.code)}</code></td><td>${c.days}</td><td>${c.used_by ? esc(c.used_by) + ' <span class="muted">' + new Date(c.used_at).toLocaleDateString() + '</span>' : '<span class="muted">not used</span>'}</td><td>${esc(c.note || '')}</td><td>${new Date(c.created_at).toLocaleDateString()}</td></tr>`).join('')
+    || '<tr><td colspan="5" class="muted">No Pro codes yet.</td></tr>';
+}
+$('f-pro').onsubmit = async e => {
+  e.preventDefault();
+  const res = await api('/api/admin/pro-codes', 'POST', { count: $('p-count').value, days: $('p-days').value, note: $('p-note').value });
+  const box = $('new-pro'); box.hidden = false;
+  box.innerHTML = `<div class="muted" style="margin-bottom:6px">New Pro code${res.codes.length > 1 ? 's' : ''} (${res.days} days each):</div>` +
+    res.codes.map(c => `<div><code>${esc(c)}</code> <button class="small" type="button" data-pcopy="${esc(c)}">Copy</button></div>`).join('');
+  for (const b of box.querySelectorAll('[data-pcopy]')) b.onclick = () => { navigator.clipboard.writeText(b.dataset.pcopy).then(() => flash('Copied')); };
+  loadProCodes();
+};
 async function loadCodes() {
   const { codes } = await api('/api/admin/codes');
   const nowMs = Date.now();
@@ -181,7 +210,7 @@ document.addEventListener('click', async e => {
   const { user } = await api('/api/me');
   window.ME = user.username;
   $('me').textContent = 'Signed in as ' + user.username;
-  await Promise.all([loadCodes(), loadUsers(), loadVisits().catch(() => { $('vs-sum').textContent = 'Visitor stats are not available yet.'; })]);
+  await Promise.all([loadCodes(), loadProCodes(), loadUsers(), loadVisits().catch(() => { $('vs-sum').textContent = 'Visitor stats are not available yet.'; })]);
 })();
 </script>
 </body>

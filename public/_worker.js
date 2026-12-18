@@ -3245,6 +3245,91 @@ async function listGames(env, user) {
   }
   return json({ games: results });
 }
+var FREE_LIMITS = { review: 5, puzzle: 15, rush: 5, weak: 1 };
+var FREE_REPERTOIRE_LINES = 3;
+var dayKey = () => new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10);
+var planTables = false;
+async function ensurePlanTables(env) {
+  if (planTables) return;
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS pro_plans (user_id INTEGER PRIMARY KEY, pro_until INTEGER NOT NULL, updated_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS usage (user_id INTEGER NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, day, kind, ref))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS pro_codes (code TEXT PRIMARY KEY, days INTEGER NOT NULL, note TEXT, created_by INTEGER, created_at INTEGER NOT NULL, used_by INTEGER, used_at INTEGER)")
+  ]);
+  planTables = true;
+}
+async function planOf(env, user) {
+  if (!user) return { pro: false, pro_until: null };
+  if (user.role === "admin") return { pro: true, pro_until: null };
+  await ensurePlanTables(env);
+  const r = await env.DB.prepare("SELECT pro_until FROM pro_plans WHERE user_id = ?").bind(user.id).first();
+  const until = r ? r.pro_until : null;
+  return { pro: !!(until && until > now()), pro_until: until };
+}
+async function useQuota(env, user, kind, ref) {
+  const limit = FREE_LIMITS[kind];
+  if (!limit) return { ok: true };
+  const plan = await planOf(env, user);
+  if (plan.pro) return { ok: true, pro: true };
+  await ensurePlanTables(env);
+  const day = dayKey();
+  ref = String(ref || "").slice(0, 80) || "x";
+  const had = await env.DB.prepare("SELECT 1 FROM usage WHERE user_id = ? AND day = ? AND kind = ? AND ref = ?").bind(user.id, day, kind, ref).first();
+  const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND day = ? AND kind = ?").bind(user.id, day, kind).first();
+  if (had) return { ok: true, used: n, limit };
+  if (n >= limit) return { ok: false, used: n, limit };
+  await env.DB.prepare("INSERT OR IGNORE INTO usage (user_id, day, kind, ref, created_at) VALUES (?, ?, ?, ?, ?)").bind(user.id, day, kind, ref, now()).run();
+  return { ok: true, used: n + 1, limit };
+}
+var limitErr = (kind, q) => json({ error: "Daily limit reached.", limit: true, kind, used: q.used, max: q.limit }, 402);
+async function planInfo(env, user) {
+  const plan = await planOf(env, user);
+  await ensurePlanTables(env);
+  const { results } = await env.DB.prepare("SELECT kind, COUNT(*) AS n FROM usage WHERE user_id = ? AND day = ? GROUP BY kind").bind(user.id, dayKey()).all();
+  const used = Object.fromEntries(Object.keys(FREE_LIMITS).map((k) => [k, 0]));
+  for (const r of results) used[r.kind] = r.n;
+  return json({ ...plan, limits: FREE_LIMITS, repertoireLines: FREE_REPERTOIRE_LINES, used });
+}
+async function quotaApi(request, env, user) {
+  const b = await readJson(request);
+  if (!FREE_LIMITS[b.kind]) return err("Unknown feature.");
+  const q = await useQuota(env, user, b.kind, b.ref);
+  return q.ok ? json(q) : limitErr(b.kind, q);
+}
+async function redeemPro(request, env, user) {
+  await ensurePlanTables(env);
+  const b = await readJson(request);
+  const code = String(b.code || "").trim().toUpperCase();
+  if (!/^PRO-[A-Z0-9-]{4,24}$/.test(code)) return err("That code doesn\u2019t look right. Pro codes start with PRO-.");
+  const c = await env.DB.prepare("SELECT days, used_by FROM pro_codes WHERE code = ?").bind(code).first();
+  if (!c) return err("That code doesn\u2019t exist.");
+  if (c.used_by) return err(c.used_by === user.id ? "You already used this code." : "That code has already been used.");
+  const cur = await planOf(env, user);
+  const from = Math.max(now(), cur.pro_until || 0), until = from + c.days * 864e5;
+  const res = await env.DB.prepare("UPDATE pro_codes SET used_by = ?, used_at = ? WHERE code = ? AND used_by IS NULL").bind(user.id, now(), code).run();
+  if (!res.meta.changes) return err("That code has already been used.");
+  await env.DB.prepare("INSERT INTO pro_plans (user_id, pro_until, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET pro_until = excluded.pro_until, updated_at = excluded.updated_at").bind(user.id, until, now()).run();
+  return json({ ok: true, pro: true, pro_until: until, days: c.days });
+}
+async function adminProCodes(env) {
+  await ensurePlanTables(env);
+  const { results } = await env.DB.prepare(`SELECT c.code, c.days, c.note, c.created_at, c.used_at, u.username AS used_by
+    FROM pro_codes c LEFT JOIN users u ON u.id = c.used_by ORDER BY c.created_at DESC LIMIT 200`).all();
+  return json({ codes: results });
+}
+async function adminMakeProCodes(request, env, user) {
+  await ensurePlanTables(env);
+  const b = await readJson(request);
+  const days = Math.max(1, Math.min(3650, parseInt(b.days, 10) || 30)), count = Math.max(1, Math.min(50, parseInt(b.count, 10) || 1));
+  const note = String(b.note || "").slice(0, 80) || null;
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", codes = [];
+  for (let i = 0; i < count; i++) {
+    const r = crypto.getRandomValues(new Uint8Array(8));
+    codes.push("PRO-" + [...r].map((x) => abc[x % abc.length]).join("").replace(/(.{4})(.{4})/, "$1-$2"));
+  }
+  await env.DB.batch(codes.map((c) => env.DB.prepare("INSERT INTO pro_codes (code, days, note, created_by, created_at) VALUES (?, ?, ?, ?, ?)").bind(c, days, note, user.id, now())));
+  return json({ codes, days });
+}
 var extraTablesReady = false;
 async function ensureExtraTables(env) {
   if (extraTablesReady) return;
@@ -3382,6 +3467,16 @@ async function putRepertoire(request, env, user) {
     return err("Expected JSON.");
   }
   if (!data || typeof data !== "object") return err("Bad repertoire.");
+  const lines = (d, side) => d && Array.isArray(d[side]) ? d[side].length : 0;
+  const old = await env.DB.prepare("SELECT data FROM repertoire WHERE user_id = ?").bind(user.id).first();
+  let had = null;
+  try {
+    had = old ? JSON.parse(old.data) : null;
+  } catch (e) {
+  }
+  const over = (side) => lines(data, side) > Math.max(FREE_REPERTOIRE_LINES, lines(had, side));
+  if ((over("white") || over("black")) && !(await planOf(env, user)).pro)
+    return json({ error: `Free accounts can save ${FREE_REPERTOIRE_LINES} lines for each colour. Get Pro for unlimited lines.`, limit: true, kind: "repertoire" }, 402);
   await env.DB.prepare("INSERT INTO repertoire (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at").bind(user.id, JSON.stringify(data), now()).run();
   return json({ ok: true });
 }
@@ -3930,6 +4025,8 @@ async function puzzlesResult(request, env, user) {
   if (seen) {
     return json({ rated: false, rating: Math.round(st.rating), delta: 0 });
   }
+  const q = await useQuota(env, user, "puzzle", id);
+  if (!q.ok) return limitErr("puzzle", q);
   const K = st.played < 20 ? 60 : st.played < 60 ? 32 : 20;
   const expected = 1 / (1 + Math.pow(10, (pz[3] - st.rating) / 400));
   const rating = Math.max(100, Math.min(3500, st.rating + K * (ok - expected)));
@@ -4050,6 +4147,7 @@ async function mistakesCount(env, user) {
   return r ? r.n : 0;
 }
 async function mistakesList(env, user) {
+  if (!(await planOf(env, user)).pro) return json({ error: "Your mistakes as puzzles is a Pro feature.", pro_only: true }, 402);
   await ensureMistakes(env);
   const { results } = await env.DB.prepare("SELECT id, data, box, due_at, tries, solved, repeats FROM mistakes WHERE user_id = ? AND due_at <= ? AND box < 5 ORDER BY due_at, id LIMIT 60").bind(user.id, now()).all();
   const c = await env.DB.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN box >= 5 THEN 1 ELSE 0 END) AS learned,
@@ -4171,7 +4269,7 @@ async function handleApi(request, env, path) {
   if (sg && method === "GET") return sharedGame(env, sg[1]);
   if (path === "/api/tablebase" && method === "GET") return tablebase(env, new URL(request.url));
   const user = await currentUser(request, env);
-  if (path === "/api/me" && method === "GET") return user ? json({ user }) : err("Not logged in.", 401);
+  if (path === "/api/me" && method === "GET") return user ? json({ user: { ...user, ...await planOf(env, user) } }) : err("Not logged in.", 401);
   if (!user) return err("Not logged in.", 401);
   if (path === "/api/password" && method === "POST") return changePassword(request, env, user);
   if (path === "/api/games" && method === "POST") return saveGame(request, env, user);
@@ -4214,6 +4312,9 @@ async function handleApi(request, env, path) {
   if (path === "/api/puzzles/me" && method === "GET") return puzzlesMe(env, user);
   if (path === "/api/puzzles/themes" && method === "GET") return puzzlesThemes(env, user);
   if (path === "/api/puzzles/result" && method === "POST") return puzzlesResult(request, env, user);
+  if (path === "/api/plan" && method === "GET") return planInfo(env, user);
+  if (path === "/api/quota" && method === "POST") return quotaApi(request, env, user);
+  if (path === "/api/pro/redeem" && method === "POST") return redeemPro(request, env, user);
   if (path === "/api/puzzles/rush" && method === "POST") return puzzlesRush(request, env, user);
   if (path === "/api/puzzles/leaderboard" && method === "GET") return puzzlesLeaderboard(env);
   if (path === "/api/mistakes" && method === "GET") return mistakesList(env, user);
@@ -4234,6 +4335,8 @@ async function handleApi(request, env, path) {
   if (path.startsWith("/api/admin/")) {
     if (user.role !== "admin") return err("Admins only.", 403);
     if (path === "/api/admin/codes" && method === "GET") return adminListCodes(env);
+    if (path === "/api/admin/pro-codes" && method === "GET") return adminProCodes(env);
+    if (path === "/api/admin/pro-codes" && method === "POST") return adminMakeProCodes(request, env, user);
     if (path === "/api/admin/codes" && method === "POST") return adminCreateCodes(request, env, user);
     let m = path.match(/^\/api\/admin\/codes\/([A-Za-z0-9-]+)$/);
     if (m && method === "DELETE") return adminRevokeCode(env, m[1]);
@@ -4275,7 +4378,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
     { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
   );
 }
-var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/puzzles", "/lessons", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/clock", "/analysis"]);
+var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/pro", "/puzzles", "/lessons", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/clock", "/analysis"]);
 var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
 var VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path TEXT NOT NULL, ref TEXT, vid TEXT NOT NULL, member INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL)";
 async function logVisit(request, env, url) {
@@ -4397,7 +4500,7 @@ Sitemap: ${url.origin}/sitemap.xml
       const u = await currentUser(request, env);
       return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
     }
-    const isPage = clean === "/guest" || clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/privacy" || clean === "/credits" || clean === "/report";
+    const isPage = clean === "/guest" || clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/privacy" || clean === "/credits" || clean === "/report" || clean === "/pro";
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -4431,6 +4534,7 @@ Sitemap: ${url.origin}/sitemap.xml
     if (clean === "/coords") return page(env, request, "/coords");
     if (clean === "/blindfold") return page(env, request, "/blindfold");
     if (clean === "/report") return page(env, request, "/report");
+    if (clean === "/pro") return page(env, request, "/pro");
     if (clean === "/analysis") return page(env, request, "/analysis");
     if (clean === "/repertoire") return page(env, request, "/repertoire");
     if (clean === "/play") return page(env, request, "/play");

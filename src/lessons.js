@@ -6,6 +6,17 @@ import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
 import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
 import LESSONS from './lesson-data.json';
 import { LESSONS as ENDGAME_LESSONS } from './endgame-lessons.js';
+import { loadPlan, proLockHtml } from './plan.js';
+
+// Which lessons each plan can open. Guests: the first lesson of every section. Free: the basics plus the first
+// tactics, mates and endgame idea. Pro: everything.
+const FREE_PER_GROUP = { 'The pieces': 99, 'Special rules': 99, 'Opening principles': 99, 'Tactics': 4, 'Checkmate patterns': 3, 'Endgame ideas': 1 };
+let tier = 'pro'; // until the plan has loaded
+function lessonOpen(l) {
+  if (tier === 'pro') return true;
+  const i = LESSONS.filter(x => x.group === l.group).indexOf(l);
+  return i < (tier === 'guest' ? 1 : (FREE_PER_GROUP[l.group] ?? 1));
+}
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -70,6 +81,14 @@ function startLesson(lesson, i = 0) {
   $('hintbox').hidden = true; $('after').hidden = true; $('b-next').hidden = true; $('b-answer').hidden = true;
   setStatus('neutral', X.prompt);
   history.replaceState(null, '', '/lessons?l=' + L.id);
+  if (!lessonOpen(L)) {
+    S.busy = true; S.locked = true;
+    $('l-text').innerHTML = (tier === 'guest'
+      ? `<div style="background:#1f2a1c;border:1px solid #3f6a33;border-radius:12px;padding:14px 16px;margin:6px 0">🔒 <b>Create a free account</b> to open this lesson and many more.<br><a href="/login?signup=1" style="display:inline-block;margin-top:10px;background:#7fb069;color:#132010;font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px">Sign up free</a></div>`
+      : proLockHtml('This lesson', 'Free accounts get the basics and the first tactics and checkmate patterns. Pro opens every lesson.'));
+    setStatus('neutral', '🔒 ' + (tier === 'guest' ? 'Free account needed' : 'Pro lesson'));
+    $('hintbox').hidden = true; $('b-hint').hidden = true;
+  } else $('b-hint').hidden = false;
   renderList(); render();
 }
 // The moves accepted at this point of the exercise (empty when any checkmate is accepted).
@@ -280,7 +299,8 @@ function renderList() {
   for (const l of LESSONS) {
     if (l.group !== group) { group = l.group; html += `<div class="group">${esc(group)}</div>`; }
     const weak = l.puzzles && (themeVerdict(l.puzzles) || {}).kind === 'weak' ? '<span class="weak-tag" title="You find these puzzles hard. Practise them!">weak</span>' : '';
-    html += `<button class="lesson${L && L.id === l.id ? ' on' : ''}" data-id="${l.id}"><span class="tick">${done[l.id] ? '✓' : ''}</span>${esc(l.title)}${weak}<span class="g">${l.exercises.length} ${l.exercises.length === 1 ? 'exercise' : 'exercises'}</span></button>`;
+    const lock = lessonOpen(l) ? '' : `<span class="lock" title="${tier === 'guest' ? 'Free account needed' : 'Pro lesson'}">${tier === 'guest' ? '🔒' : '⭐'}</span>`;
+    html += `<button class="lesson${L && L.id === l.id ? ' on' : ''}${lock ? ' locked' : ''}" data-id="${l.id}"><span class="tick">${done[l.id] ? '✓' : ''}</span>${esc(l.title)}${lock}${weak}<span class="g">${l.exercises.length} ${l.exercises.length === 1 ? 'exercise' : 'exercises'}</span></button>`;
   }
   $('lesson-list').innerHTML = html;
   for (const b of $('lesson-list').querySelectorAll('.lesson')) b.onclick = () => { startLesson(LESSONS.find(l => l.id === b.dataset.id)); window.scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -356,6 +376,13 @@ function boot() {
   };
   const want = new URLSearchParams(location.search).get('l');
   startLesson(LESSONS.find(l => l.id === want) || LESSONS.find(l => !done[l.id]) || LESSONS[0]);
+  loadPlan().then(p => {
+    tier = p.pro ? 'pro' : p.guest ? 'guest' : 'free';
+    if (tier === 'pro') return;
+    const w = LESSONS.find(l => l.id === want);
+    startLesson(w || LESSONS.find(l => !done[l.id] && lessonOpen(l)) || LESSONS[0]);
+    renderList();
+  });
   loadThemeStats();
   syncDone();
   window.__lessons = { get S() { return S; }, get L() { return L; }, get xi() { return xi; }, LESSONS, startLesson, tryMove: (u) => tryMove(parseUci(u)), firstAnswer, done: () => done, get themeStats() { return themeStats; } };

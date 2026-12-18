@@ -5,6 +5,10 @@ import { makeSan, parseSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
 import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop, volume } from './style.js';
 import { loadOpenings, openingsList, openingFor } from './opening-names.js';
+import { loadPlan } from './plan.js';
+const FREE_LINES = 3; // per colour on the Free plan
+let pro = true;
+loadPlan().then(p => { pro = !!p.pro; });
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -70,6 +74,7 @@ function addLine(moves, name) {
     }
   }
   if (R[color].some(l => l.moves.join(' ') === moves.join(' '))) return 'That line is already in your repertoire.';
+  if (!pro && R[color].length >= FREE_LINES) return `PRO:Free accounts can save ${FREE_LINES} lines for each colour.`;
   const on = openingFor(replay(moves).sans);
   R[color].push({ name: name || (on ? on.name : 'My line'), moves: moves.slice() });
   persist(); return null;
@@ -255,7 +260,10 @@ async function boot() {
   $('t-black').onclick = () => { if (D) return; side = 'black'; B.moves = []; render(); renderSide(); };
   $('b-undo').onclick = () => { B.moves.pop(); render(); };
   $('b-clear').onclick = () => { B.moves = []; render(); };
-  $('b-save').onclick = () => { const e = addLine(B.moves); $('err').textContent = e || ''; if (!e) setStatus('good', 'Line saved to your repertoire.'); renderSide(); };
+  $('b-save').onclick = () => {
+    const e = addLine(B.moves);
+    if (e && e.startsWith('PRO:')) { $('err').innerHTML = e.slice(4) + ' <a href="/pro" style="color:#f2c94c;font-weight:700">⭐ Get Pro</a> for unlimited lines.'; return; }
+    $('err').textContent = e || ''; if (!e) setStatus('good', 'Line saved to your repertoire.'); renderSide(); };
   $('b-train').onclick = () => startDrill(false);
   $('b-all').onclick = () => startDrill(true);
   $('b-hint').onclick = () => { if (!D) return; const want = normalizeMove(D.pos, parseUci(D.answer)); D.wrong = Math.max(D.wrong, 1); hintSq = want.from; setStatus('neutral', `Your repertoire move: ${makeSan(D.pos, want)}`); render(); };

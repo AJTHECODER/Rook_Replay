@@ -193,6 +193,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   #cb-nav .nv-burger { padding:6px 4px 6px 6px; }
   #cb-nav #nv-login { padding:5px 8px; font-size:12px; }
 }
+.nv-pro { background:#f2c94c; color:#2a2000; font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
@@ -251,9 +252,10 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
       <a href="/stats" class="nv-chip" id="ub-rating" hidden></a>
       <a href="/stats#goals" class="nv-chip" id="ub-streak" hidden></a>
       <div class="nv-grp" id="nv-account" hidden>
-        <button class="nv-top nv-user" aria-label="Account"><span>👤</span><span class="nm" id="ub-name"></span><span class="nv-caret">▾</span></button>
+        <button class="nv-top nv-user" aria-label="Account"><span>👤</span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
         <div class="nv-dd">
           <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
+          <a href="/pro" id="ub-pro"><span class="ic">⭐</span><span><b id="ub-pro-t">Get Pro</b><span class="d" id="ub-pro-d">No daily limits</span></span></a>
           <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
           <button id="ub-pw"><span class="ic">🔑</span><span><b>Change password</b></span></button>
           <hr>
@@ -298,6 +300,9 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   function setup(me) {
     document.getElementById('nv-account').hidden = false;
     document.getElementById('ub-name').textContent = me.username;
+    var pb = document.getElementById('ub-probadge'); if (pb) pb.hidden = !me.pro;
+    document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
+    document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
     document.getElementById('ub-admin').hidden = me.role !== 'admin';
   }
   window.cbNavReady = function (me) { setup(me); };

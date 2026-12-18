@@ -9,6 +9,7 @@ import { BOARD_THEMES, PIECE_SETS, ANIM_SPEEDS, pieceImg, setPieceSet, currentPi
 import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './openings.js';
 import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
+import { useQuota, limitHtml } from './plan.js';
 import { hangingMap, pieceValue } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
 import { SquareSet } from 'chessops/squareSet';
@@ -1951,8 +1952,20 @@ function renderReport(rv) {
   el.innerHTML = html;
   for (const b of el.querySelectorAll('[data-ply]')) b.onclick = () => reviewGo(+b.dataset.ply + 1);
 }
+// Game reviews count against the daily allowance (5 a day on Free, none for guests, unlimited on Pro).
+// The same game opened again on the same day doesn't count twice. Background reviews (for stats) never count.
+function reviewRef(g) {
+  if (g.gameId) return 'g' + g.gameId;
+  const t = String(g.startFen) + '|' + (Array.isArray(g.moves) ? g.moves.join(' ') : String(g.moves));
+  let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
+  return 'm' + h.toString(36);
+}
 async function startReview(g, opts = {}) {
   const headless = !!opts.headless;
+  if (!headless) {
+    const q = await useQuota('review', reviewRef(g));
+    if (!q.ok) { flash(limitHtml('review', q), true, 12000); return; }
+  }
   if (!headless) { cancelBackgroundReview(); clearPremove(); stopEngines(); thinking = false; clearSelection(); hintMove = null; }
   const rules = VARIANTS[g.variant].rules;
   const r = replay(g.startFen, g.moves, rules);
