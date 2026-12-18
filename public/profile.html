@@ -60,6 +60,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .pf-name { font-size:24px; font-weight:800; } .pf-sub { color:var(--muted); font-size:13px; }
 .badges { display:flex; flex-wrap:wrap; gap:8px; } .bdg { background:var(--panel2); border-radius:10px; padding:6px 10px; font-size:13px; } .bdg b { margin-left:4px; }
 #pf-graph { width:100%; height:120px; display:block; background:var(--panel2); border-radius:10px; margin-top:10px; } #pf-graph[hidden] { display:none; }
+.inv-row { display:flex; gap:8px; } .inv-row input { flex:1; min-width:0; background:#2c313a; border:1px solid #3a404a; color:inherit; border-radius:8px; padding:8px 10px; font-size:14px; }
 </style>
 <style>
 /* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
@@ -201,6 +202,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <div class="nv-dd">
           <a href="/"><span class="ic">🤖</span><span><b>Play Stockfish</b><span class="d">Every level, from 100 to full strength</span></span></a>
           <a href="/play"><span class="ic">👥</span><span><b>Play a friend online</b><span class="d">Send an invite link</span></span></a>
+          <a href="/challenge"><span class="ic">🏁</span><span><b>Weekly challenge</b><span class="d">Beat this week’s bot in the fewest moves</span></span></a>
           <a href="/bughouse"><span class="ic">♞</span><span><b>Bughouse</b><span class="d">2 boards, with a Stockfish partner</span></span></a>
           <a href="/blindfold"><span class="ic">🙈</span><span><b>Blindfold training</b><span class="d">5 levels, up to pure blindfold</span></span></a>
           <hr>
@@ -221,6 +223,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <button class="nv-top">Learn <span class="nv-caret">▾</span></button>
         <div class="nv-dd">
           <a href="/lessons"><span class="ic">🎓</span><span><b>Lessons</b><span class="d">From the rules to zugzwang</span></span></a>
+          <a href="/games"><span class="ic">🏛️</span><span><b>Famous games</b><span class="d">Play through history’s greatest games</span></span></a>
           <a href="/endgames"><span class="ic">♔</span><span><b>Endgames</b><span class="d">Studies to practise</span></span></a>
           <a href="/endgames/tablebase"><span class="ic">📖</span><span><b>Endgame tablebase</b><span class="d">Perfect answers with 7 pieces or fewer</span></span></a>
           <a href="/repertoire"><span class="ic">📚</span><span><b>Opening repertoire</b><span class="d">Save and drill your openings</span></span></a>
@@ -231,6 +234,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <button class="nv-top">Analyse <span class="nv-caret">▾</span></button>
         <div class="nv-dd">
           <a href="/analysis"><span class="ic">🔬</span><span><b>Analysis board</b><span class="d">Set up and study any position</span></span></a>
+          <a href="/gif"><span class="ic">🎞️</span><span><b>GIF maker</b><span class="d">Turn a game into a GIF to share</span></span></a>
           <a href="/?explorer=1"><span class="ic">📂</span><span><b>Import a game (PGN)</b><span class="d">Open a game and review it</span></span></a>
           <a href="/database"><span class="ic">🗄</span><span><b>Database</b><span class="d">Openings and famous games</span></span></a>
         </div>
@@ -252,6 +256,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <button class="nv-top nv-user" aria-label="Account"><span>👤</span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
         <div class="nv-dd">
           <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
+          <a href="/profile#invite"><span class="ic">🤝</span><span><b>Invite friends</b><span class="d">Earn invite badges</span></span></a>
           <a href="/pro" id="ub-pro"><span class="ic">⭐</span><span><b id="ub-pro-t">Get Pro</b><span class="d" id="ub-pro-d">No daily limits</span></span></a>
           <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
           <button id="ub-pw"><span class="ic">🔑</span><span><b>Change password</b></span></button>
@@ -297,7 +302,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   function setup(me) {
     document.getElementById('nv-account').hidden = false;
     document.getElementById('ub-name').textContent = me.username;
-    var pb = document.getElementById('ub-probadge'); if (pb) pb.hidden = !me.pro;
+    var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
     document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
     document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
     document.getElementById('ub-admin').hidden = me.role !== 'admin';
@@ -338,6 +343,11 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
     <div class="tiles" id="pf-tiles" style="margin-top:14px"></div>
     <svg id="pf-graph" hidden></svg>
   </section>
+  <section class="card" id="invite" hidden><h2>🤝 Invite friends</h2>
+    <p style="margin:0 0 8px">Send this link to friends. When they join, you earn badges: <b>Recruiter</b> (1 friend), <b>Club builder</b> (3) and <b>Chess ambassador</b> (10). They get 7 days of Pro free.</p>
+    <div class="inv-row"><input id="inv-link" readonly><button id="inv-copy" class="btn">Copy</button><button id="inv-share" class="btn" hidden>Share</button></div>
+    <div class="muted" style="margin-top:8px" id="inv-count"></div>
+  </section>
   <section class="card"><h2>Moves</h2><div id="pf-moves"></div></section>
   <section class="card"><h2>Badges <span class="muted" id="pf-bcount" style="text-transform:none;letter-spacing:0"></span></h2><div class="badges" id="pf-badges"></div></section>
   <section class="card"><h2>Ratings by variant</h2><div class="scroll"><table class="tbl"><thead><tr><th>Variant</th><th>Rating</th><th>Rated games</th><th>Highest</th></tr></thead><tbody id="pf-vr"></tbody></table></div></section>
@@ -364,8 +374,21 @@ const VARIANTS = { standard: 'Normal chess', chess960: 'Chess960', crazyhouse: '
   pawnsonly: 'Pawns only', noqueens: 'No queens', rooksonly: 'Rooks and pawns', minorsonly: 'Minor pieces only', nocastling: 'No castling' };
 const bot = p => p === 'max' ? 'Stockfish Max' : /^e\d+$/.test(p || '') ? 'Stockfish ' + p.slice(1) : 'Stockfish';
 const day = t => new Date(Number(t)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+async function showInvite() {
+  try {
+    const r = await fetch('/api/invites', { credentials: 'same-origin' }); if (!r.ok) return;
+    const j = await r.json();
+    $('invite').hidden = false;
+    $('inv-link').value = j.link;
+    $('inv-count').textContent = j.count ? `${j.count} friend${j.count === 1 ? '' : 's'} joined with your link so far.` : 'No friends have joined with your link yet.';
+    $('inv-copy').onclick = () => { $('inv-link').select(); navigator.clipboard.writeText(j.link).then(() => { $('inv-copy').textContent = 'Copied!'; setTimeout(() => $('inv-copy').textContent = 'Copy', 1500); }); };
+    if (navigator.share) { $('inv-share').hidden = false; $('inv-share').onclick = () => navigator.share({ title: 'CheckBlitz', text: 'Play chess with me on CheckBlitz! New accounts get 7 days of Pro free.', url: j.link }).catch(() => {}); }
+    if (location.hash === '#invite') $('invite').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) {}
+}
 (async () => {
   let name = new URLSearchParams(location.search).get('u');
+  if (!name) showInvite();
   if (!name) { const r = await fetch('/api/me', { credentials: 'same-origin' }); if (r.status === 401) { location.href = '/login'; return; } name = (await r.json()).user.username; }
   const r = await fetch('/api/profile/' + encodeURIComponent(name) + '?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' });
   let reviewed = new Set();

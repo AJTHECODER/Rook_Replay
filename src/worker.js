@@ -135,6 +135,7 @@ async function signup(request, env) {
       env.DB.prepare('DELETE FROM signup_log WHERE t < ?').bind(t - 2 * 86400 * 1000),
     ]);
     await startTrial(env, userId);
+    await afterSignup(env, request, body, userId);
     const cookie = await startSession(env, userId);
     return json({ ok: true, user: { username, role: 'player' } }, 200, { 'set-cookie': cookie });
   }
@@ -157,7 +158,8 @@ async function signup(request, env) {
     return err('That username is already taken.');
   }
   await startTrial(env, userId);
-    const cookie = await startSession(env, userId);
+  await afterSignup(env, request, body, userId);
+  const cookie = await startSession(env, userId);
   return json({ ok: true, user: { username, role: invite.role } }, 200, { 'set-cookie': cookie });
 }
 
@@ -382,7 +384,7 @@ async function progressData(env, user, url) {
   const goals = GOALS.map(g => ({ ...g, have: Math.min(g.need, t[g.id] || 0), done: (t[g.id] || 0) >= g.need }));
   const R = ratingFrom(rated.results);
   const bestWin = R.bestWin ? R.bestWin.opp : 0, peak = R.peak || 0;
-  const F = await featureStats(env, user.id);
+  const [F, invited] = await Promise.all([featureStats(env, user.id), friendsInvited(env, user.id)]);
   const th = t => (F.themes[t] || { solved: 0 }).solved;
   const B = (id, icon, name, desc, have, need) => ({ id, icon, name, desc, have: Math.min(have, need), need, earned: have >= need });
   const badges = [
@@ -415,6 +417,10 @@ async function progressData(env, user, url) {
     B('blind-5', '👁️', "Mind's eye", 'Win at blindfold level 5', F.bfTop >= 5 ? 1 : 0, 1),
     B('review-10', '🔍', 'Self-critic', 'Review 10 of your games', F.reviews, 10),
     B('brilliant-1', '💎', 'Brilliant!', 'Play a brilliant move (found in a game review)', F.brilliant, 1),
+    // Friends who joined with your invite link.
+    B('invite-1', '🤝', 'Recruiter', 'A friend joins CheckBlitz with your invite link', invited, 1),
+    B('invite-3', '📣', 'Club builder', '3 friends join with your invite link', invited, 3),
+    B('invite-10', '🏛️', 'Chess ambassador', '10 friends join with your invite link', invited, 10),
   ];
   // This week (the last 7 days, today included) compared with the 7 days before.
   const weekStart = today - 6, prevStart = today - 13;
@@ -571,6 +577,211 @@ async function listGames(env, user) {
   for (const g of results) { let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {} g.opponent = ex.opponent || null; delete g.extra; }
   return json({ games: results });
 }
+// ------------------------------------------------------------ public pages for famous games (for search engines)
+// /games lists every famous game and top-event game; /games/<id>-<names> shows one, readable without an account.
+const PUBLIC_SOURCES = "('famous', 'broadcast')";
+const htmlEsc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// "Kasparov, Garry" -> "Garry Kasparov" (only for the usual "Surname, First names" form)
+function personName(n) {
+  n = String(n || '?').trim();
+  const m = n.match(/^([^,]+),\s*([^,]+)$/);
+  return m ? `${m[2].trim()} ${m[1].trim()}` : n;
+}
+const slugify = t => String(t).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+const gamePath = g => `/games/${g.id}-${slugify(`${personName(g.white)} vs ${personName(g.black)} ${g.year || ''}`)}`;
+const resultWords = r => r === '1-0' ? 'White won' : r === '0-1' ? 'Black won' : r === '1/2-1/2' ? 'Draw' : 'Result unknown';
+async function gameTemplate(env, request) {
+  const res = await page(env, request, '/gamepage');
+  return res.text();
+}
+function fillTemplate(tpl, head, content, title) {
+  return tpl.replace(/<title>[^<]*<\/title>/, () => `<title>${htmlEsc(title)}</title>`).replace('<!--HEAD-->', () => head).replace('<!--CONTENT-->', () => content);
+}
+const pageHeaders = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=600', 'x-public-page': '1' };
+async function gamePage(env, request, id) {
+  const g = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, result, date, year, event, site, eco, opening, moves, ply FROM db_games WHERE id = ? AND source IN ${PUBLIC_SOURCES}`).bind(id).first();
+  if (!g) return new Response('Game not found', { status: 404 });
+  const url = new URL(request.url), want = gamePath(g);
+  if (url.pathname !== want) return Response.redirect(url.origin + want, 301);
+  const W = personName(g.white), B = personName(g.black), moves = (g.moves || '').split(' ').filter(Boolean);
+  const nMoves = Math.ceil(moves.length / 2);
+  const title = `${W} vs ${B}${g.year ? ', ' + g.year : ''} · CheckBlitz`;
+  const desc = `${W} vs ${B}${g.event ? ', ' + g.event : ''}${g.year ? ' (' + g.year + ')' : ''}. ${resultWords(g.result)} in ${nMoves} moves${g.opening ? '. Opening: ' + g.opening : ''}. Play through every move on CheckBlitz.`;
+  const canon = 'https://checkblitz.com' + want;
+  // More games with the same players (helps people and search engines find related games).
+  const { results: more } = await env.DB.prepare(`SELECT id, white, black, year, result FROM db_games WHERE source IN ${PUBLIC_SOURCES} AND id != ? AND (white IN (?, ?) OR black IN (?, ?)) ORDER BY year LIMIT 10`)
+    .bind(g.id, g.white, g.black, g.white, g.black).all();
+  let mv = '';
+  moves.forEach((san, i) => { if (i % 2 === 0) mv += `<span class="n">${i / 2 + 1}.</span>`; mv += `<span class="m">${htmlEsc(san)}</span> `; });
+  const elo = e => e ? `<span class="elo">${e}</span>` : '';
+  const ld = { '@context': 'https://schema.org', '@type': 'Game', name: `${W} vs ${B}`, description: desc, url: canon };
+  const head = `<meta name="description" content="${htmlEsc(desc)}">
+<link rel="canonical" href="${canon}">
+<meta property="og:type" content="article"><meta property="og:site_name" content="CheckBlitz">
+<meta property="og:title" content="${htmlEsc(title)}"><meta property="og:description" content="${htmlEsc(desc)}"><meta property="og:url" content="${canon}">
+<meta property="og:image" content="https://checkblitz.com/landing/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
+  const content = `<p class="small"><a href="/games">← All famous games</a></p>
+<h1>${htmlEsc(W)} vs ${htmlEsc(B)}</h1>
+<p class="sub">${htmlEsc([g.event, g.year].filter(Boolean).join(' · '))}${g.result ? ' · <b>' + htmlEsc(g.result) + '</b> (' + resultWords(g.result) + ')' : ''} · ${nMoves} moves</p>
+<div class="layout">
+  <div>
+    <div class="pl" id="pl-top"></div>
+    <div class="board" id="board"></div>
+    <div class="pl" id="pl-bot"></div>
+    <div hidden><div id="pl-white-src"><span>♔ ${htmlEsc(W)}${elo(g.white_elo)}</span></div><div id="pl-black-src"><span>♚ ${htmlEsc(B)}${elo(g.black_elo)}</span></div></div>
+    <div class="ctrl"><button id="b-first" title="Start">⏮</button><button id="b-prev" title="Back (←)">◀</button><button id="b-next" title="Forward (→)">▶</button><button id="b-last" title="End">⏭</button><button id="b-flip" title="Flip board">⇅</button></div>
+  </div>
+  <div>
+    <div class="card"><div class="acts">
+      <a class="main" href="/?dbgame=${g.id}">🔍 Review with Stockfish</a>
+      <a href="/gif?game=${g.id}">🎞️ Make a GIF</a>
+      <a href="/">♟️ Play a bot</a>
+    </div><p class="muted small" style="margin:8px 0 0">Reviewing needs a free account (new accounts get 7 days of Pro).</p></div>
+    <div class="card"><h2>Moves</h2><div class="moves" id="moves">${mv || '<span class="muted">No moves recorded.</span>'}</div></div>
+    <div class="card"><h2>About this game</h2><div class="facts">
+      <b>White</b><span>${htmlEsc(W)}${g.white_elo ? ' (' + g.white_elo + ')' : ''}</span>
+      <b>Black</b><span>${htmlEsc(B)}${g.black_elo ? ' (' + g.black_elo + ')' : ''}</span>
+      ${g.event ? `<b>Event</b><span>${htmlEsc(g.event)}</span>` : ''}
+      ${g.year ? `<b>Year</b><span>${g.year}</span>` : ''}
+      ${g.opening ? `<b>Opening</b><span>${htmlEsc(g.opening)}${g.eco ? ' (' + htmlEsc(g.eco) + ')' : ''}</span>` : ''}
+      <b>Result</b><span>${htmlEsc(g.result || '?')} · ${resultWords(g.result)}</span>
+    </div></div>
+    ${more.length ? `<div class="card more"><h2>More games with these players</h2>${more.map(m => `<a href="${gamePath(m)}">${htmlEsc(personName(m.white))} vs ${htmlEsc(personName(m.black))} <span>${m.year || ''} · ${htmlEsc(m.result || '')}</span></a>`).join('')}</div>` : ''}
+  </div>
+</div>
+<script type="application/json" id="game-data">${JSON.stringify({ id: g.id, moves: g.moves || '' }).replace(/</g, '\\u003c')}</script>`;
+  return new Response(fillTemplate(await gameTemplate(env, request), head, content, title), { headers: pageHeaders });
+}
+async function gamesIndex(env, request) {
+  const { results } = await env.DB.prepare(`SELECT id, source, white, black, year, result, event FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY source = 'broadcast' DESC, year, id`).all();
+  const groups = new Map();
+  for (const g of results) {
+    const k = g.source === 'broadcast' ? '🏆 Recent top events' : !g.year ? 'Year unknown' : g.year < 1800 ? 'Before 1800' : `${Math.floor(g.year / (g.year < 1900 ? 50 : 10)) * (g.year < 1900 ? 50 : 10)}s`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(g);
+  }
+  const title = 'Famous chess games: play through every move · CheckBlitz';
+  const desc = `${results.length} famous chess games from the 1600s to today, including World Championship games. Play through every move, free.`;
+  const head = `<meta name="description" content="${htmlEsc(desc)}">
+<link rel="canonical" href="https://checkblitz.com/games">
+<meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${htmlEsc(title)}"><meta property="og:description" content="${htmlEsc(desc)}">
+<meta property="og:url" content="https://checkblitz.com/games"><meta property="og:image" content="https://checkblitz.com/landing/og.jpg"><meta name="twitter:card" content="summary_large_image">`;
+  let list = '';
+  for (const [k, gs] of groups) {
+    list += `<h3>${htmlEsc(k)}</h3>`;
+    for (const g of gs) list += `<a href="${gamePath(g)}"><span class="y">${g.year || ''}</span><span>${htmlEsc(personName(g.white))} vs ${htmlEsc(personName(g.black))}</span><span class="r">${htmlEsc(g.result || '')}</span></a>`;
+  }
+  const content = `<h1>Famous chess games</h1>
+<p class="sub">${results.length} games, from the oldest recorded games to this year’s top events. Tap one to play through it move by move.</p>
+<input id="filter" placeholder="Search players, years or events…" autocomplete="off"><div class="muted small" id="shown"></div>
+<div class="list">${list}</div>`;
+  return new Response(fillTemplate(await gameTemplate(env, request), head, content, title), { headers: pageHeaders });
+}
+async function gamesSitemap(env) {
+  const { results } = await env.DB.prepare(`SELECT id, white, black, year FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY id`).all();
+  const urls = ['https://checkblitz.com/games', ...results.map(g => 'https://checkblitz.com' + gamePath(g))];
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${htmlEsc(u)}</loc></url>`).join('\n')}\n</urlset>\n`,
+    { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+}
+// ------------------------------------------------------------ weekly "Beat the bot" challenge
+// Each week (Monday to Sunday, India time) has a target bot. Your score is your quickest win against it:
+// a rated game of normal chess, counted in your moves. Everyone can take part and see their own result;
+// the full leaderboard is for Pro.
+const WEEK_TARGETS = ['e800', 'e1000', 'e600', 'e1200', 'e900', 'e1100', 'e700', 'e1300'];
+const IST = 5.5 * 3600e3, WEEK = 7 * 86400000;
+function challengeWeek(t = Date.now()) {
+  const d = new Date(t + IST);
+  const day = (d.getUTCDay() + 6) % 7; // Monday = 0
+  const start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day) - IST;
+  const n = Math.floor((start + IST - Date.UTC(2024, 0, 1)) / WEEK); // 1 Jan 2024 was a Monday
+  return { n, start, end: start + WEEK, target: WEEK_TARGETS[((n % WEEK_TARGETS.length) + WEEK_TARGETS.length) % WEEK_TARGETS.length] };
+}
+async function challengeApi(env, user) {
+  const w = challengeWeek();
+  const { results } = await env.DB.prepare(`SELECT g.id, g.user_id, u.username, g.ply_count, g.created_at FROM games g JOIN users u ON u.id = g.user_id
+    WHERE g.preset = ? AND g.variant = 'standard' AND g.result = 'win' AND g.created_at >= ? AND g.created_at < ? AND g.extra LIKE '%"rated":true%' AND u.disabled = 0
+    ORDER BY g.ply_count, g.created_at`).bind(w.target, w.start, w.end).all();
+  const best = new Map();
+  for (const g of results) if (!best.has(g.user_id)) best.set(g.user_id, g);
+  const board = [...best.values()].map((g, i) => ({ rank: i + 1, username: g.username, moves: Math.ceil(g.ply_count / 2), at: g.created_at, me: !!user && g.user_id === user.id, id: g.user_id === (user && user.id) ? g.id : undefined }));
+  const plan = user ? await planOf(env, user) : { pro: false };
+  const mine = board.find(r => r.me) || null;
+  const { n: games } = user ? await env.DB.prepare(`SELECT COUNT(*) AS n FROM games WHERE user_id = ? AND preset = ? AND variant = 'standard' AND created_at >= ? AND created_at < ? AND extra LIKE '%"rated":true%'`)
+    .bind(user.id, w.target, w.start, w.end).first() : { n: 0 };
+  return json({
+    week: w.n, start: w.start, end: w.end, target: w.target, elo: parseInt(w.target.slice(1), 10), players: board.length,
+    guest: !user, pro: !!plan.pro, mine, tries: games,
+    leaderboard: plan.pro ? board.slice(0, 25) : null,
+  });
+}
+// ------------------------------------------------------------ daily puzzle reminders (web push)
+// People can switch on a daily "your puzzle is ready" notification. Pushes carry no data, so only a signed
+// VAPID header is needed. The VAPID key pair is made once and kept in the database (nothing to configure).
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+let pushTables = false;
+async function ensurePushTables(env) {
+  if (pushTables) return;
+  await env.DB.batch([
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS push_keys (id INTEGER PRIMARY KEY, public_key TEXT NOT NULL, private_jwk TEXT NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, user_id INTEGER, created_at INTEGER NOT NULL, last_sent TEXT)'),
+  ]);
+  pushTables = true;
+}
+async function vapidKeys(env) {
+  await ensurePushTables(env);
+  let k = await env.DB.prepare('SELECT public_key, private_jwk FROM push_keys WHERE id = 1').first();
+  if (!k) {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const pub = b64u(await crypto.subtle.exportKey('raw', pair.publicKey));
+    const jwk = JSON.stringify(await crypto.subtle.exportKey('jwk', pair.privateKey));
+    await env.DB.prepare('INSERT OR IGNORE INTO push_keys (id, public_key, private_jwk) VALUES (1, ?, ?)').bind(pub, jwk).run();
+    k = await env.DB.prepare('SELECT public_key, private_jwk FROM push_keys WHERE id = 1').first();
+  }
+  return k;
+}
+async function pushSubscribe(request, env, user) {
+  const b = await readJson(request);
+  const ep = String(b.endpoint || '');
+  if (!/^https:\/\/[^\s]{10,1000}$/.test(ep)) return err('Bad subscription.');
+  await ensurePushTables(env);
+  await env.DB.prepare('INSERT INTO push_subs (endpoint, user_id, created_at) VALUES (?, ?, ?) ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id')
+    .bind(ep, user ? user.id : null, now()).run();
+  return json({ ok: true });
+}
+async function pushUnsubscribe(request, env) {
+  const b = await readJson(request);
+  await ensurePushTables(env);
+  await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(String(b.endpoint || '')).run();
+  return json({ ok: true });
+}
+// Send today's reminder to people who haven't had it yet (at most 40 per run, to stay inside Cloudflare's limits).
+async function sendDailyReminders(env) {
+  const k = await vapidKeys(env);
+  const key = await crypto.subtle.importKey('jwk', JSON.parse(k.private_jwk), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const today = dayKey();
+  const { results } = await env.DB.prepare('SELECT endpoint FROM push_subs WHERE last_sent IS NULL OR last_sent < ? ORDER BY created_at LIMIT 40').bind(today).all();
+  const jwts = new Map();
+  let sent = 0, gone = 0;
+  for (const { endpoint } of results) {
+    const aud = new URL(endpoint).origin;
+    if (!jwts.has(aud)) {
+      const head = b64u(new TextEncoder().encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+      const body = b64u(new TextEncoder().encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'https://checkblitz.com' })));
+      const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(head + '.' + body));
+      jwts.set(aud, `${head}.${body}.${b64u(sig)}`);
+    }
+    let status = 0;
+    try {
+      const r = await fetch(endpoint, { method: 'POST', headers: { TTL: '43200', Urgency: 'normal', 'Content-Length': '0', Authorization: `vapid t=${jwts.get(aud)}, k=${k.public_key}` } });
+      status = r.status;
+    } catch (e) { status = 0; }
+    if (status === 404 || status === 410) { await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(endpoint).run(); gone++; }
+    else { await env.DB.prepare('UPDATE push_subs SET last_sent = ? WHERE endpoint = ?').bind(today, endpoint).run(); if (status >= 200 && status < 300) sent++; }
+  }
+  return { sent, gone, tried: results.length };
+}
 // ------------------------------------------------------------ plans: Free and Pro
 // Free accounts get daily limits on some features; Pro (and admins) have none. Days reset at midnight India time.
 // Pro is given with codes that an admin creates (until online payments are set up).
@@ -587,8 +798,30 @@ async function ensurePlanTables(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS pro_codes (code TEXT PRIMARY KEY, days INTEGER NOT NULL, note TEXT, created_by INTEGER, created_at INTEGER NOT NULL, used_by INTEGER, used_at INTEGER)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS pro_trials (user_id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, ends_at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS pro_orders (order_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, plan TEXT NOT NULL, amount INTEGER NOT NULL, days INTEGER NOT NULL, status TEXT NOT NULL, payment_id TEXT UNIQUE, created_at INTEGER NOT NULL, paid_at INTEGER)'),
+    // Who invited whom (from a friend's invite link).
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS referrals (user_id INTEGER PRIMARY KEY, referrer_id INTEGER NOT NULL, created_at INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_referrals_by ON referrals(referrer_id)'),
   ]);
   planTables = true;
+}
+// Every new account: a note of the friend who invited them (from /invite/<name>). (The Pro trial is startTrial.)
+async function afterSignup(env, request, body, userId) {
+  try {
+    await ensurePlanTables(env);
+    const t = now();
+    const stmts = [];
+    const refName = String(body.ref || getCookie(request, 'cb_ref') || '').trim();
+    if (/^[A-Za-z0-9_-]{3,20}$/.test(refName)) {
+      const ref = await env.DB.prepare('SELECT id FROM users WHERE username = ? AND disabled = 0').bind(refName).first();
+      if (ref && ref.id !== userId) stmts.push(env.DB.prepare('INSERT OR IGNORE INTO referrals (user_id, referrer_id, created_at) VALUES (?, ?, ?)').bind(userId, ref.id, t));
+    }
+    if (stmts.length) await env.DB.batch(stmts);
+  } catch (e) { /* never block a sign-up */ }
+}
+async function friendsInvited(env, userId) {
+  await ensurePlanTables(env);
+  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM referrals WHERE referrer_id = ?').bind(userId).first();
+  return r ? r.n : 0;
 }
 async function planOf(env, user) {
   if (!user) return { pro: false, pro_until: null };
@@ -597,7 +830,8 @@ async function planOf(env, user) {
   const r = await env.DB.prepare('SELECT p.pro_until, t.ends_at AS trial_end FROM pro_plans p LEFT JOIN pro_trials t ON t.user_id = p.user_id WHERE p.user_id = ?').bind(user.id).first();
   const until = r ? r.pro_until : null, pro = !!(until && until > now());
   // A trial: Pro that comes only from the free week (not extended by a code or a payment).
-  return { pro, pro_until: until, trial: !!(pro && r.trial_end && until <= r.trial_end) };
+  const trial = !!(pro && r.trial_end && until <= r.trial_end);
+  return { pro, pro_until: until, trial, trial_until: trial ? until : null };
 }
 // Every new account gets Pro free for its first 7 days, once.
 const TRIAL_DAYS = 7;
@@ -1170,6 +1404,7 @@ async function dbDelete(request, env) {
 // and copies the finished games of the important ones into the games database, with both players' Elo.
 // "Important" = Lichess's top tier (5), or anything named like a World Championship, Candidates,
 // World Cup or Olympiad. Games still being played are skipped and picked up on a later run.
+const REMINDER_CRON = '7,17,27,37,47,57 12 * * *'; // 17:37–18:27 India time (must match wrangler.jsonc)
 const LICHESS_UA = { 'user-agent': 'CheckBlitz (checkblitz.com) top-event import' };
 const BIG_EVENT = /world (chess )?championship|candidates|world cup|olympiad/i;
 function importantTour(t) {
@@ -1573,6 +1808,10 @@ async function handleApi(request, env, path) {
   // Endgame tablebase lookups work for guests too (the tablebase page is open to everyone).
   if (path === '/api/tablebase' && method === 'GET') return tablebase(env, new URL(request.url));
   const user = await currentUser(request, env);
+  if (path === '/api/challenge' && method === 'GET') return challengeApi(env, user);
+  if (path === '/api/push/key' && method === 'GET') return json({ key: (await vapidKeys(env)).public_key });
+  if (path === '/api/push/subscribe' && method === 'POST') return pushSubscribe(request, env, user);
+  if (path === '/api/push/unsubscribe' && method === 'POST') return pushUnsubscribe(request, env);
   if (path === '/api/me' && method === 'GET') return user ? json({ user: { ...user, ...(await planOf(env, user)) } }) : err('Not logged in.', 401);
   if (!user) return err('Not logged in.', 401);
   if (path === '/api/password' && method === 'POST') return changePassword(request, env, user);
@@ -1613,6 +1852,7 @@ async function handleApi(request, env, path) {
   if (path === '/api/puzzles/themes' && method === 'GET') return puzzlesThemes(env, user);
   if (path === '/api/puzzles/result' && method === 'POST') return puzzlesResult(request, env, user);
   if (path === '/api/plan' && method === 'GET') return planInfo(env, user);
+  if (path === '/api/invites' && method === 'GET') return json({ link: 'https://checkblitz.com/invite/' + encodeURIComponent(user.username), count: await friendsInvited(env, user.id) });
   if (path === '/api/quota' && method === 'POST') return quotaApi(request, env, user);
   if (path === '/api/pro/redeem' && method === 'POST') return redeemPro(request, env, user);
   if (path === '/api/pro/order' && method === 'POST') return createProOrder(request, env, user);
@@ -1685,7 +1925,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
-const GUEST_PAGES = new Set(['/', '/pro', '/puzzles', '/lessons', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/clock', '/analysis']);
+const GUEST_PAGES = new Set(['/', '/pro', '/challenge', '/puzzles', '/lessons', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/clock', '/analysis']);
 // ------------------------------------------------------------ visitor stats
 // One row per page view (pages only, not files or API calls), kept for 120 days, shown on the admin page.
 // No cookies and no IP addresses are stored: a visitor is a hash of address + browser + day, so the same
@@ -1724,7 +1964,10 @@ async function adminVisits(env) {
 export default {
   // Cron trigger (see wrangler.jsonc): add finished games from World Championships and other top events.
   async scheduled(event, env, ctx) {
-    if (env.DB) ctx.waitUntil(importTopEvents(env).catch(e => console.log('top-event import failed', e && e.message)));
+    if (!env.DB) return;
+    // Daily puzzle reminders: several runs in the evening (India time), each sending to up to 40 people.
+    if (event.cron === REMINDER_CRON) { ctx.waitUntil(sendDailyReminders(env).catch(e => console.log('reminders failed', e && e.message))); return; }
+    ctx.waitUntil(importTopEvents(env).catch(e => console.log('top-event import failed', e && e.message)));
   },
   async fetch(request, env, ctx) {
     const res = await handle(request, env);
@@ -1748,6 +1991,11 @@ async function handle(request, env) {
       return Response.redirect('https://checkblitz.com' + url.pathname + url.search, 301);
     }
 
+    // A famous game's moves, for the GIF maker (open to everyone, like the game pages).
+    { const pg = path.match(/^\/api\/public\/game\/(\d+)$/); if (pg && env.DB) {
+      const g = await env.DB.prepare(`SELECT white, black, result, year, event, moves FROM db_games WHERE id = ? AND source IN ${PUBLIC_SOURCES}`).bind(parseInt(pg[1], 10)).first();
+      return g ? json(g) : err('Game not found.', 404);
+    } }
     if (path.startsWith('/api/')) {
       if (!env.DB) return err('Database not connected.', 503);
       try { return await handleApi(request, env, path); }
@@ -1777,7 +2025,10 @@ async function handle(request, env) {
       return r;
     }
     // Search engines: only the public pages are listed; everything else needs a login anyway.
-    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /privacy\nAllow: /credits\nAllow: /openings/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    if (path === '/sitemap-games.xml' && env.DB) return gamesSitemap(env);
+    if (env.DB && (path === '/games' || path === '/games/')) return gamesIndex(env, request);
+    { const gm = path.match(/^\/games\/(\d+)(?:-[a-z0-9-]*)?$/); if (gm && env.DB) return gamePage(env, request, parseInt(gm[1], 10)); }
+    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /privacy\nAllow: /credits\nAllow: /openings/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${url.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${url.origin}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
@@ -1790,7 +2041,7 @@ async function handle(request, env) {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy' || clean === '/credits' || clean === '/report' || clean === '/pro';
+    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy' || clean === '/credits' || clean === '/report' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -1809,8 +2060,12 @@ async function handle(request, env) {
       const to = '/' + (url.searchParams.get('practice') ? '?practice=' + encodeURIComponent(url.searchParams.get('practice')) : '');
       return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, 'set-cookie': 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure' } });
     }
+    // A friend's invite link: remember who sent it (30 days) and open sign-up.
+    const inv = clean.match(/^\/invite\/([A-Za-z0-9_-]{3,20})$/);
+    if (inv) return new Response(null, { status: 302, headers: { location: user ? '/' : '/login?signup=1&ref=' + inv[1], 'set-cookie': `cb_ref=${inv[1]}; Path=/; Max-Age=2592000; SameSite=Lax; Secure` } });
     const guest = !user && getCookie(request, 'cb_guest') === '1';
     if (!user && clean === '/' && !guest) return publicPage(await page(env, request, '/welcome'), url.origin);
+    if (clean === '/gif') return page(env, request, '/gif');
     if (!user && !GUEST_PAGES.has(clean)) return redirect('/login?next=' + encodeURIComponent(clean));
     if (clean === '/admin') return user.role === 'admin' ? page(env, request, '/admin') : redirect('/');
     if (clean === '/stats') return page(env, request, '/stats');
@@ -1833,6 +2088,7 @@ async function handle(request, env) {
       if (paymentsOn(env)) for (const h of ['Cross-Origin-Opener-Policy', 'Cross-Origin-Embedder-Policy']) r.headers.delete(h);
       return r;
     }
+    if (clean === '/challenge') return page(env, request, '/challenge');
     if (clean === '/analysis') return page(env, request, '/analysis');
     if (clean === '/repertoire') return page(env, request, '/repertoire');
     if (clean === '/play') return page(env, request, '/play');

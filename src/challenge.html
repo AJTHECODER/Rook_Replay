@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>Weekly Beat-the-bot challenge · CheckBlitz</title>
+<meta name="description" content="A new chess challenge every week: beat this week's bot in as few moves as you can. Free to play on CheckBlitz.">
+<link rel="canonical" href="https://checkblitz.com/challenge">
+<meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz">
+<meta property="og:title" content="Weekly Beat-the-bot challenge · CheckBlitz"><meta property="og:description" content="Beat this week's bot in as few moves as you can.">
+<meta property="og:url" content="https://checkblitz.com/challenge"><meta property="og:image" content="https://checkblitz.com/landing/og.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --gold:#f2c94c; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:760px; margin:0 auto; padding:18px 12px 40px; } a { color:var(--accent); }
+h1 { font-size:26px; margin:0 0 4px; } .intro { color:var(--muted); margin:0 0 16px; }
+.card { background:var(--panel); border-radius:12px; padding:14px 16px; margin-bottom:14px; }
+h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 10px; }
+.hero { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+.target { font-size:44px; font-weight:900; color:var(--gold); line-height:1; }
+.hero .t { flex:1; min-width:200px; }
+.go { display:inline-block; background:var(--accent); color:#132010; font-weight:800; text-decoration:none; padding:11px 20px; border-radius:10px; font-size:16px; border:0; cursor:pointer; }
+.go.gold { background:var(--gold); color:#2a2000; }
+.go.ghost { background:var(--panel2); color:var(--text); border:1px solid var(--line); }
+.stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
+.stat { background:var(--panel2); border-radius:10px; padding:10px; } .stat .v { font-size:22px; font-weight:800; } .stat .l { font-size:12px; color:var(--muted); }
+table { width:100%; border-collapse:collapse; font-size:14px; }
+td, th { padding:7px 6px; border-bottom:1px solid var(--line); text-align:left; } th { color:var(--muted); font-size:12px; text-transform:uppercase; }
+tr.me td { background:#2c4a24; } tr:last-child td { border-bottom:0; }
+.lock { background:#2c2a1f; border:1px solid #6b5a22; border-radius:12px; padding:14px 16px; }
+.rules li { margin:4px 0; } .muted { color:var(--muted); } .small { font-size:13px; }
+@media (max-width:560px) { .stats { grid-template-columns:1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🏁 Weekly Beat-the-bot challenge</h1>
+  <p class="intro">Every week there’s a new bot to beat. Win against it in as few moves as you can.</p>
+  <div class="card">
+    <div class="hero">
+      <div class="target" id="target">…</div>
+      <div class="t"><b id="target-t">This week’s bot</b><div class="muted small" id="ends"></div></div>
+      <a class="go" id="play" href="/?challenge=1">▶ Play the challenge</a>
+    </div>
+  </div>
+  <div class="card" id="me-card" hidden>
+    <h2>Your week</h2>
+    <div class="stats" id="me-stats"></div>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap" id="me-acts"></div>
+  </div>
+  <div class="card" id="guest-card" hidden>
+    <p style="margin:0"><a href="/login?signup=1"><b>Create a free account</b></a> to take part. Your quickest win counts, and new accounts get 7 days of Pro.</p>
+  </div>
+  <div class="card">
+    <h2>Leaderboard</h2>
+    <div id="board"></div>
+  </div>
+  <div class="card">
+    <h2>Rules</h2>
+    <ul class="rules small">
+      <li>Play a <b>rated</b> game of normal chess against this week’s bot (the Play button sets it up for you).</li>
+      <li>Only wins count. Your score is the number of moves you needed: fewer is better.</li>
+      <li>You can play as many times as you like. Your best win counts.</li>
+      <li>A new week starts every Monday at midnight (India time) with a new bot.</li>
+    </ul>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const stat = (v, l) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`;
+function left(ms) { const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24; return d ? `${d} day${d === 1 ? '' : 's'} ${h} h` : `${h} h ${Math.floor(ms / 60000) % 60} min`; }
+(async () => {
+  const c = await (await fetch('/api/challenge', { credentials: 'same-origin' })).json();
+  $('target').textContent = c.elo;
+  $('target-t').textContent = `Beat the ${c.elo} bot in as few moves as you can`;
+  $('ends').textContent = `Ends in ${left(c.end - Date.now())} · ${c.players} player${c.players === 1 ? '' : 's'} so far`;
+  $('play').href = '/?challenge=' + c.target;
+  if (c.guest) { $('guest-card').hidden = false; $('play').href = '/login?signup=1'; $('play').textContent = 'Sign up to play'; }
+  else {
+    $('me-card').hidden = false;
+    $('me-stats').innerHTML = c.mine
+      ? stat(c.mine.moves, 'Your best (moves)') + stat('#' + c.mine.rank, 'Your place') + stat(c.tries, 'Games this week')
+      : stat('—', 'No win yet') + stat('—', 'Your place') + stat(c.tries, 'Games this week');
+    if (c.mine) {
+      const text = `I beat the ${c.elo} bot in ${c.mine.moves} moves in this week's CheckBlitz challenge. Can you do it faster?`;
+      $('me-acts').innerHTML = `<button class="go ghost" id="share">📣 Share my result</button><a class="go ghost" href="/?review=${c.mine.id}">🔍 Review my best game</a>`;
+      $('share').onclick = () => {
+        const url = 'https://checkblitz.com/challenge';
+        if (navigator.share) navigator.share({ title: 'CheckBlitz weekly challenge', text, url }).catch(() => {});
+        else navigator.clipboard.writeText(text + ' ' + url).then(() => { $('share').textContent = 'Copied!'; });
+      };
+    }
+  }
+  if (c.leaderboard) {
+    $('board').innerHTML = c.leaderboard.length
+      ? `<table><thead><tr><th>#</th><th>Player</th><th>Moves</th></tr></thead><tbody>${c.leaderboard.map(r => `<tr class="${r.me ? 'me' : ''}"><td>${r.rank}</td><td><a href="/profile?u=${encodeURIComponent(r.username)}">${esc(r.username)}</a></td><td><b>${r.moves}</b></td></tr>`).join('')}</tbody></table>`
+      : '<p class="muted" style="margin:0">Nobody has beaten the bot yet this week. Be the first!</p>';
+  } else {
+    $('board').innerHTML = `<div class="lock"><b>⭐ The full leaderboard is for Pro.</b><br>${c.mine ? `You’re <b>#${c.mine.rank}</b> of ${c.players} this week.` : `${c.players} player${c.players === 1 ? ' has' : 's have'} a score this week.`} See everyone’s scores with Pro.<br><a class="go gold" style="margin-top:10px" href="/pro">⭐ Get Pro</a></div>`;
+  }
+})();
+</script>
+</body>
+</html>

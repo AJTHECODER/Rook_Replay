@@ -7,7 +7,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
-  "triggers": { "crons": ["17 */3 * * *"] },
+  "triggers": { "crons": ["17 */3 * * *", "7,17,27,37,47,57 12 * * *"] },
   "assets": {
     "directory": "public",
     "binding": "ASSETS",

@@ -24,6 +24,8 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 .msg { margin-top:12px; font-size:14px; min-height:20px; color:var(--bad); }
 .hint { color:var(--muted); font-size:12px; margin-top:6px; }
 [hidden] { display:none !important; }
+.perks { background:#2c2a1f; border:1px solid #6b5a22; border-radius:10px; padding:8px 12px; margin:0 0 12px; font-size:14px; line-height:1.5; }
+.perks:empty { display:none; }
 </style>
 <style>
 /* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
@@ -115,6 +117,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   </form>
 
   <form id="f-signup" hidden autocomplete="on">
+    <div id="s-perks" class="perks"></div>
     <label for="s-user">Choose a username</label><input id="s-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9_\-]{3,20}">
     <div class="hint">3–20 letters, numbers, _ or -</div>
     <label for="s-pass">Choose a password</label><input id="s-pass" name="password" type="password" autocomplete="new-password" required minlength="8">
@@ -142,6 +145,9 @@ $('t-signup').onclick = () => tab('signup');
 const params = new URLSearchParams(location.search);
 if (params.get('code')) { tab('signup'); $('s-code').value = params.get('code'); $('s-code-box').open = true; }
 else if (params.get('signup')) tab('signup');
+// Came from a friend's invite link, and new accounts get a week of Pro.
+{ const ref = params.get('ref'), box = document.getElementById('s-perks');
+  if (box) box.innerHTML = (ref && /^[A-Za-z0-9_-]{3,20}$/.test(ref) ? `🤝 <b>${ref}</b> invited you to CheckBlitz!<br>` : '') + '⭐ New accounts get <b>7 days of Pro free</b>.'; }
 
 async function post(url, body, form) {
   const btn = form.querySelector('button[type=submit]');
@@ -155,7 +161,7 @@ async function post(url, body, form) {
   finally { btn.disabled = false; }
 }
 $('f-login').onsubmit = e => { e.preventDefault(); post('/api/login', { username: $('l-user').value, password: $('l-pass').value }, e.target); };
-$('f-signup').onsubmit = e => { e.preventDefault(); post('/api/signup', { code: $('s-code').value, username: $('s-user').value, password: $('s-pass').value, website: $('s-web').value }, e.target); };
+$('f-signup').onsubmit = e => { e.preventDefault(); post('/api/signup', { code: $('s-code').value, username: $('s-user').value, password: $('s-pass').value, website: $('s-web').value, ref: params.get('ref') || '' }, e.target); };
 </script>
 </body>
 </html>

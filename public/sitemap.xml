@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://checkblitz.com/</loc></url>
+  <url><loc>https://checkblitz.com/games</loc></url>
+  <url><loc>https://checkblitz.com/challenge</loc></url>
   <url><loc>https://checkblitz.com/puzzles</loc></url>
   <url><loc>https://checkblitz.com/lessons</loc></url>
   <url><loc>https://checkblitz.com/endgames</loc></url>
   <url><loc>https://checkblitz.com/endgames/tablebase</loc></url>
   <url><loc>https://checkblitz.com/coords</loc></url>
+  <url><loc>https://checkblitz.com/gif</loc></url>
   <url><loc>https://checkblitz.com/analysis</loc></url>
   <url><loc>https://checkblitz.com/openings/</loc></url>
   <url><loc>https://checkblitz.com/privacy</loc></url>

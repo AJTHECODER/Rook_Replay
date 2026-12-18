@@ -60,6 +60,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .pf-name { font-size:24px; font-weight:800; } .pf-sub { color:var(--muted); font-size:13px; }
 .badges { display:flex; flex-wrap:wrap; gap:8px; } .bdg { background:var(--panel2); border-radius:10px; padding:6px 10px; font-size:13px; } .bdg b { margin-left:4px; }
 #pf-graph { width:100%; height:120px; display:block; background:var(--panel2); border-radius:10px; margin-top:10px; } #pf-graph[hidden] { display:none; }
+.inv-row { display:flex; gap:8px; } .inv-row input { flex:1; min-width:0; background:#2c313a; border:1px solid #3a404a; color:inherit; border-radius:8px; padding:8px 10px; font-size:14px; }
 </style>
 </head>
 <body>
@@ -71,6 +72,11 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
   <section class="card"><div class="pf-top"><div class="avatar" id="pf-av">?</div><div><div class="pf-name" id="pf-name">Loading…</div><div class="pf-sub" id="pf-sub"></div></div></div>
     <div class="tiles" id="pf-tiles" style="margin-top:14px"></div>
     <svg id="pf-graph" hidden></svg>
+  </section>
+  <section class="card" id="invite" hidden><h2>🤝 Invite friends</h2>
+    <p style="margin:0 0 8px">Send this link to friends. When they join, you earn badges: <b>Recruiter</b> (1 friend), <b>Club builder</b> (3) and <b>Chess ambassador</b> (10). They get 7 days of Pro free.</p>
+    <div class="inv-row"><input id="inv-link" readonly><button id="inv-copy" class="btn">Copy</button><button id="inv-share" class="btn" hidden>Share</button></div>
+    <div class="muted" style="margin-top:8px" id="inv-count"></div>
   </section>
   <section class="card"><h2>Moves</h2><div id="pf-moves"></div></section>
   <section class="card"><h2>Badges <span class="muted" id="pf-bcount" style="text-transform:none;letter-spacing:0"></span></h2><div class="badges" id="pf-badges"></div></section>
@@ -98,8 +104,21 @@ const VARIANTS = { standard: 'Normal chess', chess960: 'Chess960', crazyhouse: '
   pawnsonly: 'Pawns only', noqueens: 'No queens', rooksonly: 'Rooks and pawns', minorsonly: 'Minor pieces only', nocastling: 'No castling' };
 const bot = p => p === 'max' ? 'Stockfish Max' : /^e\d+$/.test(p || '') ? 'Stockfish ' + p.slice(1) : 'Stockfish';
 const day = t => new Date(Number(t)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+async function showInvite() {
+  try {
+    const r = await fetch('/api/invites', { credentials: 'same-origin' }); if (!r.ok) return;
+    const j = await r.json();
+    $('invite').hidden = false;
+    $('inv-link').value = j.link;
+    $('inv-count').textContent = j.count ? `${j.count} friend${j.count === 1 ? '' : 's'} joined with your link so far.` : 'No friends have joined with your link yet.';
+    $('inv-copy').onclick = () => { $('inv-link').select(); navigator.clipboard.writeText(j.link).then(() => { $('inv-copy').textContent = 'Copied!'; setTimeout(() => $('inv-copy').textContent = 'Copy', 1500); }); };
+    if (navigator.share) { $('inv-share').hidden = false; $('inv-share').onclick = () => navigator.share({ title: 'CheckBlitz', text: 'Play chess with me on CheckBlitz! New accounts get 7 days of Pro free.', url: j.link }).catch(() => {}); }
+    if (location.hash === '#invite') $('invite').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) {}
+}
 (async () => {
   let name = new URLSearchParams(location.search).get('u');
+  if (!name) showInvite();
   if (!name) { const r = await fetch('/api/me', { credentials: 'same-origin' }); if (r.status === 401) { location.href = '/login'; return; } name = (await r.json()).user.username; }
   const r = await fetch('/api/profile/' + encodeURIComponent(name) + '?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' });
   let reviewed = new Set();

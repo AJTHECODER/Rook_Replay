@@ -10,6 +10,7 @@ import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './o
 import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
 import { useQuota, limitHtml } from './plan.js';
+import { describeTactic } from './tactics.js';
 import { hangingMap, pieceValue } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
 import { SquareSet } from 'chessops/squareSet';
@@ -1755,6 +1756,19 @@ function explainMove({ i, h, a, b, cls, bestSan, mateChance, forcesMate, target,
     }
   }
 }
+// "Why was this a mistake?" in tactical words (a Pro feature): the opponent's best reply and the better move, if either is a tactic.
+function tacticIdea(i, h, a, b, positions) {
+  const before = positions[i], after = positions[i + 1];
+  const side = h.color === 'white' ? 'White' : 'Black', opp = h.color === 'white' ? 'Black' : 'White';
+  const out = [];
+  const reply = b && b.pv && b.pv[0] ? engineMove(after, b.pv[0]) : null;
+  const rt = reply ? describeTactic(after, reply) : null;
+  if (rt) out.push(rt.kind === 'mate' ? `After this, ${opp} has ${sanOf(after, reply)}, which is checkmate.` : `After this, ${opp} has ${sanOf(after, reply)}: ${rt.text}.`);
+  const best = a && a.best && a.best !== h.uci ? engineMove(before, a.best) : null;
+  const bt = best ? describeTactic(before, best) : null;
+  if (bt) out.push(bt.kind === 'mate' ? `${side} had ${sanOf(before, best)}, which was checkmate!` : `${side} could have played ${sanOf(before, best)}: ${bt.text}.`);
+  return out.length ? out.join(' ') : null;
+}
 // After-game report for the player: accuracy by phase, biggest mistakes, missed chances and what to practise.
 function phaseOf(pos, moveNumber) {
   let pieces = 0;
@@ -2093,7 +2107,8 @@ async function startReview(g, opts = {}) {
     for (let i = 0; i < r.history.length; i++) {
       const h = r.history[i];
       const a = R.results[i], b = R.results[i + 1];
-      const book = R.bookFlags ? R.bookFlags[i] : R.useBook && !!bookNode(null, sans.slice(0, i + 1));
+      // A well-known move still isn't "book" if it throws the game away (2.g4?? in the Fool's Mate is popular, but a blunder).
+      const book = (R.bookFlags ? R.bookFlags[i] : R.useBook && !!bookNode(null, sans.slice(0, i + 1))) && !(a && b && a.w - (100 - b.w) >= 10);
       const sac = book ? 0 : sacrificeOf(i);
       const forced = onlyMove(r.positions[i]);
       // A missed chance: the opponent's last move handed you a big opportunity (your best chances rose by 10%+, to 60%+),
@@ -2113,6 +2128,10 @@ async function startReview(g, opts = {}) {
       R.moves[i] = { cls, loss, acc: cls === 'forced' ? null : book ? 100 : moveAccuracy(loss), best: a.best, bestSan, sac, mateChance: !!(a.sc && a.sc.type === 'mate' && a.sc.value > 0) };
       try { R.moves[i].why = explainMove({ i, h, a, b, cls, bestSan, mateChance: R.moves[i].mateChance, forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
         target: R.targets[i], captured: R.captured[i] || 0, lineSac: R.lineSac[i] || 0, positions: r.positions }); } catch (e) { R.moves[i].why = null; }
+      // Pro: the tactic behind a weak move (what the opponent can now do, and what was missed).
+      if (['inaccuracy', 'mistake', 'blunder', 'miss'].includes(cls) && ['standard', 'chess960'].includes(g.variant)) {
+        try { R.moves[i].idea = tacticIdea(i, h, a, b, r.positions); } catch (e) { R.moves[i].idea = null; }
+      }
     }
   };
   classifyAll();
@@ -2321,6 +2340,8 @@ function renderReviewPanel() {
     note = `<b>${h.moveNumber}${h.color === 'black' ? '…' : '.'} ${h.san}</b> <span class="badge" style="background:${c.color}">${c.sym}</span> ${who}: <b style="color:${c.color}">${c.label}</b>`;
     if (m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) note += ` · Best was <b>${m.bestSan}</b> (shown in blue)`;
     if (m.why) note += `<div class="why">${m.why.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]))}</div>`;
+    if (m.idea) note += me && me.pro ? `<div class="why idea">💡 ${escH(m.idea)}</div>`
+      : `<div class="why idea locked">💡 There’s a tactic behind this move. <a href="/pro">⭐ Pro</a> explains it.</div>`;
     if (m.cls === 'brilliant') note += `<button class="card-btn" data-card="${rv.idx - 1}">📸 Share this brilliant move as a picture</button>`;
   } else note = 'Start position. Use ▶ or tap a move.';
   $('rv-note').innerHTML = note;
@@ -2821,6 +2842,14 @@ function boot() {
     history.replaceState(null, '', '/');
     startGame('standard', 518, color, { tc: 'none', mode: 'engine', bf: level });
   }
+  else if (q.get('challenge') && DIFFICULTY[q.get('challenge')]) {
+    // The weekly challenge: a rated game of normal chess against this week's bot, random colour.
+    state.preset = q.get('challenge'); $('difficulty').value = state.preset;
+    if ($('bot')) $('bot').value = '';
+    history.replaceState(null, '', '/');
+    startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine' });
+    flash(`🏁 Weekly challenge: beat the ${DIFFICULTY[state.preset].elo} bot in as few moves as you can. No takebacks or hints, or it won’t count.`, false, 7000);
+  }
   else if (q.get('review')) openSavedGame(q.get('review'));
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
   else if (q.get('explore')) exploreDbGame(q.get('explore'));
@@ -2847,7 +2876,7 @@ function boot() {
     ensureEngine(vk);
     kick();
   };
-  window.__chessApp = { get bgJob() { return bgJob; }, state, strengthFor, openExplorer, exploreGo, gamesFromPgn, loadPgnText, get derived() { return derived; }, applyMove, setPosition, startGame, startReview, chess960BackRank, chess960Fen, pgnText,
+  window.__chessApp = { get bgJob() { return bgJob; }, state, strengthFor, openExplorer, exploreGo, gamesFromPgn, loadPgnText, get derived() { return derived; }, applyMove, setPosition, startGame, startReview, reviewGo, chess960BackRank, chess960Fen, pgnText,
     variantStartFen, get thinking() { return thinking; }, get engineReady() { return engineIsReady(); }, get review() { return review; },
     get engineName() { const e = currentEngine(); return e && e.name; }, get analysis() { return analysis; }, settings, openingFor };
 }

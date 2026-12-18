@@ -19,6 +19,7 @@ const SEO = {
   'endgames.html': ['/endgames', 'Endgame studies · CheckBlitz', 'Practise key chess endgame positions against full-strength Stockfish, each with a goal to reach. Free, no account needed.'],
   'tablebase.html': ['/endgames/tablebase', 'Endgame tablebase · CheckBlitz', 'Set up any chess endgame with up to 7 pieces and see the perfect result and best moves from the tablebase.'],
   'coords.html': ['/coords', 'Coordinates trainer · CheckBlitz', 'Learn the chessboard squares fast: a free coordinates trainer for beginners.'],
+  'gif.html': ['/gif', 'Chess game to GIF maker · CheckBlitz', 'Turn any chess game into an animated GIF in seconds. Paste a PGN, choose the size and speed, and download. Free, no account needed.'],
   'analysis.html': ['/analysis', 'Analysis board · CheckBlitz', 'Free chess analysis board with Stockfish: set up a position, paste a PGN and see the best moves.'],
 };
 const escA = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
@@ -66,7 +67,9 @@ await page('coords.js', 'coords.html', 'coords.html');
 await page('analysis.js', 'analysis.html', 'analysis.html');
 await page('repertoire.js', 'repertoire.html', 'repertoire.html');
 await page('play.js', 'play.html', 'play.html');
-for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'blindfold.html', 'welcome.html', 'privacy.html', 'credits.html', 'report.html', 'pro.html']) writeFileSync('../public/' + f, withNav(withPwa(readFileSync('../src/' + f, 'utf8')), f));
+await page('game.js', 'gamepage.html', 'gamepage.html');
+await page('gif.js', 'gif.html', 'gif.html');
+for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'blindfold.html', 'welcome.html', 'privacy.html', 'credits.html', 'report.html', 'pro.html', 'challenge.html']) writeFileSync('../public/' + f, withNav(withPwa(readFileSync('../src/' + f, 'utf8')), f));
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',
@@ -87,7 +90,7 @@ copyFileSync('../src/openings-data.json', '../public/data/openings.json');
 // Opening pages for search engines, and the sitemap that lists them (both served without the Worker).
 {
   const { buildOpeningPages } = await import('./opening-pages.mjs');
-  const urls = ['/', ...Object.values(SEO).map(x => x[0]), '/openings/', '/privacy', '/credits', ...buildOpeningPages('../src/openings-data.json', '../public/openings').slice(1)];
+  const urls = ['/', '/games', '/challenge', ...Object.values(SEO).map(x => x[0]), '/openings/', '/privacy', '/credits', ...buildOpeningPages('../src/openings-data.json', '../public/openings').slice(1)];
   writeFileSync('../public/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.map(u => `  <url><loc>https://checkblitz.com${u}</loc></url>`).join('\n') + '\n</urlset>\n');
 }

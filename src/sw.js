@@ -60,3 +60,22 @@ self.addEventListener('fetch', e => {
     e.respondWith(cacheFirst(req));
   }
 });
+
+// Daily puzzle reminder (only for people who switched it on). The push carries no data: it just means
+// "today's puzzle is ready", so nothing personal goes through the push service.
+self.addEventListener('push', e => {
+  e.waitUntil(self.registration.showNotification('♟️ Your daily puzzle is ready', {
+    body: 'A new CheckBlitz puzzle is waiting for you. Can you solve it?',
+    icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png', tag: 'daily-puzzle', renotify: false,
+    data: { url: '/puzzles?mode=daily' },
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/puzzles?mode=daily';
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) { if ('focus' in c) { await c.focus(); if ('navigate' in c) return c.navigate(url); return; } }
+    return self.clients.openWindow(url);
+  })());
+});

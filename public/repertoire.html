@@ -211,6 +211,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <div class="nv-dd">
           <a href="/"><span class="ic">🤖</span><span><b>Play Stockfish</b><span class="d">Every level, from 100 to full strength</span></span></a>
           <a href="/play"><span class="ic">👥</span><span><b>Play a friend online</b><span class="d">Send an invite link</span></span></a>
+          <a href="/challenge"><span class="ic">🏁</span><span><b>Weekly challenge</b><span class="d">Beat this week’s bot in the fewest moves</span></span></a>
           <a href="/bughouse"><span class="ic">♞</span><span><b>Bughouse</b><span class="d">2 boards, with a Stockfish partner</span></span></a>
           <a href="/blindfold"><span class="ic">🙈</span><span><b>Blindfold training</b><span class="d">5 levels, up to pure blindfold</span></span></a>
           <hr>
@@ -231,6 +232,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <button class="nv-top">Learn <span class="nv-caret">▾</span></button>
         <div class="nv-dd">
           <a href="/lessons"><span class="ic">🎓</span><span><b>Lessons</b><span class="d">From the rules to zugzwang</span></span></a>
+          <a href="/games"><span class="ic">🏛️</span><span><b>Famous games</b><span class="d">Play through history’s greatest games</span></span></a>
           <a href="/endgames"><span class="ic">♔</span><span><b>Endgames</b><span class="d">Studies to practise</span></span></a>
           <a href="/endgames/tablebase"><span class="ic">📖</span><span><b>Endgame tablebase</b><span class="d">Perfect answers with 7 pieces or fewer</span></span></a>
           <a href="/repertoire"><span class="ic">📚</span><span><b>Opening repertoire</b><span class="d">Save and drill your openings</span></span></a>
@@ -241,6 +243,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <button class="nv-top">Analyse <span class="nv-caret">▾</span></button>
         <div class="nv-dd">
           <a href="/analysis"><span class="ic">🔬</span><span><b>Analysis board</b><span class="d">Set up and study any position</span></span></a>
+          <a href="/gif"><span class="ic">🎞️</span><span><b>GIF maker</b><span class="d">Turn a game into a GIF to share</span></span></a>
           <a href="/?explorer=1"><span class="ic">📂</span><span><b>Import a game (PGN)</b><span class="d">Open a game and review it</span></span></a>
           <a href="/database"><span class="ic">🗄</span><span><b>Database</b><span class="d">Openings and famous games</span></span></a>
         </div>
@@ -262,6 +265,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <button class="nv-top nv-user" aria-label="Account"><span>👤</span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
         <div class="nv-dd">
           <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
+          <a href="/profile#invite"><span class="ic">🤝</span><span><b>Invite friends</b><span class="d">Earn invite badges</span></span></a>
           <a href="/pro" id="ub-pro"><span class="ic">⭐</span><span><b id="ub-pro-t">Get Pro</b><span class="d" id="ub-pro-d">No daily limits</span></span></a>
           <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
           <button id="ub-pw"><span class="ic">🔑</span><span><b>Change password</b></span></button>
@@ -307,7 +311,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   function setup(me) {
     document.getElementById('nv-account').hidden = false;
     document.getElementById('ub-name').textContent = me.username;
-    var pb = document.getElementById('ub-probadge'); if (pb) pb.hidden = !me.pro;
+    var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
     document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
     document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
     document.getElementById('ub-admin').hidden = me.role !== 'admin';
