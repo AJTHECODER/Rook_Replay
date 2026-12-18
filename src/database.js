@@ -7,7 +7,6 @@ import { normalizeMove } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
 import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
-import { loadPlan, proLockHtml } from './plan.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -675,15 +674,13 @@ function renderSources(sources) {
 }
 
 // ---------------------------------------------------------------- tabs & boot
-let pro = false; // the opening explorer is a Pro feature
+// The opening explorer is free for everyone: its data comes from Lichess's free API, so it isn't part of Pro.
 function tab(name) {
   for (const t of ['explorer', 'famous', 'search', 'openings', 'import']) {
     $(t).hidden = t !== name;
     $('t-' + t).classList.toggle('on', t === name);
   }
-  const locked = name === 'explorer' && !pro;
-  $('ex-lock').hidden = !locked;
-  if (locked) { $('explorer').hidden = true; $('ex-lock').innerHTML = proLockHtml('The opening explorer', 'See which moves the masters played in every position, and how often each one won.'); }
+  $('ex-lock').hidden = true;
   if (name === 'openings') renderOpenings();
   if (name === 'famous') renderFamous();
 }
@@ -761,9 +758,7 @@ async function boot() {
   $('i-admin').hidden = me.role !== 'admin';
   $('i-viewer-note').hidden = me.role === 'admin';
   await loadOpenings();
-  pro = !!(await loadPlan()).pro;
-  $('ex-pro').hidden = pro;
-  tab(pro ? 'explorer' : 'famous');
+  tab('explorer');
   renderExplorer();
   loadPeaks();
   await loadGames();

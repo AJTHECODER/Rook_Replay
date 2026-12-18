@@ -2708,6 +2708,7 @@ async function signup(request, env) {
       env.DB.prepare("INSERT INTO signup_log (ip_hash, t) VALUES (?, ?)").bind(ipHash, t),
       env.DB.prepare("DELETE FROM signup_log WHERE t < ?").bind(t - 2 * 86400 * 1e3)
     ]);
+    await startTrial(env, userId2);
     const cookie2 = await startSession(env, userId2);
     return json({ ok: true, user: { username, role: "player" } }, 200, { "set-cookie": cookie2 });
   }
@@ -2727,6 +2728,7 @@ async function signup(request, env) {
     await env.DB.prepare("UPDATE invite_codes SET uses = uses - 1 WHERE code = ? AND uses > 0").bind(code).run();
     return err("That username is already taken.");
   }
+  await startTrial(env, userId);
   const cookie = await startSession(env, userId);
   return json({ ok: true, user: { username, role: invite.role } }, 200, { "set-cookie": cookie });
 }
@@ -3254,7 +3256,9 @@ async function ensurePlanTables(env) {
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS pro_plans (user_id INTEGER PRIMARY KEY, pro_until INTEGER NOT NULL, updated_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS usage (user_id INTEGER NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, day, kind, ref))"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS pro_codes (code TEXT PRIMARY KEY, days INTEGER NOT NULL, note TEXT, created_by INTEGER, created_at INTEGER NOT NULL, used_by INTEGER, used_at INTEGER)")
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS pro_codes (code TEXT PRIMARY KEY, days INTEGER NOT NULL, note TEXT, created_by INTEGER, created_at INTEGER NOT NULL, used_by INTEGER, used_at INTEGER)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS pro_trials (user_id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, ends_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS pro_orders (order_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, plan TEXT NOT NULL, amount INTEGER NOT NULL, days INTEGER NOT NULL, status TEXT NOT NULL, payment_id TEXT UNIQUE, created_at INTEGER NOT NULL, paid_at INTEGER)")
   ]);
   planTables = true;
 }
@@ -3262,9 +3266,19 @@ async function planOf(env, user) {
   if (!user) return { pro: false, pro_until: null };
   if (user.role === "admin") return { pro: true, pro_until: null };
   await ensurePlanTables(env);
-  const r = await env.DB.prepare("SELECT pro_until FROM pro_plans WHERE user_id = ?").bind(user.id).first();
-  const until = r ? r.pro_until : null;
-  return { pro: !!(until && until > now()), pro_until: until };
+  const r = await env.DB.prepare("SELECT p.pro_until, t.ends_at AS trial_end FROM pro_plans p LEFT JOIN pro_trials t ON t.user_id = p.user_id WHERE p.user_id = ?").bind(user.id).first();
+  const until = r ? r.pro_until : null, pro = !!(until && until > now());
+  return { pro, pro_until: until, trial: !!(pro && r.trial_end && until <= r.trial_end) };
+}
+var TRIAL_DAYS = 7;
+async function startTrial(env, userId) {
+  try {
+    await ensurePlanTables(env);
+    const t = now(), ends = t + TRIAL_DAYS * 864e5;
+    const res = await env.DB.prepare("INSERT OR IGNORE INTO pro_trials (user_id, started_at, ends_at) VALUES (?, ?, ?)").bind(userId, t, ends).run();
+    if (res.meta.changes) await env.DB.prepare("INSERT INTO pro_plans (user_id, pro_until, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET pro_until = MAX(pro_until, excluded.pro_until), updated_at = excluded.updated_at").bind(userId, ends, t).run();
+  } catch (e) {
+  }
 }
 async function useQuota(env, user, kind, ref) {
   const limit = FREE_LIMITS[kind];
@@ -3288,13 +3302,85 @@ async function planInfo(env, user) {
   const { results } = await env.DB.prepare("SELECT kind, COUNT(*) AS n FROM usage WHERE user_id = ? AND day = ? GROUP BY kind").bind(user.id, dayKey()).all();
   const used = Object.fromEntries(Object.keys(FREE_LIMITS).map((k) => [k, 0]));
   for (const r of results) used[r.kind] = r.n;
-  return json({ ...plan, limits: FREE_LIMITS, repertoireLines: FREE_REPERTOIRE_LINES, used });
+  return json({ ...plan, limits: FREE_LIMITS, repertoireLines: FREE_REPERTOIRE_LINES, used, payments: paymentsOn(env) ? { month: PRO_PLANS.month.amount, year: PRO_PLANS.year.amount } : null });
 }
 async function quotaApi(request, env, user) {
   const b = await readJson(request);
   if (!FREE_LIMITS[b.kind]) return err("Unknown feature.");
   const q = await useQuota(env, user, b.kind, b.ref);
   return q.ok ? json(q) : limitErr(b.kind, q);
+}
+var PRO_PLANS = { month: { amount: 9900, days: 30, label: "CheckBlitz Pro, 1 month" }, year: { amount: 79900, days: 365, label: "CheckBlitz Pro, 1 year" } };
+var paymentsOn = (env) => env.PAYMENTS_ENABLED === "on" && !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.RAZORPAY_WEBHOOK_SECRET);
+async function hmacHex(secret, text) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function sameText(a, b) {
+  a = String(a || "");
+  b = String(b || "");
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+async function createProOrder(request, env, user) {
+  if (!paymentsOn(env)) return err("Not found.", 404);
+  await ensurePlanTables(env);
+  const b = await readJson(request);
+  const plan = PRO_PLANS[b.plan];
+  if (!plan) return err("Unknown plan.");
+  const r = await fetch("https://api.razorpay.com/v1/orders", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET) },
+    body: JSON.stringify({ amount: plan.amount, currency: "INR", receipt: `u${user.id}-${now()}`, notes: { user_id: String(user.id), plan: b.plan } })
+  });
+  const o = await r.json().catch(() => ({}));
+  if (!r.ok || !o.id) return err("Payment could not be started. Please try again later.", 502);
+  await env.DB.prepare("INSERT INTO pro_orders (order_id, user_id, plan, amount, days, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(o.id, user.id, b.plan, plan.amount, plan.days, "created", now()).run();
+  return json({ order_id: o.id, key_id: env.RAZORPAY_KEY_ID, amount: plan.amount, currency: "INR", name: "CheckBlitz", description: plan.label, username: user.username });
+}
+async function creditOrder(env, orderId, paymentId, amount) {
+  const o = await env.DB.prepare("SELECT * FROM pro_orders WHERE order_id = ?").bind(orderId).first();
+  if (!o) return { ok: false, error: "Unknown order." };
+  if (o.status === "paid") return { ok: true, already: true, user_id: o.user_id };
+  if (amount != null && Number(amount) !== o.amount) return { ok: false, error: "Amount does not match." };
+  const res = await env.DB.prepare("UPDATE pro_orders SET status = 'paid', payment_id = ?, paid_at = ? WHERE order_id = ? AND status != 'paid'").bind(paymentId, now(), orderId).run();
+  if (!res.meta.changes) return { ok: true, already: true, user_id: o.user_id };
+  const cur = await env.DB.prepare("SELECT pro_until FROM pro_plans WHERE user_id = ?").bind(o.user_id).first();
+  const until = Math.max(now(), cur ? cur.pro_until : 0) + o.days * 864e5;
+  await env.DB.prepare("INSERT INTO pro_plans (user_id, pro_until, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET pro_until = excluded.pro_until, updated_at = excluded.updated_at").bind(o.user_id, until, now()).run();
+  return { ok: true, user_id: o.user_id, pro_until: until };
+}
+async function verifyProPayment(request, env, user) {
+  if (!paymentsOn(env)) return err("Not found.", 404);
+  await ensurePlanTables(env);
+  const b = await readJson(request);
+  const orderId = String(b.razorpay_order_id || ""), paymentId = String(b.razorpay_payment_id || "");
+  const good = await hmacHex(env.RAZORPAY_KEY_SECRET, orderId + "|" + paymentId);
+  if (!orderId || !paymentId || !sameText(good, b.razorpay_signature)) return err("Payment could not be verified.", 400);
+  const o = await env.DB.prepare("SELECT user_id FROM pro_orders WHERE order_id = ?").bind(orderId).first();
+  if (!o || o.user_id !== user.id) return err("Payment could not be verified.", 400);
+  const c = await creditOrder(env, orderId, paymentId, null);
+  if (!c.ok) return err(c.error, 400);
+  const plan = await planOf(env, user);
+  return json({ ok: true, pro: plan.pro, pro_until: plan.pro_until });
+}
+async function proWebhook(request, env) {
+  if (!paymentsOn(env)) return err("Not found.", 404);
+  await ensurePlanTables(env);
+  const raw = await request.text();
+  const good = await hmacHex(env.RAZORPAY_WEBHOOK_SECRET, raw);
+  if (!sameText(good, request.headers.get("x-razorpay-signature"))) return err("Bad signature.", 400);
+  let ev = {};
+  try {
+    ev = JSON.parse(raw);
+  } catch (e) {
+  }
+  const p = ev.payload && ev.payload.payment && ev.payload.payment.entity;
+  if ((ev.event === "payment.captured" || ev.event === "order.paid") && p && p.order_id) await creditOrder(env, p.order_id, p.id, p.amount);
+  return json({ ok: true });
 }
 async function redeemPro(request, env, user) {
   await ensurePlanTables(env);
@@ -4261,6 +4347,7 @@ async function blindfoldResult(request, env, user) {
 }
 async function handleApi(request, env, path) {
   const method = request.method;
+  if (path === "/api/pro/webhook" && method === "POST") return proWebhook(request, env);
   if (method !== "GET" && !sameOrigin(request)) return err("Bad origin.", 403);
   if (path === "/api/signup" && method === "POST") return signup(request, env);
   if (path === "/api/login" && method === "POST") return login(request, env);
@@ -4315,6 +4402,8 @@ async function handleApi(request, env, path) {
   if (path === "/api/plan" && method === "GET") return planInfo(env, user);
   if (path === "/api/quota" && method === "POST") return quotaApi(request, env, user);
   if (path === "/api/pro/redeem" && method === "POST") return redeemPro(request, env, user);
+  if (path === "/api/pro/order" && method === "POST") return createProOrder(request, env, user);
+  if (path === "/api/pro/verify" && method === "POST") return verifyProPayment(request, env, user);
   if (path === "/api/puzzles/rush" && method === "POST") return puzzlesRush(request, env, user);
   if (path === "/api/puzzles/leaderboard" && method === "GET") return puzzlesLeaderboard(env);
   if (path === "/api/mistakes" && method === "GET") return mistakesList(env, user);
@@ -4534,7 +4623,11 @@ Sitemap: ${url.origin}/sitemap.xml
     if (clean === "/coords") return page(env, request, "/coords");
     if (clean === "/blindfold") return page(env, request, "/blindfold");
     if (clean === "/report") return page(env, request, "/report");
-    if (clean === "/pro") return page(env, request, "/pro");
+    if (clean === "/pro") {
+      const r = await page(env, request, "/pro");
+      if (paymentsOn(env)) for (const h of ["Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy"]) r.headers.delete(h);
+      return r;
+    }
     if (clean === "/analysis") return page(env, request, "/analysis");
     if (clean === "/repertoire") return page(env, request, "/repertoire");
     if (clean === "/play") return page(env, request, "/play");

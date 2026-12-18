@@ -322,7 +322,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <tr><td>Weak-tactic training (forks, pins…)</td><td class="c no">—</td><td class="c">1 tactic a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Your own mistakes as puzzles</td><td class="c no">—</td><td class="c no">—</td><td class="c pro yes">✓</td></tr>
         <tr><td>Lessons</td><td class="c">First of each section</td><td class="c">Basics + first tactics and mates</td><td class="c pro yes">All lessons</td></tr>
-        <tr><td>Famous games database</td><td class="c no">Sign up</td><td class="c yes">Browse</td><td class="c pro yes">+ Opening explorer</td></tr>
+        <tr><td>Famous games database and opening explorer</td><td class="c no">Sign up</td><td class="c yes">✓</td><td class="c pro yes">✓</td></tr>
         <tr><td>Opening repertoire trainer</td><td class="c no">—</td><td class="c">3 lines per colour</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Progress and stats</td><td class="c no">—</td><td class="c">Basic</td><td class="c pro yes">Full (moves, variants, levels)</td></tr>
         <tr><td>Bughouse and blindfold</td><td class="c no">—</td><td class="c yes">✓</td><td class="c pro yes">✓</td></tr>
@@ -330,7 +330,15 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <tr><td>⭐ Pro badge next to your name</td><td class="c no">—</td><td class="c no">—</td><td class="c pro yes">✓</td></tr>
       </tbody>
     </table>
+    <p class="muted small" style="margin:10px 0 0"><b>New accounts get ⭐ Pro free for their first 7 days.</b> Nothing is charged, and it simply goes back to Free afterwards.</p>
     <p class="muted small" style="margin:10px 0 0">Daily limits reset at midnight (India time). Opening the same game or puzzle again on the same day doesn’t use up another one.</p>
+  </div>
+
+  <div class="card" id="buy-card" hidden>
+    <h2>Get ⭐ Pro</h2>
+    <div class="buy-row"><button id="buy-month"></button><button id="buy-year"></button></div>
+    <div class="msg" id="buy-msg"></div>
+    <p class="muted small" style="margin:10px 0 0">Pay with UPI, card or net banking. Pro is a one-off payment for the time you choose; it does not renew by itself.</p>
   </div>
 
   <div class="card" id="redeem-card">
@@ -354,10 +362,48 @@ async function load() {
   const p = await r.json();
   $('me-card').hidden = false;
   $('me-status').innerHTML = p.pro
-    ? `<span class="badge">⭐ Pro</span><span>${p.pro_until ? 'Active until <b>' + fmt(p.pro_until) + '</b>' : 'Active (admin)'}</span>`
+    ? `<span class="badge">⭐ Pro${p.trial ? ' trial' : ''}</span><span>${!p.pro_until ? 'Active (admin)' : p.trial ? 'Your free 7-day trial runs until <b>' + fmt(p.pro_until) + '</b>. After that you go back to Free; nothing is charged.' : 'Active until <b>' + fmt(p.pro_until) + '</b>'}</span>`
     : `<span>You’re on the <b>Free</b> plan.</span>`;
   $('me-used').innerHTML = p.pro ? '' : Object.keys(p.limits).map(k =>
     `<div class="u"><div class="v">${Math.max(0, p.limits[k] - (p.used[k] || 0))} <span class="muted small">/ ${p.limits[k]}</span></div><div class="l">${NAMES[k]} left today</div></div>`).join('');
+  if (p.payments) showBuy(p.payments); // only when payments are switched on in Cloudflare (they are off)
+}
+// Buying Pro with Razorpay. Not shown unless the server says payments are switched on.
+function showBuy(prices) {
+  const rs = n => '₹' + (n / 100).toLocaleString('en-IN');
+  $('buy-card').hidden = false;
+  $('buy-month').textContent = `1 month · ${rs(prices.month)}`;
+  $('buy-year').textContent = `1 year · ${rs(prices.year)}`;
+  $('buy-month').onclick = () => buy('month');
+  $('buy-year').onclick = () => buy('year');
+}
+function loadCheckout() {
+  return new Promise((res, rej) => {
+    if (window.Razorpay) return res();
+    const s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s);
+  });
+}
+async function buy(plan) {
+  $('buy-msg').className = 'msg'; $('buy-msg').textContent = 'Starting payment…';
+  try {
+    const r = await fetch('/api/pro/order', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan }) });
+    const o = await r.json();
+    if (!r.ok) throw new Error(o.error || 'Payment could not be started.');
+    await loadCheckout();
+    const rz = new window.Razorpay({
+      key: o.key_id, order_id: o.order_id, amount: o.amount, currency: o.currency, name: o.name, description: o.description,
+      notes: { username: o.username }, theme: { color: '#7fb069' },
+      handler: async resp => {
+        $('buy-msg').textContent = 'Checking your payment…';
+        const v = await fetch('/api/pro/verify', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(resp) });
+        const j = await v.json().catch(() => ({}));
+        if (v.ok) { $('buy-msg').className = 'msg ok'; $('buy-msg').textContent = `⭐ Thank you! Pro is on until ${fmt(j.pro_until)}.`; load(); }
+        else { $('buy-msg').className = 'msg bad'; $('buy-msg').textContent = (j.error || 'We could not confirm the payment yet.') + ' If money was taken, Pro will be added automatically within a few minutes.'; }
+      },
+      modal: { ondismiss: () => { $('buy-msg').textContent = ''; } },
+    });
+    rz.open();
+  } catch (e) { $('buy-msg').className = 'msg bad'; $('buy-msg').textContent = e.message || 'Payment could not be started.'; }
 }
 $('redeem').onsubmit = async e => {
   e.preventDefault();
