@@ -66,6 +66,9 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
 .evbar { width:22px; flex:none; border-radius:6px; background:#333; position:relative; overflow:hidden; }
 .evbar i { position:absolute; left:0; right:0; bottom:0; background:#f2f2f2; height:50%; transition:height .3s; }
 .evbar.flip i { top:0; bottom:auto; } .evbar[hidden] { display:none; }
+.evbar b { position:absolute; left:0; right:0; font:800 9px/1.1 system-ui,sans-serif; text-align:center; z-index:2; letter-spacing:-.3px; }
+.evbar b.w { bottom:4px; color:#222; } .evbar b.k { top:4px; color:#eee; } .evbar.flip b.w { bottom:auto; top:4px; } .evbar.flip b.k { top:auto; bottom:4px; }
+.evbig { font-size:20px; font-weight:800; margin:0 0 4px; } .evbig small { font-size:13px; font-weight:600; color:var(--muted); margin-left:6px; }
 .bholder { position:relative; flex:1; }
 #draw { position:absolute; inset:0; pointer-events:none; z-index:4; }
 .lines .ln { display:flex; gap:8px; padding:6px 4px; border-top:1px solid var(--line); font-size:13px; cursor:pointer; } .lines .ln b { min-width:48px; }
@@ -90,7 +93,7 @@ button.on { border-color:var(--accent); color:var(--accent); }
   <div class="layout">
     <div>
       <div class="status" id="status"><span class="dot" id="side-dot"></span><span id="status-text"></span></div>
-      <div class="bwrap"><div class="evbar" id="evbar"><i></i></div><div class="bholder"><div class="board" id="board"></div><svg id="draw" viewBox="0 0 8 8"></svg></div></div>
+      <div class="bwrap"><div class="evbar" id="evbar"><i></i><b id="evnum"></b></div><div class="bholder"><div class="board" id="board"></div><svg id="draw" viewBox="0 0 8 8"></svg></div></div>
       <div class="row">
         <button id="b-first">⏮</button><button id="b-prev">◀</button><button id="b-next">▶</button><button id="b-last">⏭</button>
         <button id="b-flip">Flip</button><button id="b-drawmode">✏️ Draw</button>

@@ -58,7 +58,8 @@ const eng = {
   next() {
     const f = this.pending; if (!f) return;
     this.pending = null; this.cur = f; this.busy = true; this.lines = [];
-    this.w.postMessage('position fen ' + f); this.w.postMessage('go movetime 12000');
+    // Keep thinking for up to 2 minutes (or until the position changes): long mates, like mate in 10, need depth.
+    this.w.postMessage('position fen ' + f); this.w.postMessage('go movetime 120000');
   },
   onLine(l) {
     if (l.startsWith('info') && l.includes(' pv ') && !l.includes('bound') && this.cur && !this.pending) {
@@ -66,7 +67,7 @@ const eng = {
       const k = mi >= 0 ? +t[mi + 1] - 1 : 0;
       this.lines[k] = { depth: +t[di + 1], score: { type: t[si + 1], value: +t[si + 2] }, pv: t.slice(t.indexOf('pv') + 1) };
       renderLines();
-    } else if (l.startsWith('bestmove')) { this.busy = false; this.cur = null; this.next(); }
+    } else if (l.startsWith('bestmove')) { const done = !this.pending; this.busy = false; this.cur = null; if (done) renderLines(); this.next(); }
   },
 };
 function analyse() {
@@ -74,7 +75,7 @@ function analyse() {
   $('evbar').hidden = false;
   const pos = cur();
   if (pos.isEnd()) { eng.stop(); $('lines').innerHTML = ''; $('eng-info').textContent = pos.isCheckmate() ? 'Checkmate' : pos.isStalemate() ? 'Stalemate' : 'Game over'; return; }
-  $('eng-info').textContent = 'Thinking…'; $('lines').innerHTML = '';
+  $('eng-info').textContent = 'Thinking…'; $('lines').innerHTML = ''; $('evnum').textContent = '';
   eng.request(makeFen(pos.toSetup()));
 }
 const whiteCp = (sc, turn) => { const v = sc.type === 'mate' ? (sc.value > 0 ? 10000 : -10000) : sc.value; return turn === 'white' ? v : -v; };
@@ -83,7 +84,6 @@ function renderLines() {
   const pos = cur(), turn = pos.turn;
   const ls = eng.lines.filter(Boolean);
   if (!ls.length) return;
-  $('eng-info').textContent = `Depth ${ls[0].depth}`;
   $('lines').innerHTML = ls.map((l, i) => {
     const p = pos.clone(), out = [];
     for (const u of l.pv.slice(0, 10)) { const m = parseUci(u); if (!m) break; const n = normalizeMove(p, m); if (!p.isLegal(n)) break; out.push(makeSan(p, n)); p.play(n); }
@@ -94,6 +94,14 @@ function renderLines() {
   const share = ls[0].score.type === 'mate' ? (cp > 0 ? 100 : 0) : 50 + 50 * (2 / (1 + Math.exp(-0.004 * cp)) - 1);
   $('evbar').querySelector('i').style.height = share + '%';
   $('evbar').classList.toggle('flip', A.flipped);
+  // The number on the bar (on the side that is better), and in words above the lines.
+  const sc = ls[0].score, txt = fmt(sc, turn), mateIn = sc.type === 'mate' ? Math.abs(sc.value) : 0;
+  const num = $('evnum'); num.textContent = sc.type === 'mate' ? 'M' + mateIn : Math.abs(cp / 100) >= 10 ? Math.round(Math.abs(cp / 100)) : Math.abs(cp / 100).toFixed(1);
+  num.className = cp >= 0 ? 'w' : 'k';
+  const side = cp > 0 ? 'White' : 'Black';
+  const words = sc.type === 'mate' ? (sc.value === 0 ? 'Checkmate' : `${side} mates in ${mateIn}`)
+    : Math.abs(cp) >= 1000 ? `${side} is winning. Still looking for a forced mate…` : Math.abs(cp) >= 300 ? `${side} is clearly better` : Math.abs(cp) >= 100 ? `${side} is a bit better` : 'About equal';
+  $('eng-info').innerHTML = `<div class="evbig">${esc(txt)}<small>${esc(words)}</small></div>Depth ${ls[0].depth}${eng.busy ? ' · still thinking' : ''}`;
 }
 
 // ---------------------------------------------------------------- drawing
