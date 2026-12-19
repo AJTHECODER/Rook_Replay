@@ -51,6 +51,7 @@ html[data-theme="light"] body { background:var(--bg); color:var(--text); }
 html[data-theme="light"] .card, html[data-theme="light"] .panel, html[data-theme="light"] section.card { box-shadow:0 1px 3px rgba(20,30,40,.08); }
 html[data-theme="light"] .status.good { background:#e3f2da; color:#285c18; } html[data-theme="light"] .status.bad { background:#fbe3e0; color:#8c2418; }
 html[data-theme="light"] .muted { color:var(--muted); }
+html[data-theme="light"] .wrap a:not(.btn):not(.brand):not(.nv-top) { color:#3d7a28; }
 html[data-theme="light"] input, html[data-theme="light"] select, html[data-theme="light"] textarea { background:#fff; color:var(--text); border-color:var(--line); }
 html[data-theme="light"] button:not(.primary):not(.go):not([class*="nv-"]) { color:var(--text); }
 html[data-theme="light"] .goal.mate { background:#efe3fb; color:#5a2d86; } html[data-theme="light"] .goal.promote { background:#e0eefb; color:#20507e; } html[data-theme="light"] .goal.draw { background:#fbf0d4; color:#755a12; }
@@ -60,6 +61,9 @@ html[data-theme="light"] #coach-btn.on { background:#e2f1da; color:#285c18; }
 html[data-theme="light"] .b.on { background:linear-gradient(135deg, #fff4d6, #fff 60%); }
 html[data-theme="light"] .drill.on { background:#e8f3e1; }
 html[data-theme="light"] .ok { background:#e3f2da !important; color:#285c18 !important; }
+html[data-theme="light"] th.pro, html[data-theme="light"] td.pro { background:#fff4d6; } html[data-theme="light"] th.pro { color:#8a6200; }
+html[data-theme="light"] .verdict.win { background:#e3f2da; } html[data-theme="light"] .verdict.win .big { color:#285c18; }
+html[data-theme="light"] .verdict.loss { background:#fbe3e0; } html[data-theme="light"] .verdict.loss .big { color:#8c2418; }
 </style>
 <script>
 // Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
@@ -195,6 +199,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
 #cb-nav [hidden] { display:none !important; }
 @media (max-width: 900px) {
   #cb-nav .nv-burger { display:block; }
+  #cb-nav #nv-colors-btn { padding:6px 6px; }
   #cb-nav .nv-menu { display:none; position:absolute; top:52px; left:0; right:0; background:#15181c; border-bottom:1px solid #30353e; flex-direction:column; align-items:stretch; padding:8px 12px 14px; max-height:calc(100vh - 52px); overflow-y:auto; gap:0; }
   #cb-nav.menu-open .nv-menu { display:flex; }
   #cb-nav .nv-menu .nv-grp > .nv-top { width:100%; justify-content:space-between; font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:#9aa0a8; padding:12px 6px 4px; pointer-events:none; box-shadow:none; }
@@ -213,7 +218,10 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   #cb-nav .nv-user .nv-caret { display:none; }
   #cb-nav .nv-burger { padding:6px 4px 6px 6px; }
   #cb-nav #nv-login { padding:5px 8px; font-size:12px; }
+  #cb-nav #nv-colors-btn { padding:6px 4px; }
+  #cb-nav .nv-user .nv-pro { display:none; }
 }
+@media (max-width: 380px) { #cb-nav #ub-streak { display:none !important; } }
 .nv-pro { background:#f2c94c; color:#2a2000; font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
