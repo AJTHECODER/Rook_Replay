@@ -1864,10 +1864,14 @@ function tacticIdea(i, h, a, b, positions) {
   const out = [];
   const reply = b && b.pv && b.pv[0] ? engineMove(after, b.pv[0]) : null;
   const rt = reply ? describeTactic(after, reply) : null;
-  if (rt) out.push(rt.kind === 'mate' ? `After this, ${opp} has ${sanOf(after, reply)}, which is checkmate.` : `After this, ${opp} has ${sanOf(after, reply)}: ${rt.text}.`);
+  const mateIn = r => r && r.sc && r.sc.type === 'mate' && r.sc.value > 1 ? r.sc.value : 0; // forced mate in N for the side to move
+  const oppMate = mateIn(b), myMate = mateIn(a);
+  if (rt) out.push(rt.kind === 'mate' ? `After this, ${opp} has ${sanOf(after, reply)}, which is checkmate.` : `After this, ${opp} has ${sanOf(after, reply)}: ${rt.text}${oppMate ? `, and it leads to checkmate in ${oppMate}` : ''}.`);
+  else if (reply && oppMate) out.push(`After this, ${opp} can force checkmate in ${oppMate} moves, starting with ${sanOf(after, reply)}.`);
   const best = a && a.best && a.best !== h.uci ? engineMove(before, a.best) : null;
   const bt = best ? describeTactic(before, best) : null;
-  if (bt) out.push(bt.kind === 'mate' ? `${side} had ${sanOf(before, best)}, which was checkmate!` : `${side} could have played ${sanOf(before, best)}: ${bt.text}.`);
+  if (bt) out.push(bt.kind === 'mate' ? `${side} had ${sanOf(before, best)}, which was checkmate!` : `${side} could have played ${sanOf(before, best)}: ${bt.text}${myMate ? `, starting a forced checkmate in ${myMate}` : ''}.`);
+  else if (best && myMate) out.push(`${side} had a forced checkmate in ${myMate} moves, starting with ${sanOf(before, best)}.`);
   return out.length ? out.join(' ') : null;
 }
 // After-game report for the player: accuracy by phase, biggest mistakes, missed chances and what to practise.
@@ -1964,6 +1968,31 @@ async function shareBrilliantCard(rv, i) {
   g.fillStyle = '#fff'; g.font = '900 40px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('!!', x0 + 38, 182); g.textAlign = 'left';
   g.fillStyle = '#e8e6e3'; g.font = '800 64px system-ui, sans-serif'; g.fillText(`${h.moveNumber}${mover === 'black' ? '…' : '.'} ${h.san}`, x0 + 100, 190);
   g.fillStyle = '#9aa0a6'; g.font = '500 34px system-ui, sans-serif'; g.fillText('Brilliant move', x0 + 100, 236);
+  // Variant games: say which variant (so "impossible" positions make sense), and show pieces in hand in Crazyhouse.
+  if (rv.variant && rv.variant !== 'standard' && VARIANTS[rv.variant]) {
+    const label = VARIANTS[rv.variant].label;
+    g.font = '700 30px system-ui, sans-serif';
+    const tw = g.measureText(label).width, px = W - x0 - tw - 36;
+    g.fillStyle = '#f2c94c'; g.beginPath(); g.roundRect(px, 46, tw + 36, 50, 25); g.fill();
+    g.fillStyle = '#2a2000'; g.textBaseline = 'middle'; g.fillText(label, px + 18, 72); g.textBaseline = 'alphabetic';
+    if (pos.pockets) {
+      let y = 130;
+      for (const col of ['white', 'black']) {
+        const roles = ['queen', 'rook', 'bishop', 'knight', 'pawn'].filter(r => pos.pockets[col][r] > 0);
+        g.textAlign = 'right'; g.fillStyle = '#9aa0a6'; g.font = '500 26px system-ui, sans-serif';
+        let x = W - x0;
+        if (!roles.length) { g.fillText(`${col === 'white' ? 'White' : 'Black'} in hand: nothing`, x, y + 34); y += 56; g.textAlign = 'left'; continue; }
+        for (const r of roles.reverse()) {
+          const n = pos.pockets[col][r];
+          if (n > 1) { g.fillStyle = '#e8e6e3'; g.font = '700 26px system-ui, sans-serif'; g.fillText('×' + n, x, y + 34); x -= g.measureText('×' + n).width + 4; }
+          const im = await load(pieceImg(col, r)); if (im) g.drawImage(im, x - 46, y, 46, 46);
+          x -= 50;
+        }
+        g.fillStyle = '#9aa0a6'; g.font = '500 26px system-ui, sans-serif'; g.fillText(`${col === 'white' ? 'White' : 'Black'} in hand:`, x - 6, y + 34);
+        g.textAlign = 'left'; y += 56;
+      }
+    }
+  }
   const bot = rv.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(rv.preset || '') ? `Stockfish ${rv.preset.slice(1)}` : 'Stockfish';
   const you = rv.you || (me ? me.username : 'You');
   const nameOf = col => rv.names ? rv.names[col] : col === rv.player ? you : bot;
@@ -2003,6 +2032,12 @@ async function uploadShareImage(rv) {
   const o = rv.outcome, result = !o ? 'Unfinished' : !o.winner ? 'Draw' : o.winner === 'white' ? 'White won' : 'Black won';
   const tx = 640;
   g.fillStyle = '#81b64c'; g.font = '700 30px system-ui, sans-serif'; g.fillText('CheckBlitz', tx, 85);
+  if (rv.variant && rv.variant !== 'standard' && VARIANTS[rv.variant]) { // which variant, so odd positions make sense
+    const label = VARIANTS[rv.variant].label, bx = tx + g.measureText('CheckBlitz').width + 18;
+    g.font = '700 24px system-ui, sans-serif'; const tw = g.measureText(label).width;
+    g.fillStyle = '#f2c94c'; g.beginPath(); g.roundRect(bx, 58, tw + 28, 38, 19); g.fill();
+    g.fillStyle = '#2a2000'; g.textBaseline = 'middle'; g.fillText(label, bx + 14, 78); g.textBaseline = 'alphabetic';
+  }
   g.fillStyle = '#e8e6e3'; g.font = '700 46px system-ui, sans-serif';
   const bot = rv.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(rv.preset || '') ? `Stockfish ${rv.preset.slice(1)}` : 'Stockfish';
   const you = rv.you || (me ? me.username : 'You');
@@ -2230,7 +2265,7 @@ async function startReview(g, opts = {}) {
       try { R.moves[i].why = explainMove({ i, h, a, b, cls, bestSan, mateChance: R.moves[i].mateChance, forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
         target: R.targets[i], captured: R.captured[i] || 0, lineSac: R.lineSac[i] || 0, positions: r.positions }); } catch (e) { R.moves[i].why = null; }
       // Pro: the tactic behind a weak move (what the opponent can now do, and what was missed).
-      if (['inaccuracy', 'mistake', 'blunder', 'miss'].includes(cls) && ['standard', 'chess960'].includes(g.variant)) {
+      if (['inaccuracy', 'mistake', 'blunder', 'miss'].includes(cls) && ['standard', 'chess960', 'crazyhouse'].includes(g.variant)) {
         try { R.moves[i].idea = tacticIdea(i, h, a, b, r.positions); } catch (e) { R.moves[i].idea = null; }
       }
     }

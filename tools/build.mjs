@@ -91,6 +91,7 @@ await page('game.js', 'gamepage.html', 'gamepage.html');
 await page('gif.js', 'gif.html', 'gif.html');
 await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');
+await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
 for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'blindfold.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html']) writeFileSync('../public/' + f, withNav(withPwa(readFileSync('../src/' + f, 'utf8')), f));
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({

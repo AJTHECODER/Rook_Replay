@@ -19,9 +19,11 @@ function defended(board, sq, color) {
 // What does `move` (in `before`) do? Returns { kind, text } or null. `text` reads after the move's name, e.g.
 // "Nf7+ — a fork: it attacks the king and the rook on h8."
 export function describeTactic(before, move) {
-  if (!move || move.from === undefined) return null;
+  if (!move) return null;
+  const drop = move.from === undefined; // Crazyhouse: a piece from the hand put on an empty square
+  if (drop && !move.role) return null;
   const me = before.turn, them = opposite(me);
-  const captured = before.board.get(move.to);
+  const captured = drop ? null : before.board.get(move.to);
   const after = before.clone(); after.play(move);
   if (after.isCheckmate()) return { kind: 'mate', text: 'checkmate' };
   const p = after.board.get(move.to); if (!p) return null;
@@ -51,8 +53,8 @@ export function describeTactic(before, move) {
     }
   }
 
-  // Discovered attack: moving this piece opens a line for another one.
-  for (const from of board[me]) {
+  // Discovered attack: moving this piece opens a line for another one (a drop never opens a line).
+  if (!drop) for (const from of board[me]) {
     if (from === move.to) continue;
     const s = board.get(from); if (!['bishop', 'rook', 'queen'].includes(s.role)) continue;
     const was = attacks(s, from, before.board.occupied), now = attacks(s, from, occ);
@@ -70,6 +72,8 @@ export function describeTactic(before, move) {
   if (captured && captured.color === them && val(captured.role) > val(p.role) + 1) {
     return { kind: 'trade', text: `it wins material: the ${NAME[p.role]} takes the ${NAME[captured.role]}` };
   }
+  // A drop with check (Crazyhouse): say so, even when it attacks nothing else.
+  if (drop && check) return { kind: 'check', text: `dropping a ${NAME[p.role]} with check, so the king has to move` };
   // Attacking an undefended piece with check.
   if (check) {
     const free = hits.find(h => h.pc.role !== 'king' && h.pc.role !== 'pawn' && !defended(board, h.sq, them));

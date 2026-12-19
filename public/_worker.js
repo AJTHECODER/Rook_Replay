@@ -3405,7 +3405,9 @@ async function gamesIndex(env, request) {
 }
 async function gamesSitemap(env) {
   const { results } = await env.DB.prepare(`SELECT id, white, black, year FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY id`).all();
-  const urls = ["https://checkblitz.com/games", ...results.map((g) => "https://checkblitz.com" + gamePath(g))];
+  await ensureVideoTable(env);
+  const { results: vids } = await env.DB.prepare("SELECT id FROM video_puzzles WHERE hidden = 0 ORDER BY id").all();
+  const urls = ["https://checkblitz.com/games", "https://checkblitz.com/videos", ...vids.map((v) => "https://checkblitz.com/v/" + v.id), ...results.map((g) => "https://checkblitz.com" + gamePath(g))];
   return new Response(
     `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -3574,6 +3576,100 @@ async function leaderboardsApi(env, user) {
     rush5: mark(rush5.results),
     challenge
   }, 200, { "cache-control": "no-store" });
+}
+var videoTable = false;
+async function ensureVideoTable(env) {
+  if (videoTable) return;
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS video_puzzles (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, video TEXT NOT NULL,
+    fen TEXT NOT NULL, moves TEXT NOT NULL, created_at INTEGER NOT NULL, views INTEGER NOT NULL DEFAULT 0, solves INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0)`).run();
+  videoTable = true;
+}
+function youtubeId(u) {
+  u = String(u || "").trim();
+  const m = u.match(/(?:youtu\.be\/|youtube\.com\/(?:shorts\/|watch\?(?:.*&)?v=|embed\/|live\/))([A-Za-z0-9_-]{11})/) || u.match(/^([A-Za-z0-9_-]{11})$/);
+  return m ? m[1] : null;
+}
+function checkSolution(fen, sanText) {
+  const setup = parseFen(String(fen || "").trim());
+  if (setup.isErr) return { error: "That position (FEN) isn\u2019t valid. Copy it from the analysis board." };
+  const start = Chess.fromSetup(setup.value);
+  if (start.isErr) return { error: "That position isn\u2019t a legal chess position." };
+  const pos = start.value, startFen = makeFen(pos.toSetup()), ucis = [];
+  const sans = String(sanText || "").replace(/\d+\.(\.\.)?/g, " ").split(/\s+/).filter((t) => t && t !== "\u2026" && t !== "...");
+  if (!sans.length) return { error: "Add the solution moves, for example: Qxf7+ Kxf7 Bc4#" };
+  if (sans.length % 2 === 0) return { error: "The solution should end with the solver\u2019s move (an odd number of moves: your move, their reply, your move\u2026)." };
+  for (const s of sans) {
+    const m = parseSan(pos, s);
+    if (!m) return { error: `\u201C${s}\u201D isn\u2019t a legal move in that position.` };
+    ucis.push(makeUci(m));
+    pos.play(m);
+  }
+  return { moves: ucis.join(" "), fen: startFen };
+}
+async function adminVideoPuzzles(request, env, method) {
+  await ensureVideoTable(env);
+  if (method === "POST") {
+    const b = await readJson(request);
+    const title = String(b.title || "").trim().slice(0, 100), video = youtubeId(b.video);
+    if (!title) return err("Give the puzzle a title.");
+    if (!video) return err("That doesn\u2019t look like a YouTube link. Paste the Short\u2019s link (youtube.com/shorts/\u2026).");
+    const sol = checkSolution(b.fen, b.solution);
+    if (sol.error) return err(sol.error);
+    const r = await env.DB.prepare("INSERT INTO video_puzzles (title, video, fen, moves, created_at) VALUES (?, ?, ?, ?, ?)").bind(title, video, sol.fen, sol.moves, now()).run();
+    const id = r.meta.last_row_id;
+    return json({ ok: true, id, link: "https://checkblitz.com/v/" + id });
+  }
+  const { results } = await env.DB.prepare("SELECT id, title, video, views, solves, hidden, created_at FROM video_puzzles ORDER BY id DESC LIMIT 200").all();
+  return json({ puzzles: results });
+}
+async function videoPuzzlePage(env, request, id) {
+  await ensureVideoTable(env);
+  const v = await env.DB.prepare("SELECT * FROM video_puzzles WHERE id = ? AND hidden = 0").bind(id).first();
+  if (!v) return new Response("Puzzle not found", { status: 404 });
+  await env.DB.prepare("UPDATE video_puzzles SET views = views + 1 WHERE id = ?").bind(id).run();
+  const { results: more } = await env.DB.prepare("SELECT id, title, video FROM video_puzzles WHERE hidden = 0 AND id != ? ORDER BY id DESC LIMIT 6").bind(id).all();
+  const side = (v.fen.split(" ")[1] || "w") === "w" ? "White" : "Black";
+  const n = Math.ceil(v.moves.split(" ").length / 2);
+  const canon = "https://checkblitz.com/v/" + v.id, watch = "https://www.youtube.com/shorts/" + v.video;
+  const title = `${v.title} \xB7 Chess puzzle \xB7 CheckBlitz`;
+  const desc = `Chess puzzle from a Rook_Replay Short: ${side} to play and win${n > 1 ? ` in ${n} moves` : ""}. Solve it, then watch the video.`;
+  const head = `<meta name="description" content="${htmlEsc(desc)}">
+<link rel="canonical" href="${canon}">
+<meta property="og:type" content="article"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${htmlEsc(v.title)}">
+<meta property="og:description" content="${htmlEsc(desc)}"><meta property="og:url" content="${canon}">
+<meta property="og:image" content="https://img.youtube.com/vi/${v.video}/hqdefault.jpg"><meta name="twitter:card" content="summary_large_image">`;
+  const content = `<p class="small"><a href="/videos">\u2190 All puzzles from the videos</a></p>
+<h1>${htmlEsc(v.title)}</h1>
+<p class="sub">From a Rook_Replay Short \xB7 <b>${side} to play</b>${n > 1 ? ` \xB7 ${n} moves to find` : ""}</p>
+<div class="layout">
+  <div><div id="board"></div></div>
+  <div>
+    <div class="card"><div class="status" id="status">Loading\u2026</div>
+      <div class="ctrl2"><button id="b-hint" type="button">\u{1F4A1} Hint</button><button id="b-answer" type="button">Show answer</button><button id="b-again" type="button">\u21BA Retry</button></div>
+      <div id="after" hidden></div></div>
+    <div class="card"><h2>The video</h2>
+      <a class="yt" href="${watch}" target="_blank" rel="noopener"><img src="https://img.youtube.com/vi/${v.video}/hqdefault.jpg" alt="${htmlEsc(v.title)} (YouTube Short)" loading="lazy"><span>\u25B6 Watch the Short on YouTube</span></a>
+      <p class="muted small" style="margin:8px 0 0">Try the puzzle first, then watch the video to see the idea explained.</p></div>
+    ${more.length ? `<div class="card more"><h2>More puzzles from the videos</h2>${more.map((m) => `<a href="/v/${m.id}">${htmlEsc(m.title)}</a>`).join("")}</div>` : ""}
+  </div>
+</div>
+<script type="application/json" id="vp-data">${JSON.stringify({ id: v.id, fen: v.fen, moves: v.moves.split(" "), watch }).replace(/</g, "\\u003c")}<\/script>`;
+  const tpl = await (await page(env, request, "/vpuzzle")).text();
+  return new Response(fillTemplate(tpl, head, content, title), { headers: pageHeaders });
+}
+async function videoListPage(env, request) {
+  await ensureVideoTable(env);
+  const { results } = await env.DB.prepare("SELECT id, title, video, fen, moves FROM video_puzzles WHERE hidden = 0 ORDER BY id DESC").all();
+  const title = "Chess puzzles from the Rook_Replay Shorts \xB7 CheckBlitz";
+  const desc = "Solve the positions from the Rook_Replay chess Shorts, then watch the videos. Free, no account needed.";
+  const head = `<meta name="description" content="${htmlEsc(desc)}"><link rel="canonical" href="https://checkblitz.com/videos">
+<meta property="og:title" content="${htmlEsc(title)}"><meta property="og:description" content="${htmlEsc(desc)}"><meta property="og:image" content="https://checkblitz.com/landing/og.jpg">`;
+  const cards = results.map((v) => `<a class="vcard" href="/v/${v.id}"><img src="https://img.youtube.com/vi/${v.video}/mqdefault.jpg" alt="" loading="lazy"><b>${htmlEsc(v.title)}</b><span>${(v.fen.split(" ")[1] || "w") === "w" ? "White" : "Black"} to play</span></a>`).join("");
+  const content = `<h1>\u{1F3AC} Puzzles from the videos</h1>
+<p class="sub">Every position here comes from a Rook_Replay chess Short. Solve it, then watch the video.</p>
+<div class="vgrid">${cards || '<p class="muted">The first video puzzles are coming soon.</p>'}</div>`;
+  const tpl = await (await page(env, request, "/vpuzzle")).text();
+  return new Response(fillTemplate(tpl, head, content, title), { headers: pageHeaders });
 }
 var FREE_LIMITS = { review: 5, puzzle: 15, rush: 5, weak: 1 };
 var FREE_REPERTOIRE_LINES = 3;
@@ -4946,6 +5042,14 @@ async function handleApi(request, env, path) {
   if (path === "/api/contact" && method === "POST") return contactSend(request, env);
   const user = await currentUser(request, env);
   if (path === "/api/challenge" && method === "GET") return challengeApi(env, user);
+  {
+    const vs = path.match(/^\/api\/video-puzzles\/(\d+)\/solved$/);
+    if (vs && method === "POST") {
+      await ensureVideoTable(env);
+      await env.DB.prepare("UPDATE video_puzzles SET solves = solves + 1 WHERE id = ?").bind(parseInt(vs[1], 10)).run();
+      return json({ ok: true });
+    }
+  }
   if (path === "/api/leaderboards" && method === "GET") return leaderboardsApi(env, user);
   if (path === "/api/push/key" && method === "GET") return json({ key: (await vapidKeys(env)).public_key });
   if (path === "/api/push/subscribe" && method === "POST") return pushSubscribe(request, env, user);
@@ -5042,6 +5146,16 @@ async function handleApi(request, env, path) {
     if (user.role !== "admin") return err("Admins only.", 403);
     if (path === "/api/admin/codes" && method === "GET") return adminListCodes(env);
     if (path === "/api/admin/pro-codes" && method === "GET") return adminProCodes(env);
+    if (path === "/api/admin/video-puzzles" && (method === "GET" || method === "POST")) return adminVideoPuzzles(request, env, method);
+    {
+      const vh = path.match(/^\/api\/admin\/video-puzzles\/(\d+)\/hide$/);
+      if (vh && method === "POST") {
+        await ensureVideoTable(env);
+        const b = await readJson(request);
+        await env.DB.prepare("UPDATE video_puzzles SET hidden = ? WHERE id = ?").bind(b.hidden ? 1 : 0, parseInt(vh[1], 10)).run();
+        return json({ ok: true });
+      }
+    }
     if (path === "/api/admin/pro-codes" && method === "POST") return adminMakeProCodes(request, env, user);
     if (path === "/api/admin/codes" && method === "POST") return adminCreateCodes(request, env, user);
     let m = path.match(/^\/api\/admin\/codes\/([A-Za-z0-9-]+)$/);
@@ -5675,6 +5789,11 @@ async function handle(request, env, ctx) {
     }
     if (path === "/sitemap-games.xml" && env.DB) return gamesSitemap(env);
     if (env.DB && (path === "/games" || path === "/games/")) return gamesIndex(env, request);
+    if (env.DB && (path === "/videos" || path === "/videos/")) return videoListPage(env, request);
+    {
+      const vm = path.match(/^\/v\/(\d+)$/);
+      if (vm && env.DB) return videoPuzzlePage(env, request, parseInt(vm[1], 10));
+    }
     {
       const gm = path.match(/^\/games\/(\d+)(?:-[a-z0-9-]*)?$/);
       if (gm && env.DB) return gamePage(env, request, parseInt(gm[1], 10));
@@ -5701,6 +5820,8 @@ Allow: /endgames/tablebase$
 Allow: /coords$
 Allow: /analysis$
 Allow: /games
+Allow: /videos
+Allow: /v/
 Allow: /gif$
 Allow: /challenge$
 Allow: /data/
