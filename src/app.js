@@ -2753,6 +2753,7 @@ function boot() {
   { const t0 = Date.now(); const later = () => { if (engineIsReady() || Date.now() - t0 > 4000) loadOpenings().then(() => render()); else setTimeout(later, 250); }; later(); }
   fillSelect($('theme'), THEMES, settings.theme);
   $('theme').onchange = e => { settings.theme = e.target.value; saveSettings(); applyTheme(); };
+  window.addEventListener('cb-board-theme', e => { if (THEMES[e.detail]) { settings.theme = e.detail; saveSettings(); applyTheme(); $('theme').value = e.detail; } });
   fillSelect($('pieces'), Object.fromEntries(Object.entries(PIECE_SETS).map(([k, v]) => [k, { label: v.label }])), currentPieceSet());
   $('pieces').onchange = e => { settings.pieces = e.target.value; saveSettings(); setPieceSet(settings.pieces); render(); renderPieceCredit(); };
   renderPieceCredit();

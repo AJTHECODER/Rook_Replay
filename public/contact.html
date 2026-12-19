@@ -25,6 +25,31 @@ button:disabled { opacity:.6; } .hp { position:absolute; left:-9999px; width:1px
 .bad { color:#ff7b72; } .ok { background:#243a1d; color:#d8f0cc; border-radius:10px; padding:14px; font-weight:600; }
 </style>
 <script>
+// Site colours: dark (default), light, or follow the device. Set from the 🎨 menu; saved in this browser.
+(function () {
+  var t = 'dark'; try { t = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
+  if (t === 'auto') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'light') m.setAttribute('content', '#f2f3ef');
+})();
+</script>
+<style>
+html[data-theme="light"] { --bg:#f2f3ef; --panel:#ffffff; --panel2:#eceee9; --text:#1d2125; --muted:#5d6570; --line:#d3d7dc; color-scheme:light; }
+html[data-theme="light"] body { background:var(--bg); color:var(--text); }
+html[data-theme="light"] .card, html[data-theme="light"] .panel, html[data-theme="light"] section.card { box-shadow:0 1px 3px rgba(20,30,40,.08); }
+html[data-theme="light"] .status.good { background:#e3f2da; color:#285c18; } html[data-theme="light"] .status.bad { background:#fbe3e0; color:#8c2418; }
+html[data-theme="light"] .muted { color:var(--muted); }
+html[data-theme="light"] input, html[data-theme="light"] select, html[data-theme="light"] textarea { background:#fff; color:var(--text); border-color:var(--line); }
+html[data-theme="light"] button:not(.primary):not(.go):not([class*="nv-"]) { color:var(--text); }
+html[data-theme="light"] .goal.mate { background:#efe3fb; color:#5a2d86; } html[data-theme="light"] .goal.promote { background:#e0eefb; color:#20507e; } html[data-theme="light"] .goal.draw { background:#fbf0d4; color:#755a12; }
+html[data-theme="light"] .dstreak { background:#fff1e0; border-color:#f3c48c; } html[data-theme="light"] .dstreak .fire { color:#c46a00; }
+html[data-theme="light"] .stars-box { background:#fff7df; border-color:#f0d58a; }
+html[data-theme="light"] #coach-btn.on { background:#e2f1da; color:#285c18; }
+html[data-theme="light"] .b.on { background:linear-gradient(135deg, #fff4d6, #fff 60%); }
+html[data-theme="light"] .drill.on { background:#e8f3e1; }
+html[data-theme="light"] .ok { background:#e3f2da !important; color:#285c18 !important; }
+</style>
+<script>
 // Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
 (function () {
   var sent = 0, seen = {};

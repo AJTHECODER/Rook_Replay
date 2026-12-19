@@ -4,7 +4,14 @@ import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare, squareFile, squareRank, opposite } from 'chessops/util';
 import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
-import { LESSONS, GOAL_NAME } from './endgame-lessons.js';
+import { LESSONS, CHALLENGES, GOAL_NAME } from './endgame-lessons.js';
+// Challenges borrow the explanation of the lesson they practise; their own "solution" is that lesson.
+const CH = CHALLENGES.map(c => { const l = LESSONS.find(x => x.id === c.learn); return { ...c, group: '⭐ Challenges', explain: l ? l.explain : { idea: c.text, steps: [] }, demo: null, notes: [] }; });
+const ALL = [...LESSONS, ...CH];
+const STARS_KEY = 'rook-replay-eg-stars';
+let stars = {};
+try { stars = JSON.parse(localStorage.getItem(STARS_KEY) || '{}') || {}; } catch (e) {}
+const starText = n => '★'.repeat(n) + '☆'.repeat(3 - n);
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -79,11 +86,17 @@ function startLesson(lesson) {
   stopDemo(true);
   L = lesson;
   const pos = Chess.fromSetup(parseFen(lesson.fen).unwrap()).unwrap();
-  G = { pos, me: pos.turn, history: [], reps: new Map([[repKey(pos), 1]]), done: false, result: null, myMoves: 0, promoted: false, slip: 0, gen: (G ? G.gen : 0) + 1 };
+  G = { pos, me: pos.turn, history: [], reps: new Map([[repKey(pos), 1]]), done: false, result: null, myMoves: 0, promoted: false, slip: 0, helped: false, gen: (G ? G.gen : 0) + 1 };
   flipped = G.me === 'black';
   selected = null; targets = new Map(); hintMove = null; busy = false;
   $('l-title').textContent = lesson.title;
-  $('l-goal').textContent = GOAL_NAME[lesson.goal] + (lesson.goal === 'draw' ? ` (or survive ${lesson.survive} moves)` : '');
+  $('l-goal').textContent = GOAL_NAME[lesson.goal] + (lesson.goal === 'draw' ? ` (or survive ${lesson.survive} moves)` : '')
+    + (lesson.stars ? ` in ${lesson.stars[2]} moves or fewer` : '');
+  $('l-stars').hidden = !lesson.stars;
+  if (lesson.stars) $('l-stars').innerHTML = `⭐⭐⭐ ${lesson.stars[0]} moves or fewer · ⭐⭐ ${lesson.stars[1]} or fewer · ⭐ ${lesson.stars[2]} or fewer`
+    + ` · <a href="/endgames?l=${lesson.learn}" id="l-learn">Learn it first</a>${stars[lesson.id] ? ` · Your best: <b>${starText(stars[lesson.id])}</b>` : ''}`
+    + '<br><span class="muted small">Hints and take-backs are allowed, but then you can only get one star.</span>';
+  $('b-demo').hidden = !lesson.demo;
   $('l-goal').className = 'goal ' + lesson.goal;
   $('l-group').textContent = lesson.group;
   $('l-text').textContent = lesson.text;
@@ -112,6 +125,14 @@ function play(move) {
 function isCastle(pos, m) { const p = pos.board.get(m.from), t = pos.board.get(m.to); return !!(p && p.role === 'king' && t && t.role === 'rook' && t.color === p.color); }
 function finish(success, text) {
   G.done = true; G.result = success ? 'won' : 'lost'; busy = false;
+  if (success && L.stars) {
+    let n = G.myMoves <= L.stars[0] ? 3 : G.myMoves <= L.stars[1] ? 2 : 1;
+    if (G.helped) n = 1;
+    const best = Math.max(n, stars[L.id] || 0);
+    stars[L.id] = best; try { localStorage.setItem(STARS_KEY, JSON.stringify(stars)); } catch (e) {}
+    fetch('/api/endgames/stars', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: L.id, stars: n }) }).catch(() => {});
+    text = `${starText(n)} Done in ${G.myMoves} moves!${n < 3 ? (G.helped ? ' (One star because you used a hint or take-back.)' : ` Do it in ${n === 1 ? L.stars[1] : L.stars[0]} moves or fewer for ${n + 1} stars.`) : ' Perfect!'}`;
+  }
   if (success) { sound.good(); done.add(L.id); try { localStorage.setItem(DONE_KEY, JSON.stringify([...done])); } catch (e) {} }
   else sound.bad();
   setStatus(success ? 'good' : 'bad', text);
@@ -159,7 +180,8 @@ async function afterMyMove(move) {
     if (G.slip >= 2) return finish(false, 'This position is now lost. Take back a move or Restart.');
     if (G.myMoves >= L.survive && myEval > -150) return finish(true, `You held the position for ${L.survive} moves — lesson complete! 🎉`);
   }
-  const left = L.goal === 'draw' ? ` (${Math.max(0, L.survive - G.myMoves)} moves to survive)` : '';
+  if (L.stars && G.myMoves >= L.stars[2]) return finish(false, `Out of moves — the limit was ${L.stars[2]}. Restart and try a faster plan!`);
+  const left = L.goal === 'draw' ? ` (${Math.max(0, L.survive - G.myMoves)} moves to survive)` : L.stars ? ` Move ${G.myMoves + 1} of ${L.stars[2]}${G.myMoves + 1 <= L.stars[0] ? ' (still ⭐⭐⭐)' : G.myMoves + 1 <= L.stars[1] ? ' (⭐⭐)' : ' (⭐)'}.` : '';
   setStatus('neutral', 'Your move.' + left);
   render();
 }
@@ -176,6 +198,7 @@ async function tryMove(move) {
 }
 async function hint() {
   if (!G || G.done || busy || G.pos.turn !== G.me) return;
+  G.helped = true;
   busy = true; setStatus('neutral', 'Looking for the best move…'); render();
   const gen = G.gen, ply = G.history.length;
   const res = await engine.search(makeFen(G.pos.toSetup()), 1500);
@@ -193,7 +216,7 @@ function undo() {
   let h = G.history.pop();
   if (G.history.length && Chess.fromSetup(parseFen(h.fen).unwrap()).unwrap().turn !== G.me) h = G.history.pop();
   G.pos = Chess.fromSetup(parseFen(h.fen).unwrap()).unwrap();
-  G.reps = h.reps; G.promoted = h.promoted; G.myMoves = h.myMoves; G.slip = h.slip; G.done = false; G.result = null; G.gen++;
+  G.reps = h.reps; G.promoted = h.promoted; G.myMoves = h.myMoves; G.slip = h.slip; G.done = false; G.result = null; G.gen++; G.helped = true;
   hintMove = null; selected = null; targets = new Map();
   setStatus('neutral', 'Taken back. Your move.');
   render();
@@ -323,12 +346,13 @@ function render() {
 }
 function renderList() {
   let html = '', group = '';
-  for (const l of LESSONS) {
-    if (l.group !== group) { group = l.group; html += `<div class="group">${esc(group)}</div>`; }
-    html += `<button class="lesson${L && L.id === l.id ? ' on' : ''}" data-id="${l.id}"><span class="tick">${done.has(l.id) ? '✓' : ''}</span>${esc(l.title)}<span class="g">${l.goal === 'mate' ? 'mate' : l.goal === 'promote' ? 'win' : 'draw'}</span></button>`;
+  for (const l of ALL) {
+    if (l.group !== group) { group = l.group; html += `<div class="group">${esc(group)}${l.stars ? ` <span class="muted small" style="text-transform:none;letter-spacing:0">${CH.reduce((a, c) => a + (stars[c.id] || 0), 0)} of ${CH.length * 3} stars</span>` : ''}</div>`; }
+    const tag = l.stars ? `<span class="g stars">${starText(stars[l.id] || 0)}</span>` : `<span class="g">${l.goal === 'mate' ? 'mate' : l.goal === 'promote' ? 'win' : 'draw'}</span>`;
+    html += `<button class="lesson${L && L.id === l.id ? ' on' : ''}" data-id="${l.id}"><span class="tick">${!l.stars && done.has(l.id) ? '✓' : ''}</span>${esc(l.title)}${tag}</button>`;
   }
   $('lesson-list').innerHTML = html;
-  for (const b of $('lesson-list').querySelectorAll('.lesson')) b.onclick = () => { startLesson(LESSONS.find(l => l.id === b.dataset.id)); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  for (const b of $('lesson-list').querySelectorAll('.lesson')) b.onclick = () => { startLesson(ALL.find(l => l.id === b.dataset.id)); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const n = LESSONS.filter(l => done.has(l.id)).length;
   $('done-count').textContent = n; $('total-count').textContent = LESSONS.length;
   $('done-bar').style.width = (100 * n / LESSONS.length) + '%';
@@ -392,7 +416,7 @@ async function boot() {
   $('b-hint').onclick = hint;
   $('b-undo').onclick = undo;
   $('b-restart').onclick = () => startLesson(L);
-  $('b-next').onclick = () => { const i = LESSONS.indexOf(L); startLesson(LESSONS[(i + 1) % LESSONS.length]); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  $('b-next').onclick = () => { const i = ALL.indexOf(L); startLesson(ALL[(i + 1) % ALL.length]); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   $('b-flip').onclick = () => { flipped = !flipped; render(); };
   $('b-analyse').onclick = analyse;
   $('b-explain').onclick = () => { explainOpen = !explainOpen; try { localStorage.setItem('rook-replay-eg-explain', explainOpen ? 'open' : 'closed'); } catch (e) {} renderExplain(); };
@@ -405,13 +429,13 @@ async function boot() {
   $('d-exit').onclick = () => stopDemo(false);
   document.addEventListener('keydown', e => { if (!D) return; if (e.key === 'ArrowRight') demoGo(D.idx + 1); if (e.key === 'ArrowLeft') demoGo(D.idx - 1); });
   const want = new URLSearchParams(location.search).get('l');
-  const first = LESSONS.find(l => l.id === want) || LESSONS.find(l => !done.has(l.id)) || LESSONS[0];
+  const first = ALL.find(l => l.id === want) || LESSONS.find(l => !done.has(l.id)) || LESSONS[0];
   startLesson(first);
   busy = true; render();
   try { await engine.start(); } catch (e) { setStatus('bad', 'Could not start Stockfish. Please refresh the page.'); return; }
   busy = false;
   setStatus('neutral', `You play ${G.me === 'white' ? 'White' : 'Black'}. Your move.`);
   render();
-  window.__eg = { get G() { return G; }, get L() { return L; }, get D() { return D; }, LESSONS, startLesson, tryMove, engine, get busy() { return busy; } };
+  window.__eg = { get G() { return G; }, get L() { return L; }, get D() { return D; }, LESSONS, ALL, startLesson, tryMove, engine, get busy() { return busy; } };
 }
 document.addEventListener('DOMContentLoaded', boot);

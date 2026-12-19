@@ -52,13 +52,15 @@ const pos = () => positions[positions.length - 1];
 const myTurn = () => S && S.status === 'active' && S.you && pos().turn === S.you;
 function apply(j) {
   if (j.same) return;
-  const prevMoves = S ? S.moves.length : 0, prevStatus = S ? S.status : null, prevYou = S ? S.you : null;
+  const prevMoves = S ? S.moves.length : 0, prevStatus = S ? S.status : null, prevYou = S ? S.you : null, prevChat = S ? (S.chat || []).length : null;
   S = j; got = performance.now();
   rebuild();
   if (prevStatus !== null && S.moves.length > prevMoves && pos().turn === S.you) beep(330, 0.07);
   if (prevStatus === 'active' && S.status !== 'active') beep(523, 0.35);
   if (prevStatus === 'waiting' && S.status === 'active') beep(660, 0.2);
+  if (prevChat !== null && (S.chat || []).length > prevChat && S.chat[S.chat.length - 1].who !== S.you && !chatMuted) beep(880, 0.08);
   if (prevStatus === null || (!prevYou && S.you)) flipped = S.you === 'black';
+  chatUpdate();
   render();
 }
 function fmt(ms) {
@@ -137,15 +139,44 @@ function render() {
   $('moves').innerHTML = html || '<span class="muted small">No moves yet.</span>';
   $('moves').scrollTop = 1e6;
 }
+
+// ---------------------------------------------------------------- quick chat (ready-made messages only)
+const CHAT_PRESETS = ['Hi! 👋', 'Good luck! 🍀', 'Have fun! 😄', 'Nice move! 👏', 'Oops! 😅', 'Hmm… 🤔', 'Wow! 😮', 'Well played! 👍', 'Good game! 🤝', 'Thanks! 🙏', 'Rematch? 🔁', 'Bye! 👋'];
+let chatMuted = false;
+try { chatMuted = localStorage.getItem('cb-chat-muted') === '1'; } catch (e) {}
+function chatUpdate() {
+  const box = $('chat'); if (!box || !S) return;
+  const playing = !!S.you && S.status !== 'waiting';
+  box.hidden = !playing;
+  if (!playing) return;
+  $('chat-mute').textContent = chatMuted ? '🔈 Show chat' : '🔇 Hide chat';
+  $('chat-log').hidden = $('chat-btns').hidden = chatMuted;
+  if (chatMuted) return;
+  const names = { white: S.white, black: S.black };
+  const log = (S.chat || []).slice(-8);
+  $('chat-log').innerHTML = log.length ? log.map(c => `<div class="cmsg ${c.who === S.you ? 'me' : ''}"><b>${c.who === S.you ? 'You' : esc(names[c.who] || 'Friend')}:</b> ${esc(CHAT_PRESETS[c.m] || '')}</div>`).join('')
+    : '<span class="muted small">Say something nice to your opponent:</span>';
+  $('chat-log').scrollTop = 1e6;
+}
+function chatSetup() {
+  $('chat-btns').innerHTML = CHAT_PRESETS.map((t, i) => `<button class="cbtn" data-m="${i}">${esc(t)}</button>`).join('');
+  $('chat-btns').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-m]'); if (!b || !S) return;
+    for (const x of $('chat-btns').querySelectorAll('button')) x.disabled = true;
+    try { apply(await api(`/api/online/${S.id}/chat`, { m: +b.dataset.m })); } catch (err) { $('status-text').textContent = err.message; }
+    setTimeout(() => { for (const x of $('chat-btns').querySelectorAll('button')) x.disabled = false; }, 1500);
+  });
+  $('chat-mute').onclick = () => { chatMuted = !chatMuted; try { localStorage.setItem('cb-chat-muted', chatMuted ? '1' : '0'); } catch (e) {} chatUpdate(); };
+}
 let quiet = 0, lastVer = null; // polls in a row with no change
 async function poll() {
   clearTimeout(pollT);
-  try { if (!sending) apply(await api(`/api/online/${S ? S.id : gameId()}?ver=${S ? S.ver : -1}`)); } catch (e) { if (e.message !== 'login') $('status-text').textContent = e.message; }
+  try { if (!sending) apply(await api(`/api/online/${S ? S.id : gameId()}?ver=${S ? S.ver : -1}&chat=${S ? S.chatN || 0 : 0}`)); } catch (e) { if (e.message !== 'login') $('status-text').textContent = e.message; }
   // How often to check for the other player's move. Each check is one request to the server, and the free
   // plan allows 100,000 a day, so: quick while waiting for their move (slowing down from 1.2 s to 3 s while
   // nothing changes), every 4 s on your own move, every 3 s in the lobby and every 10 s in a hidden tab.
-  if (S && S.ver === lastVer) quiet++; else quiet = 0;
-  lastVer = S ? S.ver : null;
+  if (S && S.ver + ':' + S.chatN === lastVer) quiet++; else quiet = 0;
+  lastVer = S ? S.ver + ':' + S.chatN : null;
   const theirMove = S && S.status === 'active' && !myTurn();
   const wait = document.hidden ? 10000 : theirMove ? Math.min(3000, 1200 * Math.pow(1.15, quiet)) : S && S.status === 'active' ? 4000 : 3000;
   if (!S || S.status === 'waiting' || S.status === 'active' || (S.status !== 'active' && !S.rematch)) pollT = setTimeout(poll, wait);
@@ -213,6 +244,7 @@ function setupInput() {
 function game() {
   $('game').hidden = false;
   setupInput();
+  chatSetup();
   $('b-flip').onclick = () => { flipped = !flipped; render(); };
   $('b-resign').onclick = () => { if (confirm(S.moves.length < 2 ? 'Abort this game?' : 'Resign this game?')) send('resign'); };
   $('b-draw').onclick = () => send('draw', { action: 'offer' });

@@ -71,6 +71,8 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
 .games .g { display:flex; justify-content:space-between; align-items:center; padding:7px 4px; border-top:1px solid var(--line); font-size:14px; }
 .row label { min-width:90px; color:var(--muted); }
 .mlist { font-size:14px; line-height:1.9; max-height:220px; overflow-y:auto; } .mlist .num { color:var(--muted); margin:0 3px 0 6px; }
+.chatlog { max-height:150px; overflow-y:auto; font-size:14px; margin-bottom:8px; } .cmsg { padding:3px 0; } .cmsg.me b { color:var(--accent); }
+.chatbtns { display:flex; flex-wrap:wrap; gap:6px; } .cbtn { font-size:13px; padding:5px 9px; border-radius:999px; }
 </style>
 </head>
 <body>
@@ -109,6 +111,8 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
         <div class="banner" id="offer" hidden><b>Your friend offers a draw.</b><div class="row"><button class="primary" id="b-accept">Accept</button><button id="b-decline">Decline</button></div></div>
         <div class="banner" id="over" hidden><b id="over-text"></b><div class="row"><button class="primary" id="b-rematch">Rematch</button><a class="btn" href="/play" style="text-decoration:none;color:var(--accent)">New game</a></div></div>
         <div class="card"><h2>Moves</h2><div class="mlist" id="moves"></div></div>
+        <div class="card" id="chat" hidden><h2 style="display:flex;justify-content:space-between;align-items:center">💬 Chat <button class="small" id="chat-mute" style="font-size:12px;padding:3px 8px;text-transform:none;letter-spacing:0"></button></h2>
+          <div class="chatlog" id="chat-log"></div><div class="chatbtns" id="chat-btns"></div></div>
       </div>
     </div>
   </div>

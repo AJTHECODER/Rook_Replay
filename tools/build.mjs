@@ -68,6 +68,17 @@ await page('analysis.js', 'analysis.html', 'analysis.html');
 await page('repertoire.js', 'repertoire.html', 'repertoire.html');
 await page('play.js', 'play.html', 'play.html');
 await page('tournaments.js', 'tournaments.html', 'tournaments.html');
+await page('vision.js', 'vision.html', 'vision.html');
+await page('achievements.js', 'achievements.html', 'achievements.html');
+
+// Keep the lesson count used by the "Graduate" badge in step with the lessons.
+{
+  const n = JSON.parse(readFileSync('../src/lesson-data.json', 'utf8')).length;
+  const w = readFileSync('../src/worker.js', 'utf8');
+  const fixed = w.replace(/const LESSON_COUNT = \d+;/, `const LESSON_COUNT = ${n};`);
+  if (fixed !== w) writeFileSync('../src/worker.js', fixed);
+}
+
 await page('game.js', 'gamepage.html', 'gamepage.html');
 await page('gif.js', 'gif.html', 'gif.html');
 for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'blindfold.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html']) writeFileSync('../public/' + f, withNav(withPwa(readFileSync('../src/' + f, 'utf8')), f));

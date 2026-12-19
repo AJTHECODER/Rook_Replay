@@ -58,6 +58,8 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
 .promo-card { background:var(--panel); padding:16px; border-radius:12px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
 .promo-btn { width:64px; height:64px; background-color:var(--light); background-size:90%; background-position:center; background-repeat:no-repeat; }
 [hidden] { display:none !important; }
+.stars-box { margin-top:8px; font-size:14px; background:rgba(255,200,60,.1); border:1px solid rgba(255,200,60,.35); border-radius:10px; padding:8px 10px; }
+.lesson .g.stars { color:#ffcc4d; letter-spacing:1px; }
 </style>
 </head>
 <body>
@@ -72,6 +74,7 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
       <div class="card" style="margin-bottom:10px">
         <div class="lesson-title" id="l-title">Loading…</div>
         <div><span class="goal" id="l-goal"></span><span class="muted small" id="l-group"></span></div>
+        <div id="l-stars" class="stars-box" hidden></div>
         <div id="l-text" style="margin-top:8px"></div>
         <div class="row"><button id="b-explain">📖 How it works</button><button id="b-demo">▶ Show me the solution</button></div>
         <div class="explain" id="explain"></div>

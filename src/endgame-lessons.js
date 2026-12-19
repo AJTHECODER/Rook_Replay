@@ -297,4 +297,27 @@ export const LESSONS = [
     notes: { 0: '1...Kb8: stay near the corner.', 7: 'The white king takes c7, but Black just shuffles in the corner.', 19: 'White can\'t make progress. The bishop never controls a8: draw.' },
   },
 ];
+
+// Endgame challenges: do it fast. Stars come from the number of moves you need, against full-strength
+// Stockfish defending as long as it can. "stars" = [moves for 3 stars, moves for 2 stars, most moves allowed].
+// The 3-star marks are about what Stockfish needs against itself from the same position, plus a move or two.
+export const CHALLENGES = [
+  { id: 'c-queen', title: 'Queen checkmate race', goal: 'mate', learn: 'q-mate', fen: '8/8/8/3k4/8/8/8/Q3K3 w - - 0 1', stars: [9, 13, 20],
+    text: 'Checkmate with king and queen. Squeeze the king to the edge with knight-jumps of the queen, then bring your king.' },
+  { id: 'c-rook', title: 'Rook checkmate race', goal: 'mate', learn: 'r-mate', fen: '8/8/8/3k4/8/8/8/R3K3 w - - 0 1', stars: [18, 24, 35],
+    text: 'Checkmate with king and rook. Use the rook to cut the king off and your king to push it back, one row at a time.' },
+  { id: 'c-ladder', title: 'Two-rook ladder sprint', goal: 'mate', learn: 'rr-mate', fen: '8/8/8/4k3/8/8/8/R3K2R w - - 0 1', stars: [6, 9, 15],
+    text: 'Two rooks mate on their own: walk the king to the edge with the ladder. No king needed!' },
+  { id: 'c-bishops', title: 'Two bishops challenge', goal: 'mate', learn: 'bb-mate', fen: '8/8/8/4k3/8/8/8/2B1KB2 w - - 0 1', stars: [22, 30, 45],
+    text: 'Checkmate with two bishops side by side. Build a wall with them and bring your king up to help.' },
+  { id: 'c-bn', title: 'Bishop and knight marathon', goal: 'mate', learn: 'bn-mate', fen: '8/8/8/4k3/8/8/8/1N2KB2 w - - 0 1', stars: [38, 45, 49],
+    text: 'The hardest basic mate: you must mate in a corner of your bishop’s colour, before the 50-move rule saves Black.' },
+  { id: 'c-qpawn', title: 'Stop the pawn, then mate', goal: 'mate', learn: 'q-pawn', fen: '8/8/8/3Q4/8/8/3pk3/7K w - - 0 1', stars: [12, 16, 25],
+    text: 'Black’s pawn is one step from queening. Use checks to force the king in front of it, bring your king closer, then win the pawn and mate.' },
+  { id: 'c-kpawn', title: 'Queen the pawn', goal: 'promote', learn: 'kp-win', fen: '8/4k3/8/4K3/8/4P3/8/8 w - - 0 1', stars: [8, 10, 15],
+    text: 'Win the king and pawn endgame and make a queen. Keep your king in front of the pawn and use the opposition.' },
+  { id: 'c-lucena', title: 'Build the bridge', goal: 'promote', learn: 'lucena', fen: '1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1', stars: [10, 14, 20],
+    text: 'The Lucena position: cut the king off, then build a bridge with your rook so your king can come out and the pawn can queen.' },
+];
+
 export const GOAL_NAME = { mate: 'Goal: checkmate', promote: 'Goal: make a queen', draw: 'Goal: hold the draw' };

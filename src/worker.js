@@ -385,7 +385,7 @@ async function progressData(env, user, url) {
   const R = ratingFrom(rated.results);
   const bestWin = R.bestWin ? R.bestWin.opp : 0, peak = R.peak || 0;
   const todayKey = new Date(Date.now() - tz * 60000).toISOString().slice(0, 10);
-  const [F, invited, DP] = await Promise.all([featureStats(env, user.id), friendsInvited(env, user.id), dailyStreak(env, user.id, todayKey)]);
+  const [F, invited, DP, X] = await Promise.all([featureStats(env, user.id), friendsInvited(env, user.id), dailyStreak(env, user.id, todayKey), extraStats(env, user.id)]);
   const th = t => (F.themes[t] || { solved: 0 }).solved;
   const B = (id, icon, name, desc, have, need) => ({ id, icon, name, desc, have: Math.min(have, need), need, earned: have >= need });
   const badges = [
@@ -412,15 +412,24 @@ async function progressData(env, user, url) {
     // Lessons, tactics, blindfold and reviews.
     B('lesson-1', '📘', 'First lesson', 'Finish a lesson', F.lessons, 1),
     B('lessons-10', '📚', 'Student', 'Finish 10 lessons', F.lessons, 10),
-    B('lessons-all', '🎓', 'Graduate', 'Finish all 38 lessons', F.lessons, 38),
+    B('lessons-all', '🎓', 'Graduate', `Finish all ${LESSON_COUNT} lessons`, F.lessons, LESSON_COUNT),
     B('fork-25', '🍴', 'Fork master', 'Solve 25 fork puzzles', th('fork'), 25),
     B('pin-25', '📌', 'Pin master', 'Solve 25 pin puzzles', th('pin'), 25),
     B('mate-50', '☠️', 'Mate finder', 'Solve 50 checkmate puzzles', th('mate'), 50),
     B('blind-1', '🙈', 'Blind trust', 'Win a blindfold training game', F.bfWins, 1),
     B('blind-5', '👁️', "Mind's eye", 'Win at blindfold level 5', F.bfTop >= 5 ? 1 : 0, 1),
     B('review-10', '🔍', 'Self-critic', 'Review 10 of your games', F.reviews, 10),
-    B('brilliant-1', '💎', 'Brilliant!', 'Play a brilliant move (found in a game review)', F.brilliant, 1),
+    B('brilliant-1', '!!', 'Brilliant!', 'Play a brilliant move (found in a game review)', F.brilliant, 1),
     // Friends who joined with your invite link.
+    B('stars-1', '⭐', 'Speedy finisher', 'Earn your first star in the endgame challenges', X.stars, 1),
+    B('stars-12', '🌠', 'Endgame racer', 'Earn 12 stars in the endgame challenges', X.stars, 12),
+    B('stars-24', '🏁', 'Endgame champion', 'Get 3 stars in all 8 endgame challenges', X.threeStars, 8),
+    B('vision-15', '👀', 'Sharp eyes', 'Score 15 in a vision trainer drill', X.vision, 15),
+    B('vision-30', '🦅', 'Eagle eyes', 'Score 30 in a vision trainer drill', X.vision, 30),
+    B('battle-1', '⚔️', 'Battle winner', 'Win a puzzle battle against a friend', X.battlesWon, 1),
+    B('battle-10', '🛡️', 'Battle hero', 'Win 10 puzzle battles', X.battlesWon, 10),
+    B('tour-1', '🎪', 'Tournament player', 'Play in a friend tournament until the end', X.toursPlayed, 1),
+    B('tour-win', '🥇', 'Tournament winner', 'Win (or share first place in) a friend tournament', X.toursWon, 1),
     B('invite-1', '🤝', 'Recruiter', 'A friend joins CheckBlitz with your invite link', invited, 1),
     B('invite-3', '📣', 'Club builder', '3 friends join with your invite link', invited, 3),
     B('invite-10', '🏛️', 'Chess ambassador', '10 friends join with your invite link', invited, 10),
@@ -1231,7 +1240,7 @@ async function onlineView(env, g, user) {
   return { id: g.id, variant: g.variant, startFen: g.start_fen, moves: g.moves ? g.moves.split(' ') : [], status: g.status, result: g.result, termination: g.termination,
     white: g.white_id ? nm[g.white_id] : null, black: g.black_id ? nm[g.black_id] : null, you, creator: g.creator_id === user.id,
     base: g.base_ms, inc: g.inc_ms, clock: { white: Math.max(0, c.white), black: Math.max(0, c.black), running: !!(g.status === 'active' && g.turn_since && g.base_ms) },
-    drawOffer: g.draw_offer, rematch: g.rematch_id, ver: g.ver, now: t, tournament: await gameTournament(env, g.id) };
+    drawOffer: g.draw_offer, rematch: g.rematch_id, ver: g.ver, now: t, tournament: await gameTournament(env, g.id), chat: await chatOf(env, g), chatN: g.chat_n || 0 };
 }
 async function onlineCreate(request, env, user) {
   await ensureExtraTables(env);
@@ -1252,13 +1261,44 @@ async function onlineList(env, user) {
     WHERE (o.white_id = ? OR o.black_id = ? OR o.creator_id = ?) AND o.status IN ('waiting', 'active') ORDER BY o.updated_at DESC LIMIT 20`).bind(user.id, user.id, user.id).all();
   return json({ games: results.map(g => ({ id: g.id, status: g.status, variant: g.variant, base: g.base_ms, inc: g.inc_ms, white: g.white, black: g.black, you: g.white_id === user.id ? 'white' : 'black' })) });
 }
+// ------------------------------------------------------------ quick chat in friend games
+// Only ready-made messages (no typing), so nothing rude can be sent. The list must match src/play.js.
+const CHAT_PRESETS = ['Hi! 👋', 'Good luck! 🍀', 'Have fun! 😄', 'Nice move! 👏', 'Oops! 😅', 'Hmm… 🤔', 'Wow! 😮', 'Well played! 👍', 'Good game! 🤝', 'Thanks! 🙏', 'Rematch? 🔁', 'Bye! 👋'];
+let chatReady = false;
+async function ensureChat(env) {
+  if (chatReady) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS online_chat (id INTEGER PRIMARY KEY AUTOINCREMENT, game_id TEXT NOT NULL, user_id INTEGER NOT NULL, msg INTEGER NOT NULL, t INTEGER NOT NULL)').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_chat_game ON online_chat(game_id)').run();
+  try { await env.DB.prepare('ALTER TABLE online_games ADD COLUMN chat_n INTEGER NOT NULL DEFAULT 0').run(); } catch (e) { /* already there */ }
+  chatReady = true;
+}
+async function onlineChat(env, g, user, you, b) {
+  await ensureChat(env);
+  const m = parseInt(b.m, 10);
+  if (!(m >= 0 && m < CHAT_PRESETS.length)) return err('Unknown message.');
+  if (g.status === 'waiting') return err('The game hasn’t started yet.', 409);
+  const t = now();
+  const last = await env.DB.prepare('SELECT COUNT(*) AS n, MAX(t) AS last FROM online_chat WHERE game_id = ? AND user_id = ?').bind(g.id, user.id).first();
+  if (last.n >= 40) return err('That’s enough messages for one game.', 429);
+  if (last.last && t - last.last < 1500) return err('Slow down a little!', 429);
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO online_chat (game_id, user_id, msg, t) VALUES (?, ?, ?, ?)').bind(g.id, user.id, m, t),
+    env.DB.prepare('UPDATE online_games SET chat_n = chat_n + 1 WHERE id = ?').bind(g.id),
+  ]);
+  return json(await onlineView(env, await onlineLoad(env, g.id), user));
+}
+async function chatOf(env, g) {
+  if (!g.chat_n) return [];
+  const { results } = await env.DB.prepare('SELECT user_id, msg, t FROM online_chat WHERE game_id = ? ORDER BY id DESC LIMIT 30').bind(g.id).all();
+  return results.reverse().map(r => ({ who: r.user_id === g.white_id ? 'white' : 'black', m: r.msg, t: r.t }));
+}
 async function onlineAction(request, env, user, id, action) {
   await ensureExtraTables(env);
   let g = await onlineLoad(env, id);
   if (!g) return err('Game not found.', 404);
   if (action === 'view') {
-    const v = parseInt(new URL(request.url).searchParams.get('ver') || '-1', 10);
-    if (v === g.ver && !(g.status === 'active' && g.base_ms && g.turn_since)) return json({ same: true });
+    const sp = new URL(request.url).searchParams, v = parseInt(sp.get('ver') || '-1', 10), cn = parseInt(sp.get('chat') || '0', 10);
+    if (v === g.ver && cn === (g.chat_n || 0) && !(g.status === 'active' && g.base_ms && g.turn_since)) return json({ same: true });
     return json(await onlineView(env, g, user));
   }
   const b = request.method === 'POST' ? await readJson(request) : {};
@@ -1271,6 +1311,7 @@ async function onlineAction(request, env, user, id, action) {
     return json(await onlineView(env, await onlineLoad(env, id), user));
   }
   if (!you) return err('You are not playing in this game.', 403);
+  if (action === 'chat') return onlineChat(env, g, user, you, b);
   if (action === 'move') {
     if (g.status !== 'active') return err('The game is not in progress.', 409);
     if (Number(b.ver) !== g.ver) return json(Object.assign(await onlineView(env, g, user), { stale: true }));
@@ -2013,6 +2054,8 @@ async function handleApi(request, env, path) {
   if (!user) return err('Not logged in.', 401);
   if (path === '/api/password' && method === 'POST') return changePassword(request, env, user);
   if (path === '/api/recovery' && method === 'POST') return recoveryCreate(request, env, user);
+  if (path === '/api/endgames/stars' && method === 'POST') return endgameStars(request, env, user);
+  if (path === '/api/vision/best' && (method === 'GET' || method === 'POST')) return visionBest(request, env, user);
   if (path === '/api/leaderboard/week' && method === 'GET') return weeklyLeaderboard(env);
   if (path === '/api/games' && method === 'POST') return saveGame(request, env, user);
   if (path === '/api/blindfold' && method === 'GET') return blindfoldGet(env, user);
@@ -2033,7 +2076,7 @@ async function handleApi(request, env, path) {
   if (pf && method === 'GET') return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));
   if (path === '/api/online' && method === 'POST') return onlineCreate(request, env, user);
   if (path === '/api/online' && method === 'GET') return onlineList(env, user);
-  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch))?$/);
+  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat))?$/);
   if (ol) return onlineAction(request, env, user, ol[1], ol[2] || 'view');
   if (path === '/api/tournaments' && method === 'POST') return tourCreate(request, env, user);
   if (path === '/api/tournaments' && method === 'GET') return tourList(env, user);
@@ -2140,7 +2183,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
-const GUEST_PAGES = new Set(['/', '/pro', '/challenge', '/puzzles', '/lessons', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/clock', '/analysis']);
+const GUEST_PAGES = new Set(['/', '/pro', '/challenge', '/puzzles', '/lessons', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/clock', '/analysis']);
 // ------------------------------------------------------------ visitor stats
 // One row per page view (pages only, not files or API calls), kept for 120 days, shown on the admin page.
 // No cookies and no IP addresses are stored: a visitor is a hash of address + browser + day, so the same
@@ -2174,6 +2217,58 @@ async function adminVisits(env) {
     env.DB.prepare("SELECT strftime('%Y-%m-%d', created_at / 1000, 'unixepoch') AS day, COUNT(*) AS n FROM users WHERE created_at >= ? GROUP BY day").bind(t - 30 * 86400 * 1000).all(),
   ]);
   return json({ from, days: days.results, pages: pages.results, refs: refs.results, signups: signups.results });
+}
+
+// ------------------------------------------------------------ endgame challenge stars, vision trainer scores
+const LESSON_COUNT = 59; // kept in step with src/lesson-data.json by tools/build.mjs
+const STARS_TABLE = 'CREATE TABLE IF NOT EXISTS endgame_stars (user_id INTEGER NOT NULL, challenge TEXT NOT NULL, stars INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, challenge))';
+const VISION_TABLE = 'CREATE TABLE IF NOT EXISTS vision_best (user_id INTEGER NOT NULL, drill TEXT NOT NULL, best INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, drill))';
+const VISION_DRILLS = ['hanging', 'checks', 'safe'];
+async function endgameStars(request, env, user) {
+  const b = await readJson(request);
+  const id = String(b.id || ''), n = parseInt(b.stars, 10);
+  if (!/^c-[a-z]{2,20}$/.test(id) || !(n >= 1 && n <= 3)) return err('Bad challenge.');
+  await env.DB.prepare(STARS_TABLE).run();
+  await env.DB.prepare('INSERT INTO endgame_stars (user_id, challenge, stars, t) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, challenge) DO UPDATE SET stars = MAX(stars, excluded.stars), t = excluded.t')
+    .bind(user.id, id, n, now()).run();
+  return json({ ok: true });
+}
+async function visionBest(request, env, user) {
+  await env.DB.prepare(VISION_TABLE).run();
+  if (request.method === 'GET') {
+    const { results } = await env.DB.prepare('SELECT drill, best FROM vision_best WHERE user_id = ?').bind(user.id).all();
+    return json({ best: Object.fromEntries(results.map(r => [r.drill, r.best])) });
+  }
+  const b = await readJson(request);
+  const drill = String(b.drill || ''), score = parseInt(b.score, 10);
+  if (!VISION_DRILLS.includes(drill) || !(score >= 0 && score <= 150)) return err('Bad score.');
+  await env.DB.prepare('INSERT INTO vision_best (user_id, drill, best, t) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, drill) DO UPDATE SET best = MAX(best, excluded.best), t = excluded.t')
+    .bind(user.id, drill, score, now()).run();
+  return visionBest(new Request(request.url), env, user);
+}
+// Counts for the newer badges. Each table may not exist yet, so every query is allowed to fail.
+async function extraStats(env, userId) {
+  const safe = async (fn, dflt) => { try { return await fn(); } catch (e) { return dflt; } };
+  const [st, vis, bat, tours] = await Promise.all([
+    safe(() => env.DB.prepare('SELECT COALESCE(SUM(stars), 0) AS total, COALESCE(SUM(stars = 3), 0) AS three FROM endgame_stars WHERE user_id = ?').bind(userId).first(), { total: 0, three: 0 }),
+    safe(() => env.DB.prepare('SELECT COALESCE(MAX(best), 0) AS best FROM vision_best WHERE user_id = ?').bind(userId).first(), { best: 0 }),
+    safe(() => env.DB.prepare(`SELECT COUNT(*) AS played, COALESCE(SUM(CASE WHEN creator_id = ? THEN c_score > o_score ELSE o_score > c_score END), 0) AS won
+      FROM puzzle_battles WHERE (creator_id = ? OR opponent_id = ?) AND starts_at IS NOT NULL AND starts_at + minutes * 60000 < ?`).bind(userId, userId, userId, now()).first(), { played: 0, won: 0 }),
+    safe(async () => {
+      const { results } = await env.DB.prepare("SELECT t.id FROM tournaments t JOIN tournament_players p ON p.t_id = t.id AND p.user_id = ? WHERE t.status = 'finished' ORDER BY t.finished_at DESC LIMIT 30").bind(userId).all();
+      let won = 0;
+      for (const r of results) {
+        const [pl, gm] = await Promise.all([
+          env.DB.prepare('SELECT p.user_id, u.username FROM tournament_players p JOIN users u ON u.id = p.user_id WHERE p.t_id = ?').bind(r.id).all(),
+          env.DB.prepare('SELECT tg.white_id, tg.black_id, o.status, o.result FROM tournament_games tg LEFT JOIN online_games o ON o.id = tg.game_id WHERE tg.t_id = ?').bind(r.id).all(),
+        ]);
+        const S = tourStandings(pl.results, gm.results);
+        if (S.length && S[0].played && S.some(p => p.rank === 1 && p.id === userId)) won++;
+      }
+      return { played: results.length, won };
+    }, { played: 0, won: 0 }),
+  ]);
+  return { stars: st.total, threeStars: st.three, vision: vis.best, battlesPlayed: bat.played, battlesWon: bat.won, toursPlayed: tours.played, toursWon: tours.won };
 }
 
 // ------------------------------------------------------------ password recovery codes
@@ -2573,7 +2668,7 @@ async function handle(request, env, ctx) {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/report' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/vision' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/report' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -2612,6 +2707,8 @@ async function handle(request, env, ctx) {
     if (clean === '/clock') return page(env, request, '/clock');
     if (clean === '/profile') return page(env, request, '/profile');
     if (clean === '/coords') return page(env, request, '/coords');
+    if (clean === '/vision') return page(env, request, '/vision');
+    if (clean === '/achievements') return page(env, request, '/achievements');
     if (clean === '/blindfold') return page(env, request, '/blindfold');
     if (clean === '/report') return page(env, request, '/report');
     if (clean === '/pro') {
