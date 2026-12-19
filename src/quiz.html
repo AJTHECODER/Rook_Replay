@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Opening quiz</title>
+<meta name="description" content="Can you name the chess opening from the position? A fast 60-second quiz: Sicilian, French, Ruy Lopez, King's Indian and hundreds of variations.">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --light:#eeeed2; --dark:#769656; --good:#7fb069; --bad:#e5604f; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:1080px; margin:0 auto; padding:14px 12px 40px; }
+.egtabs { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px; }
+.egtabs a { padding:8px 14px; border-radius:999px; background:var(--panel); color:var(--muted); text-decoration:none; font-weight:600; }
+.egtabs a.on { background:var(--accent); color:#102010; font-weight:700; }
+header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+h1 { font-size:20px; margin:0; } a { color:var(--accent); }
+button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; cursor:pointer; }
+button:disabled { opacity:.45; cursor:default; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; }
+.layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
+@media (min-width: 860px) { .layout { grid-template-columns:minmax(0,1fr) 360px; align-items:start; } }
+.card { background:var(--panel); border-radius:12px; padding:12px; margin-bottom:12px; }
+.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 8px; }
+.lesson-title { font-size:18px; font-weight:800; margin:0 0 4px; }
+.goal { display:inline-block; font-size:12px; font-weight:800; padding:2px 8px; border-radius:999px; margin-right:6px; }
+.goal.mate { background:#4a2a6a; color:#e1c8ff; } .goal.promote { background:#2a4a6a; color:#c8e2ff; } .goal.draw { background:#5a4a20; color:#ffe6a8; }
+.status { font-weight:700; padding:10px 12px; background:var(--panel); border-radius:10px; margin-bottom:10px; display:flex; align-items:center; gap:10px; }
+.status .dot { width:14px; height:14px; border-radius:3px; flex:none; border:1px solid #0006; }
+.status.good { background:#24361f; color:#b9e3a3; } .status.bad { background:#3d2220; color:#ffb4a8; }
+.board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; box-shadow:0 6px 24px rgba(0,0,0,.35); }
+.sq { position:relative; cursor:pointer; } .sq.light { background:var(--light); } .sq.dark { background:var(--dark); }
+.sq.last.light { background:#f6f68a; } .sq.last.dark { background:#baca44; }
+.sq.sel { box-shadow:inset 0 0 0 4px rgba(20,85,30,.75); }
+.sq.hint { box-shadow:inset 0 0 0 5px #3d8bfd; }
+.sq.check { background:radial-gradient(circle,#ff3b30 0%,rgba(255,59,48,.55) 45%,transparent 75%),var(--dark); }
+.pc { position:absolute; inset:0; background-size:100%; background-repeat:no-repeat; z-index:1; } .pc.drag { opacity:.25; }
+.ghost { position:fixed; pointer-events:none; z-index:20; background-size:100%; background-repeat:no-repeat; }
+.sq.dot::after { content:""; position:absolute; left:36%; top:36%; width:28%; height:28%; border-radius:50%; background:rgba(20,85,30,.45); z-index:2; }
+.sq.cap::after { content:""; position:absolute; inset:4%; border-radius:50%; border:5px solid rgba(20,85,30,.45); z-index:2; }
+.coord { position:absolute; font-size:10px; font-weight:700; z-index:3; pointer-events:none; } .coord.r { left:3px; top:2px; } .coord.f { right:3px; bottom:1px; }
+.sq.light .coord { color:var(--dark); } .sq.dark .coord { color:var(--light); }
+.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+.muted { color:var(--muted); } .small { font-size:13px; }
+.moves { font-size:14px; line-height:1.9; max-height:120px; overflow-y:auto; margin-top:8px; } .moves .num { color:var(--muted); margin:0 3px 0 6px; }
+.explain { margin-top:10px; background:var(--panel2); border-radius:10px; padding:10px 12px; font-size:14px; }
+.explain h3 { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--accent); margin:10px 0 4px; } .explain h3:first-child { margin-top:0; }
+.explain p { margin:0; } .explain ol, .explain ul { margin:0; padding-left:20px; } .explain li { margin:3px 0; }
+.demo-note { background:var(--panel); border-left:3px solid var(--accent); border-radius:6px; padding:8px 10px; margin-top:8px; font-size:14px; min-height:20px; }
+.moves .at { background:var(--accent); color:#102010; border-radius:4px; padding:0 3px; } .moves [data-i] { cursor:pointer; }
+.group { margin:10px 0 4px; font-size:12px; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+.lesson { display:flex; align-items:center; gap:8px; width:100%; text-align:left; background:transparent; border:1px solid transparent; padding:7px 8px; margin:2px 0; }
+.lesson:hover { background:var(--panel2); } .lesson.on { background:var(--panel2); border-color:var(--accent); }
+.lesson .tick { width:18px; flex:none; color:var(--good); font-weight:800; } .lesson .g { margin-left:auto; font-size:11px; color:var(--muted); }
+.progress { height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; margin-top:6px; } .progress i { display:block; height:100%; background:var(--accent); }
+#promo { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:30; }
+.promo-card { background:var(--panel); padding:16px; border-radius:12px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
+.promo-btn { width:64px; height:64px; background-color:var(--light); background-size:90%; background-position:center; background-repeat:no-repeat; }
+.drills { display:grid; gap:8px; }
+.drill { display:flex; gap:10px; align-items:center; text-align:left; width:100%; padding:10px; } .drill.on { border-color:var(--accent); background:#2b3a27; }
+.drill .ic { font-size:24px; } .drill b { display:block; } .drill span { font-size:13px; color:var(--muted); }
+.drill .best { margin-left:auto; font-size:12px; color:var(--muted); white-space:nowrap; }
+.hud { display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--panel); border-radius:10px; padding:8px 12px; margin-bottom:10px; font-weight:700; }
+.hud .big { font-size:24px; } .hud .clk { font:800 22px ui-monospace,Menlo,monospace; }
+.q { font-size:17px; font-weight:800; margin:0 0 8px; } .sq.pick { box-shadow:inset 0 0 0 5px #3d8bfd; } .sq.ask { box-shadow:inset 0 0 0 5px #ffb020; }
+.sq.right { box-shadow:inset 0 0 0 5px #4caf50; } .sq.wrong { box-shadow:inset 0 0 0 5px #e5604f; } .sq.missed { box-shadow:inset 0 0 0 5px #e5604f; animation:blink .5s 3; }
+@keyframes blink { 50% { box-shadow:inset 0 0 0 5px transparent; } }
+.answers { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; } .answers button { flex:1; min-width:110px; padding:12px; font-weight:800; font-size:16px; }
+.end { text-align:center; padding:10px; } .end .score { font-size:44px; font-weight:900; } 
+.opts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; } .opts button { padding:12px 10px; font-weight:700; font-size:15px; text-align:left; line-height:1.25; min-height:56px; }
+.opts button.right { background:#2f4a2a; border-color:#7fb069; color:#cfeec0; } .opts button.wrong { background:#4a2a28; border-color:#e5604f; color:#ffc9c1; }
+html[data-theme="light"] .opts button.right { background:#e2f1da; color:#285c18; } html[data-theme="light"] .opts button.wrong { background:#fbe3e0; color:#8c2418; }
+.mv { font-size:13px; color:var(--muted); margin-top:6px; min-height:18px; } @media (max-width:520px) { .opts { grid-template-columns:1fr; } }
+[hidden] { display:none !important; }
+.para { margin:0 0 8px; }
+.after { margin-top:10px; background:#24361f; color:#cfeec0; border-radius:10px; padding:10px 12px; font-size:14px; }
+.hintbox { margin-top:10px; background:var(--panel2); border-left:3px solid #3d8bfd; border-radius:6px; padding:8px 10px; font-size:14px; }
+.dots { display:flex; gap:6px; margin-top:8px; } .dots i { width:10px; height:10px; border-radius:50%; background:var(--panel2); display:block; } .dots i.on { background:var(--accent); } .dots i.cur { outline:2px solid var(--accent); }
+.target { font-size:64px; font-weight:800; text-align:center; letter-spacing:.02em; min-height:80px; }
+.score { display:flex; gap:10px; justify-content:space-between; font-size:15px; margin-top:4px; } .score b { font-size:22px; }
+.timer { height:8px; background:var(--panel2); border-radius:4px; overflow:hidden; margin:8px 0; } .timer i { display:block; height:100%; background:var(--accent); width:100%; }
+.sq.ok { box-shadow:inset 0 0 0 5px rgba(80,200,100,.9); } .sq.bad { box-shadow:inset 0 0 0 5px rgba(230,80,70,.9); }
+.sq.ask { box-shadow:inset 0 0 0 6px #3d8bfd; }
+.choices { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:10px; } .choices button { font-size:20px; font-weight:800; padding:12px 0; }
+.opts .row label { min-width:90px; color:var(--muted); }
+.best td { padding:4px 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>📖 Opening quiz</h1><span class="muted small">Name the opening from the position. 60 seconds, as many as you can.</span></header>
+  <div class="layout">
+    <div>
+      <div class="hud" id="hud" hidden><span>Score <span class="big" id="h-score">0</span></span><span class="clk" id="h-clock">1:00</span><span id="h-streak" class="muted small"></span></div>
+      <p class="q" id="question">Pick a level and press Start.</p>
+      <div class="board" id="board"></div>
+      <div class="mv" id="moves"></div>
+      <div class="opts" id="opts" hidden></div>
+      <div class="status" id="status" style="margin-top:10px"><span id="status-text">A wrong answer costs 5 seconds.</span></div>
+    </div>
+    <div>
+      <section class="card">
+        <h2>Level</h2>
+        <div class="drills" id="levels"></div>
+        <label class="check-row small" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="show-moves"> Show the moves too (easier)</label>
+        <div class="row"><button class="primary" id="b-start" style="flex:1">▶ Start (60 seconds)</button></div>
+      </section>
+      <section class="card" id="end" hidden><div class="end"><div class="muted">Your score</div><div class="score" id="e-score">0</div><div id="e-note" class="muted"></div></div></section>
+      <section class="card"><h2>Learn the openings</h2><div class="small muted">Every opening family has its own page with the main lines: <a href="/openings/">browse all openings</a>. You can also practise one against the bot from those pages.</div></section>
+    </div>
+  </div>
+</div>
+<script>/*__APP__*/</script>
+</body>
+</html>

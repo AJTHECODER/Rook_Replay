@@ -72,6 +72,12 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
     </div>
   </section>
 
+  <section class="card" id="gotw-card">
+    <h2>🏆 Game of the week</h2>
+    <p class="muted" style="margin:0 0 10px;font-size:13px">The best rated win against a bot from players who turned on "Feature my games" is picked automatically when the week ends (Monday, India time). You can pick a different one here.</p>
+    <div id="gotw-weeks" class="muted">Loading…</div>
+  </section>
+
   <section class="card" id="backup-card">
     <h2>💾 Backups</h2>
     <p class="muted" style="margin:0 0 10px;font-size:13px">A copy of the database is made automatically about once a day and kept for 15 days (copies made on the 1st of a month are kept for about 6 months). Cloudflare also keeps a restorable copy of every minute of the last 7 days. Download a copy now and then to keep one on your own computer: it contains passwords (scrambled) and emails, so keep it private.</p>
@@ -283,11 +289,24 @@ $('bk-list').addEventListener('click', async ev => {
   b.disabled = false; b.textContent = 'Download';
 });
 
+// ---- game of the week
+async function loadGotw(d) {
+  d = d || await api('/api/admin/gotw');
+  const wk = s => new Date(s + 5.5 * 3600000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  $('gotw-weeks').innerHTML = d.weeks.map((w, i) => `<div style="margin-bottom:12px"><b>${i === 0 ? 'Last week' : 'This week (so far)'}</b> <span class="muted">from ${wk(w.start)}</span>${w.picked ? ` · featured: game #${w.picked} (${w.pickedBy === 'admin' ? 'picked by an admin' : 'automatic'})` : ''}
+    <div class="scroll"><table class="tbl"><thead><tr><th>Game</th><th>Player</th><th>Bot</th><th>Moves</th><th>!!</th><th></th></tr></thead><tbody>${w.candidates.map(c => `<tr><td><a href="/?review=${c.id}">#${c.id}</a></td><td>${esc(c.username)}</td><td>${esc(c.preset || '')}</td><td>${Math.ceil(c.ply_count / 2)}</td><td>${c.brilliant}</td>
+      <td>${w.picked === c.id ? '✓ Featured' : `<button class="small" data-gotw="${c.id}" data-week="${w.start}">Feature this</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No games yet: players must win a rated game and turn on "Feature my games".</td></tr>'}</tbody></table></div></div>`).join('');
+}
+$('gotw-weeks').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-gotw]'); if (!b) return;
+  try { await loadGotw(await api('/api/admin/gotw', 'POST', { gameId: +b.dataset.gotw, week: +b.dataset.week })); flash('Featured'); } catch (er) { flash(er.message || 'Could not feature it'); }
+});
+
 (async () => {
   const { user } = await api('/api/me');
   window.ME = user.username;
   $('me').textContent = 'Signed in as ' + user.username;
-  await Promise.all([loadCodes(), loadProCodes(), loadUsers(), loadVisits().catch(() => { $('vs-sum').textContent = 'Visitor stats are not available yet.'; }), loadAlerts().catch(() => {}), loadBackups().catch(() => {})]);
+  await Promise.all([loadCodes(), loadProCodes(), loadUsers(), loadVisits().catch(() => { $('vs-sum').textContent = 'Visitor stats are not available yet.'; }), loadAlerts().catch(() => {}), loadBackups().catch(() => {}), loadGotw().catch(() => {})]);
 })();
 </script>
 </body>

@@ -292,6 +292,11 @@ function boot() {
     catch (e) { $('fen-err').textContent = 'That FEN is not a legal position.'; }
   };
   $('fen-copy').onclick = () => navigator.clipboard && navigator.clipboard.writeText($('fen').value);
+  $('play-here').onclick = () => {
+    const p = cur();
+    if (p.isEnd()) { $('fen-err').textContent = 'This position is already over.'; return; }
+    location.href = '/guest?fen=' + encodeURIComponent(makeFen(p.toSetup())) + '&side=' + p.turn; // /guest passes it on (and lets visitors without an account play)
+  };
   $('pgn-copy').onclick = () => {
     const start = positions[0]; let out = '', num = start.fullmoves;
     sans.forEach((s, i) => { const w = start.turn === 'black' ? i % 2 === 1 : i % 2 === 0; if (w) out += `${num}. ${s} `; else { out += (i === 0 ? `${num}... ` : '') + s + ' '; num++; } });

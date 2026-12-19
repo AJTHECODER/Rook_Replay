@@ -78,6 +78,9 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
     <div class="inv-row"><input id="inv-link" readonly><button id="inv-copy" class="btn">Copy</button><button id="inv-share" class="btn" hidden>Share</button></div>
     <div class="muted" style="margin-top:8px" id="inv-count"></div>
   </section>
+  <section class="card" id="feature" hidden><h2>🏆 Game of the week</h2>
+    <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="feat-on" style="margin-top:3px"><span><b>Feature my games</b><br><span class="muted small">Your best rated win of the week can be shown on the public <a href="/game-of-the-week">Game of the week</a> page, with your username. You can turn this off at any time.</span></span></label>
+  </section>
   <section class="card"><h2>Moves</h2><div id="pf-moves"></div></section>
   <section class="card"><h2>Badges <span class="muted" id="pf-bcount" style="text-transform:none;letter-spacing:0"></span></h2><div class="badges" id="pf-badges"></div></section>
   <section class="card"><h2>Ratings by variant</h2><div class="scroll"><table class="tbl"><thead><tr><th>Variant</th><th>Rating</th><th>Rated games</th><th>Highest</th></tr></thead><tbody id="pf-vr"></tbody></table></div></section>
@@ -104,6 +107,18 @@ const VARIANTS = { standard: 'Normal chess', chess960: 'Chess960', crazyhouse: '
   pawnsonly: 'Pawns only', noqueens: 'No queens', rooksonly: 'Rooks and pawns', minorsonly: 'Minor pieces only', nocastling: 'No castling' };
 const bot = p => p === 'max' ? 'Stockfish Max' : /^e\d+$/.test(p || '') ? 'Stockfish ' + p.slice(1) : 'Stockfish';
 const day = t => new Date(Number(t)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+async function showFeature() {
+  try {
+    const r = await fetch('/api/feature-optin', { credentials: 'same-origin' }); if (!r.ok) return;
+    const j = await r.json();
+    $('feature').hidden = false; $('feat-on').checked = j.on;
+    $('feat-on').onchange = async () => {
+      const on = $('feat-on').checked;
+      const r2 = await fetch('/api/feature-optin', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on }) });
+      if (!r2.ok) $('feat-on').checked = !on;
+    };
+  } catch (e) {}
+}
 async function showInvite() {
   try {
     const r = await fetch('/api/invites', { credentials: 'same-origin' }); if (!r.ok) return;
@@ -118,7 +133,7 @@ async function showInvite() {
 }
 (async () => {
   let name = new URLSearchParams(location.search).get('u');
-  if (!name) showInvite();
+  if (!name) { showInvite(); showFeature(); }
   if (!name) { const r = await fetch('/api/me', { credentials: 'same-origin' }); if (r.status === 401) { location.href = '/login'; return; } name = (await r.json()).user.username; }
   const r = await fetch('/api/profile/' + encodeURIComponent(name) + '?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' });
   let reviewed = new Set();

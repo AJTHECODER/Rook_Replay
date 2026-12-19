@@ -1293,6 +1293,15 @@ function askPromotion(color, allowKing) {
 }
 
 // ---------------------------------------------------------------- controls
+// A FEN typed or pasted by the player: a legal normal-chess position that isn't already over -> cleaned FEN, or an error.
+function customFen(text) {
+  try {
+    const setup = parseFen(String(text || '').trim()).unwrap();
+    const pos = setupPosition('chess', setup).unwrap();
+    if (pos.isEnd()) return { error: 'That position is already over (checkmate, stalemate or no pieces to mate with).' };
+    return { fen: makeFen(pos.toSetup()), turn: pos.turn };
+  } catch (e) { return { error: 'That FEN isn’t a legal chess position. Check it and try again.' }; }
+}
 function startGame(variant, id, color, opts = {}) {
   cancelBackgroundReview();
   clearPremove();
@@ -1302,6 +1311,7 @@ function startGame(variant, id, color, opts = {}) {
   let startFen = variant === 'standard' || variant === 'chess960' ? chess960Fen(id) : VARIANTS[variant].c960 ? variant960Fen(variant, id) : variantStartFen(variant);
   const odds = variant === 'standard' && opts.mode !== 'human' && ODDS[opts.odds] && opts.odds !== 'none' ? opts.odds : 'none';
   if (odds !== 'none') startFen = oddsFen(odds, color === 'white' ? 'black' : 'white');
+  if (opts.fen) startFen = opts.fen; // a custom position (already checked by customFen)
   const tc = TIME_CONTROLS[opts.tc] ? opts.tc : 'none';
   const base = TIME_CONTROLS[tc].base;
   Object.assign(state, {
@@ -1349,6 +1359,14 @@ function newGame() {
   $('pos-id').value = '';
   const botId = mode === 'engine' && !opening && BOTS[$('bot').value] ? $('bot').value : null;
   if (botId) { state.preset = 'e' + BOTS[botId].elo; $('difficulty').value = state.preset; }
+  const fenText = $('start-fen') ? $('start-fen').value.trim() : '';
+  if (fenText && !opening) {
+    const c = customFen(fenText);
+    if (c.error) { flash(c.error); return; }
+    if ($('color').value === 'random' || mode === 'human') color = c.turn; // play the side to move unless a colour was picked
+    startGame('standard', 518, color, { tc: $('tc').value, mode, odds: 'none', bot: botId, fen: c.fen });
+    return;
+  }
   startGame(variant, id, color, { tc: $('tc').value, opening: opening ? opening.id : null, mode, odds: opening ? 'none' : $('odds').value, bot: botId });
 }
 
@@ -1486,6 +1504,7 @@ function unratedReason() {
   if (human() || review) return null;
   if (state.opening) return 'opening practice';
   if (state.odds && state.odds !== 'none') return 'odds game';
+  if (state.variant === 'standard' && state.startFen !== STANDARD_FEN) return 'custom position';
   if (state.takebacks) return 'take-back used';
   if (state.hintsUsed) return 'hint used';
   if (state.coached) return 'coach mode';
@@ -2955,6 +2974,16 @@ function boot() {
     if (list.length) openExplorer(list[0]); else { flash('Nothing to open.'); ensureEngine(); }
   }
   else if (q.get('practice') !== null && q.get('practice') !== '') startPracticeFromDb(parseInt(q.get('practice'), 10), q.get('side'));
+  else if (q.get('fen')) {
+    const c = customFen(q.get('fen'));
+    history.replaceState(null, '', '/');
+    if (c.error) { flash(c.error); ensureEngine(); }
+    else {
+      const side = q.get('side') === 'white' || q.get('side') === 'black' ? q.get('side') : c.turn;
+      startGame('standard', 518, side, { tc: 'none', mode: 'engine', odds: 'none', fen: c.fen });
+      flash(`Playing this position as ${side === 'white' ? 'White' : 'Black'} against Stockfish (${state.preset === 'max' ? 'full strength' : state.preset.replace('e', '') + ' Elo'}). Custom positions are unrated.`);
+    }
+  }
   else { ensureEngine(); if (engineIsReady()) kick(); }
 
   // Test/automation hooks.

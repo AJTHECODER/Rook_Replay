@@ -248,6 +248,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
           <a href="/repertoire"><span class="ic">📚</span><span><b>Opening repertoire</b><span class="d">Save and drill your openings</span></span></a>
           <a href="/coords"><span class="ic">🎯</span><span><b>Coordinates trainer</b><span class="d">Learn every square's name</span></span></a>
           <a href="/vision"><span class="ic">👀</span><span><b>Vision trainer</b><span class="d">Spot free pieces and checks fast</span></span></a>
+          <a href="/opening-quiz"><span class="ic">📖</span><span><b>Opening quiz</b><span class="d">Name the opening from the position</span></span></a>
         </div>
       </div>
       <div class="nv-grp" data-sec="analyse">
@@ -264,6 +265,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <div class="nv-dd">
           <a href="/stats"><span class="ic">📈</span><span><b>Stats &amp; badges</b><span class="d">Ratings, games, goals and badges</span></span></a>
           <a href="/achievements"><span class="ic">🏅</span><span><b>Achievements</b><span class="d">Every badge and how close you are</span></span></a>
+          <a href="/game-of-the-week"><span class="ic">🏆</span><span><b>Game of the week</b><span class="d">The best game on CheckBlitz</span></span></a>
           <a href="/report"><span class="ic">📊</span><span><b>Weekly report</b><span class="d">What to practise next</span></span></a>
           <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
         </div>
@@ -299,7 +301,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which section and item is open now.
   var SEC = { '/': 'play', '/play': 'play', '/tournaments': 'play', '/bughouse': 'play', '/blindfold': 'play', '/clock': 'play', '/puzzles': 'puzzles',
-    '/lessons': 'learn', '/endgames': 'learn', '/endgames/tablebase': 'learn', '/repertoire': 'learn', '/coords': 'learn', '/vision': 'learn', '/achievements': 'progress',
+    '/lessons': 'learn', '/endgames': 'learn', '/endgames/tablebase': 'learn', '/repertoire': 'learn', '/coords': 'learn', '/vision': 'learn', '/opening-quiz': 'learn', '/achievements': 'progress', '/game-of-the-week': 'progress',
     '/analysis': 'analyse', '/database': 'analyse', '/stats': 'progress', '/report': 'progress', '/profile': 'progress' };
   var sec = SEC[path];
   nav.querySelectorAll('.nv-menu .nv-grp').forEach(function (g) { if (g.dataset.sec === sec) g.querySelector('.nv-top').classList.add('on'); });
@@ -436,7 +438,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   <div class="filters" id="filters"><button data-f="all" class="on">All</button><button data-f="got">Earned</button><button data-f="todo">Not yet</button></div>
   <div id="cats"></div>
 </div>
-<script>(()=>{var a=e=>document.getElementById(e),g=e=>String(e??"").replace(/[&<>"']/g,s=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[s]),$=[["Games",/^(first-game|games-)/,"/"],["Wins and rating",/^(first-win|beat-|rating-)/,"/"],["Streaks and goals",/^(streak-|perfect-)/,"/stats"],["Puzzles",/^(puzzles-|daily-|fork-|pin-|mate-)/,"/puzzles"],["Lessons and training",/^(lesson|blind-|review-|brilliant-|vision-)/,"/lessons"],["Endgame challenges",/^stars-/,"/endgames?l=c-queen"],["Friends",/^(invite-|battle-|tour-)/,"/play"]],n=[],d="all";function c(e){let s=Math.round(100*e.have/e.need),o=e.icon==="!!"?'<span class="ic bang">!!</span>':`<span class="ic">${e.icon}</span>`;return`<div class="b ${e.earned?"on":""}">${o}<div style="flex:1;min-width:0"><b>${g(e.name)}</b><div class="d">${g(e.desc)}</div>
+<script>(()=>{var a=e=>document.getElementById(e),g=e=>String(e??"").replace(/[&<>"']/g,s=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[s]),$=[["Games",/^(first-game|games-)/,"/"],["Wins and rating",/^(first-win|beat-|rating-)/,"/"],["Streaks and goals",/^(streak-|perfect-)/,"/stats"],["Puzzles",/^(puzzles-|daily-|fork-|pin-|mate-)/,"/puzzles"],["Lessons and training",/^(lesson|blind-|review-|brilliant-|vision-|quiz-)/,"/lessons"],["Endgame challenges",/^stars-/,"/endgames?l=c-queen"],["Friends",/^(invite-|battle-|tour-)/,"/play"]],n=[],d="all";function c(e){let s=Math.round(100*e.have/e.need),o=e.icon==="!!"?'<span class="ic bang">!!</span>':`<span class="ic">${e.icon}</span>`;return`<div class="b ${e.earned?"on":""}">${o}<div style="flex:1;min-width:0"><b>${g(e.name)}</b><div class="d">${g(e.desc)}</div>
     ${e.earned?'<div class="got">\u2713 Earned</div>':`<div class="pr"><i style="width:${s}%"></i></div><div class="pn">${e.have} / ${e.need}</div>`}</div></div>`}function p(){let e=n.filter(t=>t.earned).length,s=n.length?Math.round(100*e/n.length):0;a("ring").style.background=`conic-gradient(var(--gold) ${s*3.6}deg, var(--panel2) 0)`,a("ring-n").textContent=s+"%",a("sum").textContent=`${e} of ${n.length} badges earned`,a("sum2").textContent=e===n.length?"You have every badge. Amazing! \u{1F389}":`${n.length-e} still to get. Here's what you're closest to:`;let o=n.filter(t=>!t.earned&&t.have>0).sort((t,i)=>i.have/i.need-t.have/t.need).slice(0,3),h=o.length?o:n.filter(t=>!t.earned&&t.need===1).slice(0,3);a("next-box").hidden=!h.length||d==="got",a("next").innerHTML=h.map(c).join("");let f=t=>d==="all"||(d==="got"?t.earned:!t.earned),u=new Set;a("cats").innerHTML=$.map(([t,i,m])=>{let l=n.filter(r=>i.test(r.id));l.forEach(r=>u.add(r.id));let v=l.filter(f);return v.length?`<h2>${g(t)} <span style="text-transform:none;letter-spacing:0">\xB7 ${l.filter(r=>r.earned).length} of ${l.length}</span> <a class="small" href="${m}" style="text-transform:none;letter-spacing:0;margin-left:6px">Go \u2192</a></h2><div class="grid">${v.map(c).join("")}</div>`:""}).join("")+(()=>{let t=n.filter(i=>!u.has(i.id)&&f(i));return t.length?`<h2>Other</h2><div class="grid">${t.map(c).join("")}</div>`:""})()||'<p class="muted">Nothing here yet.</p>'}async function y(){for(let e of a("filters").querySelectorAll("button"))e.onclick=()=>{d=e.dataset.f;for(let s of a("filters").querySelectorAll("button"))s.classList.toggle("on",s===e);p()};try{let e=await fetch("/api/progress?tz="+new Date().getTimezoneOffset(),{credentials:"same-origin"});if(e.status===401){location.href="/login?next=/achievements";return}n=(await e.json()).badges||[],p()}catch{a("sum").textContent="Could not load your badges. Please refresh."}}document.addEventListener("DOMContentLoaded",y);})();
 </script>
 </body>

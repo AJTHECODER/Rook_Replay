@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>Game of the week · CheckBlitz</title>
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --light:#eeeed2; --dark:#769656; --gold:#ffcc4d; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:1000px; margin:0 auto; padding:14px 12px 40px; }
+h1 { font-size:24px; margin:6px 0 2px; } a { color:var(--accent); } .muted { color:var(--muted); } .small { font-size:13px; }
+button, .btn { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; cursor:pointer; text-decoration:none; display:inline-block; }
+button.primary, .btn.primary { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; }
+.layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); margin-top:12px; }
+@media (min-width: 860px) { .layout { grid-template-columns:minmax(0,1fr) 340px; align-items:start; } }
+.card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:12px; }
+.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 8px; }
+.board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; aspect-ratio:1; border-radius:6px; overflow:hidden; box-shadow:0 6px 24px rgba(0,0,0,.35); }
+.sq { position:relative; } .sq.light { background:var(--light); } .sq.dark { background:var(--dark); }
+.sq.last.light { background:#f6f68a; } .sq.last.dark { background:#baca44; }
+.pc { position:absolute; inset:0; background-size:100%; background-repeat:no-repeat; }
+.coord { position:absolute; font-size:10px; font-weight:700; } .coord.r { left:3px; top:2px; } .coord.f { right:3px; bottom:1px; }
+.sq.light .coord { color:var(--dark); } .sq.dark .coord { color:var(--light); }
+.ctrl { display:flex; gap:6px; margin-top:10px; flex-wrap:wrap; } .ctrl button { flex:1; min-width:56px; }
+.who { font-size:18px; font-weight:800; } .tags { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; } .tag { background:var(--panel2); border-radius:999px; padding:3px 10px; font-size:13px; }
+.mlist { font-size:14px; line-height:1.9; max-height:260px; overflow-y:auto; } .mlist .num { color:var(--muted); margin:0 3px 0 6px; }
+.mlist span[data-i] { cursor:pointer; border-radius:4px; padding:0 3px; } .mlist span.at { background:var(--accent); color:#102010; }
+.arch a { display:flex; justify-content:space-between; gap:8px; padding:7px 4px; border-top:1px solid var(--line); text-decoration:none; color:var(--text); } .arch a.on { color:var(--accent); font-weight:700; }
+.empty { text-align:center; padding:30px 10px; }
+.trophy { font-size:46px; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🏆 Game of the week</h1>
+  <div class="muted" id="sub">The best game played on CheckBlitz each week.</div>
+  <div id="empty" class="card empty" hidden><div class="trophy">🏆</div><h2 style="text-transform:none;letter-spacing:0;font-size:18px;color:var(--text)">No game of the week yet</h2>
+    <p class="muted">Each week we feature the best rated win against a bot from a player who said yes to being featured. Win a rated game against a strong bot, review it for brilliant moves, and turn on <b>Feature my games</b> on your profile page.</p>
+    <a class="btn primary" href="/guest">Play a game</a></div>
+  <div class="layout" id="main" hidden>
+    <div>
+      <div class="board" id="board"></div>
+      <div class="ctrl"><button id="c-first" aria-label="Start">⏮</button><button id="c-prev" aria-label="Back">◀</button><button id="c-play" class="primary">▶ Play</button><button id="c-next" aria-label="Forward">▶</button><button id="c-last" aria-label="End">⏭</button></div>
+    </div>
+    <div>
+      <section class="card"><div class="who" id="who"></div><div class="muted small" id="when"></div><div class="tags" id="tags"></div>
+        <div class="ctrl"><a class="btn" id="analyse">🔍 Open on the analysis board</a></div></section>
+      <section class="card"><h2>Moves</h2><div class="mlist" id="moves"></div></section>
+      <section class="card arch" id="arch-box" hidden><h2>Earlier weeks</h2><div id="arch"></div></section>
+      <section class="card small muted">Games are only featured if the player has turned on <b>Feature my games</b> on their profile. Want yours here? Win a rated game against a strong bot!</section>
+    </div>
+  </div>
+</div>
+<script>/*__APP__*/</script>
+</body>
+</html>

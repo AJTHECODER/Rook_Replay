@@ -262,6 +262,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
           <a href="/repertoire"><span class="ic">📚</span><span><b>Opening repertoire</b><span class="d">Save and drill your openings</span></span></a>
           <a href="/coords"><span class="ic">🎯</span><span><b>Coordinates trainer</b><span class="d">Learn every square's name</span></span></a>
           <a href="/vision"><span class="ic">👀</span><span><b>Vision trainer</b><span class="d">Spot free pieces and checks fast</span></span></a>
+          <a href="/opening-quiz"><span class="ic">📖</span><span><b>Opening quiz</b><span class="d">Name the opening from the position</span></span></a>
         </div>
       </div>
       <div class="nv-grp" data-sec="analyse">
@@ -278,6 +279,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <div class="nv-dd">
           <a href="/stats"><span class="ic">📈</span><span><b>Stats &amp; badges</b><span class="d">Ratings, games, goals and badges</span></span></a>
           <a href="/achievements"><span class="ic">🏅</span><span><b>Achievements</b><span class="d">Every badge and how close you are</span></span></a>
+          <a href="/game-of-the-week"><span class="ic">🏆</span><span><b>Game of the week</b><span class="d">The best game on CheckBlitz</span></span></a>
           <a href="/report"><span class="ic">📊</span><span><b>Weekly report</b><span class="d">What to practise next</span></span></a>
           <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
         </div>
@@ -313,7 +315,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which section and item is open now.
   var SEC = { '/': 'play', '/play': 'play', '/tournaments': 'play', '/bughouse': 'play', '/blindfold': 'play', '/clock': 'play', '/puzzles': 'puzzles',
-    '/lessons': 'learn', '/endgames': 'learn', '/endgames/tablebase': 'learn', '/repertoire': 'learn', '/coords': 'learn', '/vision': 'learn', '/achievements': 'progress',
+    '/lessons': 'learn', '/endgames': 'learn', '/endgames/tablebase': 'learn', '/repertoire': 'learn', '/coords': 'learn', '/vision': 'learn', '/opening-quiz': 'learn', '/achievements': 'progress', '/game-of-the-week': 'progress',
     '/analysis': 'analyse', '/database': 'analyse', '/stats': 'progress', '/report': 'progress', '/profile': 'progress' };
   var sec = SEC[path];
   nav.querySelectorAll('.nv-menu .nv-grp').forEach(function (g) { if (g.dataset.sec === sec) g.querySelector('.nv-top').classList.add('on'); });
@@ -466,6 +468,12 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
       <div><h3>Where visitors came from</h3><table class="tbl"><thead><tr><th>Site</th><th>Visitors</th></tr></thead><tbody id="vs-refs"></tbody></table>
         <div class="muted" style="font-size:12px;margin-top:6px">Tip: add <code>?utm_source=youtube</code> to links you post, so they show up here by name.</div></div>
     </div>
+  </section>
+
+  <section class="card" id="gotw-card">
+    <h2>🏆 Game of the week</h2>
+    <p class="muted" style="margin:0 0 10px;font-size:13px">The best rated win against a bot from players who turned on "Feature my games" is picked automatically when the week ends (Monday, India time). You can pick a different one here.</p>
+    <div id="gotw-weeks" class="muted">Loading…</div>
   </section>
 
   <section class="card" id="backup-card">
@@ -679,11 +687,24 @@ $('bk-list').addEventListener('click', async ev => {
   b.disabled = false; b.textContent = 'Download';
 });
 
+// ---- game of the week
+async function loadGotw(d) {
+  d = d || await api('/api/admin/gotw');
+  const wk = s => new Date(s + 5.5 * 3600000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  $('gotw-weeks').innerHTML = d.weeks.map((w, i) => `<div style="margin-bottom:12px"><b>${i === 0 ? 'Last week' : 'This week (so far)'}</b> <span class="muted">from ${wk(w.start)}</span>${w.picked ? ` · featured: game #${w.picked} (${w.pickedBy === 'admin' ? 'picked by an admin' : 'automatic'})` : ''}
+    <div class="scroll"><table class="tbl"><thead><tr><th>Game</th><th>Player</th><th>Bot</th><th>Moves</th><th>!!</th><th></th></tr></thead><tbody>${w.candidates.map(c => `<tr><td><a href="/?review=${c.id}">#${c.id}</a></td><td>${esc(c.username)}</td><td>${esc(c.preset || '')}</td><td>${Math.ceil(c.ply_count / 2)}</td><td>${c.brilliant}</td>
+      <td>${w.picked === c.id ? '✓ Featured' : `<button class="small" data-gotw="${c.id}" data-week="${w.start}">Feature this</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No games yet: players must win a rated game and turn on "Feature my games".</td></tr>'}</tbody></table></div></div>`).join('');
+}
+$('gotw-weeks').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-gotw]'); if (!b) return;
+  try { await loadGotw(await api('/api/admin/gotw', 'POST', { gameId: +b.dataset.gotw, week: +b.dataset.week })); flash('Featured'); } catch (er) { flash(er.message || 'Could not feature it'); }
+});
+
 (async () => {
   const { user } = await api('/api/me');
   window.ME = user.username;
   $('me').textContent = 'Signed in as ' + user.username;
-  await Promise.all([loadCodes(), loadProCodes(), loadUsers(), loadVisits().catch(() => { $('vs-sum').textContent = 'Visitor stats are not available yet.'; }), loadAlerts().catch(() => {}), loadBackups().catch(() => {})]);
+  await Promise.all([loadCodes(), loadProCodes(), loadUsers(), loadVisits().catch(() => { $('vs-sum').textContent = 'Visitor stats are not available yet.'; }), loadAlerts().catch(() => {}), loadBackups().catch(() => {}), loadGotw().catch(() => {})]);
 })();
 </script>
 </body>

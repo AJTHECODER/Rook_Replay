@@ -426,6 +426,8 @@ async function progressData(env, user, url) {
     B('stars-24', '🏁', 'Endgame champion', 'Get 3 stars in all 8 endgame challenges', X.threeStars, 8),
     B('vision-15', '👀', 'Sharp eyes', 'Score 15 in a vision trainer drill', X.vision, 15),
     B('vision-30', '🦅', 'Eagle eyes', 'Score 30 in a vision trainer drill', X.vision, 30),
+    B('quiz-10', '📖', 'Opening spotter', 'Score 10 in the opening quiz', X.quiz, 10),
+    B('quiz-20', '🎓', 'Opening expert', 'Score 20 in the opening quiz', X.quiz, 20),
     B('battle-1', '⚔️', 'Battle winner', 'Win a puzzle battle against a friend', X.battlesWon, 1),
     B('battle-10', '🛡️', 'Battle hero', 'Win 10 puzzle battles', X.battlesWon, 10),
     B('tour-1', '🎪', 'Tournament player', 'Play in a friend tournament until the end', X.toursPlayed, 1),
@@ -2043,6 +2045,7 @@ async function handleApi(request, env, path) {
   if (sg && method === 'GET') return sharedGame(env, sg[1]);
   // Endgame tablebase lookups work for guests too (the tablebase page is open to everyone).
   if (path === '/api/tablebase' && method === 'GET') return tablebase(env, new URL(request.url));
+  if (path === '/api/gotw' && method === 'GET') return gotwApi(env);
   if (path === '/api/errors' && method === 'POST') return browserError(request, env);
   if (path === '/api/contact' && method === 'POST') return contactSend(request, env);
   const user = await currentUser(request, env);
@@ -2055,6 +2058,7 @@ async function handleApi(request, env, path) {
   if (path === '/api/password' && method === 'POST') return changePassword(request, env, user);
   if (path === '/api/recovery' && method === 'POST') return recoveryCreate(request, env, user);
   if (path === '/api/endgames/stars' && method === 'POST') return endgameStars(request, env, user);
+  if (path === '/api/feature-optin' && (method === 'GET' || method === 'POST')) return featureOptin(request, env, user);
   if (path === '/api/vision/best' && (method === 'GET' || method === 'POST')) return visionBest(request, env, user);
   if (path === '/api/leaderboard/week' && method === 'GET') return weeklyLeaderboard(env);
   if (path === '/api/games' && method === 'POST') return saveGame(request, env, user);
@@ -2135,6 +2139,7 @@ async function handleApi(request, env, path) {
     if (m && method === 'DELETE') return adminRevokeCode(env, m[1]);
     if (path === '/api/admin/users' && method === 'GET') return adminListUsers(env);
     if (path === '/api/admin/visits' && method === 'GET') return adminVisits(env);
+    if (path === '/api/admin/gotw' && (method === 'GET' || method === 'POST')) return adminGotw(request, env);
     if (path === '/api/admin/backups' && method === 'GET') return adminBackups(env);
     if (path === '/api/admin/backups/step' && method === 'POST') return json(await backupStep(env, true));
     const bkm = path.match(/^\/api\/admin\/backups\/(\d{12})(?:\/(\d{1,4}))?$/);
@@ -2183,7 +2188,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
-const GUEST_PAGES = new Set(['/', '/pro', '/challenge', '/puzzles', '/lessons', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/clock', '/analysis']);
+const GUEST_PAGES = new Set(['/', '/pro', '/challenge', '/puzzles', '/lessons', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
 // ------------------------------------------------------------ visitor stats
 // One row per page view (pages only, not files or API calls), kept for 120 days, shown on the admin page.
 // No cookies and no IP addresses are stored: a visitor is a hash of address + browser + day, so the same
@@ -2223,7 +2228,7 @@ async function adminVisits(env) {
 const LESSON_COUNT = 59; // kept in step with src/lesson-data.json by tools/build.mjs
 const STARS_TABLE = 'CREATE TABLE IF NOT EXISTS endgame_stars (user_id INTEGER NOT NULL, challenge TEXT NOT NULL, stars INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, challenge))';
 const VISION_TABLE = 'CREATE TABLE IF NOT EXISTS vision_best (user_id INTEGER NOT NULL, drill TEXT NOT NULL, best INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, drill))';
-const VISION_DRILLS = ['hanging', 'checks', 'safe'];
+const VISION_DRILLS = ['hanging', 'checks', 'safe', 'open-easy', 'open-hard']; // vision drills and the opening quiz levels
 async function endgameStars(request, env, user) {
   const b = await readJson(request);
   const id = String(b.id || ''), n = parseInt(b.stars, 10);
@@ -2251,7 +2256,7 @@ async function extraStats(env, userId) {
   const safe = async (fn, dflt) => { try { return await fn(); } catch (e) { return dflt; } };
   const [st, vis, bat, tours] = await Promise.all([
     safe(() => env.DB.prepare('SELECT COALESCE(SUM(stars), 0) AS total, COALESCE(SUM(stars = 3), 0) AS three FROM endgame_stars WHERE user_id = ?').bind(userId).first(), { total: 0, three: 0 }),
-    safe(() => env.DB.prepare('SELECT COALESCE(MAX(best), 0) AS best FROM vision_best WHERE user_id = ?').bind(userId).first(), { best: 0 }),
+    safe(() => env.DB.prepare("SELECT COALESCE(MAX(CASE WHEN drill NOT LIKE 'open-%' THEN best END), 0) AS best, COALESCE(MAX(CASE WHEN drill LIKE 'open-%' THEN best END), 0) AS quiz FROM vision_best WHERE user_id = ?").bind(userId).first(), { best: 0, quiz: 0 }),
     safe(() => env.DB.prepare(`SELECT COUNT(*) AS played, COALESCE(SUM(CASE WHEN creator_id = ? THEN c_score > o_score ELSE o_score > c_score END), 0) AS won
       FROM puzzle_battles WHERE (creator_id = ? OR opponent_id = ?) AND starts_at IS NOT NULL AND starts_at + minutes * 60000 < ?`).bind(userId, userId, userId, now()).first(), { played: 0, won: 0 }),
     safe(async () => {
@@ -2268,7 +2273,7 @@ async function extraStats(env, userId) {
       return { played: results.length, won };
     }, { played: 0, won: 0 }),
   ]);
-  return { stars: st.total, threeStars: st.three, vision: vis.best, battlesPlayed: bat.played, battlesWon: bat.won, toursPlayed: tours.played, toursWon: tours.won };
+  return { stars: st.total, threeStars: st.three, vision: vis.best, quiz: vis.quiz || 0, battlesPlayed: bat.played, battlesWon: bat.won, toursPlayed: tours.played, toursWon: tours.won };
 }
 
 // ------------------------------------------------------------ password recovery codes
@@ -2434,6 +2439,79 @@ async function battleAction(request, env, user, id, action) {
     return json({ id: after.rematch_id });
   }
   return err('Unknown action.', 400);
+}
+
+// ------------------------------------------------------------ game of the week (public page)
+// Players opt in (profile page) to let their games be featured: the page shows their username. Each week
+// (Monday to Sunday, India time) the best rated win against a bot is picked: the stronger the bot, the
+// better, with a bonus for brilliant moves found in a review. An admin can pick a different game.
+const GOTW_TABLES = [
+  'CREATE TABLE IF NOT EXISTS feature_optin (user_id INTEGER PRIMARY KEY, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS gotw (week_start INTEGER PRIMARY KEY, game_id INTEGER NOT NULL, picked_by TEXT NOT NULL, t INTEGER NOT NULL)',
+];
+async function ensureGotw(env) { await env.DB.batch(GOTW_TABLES.map(q => env.DB.prepare(q))); }
+async function gotwCandidates(env, start, limit = 5) {
+  await ensureFeatureTables(env);
+  const { results } = await env.DB.prepare(`SELECT g.id, g.preset, g.ply_count, g.created_at, g.player_color, g.termination, u.username, COALESCE(rc.brilliant, 0) AS brilliant
+    FROM games g JOIN users u ON u.id = g.user_id JOIN feature_optin f ON f.user_id = g.user_id
+    LEFT JOIN review_counts rc ON rc.game_id = g.id AND rc.user_id = g.user_id
+    WHERE g.created_at >= ? AND g.created_at < ? AND g.result = 'win' AND g.ply_count >= 20 AND g.extra LIKE '%"rated":true%' AND u.disabled = 0`).bind(start, start + 7 * DAY).all();
+  return results.map(r => ({ ...r, score: (botElo(r.preset) || 0) + 150 * r.brilliant - r.ply_count })).sort((a, b) => b.score - a.score).slice(0, limit);
+}
+async function gotwGame(env, id) {
+  const g = await env.DB.prepare(`SELECT g.id, g.variant, g.start_fen, g.moves, g.player_color, g.preset, g.result, g.termination, g.ply_count, g.created_at, g.opening, u.username,
+    COALESCE(rc.brilliant, 0) AS brilliant, (SELECT 1 FROM feature_optin f WHERE f.user_id = g.user_id) AS optin
+    FROM games g JOIN users u ON u.id = g.user_id LEFT JOIN review_counts rc ON rc.game_id = g.id AND rc.user_id = g.user_id WHERE g.id = ?`).bind(id).first();
+  if (!g || !g.optin) return null; // the player has turned featuring off since
+  return { id: g.id, variant: g.variant, startFen: g.start_fen, moves: g.moves ? g.moves.split(' ') : [], you: g.player_color, player: g.username,
+    bot: g.preset === 'max' ? 'Stockfish (full strength)' : botElo(g.preset) ? `Stockfish ${botElo(g.preset)}` : 'Stockfish', result: g.result,
+    termination: g.termination, plies: g.ply_count, date: g.created_at, opening: g.opening, brilliant: g.brilliant };
+}
+// The pick for a finished week (made and saved the first time someone asks).
+async function gotwPick(env, start) {
+  const have = await env.DB.prepare('SELECT game_id FROM gotw WHERE week_start = ?').bind(start).first();
+  if (have) return have.game_id;
+  if (start + 7 * DAY > now()) return null; // the week isn't over yet
+  const [top] = await gotwCandidates(env, start, 1);
+  if (!top) return null;
+  await env.DB.prepare("INSERT OR IGNORE INTO gotw (week_start, game_id, picked_by, t) VALUES (?, ?, 'auto', ?)").bind(start, top.id, now()).run();
+  return top.id;
+}
+async function gotwApi(env) {
+  await ensureGotw(env);
+  const last = weekStart() - 7 * DAY;
+  await gotwPick(env, last);
+  const { results } = await env.DB.prepare('SELECT week_start, game_id FROM gotw ORDER BY week_start DESC LIMIT 12').all();
+  const weeks = [];
+  for (const w of results) { const g = await gotwGame(env, w.game_id); if (g) weeks.push({ start: w.week_start, game: g }); }
+  return json({ weeks, thisWeekEnds: weekStart() + 7 * DAY }, 200, { 'cache-control': 'public, max-age=60' });
+}
+async function featureOptin(request, env, user) {
+  await ensureGotw(env);
+  if (request.method === 'POST') {
+    const b = await readJson(request);
+    if (b.on) await env.DB.prepare('INSERT OR IGNORE INTO feature_optin (user_id, t) VALUES (?, ?)').bind(user.id, now()).run();
+    else await env.DB.prepare('DELETE FROM feature_optin WHERE user_id = ?').bind(user.id).run();
+  }
+  const r = await env.DB.prepare('SELECT 1 FROM feature_optin WHERE user_id = ?').bind(user.id).first();
+  return json({ on: !!r });
+}
+async function adminGotw(request, env) {
+  await ensureGotw(env);
+  const last = weekStart() - 7 * DAY;
+  if (request.method === 'POST') {
+    const b = await readJson(request), id = parseInt(b.gameId, 10), start = parseInt(b.week, 10);
+    if (![last, weekStart()].includes(start)) return err('You can pick for last week or this week.');
+    const g = await gotwGame(env, id); if (!g) return err('That game can’t be featured (the player hasn’t allowed it).', 400);
+    await env.DB.prepare("INSERT INTO gotw (week_start, game_id, picked_by, t) VALUES (?, ?, 'admin', ?) ON CONFLICT(week_start) DO UPDATE SET game_id = excluded.game_id, picked_by = 'admin', t = excluded.t")
+      .bind(start, id, now()).run();
+  }
+  const out = [];
+  for (const start of [last, weekStart()]) {
+    const cur = await env.DB.prepare('SELECT game_id, picked_by FROM gotw WHERE week_start = ?').bind(start).first();
+    out.push({ start, picked: cur ? cur.game_id : null, pickedBy: cur ? cur.picked_by : null, candidates: await gotwCandidates(env, start, 8) });
+  }
+  return json({ weeks: out });
 }
 
 // ------------------------------------------------------------ daily backups
@@ -2645,7 +2723,7 @@ async function handle(request, env, ctx) {
     if (path === '/sitemap-games.xml' && env.DB) return gamesSitemap(env);
     if (env.DB && (path === '/games' || path === '/games/')) return gamesIndex(env, request);
     { const gm = path.match(/^\/games\/(\d+)(?:-[a-z0-9-]*)?$/); if (gm && env.DB) return gamePage(env, request, parseInt(gm[1], 10)); }
-    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${url.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${url.origin}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
@@ -2668,7 +2746,7 @@ async function handle(request, env, ctx) {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/vision' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/report' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/vision' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -2681,11 +2759,14 @@ async function handle(request, env, ctx) {
     if (clean === '/privacy') return publicPage(await page(env, request, '/privacy'), url.origin);
     if (clean === '/credits') return publicPage(await page(env, request, '/credits'), url.origin);
     if (clean === '/terms' || clean === '/refunds' || clean === '/contact') return publicPage(await page(env, request, clean), url.origin);
+    if (clean === '/game-of-the-week') return publicPage(await page(env, request, '/gotw'), url.origin);
     // Logged-out visitors: the home page shows the landing page, unless they chose "Play now" (/guest), which
     // lets them play the bots and use puzzles, lessons, endgames, the analysis board and the trainers without an
     // account. Games, ratings and stats need an account.
     if (clean === '/guest') {
-      const to = '/' + (url.searchParams.get('practice') ? '?practice=' + encodeURIComponent(url.searchParams.get('practice')) : '');
+      const keep = new URLSearchParams();
+      for (const k of ['practice', 'fen', 'side']) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
+      const to = '/' + (keep.toString() ? '?' + keep.toString() : '');
       return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, 'set-cookie': 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure' } });
     }
     // A friend's invite link: remember who sent it (30 days) and open sign-up.
@@ -2708,6 +2789,7 @@ async function handle(request, env, ctx) {
     if (clean === '/profile') return page(env, request, '/profile');
     if (clean === '/coords') return page(env, request, '/coords');
     if (clean === '/vision') return page(env, request, '/vision');
+    if (clean === '/opening-quiz') return page(env, request, '/quiz');
     if (clean === '/achievements') return page(env, request, '/achievements');
     if (clean === '/blindfold') return page(env, request, '/blindfold');
     if (clean === '/report') return page(env, request, '/report');
