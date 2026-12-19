@@ -610,8 +610,8 @@ let me = null;           // logged-in user
 
 function save() {
   try {
-    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf } = state;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf }));
+    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot } = state;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot }));
   } catch (e) { /* storage unavailable */ }
 }
 function load() {
@@ -638,6 +638,7 @@ function load() {
       customOpening: s.customOpening || null,
       explore: s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? s.explore : null,
       odds: ODDS[s.odds] ? s.odds : 'none',
+      takebacks: s.takebacks | 0, hintsUsed: s.hintsUsed | 0, coached: !!s.coached, evalUsed: !!s.evalUsed, bot: s.bot && BOTS[s.bot] ? s.bot : null,
       think: s.think === 'instant' ? 'instant' : 'human',
       humanOpenings: s.humanOpenings !== false,
       bf: s.bf && s.bf.level >= 1 && s.bf.level <= 5 ? { level: s.bf.level | 0, peeks: Math.max(0, s.bf.peeks | 0), recorded: !!s.bf.recorded } : null,
@@ -646,6 +647,8 @@ function load() {
     TIME_CONTROLS.custom.base = Math.round(state.customTc.min * 60); TIME_CONTROLS.custom.inc = state.customTc.inc;
     if (state.explore) state.moves = state.explore.line.slice(0, state.explore.idx);
     state.flipped = state.player === 'black';
+    // A game against a bot saved before the evaluation rule: keep it hidden unless it was already shown.
+    if (state.mode === 'engine' && state.showEval && !state.evalUsed) state.showEval = false;
     return true;
   } catch (e) { return false; }
 }
@@ -1304,7 +1307,8 @@ function startGame(variant, id, color, opts = {}) {
   Object.assign(state, {
     variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
-    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false, savedId: null, takebacks: 0, hintsUsed: 0, coached: !!settings.coach && opts.mode !== 'human', coachSaves: 0,
+    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, saved: false, savedId: null, takebacks: 0, hintsUsed: 0, coached: !!settings.coach && opts.mode !== 'human', coachSaves: 0, evalUsed: false,
+    showEval: opts.mode === 'human' ? state.showEval : false, // hidden at the start of every game against the bots
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds, bot: opts.bot || null,
     bf: opts.bf ? { level: opts.bf, peeks: BF_LEVELS[opts.bf].peeks, recorded: false } : null,
   });
@@ -1469,13 +1473,13 @@ async function copyPgn() {
 
 // A game counts for your CheckBlitz rating when it's a fair game against a Stockfish level.
 function ratedGame() {
-  return !human() && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed && !state.coached &&
+  return !human() && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed && !state.coached && !state.evalUsed &&
     (state.preset === 'max' || !!DIFFICULTY[state.preset]) &&
     ((state.variant === 'standard' && state.startFen === STANDARD_FEN) || state.variant === 'chess960');
 }
 // Fair games in any variant count for that variant's own rating.
 function variantRatedGame() {
-  return !human() && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed && !state.coached &&
+  return !human() && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed && !state.coached && !state.evalUsed &&
     (state.preset === 'max' || !!DIFFICULTY[state.preset]);
 }
 function unratedReason() {
@@ -1485,6 +1489,7 @@ function unratedReason() {
   if (state.takebacks) return 'take-back used';
   if (state.hintsUsed) return 'hint used';
   if (state.coached) return 'coach mode';
+  if (state.evalUsed) return 'evaluation shown';
   return null;
 }
 let myProgress = null;
@@ -1587,7 +1592,7 @@ async function saveGameToServer() {
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op ? op.name : null, pgn: pgnText(),
-    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached }),
+    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed }),
   };
   try {
     const r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -2821,7 +2826,15 @@ function boot() {
   $('bot').onchange = renderBotCard;
   renderBotCard();
   $('variety').onchange = e => { state.variety = e.target.value; save(); };
-  $('show-eval').onchange = e => { state.showEval = e.target.checked; save(); render(); if (state.showEval) runAnalysis(); };
+  $('show-eval').onchange = e => {
+    // Showing the engine's evaluation during a rated game against a bot makes that game unrated.
+    if (e.target.checked && !human() && !review && !derived.outcome && ratedGame() && !state.evalUsed) {
+      if (!confirm('Showing the evaluation makes this game unrated (it won’t count for your rating or the weekly challenge). Show it?')) { e.target.checked = false; return; }
+    }
+    state.showEval = e.target.checked;
+    if (state.showEval && !human() && !review && !derived.outcome) state.evalUsed = true;
+    save(); render(); if (state.showEval) runAnalysis();
+  };
   $('new-game').onclick = newGame;
   $('random-id').onclick = () => { $('pos-id').value = Math.floor(Math.random() * 960); };
   $('undo').onclick = undo;
