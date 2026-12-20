@@ -31,7 +31,9 @@ button.go:disabled { opacity:.6; cursor:default; }
 .rvbox { background:var(--panel2); border:1px solid var(--line); border-radius:9px; padding:10px; } .rvt { font-size:15px; }
 select:disabled, input:disabled + * { opacity:.5; } select:disabled { opacity:.5; }
 .mg { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 10px; border-radius:9px; background:var(--panel2); margin-bottom:6px; text-decoration:none; color:var(--text); }
-.mg:hover { outline:1px solid var(--accent); } .go2 { color:var(--accent); font-weight:700; white-space:nowrap; font-size:14px; }
+.mgb { display:flex; gap:6px; flex-shrink:0; } .go2, .plain { font-weight:700; white-space:nowrap; font-size:13px; border-radius:8px; padding:6px 9px; cursor:pointer; text-decoration:none; }
+.go2 { background:var(--accent); color:#132010; } .plain { background:var(--bg); color:var(--text); border:1px solid var(--line); }
+@media (max-width:480px) { .mg { flex-direction:column; align-items:stretch; } .mgb > * { flex:1; text-align:center; } }
 @media (max-width:760px) { .layout { grid-template-columns:1fr; } }
 </style>
 </head>
@@ -64,7 +66,7 @@ select:disabled, input:disabled + * { opacity:.5; } select:disabled { opacity:.5
         <div><label for="labels">Move labels</label><select id="labels"><option value="all" selected>All moves (best, book, brilliant…)</option><option value="key">Only the big ones (brilliant, great, book, mistakes)</option><option value="off">Off</option></select></div>
         <label class="chk"><input type="checkbox" id="evalbar" checked> Evaluation bar</label>
       </div>
-      <p class="muted small" id="rv-need" style="margin:8px 0 0">Move labels and the evaluation bar need a reviewed game: pick one of your games below, or press <b>🎞️ Make a GIF of this game</b> in any game review.</p>
+      <p class="muted small" id="rv-need" style="margin:8px 0 0">Move labels and the evaluation bar need a reviewed game: choose <b>With review</b> on one of your games, or press <b>🎞️ Make a GIF of this game</b> in any game review.</p>
       <button class="go" id="make">Make GIF</button>
       <div class="bar" id="bar" hidden><i id="bar-i"></i></div>
       <div class="msg" id="msg"></div>
@@ -76,12 +78,12 @@ select:disabled, input:disabled + * { opacity:.5; } select:disabled { opacity:.5
       </div>
       <div class="card">
         <h2>Your games</h2>
-        <p class="muted small" style="margin:0 0 8px">Pick a game: Stockfish reviews it, then you come back here with every move labelled.</p>
+        <p class="muted small" style="margin:0 0 8px"><b>With review:</b> Stockfish checks the game first, so the GIF gets move labels and the evaluation bar. <b>Without review:</b> just the moves, straight away.</p>
         <div id="my-games"><p class="muted small">Loading…</p></div>
       </div>
     </div>
   </div>
-  <p class="muted small">GIFs are made on your own device; nothing is uploaded. A small “checkblitz.com” mark is added in the corner. Reviewing one of your games counts as one of your daily reviews on a free account.</p>
+  <p class="muted small">GIFs are made on your own device; nothing is uploaded. A small “checkblitz.com” mark is added in the corner. “With review” counts as one of your daily reviews on a free account; “Without review” doesn’t.</p>
 </div>
 <script>/*__APP__*/</script>
 </body>

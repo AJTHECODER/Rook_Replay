@@ -5,6 +5,8 @@ import { GIFEncoder, quantize, applyPalette } from 'gifenc';
 import { pieceImg, readSettings, THEME_PAIRS } from './style.js';
 import { parseFen } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
+import { normalizeMove } from 'chessops/chess';
+import { setupPosition } from 'chessops/variant';
 import { CLASSES } from './review.js';
 
 const $ = id => document.getElementById(id);
@@ -47,6 +49,29 @@ function readReviewed() {
     }
     return { frames, white: d.white || 'White', black: d.black || 'Black', result: d.result || '', event: '', year: new Date(d.t).getFullYear() + '', flip: !!d.flip, sans: d.sans || [], reviewed: true };
   } catch (e) { return null; }
+}
+// One of your saved games without a review: just the moves, ready straight away (no daily review used).
+async function loadPlain(id) {
+  const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
+  if (!r.ok) throw new Error('Could not open that game.');
+  const g = (await r.json()).game;
+  const rules = /^(standard|chess960)$/.test(g.variant) ? 'chess' : g.variant.replace(/960$/, '').replace('threecheck', '3check');
+  const st = parseFen(g.start_fen); if (st.isErr) throw new Error('This game starts from a position I can’t read.');
+  const p0 = setupPosition(rules, st.value); if (p0.isErr) throw new Error('This game starts from a position I can’t read.');
+  const pos = p0.value, frames = [{ pos: pos.clone(), last: null, label: '' }];
+  for (const u of g.moves) {
+    const raw = parseUci(u); if (!raw) break;
+    const m = normalizeMove(pos, raw); if (!pos.isLegal(m)) break;
+    const san = makeSan(pos, m), num = Math.floor(pos.fullmoves);
+    const label = pos.turn === 'white' ? `${num}. ${san}` : `${num}… ${san}`;
+    pos.play(m); frames.push({ pos: pos.clone(), last: m.from === undefined ? m : raw, label });
+  }
+  let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
+  const bot = ex.opponent || (g.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(g.preset || '') ? 'Stockfish ' + g.preset.slice(1) : 'Stockfish');
+  const names = ex.names ? [ex.names.white, ex.names.black] : g.player_color === 'black' ? [bot, g.username] : [g.username, bot];
+  const winner = g.result === 'draw' ? null : g.result === 'win' ? g.player_color : g.player_color === 'white' ? 'black' : 'white';
+  return { frames, white: names[0], black: names[1], result: winner ? (winner === 'white' ? '1-0' : '0-1') : '½-½', event: '', year: new Date(g.created_at).getFullYear() + '',
+    flip: g.player_color === 'black' && !ex.names, reviewed: false, plain: true };
 }
 const KEY_CLASSES = new Set(['brilliant', 'great', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder']);
 function currentGame() { return reviewed && !$('use-pgn').checked ? reviewed : readGame($('pgn').value); }
@@ -201,8 +226,9 @@ async function make() {
 function describe() {
   const useRv = reviewed && !$('use-pgn').checked;
   $('rv-box').hidden = !reviewed; $('pgn-box').hidden = !!useRv;
-  for (const id of ['labels', 'evalbar']) $(id).disabled = !useRv;
-  $('rv-need').hidden = !!useRv;
+  const full = !!(useRv && reviewed.reviewed);
+  for (const id of ['labels', 'evalbar']) $(id).disabled = !full;
+  $('rv-need').hidden = full;
   if (useRv) { $('info').textContent = ''; return; }
   const G = readGame($('pgn').value);
   $('info').textContent = !$('pgn').value.trim() ? '' : G.error ? G.error : `${G.white} vs ${G.black}${G.year ? ' (' + G.year + ')' : ''} · ${Math.ceil((G.frames.length - 1) / 2)} moves`;
@@ -219,7 +245,20 @@ async function loadMyGames() {
   const opp = g => g.opponent ? g.opponent : g.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(g.preset || '') ? 'Stockfish ' + g.preset.slice(1) : 'Stockfish';
   const res = { win: '🏆 Win', loss: 'Loss', draw: 'Draw' };
   const day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-  box.innerHTML = games.map(g => `<a class="mg" href="/?review=${g.id}&gif=1"><span><b>vs ${esc(opp(g))}</b><span class="muted small"> · ${res[g.result] || g.result} · ${Math.ceil(g.ply_count / 2)} moves${g.variant !== 'standard' ? ' · ' + esc(g.variant) : ''} · ${day(g.created_at)}</span></span><span class="go2">Make GIF ›</span></a>`).join('');
+  box.innerHTML = games.map(g => `<div class="mg"><span><b>vs ${esc(opp(g))}</b><span class="muted small"> · ${res[g.result] || g.result} · ${Math.ceil(g.ply_count / 2)} moves${g.variant !== 'standard' ? ' · ' + esc(g.variant) : ''} · ${day(g.created_at)}</span></span>
+    <span class="mgb"><a class="go2" href="/?review=${g.id}&gif=1" title="Stockfish reviews the game first: move labels and the evaluation bar">With review</a><button type="button" class="plain" data-plain="${g.id}" title="Just the moves, straight away">Without review</button></span></div>`).join('');
+  for (const b of box.querySelectorAll('[data-plain]')) b.onclick = async () => {
+    b.disabled = true; b.textContent = 'Loading…';
+    try {
+      reviewed = await loadPlain(b.dataset.plain);
+      $('use-pgn').checked = false; $('flip').checked = reviewed.flip;
+      $('rv-title').textContent = `${reviewed.white} vs ${reviewed.black} · ${reviewed.result} · ${Math.ceil((reviewed.frames.length - 1) / 2)} moves`;
+      $('rv-sub').textContent = 'Without review: no move labels or evaluation bar';
+      describe(); window.scrollTo({ top: 0, behavior: 'smooth' });
+      await make();
+    } catch (e) { $('msg').className = 'msg bad'; $('msg').textContent = e.message || 'Could not open that game.'; }
+    b.disabled = false; b.textContent = 'Without review';
+  };
 }
 const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
