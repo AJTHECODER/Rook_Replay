@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>Bot ladder · CheckBlitz</title>
+<meta name="description" content="Climb the bot ladder: 15 bots from 200 to 2800. Beat each one to unlock the next.">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --rail:#8a6a45; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:640px; margin:0 auto; padding:14px 12px 48px; }
+h1 { font-size:22px; margin:4px 0 2px; } a { color:var(--accent); }
+.lead { margin:0 0 12px; color:var(--muted); }
+.prog { background:var(--panel); border-radius:12px; padding:12px 14px; margin-bottom:14px; }
+.prog b { font-size:18px; } .bar { height:8px; background:var(--panel2); border-radius:4px; overflow:hidden; margin-top:8px; } .bar i { display:block; height:100%; background:var(--accent); }
+.ladder { position:relative; padding:0 22px; }
+.ladder::before, .ladder::after { content:""; position:absolute; top:0; bottom:0; width:8px; border-radius:4px; background:var(--rail); opacity:.7; }
+.ladder::before { left:4px; } .ladder::after { right:4px; }
+.rung { position:relative; display:flex; align-items:center; gap:12px; background:var(--panel); border:2px solid transparent; border-radius:12px; padding:10px 12px; margin:10px 0; }
+.rung::before, .rung::after { content:""; position:absolute; top:50%; width:18px; height:6px; margin-top:-3px; background:var(--rail); opacity:.7; }
+.rung::before { left:-20px; } .rung::after { right:-20px; }
+.rung .ic { font-size:30px; width:40px; text-align:center; flex:none; }
+.rung .t { flex:1; min-width:0; } .rung .t b { font-size:16px; } .rung .elo { font-size:12px; font-weight:800; background:var(--panel2); border-radius:999px; padding:1px 8px; margin-left:6px; }
+.rung .d { font-size:13px; color:var(--muted); }
+.rung .st { flex:none; }
+.rung button { font:inherit; font-weight:800; border-radius:9px; padding:8px 14px; cursor:pointer; border:1px solid var(--line); background:var(--panel2); color:var(--text); }
+.rung.now { border-color:var(--accent); box-shadow:0 0 0 3px rgba(127,176,105,.18); } .rung.now button { background:var(--accent); border-color:var(--accent); color:#102010; }
+.rung.done .ic::after { content:"✅"; position:absolute; left:34px; top:6px; font-size:16px; }
+.rung.locked { opacity:.5; } .rung.locked .ic { filter:grayscale(1); }
+.lock { font-size:20px; }
+.note { font-size:13px; color:var(--muted); background:var(--panel); border-radius:10px; padding:10px 12px; margin-top:14px; }
+.top { text-align:center; font-size:13px; color:var(--muted); margin:6px 0 -4px; }
+[hidden] { display:none !important; }
+</style>
+<script>
+// Site colours: dark (default), light, or follow the device. Set from the 🎨 menu; saved in this browser.
+(function () {
+  var t = 'dark'; try { t = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
+  if (t === 'auto') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'light') m.setAttribute('content', '#f2f3ef');
+})();
+</script>
+<style>
+html[data-theme="light"] { --bg:#f2f3ef; --panel:#ffffff; --panel2:#eceee9; --text:#1d2125; --muted:#5d6570; --line:#d3d7dc; color-scheme:light; }
+html[data-theme="light"] body { background:var(--bg); color:var(--text); }
+html[data-theme="light"] .card, html[data-theme="light"] .panel, html[data-theme="light"] section.card { box-shadow:0 1px 3px rgba(20,30,40,.08); }
+html[data-theme="light"] .status.good { background:#e3f2da; color:#285c18; } html[data-theme="light"] .status.bad { background:#fbe3e0; color:#8c2418; }
+html[data-theme="light"] .muted { color:var(--muted); }
+html[data-theme="light"] .wrap a:not(.btn):not(.brand):not(.nv-top) { color:#3d7a28; }
+html[data-theme="light"] input, html[data-theme="light"] select, html[data-theme="light"] textarea { background:#fff; color:var(--text); border-color:var(--line); }
+html[data-theme="light"] button:not(.primary):not(.go):not([class*="nv-"]) { color:var(--text); }
+html[data-theme="light"] .goal.mate { background:#efe3fb; color:#5a2d86; } html[data-theme="light"] .goal.promote { background:#e0eefb; color:#20507e; } html[data-theme="light"] .goal.draw { background:#fbf0d4; color:#755a12; }
+html[data-theme="light"] .dstreak { background:#fff1e0; border-color:#f3c48c; } html[data-theme="light"] .dstreak .fire { color:#c46a00; }
+html[data-theme="light"] .stars-box { background:#fff7df; border-color:#f0d58a; }
+html[data-theme="light"] #coach-btn.on { background:#e2f1da; color:#285c18; }
+html[data-theme="light"] .b.on { background:linear-gradient(135deg, #fff4d6, #fff 60%); }
+html[data-theme="light"] .drill.on { background:#e8f3e1; }
+html[data-theme="light"] .ok { background:#e3f2da !important; color:#285c18 !important; }
+html[data-theme="light"] th.pro, html[data-theme="light"] td.pro { background:#fff4d6; } html[data-theme="light"] th.pro { color:#8a6200; }
+html[data-theme="light"] .verdict.win { background:#e3f2da; } html[data-theme="light"] .verdict.win .big { color:#285c18; }
+html[data-theme="light"] .verdict.loss { background:#fbe3e0; } html[data-theme="light"] .verdict.loss .big { color:#8c2418; }
+</style>
+<script>
+// Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
+(function () {
+  var sent = 0, seen = {};
+  function report(message, source, stack) {
+    try {
+      message = String(message || '');
+      if (!message || sent >= 5 || seen[message] || /ResizeObserver loop|Script error\.?$|AbortError|Load failed|NetworkError|Failed to fetch/i.test(message)) return;
+      if (source && source.indexOf(location.origin) !== 0) return;
+      seen[message] = 1; sent++;
+      fetch('/api/errors', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: location.pathname, message: message.slice(0, 300), source: source ? String(source).replace(location.origin, '') : '', stack: String(stack || '').slice(0, 1500) }) }).catch(function () {});
+    } catch (e) {}
+  }
+  addEventListener('error', function (e) { if (e && e.message) report(e.message, e.filename ? e.filename + ':' + e.lineno + ':' + e.colno : '', e.error && e.error.stack); });
+  addEventListener('unhandledrejection', function (e) { var r = e && e.reason; report(r && r.message ? r.message : String(r), location.href, r && r.stack); });
+})();
+</script>
+<style>
+/* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
+   and drop-downs tall enough to tap easily. */
+@media (max-width: 600px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size:16px !important; }
+  select { min-height:40px; }
+}
+/* Light site theme (Board settings on the main page). Overrides the dark colours every page defines on :root. */
+html.light { --bg:#f3f4f6; --panel:#ffffff; --panel2:#eceef2; --text:#1c2128; --muted:#5b6470; --line:#d3d8df; --accent:#4e8a39; --bad:#c9372c; --warn:#a46a00; color-scheme: light; }
+html.light body { background:var(--bg); color:var(--text); }
+html.light .status.good, html.light .after { background:#e3f2dc !important; color:#244a17 !important; }
+html.light .status.bad { background:#fbe3e0 !important; color:#7a1f16 !important; }
+html.light button.primary, html.light .btn.primary { color:#fff !important; }
+html.light #install-sheet .box { background:#fff; color:#1c2128; }
+</style>
+<script>try { if ((JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}).site === 'light') document.documentElement.classList.add('light'); } catch (e) {}</script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CheckBlitz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+#install-sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px; }
+#install-sheet[hidden] { display:none; }
+#install-sheet .box { background:#24282f; color:#e8e6e3; border-radius:14px; padding:18px; max-width:420px; width:100%; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+#install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
+#install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
+#install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
+#install-sheet .muted { color:#9aa0a8; font-size:13px; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:8px; border:0; background:#7fb069; color:#102010; font-weight:700; cursor:pointer; }
+.install-app[hidden] { display:none !important; }
+</style>
+<script>
+(function () {
+  // Install as an app: service worker (offline + installable) and the "Install app" button.
+  if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  var promptEvent = null;
+  var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
+  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  function steps() {
+    var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
+    var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
+    if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
+  }
+  function sheet() {
+    var el = document.getElementById('install-sheet');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'install-sheet';
+      el.innerHTML = '<div class="box" role="dialog" aria-label="Install CheckBlitz"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+        '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
+        steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.hidden = true; });
+      document.body.appendChild(el);
+    }
+    el.hidden = false;
+  }
+  window.rrInstall = function () {
+    if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
+    sheet();
+  };
+  addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.install-app').forEach(function (b) {
+      if (standalone()) { b.hidden = true; return; }
+      b.hidden = false;
+      b.addEventListener('click', function (e) { e.preventDefault(); window.rrInstall(); });
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<!-- CheckBlitz: the menu bar shown at the top of every page (added by tools/build.mjs). -->
+<style>
+#cb-nav { position:sticky; top:0; z-index:50; background:#15181c; border-bottom:1px solid #30353e; font:15px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; color:#e8e6e3; }
+#cb-nav * { box-sizing:border-box; }
+#cb-nav .nv-in { max-width:1180px; margin:0 auto; padding:0 12px; height:52px; display:flex; align-items:center; gap:4px; }
+#cb-nav a, #cb-nav button { font:inherit; color:inherit; text-decoration:none; background:none; border:0; border-radius:8px; cursor:pointer; margin:0; }
+#cb-nav .nv-brand { font-weight:800; font-size:18px; padding:6px 8px; margin-right:6px; white-space:nowrap; }
+#cb-nav .nv-brand small { font-weight:500; font-size:11px; color:#9aa0a8; margin-left:4px; }
+#cb-nav .nv-menu { display:flex; align-items:center; gap:2px; }
+#cb-nav .nv-grp { position:relative; }
+#cb-nav .nv-top { display:flex; align-items:center; gap:6px; padding:8px 11px; font-weight:600; color:#c9cdd2; white-space:nowrap; }
+#cb-nav .nv-top:hover, #cb-nav .nv-grp.open > .nv-top { background:#24282f; color:#fff; }
+#cb-nav .nv-top.on { color:#fff; box-shadow:inset 0 -2px 0 #7fb069; border-radius:8px 8px 0 0; }
+#cb-nav .nv-caret { font-size:10px; opacity:.7; }
+#cb-nav .nv-dd { display:none; position:absolute; top:calc(100% + 4px); left:0; min-width:260px; background:#24282f; border:1px solid #3a404a; border-radius:12px; padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.45); }
+#cb-nav .nv-grp.open > .nv-dd { display:block; }
+#cb-nav .nv-dd a, #cb-nav .nv-dd button { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; padding:8px 10px; }
+#cb-nav .nv-dd a:hover, #cb-nav .nv-dd button:hover { background:#2f343d; }
+#cb-nav .nv-dd .ic { width:22px; text-align:center; flex:none; }
+#cb-nav .nv-dd b { display:block; font-weight:600; font-size:14px; } #cb-nav .nv-dd span.d { display:block; font-size:12px; color:#9aa0a8; }
+#cb-nav .nv-dd a.on b { color:#9fd48a; }
+#cb-nav .nv-dd hr { border:0; border-top:1px solid #3a404a; margin:6px 4px; }
+#cb-nav .nv-right { margin-left:auto; display:flex; align-items:center; gap:6px; }
+#cb-nav .nv-chip { padding:5px 10px; border-radius:999px; background:#24282f; font-weight:700; font-size:13px; white-space:nowrap; }
+#cb-nav .nv-chip.cold { opacity:.55; }
+#cb-nav .nv-right .nv-dd { left:auto; right:0; min-width:220px; }
+#cb-nav .nv-user { display:flex; align-items:center; gap:6px; padding:6px 10px; font-weight:600; max-width:170px; }
+#cb-nav .nv-user .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#cb-nav .nv-burger { display:none; font-size:22px; padding:6px 10px; }
+#cb-nav .nv-install { padding:5px 10px; font-size:13px; border:1px solid #3a404a; border-radius:999px; }
+#cb-nav .clr-h { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#9aa0a8; padding:6px 8px 2px; }
+#cb-nav .clr-row { display:flex; gap:4px; padding:4px 6px 8px; } #cb-nav .clr-row button { flex:1; justify-content:center; padding:7px 4px; font-size:13px; border:1px solid #3a404a; }
+#cb-nav .clr-row button.on, #cb-nav .clr-sw button.on { border-color:#7fb069; box-shadow:0 0 0 2px #7fb069 inset; }
+#cb-nav .clr-sw { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; padding:4px 8px 8px; }
+#cb-nav .clr-sw button { width:100%; aspect-ratio:1; padding:0; border:1px solid #3a404a; border-radius:8px; overflow:hidden; display:block; }
+#cb-nav .clr-sw i { display:block; width:50%; height:50%; float:left; }
+#cb-nav [hidden] { display:none !important; }
+@media (max-width: 900px) {
+  #cb-nav .nv-burger { display:block; }
+  #cb-nav #nv-colors-btn { padding:6px 6px; }
+  #cb-nav .nv-menu { display:none; position:absolute; top:52px; left:0; right:0; background:#15181c; border-bottom:1px solid #30353e; flex-direction:column; align-items:stretch; padding:8px 12px 14px; max-height:calc(100vh - 52px); overflow-y:auto; gap:0; }
+  #cb-nav.menu-open .nv-menu { display:flex; }
+  #cb-nav .nv-menu .nv-grp > .nv-top { width:100%; justify-content:space-between; font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:#9aa0a8; padding:12px 6px 4px; pointer-events:none; box-shadow:none; }
+  #cb-nav .nv-menu .nv-grp > .nv-top .nv-caret { display:none; }
+  #cb-nav .nv-menu .nv-grp > .nv-dd { display:block; position:static; box-shadow:none; border:0; background:none; padding:0; min-width:0; }
+  #cb-nav .nv-menu > a.nv-top { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:#9aa0a8; padding:12px 6px 4px; box-shadow:none; }
+  #cb-nav .nv-user .nm, #cb-nav .nv-install, #cb-nav .nv-brand small { display:none; }
+  #cb-nav .nv-right .nv-dd { min-width:200px; }
+}
+/* Small phones (360-420 px): tighter spacing so the whole bar fits without scrolling sideways. */
+@media (max-width: 420px) {
+  #cb-nav .nv-brand { font-size:16px; padding:6px 4px; margin-right:2px; }
+  #cb-nav .nv-right { gap:4px; }
+  #cb-nav .nv-chip { padding:4px 8px; font-size:12px; }
+  #cb-nav .nv-user { padding:6px 4px; gap:2px; }
+  #cb-nav .nv-user .nv-caret { display:none; }
+  #cb-nav .nv-burger { padding:6px 4px 6px 6px; }
+  #cb-nav #nv-login { padding:5px 8px; font-size:12px; }
+  #cb-nav #nv-colors-btn { padding:6px 4px; }
+  #cb-nav .nv-user .nv-pro { display:none; }
+}
+@media (max-width: 380px) { #cb-nav #ub-streak { display:none !important; } }
+.nv-pro { background:#f2c94c; color:#2a2000; font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
+</style>
+<nav id="cb-nav" aria-label="Main menu">
+  <div class="nv-in">
+    <a class="nv-brand" href="/">♜ CheckBlitz<small>by Rook_Replay</small></a>
+    <div class="nv-menu" id="nv-menu">
+      <div class="nv-grp" data-sec="play">
+        <button class="nv-top">Play <span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/"><span class="ic">🤖</span><span><b>Play Stockfish</b><span class="d">Every level, from 100 to full strength</span></span></a>
+          <a href="/coach"><span class="ic">🧑‍🏫</span><span><b>Your coach</b><span class="d">Build your own coach and play against it</span></span></a>
+          <a href="/ladder"><span class="ic">🪜</span><span><b>Bot ladder</b><span class="d">Beat each bot to unlock the next</span></span></a>
+          <a href="/play"><span class="ic">👥</span><span><b>Play a friend online</b><span class="d">Send an invite link</span></span></a>
+          <a href="/tournaments"><span class="ic">🏆</span><span><b>Friend tournaments</b><span class="d">Everyone plays everyone</span></span></a>
+          <a href="/challenge"><span class="ic">🏁</span><span><b>Weekly challenge</b><span class="d">Beat this week’s bot in the fewest moves</span></span></a>
+          <a href="/leaderboard"><span class="ic">🏆</span><span><b>Leaderboards</b><span class="d">The best players right now</span></span></a>
+          <a href="/bughouse"><span class="ic">♞</span><span><b>Bughouse</b><span class="d">2 boards, with a Stockfish partner</span></span></a>
+          <a href="/blindfold"><span class="ic">🙈</span><span><b>Blindfold training</b><span class="d">5 levels, up to pure blindfold</span></span></a>
+          <hr>
+          <a href="/clock"><span class="ic">⏱</span><span><b>Chess clock</b><span class="d">For a real board</span></span></a>
+        </div>
+      </div>
+      <div class="nv-grp" data-sec="puzzles">
+        <button class="nv-top">Puzzles <span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/puzzles"><span class="ic">🧩</span><span><b>Rated puzzles</b><span class="d">Picked near your puzzle rating</span></span></a>
+          <a href="/puzzles?mode=rush"><span class="ic">⚡</span><span><b>Puzzle Sprint</b><span class="d">As many as you can, against the clock</span></span></a>
+          <a href="/puzzles?mode=daily"><span class="ic">📅</span><span><b>Daily puzzle</b></span></a>
+          <a href="/puzzles?mode=themes"><span class="ic">🎯</span><span><b>Themes</b><span class="d">Forks, pins, mates and more</span></span></a>
+          <a href="/puzzles?mode=mistakes"><span class="ic">🧠</span><span><b>My mistakes</b><span class="d">Positions from your own games</span></span></a>
+          <a href="/level"><span class="ic">📏</span><span><b>What’s my level?</b><span class="d">A 2-minute puzzle test</span></span></a>
+        </div>
+      </div>
+      <div class="nv-grp" data-sec="learn">
+        <button class="nv-top">Learn <span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/lessons"><span class="ic">🎓</span><span><b>Lessons</b><span class="d">From the rules to zugzwang</span></span></a>
+          <a href="/games"><span class="ic">🏛️</span><span><b>Famous games</b><span class="d">Play through history’s greatest games</span></span></a>
+          <a href="/videos"><span class="ic">🎬</span><span><b>Puzzles from the videos</b><span class="d">Solve the positions from the Shorts</span></span></a>
+          <a href="/endgames"><span class="ic">♔</span><span><b>Endgames</b><span class="d">Studies to practise</span></span></a>
+          <a href="/endgames/tablebase"><span class="ic">📖</span><span><b>Endgame tablebase</b><span class="d">Perfect answers with 7 pieces or fewer</span></span></a>
+          <a href="/repertoire"><span class="ic">📚</span><span><b>Opening repertoire</b><span class="d">Save and drill your openings</span></span></a>
+          <a href="/coords"><span class="ic">🎯</span><span><b>Coordinates trainer</b><span class="d">Learn every square's name</span></span></a>
+          <a href="/vision"><span class="ic">👀</span><span><b>Vision trainer</b><span class="d">Spot free pieces and checks fast</span></span></a>
+          <a href="/opening-quiz"><span class="ic">📖</span><span><b>Opening quiz</b><span class="d">Name the opening from the position</span></span></a>
+        </div>
+      </div>
+      <div class="nv-grp" data-sec="analyse">
+        <button class="nv-top">Analyse <span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/analysis"><span class="ic">🔬</span><span><b>Analysis board</b><span class="d">Set up and study any position</span></span></a>
+          <a href="/gif"><span class="ic">🎞️</span><span><b>GIF maker</b><span class="d">Turn a game into a GIF to share</span></span></a>
+          <a href="/?explorer=1"><span class="ic">📂</span><span><b>Import a game (PGN)</b><span class="d">Open a game and review it</span></span></a>
+          <a href="/database"><span class="ic">🗄</span><span><b>Database</b><span class="d">Openings and famous games</span></span></a>
+        </div>
+      </div>
+      <div class="nv-grp" data-sec="progress">
+        <button class="nv-top">Progress <span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/stats"><span class="ic">📈</span><span><b>Stats &amp; badges</b><span class="d">Ratings, games, goals and badges</span></span></a>
+          <a href="/achievements"><span class="ic">🏅</span><span><b>Achievements</b><span class="d">Every badge and how close you are</span></span></a>
+          <a href="/game-of-the-week"><span class="ic">🏆</span><span><b>Game of the week</b><span class="d">The best game on CheckBlitz</span></span></a>
+          <a href="/report"><span class="ic">📊</span><span><b>Weekly report</b><span class="d">What to practise next</span></span></a>
+          <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
+        </div>
+      </div>
+    </div>
+    <div class="nv-right">
+      <a href="#" class="install-app nv-install" hidden title="Install CheckBlitz as an app">📲 Install</a>
+      <div class="nv-grp" id="nv-colors"><button class="nv-top" id="nv-colors-btn" title="Colours" aria-label="Colours">🎨</button>
+        <div class="nv-dd" id="nv-colors-dd" style="min-width:250px"></div></div>
+      <a href="/stats" class="nv-chip" id="ub-rating" hidden></a>
+      <a href="/stats#goals" class="nv-chip" id="ub-streak" hidden></a>
+      <div class="nv-grp" id="nv-account" hidden>
+        <button class="nv-top nv-user" aria-label="Account"><span>👤</span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
+          <a href="/profile#invite"><span class="ic">🤝</span><span><b>Invite friends</b><span class="d">Earn invite badges</span></span></a>
+          <a href="/pro" id="ub-pro"><span class="ic">⭐</span><span><b id="ub-pro-t">Get Pro</b><span class="d" id="ub-pro-d">No daily limits</span></span></a>
+          <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
+          <button id="ub-pw"><span class="ic">🔑</span><span><b>Change password</b></span></button>
+          <button id="ub-rc"><span class="ic">🧾</span><span><b>Recovery code</b><span class="d">For a forgotten password</span></span></button>
+          <hr>
+          <button id="ub-logout"><span class="ic">🚪</span><span><b>Log out</b></span></button>
+        </div>
+      </div>
+      <a href="/login?signup=1" class="nv-chip" id="nv-login" hidden>Sign up free · Log in</a>
+      <button class="nv-burger" id="nv-burger" aria-label="Menu">☰</button>
+    </div>
+  </div>
+</nav>
+<script>
+(function () {
+  var nav = document.getElementById('cb-nav');
+  var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
+  // Which section and item is open now.
+  var SEC = { '/': 'play', '/play': 'play', '/tournaments': 'play', '/bughouse': 'play', '/blindfold': 'play', '/clock': 'play', '/puzzles': 'puzzles',
+    '/lessons': 'learn', '/endgames': 'learn', '/endgames/tablebase': 'learn', '/repertoire': 'learn', '/coords': 'learn', '/vision': 'learn', '/opening-quiz': 'learn', '/achievements': 'progress', '/game-of-the-week': 'progress',
+    '/analysis': 'analyse', '/database': 'analyse', '/stats': 'progress', '/report': 'progress', '/profile': 'progress' };
+  var sec = SEC[path];
+  nav.querySelectorAll('.nv-menu .nv-grp').forEach(function (g) { if (g.dataset.sec === sec) g.querySelector('.nv-top').classList.add('on'); });
+  nav.querySelectorAll('.nv-dd a').forEach(function (a) {
+    var u = new URL(a.href, location.href);
+    if (u.pathname === path && (u.search === q || (!u.search && !/mode=/.test(q) && path !== '/'))) a.classList.add('on');
+  });
+  // Open/close the menus (click; hover too on computers).
+  function closeAll(except) { nav.querySelectorAll('.nv-grp.open').forEach(function (g) { if (g !== except) g.classList.remove('open'); }); }
+  nav.querySelectorAll('.nv-grp > .nv-top').forEach(function (b) {
+    b.addEventListener('click', function (e) { e.stopPropagation(); var g = b.parentNode; var o = !g.classList.contains('open'); closeAll(g); g.classList.toggle('open', o); });
+  });
+  var hover = window.matchMedia && matchMedia('(hover: hover) and (min-width: 901px)');
+  nav.querySelectorAll('.nv-menu .nv-grp').forEach(function (g) {
+    var t;
+    g.addEventListener('mouseenter', function () { if (hover && hover.matches) { clearTimeout(t); closeAll(g); g.classList.add('open'); } });
+    g.addEventListener('mouseleave', function () { if (hover && hover.matches) t = setTimeout(function () { g.classList.remove('open'); }, 180); });
+  });
+  document.addEventListener('click', function (e) { if (!nav.contains(e.target)) { closeAll(); nav.classList.remove('menu-open'); } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeAll(); nav.classList.remove('menu-open'); } });
+  document.getElementById('nv-burger').addEventListener('click', function (e) { e.stopPropagation(); nav.classList.toggle('menu-open'); });
+  // Account: on the main page the app fills these in itself; elsewhere the menu does it.
+  function api(u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }); }
+  function setup(me) {
+    document.getElementById('nv-account').hidden = false;
+    document.getElementById('ub-name').textContent = me.username;
+    var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
+    document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
+    document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
+    document.getElementById('ub-admin').hidden = me.role !== 'admin';
+    // No recovery code yet (accounts made before codes existed): suggest making one, at most once a week.
+    var later = 0; try { later = +localStorage.getItem('cb-rc-later') || 0; } catch (e) {}
+    if (me.recovery === false && Date.now() - later > 7 * 86400000 && !document.getElementById('rc-banner')) {
+      var bn = document.createElement('div'); bn.id = 'rc-banner';
+      bn.setAttribute('style', 'background:#2c2a1f;border-bottom:1px solid #6b5a22;color:#f3e6bf;padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap');
+      bn.innerHTML = '<span>🔑 Make a <b>recovery code</b>, so you can get back into your account if you forget your password.</span>'
+        + '<button type="button" id="rc-make" style="font:inherit;font-weight:700;background:#7fb069;color:#102010;border:0;border-radius:8px;padding:5px 12px;cursor:pointer">Make one</button>'
+        + '<button type="button" id="rc-later" style="font:inherit;background:none;color:inherit;border:1px solid #6b5a22;border-radius:8px;padding:5px 12px;cursor:pointer">Later</button>';
+      var nv = document.querySelector('nav.cb-nav, #cb-nav, header'); (nv && nv.parentNode === document.body ? nv : document.body.firstChild).insertAdjacentElement('afterend', bn);
+      document.getElementById('rc-make').onclick = makeRecovery;
+      document.getElementById('rc-later').onclick = function () { try { localStorage.setItem('cb-rc-later', String(Date.now())); } catch (e) {} bn.remove(); };
+    }
+  }
+  window.cbNavReady = function (me) { setup(me); };
+  document.getElementById('ub-logout').addEventListener('click', function () {
+    fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin' }).catch(function () {}).then(function () { location.href = '/login'; });
+  });
+  function showRecovery(code) {
+    var ov = document.createElement('div');
+    ov.setAttribute('style', 'position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:200;padding:16px');
+    ov.innerHTML = '<div style="background:#24282f;color:#e8e6e3;border-radius:14px;padding:20px;max-width:420px;width:100%;font:15px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif">'
+      + '<h3 style="margin:0 0 6px;font-size:19px">🧾 Your recovery code</h3>'
+      + '<p style="margin:0 0 10px">If you ever forget your password, use this code with your username on the log-in page ("Forgot password?"). <b>Write it down or take a photo</b>, and keep it private. It is shown only now.</p>'
+      + '<div id="rc-code" style="font:700 22px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;background:#1b1e23;border-radius:10px;padding:12px;text-align:center;user-select:all">' + code + '</div>'
+      + '<div style="display:flex;gap:8px;margin-top:12px"><button type="button" id="rc-copy" style="flex:1;font:inherit;background:#2c313a;color:inherit;border:1px solid #3a404a;border-radius:8px;padding:9px;cursor:pointer">Copy</button>'
+      + '<button type="button" id="rc-done" style="flex:1;font:inherit;font-weight:700;background:#7fb069;color:#102010;border:0;border-radius:8px;padding:9px;cursor:pointer">I\'ve saved it</button></div></div>';
+    document.body.appendChild(ov);
+    document.getElementById('rc-copy').onclick = function () { try { navigator.clipboard.writeText(code); this.textContent = 'Copied ✓'; } catch (e) {} };
+    document.getElementById('rc-done').onclick = function () { ov.remove(); };
+  }
+  function makeRecovery() {
+    var pw = prompt('To make a recovery code, type your password:'); if (!pw) return;
+    fetch('/api/recovery', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ password: pw }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) { alert(d.error || 'Could not make a code.'); return; }
+        var bn = document.getElementById('rc-banner'); if (bn) bn.remove();
+        showRecovery(d.code);
+      }); });
+  }
+  document.getElementById('ub-rc').addEventListener('click', function () {
+    if (confirm('Make a new recovery code? Your old code (if you had one) will stop working.')) makeRecovery();
+  });
+
+  // ---- 🎨 colours: site theme + board colours (the board list matches BOARD_THEMES in src/style.js)
+  var BOARDS = [['green','#eeeed2','#769656','Green'],['brown','#f0d9b5','#b58863','Brown'],['blue','#dee3e6','#8ca2ad','Blue'],['grey','#e3e3e3','#a3a3a3','Grey'],
+    ['purple','#ece4f7','#9f87c4','Purple'],['coral','#f6e4d8','#d58a6e','Coral'],['night','#a5adb8','#4f5966','Night'],['sand','#f3e6c4','#c9a46b','Sand'],
+    ['wood','#e9cc9e','#a5703f','Wood'],['ocean','#d8eaf4','#4f8db8','Ocean'],['mint','#e4f4ea','#6fae8f','Mint'],['rose','#f6dfe5','#c47a8e','Rose'],['contrast','#ffffff','#5e5e5e','High contrast']];
+  function readSet() { try { return JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}; } catch (e) { return {}; } }
+  function drawColors() {
+    var site = 'dark'; try { site = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
+    var board = readSet().theme || 'green';
+    var dd = document.getElementById('nv-colors-dd');
+    dd.innerHTML = '<div class="clr-h">Site</div><div class="clr-row">'
+      + [['dark', '🌙 Dark'], ['light', '☀️ Light'], ['auto', '📱 Auto']].map(function (o) { return '<button type="button" data-site="' + o[0] + '" class="' + (site === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
+      + '</div><div class="clr-h">Board</div><div class="clr-sw">'
+      + BOARDS.map(function (b) { return '<button type="button" title="' + b[3] + '" data-board="' + b[0] + '" class="' + (board === b[0] ? 'on' : '') + '"><i style="background:' + b[1] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[1] + '"></i></button>'; }).join('')
+      + '</div>';
+  }
+  document.getElementById('nv-colors-btn').addEventListener('click', function (e) { e.stopPropagation(); drawColors(); });
+  document.getElementById('nv-colors-dd').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+    if (b.dataset.site) {
+      try { localStorage.setItem('cb-theme', b.dataset.site); } catch (er) {}
+      var t = b.dataset.site === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : b.dataset.site;
+      document.documentElement.setAttribute('data-theme', t);
+      var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#f2f3ef' : '#1b1e23');
+    }
+    if (b.dataset.board) {
+      var st = readSet(); st.theme = b.dataset.board;
+      try { localStorage.setItem('rook-replay-settings', JSON.stringify(st)); } catch (er) {}
+      var bd = BOARDS.filter(function (x) { return x[0] === b.dataset.board; })[0];
+      document.documentElement.style.setProperty('--light', bd[1]); document.documentElement.style.setProperty('--dark', bd[2]);
+      window.dispatchEvent(new CustomEvent('cb-board-theme', { detail: b.dataset.board }));
+    }
+    drawColors();
+  });
+  document.getElementById('ub-pw').addEventListener('click', function () {
+    var current = prompt('Current password:'); if (!current) return;
+    var next = prompt('New password (at least 8 characters):'); if (!next) return;
+    fetch('/api/password', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ current: current, next: next }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { alert(r.ok ? 'Password changed.' : (d.error || 'Could not change password.')); }); });
+  });
+  if (document.body.dataset.app === 'main') return;
+  api('/api/me').then(function (d) {
+    setup(d.user);
+    api('/api/rating').then(function (r) {
+      var el = document.getElementById('ub-rating'); el.hidden = false;
+      el.textContent = r.games ? r.rating + (r.provisional ? '?' : '') : 'Unrated';
+      el.title = r.games ? 'Your CheckBlitz rating against the bots' : 'Play a rated game against Stockfish to get a rating';
+    }).catch(function () {});
+    api('/api/progress?tz=' + new Date().getTimezoneOffset()).then(function (p) {
+      var el = document.getElementById('ub-streak'); el.hidden = false;
+      el.textContent = '🔥 ' + p.streak; el.classList.toggle('cold', !p.todayDone);
+      el.title = p.streak + '-day streak' + (p.todayDone ? '' : ', play today to keep it going');
+    }).catch(function () {});
+  }).catch(function () { document.getElementById('nv-login').hidden = false; });
+})();
+</script>
+
+<div class="wrap">
+  <h1>🪜 Bot ladder</h1>
+  <p class="lead">Start at the bottom and climb. Beat a bot to unlock the next one.</p>
+  <div class="prog"><b id="prog-t"></b><div class="muted" id="prog-d"></div><div class="bar"><i id="prog-bar"></i></div></div>
+  <div class="top">🏆 The top</div>
+  <div class="ladder" id="ladder"></div>
+  <p class="note">To count, a win has to be clean: no take-backs, hints, coach or evaluation. You get a random colour and no clock. <span id="guest-note" hidden>Your progress is saved on this device. <a href="/login?signup=1">Make a free account</a> to keep it everywhere.</span></p>
+</div>
+<script>(()=>{var o=[{elo:200,icon:"\u{1F41B}",name:"Wiggly Worm",desc:"Still learning how the pieces move."},{elo:400,bot:"rio",desc:"Often leaves pieces hanging. Punish every mistake!"},{elo:600,icon:"\u{1F422}",name:"Steady Shelly",desc:"Slow and careful, but misses tactics."},{elo:800,icon:"\u{1F98A}",name:"Foxy Finn",desc:"Sets little traps. Watch for forks."},{elo:1e3,bot:"sam",desc:"Moves instantly. Keep your nerve."},{elo:1200,icon:"\u{1F989}",name:"Wise Willow",desc:"Knows the openings and develops well."},{elo:1300,bot:"gabi",desc:"Loves gambits and sacrifices."},{elo:1500,bot:"fio",desc:"Castles early and waits for your mistakes."},{elo:1700,bot:"ash",desc:"Throws everything at your king."},{elo:1800,bot:"edie",desc:"Trades down and grinds endgames."},{elo:2e3,icon:"\u{1F43A}",name:"Lone Wolf",desc:"A strong club player. Few mistakes."},{elo:2200,icon:"\u{1F985}",name:"Eagle Eye",desc:"Sees tactics from far away."},{elo:2400,bot:"pax",desc:"Very strong, calm and principled."},{elo:2600,icon:"\u{1F409}",name:"The Dragon",desc:"Grandmaster strength."},{elo:2800,icon:"\u{1F451}",name:"The Champion",desc:"The top of the ladder. Beat this and you\u2019ve climbed it all."}],b="cb-ladder";function c(){try{let e=parseInt(localStorage.getItem(b),10);return Number.isFinite(e)?Math.max(-1,Math.min(o.length-1,e)):-1}catch{return-1}}var l={rio:{name:"Rookie Rio",icon:"\u{1F423}",elo:400,style:"none",desc:"Just learned the rules and often leaves pieces hanging. Punish every mistake!"},sam:{name:"Speedy Sam",icon:"\u26A1",elo:1e3,style:"none",think:"instant",desc:"Moves instantly, every time. Can you keep your nerve?"},gabi:{name:"Gambit Gabi",icon:"\u{1F3B2}",elo:1300,style:"gambit",desc:"Loves gambits, checks and sacrifices. Expect wild games!"},fio:{name:"Fortress Fio",icon:"\u{1F3F0}",elo:1500,style:"solid",desc:"Castles early, trades pieces and waits patiently for your mistakes."},ash:{name:"Attacker Ash",icon:"\u{1F525}",elo:1700,style:"attack",desc:"Throws everything at your king \u2014 defend carefully."},edie:{name:"Endgame Edie",icon:"\u2654",elo:1800,style:"endgame",desc:"Trades down early and grinds you in the endgame."},pax:{name:"Professor Pax",icon:"\u{1F393}",elo:2400,style:"none",desc:"Very strong, calm and principled. A real test."}};var a=e=>document.getElementById(e),h=e=>String(e??"").replace(/[&<>"']/g,t=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[t]),p=e=>e.bot&&l[e.bot]?{icon:l[e.bot].icon,name:l[e.bot].name}:{icon:e.icon,name:e.name};function y(e,t){let i=o.length,s=Math.min(e+1,i-1),d=e>=i-1;a("prog-t").textContent=d?"\u{1F3C6} You climbed the whole ladder!":e<0?"Rung 1 of "+i:`Rung ${e+2} of ${i}`,a("prog-d").textContent=d?"Every bot beaten. You can still replay any of them.":`Next: ${p(o[s]).name} (${o[s].elo})`,a("prog-bar").style.width=Math.round(100*(e+1)/i)+"%",a("guest-note").hidden=!t,a("ladder").innerHTML=o.map((r,n)=>({r,i:n})).reverse().map(({r,i:n})=>{let u=p(r),g=n<=e,k=n===e+1,m=n>e+1,w=m?'<span class="lock" title="Beat the bot below to unlock">\u{1F512}</span>':`<button data-play="${n}">${g?"Play again":"\u25B6 Play"}</button>`;return`<div class="rung${g?" done":""}${k?" now":""}${m?" locked":""}" id="rung-${n}"><span class="ic">${u.icon}</span>
+      <div class="t"><b>${n+1}. ${h(u.name)}</b><span class="elo">${r.elo}</span><div class="d">${h(r.desc)}</div></div><div class="st">${w}</div></div>`}).join("");let f=document.getElementById("rung-"+s);f&&!window.__ladderScrolled&&(window.__ladderScrolled=!0,f.scrollIntoView({block:"center"}))}async function x(){a("ladder").addEventListener("click",e=>{let t=e.target.closest("[data-play]");t&&(location.href="/?ladder="+t.dataset.play)}),y(c(),!0);try{let e=await fetch("/api/ladder",{credentials:"same-origin"});if(e.ok){let t=await e.json();y(t.beaten,!1),window.__ladder=t.beaten}else window.__ladder=c()}catch{window.__ladder=c()}}document.addEventListener("DOMContentLoaded",x);})();
+</script>
+</body>
+</html>

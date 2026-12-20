@@ -3,6 +3,8 @@ import { parseFen, makeFen } from 'chessops/fen';
 import { parseUci, makeUci } from 'chessops/util';
 import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
+import { cleanCoach } from './coach-avatar.js';
+import { RUNGS } from './ladder-data.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
 // Needs a D1 binding named DB (Pages project > Settings > Bindings).
 
@@ -1284,6 +1286,50 @@ async function saveNote(request, env, user, id) {
   return json({ ok: true });
 }
 // Opening repertoire (lines and practice progress), one JSON document per player.
+// The bot ladder (/ladder): the highest rung beaten. A rung counts only after a clean win against that rung's
+// bot, checked here from the saved game (result, strength, and no take-backs, hints, coach or evaluation).
+const LADDER_TABLE = 'CREATE TABLE IF NOT EXISTS ladder_progress (user_id INTEGER PRIMARY KEY, beaten INTEGER NOT NULL, updated_at INTEGER NOT NULL)';
+async function ladderBeaten(env, userId) {
+  await env.DB.prepare(LADDER_TABLE).run();
+  const r = await env.DB.prepare('SELECT beaten FROM ladder_progress WHERE user_id = ?').bind(userId).first();
+  return r ? r.beaten : -1;
+}
+async function ladderWin(request, env, user) {
+  let b; try { b = await request.json(); } catch (e) { return err('Expected JSON.'); }
+  const g = await env.DB.prepare('SELECT * FROM games WHERE id = ? AND user_id = ?').bind(parseInt(b.id, 10) || 0, user.id).first();
+  if (!g) return err('Game not found.', 404);
+  let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
+  const rung = Number.isInteger(ex.ladder) ? ex.ladder : -1;
+  const beaten = await ladderBeaten(env, user.id);
+  if (rung < 0 || rung >= RUNGS.length) return err('Not a ladder game.');
+  if (rung > beaten + 1) return err('Beat the bot below first.');
+  const R = RUNGS[rung];
+  const clean = g.result === 'win' && g.variant === 'standard' && g.preset === 'e' + R.elo && (ex.bot || null) === (R.bot || null) &&
+    !ex.takebacks && !ex.hints && !ex.coach && !ex.evalShown && (ex.odds || 'none') === 'none';
+  if (!clean) return json({ ok: false, beaten, reason: g.result !== 'win' ? 'not a win' : 'not clean' });
+  const nb = Math.max(beaten, rung);
+  await env.DB.prepare('INSERT INTO ladder_progress (user_id, beaten, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET beaten = excluded.beaten, updated_at = excluded.updated_at')
+    .bind(user.id, nb, now()).run();
+  return json({ ok: true, beaten: nb, climbed: nb > beaten });
+}
+// Your coach (built on /coach): one per account, kept as JSON and cleaned by the same code as the page.
+const COACH_TABLE = 'CREATE TABLE IF NOT EXISTS coaches (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)';
+async function getCoach(env, user) {
+  await env.DB.prepare(COACH_TABLE).run();
+  const r = await env.DB.prepare('SELECT data FROM coaches WHERE user_id = ?').bind(user.id).first();
+  let c = null; try { c = r ? cleanCoach(JSON.parse(r.data)) : null; } catch (e) {}
+  return json({ coach: c });
+}
+async function putCoach(request, env, user) {
+  const text = await request.text();
+  if (text.length > 4000) return err('That coach is too big to save.', 413);
+  let c; try { c = cleanCoach(JSON.parse(text).coach); } catch (e) { return err('Expected JSON.'); }
+  if (!c) return err('Bad coach.');
+  await env.DB.prepare(COACH_TABLE).run();
+  await env.DB.prepare('INSERT INTO coaches (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
+    .bind(user.id, JSON.stringify(c), now()).run();
+  return json({ ok: true, coach: c });
+}
 async function getRepertoire(env, user) {
   await ensureExtraTables(env);
   const r = await env.DB.prepare('SELECT data, updated_at FROM repertoire WHERE user_id = ?').bind(user.id).first();
@@ -2232,6 +2278,10 @@ async function handleApi(request, env, path) {
   if (path === '/api/tournaments' && method === 'GET') return tourList(env, user);
   const tr = path.match(/^\/api\/tournaments\/([A-Za-z0-9_-]{6,20})(?:\/(join|leave|start|finish))?$/);
   if (tr && (tr[2] ? method === 'POST' : method === 'GET')) return tourAction(request, env, user, tr[1], tr[2] || 'view');
+  if (path === '/api/coach' && method === 'GET') return getCoach(env, user);
+  if (path === '/api/ladder' && method === 'GET') return json({ beaten: await ladderBeaten(env, user.id) });
+  if (path === '/api/ladder/win' && method === 'POST') return ladderWin(request, env, user);
+  if (path === '/api/coach' && method === 'PUT') return putCoach(request, env, user);
   if (path === '/api/repertoire' && method === 'GET') return getRepertoire(env, user);
   if (path === '/api/repertoire' && method === 'PUT') return putRepertoire(request, env, user);
   if (path === '/api/progress' && method === 'GET') return progress(env, user, new URL(request.url));
@@ -2346,7 +2396,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
-const GUEST_PAGES = new Set(['/', '/pro', '/challenge', '/level', '/leaderboard', '/puzzles', '/lessons', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
+const GUEST_PAGES = new Set(['/', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/puzzles', '/lessons', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
 // ------------------------------------------------------------ visitor stats
 // One row per page view (pages only, not files or API calls), kept for 120 days, shown on the admin page.
 // No cookies and no IP addresses are stored: a visitor is a hash of address + browser + day, so the same
@@ -2914,7 +2964,7 @@ async function handle(request, env, ctx) {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/vision' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -2933,7 +2983,7 @@ async function handle(request, env, ctx) {
     // account. Games, ratings and stats need an account.
     if (clean === '/guest') {
       const keep = new URLSearchParams();
-      for (const k of ['practice', 'fen', 'side', 'strength']) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
+      for (const k of ['practice', 'fen', 'side', 'strength', 'coach', 'ladder']) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
       const to = '/' + (keep.toString() ? '?' + keep.toString() : '');
       return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, 'set-cookie': 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure' } });
     }
@@ -2957,6 +3007,8 @@ async function handle(request, env, ctx) {
     if (clean === '/profile') return page(env, request, '/profile');
     if (clean === '/coords') return page(env, request, '/coords');
     if (clean === '/vision') return page(env, request, '/vision');
+    if (clean === '/coach') return page(env, request, '/coach');
+    if (clean === '/ladder') return page(env, request, '/ladder');
     if (clean === '/opening-quiz') return page(env, request, '/quiz');
     if (clean === '/achievements') return page(env, request, '/achievements');
     if (clean === '/blindfold') return page(env, request, '/blindfold');

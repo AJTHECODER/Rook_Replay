@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>Your coach · CheckBlitz</title>
+<meta name="description" content="Build your own chess coach: choose its look, name, personality, strength and style, then play against it while it coaches you.">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:1080px; margin:0 auto; padding:14px 12px 48px; }
+h1 { font-size:22px; margin:4px 0 2px; } a { color:var(--accent); }
+.lead { margin:0 0 14px; color:var(--muted); }
+button, select, input { font:inherit; color:var(--text); }
+button { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; cursor:pointer; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:800; }
+.layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
+@media (min-width: 860px) { .layout { grid-template-columns:320px minmax(0,1fr); align-items:start; } .preview { position:sticky; top:64px; } }
+.card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:12px; }
+.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 10px; }
+.preview { text-align:center; }
+.preview .av { display:flex; justify-content:center; margin:4px 0 8px; }
+.preview .av svg { width:200px; height:200px; filter:drop-shadow(0 6px 18px rgba(0,0,0,.3)); }
+.pv-name { font-size:22px; font-weight:800; }
+.pv-tags { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; margin:6px 0 10px; }
+.tag { font-size:12px; font-weight:700; background:var(--panel2); border-radius:999px; padding:3px 9px; }
+.bubble { position:relative; background:var(--panel2); border-radius:12px; padding:10px 12px; margin:6px 0 12px; font-size:14px; text-align:left; min-height:44px; }
+.bubble::before { content:""; position:absolute; top:-8px; left:50%; margin-left:-8px; border:8px solid transparent; border-top:0; border-bottom-color:var(--panel2); }
+.play-row { display:flex; gap:8px; } .play-row select { flex:none; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px; }
+.play-row .primary { flex:1; padding:11px 12px; font-size:16px; }
+.saved { font-size:12px; color:var(--muted); margin-top:8px; min-height:16px; }
+.small-row { display:flex; gap:8px; justify-content:center; margin-top:8px; flex-wrap:wrap; } .small-row button { font-size:13px; padding:6px 10px; }
+label.fl { display:block; font-weight:700; margin:12px 0 6px; } label.fl:first-child { margin-top:0; }
+.name-in { width:100%; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:16px; }
+.opts { display:flex; flex-wrap:wrap; gap:8px; }
+.thumb { display:flex; flex-direction:column; align-items:center; gap:2px; width:76px; padding:5px 3px 6px; background:var(--panel2); border:2px solid transparent; border-radius:10px; font-size:11px; font-weight:600; color:var(--muted); }
+.thumb svg { width:54px; height:54px; } .thumb.on { border-color:var(--accent); color:var(--text); }
+.sw { width:34px; height:34px; border-radius:50%; border:3px solid transparent; padding:0; box-shadow:inset 0 0 0 1px rgba(0,0,0,.25); }
+.sw.on { border-color:var(--text); box-shadow:0 0 0 2px var(--accent); }
+.chip { border-radius:999px; padding:7px 13px; font-weight:600; } .chip.on { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:800; }
+.pers { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:8px; }
+.pers button { text-align:left; padding:10px 12px; border:2px solid transparent; background:var(--panel2); border-radius:10px; }
+.pers button.on { border-color:var(--accent); }
+.pers b { display:block; font-size:15px; } .pers .d { display:block; font-size:12px; color:var(--muted); margin-top:2px; } .pers i { display:block; font-size:12px; margin-top:6px; font-style:normal; color:var(--text); opacity:.85; }
+.range { width:100%; accent-color:var(--accent); }
+.elo-big { font-size:20px; font-weight:800; } .muted { color:var(--muted); } .small { font-size:13px; }
+.tog { display:flex; align-items:flex-start; gap:10px; padding:9px 0; border-top:1px solid var(--line); cursor:pointer; } .tog:first-of-type { border-top:0; }
+.tog input { width:20px; height:20px; margin:1px 0 0; accent-color:var(--accent); flex:none; }
+.tog b { display:block; } .tog span.d { display:block; font-size:12px; color:var(--muted); }
+.note { font-size:13px; color:var(--muted); background:var(--panel2); border-radius:10px; padding:10px 12px; }
+.tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.tabs button { border-radius:999px; padding:6px 12px; font-size:13px; font-weight:700; } .tabs button.on { background:var(--accent); border-color:var(--accent); color:#102010; }
+[hidden] { display:none !important; }
+</style>
+<script>
+// Site colours: dark (default), light, or follow the device. Set from the 🎨 menu; saved in this browser.
+(function () {
+  var t = 'dark'; try { t = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
+  if (t === 'auto') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'light') m.setAttribute('content', '#f2f3ef');
+})();
+</script>
+<style>
+html[data-theme="light"] { --bg:#f2f3ef; --panel:#ffffff; --panel2:#eceee9; --text:#1d2125; --muted:#5d6570; --line:#d3d7dc; color-scheme:light; }
+html[data-theme="light"] body { background:var(--bg); color:var(--text); }
+html[data-theme="light"] .card, html[data-theme="light"] .panel, html[data-theme="light"] section.card { box-shadow:0 1px 3px rgba(20,30,40,.08); }
+html[data-theme="light"] .status.good { background:#e3f2da; color:#285c18; } html[data-theme="light"] .status.bad { background:#fbe3e0; color:#8c2418; }
+html[data-theme="light"] .muted { color:var(--muted); }
+html[data-theme="light"] .wrap a:not(.btn):not(.brand):not(.nv-top) { color:#3d7a28; }
+html[data-theme="light"] input, html[data-theme="light"] select, html[data-theme="light"] textarea { background:#fff; color:var(--text); border-color:var(--line); }
+html[data-theme="light"] button:not(.primary):not(.go):not([class*="nv-"]) { color:var(--text); }
+html[data-theme="light"] .goal.mate { background:#efe3fb; color:#5a2d86; } html[data-theme="light"] .goal.promote { background:#e0eefb; color:#20507e; } html[data-theme="light"] .goal.draw { background:#fbf0d4; color:#755a12; }
+html[data-theme="light"] .dstreak { background:#fff1e0; border-color:#f3c48c; } html[data-theme="light"] .dstreak .fire { color:#c46a00; }
+html[data-theme="light"] .stars-box { background:#fff7df; border-color:#f0d58a; }
+html[data-theme="light"] #coach-btn.on { background:#e2f1da; color:#285c18; }
+html[data-theme="light"] .b.on { background:linear-gradient(135deg, #fff4d6, #fff 60%); }
+html[data-theme="light"] .drill.on { background:#e8f3e1; }
+html[data-theme="light"] .ok { background:#e3f2da !important; color:#285c18 !important; }
+html[data-theme="light"] th.pro, html[data-theme="light"] td.pro { background:#fff4d6; } html[data-theme="light"] th.pro { color:#8a6200; }
+html[data-theme="light"] .verdict.win { background:#e3f2da; } html[data-theme="light"] .verdict.win .big { color:#285c18; }
+html[data-theme="light"] .verdict.loss { background:#fbe3e0; } html[data-theme="light"] .verdict.loss .big { color:#8c2418; }
+</style>
+<script>
+// Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
+(function () {
+  var sent = 0, seen = {};
+  function report(message, source, stack) {
+    try {
+      message = String(message || '');
+      if (!message || sent >= 5 || seen[message] || /ResizeObserver loop|Script error\.?$|AbortError|Load failed|NetworkError|Failed to fetch/i.test(message)) return;
+      if (source && source.indexOf(location.origin) !== 0) return;
+      seen[message] = 1; sent++;
+      fetch('/api/errors', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: location.pathname, message: message.slice(0, 300), source: source ? String(source).replace(location.origin, '') : '', stack: String(stack || '').slice(0, 1500) }) }).catch(function () {});
+    } catch (e) {}
+  }
+  addEventListener('error', function (e) { if (e && e.message) report(e.message, e.filename ? e.filename + ':' + e.lineno + ':' + e.colno : '', e.error && e.error.stack); });
+  addEventListener('unhandledrejection', function (e) { var r = e && e.reason; report(r && r.message ? r.message : String(r), location.href, r && r.stack); });
+})();
+</script>
+<style>
+/* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
+   and drop-downs tall enough to tap easily. */
+@media (max-width: 600px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size:16px !important; }
+  select { min-height:40px; }
+}
+/* Light site theme (Board settings on the main page). Overrides the dark colours every page defines on :root. */
+html.light { --bg:#f3f4f6; --panel:#ffffff; --panel2:#eceef2; --text:#1c2128; --muted:#5b6470; --line:#d3d8df; --accent:#4e8a39; --bad:#c9372c; --warn:#a46a00; color-scheme: light; }
+html.light body { background:var(--bg); color:var(--text); }
+html.light .status.good, html.light .after { background:#e3f2dc !important; color:#244a17 !important; }
+html.light .status.bad { background:#fbe3e0 !important; color:#7a1f16 !important; }
+html.light button.primary, html.light .btn.primary { color:#fff !important; }
+html.light #install-sheet .box { background:#fff; color:#1c2128; }
+</style>
+<script>try { if ((JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}).site === 'light') document.documentElement.classList.add('light'); } catch (e) {}</script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CheckBlitz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+#install-sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px; }
+#install-sheet[hidden] { display:none; }
+#install-sheet .box { background:#24282f; color:#e8e6e3; border-radius:14px; padding:18px; max-width:420px; width:100%; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+#install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
+#install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
+#install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
+#install-sheet .muted { color:#9aa0a8; font-size:13px; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:8px; border:0; background:#7fb069; color:#102010; font-weight:700; cursor:pointer; }
+.install-app[hidden] { display:none !important; }
+</style>
+<script>
+(function () {
+  // Install as an app: service worker (offline + installable) and the "Install app" button.
+  if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  var promptEvent = null;
+  var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
+  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  function steps() {
+    var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
+    var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
+    if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
+  }
+  function sheet() {
+    var el = document.getElementById('install-sheet');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'install-sheet';
+      el.innerHTML = '<div class="box" role="dialog" aria-label="Install CheckBlitz"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+        '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
+        steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.hidden = true; });
+      document.body.appendChild(el);
+    }
+    el.hidden = false;
+  }
+  window.rrInstall = function () {
+    if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
+    sheet();
+  };
+  addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.install-app').forEach(function (b) {
+      if (standalone()) { b.hidden = true; return; }
+      b.hidden = false;
+      b.addEventListener('click', function (e) { e.preventDefault(); window.rrInstall(); });
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<!-- CheckBlitz: the menu bar shown at the top of every page (added by tools/build.mjs). -->
+<style>
+#cb-nav { position:sticky; top:0; z-index:50; background:#15181c; border-bottom:1px solid #30353e; font:15px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; color:#e8e6e3; }
+#cb-nav * { box-sizing:border-box; }
+#cb-nav .nv-in { max-width:1180px; margin:0 auto; padding:0 12px; height:52px; display:flex; align-items:center; gap:4px; }
+#cb-nav a, #cb-nav button { font:inherit; color:inherit; text-decoration:none; background:none; border:0; border-radius:8px; cursor:pointer; margin:0; }
+#cb-nav .nv-brand { font-weight:800; font-size:18px; padding:6px 8px; margin-right:6px; white-space:nowrap; }
+#cb-nav .nv-brand small { font-weight:500; font-size:11px; color:#9aa0a8; margin-left:4px; }
+#cb-nav .nv-menu { display:flex; align-items:center; gap:2px; }
+#cb-nav .nv-grp { position:relative; }
+#cb-nav .nv-top { display:flex; align-items:center; gap:6px; padding:8px 11px; font-weight:600; color:#c9cdd2; white-space:nowrap; }
+#cb-nav .nv-top:hover, #cb-nav .nv-grp.open > .nv-top { background:#24282f; color:#fff; }
+#cb-nav .nv-top.on { color:#fff; box-shadow:inset 0 -2px 0 #7fb069; border-radius:8px 8px 0 0; }
+#cb-nav .nv-caret { font-size:10px; opacity:.7; }
+#cb-nav .nv-dd { display:none; position:absolute; top:calc(100% + 4px); left:0; min-width:260px; background:#24282f; border:1px solid #3a404a; border-radius:12px; padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.45); }
+#cb-nav .nv-grp.open > .nv-dd { display:block; }
+#cb-nav .nv-dd a, #cb-nav .nv-dd button { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; padding:8px 10px; }
+#cb-nav .nv-dd a:hover, #cb-nav .nv-dd button:hover { background:#2f343d; }
+#cb-nav .nv-dd .ic { width:22px; text-align:center; flex:none; }
+#cb-nav .nv-dd b { display:block; font-weight:600; font-size:14px; } #cb-nav .nv-dd span.d { display:block; font-size:12px; color:#9aa0a8; }
+#cb-nav .nv-dd a.on b { color:#9fd48a; }
+#cb-nav .nv-dd hr { border:0; border-top:1px solid #3a404a; margin:6px 4px; }
+#cb-nav .nv-right { margin-left:auto; display:flex; align-items:center; gap:6px; }
+#cb-nav .nv-chip { padding:5px 10px; border-radius:999px; background:#24282f; font-weight:700; font-size:13px; white-space:nowrap; }
+#cb-nav .nv-chip.cold { opacity:.55; }
+#cb-nav .nv-right .nv-dd { left:auto; right:0; min-width:220px; }
+#cb-nav .nv-user { display:flex; align-items:center; gap:6px; padding:6px 10px; font-weight:600; max-width:170px; }
+#cb-nav .nv-user .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#cb-nav .nv-burger { display:none; font-size:22px; padding:6px 10px; }
+#cb-nav .nv-install { padding:5px 10px; font-size:13px; border:1px solid #3a404a; border-radius:999px; }
+#cb-nav .clr-h { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#9aa0a8; padding:6px 8px 2px; }
+#cb-nav .clr-row { display:flex; gap:4px; padding:4px 6px 8px; } #cb-nav .clr-row button { flex:1; justify-content:center; padding:7px 4px; font-size:13px; border:1px solid #3a404a; }
+#cb-nav .clr-row button.on, #cb-nav .clr-sw button.on { border-color:#7fb069; box-shadow:0 0 0 2px #7fb069 inset; }
+#cb-nav .clr-sw { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; padding:4px 8px 8px; }
+#cb-nav .clr-sw button { width:100%; aspect-ratio:1; padding:0; border:1px solid #3a404a; border-radius:8px; overflow:hidden; display:block; }
+#cb-nav .clr-sw i { display:block; width:50%; height:50%; float:left; }
+#cb-nav [hidden] { display:none !important; }
+@media (max-width: 900px) {
+  #cb-nav .nv-burger { display:block; }
+  #cb-nav #nv-colors-btn { padding:6px 6px; }
+  #cb-nav .nv-menu { display:none; position:absolute; top:52px; left:0; right:0; background:#15181c; border-bottom:1px solid #30353e; flex-direction:column; align-items:stretch; padding:8px 12px 14px; max-height:calc(100vh - 52px); overflow-y:auto; gap:0; }
+  #cb-nav.menu-open .nv-menu { display:flex; }
+  #cb-nav .nv-menu .nv-grp > .nv-top { width:100%; justify-content:space-between; font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:#9aa0a8; padding:12px 6px 4px; pointer-events:none; box-shadow:none; }
+  #cb-nav .nv-menu .nv-grp > .nv-top .nv-caret { display:none; }
+  #cb-nav .nv-menu .nv-grp > .nv-dd { display:block; position:static; box-shadow:none; border:0; background:none; padding:0; min-width:0; }
+  #cb-nav .nv-menu > a.nv-top { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:#9aa0a8; padding:12px 6px 4px; box-shadow:none; }
+  #cb-nav .nv-user .nm, #cb-nav .nv-install, #cb-nav .nv-brand small { display:none; }
+  #cb-nav .nv-right .nv-dd { min-width:200px; }
+}
+/* Small phones (360-420 px): tighter spacing so the whole bar fits without scrolling sideways. */
+@media (max-width: 420px) {
+  #cb-nav .nv-brand { font-size:16px; padding:6px 4px; margin-right:2px; }
+  #cb-nav .nv-right { gap:4px; }
+  #cb-nav .nv-chip { padding:4px 8px; font-size:12px; }
+  #cb-nav .nv-user { padding:6px 4px; gap:2px; }
+  #cb-nav .nv-user .nv-caret { display:none; }
+  #cb-nav .nv-burger { padding:6px 4px 6px 6px; }
+  #cb-nav #nv-login { padding:5px 8px; font-size:12px; }
+  #cb-nav #nv-colors-btn { padding:6px 4px; }
+  #cb-nav .nv-user .nv-pro { display:none; }
+}
+@media (max-width: 380px) { #cb-nav #ub-streak { display:none !important; } }
+.nv-pro { background:#f2c94c; color:#2a2000; font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
+</style>
+<nav id="cb-nav" aria-label="Main menu">
+  <div class="nv-in">
+    <a class="nv-brand" href="/">♜ CheckBlitz<small>by Rook_Replay</small></a>
+    <div class="nv-menu" id="nv-menu">
+      <div class="nv-grp" data-sec="play">
+        <button class="nv-top">Play <span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/"><span class="ic">🤖</span><span><b>Play Stockfish</b><span class="d">Every level, from 100 to full strength</span></span></a>
+          <a href="/coach"><span class="ic">🧑‍🏫</span><span><b>Your coach</b><span class="d">Build your own coach and play against it</span></span></a>
+          <a href="/ladder"><span class="ic">🪜</span><span><b>Bot ladder</b><span class="d">Beat each bot to unlock the next</span></span></a>
+          <a href="/play"><span class="ic">👥</span><span><b>Play a friend online</b><span class="d">Send an invite link</span></span></a>
+          <a href="/tournaments"><span class="ic">🏆</span><span><b>Friend tournaments</b><span class="d">Everyone plays everyone</span></span></a>
+          <a href="/challenge"><span class="ic">🏁</span><span><b>Weekly challenge</b><span class="d">Beat this week’s bot in the fewest moves</span></span></a>
+          <a href="/leaderboard"><span class="ic">🏆</span><span><b>Leaderboards</b><span class="d">The best players right now</span></span></a>
+          <a href="/bughouse"><span class="ic">♞</span><span><b>Bughouse</b><span class="d">2 boards, with a Stockfish partner</span></span></a>
+          <a href="/blindfold"><span class="ic">🙈</span><span><b>Blindfold training</b><span class="d">5 levels, up to pure blindfold</span></span></a>
+          <hr>
+          <a href="/clock"><span class="ic">⏱</span><span><b>Chess clock</b><span class="d">For a real board</span></span></a>
+        </div>
+      </div>
+      <div class="nv-grp" data-sec="puzzles">
+        <button class="nv-top">Puzzles <span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/puzzles"><span class="ic">🧩</span><span><b>Rated puzzles</b><span class="d">Picked near your puzzle rating</span></span></a>
+          <a href="/puzzles?mode=rush"><span class="ic">⚡</span><span><b>Puzzle Sprint</b><span class="d">As many as you can, against the clock</span></span></a>
+          <a href="/puzzles?mode=daily"><span class="ic">📅</span><span><b>Daily puzzle</b></span></a>
+          <a href="/puzzles?mode=themes"><span class="ic">🎯</span><span><b>Themes</b><span class="d">Forks, pins, mates and more</span></span></a>
+          <a href="/puzzles?mode=mistakes"><span class="ic">🧠</span><span><b>My mistakes</b><span class="d">Positions from your own games</span></span></a>
+          <a href="/level"><span class="ic">📏</span><span><b>What’s my level?</b><span class="d">A 2-minute puzzle test</span></span></a>
+        </div>
+      </div>
+      <div class="nv-grp" data-sec="learn">
+        <button class="nv-top">Learn <span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/lessons"><span class="ic">🎓</span><span><b>Lessons</b><span class="d">From the rules to zugzwang</span></span></a>
+          <a href="/games"><span class="ic">🏛️</span><span><b>Famous games</b><span class="d">Play through history’s greatest games</span></span></a>
+          <a href="/videos"><span class="ic">🎬</span><span><b>Puzzles from the videos</b><span class="d">Solve the positions from the Shorts</span></span></a>
+          <a href="/endgames"><span class="ic">♔</span><span><b>Endgames</b><span class="d">Studies to practise</span></span></a>
+          <a href="/endgames/tablebase"><span class="ic">📖</span><span><b>Endgame tablebase</b><span class="d">Perfect answers with 7 pieces or fewer</span></span></a>
+          <a href="/repertoire"><span class="ic">📚</span><span><b>Opening repertoire</b><span class="d">Save and drill your openings</span></span></a>
+          <a href="/coords"><span class="ic">🎯</span><span><b>Coordinates trainer</b><span class="d">Learn every square's name</span></span></a>
+          <a href="/vision"><span class="ic">👀</span><span><b>Vision trainer</b><span class="d">Spot free pieces and checks fast</span></span></a>
+          <a href="/opening-quiz"><span class="ic">📖</span><span><b>Opening quiz</b><span class="d">Name the opening from the position</span></span></a>
+        </div>
+      </div>
+      <div class="nv-grp" data-sec="analyse">
+        <button class="nv-top">Analyse <span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/analysis"><span class="ic">🔬</span><span><b>Analysis board</b><span class="d">Set up and study any position</span></span></a>
+          <a href="/gif"><span class="ic">🎞️</span><span><b>GIF maker</b><span class="d">Turn a game into a GIF to share</span></span></a>
+          <a href="/?explorer=1"><span class="ic">📂</span><span><b>Import a game (PGN)</b><span class="d">Open a game and review it</span></span></a>
+          <a href="/database"><span class="ic">🗄</span><span><b>Database</b><span class="d">Openings and famous games</span></span></a>
+        </div>
+      </div>
+      <div class="nv-grp" data-sec="progress">
+        <button class="nv-top">Progress <span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/stats"><span class="ic">📈</span><span><b>Stats &amp; badges</b><span class="d">Ratings, games, goals and badges</span></span></a>
+          <a href="/achievements"><span class="ic">🏅</span><span><b>Achievements</b><span class="d">Every badge and how close you are</span></span></a>
+          <a href="/game-of-the-week"><span class="ic">🏆</span><span><b>Game of the week</b><span class="d">The best game on CheckBlitz</span></span></a>
+          <a href="/report"><span class="ic">📊</span><span><b>Weekly report</b><span class="d">What to practise next</span></span></a>
+          <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
+        </div>
+      </div>
+    </div>
+    <div class="nv-right">
+      <a href="#" class="install-app nv-install" hidden title="Install CheckBlitz as an app">📲 Install</a>
+      <div class="nv-grp" id="nv-colors"><button class="nv-top" id="nv-colors-btn" title="Colours" aria-label="Colours">🎨</button>
+        <div class="nv-dd" id="nv-colors-dd" style="min-width:250px"></div></div>
+      <a href="/stats" class="nv-chip" id="ub-rating" hidden></a>
+      <a href="/stats#goals" class="nv-chip" id="ub-streak" hidden></a>
+      <div class="nv-grp" id="nv-account" hidden>
+        <button class="nv-top nv-user" aria-label="Account"><span>👤</span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
+          <a href="/profile#invite"><span class="ic">🤝</span><span><b>Invite friends</b><span class="d">Earn invite badges</span></span></a>
+          <a href="/pro" id="ub-pro"><span class="ic">⭐</span><span><b id="ub-pro-t">Get Pro</b><span class="d" id="ub-pro-d">No daily limits</span></span></a>
+          <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
+          <button id="ub-pw"><span class="ic">🔑</span><span><b>Change password</b></span></button>
+          <button id="ub-rc"><span class="ic">🧾</span><span><b>Recovery code</b><span class="d">For a forgotten password</span></span></button>
+          <hr>
+          <button id="ub-logout"><span class="ic">🚪</span><span><b>Log out</b></span></button>
+        </div>
+      </div>
+      <a href="/login?signup=1" class="nv-chip" id="nv-login" hidden>Sign up free · Log in</a>
+      <button class="nv-burger" id="nv-burger" aria-label="Menu">☰</button>
+    </div>
+  </div>
+</nav>
+<script>
+(function () {
+  var nav = document.getElementById('cb-nav');
+  var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
+  // Which section and item is open now.
+  var SEC = { '/': 'play', '/play': 'play', '/tournaments': 'play', '/bughouse': 'play', '/blindfold': 'play', '/clock': 'play', '/puzzles': 'puzzles',
+    '/lessons': 'learn', '/endgames': 'learn', '/endgames/tablebase': 'learn', '/repertoire': 'learn', '/coords': 'learn', '/vision': 'learn', '/opening-quiz': 'learn', '/achievements': 'progress', '/game-of-the-week': 'progress',
+    '/analysis': 'analyse', '/database': 'analyse', '/stats': 'progress', '/report': 'progress', '/profile': 'progress' };
+  var sec = SEC[path];
+  nav.querySelectorAll('.nv-menu .nv-grp').forEach(function (g) { if (g.dataset.sec === sec) g.querySelector('.nv-top').classList.add('on'); });
+  nav.querySelectorAll('.nv-dd a').forEach(function (a) {
+    var u = new URL(a.href, location.href);
+    if (u.pathname === path && (u.search === q || (!u.search && !/mode=/.test(q) && path !== '/'))) a.classList.add('on');
+  });
+  // Open/close the menus (click; hover too on computers).
+  function closeAll(except) { nav.querySelectorAll('.nv-grp.open').forEach(function (g) { if (g !== except) g.classList.remove('open'); }); }
+  nav.querySelectorAll('.nv-grp > .nv-top').forEach(function (b) {
+    b.addEventListener('click', function (e) { e.stopPropagation(); var g = b.parentNode; var o = !g.classList.contains('open'); closeAll(g); g.classList.toggle('open', o); });
+  });
+  var hover = window.matchMedia && matchMedia('(hover: hover) and (min-width: 901px)');
+  nav.querySelectorAll('.nv-menu .nv-grp').forEach(function (g) {
+    var t;
+    g.addEventListener('mouseenter', function () { if (hover && hover.matches) { clearTimeout(t); closeAll(g); g.classList.add('open'); } });
+    g.addEventListener('mouseleave', function () { if (hover && hover.matches) t = setTimeout(function () { g.classList.remove('open'); }, 180); });
+  });
+  document.addEventListener('click', function (e) { if (!nav.contains(e.target)) { closeAll(); nav.classList.remove('menu-open'); } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeAll(); nav.classList.remove('menu-open'); } });
+  document.getElementById('nv-burger').addEventListener('click', function (e) { e.stopPropagation(); nav.classList.toggle('menu-open'); });
+  // Account: on the main page the app fills these in itself; elsewhere the menu does it.
+  function api(u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }); }
+  function setup(me) {
+    document.getElementById('nv-account').hidden = false;
+    document.getElementById('ub-name').textContent = me.username;
+    var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
+    document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
+    document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
+    document.getElementById('ub-admin').hidden = me.role !== 'admin';
+    // No recovery code yet (accounts made before codes existed): suggest making one, at most once a week.
+    var later = 0; try { later = +localStorage.getItem('cb-rc-later') || 0; } catch (e) {}
+    if (me.recovery === false && Date.now() - later > 7 * 86400000 && !document.getElementById('rc-banner')) {
+      var bn = document.createElement('div'); bn.id = 'rc-banner';
+      bn.setAttribute('style', 'background:#2c2a1f;border-bottom:1px solid #6b5a22;color:#f3e6bf;padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap');
+      bn.innerHTML = '<span>🔑 Make a <b>recovery code</b>, so you can get back into your account if you forget your password.</span>'
+        + '<button type="button" id="rc-make" style="font:inherit;font-weight:700;background:#7fb069;color:#102010;border:0;border-radius:8px;padding:5px 12px;cursor:pointer">Make one</button>'
+        + '<button type="button" id="rc-later" style="font:inherit;background:none;color:inherit;border:1px solid #6b5a22;border-radius:8px;padding:5px 12px;cursor:pointer">Later</button>';
+      var nv = document.querySelector('nav.cb-nav, #cb-nav, header'); (nv && nv.parentNode === document.body ? nv : document.body.firstChild).insertAdjacentElement('afterend', bn);
+      document.getElementById('rc-make').onclick = makeRecovery;
+      document.getElementById('rc-later').onclick = function () { try { localStorage.setItem('cb-rc-later', String(Date.now())); } catch (e) {} bn.remove(); };
+    }
+  }
+  window.cbNavReady = function (me) { setup(me); };
+  document.getElementById('ub-logout').addEventListener('click', function () {
+    fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin' }).catch(function () {}).then(function () { location.href = '/login'; });
+  });
+  function showRecovery(code) {
+    var ov = document.createElement('div');
+    ov.setAttribute('style', 'position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:200;padding:16px');
+    ov.innerHTML = '<div style="background:#24282f;color:#e8e6e3;border-radius:14px;padding:20px;max-width:420px;width:100%;font:15px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif">'
+      + '<h3 style="margin:0 0 6px;font-size:19px">🧾 Your recovery code</h3>'
+      + '<p style="margin:0 0 10px">If you ever forget your password, use this code with your username on the log-in page ("Forgot password?"). <b>Write it down or take a photo</b>, and keep it private. It is shown only now.</p>'
+      + '<div id="rc-code" style="font:700 22px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;background:#1b1e23;border-radius:10px;padding:12px;text-align:center;user-select:all">' + code + '</div>'
+      + '<div style="display:flex;gap:8px;margin-top:12px"><button type="button" id="rc-copy" style="flex:1;font:inherit;background:#2c313a;color:inherit;border:1px solid #3a404a;border-radius:8px;padding:9px;cursor:pointer">Copy</button>'
+      + '<button type="button" id="rc-done" style="flex:1;font:inherit;font-weight:700;background:#7fb069;color:#102010;border:0;border-radius:8px;padding:9px;cursor:pointer">I\'ve saved it</button></div></div>';
+    document.body.appendChild(ov);
+    document.getElementById('rc-copy').onclick = function () { try { navigator.clipboard.writeText(code); this.textContent = 'Copied ✓'; } catch (e) {} };
+    document.getElementById('rc-done').onclick = function () { ov.remove(); };
+  }
+  function makeRecovery() {
+    var pw = prompt('To make a recovery code, type your password:'); if (!pw) return;
+    fetch('/api/recovery', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ password: pw }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) { alert(d.error || 'Could not make a code.'); return; }
+        var bn = document.getElementById('rc-banner'); if (bn) bn.remove();
+        showRecovery(d.code);
+      }); });
+  }
+  document.getElementById('ub-rc').addEventListener('click', function () {
+    if (confirm('Make a new recovery code? Your old code (if you had one) will stop working.')) makeRecovery();
+  });
+
+  // ---- 🎨 colours: site theme + board colours (the board list matches BOARD_THEMES in src/style.js)
+  var BOARDS = [['green','#eeeed2','#769656','Green'],['brown','#f0d9b5','#b58863','Brown'],['blue','#dee3e6','#8ca2ad','Blue'],['grey','#e3e3e3','#a3a3a3','Grey'],
+    ['purple','#ece4f7','#9f87c4','Purple'],['coral','#f6e4d8','#d58a6e','Coral'],['night','#a5adb8','#4f5966','Night'],['sand','#f3e6c4','#c9a46b','Sand'],
+    ['wood','#e9cc9e','#a5703f','Wood'],['ocean','#d8eaf4','#4f8db8','Ocean'],['mint','#e4f4ea','#6fae8f','Mint'],['rose','#f6dfe5','#c47a8e','Rose'],['contrast','#ffffff','#5e5e5e','High contrast']];
+  function readSet() { try { return JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}; } catch (e) { return {}; } }
+  function drawColors() {
+    var site = 'dark'; try { site = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
+    var board = readSet().theme || 'green';
+    var dd = document.getElementById('nv-colors-dd');
+    dd.innerHTML = '<div class="clr-h">Site</div><div class="clr-row">'
+      + [['dark', '🌙 Dark'], ['light', '☀️ Light'], ['auto', '📱 Auto']].map(function (o) { return '<button type="button" data-site="' + o[0] + '" class="' + (site === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
+      + '</div><div class="clr-h">Board</div><div class="clr-sw">'
+      + BOARDS.map(function (b) { return '<button type="button" title="' + b[3] + '" data-board="' + b[0] + '" class="' + (board === b[0] ? 'on' : '') + '"><i style="background:' + b[1] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[1] + '"></i></button>'; }).join('')
+      + '</div>';
+  }
+  document.getElementById('nv-colors-btn').addEventListener('click', function (e) { e.stopPropagation(); drawColors(); });
+  document.getElementById('nv-colors-dd').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+    if (b.dataset.site) {
+      try { localStorage.setItem('cb-theme', b.dataset.site); } catch (er) {}
+      var t = b.dataset.site === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : b.dataset.site;
+      document.documentElement.setAttribute('data-theme', t);
+      var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#f2f3ef' : '#1b1e23');
+    }
+    if (b.dataset.board) {
+      var st = readSet(); st.theme = b.dataset.board;
+      try { localStorage.setItem('rook-replay-settings', JSON.stringify(st)); } catch (er) {}
+      var bd = BOARDS.filter(function (x) { return x[0] === b.dataset.board; })[0];
+      document.documentElement.style.setProperty('--light', bd[1]); document.documentElement.style.setProperty('--dark', bd[2]);
+      window.dispatchEvent(new CustomEvent('cb-board-theme', { detail: b.dataset.board }));
+    }
+    drawColors();
+  });
+  document.getElementById('ub-pw').addEventListener('click', function () {
+    var current = prompt('Current password:'); if (!current) return;
+    var next = prompt('New password (at least 8 characters):'); if (!next) return;
+    fetch('/api/password', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ current: current, next: next }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { alert(r.ok ? 'Password changed.' : (d.error || 'Could not change password.')); }); });
+  });
+  if (document.body.dataset.app === 'main') return;
+  api('/api/me').then(function (d) {
+    setup(d.user);
+    api('/api/rating').then(function (r) {
+      var el = document.getElementById('ub-rating'); el.hidden = false;
+      el.textContent = r.games ? r.rating + (r.provisional ? '?' : '') : 'Unrated';
+      el.title = r.games ? 'Your CheckBlitz rating against the bots' : 'Play a rated game against Stockfish to get a rating';
+    }).catch(function () {});
+    api('/api/progress?tz=' + new Date().getTimezoneOffset()).then(function (p) {
+      var el = document.getElementById('ub-streak'); el.hidden = false;
+      el.textContent = '🔥 ' + p.streak; el.classList.toggle('cold', !p.todayDone);
+      el.title = p.streak + '-day streak' + (p.todayDone ? '' : ', play today to keep it going');
+    }).catch(function () {});
+  }).catch(function () { document.getElementById('nv-login').hidden = false; });
+})();
+</script>
+
+<div class="wrap">
+  <h1>🧑‍🏫 Your coach</h1>
+  <p class="lead">Build your own coach, then play against it. It plays at the strength you choose and coaches you while you play.</p>
+  <div class="layout">
+    <div class="preview">
+      <div class="card">
+        <div class="av" id="pv-av"></div>
+        <div class="pv-name" id="pv-name"></div>
+        <div class="pv-tags" id="pv-tags"></div>
+        <div class="bubble" id="pv-say"></div>
+        <div class="play-row">
+          <select id="pv-color" aria-label="Your colour"><option value="random">🎲 Random</option><option value="white">♔ White</option><option value="black">♚ Black</option></select>
+          <button class="primary" id="pv-play">▶ Play</button>
+        </div>
+        <div class="small-row"><button id="pv-random">🎲 Random look</button><button id="pv-reset">↺ Start again</button></div>
+        <div class="saved" id="pv-saved"></div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>1. Name</h2>
+        <input class="name-in" id="c-name" maxlength="20" placeholder="Give your coach a name" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="card">
+        <h2>2. Look</h2>
+        <div class="tabs" id="look-tabs"></div>
+        <div id="look-body"></div>
+      </div>
+      <div class="card">
+        <h2>3. Personality</h2>
+        <div class="pers" id="c-pers"></div>
+      </div>
+      <div class="card">
+        <h2>4. Strength and style</h2>
+        <div><span class="elo-big" id="c-elo-v"></span> <span class="muted" id="c-elo-d"></span></div>
+        <input type="range" class="range" id="c-elo" min="100" max="2800" step="100" aria-label="Coach strength (Elo)">
+        <div class="muted small" style="display:flex;justify-content:space-between"><span>100 · just learning</span><span>2800 · grandmaster</span></div>
+        <label class="fl">Playing style</label>
+        <div class="opts" id="c-style"></div>
+        <div class="muted small" id="c-style-d" style="margin-top:6px"></div>
+      </div>
+      <div class="card">
+        <h2>5. How it helps you</h2>
+        <label class="tog"><input type="checkbox" id="h-warn"><span><b>Warn me before big mistakes</b><span class="d">Stops you before you lose a piece or walk into mate, and lets you choose another move.</span></span></label>
+        <label class="tog"><input type="checkbox" id="h-after"><span><b>Tell me what went wrong</b><span class="d">If you play a mistake anyway, it explains what it cost.</span></span></label>
+        <label class="tog"><input type="checkbox" id="h-explain"><span><b>Explain its own moves</b><span class="d">Says what it’s doing: attacking, castling, taking the centre.</span></span></label>
+        <label class="tog"><input type="checkbox" id="h-praise"><span><b>Praise my good moves</b><span class="d">Cheers when you find the best move.</span></span></label>
+        <label class="fl">How chatty</label>
+        <div class="opts" id="c-talk"></div>
+        <p class="note" style="margin:12px 0 0">Games against your coach are practice games, so they don’t change your rating. To play a rated game, choose a normal bot.</p>
+      </div>
+    </div>
+  </div>
+</div>
+<script>(()=>{var q="cb-coach",d={kind:[["person","Person"],["robot","Robot"]],bg:["#7fb069","#4f8fdc","#f2994a","#bb6bd9","#eb5757","#2d9cdb","#f2c94c","#333a45"],skin:["#f9d7c3","#f1c27d","#e0ac69","#c68642","#8d5524","#5c3a21"],metal:["#c9d1d9","#9fb3c8","#e0b04a","#d98c6a","#7fc8a9","#6c7a89"],face:[["round","Round"],["oval","Oval"],["square","Square"]],hair:[["short","Short"],["spiky","Spiky"],["curly","Curly"],["long","Long"],["bun","Bun"],["side","Side part"],["afro","Big & round"],["mohawk","Mohawk"],["none","Bald"]],hairColor:["#1b1b1b","#4a2c17","#8a5a2b","#e6c15a","#b5472b","#9e9e9e","#f2f2f2","#3f7be0","#e76fb3","#6fcf97"],eyes:[["dots","Normal"],["big","Big"],["happy","Happy"],["wink","Wink"],["calm","Calm"],["sharp","Serious"]],mouth:[["smile","Smile"],["grin","Grin"],["laugh","Laugh"],["calm","Calm"],["smirk","Smirk"]],facial:[["none","None"],["moustache","Moustache"],["beard","Beard"],["goatee","Goatee"]],glasses:[["none","None"],["round","Round"],["square","Square"],["sun","Sunglasses"],["monocle","Monocle"]],hat:[["none","None"],["cap","Cap"],["beanie","Beanie"],["wizard","Wizard hat"],["crown","Crown"],["grad","Graduation cap"],["band","Headband"]],top:[["tshirt","T-shirt"],["suit","Suit & tie"],["hoodie","Hoodie"],["sweater","Rook sweater"]],topColor:["#2f80ed","#27ae60","#eb5757","#9b51e0","#f2994a","#222831","#f2f2f2","#f2c94c"]},A={friendly:{name:"Friendly",icon:"\u{1F60A}",desc:"Warm and encouraging. Celebrates your good moves."},strict:{name:"Strict",icon:"\u{1F9D0}",desc:"Short and demanding. Expects your best."},funny:{name:"Funny",icon:"\u{1F602}",desc:"Jokes around, but still teaches."},calm:{name:"Calm",icon:"\u{1F9D8}",desc:"Quiet and patient. Says only what matters."},hype:{name:"Hype",icon:"\u26A1",desc:"Loud and excited, like a sports commentator."}},T={none:{name:"Balanced",desc:"Plays normal, sensible chess."},gambit:{name:"Gambits",desc:"Loves gambits, checks and sacrifices."},solid:{name:"Solid",desc:"Castles early and trades pieces."},attack:{name:"Attacker",desc:"Goes after your king."},endgame:{name:"Endgame lover",desc:"Trades down and grinds endgames."}},Z={lots:"Talks a lot",some:"Talks sometimes",quiet:"Only warnings"},x={v:1,name:"Coach Rook",personality:"friendly",elo:800,style:"none",talk:"some",help:{warn:!0,explain:!0,praise:!0,after:!0},look:{kind:"person",bg:"#7fb069",skin:"#f1c27d",face:"round",hair:"short",hairColor:"#4a2c17",eyes:"dots",mouth:"smile",facial:"none",glasses:"none",hat:"none",top:"sweater",topColor:"#2f80ed"}},X=(e,a,t)=>a.some(n=>(Array.isArray(n)?n[0]:n)===e)?e:t;function b(e){let a=x;if(!e||typeof e!="object")return null;let t=e.look||{},n=e.help||{},r=String(e.name||"").replace(/[<>&"]/g,"").replace(/\s+/g," ").trim().slice(0,20)||a.name,c=Math.max(100,Math.min(2800,Math.round((+e.elo||a.elo)/100)*100)),h={};for(let y of Object.keys(a.look)){let S=y==="skin"?d.skin.concat(d.metal):d[y];h[y]=X(t[y],S,a.look[y])}return{v:1,name:r,elo:c,personality:A[e.personality]?e.personality:a.personality,style:T[e.style]?e.style:a.style,talk:Z[e.talk]?e.talk:a.talk,help:{warn:n.warn!==!1,explain:n.explain!==!1,praise:n.praise!==!1,after:n.after!==!1},look:h}}function R(){try{return b(JSON.parse(localStorage.getItem(q)||"null"))}catch{return null}}function I(e){try{localStorage.setItem(q,JSON.stringify(b(e)))}catch{}}async function K(){try{let e=await fetch("/api/coach",{credentials:"same-origin"});if(!e.ok)return null;let a=await e.json(),t=b(a.coach);return t&&I(t),t}catch{return null}}async function j(e){try{let a=await fetch("/api/coach",{method:"PUT",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({coach:b(e)})});return a.ok?"saved":a.status===401?"guest":"error"}catch{return"error"}}var C=(e,a)=>{let t=parseInt(e.slice(1),16),n=r=>Math.max(0,Math.min(255,Math.round(r+a*255)));return"#"+[n(t>>16),n(t>>8&255),n(t&255)].map(r=>r.toString(16).padStart(2,"0")).join("")},ee=0;function D(e,a=120){let t=Object.assign({},x.look,e||{}),n=t.kind==="robot",r=n?d.metal.includes(t.skin)?t.skin:d.metal[d.skin.indexOf(t.skin)]||d.metal[0]:t.skin,c=C(r,-.12),h=t.hairColor,y=C(h,-.15),S=t.topColor,w=C(S,-.15),$="#1d1d22",G="cc"+ ++ee,o=[];o.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="${a}" height="${a}" role="img" aria-label="Coach">`),o.push(`<defs><clipPath id="${G}"><circle cx="100" cy="100" r="100"/></clipPath></defs><g clip-path="url(#${G})">`),o.push(`<rect width="200" height="200" fill="${t.bg}"/><circle cx="100" cy="100" r="86" fill="${C(t.bg,.08)}"/>`),!n&&!["wizard","beanie","cap","grad"].includes(t.hat)&&(t.hair==="long"&&o.push(`<path d="M48 100 Q44 40 100 40 Q156 40 152 100 L156 168 Q128 176 118 160 L118 120 L82 120 L82 160 Q72 176 44 168 Z" fill="${h}"/>`),t.hair==="afro"&&o.push(`<circle cx="100" cy="80" r="62" fill="${h}"/>`),t.hair==="bun"&&o.push(`<circle cx="100" cy="38" r="17" fill="${h}"/><circle cx="100" cy="38" r="17" fill="none" stroke="${y}" stroke-width="2"/>`)),!n&&(t.hat==="beanie"||t.hat==="cap")&&t.hair==="long"&&o.push(`<path d="M50 96 L46 166 Q72 174 82 160 L82 110 Z M150 96 L154 166 Q128 174 118 160 L118 110 Z" fill="${h}"/>`),o.push(`<path d="M18 206 Q22 160 64 150 Q100 142 136 150 Q178 160 182 206 Z" fill="${S}"/>`),t.top==="hoodie"&&(o.push(`<path d="M58 152 Q100 186 142 152 Q138 138 100 138 Q62 138 58 152 Z" fill="${w}"/>`),o.push('<path d="M88 168 L86 194 M112 168 L114 194" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round"/>')),o.push(`<rect x="86" y="128" width="28" height="28" rx="8" fill="${c}"/>`),t.top==="tshirt"&&o.push(`<path d="M80 150 Q100 170 120 150" fill="none" stroke="${w}" stroke-width="4"/>`),t.top==="suit"&&(o.push('<path d="M80 150 L100 200 L120 150 Q100 158 80 150 Z" fill="#f7f7f7"/>'),o.push('<path d="M100 160 L94 168 L100 196 L106 168 Z" fill="#c0392b"/><path d="M95 156 L105 156 L102 163 L98 163 Z" fill="#a93226"/>'),o.push(`<path d="M80 150 L96 196 L70 160 Z M120 150 L104 196 L130 160 Z" fill="${w}"/>`)),t.top==="sweater"&&(o.push(`<path d="M78 150 Q100 166 122 150" fill="none" stroke="${w}" stroke-width="6"/>`),o.push('<g transform="translate(124 168) scale(.55)" fill="#ffffff" opacity=".9"><path d="M-14 -16 h6 v5 h5 v-5 h6 v5 h5 v-5 h6 v10 l-4 4 v14 l4 4 v4 h-30 v-4 l4 -4 v-14 l-4 -4 Z"/></g>')),t.top==="hoodie"&&o.push(`<path d="M78 150 Q100 168 122 150" fill="none" stroke="${w}" stroke-width="3"/>`),n?o.push(`<rect x="44" y="84" width="12" height="22" rx="4" fill="${c}"/><rect x="144" y="84" width="12" height="22" rx="4" fill="${c}"/>`):o.push(`<ellipse cx="54" cy="96" rx="9" ry="12" fill="${c}"/><ellipse cx="146" cy="96" rx="9" ry="12" fill="${c}"/>`),n?(o.push(`<line x1="100" y1="46" x2="100" y2="26" stroke="${c}" stroke-width="4"/><circle cx="100" cy="24" r="7" fill="#eb5757"/>`),o.push(`<rect x="54" y="46" width="92" height="94" rx="20" fill="${r}"/><rect x="54" y="46" width="92" height="94" rx="20" fill="none" stroke="${c}" stroke-width="3"/>`),o.push(`<circle cx="64" cy="58" r="3" fill="${c}"/><circle cx="136" cy="58" r="3" fill="${c}"/><circle cx="64" cy="128" r="3" fill="${c}"/><circle cx="136" cy="128" r="3" fill="${c}"/>`)):t.face==="oval"?o.push(`<ellipse cx="100" cy="94" rx="44" ry="52" fill="${r}"/>`):t.face==="square"?o.push(`<rect x="55" y="46" width="90" height="96" rx="26" fill="${r}"/>`):o.push(`<circle cx="100" cy="94" r="47" fill="${r}"/>`),n||o.push('<circle cx="72" cy="112" r="7" fill="#ff7b7b" opacity=".25"/><circle cx="128" cy="112" r="7" fill="#ff7b7b" opacity=".25"/>');let m=[82,118],k=94;if(n){let u=t.eyes==="happy"||t.eyes==="calm"?null:"#6ff7ff";if(o.push('<rect x="66" y="80" width="68" height="26" rx="10" fill="#1d2430"/>'),u)for(let f of m)o.push(t.eyes==="wink"&&f===118?`<path d="M110 94 h16" stroke="${u}" stroke-width="4" stroke-linecap="round"/>`:`<rect x="${f-7}" y="86" width="14" height="${t.eyes==="big"?16:12}" rx="4" fill="${u}"/>`);else for(let f of m)o.push(`<path d="M${f-8} 97 Q${f} ${t.eyes==="happy"?86:96} ${f+8} 97" fill="none" stroke="#6ff7ff" stroke-width="4" stroke-linecap="round"/>`)}else{let u=t.eyes==="sharp"?["M70 76 L92 82","M130 76 L108 82"]:["M72 80 Q82 74 92 79","M108 79 Q118 74 128 80"];for(let p of u)o.push(`<path d="${p}" fill="none" stroke="${n?$:y==="#000000"?"#333":y}" stroke-width="4" stroke-linecap="round"/>`);let f=p=>`<circle cx="${p}" cy="${k}" r="5.5" fill="${$}"/><circle cx="${p+2}" cy="${k-2}" r="1.8" fill="#fff"/>`,v=p=>`<path d="M${p-7} ${k+2} Q${p} ${k-7} ${p+7} ${k+2}" fill="none" stroke="${$}" stroke-width="3.5" stroke-linecap="round"/>`;if(t.eyes==="dots"||t.eyes==="sharp")o.push(f(m[0]),f(m[1]));else if(t.eyes==="big")for(let p of m)o.push(`<ellipse cx="${p}" cy="${k}" rx="9" ry="11" fill="#fff"/><circle cx="${p+1}" cy="${k+1}" r="5.5" fill="${$}"/><circle cx="${p+3}" cy="${k-2}" r="2" fill="#fff"/>`);else if(t.eyes==="happy")o.push(v(m[0]),v(m[1]));else if(t.eyes==="wink")o.push(f(m[0]),v(m[1]));else if(t.eyes==="calm")for(let p of m)o.push(`<path d="M${p-7} ${k} Q${p} ${k+5} ${p+7} ${k}" fill="none" stroke="${$}" stroke-width="3.5" stroke-linecap="round"/>`);o.push(`<path d="M100 100 Q96 110 101 112" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round"/>`)}let s=n?120:122;if(n){o.push(`<rect x="80" y="${s-6}" width="40" height="12" rx="4" fill="#1d2430"/>`);for(let u=86;u<=114;u+=7)o.push(`<line x1="${u}" y1="${s-4}" x2="${u}" y2="${s+4}" stroke="${t.mouth==="calm"?"#55606e":"#6ff7ff"}" stroke-width="2"/>`)}else t.mouth==="smile"?o.push(`<path d="M86 ${s} Q100 ${s+12} 114 ${s}" fill="none" stroke="${$}" stroke-width="3.5" stroke-linecap="round"/>`):t.mouth==="grin"?o.push(`<path d="M84 ${s-2} Q100 ${s+18} 116 ${s-2} Z" fill="#7a1f2b"/><path d="M86 ${s-1} L114 ${s-1} L111 ${s+4} L89 ${s+4} Z" fill="#fff"/>`):t.mouth==="laugh"?o.push(`<path d="M84 ${s-4} Q100 ${s+24} 116 ${s-4} Z" fill="#7a1f2b"/><ellipse cx="100" cy="${s+9}" rx="8" ry="4" fill="#ef6f86"/>`):t.mouth==="calm"?o.push(`<path d="M90 ${s+2} L110 ${s+2}" stroke="${$}" stroke-width="3.5" stroke-linecap="round"/>`):t.mouth==="smirk"&&o.push(`<path d="M88 ${s+3} Q104 ${s+6} 114 ${s-3}" fill="none" stroke="${$}" stroke-width="3.5" stroke-linecap="round"/>`);if(n||(t.facial==="moustache"&&o.push(`<path d="M84 ${s-6} Q92 ${s-14} 100 ${s-8} Q108 ${s-14} 116 ${s-6} Q108 ${s-2} 100 ${s-5} Q92 ${s-2} 84 ${s-6} Z" fill="${h}"/>`),t.facial==="beard"&&o.push(`<path d="M54 98 Q56 150 100 152 Q144 150 146 98 Q140 128 120 132 Q100 140 80 132 Q60 128 54 98 Z" fill="${h}"/><path d="M86 ${s-6} Q100 ${s-13} 114 ${s-6} Q100 ${s-3} 86 ${s-6} Z" fill="${h}"/>`),t.facial==="goatee"&&o.push(`<path d="M90 ${s+10} Q100 ${s+26} 110 ${s+10} Q100 ${s+14} 90 ${s+10} Z" fill="${h}"/>`)),!n&&!["cap","beanie","wizard","grad"].includes(t.hat)){let u={short:"M52 98 Q48 42 100 42 Q152 42 148 98 Q142 70 100 66 Q60 70 52 98 Z",spiky:"M53 94 L56 58 L69 66 L74 42 L88 58 L100 34 L112 58 L126 42 L131 66 L144 58 L147 94 Q140 70 100 66 Q60 70 53 94 Z",long:"M50 104 Q46 40 100 40 Q154 40 150 104 Q144 76 128 66 Q108 74 80 68 Q58 76 50 104 Z",bun:"M52 96 Q50 46 100 46 Q150 46 148 96 Q142 70 100 66 Q60 70 52 96 Z",side:"M51 98 Q46 42 104 42 Q154 44 149 98 Q146 72 126 64 Q98 78 60 70 Q54 82 51 98 Z",afro:"M52 94 Q54 52 100 50 Q146 52 148 94 Q140 70 100 68 Q60 70 52 94 Z",mohawk:"M90 70 Q86 30 100 22 Q114 30 110 70 Q100 64 90 70 Z"};if(t.hair==="curly"){o.push(`<path d="M54 92 Q54 50 100 48 Q146 50 146 92 Q140 70 100 68 Q60 70 54 92 Z" fill="${h}"/>`);for(let f=190;f<=350;f+=20){let v=Math.PI*f/180;o.push(`<circle cx="${(100+46*Math.cos(v)).toFixed(1)}" cy="${(90+46*Math.sin(v)).toFixed(1)}" r="12" fill="${h}"/>`)}}else u[t.hair]&&o.push(`<path d="${u[t.hair]}" fill="${h}"/>`)}let L="#1d1d22";return t.glasses==="round"&&o.push(`<circle cx="82" cy="94" r="13" fill="none" stroke="${L}" stroke-width="3.5"/><circle cx="118" cy="94" r="13" fill="none" stroke="${L}" stroke-width="3.5"/><path d="M95 94 Q100 90 105 94 M69 92 L56 88 M131 92 L144 88" stroke="${L}" stroke-width="3.5" fill="none"/>`),t.glasses==="square"&&o.push(`<rect x="67" y="83" width="30" height="22" rx="5" fill="none" stroke="${L}" stroke-width="3.5"/><rect x="103" y="83" width="30" height="22" rx="5" fill="none" stroke="${L}" stroke-width="3.5"/><path d="M97 92 L103 92 M67 90 L56 88 M133 90 L144 88" stroke="${L}" stroke-width="3.5"/>`),t.glasses==="sun"&&o.push('<path d="M64 84 H98 V96 Q96 108 82 108 Q66 108 64 96 Z M102 84 H136 V96 Q134 108 120 108 Q104 108 102 96 Z" fill="#11151b"/><path d="M98 88 L102 88 M64 88 L56 86 M136 88 L144 86" stroke="#11151b" stroke-width="3.5"/><path d="M70 88 L78 88" stroke="#fff" stroke-width="2" opacity=".5"/>'),t.glasses==="monocle"&&o.push('<circle cx="118" cy="94" r="13" fill="rgba(255,255,255,.15)" stroke="#d4a017" stroke-width="3.5"/><path d="M128 104 Q138 130 132 150" fill="none" stroke="#d4a017" stroke-width="2"/>'),t.hat==="cap"&&o.push(`<path d="M50 84 Q50 34 100 34 Q150 34 150 84 Z" fill="${C(t.topColor,0)}"/><path d="M48 84 Q100 72 152 84 L156 92 Q100 82 44 92 Z" fill="${w}"/><circle cx="100" cy="36" r="4" fill="${w}"/>`),t.hat==="beanie"&&o.push('<path d="M50 86 Q50 30 100 30 Q150 30 150 86 Z" fill="#eb5757"/><rect x="46" y="74" width="108" height="16" rx="8" fill="#c0392b"/><circle cx="100" cy="28" r="10" fill="#f2f2f2"/>'),t.hat==="wizard"&&(o.push('<path d="M58 78 L104 0 L142 78 Z" fill="#5b3fa0"/><ellipse cx="100" cy="78" rx="58" ry="10" fill="#4a3286"/>'),o.push('<path d="M96 40 l3 7 7 1 -5 5 1 7 -6 -3 -6 3 1 -7 -5 -5 7 -1 Z" fill="#f2c94c"/><circle cx="118" cy="60" r="3" fill="#f2c94c"/><circle cx="84" cy="64" r="2.5" fill="#f2c94c"/>')),t.hat==="crown"&&o.push('<path d="M62 64 L60 34 L76 50 L88 28 L100 48 L112 28 L124 50 L140 34 L138 64 Z" fill="#f2c94c" stroke="#c99a1e" stroke-width="2"/><circle cx="100" cy="56" r="4" fill="#eb5757"/><circle cx="80" cy="58" r="3" fill="#2f80ed"/><circle cx="120" cy="58" r="3" fill="#27ae60"/>'),t.hat==="grad"&&o.push('<path d="M58 70 Q58 50 100 50 Q142 50 142 70 L142 78 Q100 70 58 78 Z" fill="#222831"/><path d="M40 52 L100 30 L160 52 L100 72 Z" fill="#2d333d"/><path d="M150 52 L150 80" stroke="#f2c94c" stroke-width="3"/><circle cx="150" cy="82" r="4" fill="#f2c94c"/>'),t.hat==="band"&&o.push('<rect x="50" y="64" width="100" height="11" rx="5" fill="#eb5757"/><path d="M146 68 L162 60 M146 72 L160 78" stroke="#eb5757" stroke-width="5" stroke-linecap="round"/>'),o.push("</g></svg>"),o.join("")}var N={friendly:{hello:["Hi, I\u2019m {name}! Let\u2019s have a good game. I\u2019ll help you as we go.","Hello! {name} here. Play your best, and I\u2019ll point out the big things."],warn:["Wait a moment!","Hold on, let\u2019s check this.","Careful here!"],praise:["Nice move!","Good one!","Well played!","That\u2019s a smart move."],great:["Excellent! That\u2019s the best move.","Wow, great find!","Brilliant thinking!"],after:["Oops, that one hurt.","Hmm, that wasn\u2019t your best.","That gave me a chance."],capture:["I\u2019ll take your {piece}.","Thanks, I\u2019ll take that {piece}."],check:["Check! Keep your king safe.","Check! What will you do?"],castle:["I\u2019m castling to keep my king safe. You should castle too!","Castling: my king is tucked away now."],develop:["I\u2019m bringing my {piece} into the game.","Developing my {piece}. Try to get yours out too!"],centre:["I\u2019m taking the centre with a pawn.","Pawns in the centre give my pieces room."],threat:["Watch out: your {piece} on {sq} is under attack.","Heads up! I\u2019m attacking your {piece} on {sq}."],promote:["My pawn made it! It becomes a queen."],win:["You beat me! Great game, well done!","Congratulations, you won! I\u2019m proud of you."],lose:["I won this time, but you\u2019re getting better. Want to try again?","Good fight! Let\u2019s review it and play again."],draw:["A draw! That was a close game.","It\u2019s a draw. Well played!"]},strict:{hello:["I am {name}. Concentrate. Every move counts.","{name}. No careless moves today."],warn:["Stop.","No. Look again.","Think before you move."],praise:["Correct.","Acceptable.","Good."],great:["That is the best move. Keep it up.","Precise. Well done."],after:["That was a mistake.","Careless. You must check every move."],capture:["I take your {piece}.","Your {piece} was not protected."],check:["Check.","Check. Defend properly."],castle:["Castling. King safety first."],develop:["Developing my {piece}. Do the same.","My {piece} joins the game."],centre:["I control the centre."],threat:["Your {piece} on {sq} is attacked.","Look at your {piece} on {sq}."],promote:["Promotion. A new queen."],win:["You won. Good. Now do it again.","A win. You earned it."],lose:["You lost. Review your mistakes.","I win. Study the game and come back."],draw:["A draw. Not bad, not good."]},funny:{hello:["{name} in the house! Don\u2019t worry, I only bite pawns.","Hi, I\u2019m {name}. Let\u2019s play! I promise not to flip the board."],warn:["Whoa whoa whoa!","Are you sure? Like, really sure?","Plot twist incoming!"],praise:["Ooh, fancy!","Smooth move!","Look at you go!"],great:["Did you just read my mind?!","Okay, chess genius alert!","That move deserves a trophy!"],after:["Yikes. My pieces say thank you.","Oof. That one\u2019s going in the blooper reel."],capture:["Nom nom, tasty {piece}!","Your {piece} is coming home with me."],check:["Check! Knock knock, your king\u2019s home?","Check! Run, little king, run!"],castle:["Castling! My king just moved into a fancy castle."],develop:["My {piece} is off to work.","Out you go, {piece}! Time to party."],centre:["Pawn to the middle, like the cool kids."],threat:["Psst, your {piece} on {sq} looks nervous.","Your {piece} on {sq} is in danger. Dun dun dun!"],promote:["My pawn just got a big promotion. Queen time!"],win:["You won?! I demand a rematch! (Well done.)","Victory is yours! I\u2019ll be in the corner, crying."],lose:["I win! Victory dance time! Rematch?","Checkmate, my friend. Don\u2019t worry, it happens to everyone."],draw:["A draw! Nobody wins, nobody cries."]},calm:{hello:["I am {name}. Breathe, and enjoy the game.","Hello. Take your time. There is no hurry."],warn:["Pause for a moment.","Let\u2019s slow down.","Breathe, and look again."],praise:["Good.","A fine move.","Well chosen."],great:["A beautiful move.","Very good. You saw it clearly."],after:["That one slipped. Let it go and focus.","A mistake. Stay calm and continue."],capture:["I take the {piece}."],check:["Check."],castle:["I castle. A safe king is a calm king."],develop:["My {piece} comes out."],centre:["A pawn to the centre."],threat:["Your {piece} on {sq} is attacked."],promote:["My pawn becomes a queen."],win:["You won. Well played. Enjoy it.","A good win. You stayed focused."],lose:["The game is over. Learn from it, and play again."],draw:["A draw. A peaceful result."]},hype:{hello:["LADIES AND GENTLEMEN, it\u2019s {name}! Let\u2019s GO!","It\u2019s GAME TIME! {name} is ready. Are YOU ready?!"],warn:["WAIT WAIT WAIT!","HOLD IT RIGHT THERE!","DANGER ALERT!"],praise:["YES! Great move!","OH, what a move!","Now we\u2019re TALKING!"],great:["UNBELIEVABLE! The best move on the board!","WHAT A SHOT! Incredible!"],after:["OH NO! That\u2019s a big mistake!","OUCH! The crowd goes silent!"],capture:["AND I TAKE THE {piece}!","BOOM! Your {piece} is gone!"],check:["CHECK! The king is under PRESSURE!","CHECK! Can you survive this?!"],castle:["CASTLES! The king is SAFE!"],develop:["HERE COMES MY {piece}!","The {piece} ENTERS THE BATTLE!"],centre:["Pawn to the CENTRE! Big statement!"],threat:["Your {piece} on {sq} is UNDER ATTACK!","DANGER for your {piece} on {sq}!"],promote:["PROMOTION! A BRAND NEW QUEEN!"],win:["YOU DID IT! WHAT A WIN! The crowd goes WILD!","VICTORY! CHAMPION PERFORMANCE!"],lose:["AND THAT\u2019S THE GAME! Better luck next time, champ!","It\u2019s OVER! But what a fight! Rematch?!"],draw:["IT\u2019S A DRAW! What a battle!"]}};function P(e,a,t={},n=Math.random){let r=(N[e]||N.friendly)[a]||N.friendly[a];if(!r)return"";let c=r[Math.floor(n()*r.length)];for(let[h,y]of Object.entries(t))c=c.split("{"+h+"}").join(e==="hype"&&h==="piece"?String(y).toUpperCase():y);return c}var l=e=>document.getElementById(e),Q=e=>String(e??"").replace(/[&<>"']/g,a=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[a]),i=R()||b(JSON.parse(JSON.stringify(x))),O="face",M=null,W=null,F=[["face","\u{1F642} Face",["kind","face","skin"]],["hair","\u{1F487} Hair",["hair","hairColor","facial"]],["eyes","\u{1F440} Eyes & mouth",["eyes","mouth"]],["extras","\u{1F3A9} Hats & glasses",["hat","glasses"]],["clothes","\u{1F455} Clothes",["top","topColor","bg"]]],U={kind:"Type",face:"Face shape",skin:"Skin",hair:"Hair style",hairColor:"Hair colour",facial:"Facial hair",eyes:"Eyes",mouth:"Mouth",hat:"Hat",glasses:"Glasses",top:"Clothes",topColor:"Clothes colour",bg:"Background"},te=["skin","hairColor","topColor","bg"],oe=["face","hair","hairColor","facial"];function ae(e){return e<=400?"just learning":e<=800?"beginner":e<=1200?"improving player":e<=1600?"club player":e<=2e3?"strong club player":e<=2400?"expert":"grandmaster level"}function J(){l("pv-av").innerHTML=D(i.look,200),l("pv-name").textContent=i.name;let e=A[i.personality];l("pv-tags").innerHTML=[`${e.icon} ${e.name}`,`${i.elo} Elo`,T[i.style].name].map(a=>`<span class="tag">${Q(a)}</span>`).join(""),l("pv-play").textContent=`\u25B6 Play ${i.name}`}function E(){l("pv-say").textContent=P(i.personality,"hello",{name:i.name})}function H(){l("look-tabs").innerHTML=F.map(([n,r])=>`<button data-tab="${n}" class="${n===O?"on":""}">${r}</button>`).join("");let e=i.look.kind==="robot",a=F.find(n=>n[0]===O)[2].filter(n=>!(e&&oe.includes(n))),t="";for(let n of a){if(t+=`<label class="fl">${U[n]}${n==="skin"&&e?" (metal)":""}</label><div class="opts">`,te.includes(n)){let r=n==="skin"&&e?d.metal:d[n];t+=r.map(c=>`<button class="sw${i.look[n]===c?" on":""}" data-k="${n}" data-v="${c}" style="background:${c}" aria-label="${U[n]} ${c}"></button>`).join("")}else t+=d[n].map(([r,c])=>{let h=Object.assign({},i.look,{[n]:r});return n==="kind"&&r==="robot"&&d.skin.includes(h.skin)&&(h.skin=d.metal[0]),n==="kind"&&r==="person"&&d.metal.includes(h.skin)&&(h.skin=d.skin[1]),`<button class="thumb${i.look[n]===r?" on":""}" data-k="${n}" data-v="${r}">${D(h,54)}<span>${Q(c)}</span></button>`}).join("");t+="</div>"}e&&O==="hair"&&(t+='<p class="muted small" style="margin:0">Robots don\u2019t have hair. Choose a hat in \u201CHats &amp; glasses\u201D instead!</p>'),l("look-body").innerHTML=t}function V(){l("c-pers").innerHTML=Object.entries(A).map(([e,a])=>`<button data-p="${e}" class="${i.personality===e?"on":""}"><b>${a.icon} ${a.name}</b><span class="d">${Q(a.desc)}</span><i>\u201C${Q(P(e,"praise",{},()=>0))}\u201D</i></button>`).join("")}function B(){l("c-elo").value=i.elo,l("c-elo-v").textContent=i.elo+" Elo",l("c-elo-d").textContent="\xB7 "+ae(i.elo),l("c-style").innerHTML=Object.entries(T).map(([e,a])=>`<button class="chip${i.style===e?" on":""}" data-s="${e}">${Q(a.name)}</button>`).join(""),l("c-style-d").textContent=T[i.style].desc}function _(){for(let e of["warn","after","explain","praise"])l("h-"+e).checked=!!i.help[e];l("c-talk").innerHTML=Object.entries(Z).map(([e,a])=>`<button class="chip${i.talk===e?" on":""}" data-t="${e}">${Q(a)}</button>`).join("")}function Y(){l("c-name").value=i.name,J(),H(),V(),B(),_()}function g(){i=b(i),I(i),J(),clearTimeout(W),l("pv-saved").textContent="Saving\u2026",W=setTimeout(z,700)}async function z(){let e=M===!1?"guest":await j(i);e==="guest"&&(M=!1),l("pv-saved").textContent=e==="saved"?"\u2713 Saved to your account":e==="guest"?"\u2713 Saved on this device. Log in to keep your coach on all your devices.":"Saved on this device (couldn\u2019t reach the server)."}function ne(){let e=r=>r[Math.floor(Math.random()*r.length)],a=r=>Array.isArray(r)?r[0]:r,t=Math.random()<.15,n={kind:t?"robot":"person"};for(let r of Object.keys(x.look))r!=="kind"&&(n[r]=a(e(r==="skin"&&t?d.metal:d[r])));Math.random()<.55&&(n.hat="none"),Math.random()<.5&&(n.glasses="none"),Math.random()<.6&&(n.facial="none"),i.look=n}function ie(){Y(),E(),l("c-name").addEventListener("input",()=>{i.name=l("c-name").value,g()}),l("c-name").addEventListener("blur",()=>{l("c-name").value=i.name,E()}),l("look-tabs").addEventListener("click",e=>{let a=e.target.closest("[data-tab]");a&&(O=a.dataset.tab,H())}),l("look-body").addEventListener("click",e=>{let a=e.target.closest("[data-k]");if(!a)return;let t=a.dataset.k,n=a.dataset.v;i.look[t]=n,t==="kind"&&(i.look.skin=n==="robot"?d.metal.includes(i.look.skin)?i.look.skin:d.metal[0]:d.skin.includes(i.look.skin)?i.look.skin:d.skin[1]),g(),H()}),l("c-pers").addEventListener("click",e=>{let a=e.target.closest("[data-p]");a&&(i.personality=a.dataset.p,g(),V(),E())}),l("c-elo").addEventListener("input",()=>{i.elo=+l("c-elo").value,g(),B()}),l("c-style").addEventListener("click",e=>{let a=e.target.closest("[data-s]");a&&(i.style=a.dataset.s,g(),B())}),l("c-talk").addEventListener("click",e=>{let a=e.target.closest("[data-t]");a&&(i.talk=a.dataset.t,g(),_())});for(let e of["warn","after","explain","praise"])l("h-"+e).addEventListener("change",()=>{i.help[e]=l("h-"+e).checked,g()});l("pv-random").onclick=()=>{ne(),g(),H()},l("pv-reset").onclick=()=>{confirm("Start again with the default coach?")&&(i=b(JSON.parse(JSON.stringify(x))),g(),Y(),E())},l("pv-play").onclick=async()=>{clearTimeout(W),I(i),l("pv-play").disabled=!0,M!==!1&&await j(i),location.href="/?coach="+l("pv-color").value},K().then(e=>{M=e!==null||M,e?(i=e,Y(),E(),l("pv-saved").textContent="\u2713 Saved to your account"):fetch("/api/me",{credentials:"same-origin"}).then(a=>{M=a.ok,a.ok&&R()&&z()}).catch(()=>{})}),window.__coach={get coach(){return i}}}document.addEventListener("DOMContentLoaded",ie);})();
+</script>
+</body>
+</html>

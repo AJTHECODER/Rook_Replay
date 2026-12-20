@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>Your coach · CheckBlitz</title>
+<meta name="description" content="Build your own chess coach: choose its look, name, personality, strength and style, then play against it while it coaches you.">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:1080px; margin:0 auto; padding:14px 12px 48px; }
+h1 { font-size:22px; margin:4px 0 2px; } a { color:var(--accent); }
+.lead { margin:0 0 14px; color:var(--muted); }
+button, select, input { font:inherit; color:var(--text); }
+button { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; cursor:pointer; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:800; }
+.layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
+@media (min-width: 860px) { .layout { grid-template-columns:320px minmax(0,1fr); align-items:start; } .preview { position:sticky; top:64px; } }
+.card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:12px; }
+.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 10px; }
+.preview { text-align:center; }
+.preview .av { display:flex; justify-content:center; margin:4px 0 8px; }
+.preview .av svg { width:200px; height:200px; filter:drop-shadow(0 6px 18px rgba(0,0,0,.3)); }
+.pv-name { font-size:22px; font-weight:800; }
+.pv-tags { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; margin:6px 0 10px; }
+.tag { font-size:12px; font-weight:700; background:var(--panel2); border-radius:999px; padding:3px 9px; }
+.bubble { position:relative; background:var(--panel2); border-radius:12px; padding:10px 12px; margin:6px 0 12px; font-size:14px; text-align:left; min-height:44px; }
+.bubble::before { content:""; position:absolute; top:-8px; left:50%; margin-left:-8px; border:8px solid transparent; border-top:0; border-bottom-color:var(--panel2); }
+.play-row { display:flex; gap:8px; } .play-row select { flex:none; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px; }
+.play-row .primary { flex:1; padding:11px 12px; font-size:16px; }
+.saved { font-size:12px; color:var(--muted); margin-top:8px; min-height:16px; }
+.small-row { display:flex; gap:8px; justify-content:center; margin-top:8px; flex-wrap:wrap; } .small-row button { font-size:13px; padding:6px 10px; }
+label.fl { display:block; font-weight:700; margin:12px 0 6px; } label.fl:first-child { margin-top:0; }
+.name-in { width:100%; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:16px; }
+.opts { display:flex; flex-wrap:wrap; gap:8px; }
+.thumb { display:flex; flex-direction:column; align-items:center; gap:2px; width:76px; padding:5px 3px 6px; background:var(--panel2); border:2px solid transparent; border-radius:10px; font-size:11px; font-weight:600; color:var(--muted); }
+.thumb svg { width:54px; height:54px; } .thumb.on { border-color:var(--accent); color:var(--text); }
+.sw { width:34px; height:34px; border-radius:50%; border:3px solid transparent; padding:0; box-shadow:inset 0 0 0 1px rgba(0,0,0,.25); }
+.sw.on { border-color:var(--text); box-shadow:0 0 0 2px var(--accent); }
+.chip { border-radius:999px; padding:7px 13px; font-weight:600; } .chip.on { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:800; }
+.pers { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:8px; }
+.pers button { text-align:left; padding:10px 12px; border:2px solid transparent; background:var(--panel2); border-radius:10px; }
+.pers button.on { border-color:var(--accent); }
+.pers b { display:block; font-size:15px; } .pers .d { display:block; font-size:12px; color:var(--muted); margin-top:2px; } .pers i { display:block; font-size:12px; margin-top:6px; font-style:normal; color:var(--text); opacity:.85; }
+.range { width:100%; accent-color:var(--accent); }
+.elo-big { font-size:20px; font-weight:800; } .muted { color:var(--muted); } .small { font-size:13px; }
+.tog { display:flex; align-items:flex-start; gap:10px; padding:9px 0; border-top:1px solid var(--line); cursor:pointer; } .tog:first-of-type { border-top:0; }
+.tog input { width:20px; height:20px; margin:1px 0 0; accent-color:var(--accent); flex:none; }
+.tog b { display:block; } .tog span.d { display:block; font-size:12px; color:var(--muted); }
+.note { font-size:13px; color:var(--muted); background:var(--panel2); border-radius:10px; padding:10px 12px; }
+.tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.tabs button { border-radius:999px; padding:6px 12px; font-size:13px; font-weight:700; } .tabs button.on { background:var(--accent); border-color:var(--accent); color:#102010; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🧑‍🏫 Your coach</h1>
+  <p class="lead">Build your own coach, then play against it. It plays at the strength you choose and coaches you while you play.</p>
+  <div class="layout">
+    <div class="preview">
+      <div class="card">
+        <div class="av" id="pv-av"></div>
+        <div class="pv-name" id="pv-name"></div>
+        <div class="pv-tags" id="pv-tags"></div>
+        <div class="bubble" id="pv-say"></div>
+        <div class="play-row">
+          <select id="pv-color" aria-label="Your colour"><option value="random">🎲 Random</option><option value="white">♔ White</option><option value="black">♚ Black</option></select>
+          <button class="primary" id="pv-play">▶ Play</button>
+        </div>
+        <div class="small-row"><button id="pv-random">🎲 Random look</button><button id="pv-reset">↺ Start again</button></div>
+        <div class="saved" id="pv-saved"></div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>1. Name</h2>
+        <input class="name-in" id="c-name" maxlength="20" placeholder="Give your coach a name" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="card">
+        <h2>2. Look</h2>
+        <div class="tabs" id="look-tabs"></div>
+        <div id="look-body"></div>
+      </div>
+      <div class="card">
+        <h2>3. Personality</h2>
+        <div class="pers" id="c-pers"></div>
+      </div>
+      <div class="card">
+        <h2>4. Strength and style</h2>
+        <div><span class="elo-big" id="c-elo-v"></span> <span class="muted" id="c-elo-d"></span></div>
+        <input type="range" class="range" id="c-elo" min="100" max="2800" step="100" aria-label="Coach strength (Elo)">
+        <div class="muted small" style="display:flex;justify-content:space-between"><span>100 · just learning</span><span>2800 · grandmaster</span></div>
+        <label class="fl">Playing style</label>
+        <div class="opts" id="c-style"></div>
+        <div class="muted small" id="c-style-d" style="margin-top:6px"></div>
+      </div>
+      <div class="card">
+        <h2>5. How it helps you</h2>
+        <label class="tog"><input type="checkbox" id="h-warn"><span><b>Warn me before big mistakes</b><span class="d">Stops you before you lose a piece or walk into mate, and lets you choose another move.</span></span></label>
+        <label class="tog"><input type="checkbox" id="h-after"><span><b>Tell me what went wrong</b><span class="d">If you play a mistake anyway, it explains what it cost.</span></span></label>
+        <label class="tog"><input type="checkbox" id="h-explain"><span><b>Explain its own moves</b><span class="d">Says what it’s doing: attacking, castling, taking the centre.</span></span></label>
+        <label class="tog"><input type="checkbox" id="h-praise"><span><b>Praise my good moves</b><span class="d">Cheers when you find the best move.</span></span></label>
+        <label class="fl">How chatty</label>
+        <div class="opts" id="c-talk"></div>
+        <p class="note" style="margin:12px 0 0">Games against your coach are practice games, so they don’t change your rating. To play a rated game, choose a normal bot.</p>
+      </div>
+    </div>
+  </div>
+</div>
+<script>/*__APP__*/</script>
+</body>
+</html>

@@ -75,6 +75,8 @@ await page('repertoire.js', 'repertoire.html', 'repertoire.html');
 await page('play.js', 'play.html', 'play.html');
 await page('tournaments.js', 'tournaments.html', 'tournaments.html');
 await page('vision.js', 'vision.html', 'vision.html');
+await page('coach.js', 'coach.html', 'coach.html');
+await page('ladder.js', 'ladder.html', 'ladder.html');
 await page('quiz.js', 'quiz.html', 'quiz.html');
 await page('gotw.js', 'gotw.html', 'gotw.html');
 await page('achievements.js', 'achievements.html', 'achievements.html');

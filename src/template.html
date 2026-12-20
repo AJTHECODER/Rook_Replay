@@ -186,6 +186,26 @@ details.fold[open] > summary { margin-bottom:10px; }
 .quick a, .quick button { display:flex; align-items:center; justify-content:center; text-align:center; font-size:13px; padding:8px 6px; border:1px solid var(--line); border-radius:8px; background:var(--panel2); color:var(--text); text-decoration:none; width:100%; margin:0; }
 .why.idea { border-left:3px solid #f2c94c; padding-left:8px; margin-top:6px; } .why.idea.locked { color:var(--muted); } .why.idea a { color:#f2c94c; font-weight:700; }
 #coach-btn.on { background:#2f4a2a; border-color:#7fb069; color:#cfeec0; font-weight:700; }
+/* Your coach: avatar + speech bubble above the board. */
+.coach-talk[hidden], .ladder-note[hidden] { display:none !important; }
+.coach-talk { display:flex; gap:10px; align-items:flex-start; margin:2px 0 8px; }
+.coach-talk .ct-av { flex:none; width:56px; height:56px; } .coach-talk .ct-av svg { width:56px; height:56px; display:block; }
+.coach-talk .ct-bub { position:relative; flex:1; min-width:0; min-height:56px; background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:6px 12px 8px; font-size:14px; line-height:1.4; }
+.coach-talk .ct-bub::before { content:""; position:absolute; left:-8px; top:18px; border:8px solid transparent; border-left:0; border-right-color:var(--line); }
+.coach-talk .ct-bub::after { content:""; position:absolute; left:-6px; top:19px; border:7px solid transparent; border-left:0; border-right-color:var(--panel2); }
+.coach-talk .ct-name { font-size:12px; font-weight:800; color:var(--muted); display:flex; justify-content:space-between; gap:8px; }
+.coach-talk .ct-name a { font-weight:600; color:var(--muted); }
+.coach-talk .ct-say div + div { margin-top:3px; }
+.coach-talk .ct-bub.warn { border-color:#e5604f; background:#3d2220; } .coach-talk .ct-bub.warn::after { border-right-color:#3d2220; } .coach-talk .ct-bub.warn::before { border-right-color:#e5604f; }
+html[data-theme="light"] .coach-talk .ct-bub.warn { background:#fbe3e0; } html[data-theme="light"] .coach-talk .ct-bub.warn::after { border-right-color:#fbe3e0; }
+.ct-dots i { display:inline-block; width:7px; height:7px; margin:8px 3px 0 0; border-radius:50%; background:var(--muted); animation:ctdot 1s infinite ease-in-out; }
+.ct-dots i:nth-child(2) { animation-delay:.15s; } .ct-dots i:nth-child(3) { animation-delay:.3s; }
+@keyframes ctdot { 0%, 80%, 100% { opacity:.25; transform:translateY(0); } 40% { opacity:1; transform:translateY(-3px); } }
+.mini-av svg { width:22px; height:22px; vertical-align:-6px; border-radius:50%; }
+.bot-card .bot-av svg { width:44px; height:44px; display:block; } .bot-card a { color:var(--accent); }
+.ladder-note { background:var(--panel); border-left:3px solid #c9a46b; border-radius:8px; padding:8px 12px; margin:0 0 8px; font-size:14px; } .ladder-note a { color:var(--accent); font-weight:700; margin-left:4px; }
+.ladder-note.win { border-left-color:var(--accent); background:#24361f; } html[data-theme="light"] .ladder-note.win { background:#e3f2da; }
+
 </style>
 </head>
 <body data-app="main">
@@ -194,7 +214,9 @@ details.fold[open] > summary { margin-bottom:10px; }
     <div class="sub" id="pos-label"></div>
     <div class="status" id="status">Loading…</div>
     <div class="goal" id="goal" hidden></div>
+    <div class="ladder-note" id="ladder-note" hidden></div>
     <button id="stop-book" hidden title="End the book line and play on against Stockfish">⏹ Stop book moves</button>
+    <div class="coach-talk" id="coach-talk" hidden><div class="ct-av" id="ct-av"></div><div class="ct-bub"><div class="ct-name"><span id="ct-name"></span><a href="/coach">Edit coach</a></div><div class="ct-say" id="ct-say"></div></div></div>
     <div class="pline"><div class="capline" id="cap-top"></div><div class="clock" id="clock-top" hidden></div></div>
     <div class="bwrap"><div class="evbar" id="rv-evbar" hidden><i></i><span></span></div><div id="board" class="bd" aria-label="Chess board"></div></div>
     <div class="pline"><div class="capline" id="cap-bot"></div><div class="clock" id="clock-bot" hidden></div></div>
