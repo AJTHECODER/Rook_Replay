@@ -2310,6 +2310,7 @@ async function startReview(g, opts = {}) {
   R.done = true;
   if (headless) return finishBackgroundReview(R);
   render();
+  if (gifAfterReview) { gifAfterReview = false; setTimeout(() => gifHandoff(R), 300); }
   saveMistakes(R);
   if (R.gameId && R.mine) {
     // Count my brilliant and great moves in this game toward my lifetime totals.
@@ -2407,6 +2408,31 @@ async function startPracticeFromDb(index, side) {
   history.replaceState(null, '', '/');
   startGame('standard', 518, custom.side, { opening: custom.id, customOpening: custom });
 }
+// Hand a finished review to the GIF maker: the positions, each move's label (brilliant, book…) and the evaluation.
+let gifAfterReview = false;
+function gifHandoff(rv) {
+  const bot = rv.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(rv.preset || '') ? `Stockfish ${rv.preset.slice(1)}` : 'Stockfish';
+  const you = rv.you || (me ? me.username : 'You');
+  const names = rv.names ? [rv.names.white, rv.names.black] : rv.player === 'black' ? [bot, you] : [you, bot];
+  const o = rv.outcome;
+  const result = o ? (o.winner === 'white' ? '1-0' : o.winner === 'black' ? '0-1' : '½-½') : '';
+  // Evaluation from White's side for every position: win chance (0-100) and a short score like +1.4 or M3.
+  const evals = rv.positions.map((p, i) => {
+    const r = rv.results[i]; if (!r) return null;
+    const flip = p.turn === 'white' ? 1 : -1, w = p.turn === 'white' ? r.w : 100 - r.w;
+    let txt = '';
+    if (r.end) txt = r.end === 'draw' ? '½' : r.end === 'white' ? '1-0' : '0-1';
+    else if (r.sc && r.sc.type === 'mate') txt = (r.sc.value * flip > 0 ? '' : '-') + 'M' + Math.abs(r.sc.value);
+    else if (r.sc) { const v = r.sc.value * flip / 100; txt = (v > 0 ? '+' : '') + (Math.abs(v) >= 10 ? Math.round(v) : v.toFixed(1)); }
+    return { w: Math.round(w * 10) / 10, txt };
+  });
+  const data = { v: 1, t: Date.now(), white: names[0], black: names[1], result, variant: rv.variant || 'standard',
+    flip: rv.player === 'black' && !rv.names, fens: rv.positions.map(p => makeFen(p.toSetup())), last: rv.history.map(h => h.uci),
+    labels: rv.history.map(h => `${h.moveNumber}${h.color === 'black' ? '…' : '.'} ${h.san}`), sans: rv.history.map(h => h.san),
+    cls: rv.moves.map(m => m ? m.cls : null), evals };
+  try { localStorage.setItem('cb-gif-review', JSON.stringify(data)); } catch (e) { flash('Could not pass the game to the GIF maker (storage is full or blocked).'); return; }
+  location.href = '/gif?from=review';
+}
 async function openSavedGame(id) {
   try {
     const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
@@ -2432,6 +2458,7 @@ function renderReviewPanel() {
     : !engineIsReady() ? 'Loading Stockfish…' : rv.phase === 'verify' ? `Double-checking the key moves… ${Math.round((rv.progress || 0) * 100)}%` : `Analysing every move… ${Math.round((rv.progress || 0) * 100)}%`;
   $('rv-summary').hidden = !rv.done;
   if (!rv.done) return;
+  $('rv-gif').onclick = () => gifHandoff(rv);
   renderReport(rv);
   renderReviewTools(rv);
   const L = rv.learn, le = $('rv-learn');
@@ -3005,7 +3032,7 @@ function boot() {
     startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine' });
     flash(`🎯 Playing the ${DIFFICULTY[state.preset].elo} bot, the level the test suggested. Good luck!`, false, 6000);
   }
-  else if (q.get('review')) openSavedGame(q.get('review'));
+  else if (q.get('review')) { if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞️ Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } openSavedGame(q.get('review')); }
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
   else if (q.get('explore')) exploreDbGame(q.get('explore'));
   else if (q.get('lichess')) exploreLichessGame(q.get('lichess'), q.get('db'));

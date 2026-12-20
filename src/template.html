@@ -150,6 +150,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 #rv-notes { width: 100%; margin: 6px 0 0; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; font-size: 14px; resize: vertical; }
 .rv-notes-wrap { position: relative; } #rv-notes-status { position: absolute; right: 8px; bottom: 6px; font-size: 11px; }
 .card-btn { display:block; margin-top:8px; width:100%; padding:10px 12px; border-radius:10px; border:0; background:#26c2a3; color:#06221c; font-weight:800; cursor:pointer; }
+.rv-gif { margin: 8px 0; } .rv-gif button { width: 100%; }
 #rv-tools { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; } #rv-share-out { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 #rv-share-out input { flex: 1; min-width: 160px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
 .sq.pre::before { content: ""; position: absolute; inset: 0; background: rgba(61, 139, 253, .42); z-index: 0; pointer-events: none; }
@@ -247,6 +248,7 @@ details.fold[open] > summary { margin-bottom:10px; }
         <svg id="rv-graph" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
         <div id="rv-note"></div>
         <div class="rv-notes-wrap"><textarea id="rv-notes" rows="2" hidden></textarea><span class="muted" id="rv-notes-status"></span></div>
+        <div class="rv-gif"><button id="rv-gif" type="button">🎞️ Make a GIF of this game</button></div>
         <div id="rv-tools" hidden><button id="rv-share">🔗 Share this game</button><span id="rv-share-out"></span></div>
         <div id="rv-learn" hidden></div>
         <div id="rv-report" class="rp" hidden></div>
