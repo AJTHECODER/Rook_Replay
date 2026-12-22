@@ -5905,6 +5905,35 @@ async function adminErrorsAction(request, env) {
   return adminErrors(env);
 }
 var CONTACT_TABLE = "CREATE TABLE IF NOT EXISTS contact_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, reply_to TEXT, topic TEXT, message TEXT NOT NULL, ip_hash TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)";
+var TURNSTILE_SITE_KEY = "0x4AAAAAAG8dFCORg9ngeTNo";
+var TURNSTILE_HOSTS = ["checkblitz.com", "www.checkblitz.com"];
+async function turnstileProblem(request, env, token, action) {
+  if (!env.TURNSTILE_SECRET) return null;
+  if (typeof token !== "string" || !token || token.length > 2048) return err("The spam check wasn\u2019t finished. Please reload the page and try again.", 403);
+  let r;
+  try {
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      signal: AbortSignal.timeout(1e4),
+      body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token, remoteip: request.headers.get("cf-connecting-ip") || "" })
+    });
+    r = await res.json();
+  } catch (e) {
+    console.error("Turnstile: could not reach siteverify", String(e));
+    return err("The spam check isn\u2019t answering right now. Please try again in a minute.", 503);
+  }
+  if (r.success && r.action === action && TURNSTILE_HOSTS.includes(r.hostname)) return null;
+  const codes = r["error-codes"] || [];
+  console.error("Turnstile: refused", JSON.stringify({ codes, action: r.action, hostname: r.hostname }));
+  if (codes.some((c) => c === "invalid-input-secret" || c === "missing-input-secret")) return err("The spam check isn\u2019t set up correctly on our side. Please try again later.", 503);
+  return err("The spam check didn\u2019t pass. Please try again.", 403);
+}
+async function contactPage(res, env) {
+  const on = !!env.TURNSTILE_SECRET;
+  const r = new Response((await res.text()).replace("__TURNSTILE_KEY__", on ? TURNSTILE_SITE_KEY : ""), res);
+  if (on) for (const h of ["Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy"]) r.headers.delete(h);
+  return r;
+}
 async function contactSend(request, env) {
   const b = await readJson(request);
   if (b.website) return json({ ok: true });
@@ -5917,6 +5946,8 @@ async function contactSend(request, env) {
   const ipHash = (await sha256("contact:" + (request.headers.get("cf-connecting-ip") || "unknown"))).slice(0, 32), t = now();
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM contact_messages WHERE ip_hash = ? AND t > ?").bind(ipHash, t - 864e5).first();
   if (n.n >= 5) return err("You\u2019ve sent a lot of messages today. Please try again tomorrow.", 429);
+  const spam = await turnstileProblem(request, env, b.turnstile, "contact");
+  if (spam) return spam;
   const u = await currentUser(request, env).catch(() => null);
   const topic = ["help", "payment", "refund", "bug", "idea", "other"].includes(b.topic) ? b.topic : "other";
   await env.DB.prepare("INSERT INTO contact_messages (t, user_id, name, reply_to, topic, message, ip_hash) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(t, u ? u.id : null, String(b.name || "").trim().slice(0, 80) || null, replyTo || null, topic, message, ipHash).run();
@@ -6105,7 +6136,8 @@ Sitemap: ${url.origin}/sitemap-games.xml
     }
     if (clean === "/privacy") return publicPage(await page(env, request, "/privacy"), url.origin);
     if (clean === "/credits") return publicPage(await page(env, request, "/credits"), url.origin);
-    if (clean === "/terms" || clean === "/refunds" || clean === "/contact") return publicPage(await page(env, request, clean), url.origin);
+    if (clean === "/contact") return contactPage(await publicPage(await page(env, request, clean), url.origin), env);
+    if (clean === "/terms" || clean === "/refunds") return publicPage(await page(env, request, clean), url.origin);
     if (clean === "/game-of-the-week") return publicPage(await page(env, request, "/gotw"), url.origin);
     if (clean === "/guest") {
       const keep = new URLSearchParams();
