@@ -873,6 +873,87 @@ async function leaderboardsApi(env, user) {
     rush3: mark(rush3.results), rush5: mark(rush5.results), challenge,
   }, 200, { 'cache-control': 'no-store' });
 }
+// ------------------------------------------------------------ puzzles from the YouTube Shorts
+// An admin makes a puzzle from a position in a video: title, YouTube link, the position (FEN) and the solution
+// (moves in normal notation, solver first). Each gets a page, /v/<id>, to link in the video description.
+// Nothing else on the site links to these pages.
+let videoTable = false;
+async function ensureVideoTable(env) {
+  if (videoTable) return;
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS video_puzzles (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, video TEXT NOT NULL,
+    fen TEXT NOT NULL, moves TEXT NOT NULL, created_at INTEGER NOT NULL, views INTEGER NOT NULL DEFAULT 0, solves INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0)`).run();
+  videoTable = true;
+}
+function youtubeId(u) {
+  u = String(u || '').trim();
+  const m = u.match(/(?:youtu\.be\/|youtube\.com\/(?:shorts\/|watch\?(?:.*&)?v=|embed\/|live\/))([A-Za-z0-9_-]{11})/) || u.match(/^([A-Za-z0-9_-]{11})$/);
+  return m ? m[1] : null;
+}
+// Check a solution: legal moves from the position, solver first, ending on the solver's move. Returns UCI moves.
+function checkSolution(fen, sanText) {
+  const setup = parseFen(String(fen || '').trim());
+  if (setup.isErr) return { error: 'That position (FEN) isn’t valid. Copy it from the analysis board.' };
+  const start = Chess.fromSetup(setup.value);
+  if (start.isErr) return { error: 'That position isn’t a legal chess position.' };
+  const pos = start.value, startFen = makeFen(pos.toSetup()), ucis = [];
+  const sans = String(sanText || '').replace(/\d+\.(\.\.)?/g, ' ').split(/\s+/).filter(t => t && t !== '…' && t !== '...');
+  if (!sans.length) return { error: 'Add the solution moves, for example: Qxf7+ Kxf7 Bc4#' };
+  if (sans.length % 2 === 0) return { error: 'The solution should end with the solver’s move (an odd number of moves: your move, their reply, your move…).' };
+  for (const s of sans) {
+    const m = parseSan(pos, s);
+    if (!m) return { error: `“${s}” isn’t a legal move in that position.` };
+    ucis.push(makeUci(m)); pos.play(m);
+  }
+  return { moves: ucis.join(' '), fen: startFen };
+}
+async function adminVideoPuzzles(request, env, method) {
+  await ensureVideoTable(env);
+  if (method === 'POST') {
+    const b = await readJson(request);
+    const title = String(b.title || '').trim().slice(0, 100), video = youtubeId(b.video);
+    if (!title) return err('Give the puzzle a title.');
+    if (!video) return err('That doesn’t look like a YouTube link. Paste the Short’s link (youtube.com/shorts/…).');
+    const sol = checkSolution(b.fen, b.solution);
+    if (sol.error) return err(sol.error);
+    const r = await env.DB.prepare('INSERT INTO video_puzzles (title, video, fen, moves, created_at) VALUES (?, ?, ?, ?, ?)').bind(title, video, sol.fen, sol.moves, now()).run();
+    const id = r.meta.last_row_id;
+    return json({ ok: true, id, link: 'https://checkblitz.com/v/' + id });
+  }
+  const { results } = await env.DB.prepare('SELECT id, title, video, views, solves, hidden, created_at FROM video_puzzles ORDER BY id DESC LIMIT 200').all();
+  return json({ puzzles: results });
+}
+async function videoPuzzlePage(env, request, id) {
+  await ensureVideoTable(env);
+  const v = await env.DB.prepare('SELECT * FROM video_puzzles WHERE id = ? AND hidden = 0').bind(id).first();
+  if (!v) return new Response('Puzzle not found', { status: 404 });
+  await env.DB.prepare('UPDATE video_puzzles SET views = views + 1 WHERE id = ?').bind(id).run();
+  const side = (v.fen.split(' ')[1] || 'w') === 'w' ? 'White' : 'Black';
+  const n = Math.ceil(v.moves.split(' ').length / 2);
+  const canon = 'https://checkblitz.com/v/' + v.id, watch = 'https://www.youtube.com/shorts/' + v.video;
+  const title = `${v.title} · Chess puzzle · CheckBlitz`;
+  const desc = `Chess puzzle from a Rook_Replay Short: ${side} to play and win${n > 1 ? ` in ${n} moves` : ''}. Solve it, then watch the video.`;
+  const head = `<meta name="description" content="${htmlEsc(desc)}">
+<link rel="canonical" href="${canon}">
+<meta property="og:type" content="article"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${htmlEsc(v.title)}">
+<meta property="og:description" content="${htmlEsc(desc)}"><meta property="og:url" content="${canon}">
+<meta property="og:image" content="https://img.youtube.com/vi/${v.video}/hqdefault.jpg"><meta name="twitter:card" content="summary_large_image">`;
+  const content = `<h1>${htmlEsc(v.title)}</h1>
+<p class="sub">From a Rook_Replay Short · <b>${side} to play</b>${n > 1 ? ` · ${n} moves to find` : ''}</p>
+<div class="layout">
+  <div><div id="board"></div></div>
+  <div>
+    <div class="card"><div class="status" id="status">Loading…</div>
+      <div class="ctrl2"><button id="b-hint" type="button">💡 Hint</button><button id="b-answer" type="button">Show answer</button><button id="b-again" type="button">↺ Retry</button></div>
+      <div id="after" hidden></div></div>
+    <div class="card"><h2>The video</h2>
+      <a class="yt" href="${watch}" target="_blank" rel="noopener"><img src="https://img.youtube.com/vi/${v.video}/hqdefault.jpg" alt="${htmlEsc(v.title)} (YouTube Short)" loading="lazy"><span>▶ Watch the Short on YouTube</span></a>
+      <p class="muted small" style="margin:8px 0 0">Try the puzzle first, then watch the video to see the idea explained.</p></div>
+  </div>
+</div>
+<script type="application/json" id="vp-data">${JSON.stringify({ id: v.id, fen: v.fen, moves: v.moves.split(' '), watch }).replace(/</g, '\\u003c')}</script>`;
+  const tpl = await (await page(env, request, '/vpuzzle')).text();
+  return new Response(fillTemplate(tpl, head, content, title), { headers: pageHeaders });
+}
 // ------------------------------------------------------------ plans: Free and Pro
 // Free accounts get daily limits on some features; Pro (and admins) have none. Days reset at midnight India time.
 // Pro is given with codes that an admin creates (until online payments are set up).
@@ -2141,6 +2222,7 @@ async function handleApi(request, env, path) {
   if (path === '/api/contact' && method === 'POST') return contactSend(request, env);
   const user = await currentUser(request, env);
   if (path === '/api/challenge' && method === 'GET') return challengeApi(env, user);
+  { const vs = path.match(/^\/api\/video-puzzles\/(\d+)\/solved$/); if (vs && method === 'POST') { await ensureVideoTable(env); await env.DB.prepare('UPDATE video_puzzles SET solves = solves + 1 WHERE id = ?').bind(parseInt(vs[1], 10)).run(); return json({ ok: true }); } }
   if (path === '/api/leaderboards' && method === 'GET') return leaderboardsApi(env, user);
   if (path === '/api/push/key' && method === 'GET') return json({ key: (await vapidKeys(env)).public_key });
   if (path === '/api/push/subscribe' && method === 'POST') return pushSubscribe(request, env, user);
@@ -2239,6 +2321,8 @@ async function handleApi(request, env, path) {
     if (user.role !== 'admin') return err('Admins only.', 403);
     if (path === '/api/admin/codes' && method === 'GET') return adminListCodes(env);
     if (path === '/api/admin/pro-codes' && method === 'GET') return adminProCodes(env);
+    if (path === '/api/admin/video-puzzles' && (method === 'GET' || method === 'POST')) return adminVideoPuzzles(request, env, method);
+    { const vh = path.match(/^\/api\/admin\/video-puzzles\/(\d+)\/hide$/); if (vh && method === 'POST') { await ensureVideoTable(env); const b = await readJson(request); await env.DB.prepare('UPDATE video_puzzles SET hidden = ? WHERE id = ?').bind(b.hidden ? 1 : 0, parseInt(vh[1], 10)).run(); return json({ ok: true }); } }
     if (path === '/api/admin/pro-codes' && method === 'POST') return adminMakeProCodes(request, env, user);
     if (path === '/api/admin/codes' && method === 'POST') return adminCreateCodes(request, env, user);
     let m = path.match(/^\/api\/admin\/codes\/([A-Za-z0-9-]+)$/);
@@ -2274,6 +2358,26 @@ async function page(env, request, name) {
   url.pathname = name;
   url.search = '';
   return isolate(await env.ASSETS.fetch(new Request(url.toString(), { method: 'GET', headers: request.headers })));
+}
+// A video file. Safari only plays videos from servers that answer Range requests with the asked-for part
+// (206), and seeking needs it in every browser, so the part is cut out here if the asset server sent it all.
+async function videoFile(env, request) {
+  const res = await env.ASSETS.fetch(new Request(request.url, { method: 'GET' }));
+  if (res.status !== 200) return isolate(res);
+  const r = isolate(res);
+  r.headers.set('content-type', 'video/mp4');
+  r.headers.set('accept-ranges', 'bytes');
+  r.headers.set('cache-control', 'public, max-age=86400');
+  const m = (request.headers.get('range') || '').match(/^bytes=(\d*)-(\d*)$/);
+  if (!m || (!m[1] && !m[2])) return request.method === 'HEAD' ? new Response(null, r) : r;
+  const buf = await res.arrayBuffer(), size = buf.byteLength;
+  const start = m[1] ? +m[1] : Math.max(0, size - +m[2]);
+  const end = m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1;
+  const headers = new Headers(r.headers);
+  if (start >= size || start > end) { headers.set('content-range', `bytes */${size}`); headers.delete('content-length'); return new Response(null, { status: 416, headers }); }
+  headers.set('content-range', `bytes ${start}-${end}/${size}`);
+  headers.set('content-length', String(end - start + 1));
+  return new Response(request.method === 'HEAD' ? null : buf.slice(start, end + 1), { status: 206, headers });
 }
 // Public pages: fill in the site address (for search engines and link previews), and tell the
 // offline cache not to keep them, so a logged-out page never replaces the app's saved copy of "/".
@@ -2825,6 +2929,8 @@ async function handle(request, env, ctx) {
       if (r.ok) r.headers.set('cache-control', 'public, max-age=86400');
       return r;
     }
+    // The tour video on the landing page (public).
+    if (/^\/video\/[a-z0-9-]+\.mp4$/.test(path) && (request.method === 'GET' || request.method === 'HEAD')) return videoFile(env, request);
     // Search engines: only the public pages are listed; everything else needs a login anyway.
     // The embeddable daily puzzle (shown inside other websites) and the page that explains it.
     if ((path === '/embed/daily' || path === '/embed') && (request.method === 'GET' || request.method === 'HEAD')) {
@@ -2836,8 +2942,9 @@ async function handle(request, env, ctx) {
     }
     if (path === '/sitemap-games.xml' && env.DB) return gamesSitemap(env);
     if (env.DB && (path === '/games' || path === '/games/')) return gamesIndex(env, request);
-    // The puzzles from the YouTube Shorts were removed. Old links (video descriptions, search results) go to the puzzles page.
-    if (/^\/(videos\/?|v\/\d+)$/.test(path)) return Response.redirect(new URL('/puzzles', request.url).toString(), 302);
+    // The list of video puzzles was removed; old links to it go to the puzzles page.
+    if (path === '/videos' || path === '/videos/') return Response.redirect(new URL('/puzzles', request.url).toString(), 302);
+    { const vm = path.match(/^\/v\/(\d+)$/); if (vm && env.DB) return videoPuzzlePage(env, request, parseInt(vm[1], 10)); }
     { const gm = path.match(/^\/games\/(\d+)(?:-[a-z0-9-]*)?$/); if (gm && env.DB) return gamePage(env, request, parseInt(gm[1], 10)); }
     if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /videos\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${url.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${url.origin}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
