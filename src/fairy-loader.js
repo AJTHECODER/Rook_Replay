@@ -64,6 +64,22 @@ function reportFailure(message) {
   } catch (e) { /* offline */ }
 }
 
+// The stand-in for browsers where Fairy-Stockfish can't run: multi-variant Stockfish 10 in one plain worker.
+// It knows every variant on the site except Bughouse.
+export function loadSimpleVariantEngine() {
+  const worker = new Worker('/engine/variants/stockfish.wasm.js');
+  const answered = new Promise((res, rej) => {
+    worker.onmessage = e => { if (String(e.data).startsWith('readyok')) res(worker); };
+    worker.onerror = () => rej(new Error('the stand-in engine did not load'));
+    worker.postMessage('isready');
+  });
+  return withLimit(answered, 60000, 'the stand-in engine did not start in time').catch(e => {
+    worker.terminate();
+    reportFailure(String((e && e.message) || e));
+    throw e;
+  });
+}
+
 export async function loadFairy() {
   try {
     if (typeof crossOriginIsolated !== 'undefined' && !crossOriginIsolated) throw new Error('page is not cross-origin isolated');

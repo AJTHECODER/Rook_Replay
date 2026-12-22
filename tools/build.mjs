@@ -104,6 +104,8 @@ mkdirSync('../public/engine', { recursive: true });
 for (const f of ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm']) copyFileSync('node_modules/stockfish/bin/' + f, '../public/engine/' + f);
 mkdirSync('../public/engine/fairy', { recursive: true });
 for (const f of ['stockfish.js', 'stockfish.wasm', 'stockfish.worker.js']) copyFileSync('node_modules/fairy-stockfish-nnue.wasm/' + f, '../public/engine/fairy/' + f);
+mkdirSync('../public/engine/variants', { recursive: true });
+for (const f of ['stockfish.wasm.js', 'stockfish.wasm']) copyFileSync('node_modules/stockfish.js/' + f, '../public/engine/variants/' + f);
 mkdirSync('../public/data', { recursive: true });
 copyFileSync('../src/openings-data.json', '../public/data/openings.json');
 // The Classic (cburnett) pieces are built into the pages as data; also write them as files for the opening pages.
