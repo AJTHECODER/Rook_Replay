@@ -131,3 +131,7 @@ CREATE TABLE IF NOT EXISTS repertoire (user_id INTEGER PRIMARY KEY, data TEXT NO
 
 -- Blindfold training: each player's record per level (1-5).
 CREATE TABLE IF NOT EXISTS blindfold_stats (user_id INTEGER NOT NULL, level INTEGER NOT NULL, wins INTEGER NOT NULL DEFAULT 0, draws INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, level));
+
+-- Short messages for one player, such as "the problem you wrote about is fixed" (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT, created_at INTEGER NOT NULL, seen_at INTEGER);
+CREATE INDEX IF NOT EXISTS idx_notices_user ON notices(user_id, seen_at);
