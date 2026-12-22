@@ -3095,6 +3095,41 @@ async function adminErrorsAction(request, env) {
 // ------------------------------------------------------------ contact form
 // Messages go to the admin page (there is no site email yet). At most 5 messages per network a day.
 const CONTACT_TABLE = 'CREATE TABLE IF NOT EXISTS contact_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, reply_to TEXT, topic TEXT, message TEXT NOT NULL, ip_hash TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)';
+// Spam check: Cloudflare Turnstile (https://developers.cloudflare.com/turnstile/). It is on only when the Worker
+// has a secret called TURNSTILE_SECRET (Cloudflare > Workers > learn > Settings > Variables and Secrets). Without
+// it the contact page has no widget and nothing is checked, so the form always works. Never put the secret in this
+// file: the repository is public. The site key below is public by design.
+const TURNSTILE_SITE_KEY = '0x4AAAAAAG8dFCORg9ngeTNo';
+const TURNSTILE_HOSTS = ['checkblitz.com', 'www.checkblitz.com'];
+// Returns null when the visitor passed, or the error response to send back.
+async function turnstileProblem(request, env, token, action) {
+  if (!env.TURNSTILE_SECRET) return null;
+  if (typeof token !== 'string' || !token || token.length > 2048) return err('The spam check wasn’t finished. Please reload the page and try again.', 403);
+  let r;
+  try {
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST', signal: AbortSignal.timeout(10000),
+      body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token, remoteip: request.headers.get('cf-connecting-ip') || '' }),
+    });
+    r = await res.json();
+  } catch (e) {
+    console.error('Turnstile: could not reach siteverify', String(e));
+    return err('The spam check isn’t answering right now. Please try again in a minute.', 503);
+  }
+  if (r.success && r.action === action && TURNSTILE_HOSTS.includes(r.hostname)) return null;
+  const codes = r['error-codes'] || [];
+  console.error('Turnstile: refused', JSON.stringify({ codes, action: r.action, hostname: r.hostname }));
+  if (codes.some(c => c === 'invalid-input-secret' || c === 'missing-input-secret')) return err('The spam check isn’t set up correctly on our side. Please try again later.', 503);
+  return err('The spam check didn’t pass. Please try again.', 403);
+}
+// The contact page, with the widget's site key filled in when the check is on. The widget comes from another
+// site, which the cross-origin isolation headers would block; this page doesn't use the engine, so it goes without them.
+async function contactPage(res, env) {
+  const on = !!env.TURNSTILE_SECRET;
+  const r = new Response((await res.text()).replace('__TURNSTILE_KEY__', on ? TURNSTILE_SITE_KEY : ''), res);
+  if (on) for (const h of ['Cross-Origin-Opener-Policy', 'Cross-Origin-Embedder-Policy']) r.headers.delete(h);
+  return r;
+}
 async function contactSend(request, env) {
   const b = await readJson(request);
   if (b.website) return json({ ok: true }); // honeypot: bots fill in the hidden field
@@ -3107,6 +3142,8 @@ async function contactSend(request, env) {
   const ipHash = (await sha256('contact:' + (request.headers.get('cf-connecting-ip') || 'unknown'))).slice(0, 32), t = now();
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM contact_messages WHERE ip_hash = ? AND t > ?').bind(ipHash, t - 86400000).first();
   if (n.n >= 5) return err('You’ve sent a lot of messages today. Please try again tomorrow.', 429);
+  const spam = await turnstileProblem(request, env, b.turnstile, 'contact');
+  if (spam) return spam;
   const u = await currentUser(request, env).catch(() => null);
   const topic = ['help', 'payment', 'refund', 'bug', 'idea', 'other'].includes(b.topic) ? b.topic : 'other';
   await env.DB.prepare('INSERT INTO contact_messages (t, user_id, name, reply_to, topic, message, ip_hash) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -3250,7 +3287,8 @@ async function handle(request, env, ctx) {
     if (clean === '/login') { const nx = url.searchParams.get('next'); return user ? redirect(nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/') : page(env, request, '/login'); }
     if (clean === '/privacy') return publicPage(await page(env, request, '/privacy'), url.origin);
     if (clean === '/credits') return publicPage(await page(env, request, '/credits'), url.origin);
-    if (clean === '/terms' || clean === '/refunds' || clean === '/contact') return publicPage(await page(env, request, clean), url.origin);
+    if (clean === '/contact') return contactPage(await publicPage(await page(env, request, clean), url.origin), env);
+    if (clean === '/terms' || clean === '/refunds') return publicPage(await page(env, request, clean), url.origin);
     if (clean === '/game-of-the-week') return publicPage(await page(env, request, '/gotw'), url.origin);
     // Logged-out visitors: the home page shows the landing page, unless they chose "Play now" (/guest), which
     // lets them play the bots and use puzzles, lessons, endgames, the analysis board and the trainers without an
