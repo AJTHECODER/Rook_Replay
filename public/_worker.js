@@ -3161,6 +3161,7 @@ async function adminDeleteUser(env, admin, id) {
   if (uid === admin.id) return err("You can't delete your own account.");
   await ensureNameTable(env);
   await ensureRoomTables(env);
+  await ensureNotices(env);
   await env.DB.batch([
     env.DB.prepare("UPDATE rooms SET ver = ver + 1, redo = redo + 1 WHERE id IN (SELECT room_id FROM room_members WHERE user_id = ?)").bind(uid),
     ...deleteRooms(env, "creator_id = ?2", uid),
@@ -3173,6 +3174,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare("DELETE FROM player_reports WHERE target_id = ?").bind(uid),
     env.DB.prepare("UPDATE player_reports SET reporter_id = NULL WHERE reporter_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(uid),
+    env.DB.prepare("DELETE FROM notices WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM games WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM username_changes WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(uid)
@@ -5769,9 +5771,10 @@ async function handleApi(request, env, path) {
   if (path === "/api/push/key" && method === "GET") return json({ key: (await vapidKeys(env)).public_key });
   if (path === "/api/push/subscribe" && method === "POST") return pushSubscribe(request, env, user);
   if (path === "/api/push/unsubscribe" && method === "POST") return pushUnsubscribe(request, env);
-  if (path === "/api/me" && method === "GET") return user ? json({ user: { ...user, ...await planOf(env, user), recovery: await hasRecovery(env, user.id), friendRequests: await requestCount(env, user.id).catch(() => 0) } }) : err("Not logged in.", 401);
+  if (path === "/api/me" && method === "GET") return user ? json({ user: { ...user, ...await planOf(env, user), recovery: await hasRecovery(env, user.id), friendRequests: await requestCount(env, user.id).catch(() => 0), notice: await nextNotice(env, user.id).catch(() => null) } }) : err("Not logged in.", 401);
   if (!user) return err("Not logged in.", 401);
   if (path === "/api/password" && method === "POST") return changePassword(request, env, user);
+  if (path === "/api/notices/seen" && method === "POST") return noticeSeen(request, env, user);
   if (path === "/api/username" && method === "POST") return changeUsername(request, env, user);
   if (path === "/api/recovery" && method === "POST") return recoveryCreate(request, env, user);
   if (path === "/api/endgames/stars" && method === "POST") return endgameStars(request, env, user);
@@ -6431,6 +6434,26 @@ async function adminErrorsAction(request, env) {
   else if (b.action === "clear") await env.DB.prepare("DELETE FROM errors").run();
   return adminErrors(env);
 }
+var noticesReady = false;
+async function ensureNotices(env) {
+  if (noticesReady) return;
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT, created_at INTEGER NOT NULL, seen_at INTEGER)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_notices_user ON notices(user_id, seen_at)")
+  ]);
+  noticesReady = true;
+}
+async function nextNotice(env, userId) {
+  await ensureNotices(env);
+  return env.DB.prepare("SELECT id, kind, title, body FROM notices WHERE user_id = ? AND seen_at IS NULL ORDER BY id LIMIT 1").bind(userId).first();
+}
+async function noticeSeen(request, env, user) {
+  await ensureNotices(env);
+  const id = parseInt((await readJson(request)).id, 10);
+  if (!(id > 0)) return err("Bad notice.");
+  await env.DB.prepare("UPDATE notices SET seen_at = ? WHERE id = ? AND user_id = ? AND seen_at IS NULL").bind(now(), id, user.id).run();
+  return json({ ok: true });
+}
 var CONTACT_TABLE = "CREATE TABLE IF NOT EXISTS contact_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, reply_to TEXT, topic TEXT, message TEXT NOT NULL, ip_hash TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)";
 var TURNSTILE_SITE_KEY = "0x4AAAAAAG8dFCORg9ngeTNo";
 var TURNSTILE_HOSTS = ["checkblitz.com", "www.checkblitz.com"];
@@ -6480,17 +6503,36 @@ async function contactSend(request, env) {
   await env.DB.prepare("INSERT INTO contact_messages (t, user_id, name, reply_to, topic, message, ip_hash) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(t, u ? u.id : null, String(b.name || "").trim().slice(0, 80) || null, replyTo || null, topic, message, ipHash).run();
   return json({ ok: true });
 }
+function thanksFor(m) {
+  const said = Array.from(m.message.replace(/\s+/g, " ").trim());
+  return {
+    title: m.topic === "idea" ? "Thank you for your idea! It\u2019s now part of CheckBlitz." : "Thank you for telling us! The problem you wrote about is fixed.",
+    quote: "You wrote: \u201C" + (said.length > 90 ? said.slice(0, 90).join("").trim() + "\u2026" : said.join("")) + "\u201D"
+  };
+}
 async function adminMessages(env) {
   await env.DB.prepare(CONTACT_TABLE).run();
   const { results } = await env.DB.prepare(`SELECT m.id, m.t, m.name, m.reply_to, m.topic, m.message, m.done, u.username FROM contact_messages m LEFT JOIN users u ON u.id = m.user_id
-    ORDER BY m.done, m.t DESC LIMIT 100`).all();
-  return json({ messages: results, open: results.filter((m) => !m.done).length });
+    ORDER BY m.done > 0, m.t DESC LIMIT 100`).all();
+  return json({ messages: results.map((m) => ({ ...m, thanks: thanksFor(m) })), open: results.filter((m) => !m.done).length });
 }
 async function adminMessageAction(request, env) {
   await env.DB.prepare(CONTACT_TABLE).run();
   const b = await readJson(request), id = parseInt(b.id, 10);
-  if (b.action === "done") await env.DB.prepare("UPDATE contact_messages SET done = 1 WHERE id = ?").bind(id).run();
-  else if (b.action === "delete") await env.DB.prepare("DELETE FROM contact_messages WHERE id = ?").bind(id).run();
+  if (b.action === "done") await env.DB.prepare("UPDATE contact_messages SET done = 1 WHERE id = ? AND done = 0").bind(id).run();
+  else if (b.action === "thank") {
+    const m = await env.DB.prepare("SELECT m.topic, m.message, m.done, u.id AS uid FROM contact_messages m LEFT JOIN users u ON u.id = m.user_id WHERE m.id = ?").bind(id).first();
+    if (!m) return err("That message is gone.", 404);
+    if (!m.uid) return err("This message didn\u2019t come from an account, so there is nobody to show a thank-you to.");
+    const note = String(b.note || "").trim();
+    if (note.length > 300) return err("Please keep the note under 300 characters.");
+    await ensureNotices(env);
+    const th = thanksFor(m);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO notices (user_id, kind, title, body, created_at) SELECT user_id, 'fixed', ?, ?, ? FROM contact_messages WHERE id = ? AND done < 2").bind(th.title, th.quote + (note ? "\n" + note : ""), now(), id),
+      env.DB.prepare("UPDATE contact_messages SET done = 2 WHERE id = ?").bind(id)
+    ]);
+  } else if (b.action === "delete") await env.DB.prepare("DELETE FROM contact_messages WHERE id = ?").bind(id).run();
   return adminMessages(env);
 }
 var worker_default = {

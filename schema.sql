@@ -155,3 +155,7 @@ CREATE TABLE IF NOT EXISTS room_games (game_id TEXT PRIMARY KEY, room_id TEXT NO
 CREATE INDEX IF NOT EXISTS idx_room_games_room ON room_games(room_id, t);
 CREATE TABLE IF NOT EXISTS room_wrong_codes (user_id INTEGER NOT NULL, t INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_room_wrong_codes ON room_wrong_codes(user_id, t);
+
+-- Short messages for one player, such as "the problem you wrote about is fixed" (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT, created_at INTEGER NOT NULL, seen_at INTEGER);
+CREATE INDEX IF NOT EXISTS idx_notices_user ON notices(user_id, seen_at);
