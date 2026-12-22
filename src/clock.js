@@ -1,5 +1,6 @@
 // CheckBlitz over-the-board chess clock: two big halves, tap your side when you've moved.
 import { volume, readSettings, SETTINGS_KEY } from './style.js';
+import { audioContext } from './sound.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'rook-replay-otb-clock';
@@ -13,12 +14,11 @@ function reset() {
   C = { left: [b, a], running: null, last: 0, moves: [0, 0], paused: false, flag: null };
   render();
 }
-let actx = null;
 function beep(f, d, g = 0.15) {
   if (readSettings().sound === false) return;
   const v = volume(); if (!v) return;
   try {
-    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const actx = audioContext();
     const t = actx.currentTime, o = actx.createOscillator(), gn = actx.createGain();
     o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * v), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
