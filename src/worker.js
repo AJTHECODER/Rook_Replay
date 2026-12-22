@@ -2377,6 +2377,26 @@ async function page(env, request, name) {
   url.search = '';
   return isolate(await env.ASSETS.fetch(new Request(url.toString(), { method: 'GET', headers: request.headers })));
 }
+// A video file. Safari only plays videos from servers that answer Range requests with the asked-for part
+// (206), and seeking needs it in every browser, so the part is cut out here if the asset server sent it all.
+async function videoFile(env, request) {
+  const res = await env.ASSETS.fetch(new Request(request.url, { method: 'GET' }));
+  if (res.status !== 200) return isolate(res);
+  const r = isolate(res);
+  r.headers.set('content-type', 'video/mp4');
+  r.headers.set('accept-ranges', 'bytes');
+  r.headers.set('cache-control', 'public, max-age=86400');
+  const m = (request.headers.get('range') || '').match(/^bytes=(\d*)-(\d*)$/);
+  if (!m || (!m[1] && !m[2])) return request.method === 'HEAD' ? new Response(null, r) : r;
+  const buf = await res.arrayBuffer(), size = buf.byteLength;
+  const start = m[1] ? +m[1] : Math.max(0, size - +m[2]);
+  const end = m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1;
+  const headers = new Headers(r.headers);
+  if (start >= size || start > end) { headers.set('content-range', `bytes */${size}`); headers.delete('content-length'); return new Response(null, { status: 416, headers }); }
+  headers.set('content-range', `bytes ${start}-${end}/${size}`);
+  headers.set('content-length', String(end - start + 1));
+  return new Response(request.method === 'HEAD' ? null : buf.slice(start, end + 1), { status: 206, headers });
+}
 // Public pages: fill in the site address (for search engines and link previews), and tell the
 // offline cache not to keep them, so a logged-out page never replaces the app's saved copy of "/".
 async function publicPage(res, origin) {
@@ -2927,6 +2947,8 @@ async function handle(request, env, ctx) {
       if (r.ok) r.headers.set('cache-control', 'public, max-age=86400');
       return r;
     }
+    // The tour video on the landing page (public).
+    if (/^\/video\/[a-z0-9-]+\.mp4$/.test(path) && (request.method === 'GET' || request.method === 'HEAD')) return videoFile(env, request);
     // Search engines: only the public pages are listed; everything else needs a login anyway.
     // The embeddable daily puzzle (shown inside other websites) and the page that explains it.
     if ((path === '/embed/daily' || path === '/embed') && (request.method === 'GET' || request.method === 'HEAD')) {
