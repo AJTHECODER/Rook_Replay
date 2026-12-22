@@ -503,7 +503,9 @@ async function adminDeleteUser(env, admin, id) {
   await ensureNameTable(env);
   await ensureSocialTables(env);
   await ensureNotices(env);
+  await ensurePlanTables(env);
   await env.DB.batch([
+    env.DB.prepare('DELETE FROM referral_rewards WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM friends WHERE a_id = ?1 OR b_id = ?1').bind(uid),
     env.DB.prepare('DELETE FROM friend_requests WHERE from_id = ?1 OR to_id = ?1').bind(uid),
     env.DB.prepare('DELETE FROM blocks WHERE user_id = ?1 OR blocked_id = ?1').bind(uid),
@@ -539,6 +541,7 @@ async function saveGame(request, env, user) {
   ).bind(user.id, b.variant, Number.isInteger(b.pos_id) ? b.pos_id : null, startFen, b.moves.join(' '), b.player_color,
     PRESET_IDS.includes(b.preset) || /^e[1-9]\d{2,3}$/.test(b.preset || '') ? b.preset : null, str(b.variety, 20), b.result, str(b.termination, 60),
     str(b.time_control, 12), str(b.opening, 60), str(b.pgn, 30000), b.moves.length, now(), str(b.extra, 60000)).run();
+  await invitedFriendPlayed(env, user.id);
   let rating = null, variantRating = null;
   if (/"rated":true/.test(b.extra || '')) {
     const r = await userRating(env, user.id);
@@ -1211,6 +1214,8 @@ async function ensurePlanTables(env) {
     // Who invited whom (from a friend's invite link).
     env.DB.prepare('CREATE TABLE IF NOT EXISTS referrals (user_id INTEGER PRIMARY KEY, referrer_id INTEGER NOT NULL, created_at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_referrals_by ON referrals(referrer_id)'),
+    // Players who already got their Pro days for inviting friends (one row each, so it can only happen once).
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS referral_rewards (user_id INTEGER PRIMARY KEY, days INTEGER NOT NULL, claim TEXT NOT NULL, created_at INTEGER NOT NULL)'),
   ]);
   planTables = true;
 }
@@ -1232,6 +1237,44 @@ async function friendsInvited(env, userId) {
   await ensurePlanTables(env);
   const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM referrals WHERE referrer_id = ?').bind(userId).first();
   return r ? r.n : 0;
+}
+// Invite 5 friends, get 7 days of Pro, once per player. A friend counts once they have finished a game, so empty
+// accounts don't. (Nothing is checked about networks or devices: brothers, sisters and classmates share those.)
+const INVITE_REWARD = { friends: 5, days: 7 };
+const FRIENDS_PLAYED_SQL = 'SELECT COUNT(*) FROM referrals r JOIN users u ON u.id = r.user_id WHERE r.referrer_id = ?1 AND u.disabled = 0 AND EXISTS (SELECT 1 FROM games g WHERE g.user_id = r.user_id)';
+// Gives the reward if it is due. The three writes happen together or not at all, and the last two only when this call's
+// own row went in, so two games ending at the same moment can't pay twice.
+async function rewardInviter(env, userId) {
+  await ensurePlanTables(env);
+  if (await env.DB.prepare('SELECT 1 FROM referral_rewards WHERE user_id = ?').bind(userId).first()) return;
+  const { n } = await env.DB.prepare(`SELECT (${FRIENDS_PLAYED_SQL}) AS n`).bind(userId).first();
+  if (n < INVITE_REWARD.friends) return;
+  await ensureNotices(env);
+  const t = now(), claim = crypto.randomUUID(), ms = INVITE_REWARD.days * 86400000;
+  const mine = 'WHERE EXISTS (SELECT 1 FROM referral_rewards WHERE user_id = ?1 AND claim = ?2)';
+  await env.DB.batch([
+    // Admins always have Pro, so there is nothing to give them.
+    env.DB.prepare(`INSERT OR IGNORE INTO referral_rewards (user_id, claim, days, created_at) SELECT id, ?2, ?3, ?4 FROM users WHERE id = ?1 AND role != 'admin' AND disabled = 0`).bind(userId, claim, INVITE_REWARD.days, t),
+    // Added after any Pro or trial time they still have, so no day is lost.
+    env.DB.prepare(`INSERT INTO pro_plans (user_id, pro_until, updated_at) SELECT ?1, ?3 + ?4, ?3 ${mine}
+      ON CONFLICT (user_id) DO UPDATE SET pro_until = MAX(pro_until, ?3) + ?4, updated_at = ?3`).bind(userId, claim, t, ms),
+    env.DB.prepare(`INSERT INTO notices (user_id, kind, title, body, created_at) SELECT ?1, 'invite', ?3, ?4, ?5 ${mine}`)
+      .bind(userId, claim, `🤝 You got ${INVITE_REWARD.days} days of Pro`, `${INVITE_REWARD.friends} friends you invited are playing on CheckBlitz. Thank you!`, t),
+  ]);
+}
+// After a player finishes a game: it may be the one that completes their inviter's 5 friends.
+async function invitedFriendPlayed(env, userId) {
+  try {
+    await ensurePlanTables(env);
+    const r = await env.DB.prepare('SELECT referrer_id FROM referrals WHERE user_id = ?').bind(userId).first();
+    if (r) await rewardInviter(env, r.referrer_id);
+  } catch (e) { /* never block saving a game; opening the invite card checks again */ }
+}
+async function invitesInfo(env, user) {
+  await rewardInviter(env, user.id); // also covers friends who joined before the reward existed
+  const [count, r] = await Promise.all([friendsInvited(env, user.id),
+    env.DB.prepare(`SELECT (${FRIENDS_PLAYED_SQL}) AS played, (SELECT created_at FROM referral_rewards WHERE user_id = ?1) AS rewarded_at`).bind(user.id).first()]);
+  return json({ link: 'https://checkblitz.com/invite/' + encodeURIComponent(user.username), count, played: r.played, need: INVITE_REWARD.friends, days: INVITE_REWARD.days, rewarded_at: r.rewarded_at, admin: user.role === 'admin' });
 }
 async function planOf(env, user) {
   if (!user) return { pro: false, pro_until: null };
@@ -1630,6 +1673,8 @@ async function onlineFinish(env, g, result, termination, extra = {}) {
         after.base_ms ? `${after.base_ms / 60000}+${after.inc_ms / 1000}` : null, moves.length, now(), ex);
     });
     await env.DB.batch(rows);
+    await invitedFriendPlayed(env, after.white_id);
+    await invitedFriendPlayed(env, after.black_id);
   }
   return true;
 }
@@ -2550,7 +2595,7 @@ async function handleApi(request, env, path) {
   const bt = path.match(/^\/api\/battles\/([A-Za-z0-9_-]{6,20})(?:\/(join|score|rematch))?$/);
   if (bt && (bt[2] ? method === 'POST' : method === 'GET')) return battleAction(request, env, user, bt[1], bt[2] || 'view');
   if (path === '/api/plan' && method === 'GET') return planInfo(env, user);
-  if (path === '/api/invites' && method === 'GET') return json({ link: 'https://checkblitz.com/invite/' + encodeURIComponent(user.username), count: await friendsInvited(env, user.id) });
+  if (path === '/api/invites' && method === 'GET') return invitesInfo(env, user);
   if (path === '/api/quota' && method === 'POST') return quotaApi(request, env, user);
   if (path === '/api/pro/redeem' && method === 'POST') return redeemPro(request, env, user);
   if (path === '/api/pro/order' && method === 'POST') return createProOrder(request, env, user);

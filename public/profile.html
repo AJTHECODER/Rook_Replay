@@ -64,6 +64,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 #pp-msg { margin-top:8px; } #pp-msg:empty { display:none; }
 #pp-form { background:var(--panel2); border-radius:10px; padding:12px; margin-top:10px; max-width:460px; } #pp-form label { display:block; font-size:13px; color:var(--muted); margin:10px 0 5px; } #pp-form label:first-child { margin-top:0; }
 #pp-form select, #pp-form textarea { width:100%; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; } #pp-form .ck { display:flex; gap:8px; align-items:center; color:var(--text); } #pp-form .row { margin:12px 0 8px; }
+.inv-dots { display:flex; gap:6px; margin-bottom:6px; } .inv-dots i { width:26px; height:8px; border-radius:4px; background:#3a404a; } .inv-dots i.on { background:#7fb069; }
 .inv-row { display:flex; gap:8px; } .inv-row input { flex:1; min-width:0; background:#2c313a; border:1px solid #3a404a; color:inherit; border-radius:8px; padding:8px 10px; font-size:14px; }
 </style>
 <script>
@@ -518,9 +519,10 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
     <svg id="pf-graph" hidden></svg>
   </section>
   <section class="card" id="invite" hidden><h2>🤝 Invite friends</h2>
-    <p style="margin:0 0 8px">Send this link to friends. When they join, you earn badges: <b>Recruiter</b> (1 friend), <b>Club builder</b> (3) and <b>Chess ambassador</b> (10). They get 7 days of Pro free.</p>
+    <p style="margin:0 0 8px">Send this link to friends. They get 7 days of Pro free. When <b>5 friends</b> have joined and finished a game, <b>you get 7 days of Pro too</b> (once).</p>
     <div class="inv-row"><input id="inv-link" readonly><button id="inv-copy" class="btn">Copy</button><button id="inv-share" class="btn" hidden>Share</button></div>
-    <div class="muted" style="margin-top:8px" id="inv-count"></div>
+    <div style="margin-top:10px" id="inv-prog"><div class="inv-dots" id="inv-dots" aria-hidden="true"></div><span id="inv-count"></span></div>
+    <div class="muted small" style="margin-top:8px">You also earn badges when friends join: <b>Recruiter</b> (1), <b>Club builder</b> (3) and <b>Chess ambassador</b> (10).</div>
   </section>
   <section class="card" id="feature" hidden><h2>🏆 Game of the week</h2>
     <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="feat-on" style="margin-top:3px"><span><b>Feature my games</b><br><span class="muted small">Your best rated win of the week can be shown on the public <a href="/game-of-the-week">Game of the week</a> page, with your username. You can turn this off at any time.</span></span></label>
@@ -612,7 +614,12 @@ async function showInvite() {
     const j = await r.json();
     $('invite').hidden = false;
     $('inv-link').value = j.link;
-    $('inv-count').textContent = j.count ? `${j.count} friend${j.count === 1 ? '' : 's'} joined with your link so far.` : 'No friends have joined with your link yet.';
+    const done = !!j.rewarded_at, n = Math.min(j.played, j.need), waiting = j.count - j.played;
+    $('inv-dots').hidden = done;
+    $('inv-dots').innerHTML = Array.from({ length: j.need }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('');
+    $('inv-count').textContent = done ? `⭐ You got your ${j.days} days of Pro on ${day(j.rewarded_at)}. ${j.count} friend${j.count === 1 ? '' : 's'} joined with your link so far.`
+      : j.admin && n >= j.need ? `${j.count} friends joined with your link. You run the site, so you always have Pro.`
+      : `${n} of ${j.need} friends.` + (waiting > 0 ? ` ${waiting} more joined but ${waiting === 1 ? 'hasn’t' : 'haven’t'} finished a game yet.` : '');
     $('inv-copy').onclick = () => { $('inv-link').select(); navigator.clipboard.writeText(j.link).then(() => { $('inv-copy').textContent = 'Copied!'; setTimeout(() => $('inv-copy').textContent = 'Copy', 1500); }); };
     if (navigator.share) { $('inv-share').hidden = false; $('inv-share').onclick = () => navigator.share({ title: 'CheckBlitz', text: 'Play chess with me on CheckBlitz! New accounts get 7 days of Pro free.', url: j.link }).catch(() => {}); }
     if (location.hash === '#invite') $('invite').scrollIntoView({ behavior: 'smooth' });
