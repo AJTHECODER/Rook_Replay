@@ -1,10 +1,11 @@
 // A small, self-contained puzzle board (tap a piece, then a square), used by the level quiz and the
 // embeddable daily puzzle. Puzzles are in the Lichess format: the first move is the opponent's, then you
 // and the opponent take turns. Any move that gives checkmate counts as correct.
-import { Chess } from 'chessops/chess';
+import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { parseUci, makeUci, opposite } from 'chessops/util';
 import { pieceImg, readSettings, THEME_PAIRS } from './style.js';
+import { destsFor } from './moves.js';
 
 // ---------------------------------------------------------------- puzzle data (same files as the Puzzles page)
 const bandFiles = new Map();
@@ -43,7 +44,7 @@ export function mountPuzzle(el, pz, opts = {}) {
   const status = (t, kind = '') => opts.onStatus && opts.onStatus(t, kind);
 
   function render() {
-    const legal = S.sel !== null ? [...S.pos.dests(S.sel)] : [];
+    const legal = S.sel !== null ? [...destsFor(S.pos, S.sel).keys()] : [];
     let h = '';
     for (let vr = 0; vr < 8; vr++) for (let vf = 0; vf < 8; vf++) {
       const rank = flip ? vr : 7 - vr, file = flip ? 7 - vf : vf, s = rank * 8 + file;
@@ -79,7 +80,7 @@ export function mountPuzzle(el, pz, opts = {}) {
     if (p && p.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0)) m.promotion = expected.from === from && expected.to === to && expected.promotion ? expected.promotion : 'queen';
     if (!S.pos.isLegal(m)) return false;
     const after = S.pos.clone(); after.play(m);
-    const right = makeUci(m) === makeUci(expected) || after.isCheckmate();
+    const right = makeUci(normalizeMove(S.pos, m)) === makeUci(normalizeMove(S.pos, expected)) || after.isCheckmate();
     if (right) {
       play(m); S.idx++; S.sel = null; render();
       if (S.idx >= pz.moves.length || S.pos.isCheckmate()) { status(S.failed ? 'Solved, with help.' : 'Correct! Puzzle solved.', 'good'); finish(); }
@@ -95,7 +96,7 @@ export function mountPuzzle(el, pz, opts = {}) {
   el.onclick = e => {
     const b = e.target.closest('.mp-sq'); if (!b || S.done || S.busy) return;
     const s = +b.dataset.s, p = S.pos.board.get(s);
-    if (S.sel !== null && S.sel !== s && !(p && p.color === S.color)) { tryMove(S.sel, s); return; }
+    if (S.sel !== null && S.sel !== s && (!(p && p.color === S.color) || destsFor(S.pos, S.sel).has(s))) { tryMove(S.sel, s); return; }
     S.sel = p && p.color === S.color && S.pos.turn === S.color ? (S.sel === s ? null : s) : null; S.hint = null; render();
   };
   if (opts.solverFirst) { status(`${S.color === 'white' ? 'White' : 'Black'} to play. Find the best move!`); render(); }

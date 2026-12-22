@@ -66,8 +66,8 @@ async function boot() {
     sans.push(makeSan(pos, n)); moves.push(n); pos.play(n); positions.push(pos.clone());
   }
   notes = Object.fromEntries((G.notes || []).map(n => [n.ply, n.text]));
-  const bot = G.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(G.preset || '') ? `Stockfish ${G.preset.slice(1)}` : 'Stockfish';
-  const white = G.player_color === 'white' ? G.username : bot, black = G.player_color === 'white' ? bot : G.username;
+  const other = G.opponent || (G.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(G.preset || '') ? `Stockfish ${G.preset.slice(1)}` : 'Stockfish');
+  const white = G.player_color === 'white' ? G.username : other, black = G.player_color === 'white' ? other : G.username;
   const res = G.result === 'draw' ? '½–½' : (G.result === 'win') === (G.player_color === 'white') ? '1–0' : '0–1';
   $('title').textContent = `${white} vs ${black}  ${res}`;
   $('sub').textContent = [NAMES[G.variant] || G.variant, G.opening, G.time_control, G.termination, new Date(Number(G.created_at)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · ');

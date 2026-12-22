@@ -4,6 +4,7 @@ import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
 import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
+import { destsFor } from './moves.js';
 import LESSONS from './lesson-data.json';
 import { LESSONS as ENDGAME_LESSONS } from './endgame-lessons.js';
 import { loadPlan, proLockHtml } from './plan.js';
@@ -132,14 +133,17 @@ function tryMove(move) {
       : 'Not quite — try again.';
     setStatus('bad', msg);
     if (S.wrong >= 2) $('b-answer').hidden = false;
-    setTimeout(() => { S.pos = keep; S.last = null; S.busy = false; render(); }, 1100);
+    const s = S;
+    setTimeout(() => { if (S !== s) return; S.pos = keep; S.last = null; S.busy = false; render(); }, 1100);
     return;
   }
   S.pos = after; S.last = n; S.step++; sound.move();
   if (X.goal === 'line' && S.step < X.moves.length) {
     S.busy = true; render();
     setStatus('neutral', 'Good! Now watch the reply…');
+    const s = S;
     setTimeout(() => {
+      if (S !== s) return;
       const r = parseUci(norm(S.pos, X.moves[S.step]));
       S.pos.play(r); S.last = r; S.step++; S.busy = false; sound.move();
       if (lineFinished()) solved(); else { setStatus('neutral', 'Your move — keep going!'); render(); }
@@ -336,11 +340,11 @@ function setupInput() {
     if (!canMove()) return;
     const sq = squareAt(e.clientX, e.clientY);
     if (sq === undefined) return;
-    if (selected !== null && targets.has(sq)) { e.preventDefault(); moveTo(selected, sq); return; }
+    if (selected !== null && targets.has(sq)) { e.preventDefault(); moveTo(selected, targets.get(sq)); return; }
     const p = S.pos.board.get(sq);
     if (!p || p.color !== S.me) { selected = null; targets = new Map(); render(); return; }
     e.preventDefault();
-    selected = sq; targets = new Map([...S.pos.dests(sq)].map(t => [t, true])); render();
+    selected = sq; targets = destsFor(S.pos, sq); render();
     const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
     press = { sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
     board.setPointerCapture && board.setPointerCapture(e.pointerId);
@@ -358,7 +362,7 @@ function setupInput() {
   board.addEventListener('pointerup', e => {
     if (!press) return;
     const p = press; press = null;
-    if (p.ghost) { p.ghost.remove(); const to = squareAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) { markDragDrop(); moveTo(p.sq, to); } else render(); }
+    if (p.ghost) { p.ghost.remove(); const to = squareAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) { markDragDrop(); moveTo(p.sq, targets.get(to)); } else render(); }
   });
   board.addEventListener('pointercancel', () => { if (press && press.ghost) press.ghost.remove(); press = null; render(); });
 }

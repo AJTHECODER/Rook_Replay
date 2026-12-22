@@ -121,7 +121,7 @@ function startPuzzle(pz, kind) {
   const pos = Chess.fromSetup(setup).unwrap();
   P = { ...pz, kind, pos, idx: 0, color: pz.noSetup ? pos.turn : opposite(pos.turn), failed: false, helped: false, done: false, last: null, reported: false, ratingBefore: stats ? stats.rating : null };
   flipped = P.color === 'black';
-  selected = null; targets = new Map(); wrongSqs = null; hintSq = null;
+  selected = null; targets = new Map(); wrongSqs = null; hintSq = null; busy = false;
   $('my-delta').textContent = '';
   const yourTurn = kind === 'mistake'
     ? `You went wrong here in your game. Find a better move for ${P.color === 'white' ? 'White' : 'Black'}.`
@@ -130,8 +130,9 @@ function startPuzzle(pz, kind) {
   setStatus('neutral', `${P.color === 'white' ? 'White' : 'Black'} to play after the opponent's move…`);
   render();
   busy = true;
+  const mine = P;
   setTimeout(() => {
-    if (!P || P.id !== pz.id || P.kind !== kind) return;
+    if (P !== mine) return;
     playUci(P.moves[0]); P.idx = 1; busy = false;
     setStatus('neutral', yourTurn);
     render();
@@ -170,8 +171,9 @@ async function tryMove(move) {
     if (P.idx >= P.moves.length || P.pos.isCheckmate()) return solved();
     setStatus('good', 'Best move! Keep going…');
     render(); busy = true;
+    const pz = P;
     setTimeout(() => {
-      if (!P || P.done) return;
+      if (P !== pz || P.done) return;
       playUci(P.moves[P.idx]); P.idx++; busy = false;
       setStatus('neutral', `Your turn again: find the best move for ${P.color === 'white' ? 'White' : 'Black'}.`);
       render();
@@ -246,10 +248,11 @@ async function showSolution() {
   if (!P || P.done || busy) return;
   fail(); P.helped = true; P.shown = true; busy = true; hintSq = null; wrongSqs = null; selected = null; targets = new Map();
   setStatus('neutral', 'Solution…');
+  const pz = P;
   while (P.idx < P.moves.length) {
     playUci(P.moves[P.idx]); P.idx++; render();
     await new Promise(r => setTimeout(r, 650));
-    if (!P) return;
+    if (P !== pz) return;
   }
   P.done = true; busy = false;
   if (P.kind === 'daily') { try { localStorage.setItem(DAILY_KEY, todayKey() + ':helped'); } catch (e) {} }
