@@ -5,6 +5,7 @@ import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
 import { SquareSet } from 'chessops/squareSet';
 import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop } from './style.js';
+import { destsFor } from './moves.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -238,11 +239,11 @@ function setupInput() {
     if (editing) { e.preventDefault(); edTap(sq); return; }
     if (e.button === 2 || drawMode) { e.preventDefault(); drawStart = sq; return; }
     const pos = cur();
-    if (selected !== null && targets.has(sq)) { e.preventDefault(); moveTo(selected, sq); return; }
+    if (selected !== null && targets.has(sq)) { e.preventDefault(); moveTo(selected, targets.get(sq)); return; }
     const p = pos.board.get(sq);
     if (!p || p.color !== pos.turn) { selected = null; targets = new Map(); render(); return; }
     e.preventDefault();
-    selected = sq; targets = new Map([...pos.dests(sq)].map(t => [t, true])); render();
+    selected = sq; targets = destsFor(pos, sq); render();
     const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
     press = { sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
     board.setPointerCapture && board.setPointerCapture(e.pointerId);
@@ -260,7 +261,7 @@ function setupInput() {
     if (drawStart !== null) { const to = sqAt(e.clientX, e.clientY); if (to !== undefined) toggleMark(drawStart, to); drawStart = null; return; }
     if (!press) return;
     const p = press; press = null;
-    if (p.ghost) { p.ghost.remove(); const to = sqAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) { markDragDrop(); moveTo(p.sq, to); } else render(); }
+    if (p.ghost) { p.ghost.remove(); const to = sqAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) { markDragDrop(); moveTo(p.sq, targets.get(to)); } else render(); }
   });
 }
 

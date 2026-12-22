@@ -3421,7 +3421,7 @@ async function profile(env, viewer, name, url) {
     userRating(env, u.id),
     variantRatings(env, u.id),
     env.DB.prepare(`SELECT COUNT(*) AS games, COALESCE(SUM(result = 'win'), 0) AS wins, COALESCE(SUM(result = 'draw'), 0) AS draws, COALESCE(SUM(result = 'loss'), 0) AS losses FROM games WHERE user_id = ?`).bind(u.id).first(),
-    env.DB.prepare("SELECT id, variant, player_color, preset, result, termination, opening, ply_count, created_at FROM games WHERE user_id = ? ORDER BY created_at DESC LIMIT 10").bind(u.id).all(),
+    env.DB.prepare("SELECT id, variant, player_color, preset, result, termination, opening, ply_count, created_at, extra FROM games WHERE user_id = ? ORDER BY created_at DESC LIMIT 10").bind(u.id).all(),
     env.DB.prepare("SELECT rating, solved, best_streak FROM puzzle_stats WHERE user_id = ?").bind(u.id).first()
   ]);
   const bestWins = R.history.filter((h) => h.res === "win").sort((a, b) => b.opp - a.opp || b.t - a.t).slice(0, 5).map((h) => ({ opp: h.opp, t: h.t, id: h.id }));
@@ -3444,8 +3444,15 @@ async function profile(env, viewer, name, url) {
     badgeTotal: P.badges.length,
     moves: await brilliantTotals(env, u.id),
     bestWins,
-    recent: recent.results.map((g) => ({ ...g, share: shareOf[g.id] || null, id: isMe || viewer.role === "admin" ? g.id : null }))
+    recent: recent.results.map(({ extra, ...g }) => ({ ...g, opponent: opponentOf(extra) && (isMe ? opponentOf(extra) : "a friend"), share: shareOf[g.id] || null, id: isMe || viewer.role === "admin" ? g.id : null }))
   });
+}
+function opponentOf(extra) {
+  try {
+    return (JSON.parse(extra || "{}") || {}).opponent || null;
+  } catch (e) {
+    return null;
+  }
 }
 async function listGames(env, user) {
   const { results } = await env.DB.prepare(
@@ -3453,12 +3460,7 @@ async function listGames(env, user) {
      FROM games WHERE user_id = ? ORDER BY created_at DESC LIMIT 100`
   ).bind(user.id).all();
   for (const g of results) {
-    let ex = {};
-    try {
-      ex = JSON.parse(g.extra || "{}") || {};
-    } catch (e) {
-    }
-    g.opponent = ex.opponent || null;
+    g.opponent = opponentOf(g.extra);
     delete g.extra;
   }
   return json({ games: results });
@@ -4262,6 +4264,11 @@ async function onlineUpdate(env, g, fields) {
   const r = await env.DB.prepare(sql).bind(...keys.map((k) => fields[k]), now(), g.id, g.ver).run();
   return r.meta.changes === 1;
 }
+function onlineTimeout(env, g, loser) {
+  const winner = loser === "white" ? "black" : "white";
+  const draw = replayOnline(g).pos.hasInsufficientMaterial(winner);
+  return onlineFinish(env, g, draw ? "1/2-1/2" : winner === "white" ? "1-0" : "0-1", draw ? "Time out vs insufficient material" : "Time", loser === "white" ? { white_ms: 0 } : { black_ms: 0 });
+}
 async function onlineFinish(env, g, result, termination, extra = {}) {
   const ok = await onlineUpdate(env, g, Object.assign({ status: "finished", result, termination, draw_offer: null }, extra));
   if (!ok) return false;
@@ -4305,8 +4312,7 @@ async function onlineView(env, g, user) {
   if (g.status === "active" && g.base_ms && g.turn_since) {
     const c2 = clocksNow(g, t);
     if (c2[c2.turn] <= 0) {
-      const fields = c2.turn === "white" ? { white_ms: 0 } : { black_ms: 0 };
-      await onlineFinish(env, g, c2.turn === "white" ? "0-1" : "1-0", "Time", fields);
+      await onlineTimeout(env, g, c2.turn);
       g = await onlineLoad(env, g.id);
     }
   }
@@ -4423,7 +4429,7 @@ async function onlineAction(request, env, user, id, action) {
     if (g.base_ms && g.turn_since) {
       mine -= t - g.turn_since;
       if (mine <= 0) {
-        await onlineFinish(env, g, you === "white" ? "0-1" : "1-0", "Time", you === "white" ? { white_ms: 0 } : { black_ms: 0 });
+        await onlineTimeout(env, g, you);
         return json(await onlineView(env, await onlineLoad(env, id), user));
       }
       mine += g.inc_ms;
@@ -4674,13 +4680,15 @@ async function sharedGame(env, token) {
   await ensureExtraTables(env);
   if (!/^[A-Za-z0-9_-]{8,20}$/.test(token)) return err("Not found.", 404);
   const g = await env.DB.prepare(
-    `SELECT g.id, g.variant, g.start_fen, g.moves, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.created_at, u.username
+    `SELECT g.id, g.variant, g.start_fen, g.moves, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.created_at, g.extra, u.username
      FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id WHERE s.token = ?`
   ).bind(token).first();
   if (!g) return err("This link is not shared any more.", 404);
   g.moves = g.moves ? g.moves.split(" ") : [];
   g.notes = await notesFor(env, g.id);
   delete g.id;
+  g.opponent = opponentOf(g.extra);
+  delete g.extra;
   return json({ game: g });
 }
 async function getGame(env, user, id) {
@@ -6066,7 +6074,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
 </urlset>
 `, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
     const clean = path.replace(/\.html$/, "").replace(/\/index$/, "/") || "/";
-    if (path === "/openings") return Response.redirect(new URL("/openings/", request.url).toString(), 301);
+    if (path === "/openings" || path === "/learn") return Response.redirect(new URL(path + "/", request.url).toString(), 301);
     if (/^\/g\/[A-Za-z0-9_-]{8,20}\.jpg$/.test(path) && request.method === "GET") return env.DB ? shareImage(env, path.slice(3, -4)) : noDbPage();
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === "GET") return env.DB ? sharePageWithPreview(await page(env, request, "/share"), env, path.slice(3), url.origin) : noDbPage();
     if (/^\/battle\/[A-Za-z0-9_-]{6,20}$/.test(path) && request.method === "GET") {
@@ -6093,7 +6101,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     const user = await currentUser(request, env);
     if (clean === "/login") {
       const nx = url.searchParams.get("next");
-      return user ? redirect(nx && /^\/[A-Za-z0-9/_-]*$/.test(nx) && !nx.startsWith("//") ? nx : "/") : page(env, request, "/login");
+      return user ? redirect(nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith("//") ? nx : "/") : page(env, request, "/login");
     }
     if (clean === "/privacy") return publicPage(await page(env, request, "/privacy"), url.origin);
     if (clean === "/credits") return publicPage(await page(env, request, "/credits"), url.origin);
@@ -6110,7 +6118,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     const guest = !user && getCookie(request, "cb_guest") === "1";
     if (!user && clean === "/" && !guest) return publicPage(await page(env, request, "/welcome"), url.origin);
     if (clean === "/gif") return page(env, request, "/gif");
-    if (!user && !GUEST_PAGES.has(clean)) return redirect("/login?next=" + encodeURIComponent(clean));
+    if (!user && !GUEST_PAGES.has(clean)) return redirect("/login?next=" + encodeURIComponent(clean + url.search));
     if (clean === "/admin") return user.role === "admin" ? page(env, request, "/admin") : redirect("/");
     if (clean === "/stats") return page(env, request, "/stats");
     if (clean === "/database") return page(env, request, "/database");
