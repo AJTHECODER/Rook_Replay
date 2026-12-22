@@ -131,3 +131,13 @@ CREATE TABLE IF NOT EXISTS repertoire (user_id INTEGER PRIMARY KEY, data TEXT NO
 
 -- Blindfold training: each player's record per level (1-5).
 CREATE TABLE IF NOT EXISTS blindfold_stats (user_id INTEGER NOT NULL, level INTEGER NOT NULL, wins INTEGER NOT NULL DEFAULT 0, draws INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, level));
+
+-- Friends, blocked players and reports about players (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS friends (a_id INTEGER NOT NULL, b_id INTEGER NOT NULL, since INTEGER NOT NULL, PRIMARY KEY (a_id, b_id));
+CREATE INDEX IF NOT EXISTS idx_friends_b ON friends(b_id);
+CREATE TABLE IF NOT EXISTS friend_requests (from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, t INTEGER NOT NULL, declined_at INTEGER, cancelled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (from_id, to_id));
+CREATE INDEX IF NOT EXISTS idx_friend_requests_to ON friend_requests(to_id);
+CREATE TABLE IF NOT EXISTS blocks (user_id INTEGER NOT NULL, blocked_id INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, blocked_id));
+CREATE INDEX IF NOT EXISTS idx_blocks_blocked ON blocks(blocked_id);
+CREATE TABLE IF NOT EXISTS player_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, reporter_id INTEGER, target_id INTEGER NOT NULL, target_name TEXT NOT NULL, reason TEXT NOT NULL, note TEXT, done INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS idx_player_reports_by ON player_reports(reporter_id, t);

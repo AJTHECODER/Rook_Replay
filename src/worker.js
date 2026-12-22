@@ -274,6 +274,165 @@ async function changeUsername(request, env, user) {
   return json({ ok: true, username });
 }
 
+// ------------------------------------------------------------ friends, blocking and reports
+// Everything is stored by account number, so it survives a change of username. Players find each other only by exact
+// username, and a request carries no text, so a stranger can't write to anyone. Nobody is told when they are
+// declined, removed, blocked or reported: a request that was declined, or sent to someone who blocked you, goes on
+// looking "sent" to the person who sent it.
+// Tables are created on first use, so no manual migration is needed.
+const FRIENDS_MAX = 200, REQUESTS_A_DAY = 20, REQUEST_AGAIN_DAYS = 30, BLOCKS_MAX = 500, REPORTS_A_DAY = 5;
+const REPORT_REASONS = ['cheating', 'username', 'behaviour', 'pretending', 'other']; // names in src/profile.html and src/admin.html
+let socialReady = false;
+async function ensureSocialTables(env) {
+  if (socialReady) return;
+  await env.DB.batch([
+    // One row per pair of friends, the lower account number first.
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS friends (a_id INTEGER NOT NULL, b_id INTEGER NOT NULL, since INTEGER NOT NULL, PRIMARY KEY (a_id, b_id))'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_friends_b ON friends(b_id)'),
+    // One row per sender and receiver. Declined and cancelled requests are kept, so they can't be sent over and over.
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS friend_requests (from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, t INTEGER NOT NULL, declined_at INTEGER, cancelled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (from_id, to_id))'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_friend_requests_to ON friend_requests(to_id)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS blocks (user_id INTEGER NOT NULL, blocked_id INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, blocked_id))'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_blocks_blocked ON blocks(blocked_id)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS player_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, reporter_id INTEGER, target_id INTEGER NOT NULL, target_name TEXT NOT NULL, reason TEXT NOT NULL, note TEXT, done INTEGER NOT NULL DEFAULT 0)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_player_reports_by ON player_reports(reporter_id, t)'),
+  ]);
+  socialReady = true;
+}
+// Requests waiting for this player's answer. Ones from people they blocked stay hidden.
+const INCOMING_SQL = `FROM friend_requests r JOIN users u ON u.id = r.from_id AND u.disabled = 0
+  WHERE r.to_id = ?1 AND r.declined_at IS NULL AND r.cancelled = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ?1 AND b.blocked_id = r.from_id)`;
+async function requestCount(env, userId) {
+  await ensureSocialTables(env);
+  return (await env.DB.prepare('SELECT COUNT(*) AS n ' + INCOMING_SQL).bind(userId).first()).n;
+}
+async function friendsData(env, user) {
+  await ensureSocialTables(env);
+  const all = q => env.DB.prepare(q).bind(user.id).all().then(r => r.results.map(u => u.username));
+  const [friends, incoming, outgoing, blocked] = await Promise.all([
+    all('SELECT u.username FROM friends f JOIN users u ON u.id = CASE WHEN f.a_id = ?1 THEN f.b_id ELSE f.a_id END WHERE (f.a_id = ?1 OR f.b_id = ?1) AND u.disabled = 0 ORDER BY u.username COLLATE NOCASE'),
+    all(`SELECT u.username ${INCOMING_SQL} ORDER BY r.t DESC LIMIT 100`),
+    all('SELECT u.username FROM friend_requests r JOIN users u ON u.id = r.to_id AND u.disabled = 0 WHERE r.from_id = ?1 AND r.cancelled = 0 ORDER BY r.t DESC LIMIT 200'),
+    all('SELECT u.username FROM blocks b JOIN users u ON u.id = b.blocked_id AND u.disabled = 0 WHERE b.user_id = ?1 ORDER BY u.username COLLATE NOCASE'),
+  ]);
+  return { friends, incoming, outgoing, blocked };
+}
+// How the viewer stands with another player, for the buttons on their profile.
+async function relationTo(env, userId, otherId) {
+  await ensureSocialTables(env);
+  const r = await env.DB.prepare(`SELECT EXISTS (SELECT 1 FROM friends WHERE a_id = MIN(?1, ?2) AND b_id = MAX(?1, ?2)) AS friend,
+    EXISTS (SELECT 1 FROM friend_requests WHERE from_id = ?1 AND to_id = ?2 AND cancelled = 0) AS sent,
+    EXISTS (SELECT 1 FROM friend_requests WHERE from_id = ?2 AND to_id = ?1 AND cancelled = 0 AND declined_at IS NULL) AS received,
+    EXISTS (SELECT 1 FROM blocks WHERE user_id = ?1 AND blocked_id = ?2) AS blocked`).bind(userId, otherId).first();
+  return r.blocked ? 'blocked' : r.friend ? 'friend' : r.received ? 'received' : r.sent ? 'sent' : 'none';
+}
+// Before two players are put in a game together: an error response if either has blocked the other, or null.
+// The person who was blocked only hears that they can't join.
+async function blockedApart(env, user, otherIds, refusal) {
+  const ids = [...new Set(otherIds)].filter(id => id && id !== user.id);
+  if (!ids.length) return null;
+  await ensureSocialTables(env);
+  const { results } = await env.DB.prepare(`SELECT b.user_id, u.username FROM blocks b JOIN users u ON u.id = b.blocked_id
+    WHERE (b.user_id = ?1 AND b.blocked_id IN (SELECT value FROM json_each(?2))) OR (b.blocked_id = ?1 AND b.user_id IN (SELECT value FROM json_each(?2)))`).bind(user.id, JSON.stringify(ids)).all();
+  if (!results.length) return null;
+  const mine = results.find(r => r.user_id === user.id);
+  return err(mine ? `You blocked ${mine.username}. Unblock them on your Friends page to play together.` : refusal, 403);
+}
+async function hasBlocked(env, userId, otherId) {
+  await ensureSocialTables(env);
+  return !!(await env.DB.prepare('SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?').bind(userId, otherId).first());
+}
+async function blockPlayer(env, user, other) {
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM blocks WHERE user_id = ?').bind(user.id).first();
+  if (n.n >= BLOCKS_MAX) return err(`You can block up to ${BLOCKS_MAX} players.`, 409);
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR IGNORE INTO blocks (user_id, blocked_id, t) VALUES (?, ?, ?)').bind(user.id, other.id, now()),
+    env.DB.prepare('DELETE FROM friends WHERE a_id = MIN(?1, ?2) AND b_id = MAX(?1, ?2)').bind(user.id, other.id),
+    env.DB.prepare('DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?').bind(user.id, other.id),
+  ]);
+  return null;
+}
+async function sendFriendRequest(env, user, other) {
+  const rel = await relationTo(env, user.id, other.id), t = now();
+  if (rel === 'blocked') return err(`You blocked ${other.username}. Unblock them first.`, 409);
+  if (rel === 'friend' || rel === 'sent') return null;
+  if (rel === 'received') return acceptFriend(env, user, other); // they asked first
+  const n = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM friend_requests WHERE from_id = ?1 AND t > ?2) AS today,
+    (SELECT COUNT(*) FROM friends WHERE a_id = ?1 OR b_id = ?1) AS friends`).bind(user.id, t - DAY).first();
+  if (n.friends >= FRIENDS_MAX) return err(`You can have up to ${FRIENDS_MAX} friends.`, 409);
+  if (n.today >= REQUESTS_A_DAY) return err('You’ve sent a lot of friend requests today. Please try again tomorrow.', 429);
+  // Asking again after a "no" only reaches the other player once some time has passed.
+  await env.DB.prepare(`INSERT INTO friend_requests (from_id, to_id, t) VALUES (?1, ?2, ?3) ON CONFLICT (from_id, to_id) DO UPDATE SET t = excluded.t, cancelled = 0,
+    declined_at = CASE WHEN declined_at < ?4 THEN NULL ELSE declined_at END`).bind(user.id, other.id, t, t - REQUEST_AGAIN_DAYS * DAY).run();
+  return null;
+}
+async function acceptFriend(env, user, other) {
+  const waiting = `FROM friend_requests r WHERE r.from_id = ?2 AND r.to_id = ?1 AND r.declined_at IS NULL AND r.cancelled = 0
+    AND NOT EXISTS (SELECT 1 FROM blocks WHERE (user_id = ?1 AND blocked_id = ?2) OR (user_id = ?2 AND blocked_id = ?1))`;
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM friends WHERE a_id = ?1 OR b_id = ?1').bind(user.id).first();
+  if (n.n >= FRIENDS_MAX) return err(`You can have up to ${FRIENDS_MAX} friends.`, 409);
+  const [added] = await env.DB.batch([
+    env.DB.prepare(`INSERT OR IGNORE INTO friends (a_id, b_id, since) SELECT MIN(?1, ?2), MAX(?1, ?2), ?3 ${waiting}`).bind(user.id, other.id, now()),
+    env.DB.prepare('DELETE FROM friend_requests WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)').bind(user.id, other.id),
+  ]);
+  return added.meta.changes || (await relationTo(env, user.id, other.id)) === 'friend' ? null : err('That request is no longer there.', 409);
+}
+async function friendsAction(request, env, user) {
+  const b = await readJson(request);
+  const other = await playerByName(env, String(b.name || '').trim().slice(0, 40));
+  if (!other) return err('No player with that name.', 404);
+  if (other.id === user.id) return err('That’s you!');
+  await ensureSocialTables(env);
+  let bad = null;
+  if (b.action === 'add') bad = await sendFriendRequest(env, user, other);
+  else if (b.action === 'accept') bad = await acceptFriend(env, user, other);
+  else if (b.action === 'decline') await env.DB.prepare('UPDATE friend_requests SET declined_at = ? WHERE from_id = ? AND to_id = ? AND declined_at IS NULL').bind(now(), other.id, user.id).run();
+  else if (b.action === 'cancel') await env.DB.prepare('UPDATE friend_requests SET cancelled = 1 WHERE from_id = ? AND to_id = ?').bind(user.id, other.id).run();
+  else if (b.action === 'remove') await env.DB.prepare('DELETE FROM friends WHERE a_id = MIN(?1, ?2) AND b_id = MAX(?1, ?2)').bind(user.id, other.id).run();
+  else if (b.action === 'block') bad = await blockPlayer(env, user, other);
+  // Requests they sent while blocked go too, so unblocking doesn't bring up an old one.
+  else if (b.action === 'unblock') await env.DB.batch([
+    env.DB.prepare('DELETE FROM friend_requests WHERE from_id = ?2 AND to_id = ?1 AND EXISTS (SELECT 1 FROM blocks WHERE user_id = ?1 AND blocked_id = ?2)').bind(user.id, other.id),
+    env.DB.prepare('DELETE FROM blocks WHERE user_id = ? AND blocked_id = ?').bind(user.id, other.id),
+  ]);
+  else return err('Unknown action.');
+  return bad || json({ ok: true, name: other.username, relation: await relationTo(env, user.id, other.id), ...(await friendsData(env, user)) });
+}
+// Reports go to the admin page. The reported player is not told.
+async function reportPlayer(request, env, user) {
+  const b = await readJson(request);
+  const other = await playerByName(env, String(b.name || '').trim().slice(0, 40));
+  if (!other) return err('No player with that name.', 404);
+  if (other.id === user.id) return err('You can’t report yourself.');
+  if (!REPORT_REASONS.includes(b.reason)) return err('Please choose a reason.');
+  const note = String(b.note || '').trim();
+  if (note.length > 500) return err('Please keep the details under 500 characters.');
+  await ensureSocialTables(env);
+  const t = now();
+  const n = await env.DB.prepare('SELECT COUNT(*) AS today, COALESCE(SUM(target_id = ?2 AND done = 0 AND reason = ?4), 0) AS same FROM player_reports WHERE reporter_id = ?1 AND (t > ?3 OR (target_id = ?2 AND done = 0 AND reason = ?4))')
+    .bind(user.id, other.id, t - DAY, b.reason).first();
+  if (n.same) return err('You already reported this player for that. It’s waiting to be looked at.', 409);
+  if (n.today >= REPORTS_A_DAY) return err('You’ve sent a lot of reports today. Please try again tomorrow.', 429);
+  await env.DB.prepare('INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note) VALUES (?, ?, ?, ?, ?, ?)').bind(t, user.id, other.id, other.username, b.reason, note || null).run();
+  const bad = b.block ? await blockPlayer(env, user, other) : null;
+  return json({ ok: true, blocked: !!b.block && !bad, relation: await relationTo(env, user.id, other.id) });
+}
+async function adminReports(env) {
+  await ensureSocialTables(env);
+  const { results } = await env.DB.prepare(`SELECT r.id, r.t, r.reason, r.note, r.done, r.target_name, t.username AS target, t.disabled, b.username AS reporter,
+      (SELECT COUNT(DISTINCT x.reporter_id) FROM player_reports x WHERE x.target_id = r.target_id) AS reporters
+    FROM player_reports r LEFT JOIN users t ON t.id = r.target_id LEFT JOIN users b ON b.id = r.reporter_id ORDER BY r.done, r.t DESC LIMIT 100`).all();
+  const open = await env.DB.prepare('SELECT COUNT(*) AS n FROM player_reports WHERE done = 0').first();
+  return json({ reports: results, open: open.n });
+}
+async function adminReportAction(request, env) {
+  await ensureSocialTables(env);
+  const b = await readJson(request), id = parseInt(b.id, 10);
+  if (b.action === 'done') await env.DB.prepare('UPDATE player_reports SET done = 1 WHERE id = ?').bind(id).run();
+  else if (b.action === 'delete') await env.DB.prepare('DELETE FROM player_reports WHERE id = ?').bind(id).run();
+  return adminReports(env);
+}
+
 // ------------------------------------------------------------ API: admin
 async function adminListCodes(env) {
   const { results } = await env.DB.prepare(
@@ -342,7 +501,13 @@ async function adminDeleteUser(env, admin, id) {
   const uid = parseInt(id, 10);
   if (uid === admin.id) return err("You can't delete your own account.");
   await ensureNameTable(env);
+  await ensureSocialTables(env);
   await env.DB.batch([
+    env.DB.prepare('DELETE FROM friends WHERE a_id = ?1 OR b_id = ?1').bind(uid),
+    env.DB.prepare('DELETE FROM friend_requests WHERE from_id = ?1 OR to_id = ?1').bind(uid),
+    env.DB.prepare('DELETE FROM blocks WHERE user_id = ?1 OR blocked_id = ?1').bind(uid),
+    env.DB.prepare('DELETE FROM player_reports WHERE target_id = ?').bind(uid),
+    env.DB.prepare('UPDATE player_reports SET reporter_id = NULL WHERE reporter_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM games WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM username_changes WHERE user_id = ?').bind(uid),
@@ -675,7 +840,7 @@ async function profile(env, viewer, name, url) {
   const shareOf = Object.fromEntries(shares.results.map(x => [x.game_id, x.token]));
   const isMe = viewer.id === u.id;
   return json({
-    username: u.username, joined: u.created_at, me: isMe,
+    username: u.username, joined: u.created_at, me: isMe, relation: isMe ? null : await relationTo(env, viewer.id, u.id),
     rating: { rating: R.rating, games: R.games, provisional: R.provisional, peak: R.peak, history: R.history.map(h => h.r) },
     variantRatings: V.map(({ last, ...v }) => v), totals: tot,
     puzzles: pz ? { rating: Math.round(pz.rating), solved: pz.solved, bestStreak: pz.best_streak } : null,
@@ -1490,7 +1655,7 @@ async function onlineView(env, g, user) {
   return { id: g.id, variant: g.variant, startFen: g.start_fen, moves: g.moves ? g.moves.split(' ') : [], status: g.status, result: g.result, termination: g.termination,
     white: g.white_id ? nm[g.white_id] : null, black: g.black_id ? nm[g.black_id] : null, you, creator: g.creator_id === user.id,
     base: g.base_ms, inc: g.inc_ms, clock: { white: Math.max(0, c.white), black: Math.max(0, c.black), running: !!(g.status === 'active' && g.turn_since && g.base_ms) },
-    drawOffer: g.draw_offer, rematch: g.rematch_id, ver: g.ver, now: t, tournament: await gameTournament(env, g.id), chat: await chatOf(env, g), chatN: g.chat_n || 0 };
+    drawOffer: g.draw_offer, rematch: g.rematch_id, ver: g.ver, now: t, tournament: await gameTournament(env, g.id), chat: await chatOf(env, g, user), chatN: g.chat_n || 0 };
 }
 async function onlineCreate(request, env, user) {
   await ensureExtraTables(env);
@@ -1537,10 +1702,13 @@ async function onlineChat(env, g, user, you, b) {
   ]);
   return json(await onlineView(env, await onlineLoad(env, g.id), user));
 }
-async function chatOf(env, g) {
+async function chatOf(env, g, viewer) {
   if (!g.chat_n) return [];
+  // Messages from someone the viewer has blocked are left out; the sender isn't told.
+  const other = viewer.id === g.white_id ? g.black_id : viewer.id === g.black_id ? g.white_id : null;
+  const muted = other && await hasBlocked(env, viewer.id, other) ? other : null;
   const { results } = await env.DB.prepare('SELECT user_id, msg, t FROM online_chat WHERE game_id = ? ORDER BY id DESC LIMIT 30').bind(g.id).all();
-  return results.reverse().map(r => ({ who: r.user_id === g.white_id ? 'white' : 'black', m: r.msg, t: r.t }));
+  return results.reverse().filter(r => r.user_id !== muted).map(r => ({ who: r.user_id === g.white_id ? 'white' : 'black', m: r.msg, t: r.t }));
 }
 async function onlineAction(request, env, user, id, action) {
   await ensureExtraTables(env);
@@ -1556,6 +1724,8 @@ async function onlineAction(request, env, user, id, action) {
   if (action === 'join') {
     if (g.status !== 'waiting') return you ? json(await onlineView(env, g, user)) : err('This game has already started.', 409);
     if (g.creator_id === user.id) return err('Send the link to a friend — you can’t play yourself.', 400);
+    const apart = await blockedApart(env, user, [g.creator_id], 'You can’t join this game.');
+    if (apart) return apart;
     const seat = g.white_id ? { black_id: user.id } : { white_id: user.id };
     if (!(await onlineUpdate(env, g, Object.assign({ status: 'active' }, seat)))) return err('Someone else joined first.', 409);
     return json(await onlineView(env, await onlineLoad(env, id), user));
@@ -1613,6 +1783,8 @@ async function onlineAction(request, env, user, id, action) {
   if (action === 'rematch') {
     if (g.status !== 'finished' && g.status !== 'aborted') return err('The game is still going.', 409);
     if (g.rematch_id) return json({ id: g.rematch_id });
+    const apart = await blockedApart(env, user, [g.white_id, g.black_id], 'You can’t start a rematch of this game.');
+    if (apart) return apart;
     const nid = newToken().slice(0, 10);
     const fen = g.variant === 'chess960' ? chess960StartFen(Math.floor(Math.random() * 960)) : STD_FEN;
     // Colours swap; both seats are filled, so the rematch starts straight away.
@@ -1730,6 +1902,10 @@ async function tourAction(request, env, user, id, action) {
     if (t.status !== 'joining') return err('This tournament has already started.', 409);
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM tournament_players WHERE t_id = ?').bind(id).first();
     if (n.n >= t.max_players) return err('This tournament is full.', 409);
+    // Everyone plays everyone, so it can't have two players where one has blocked the other.
+    const { results: inIt } = await env.DB.prepare('SELECT user_id FROM tournament_players WHERE t_id = ?').bind(id).all();
+    const apart = await blockedApart(env, user, inIt.map(p => p.user_id), 'You can’t join this tournament.');
+    if (apart) return apart;
     await env.DB.prepare('INSERT OR IGNORE INTO tournament_players (t_id, user_id, joined_at) VALUES (?, ?, ?)').bind(id, user.id, now()).run();
     return json(await tourView(env, t, user));
   }
@@ -1747,10 +1923,16 @@ async function tourAction(request, env, user, id, action) {
     // Random order, so the person who joined first doesn't always get the same pairings.
     const ids = pl.map(p => p.user_id);
     for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+    // Someone may have blocked another player after both joined: those two get no game together.
+    await ensureSocialTables(env);
+    const { results: bl } = await env.DB.prepare('SELECT user_id, blocked_id FROM blocks WHERE user_id IN (SELECT user_id FROM tournament_players WHERE t_id = ?1) AND blocked_id IN (SELECT user_id FROM tournament_players WHERE t_id = ?1)').bind(id).all();
+    const apart = new Set(bl.flatMap(x => [x.user_id + ':' + x.blocked_id, x.blocked_id + ':' + x.user_id]));
+    const pairs = roundRobin(ids.length, !!t.double).filter(([, wi, bi]) => !apart.has(ids[wi] + ':' + ids[bi]));
+    if (!pairs.length) return err('These players can’t be paired with each other.', 409);
     const ok = await env.DB.prepare("UPDATE tournaments SET status = 'playing', started_at = ? WHERE id = ? AND status = 'joining'").bind(now(), id).run();
     if (ok.meta.changes !== 1) return err('The tournament has already started.', 409);
     const tm = now(), stmts = [];
-    for (const [round, wi, bi] of roundRobin(ids.length, !!t.double)) {
+    for (const [round, wi, bi] of pairs) {
       const gid = newToken().slice(0, 10);
       const fen = t.variant === 'chess960' ? chess960StartFen(Math.floor(Math.random() * 960)) : STD_FEN;
       stmts.push(env.DB.prepare(`INSERT INTO online_games (id, variant, start_fen, white_id, black_id, creator_id, status, base_ms, inc_ms, white_ms, black_ms, created_at, updated_at)
@@ -2304,7 +2486,7 @@ async function handleApi(request, env, path) {
   if (path === '/api/push/key' && method === 'GET') return json({ key: (await vapidKeys(env)).public_key });
   if (path === '/api/push/subscribe' && method === 'POST') return pushSubscribe(request, env, user);
   if (path === '/api/push/unsubscribe' && method === 'POST') return pushUnsubscribe(request, env);
-  if (path === '/api/me' && method === 'GET') return user ? json({ user: { ...user, ...(await planOf(env, user)), recovery: await hasRecovery(env, user.id) } }) : err('Not logged in.', 401);
+  if (path === '/api/me' && method === 'GET') return user ? json({ user: { ...user, ...(await planOf(env, user)), recovery: await hasRecovery(env, user.id), friendRequests: await requestCount(env, user.id).catch(() => 0) } }) : err('Not logged in.', 401);
   if (!user) return err('Not logged in.', 401);
   if (path === '/api/password' && method === 'POST') return changePassword(request, env, user);
   if (path === '/api/username' && method === 'POST') return changeUsername(request, env, user);
@@ -2330,6 +2512,9 @@ async function handleApi(request, env, path) {
   if (path === '/api/stats' && method === 'GET') return myStats(env, user);
   const pf = path.match(/^\/api\/profile\/([^/]+)$/);
   if (pf && method === 'GET') return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));
+  if (path === '/api/friends' && method === 'GET') return json(await friendsData(env, user));
+  if (path === '/api/friends' && method === 'POST') return friendsAction(request, env, user);
+  if (path === '/api/player-reports' && method === 'POST') return reportPlayer(request, env, user);
   if (path === '/api/online' && method === 'POST') return onlineCreate(request, env, user);
   if (path === '/api/online' && method === 'GET') return onlineList(env, user);
   const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat))?$/);
@@ -2416,6 +2601,8 @@ async function handleApi(request, env, path) {
     if (path === '/api/admin/errors' && method === 'POST') return adminErrorsAction(request, env);
     if (path === '/api/admin/messages' && method === 'GET') return adminMessages(env);
     if (path === '/api/admin/messages' && method === 'POST') return adminMessageAction(request, env);
+    if (path === '/api/admin/player-reports' && method === 'GET') return adminReports(env);
+    if (path === '/api/admin/player-reports' && method === 'POST') return adminReportAction(request, env);
     m = path.match(/^\/api\/admin\/users\/(\d+)$/);
     if (m && method === 'POST') return adminUpdateUser(request, env, user, m[1]);
     if (m && method === 'DELETE') return adminDeleteUser(env, user, m[1]);
@@ -2695,6 +2882,8 @@ async function battleAction(request, env, user, id, action) {
     if (b.creator_id === user.id) return err('Send the link to a friend — you can’t battle yourself.', 400);
     if (b.opponent_id && b.opponent_id !== user.id) return err('Someone else already joined this battle.', 409);
     if (!b.opponent_id) {
+      const apart = await blockedApart(env, user, [b.creator_id], 'You can’t join this battle.');
+      if (apart) return apart;
       const r = await env.DB.prepare('UPDATE puzzle_battles SET opponent_id = ?, starts_at = ? WHERE id = ? AND opponent_id IS NULL').bind(user.id, now() + BATTLE_COUNTDOWN, id).run();
       if (r.meta.changes !== 1) return err('Someone else already joined this battle.', 409);
     }
@@ -2718,6 +2907,8 @@ async function battleAction(request, env, user, id, action) {
   if (action === 'rematch') {
     if (battleStatus(b) !== 'finished') return err('The battle is still going.', 409);
     if (b.rematch_id) return json({ id: b.rematch_id });
+    const apart = await blockedApart(env, user, [b.creator_id, b.opponent_id], 'You can’t start a rematch of this battle.');
+    if (apart) return apart;
     const nid = newToken().slice(0, 10), seed = randomBytes(4).reduce((a, x) => a * 256 + x, 0) >>> 0;
     // Both players are already in, so it starts after a short countdown (a little longer, so the other player's page notices).
     await env.DB.prepare('INSERT INTO puzzle_battles (id, creator_id, opponent_id, seed, minutes, starts_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -3084,7 +3275,7 @@ async function handle(request, env, ctx) {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -3127,6 +3318,7 @@ async function handle(request, env, ctx) {
     if (clean === '/clock') return page(env, request, '/clock');
     if (clean === '/profile') return page(env, request, '/profile');
     if (clean === '/settings') return page(env, request, '/settings');
+    if (clean === '/friends') return page(env, request, '/friends');
     if (clean === '/coords') return page(env, request, '/coords');
     if (clean === '/vision') return page(env, request, '/vision');
     if (clean === '/coach') return page(env, request, '/coach');

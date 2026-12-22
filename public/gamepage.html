@@ -308,6 +308,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <button class="nv-top nv-user" aria-label="Account"><span>👤</span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
         <div class="nv-dd">
           <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
+          <a href="/friends"><span class="ic">👥</span><span><b>Friends</b><span class="d" id="ub-friends-d">Your friends and requests</span></span></a>
           <a href="/profile#invite"><span class="ic">🤝</span><span><b>Invite friends</b><span class="d">Earn invite badges</span></span></a>
           <a href="/pro" id="ub-pro"><span class="ic">⭐</span><span><b id="ub-pro-t">Get Pro</b><span class="d" id="ub-pro-d">No daily limits</span></span></a>
           <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
@@ -358,6 +359,8 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
     document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
     document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
     document.getElementById('ub-admin').hidden = me.role !== 'admin';
+    // Friend requests are only mentioned here, inside the menu: no pop-ups and nothing on the bar.
+    if (me.friendRequests) document.getElementById('ub-friends-d').textContent = me.friendRequests === 1 ? '1 friend request' : me.friendRequests + ' friend requests';
     // No recovery code yet (accounts made before codes existed): suggest making one, at most once a week.
     var later = 0; try { later = +localStorage.getItem('cb-rc-later') || 0; } catch (e) {}
     if (me.recovery === false && Date.now() - later > 7 * 86400000 && !document.getElementById('rc-banner')) {
