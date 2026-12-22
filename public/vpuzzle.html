@@ -36,8 +36,6 @@ h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(-
 .acts a { text-decoration:none; background:var(--panel2); border:1px solid var(--line); color:var(--text); padding:8px 12px; border-radius:9px; font-weight:600; font-size:14px; }
 .acts a.main { background:var(--accent); color:#132010; border-color:var(--accent); }
 .facts { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:14px; } .facts b { color:var(--muted); font-weight:600; }
-.more a { display:block; padding:5px 0; border-bottom:1px solid var(--line); text-decoration:none; color:var(--text); font-size:14px; } .more a:last-child { border-bottom:0; }
-.more a span { color:var(--muted); }
 .list h3 { margin:18px 0 6px; font-size:15px; color:var(--gold); }
 .list a { display:flex; gap:10px; padding:5px 4px; border-bottom:1px solid var(--line); text-decoration:none; color:var(--text); font-size:14px; }
 .list a .y { color:var(--muted); width:42px; flex:none; } .list a .r { margin-left:auto; color:var(--muted); flex:none; }
@@ -48,9 +46,6 @@ h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(-
 .ctrl2 { display:flex; gap:6px; } .ctrl2 button { flex:1; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 4px; font-weight:600; font-size:14px; cursor:pointer; min-height:44px; }
 .yt { display:block; position:relative; border-radius:10px; overflow:hidden; text-decoration:none; } .yt img { width:100%; display:block; aspect-ratio:16/9; object-fit:cover; }
 .yt span { position:absolute; left:10px; bottom:10px; background:rgba(0,0,0,.75); color:#fff; font-weight:700; padding:6px 12px; border-radius:8px; }
-.vgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:14px; }
-.vcard { background:var(--panel); border-radius:12px; overflow:hidden; text-decoration:none; color:var(--text); display:flex; flex-direction:column; }
-.vcard img { width:100%; aspect-ratio:16/9; object-fit:cover; } .vcard b { padding:8px 10px 0; } .vcard span { padding:0 10px 10px; color:var(--muted); font-size:13px; }
 .after { margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; } .after a, .after button { background:var(--accent); color:#132010; font-weight:800; text-decoration:none; border:0; padding:9px 14px; border-radius:9px; font-size:14px; cursor:pointer; }
 .after .ghost { background:var(--panel2); color:var(--text); border:1px solid var(--line); }
 @media (max-width:820px) { .layout { grid-template-columns:1fr; } }
@@ -279,7 +274,6 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <div class="nv-dd">
           <a href="/lessons"><span class="ic">🎓</span><span><b>Lessons</b><span class="d">From the rules to zugzwang</span></span></a>
           <a href="/games"><span class="ic">🏛️</span><span><b>Famous games</b><span class="d">Play through history’s greatest games</span></span></a>
-          <a href="/videos"><span class="ic">🎬</span><span><b>Puzzles from the videos</b><span class="d">Solve the positions from the Shorts</span></span></a>
           <a href="/endgames"><span class="ic">♔</span><span><b>Endgames</b><span class="d">Studies to practise</span></span></a>
           <a href="/endgames/tablebase"><span class="ic">📖</span><span><b>Endgame tablebase</b><span class="d">Perfect answers with 7 pieces or fewer</span></span></a>
           <a href="/repertoire"><span class="ic">📚</span><span><b>Opening repertoire</b><span class="d">Save and drill your openings</span></span></a>
@@ -465,7 +459,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
 .mp-sq img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .mp-dot{position:absolute;left:36%;top:36%;width:28%;height:28%;border-radius:50%;background:rgba(0,0,0,.25);pointer-events:none}
 .mp-c{position:absolute;font:700 11px/1 sans-serif;pointer-events:none}.mp-c.r{left:3px;top:3px}.mp-c.f{right:3px;bottom:2px}
-.mp-dot.cap{left:4%;top:4%;width:92%;height:92%;background:none;box-shadow:inset 0 0 0 5px rgba(0,0,0,.25)}`;var N=e=>document.getElementById(e),Ht=N("vp-data");if(Ht){document.head.insertAdjacentHTML("beforeend",`<style>${Ut}</style>`);let e=JSON.parse(Ht.textContent),t=null,i=!1,r=(s,c="")=>{N("status").textContent=s,N("status").className="status "+c},n=()=>{N("after").hidden=!0,t=Zt(N("board"),{id:"v"+e.id,fen:e.fen,moves:e.moves},{solverFirst:!0,onStatus:r,onDone:s=>{let c=s.solved&&!s.helped;r(c?"\u{1F389} Solved! Now watch the Short to see the idea.":"That\u2019s the solution. Watch the Short to see the idea explained.",c?"good":""),c&&!i&&(i=!0,fetch(`/api/video-puzzles/${e.id}/solved`,{method:"POST"}).catch(()=>{})),N("after").hidden=!1,N("after").innerHTML=`<div class="after"><a href="${e.watch}" target="_blank" rel="noopener">\u25B6 Watch the Short</a><a class="ghost" href="/videos">More video puzzles</a><a class="ghost" href="/">Play a bot</a></div>`}}),window.__vp={get state(){return t.state},moves:e.moves}};n(),N("b-hint").onclick=()=>t&&t.hint(),N("b-answer").onclick=()=>t&&t.showAnswer(),N("b-again").onclick=n}})();
+.mp-dot.cap{left:4%;top:4%;width:92%;height:92%;background:none;box-shadow:inset 0 0 0 5px rgba(0,0,0,.25)}`;var N=e=>document.getElementById(e),Ht=N("vp-data");if(Ht){document.head.insertAdjacentHTML("beforeend",`<style>${Ut}</style>`);let e=JSON.parse(Ht.textContent),t=null,i=!1,r=(s,c="")=>{N("status").textContent=s,N("status").className="status "+c},n=()=>{N("after").hidden=!0,t=Zt(N("board"),{id:"v"+e.id,fen:e.fen,moves:e.moves},{solverFirst:!0,onStatus:r,onDone:s=>{let c=s.solved&&!s.helped;r(c?"\u{1F389} Solved! Now watch the Short to see the idea.":"That\u2019s the solution. Watch the Short to see the idea explained.",c?"good":""),c&&!i&&(i=!0,fetch(`/api/video-puzzles/${e.id}/solved`,{method:"POST"}).catch(()=>{})),N("after").hidden=!1,N("after").innerHTML=`<div class="after"><a href="${e.watch}" target="_blank" rel="noopener">\u25B6 Watch the Short</a><a class="ghost" href="/puzzles">More puzzles</a><a class="ghost" href="/">Play a bot</a></div>`}}),window.__vp={get state(){return t.state},moves:e.moves}};n(),N("b-hint").onclick=()=>t&&t.hint(),N("b-answer").onclick=()=>t&&t.showAnswer(),N("b-again").onclick=n}})();
 </script>
 </body>
 </html>

@@ -796,9 +796,7 @@ async function gamesIndex(env, request) {
 }
 async function gamesSitemap(env) {
   const { results } = await env.DB.prepare(`SELECT id, white, black, year FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY id`).all();
-  await ensureVideoTable(env);
-  const { results: vids } = await env.DB.prepare('SELECT id FROM video_puzzles WHERE hidden = 0 ORDER BY id').all();
-  const urls = ['https://checkblitz.com/games', 'https://checkblitz.com/videos', ...vids.map(v => 'https://checkblitz.com/v/' + v.id), ...results.map(g => 'https://checkblitz.com' + gamePath(g))];
+  const urls = ['https://checkblitz.com/games', ...results.map(g => 'https://checkblitz.com' + gamePath(g))];
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${htmlEsc(u)}</loc></url>`).join('\n')}\n</urlset>\n`,
     { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 }
@@ -946,7 +944,8 @@ async function leaderboardsApi(env, user) {
 }
 // ------------------------------------------------------------ puzzles from the YouTube Shorts
 // An admin makes a puzzle from a position in a video: title, YouTube link, the position (FEN) and the solution
-// (moves in normal notation, solver first). Each gets a public page, /v/<id>, to link in the video description.
+// (moves in normal notation, solver first). Each gets a page, /v/<id>, to link in the video description.
+// Nothing else on the site links to these pages.
 let videoTable = false;
 async function ensureVideoTable(env) {
   if (videoTable) return;
@@ -997,7 +996,6 @@ async function videoPuzzlePage(env, request, id) {
   const v = await env.DB.prepare('SELECT * FROM video_puzzles WHERE id = ? AND hidden = 0').bind(id).first();
   if (!v) return new Response('Puzzle not found', { status: 404 });
   await env.DB.prepare('UPDATE video_puzzles SET views = views + 1 WHERE id = ?').bind(id).run();
-  const { results: more } = await env.DB.prepare('SELECT id, title, video FROM video_puzzles WHERE hidden = 0 AND id != ? ORDER BY id DESC LIMIT 6').bind(id).all();
   const side = (v.fen.split(' ')[1] || 'w') === 'w' ? 'White' : 'Black';
   const n = Math.ceil(v.moves.split(' ').length / 2);
   const canon = 'https://checkblitz.com/v/' + v.id, watch = 'https://www.youtube.com/shorts/' + v.video;
@@ -1008,8 +1006,7 @@ async function videoPuzzlePage(env, request, id) {
 <meta property="og:type" content="article"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${htmlEsc(v.title)}">
 <meta property="og:description" content="${htmlEsc(desc)}"><meta property="og:url" content="${canon}">
 <meta property="og:image" content="https://img.youtube.com/vi/${v.video}/hqdefault.jpg"><meta name="twitter:card" content="summary_large_image">`;
-  const content = `<p class="small"><a href="/videos">← All puzzles from the videos</a></p>
-<h1>${htmlEsc(v.title)}</h1>
+  const content = `<h1>${htmlEsc(v.title)}</h1>
 <p class="sub">From a Rook_Replay Short · <b>${side} to play</b>${n > 1 ? ` · ${n} moves to find` : ''}</p>
 <div class="layout">
   <div><div id="board"></div></div>
@@ -1020,24 +1017,9 @@ async function videoPuzzlePage(env, request, id) {
     <div class="card"><h2>The video</h2>
       <a class="yt" href="${watch}" target="_blank" rel="noopener"><img src="https://img.youtube.com/vi/${v.video}/hqdefault.jpg" alt="${htmlEsc(v.title)} (YouTube Short)" loading="lazy"><span>▶ Watch the Short on YouTube</span></a>
       <p class="muted small" style="margin:8px 0 0">Try the puzzle first, then watch the video to see the idea explained.</p></div>
-    ${more.length ? `<div class="card more"><h2>More puzzles from the videos</h2>${more.map(m => `<a href="/v/${m.id}">${htmlEsc(m.title)}</a>`).join('')}</div>` : ''}
   </div>
 </div>
 <script type="application/json" id="vp-data">${JSON.stringify({ id: v.id, fen: v.fen, moves: v.moves.split(' '), watch }).replace(/</g, '\\u003c')}</script>`;
-  const tpl = await (await page(env, request, '/vpuzzle')).text();
-  return new Response(fillTemplate(tpl, head, content, title), { headers: pageHeaders });
-}
-async function videoListPage(env, request) {
-  await ensureVideoTable(env);
-  const { results } = await env.DB.prepare('SELECT id, title, video, fen, moves FROM video_puzzles WHERE hidden = 0 ORDER BY id DESC').all();
-  const title = 'Chess puzzles from the Rook_Replay Shorts · CheckBlitz';
-  const desc = 'Solve the positions from the Rook_Replay chess Shorts, then watch the videos. Free, no account needed.';
-  const head = `<meta name="description" content="${htmlEsc(desc)}"><link rel="canonical" href="https://checkblitz.com/videos">
-<meta property="og:title" content="${htmlEsc(title)}"><meta property="og:description" content="${htmlEsc(desc)}"><meta property="og:image" content="https://checkblitz.com/landing/og.jpg">`;
-  const cards = results.map(v => `<a class="vcard" href="/v/${v.id}"><img src="https://img.youtube.com/vi/${v.video}/mqdefault.jpg" alt="" loading="lazy"><b>${htmlEsc(v.title)}</b><span>${(v.fen.split(' ')[1] || 'w') === 'w' ? 'White' : 'Black'} to play</span></a>`).join('');
-  const content = `<h1>🎬 Puzzles from the videos</h1>
-<p class="sub">Every position here comes from a Rook_Replay chess Short. Solve it, then watch the video.</p>
-<div class="vgrid">${cards || '<p class="muted">The first video puzzles are coming soon.</p>'}</div>`;
   const tpl = await (await page(env, request, '/vpuzzle')).text();
   return new Response(fillTemplate(tpl, head, content, title), { headers: pageHeaders });
 }
@@ -3030,7 +3012,8 @@ async function handle(request, env, ctx) {
     }
     if (path === '/sitemap-games.xml' && env.DB) return gamesSitemap(env);
     if (env.DB && (path === '/games' || path === '/games/')) return gamesIndex(env, request);
-    if (env.DB && (path === '/videos' || path === '/videos/')) return videoListPage(env, request);
+    // The list of video puzzles was removed; old links to it go to the puzzles page.
+    if (path === '/videos' || path === '/videos/') return Response.redirect(new URL('/puzzles', request.url).toString(), 302);
     { const vm = path.match(/^\/v\/(\d+)$/); if (vm && env.DB) return videoPuzzlePage(env, request, parseInt(vm[1], 10)); }
     { const gm = path.match(/^\/games\/(\d+)(?:-[a-z0-9-]*)?$/); if (gm && env.DB) return gamePage(env, request, parseInt(gm[1], 10)); }
     if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /videos\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
