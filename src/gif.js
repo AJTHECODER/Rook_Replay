@@ -1,7 +1,7 @@
 // CheckBlitz GIF maker: turns a PGN into an animated GIF, entirely in the browser (gifenc, MIT licence).
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { parseSan, makeSan } from 'chessops/san';
-import { GIFEncoder, quantize, applyPalette } from 'gifenc';
+import { GIFEncoder, quantize } from 'gifenc';
 import { pieceImg, readSettings, THEME_PAIRS } from './style.js';
 import { parseFen } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
@@ -78,13 +78,34 @@ function currentGame() { return reviewed && !$('use-pgn').checked ? reviewed : r
 
 // ---------------------------------------------------------------- drawing
 const images = {};
+// Some piece sets don't say how big their pictures are, and Firefox then squashes them on a canvas: add a square size.
+async function pieceSource(url) {
+  if (url.startsWith('data:')) return url;
+  try {
+    const r = await fetch(url); if (!r.ok) return url;
+    const svg = await r.text(), tag = (svg.match(/<svg\b[^>]*>/) || [''])[0];
+    if (!tag || /\swidth=/.test(tag)) return url;
+    return 'data:image/svg+xml,' + encodeURIComponent(svg.replace('<svg', '<svg width="512" height="512"'));
+  } catch (e) { return url; }
+}
 function loadPieces() {
   const all = [];
   for (const color of ['white', 'black']) for (const role of ROLES) {
-    const img = new Image(); img.src = pieceImg(color, role); images[color + role] = img;
-    all.push(img.decode ? img.decode().catch(() => {}) : Promise.resolve());
+    const img = new Image(); images[color + role] = img;
+    all.push(pieceSource(pieceImg(color, role)).then(src => { img.src = src; return img.decode(); }).catch(() => {}));
   }
   return Promise.all(all);
+}
+// Each piece drawn once at the size of a square, then copied: much faster than redrawing it for every picture.
+let sprites = {};
+function makeSprites(sq) {
+  sprites = {};
+  for (const [k, img] of Object.entries(images)) {
+    if (!img.complete || !img.naturalWidth) continue;
+    const c = document.createElement('canvas'); c.width = c.height = sq;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, sq, sq);
+    sprites[k] = c;
+  }
 }
 function colors() {
   const T = THEME_PAIRS[readSettings().theme] || ['#eeeed2', '#769656'];
@@ -94,16 +115,45 @@ function layout(o) {
   const N = o.size, strip = o.names ? Math.round(N * 0.075) : 0, foot = Math.round(N * 0.06), bar = o.evalbar ? Math.round(N * 0.075) : 0;
   return { N, strip, foot, bar, w: N + bar, h: N + strip * 2 + foot };
 }
-function drawFrame(ctx, f, o, G) {
+// The pieces that travel between two positions: the moved piece, plus the rook when castling.
+function movers(before, f) {
+  const m = f.last, p = m && m.from !== undefined ? before.board.get(m.from) : null;
+  if (!p) return [];
+  const c = castling(before, m);
+  if (!c) return [{ p, from: m.from, to: m.to }];
+  return [{ p, from: m.from, to: c.king }, { p: before.board.get(c.rookFrom), from: c.rookFrom, to: c.rook }];
+}
+// Castling can be written as the king going to its rook (e1h1) or to its new square (e1g1): find where both really go.
+function castling(before, m) {
+  const p = m.from !== undefined && before.board.get(m.from);
+  if (!p || p.role !== 'king' || m.from >> 3 !== m.to >> 3) return null;
+  const t = before.board.get(m.to), ontoRook = !!t && t.color === p.color && t.role === 'rook';
+  if (!ontoRook && Math.abs(m.to - m.from) !== 2) return null;
+  const right = m.to > m.from, row = m.from & ~7;
+  const rookFrom = ontoRook ? m.to : row + (right ? 7 : 0), rook = before.board.get(rookFrom);
+  if (!rook || rook.role !== 'rook' || rook.color !== p.color) return null;
+  return { king: row + (right ? 6 : 2), rook: row + (right ? 5 : 3), rookFrom };
+}
+// The square a move ends on, for the highlight and the label badge.
+const landing = f => f.kingTo !== undefined ? f.kingTo : f.last.to;
+const squareXY = (s, o, sq) => ({ x: (o.flip ? 7 - (s & 7) : s & 7) * sq, y: (o.flip ? s >> 3 : 7 - (s >> 3)) * sq });
+// slide: { before, moving, t, area } draws the pieces part of the way (t from 0 to 1) into the move that leads to f.
+// Only the board inside `area` is redrawn then.
+function drawFrame(ctx, f, o, G, slide = null) {
   const { N, strip, foot, bar: BW, w: TW, h: TH } = layout(o), sq = N / 8;
   const C = colors();
-  ctx.fillStyle = '#1b1e23'; ctx.fillRect(0, 0, TW, TH);
-  ctx.save(); ctx.translate(BW, 0);
+  if (!slide) { ctx.fillStyle = '#1b1e23'; ctx.fillRect(0, 0, TW, TH); }
+  ctx.save();
+  if (slide) { ctx.beginPath(); ctx.rect(slide.area.x, slide.area.y, slide.area.w, slide.area.h); ctx.clip(); }
+  ctx.translate(BW, 0);
   const top = strip;
-  const hl = new Set(o.last && f.last ? (f.last.from !== undefined ? [f.last.from, f.last.to] : [f.last.to]) : []);
+  const hl = new Set(o.last && f.last ? (f.last.from !== undefined ? [f.last.from, landing(f)] : [f.last.to]) : []);
+  const board = slide ? slide.before.board : f.pos.board, away = new Set(slide ? slide.moving.map(m => m.from) : []);
+  const drawPiece = (p, x, y) => { const c = sprites[p.color + p.role]; if (c) ctx.drawImage(c, Math.round(x), Math.round(y)); };
   for (let vr = 0; vr < 8; vr++) for (let vf = 0; vf < 8; vf++) {
     const rank = o.flip ? vr : 7 - vr, file = o.flip ? 7 - vf : vf, s = rank * 8 + file;
     const x = vf * sq, y = top + vr * sq, light = (rank + file) % 2 === 1;
+    if (slide && (BW + x + sq <= slide.area.x || BW + x >= slide.area.x + slide.area.w || y + sq <= slide.area.y || y >= slide.area.y + slide.area.h)) continue;
     ctx.fillStyle = light ? C.light : C.dark; ctx.fillRect(x, y, Math.ceil(sq), Math.ceil(sq));
     if (hl.has(s)) { ctx.fillStyle = 'rgba(255, 235, 59, 0.42)'; ctx.fillRect(x, y, Math.ceil(sq), Math.ceil(sq)); }
     if (o.coords) {
@@ -111,13 +161,18 @@ function drawFrame(ctx, f, o, G) {
       if (vf === 0) { ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(String(rank + 1), x + 2, y + 2); }
       if (vr === 7) { ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText('abcdefgh'[file], x + sq - 2, y + sq - 1); }
     }
-    const p = f.pos.board.get(s);
-    if (p) { const img = images[p.color + p.role]; if (img && img.complete) ctx.drawImage(img, x, y, sq, sq); }
+    const p = board.get(s);
+    if (p && !away.has(s)) drawPiece(p, x, y);
   }
+  if (slide) for (const m of [...slide.moving].reverse()) {
+    const a = squareXY(m.from, o, sq), b = squareXY(m.to, o, sq);
+    drawPiece(m.p, a.x + (b.x - a.x) * slide.t, top + a.y + (b.y - a.y) * slide.t);
+  }
+  if (slide) { ctx.restore(); return; }
   const showCls = o.labels !== 'off' && f.cls && CLASSES[f.cls] && (o.labels === 'all' || KEY_CLASSES.has(f.cls));
   if (showCls && f.last) {
     // The label badge on the corner of the square the piece moved to.
-    const to = f.last.to, rank = to >> 3, file = to & 7, vr = o.flip ? rank : 7 - rank, vf = o.flip ? 7 - file : file;
+    const to = landing(f), rank = to >> 3, file = to & 7, vr = o.flip ? rank : 7 - rank, vf = o.flip ? 7 - file : file;
     const r = sq * 0.25, cx = Math.min(N - r - 1, vf * sq + sq - r * 0.55), cy = Math.max(top + r + 1, top + vr * sq + r * 0.55);
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.arc(cx + 1, cy + 2, r, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = CLASSES[f.cls].color; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
@@ -171,12 +226,87 @@ function fitText(ctx, t, max) { while (t.length > 1 && ctx.measureText(t).width 
 function fit(ctx, t, max) { if (ctx.measureText(t).width <= max) return t; while (t.length > 3 && ctx.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…'; }
 
 // ---------------------------------------------------------------- making the GIF
+const STEP_MS = 30, STEPS = 6; // a slide is 5 in-between pictures, 30 ms apart
+const easeOut = t => 1 - (1 - t) ** 2;
+
+// One palette for the whole GIF (so colours don't flicker). The most common colours, such as the squares, are kept
+// exactly; the rest of the palette is shared out between the soft edges of pieces and text.
+// The last colour number is kept free: it means "same as the picture before".
+const SAME = 255;
+function makePalette(pictures, extra) {
+  const count = new Map();
+  for (const px of pictures) for (let i = 0; i < px.length; i++) count.set(px[i], (count.get(px[i]) || 0) + 1);
+  const rgb = c => [c & 255, (c >> 8) & 255, (c >> 16) & 255];
+  const keep = new Set(extra.map(h => { const n = parseInt(h.slice(1), 16); return ((255 << 24) | ((n & 255) << 16) | (n & 0xff00) | (n >> 16)) >>> 0; }));
+  const common = [...count].sort((a, b) => b[1] - a[1]);
+  if (common.length + keep.size > SAME) {
+    for (const [c] of common.slice(0, 48)) keep.add(c);
+    const rest = common.filter(([c]) => !keep.has(c));
+    // Rare colours still count a little, and very common ones don't crowd out the others.
+    const weight = n => Math.min(64, Math.ceil(Math.sqrt(n)));
+    const px = new Uint32Array(rest.reduce((t, [, n]) => t + weight(n), 0));
+    let k = 0; for (const [c, n] of rest) { px.fill(c, k, k + weight(n)); k += weight(n); }
+    const soft = px.length ? quantize(new Uint8Array(px.buffer), SAME - keep.size) : [];
+    return [...[...keep].map(rgb), ...soft.map(c => c.slice(0, 3))].slice(0, SAME);
+  }
+  for (const [c] of common) keep.add(c);
+  return [...keep].map(rgb);
+}
+function colourMatcher(palette) {
+  const known = new Map();
+  return c => {
+    let best = known.get(c);
+    if (best !== undefined) return best;
+    const r = c & 255, g = (c >> 8) & 255, b = (c >> 16) & 255;
+    let d = Infinity; best = 0;
+    for (let i = 0; i < palette.length; i++) {
+      const p = palette[i], e = 2 * (p[0] - r) ** 2 + 4 * (p[1] - g) ** 2 + 3 * (p[2] - b) ** 2;
+      if (e < d) { d = e; best = i; }
+    }
+    known.set(c, best);
+    return best;
+  };
+}
+// Writes pictures one after another, storing only the part that changed since the one before.
+function gifWriter(ctx, w, h, palette) {
+  const gif = GIFEncoder(), match = colourMatcher(palette), shown = new Uint8Array(w * h).fill(SAME);
+  const table = [...palette]; while (table.length < 256) table.push([0, 0, 0]);
+  let first = true;
+  return {
+    add(delay, area = { x: 0, y: 0, w, h }) {
+      const px = pixels(ctx, area.x, area.y, area.w, area.h), now = new Uint8Array(px.length);
+      let x0 = area.w, x1 = -1, y0 = area.h, y1 = -1, lastC = -1, lastI = 0;
+      for (let y = 0, i = 0; y < area.h; y++) for (let x = 0, j = (area.y + y) * w + area.x; x < area.w; x++, i++, j++) {
+        if (px[i] !== lastC) { lastC = px[i]; lastI = match(lastC); }
+        if (shown[j] === lastI) { now[i] = SAME; continue; }
+        now[i] = shown[j] = lastI;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+      if (x1 < 0) { x0 = x1 = y0 = y1 = 0; } // nothing changed: one see-through dot keeps the timing
+      const cw = x1 - x0 + 1, ch = y1 - y0 + 1, cut = new Uint8Array(cw * ch);
+      for (let y = 0; y < ch; y++) cut.set(now.subarray((y0 + y) * area.w + x0, (y0 + y) * area.w + x0 + cw), y * cw);
+      const at = gif.bytesView().length;
+      gif.writeFrame(cut, cw, ch, { palette: first ? table : undefined, delay, transparent: !first, transparentIndex: SAME, dispose: 1 });
+      if (!first) {
+        // gifenc always places pictures at the top left, so write the real position: it follows the 8-byte
+        // timing block and the 1-byte picture marker.
+        const v = gif.bytesView(), X = area.x + x0, Y = area.y + y0;
+        v[at + 9] = X & 255; v[at + 10] = X >> 8; v[at + 11] = Y & 255; v[at + 12] = Y >> 8;
+      }
+      first = false;
+    },
+    finish() { gif.finish(); return gif.bytes(); },
+  };
+}
+const pixels = (ctx, x, y, w, h) => new Uint32Array(ctx.getImageData(x, y, w, h).data.buffer);
+
 let lastUrl = null;
 async function make() {
   const G = currentGame();
   $('msg').className = 'msg'; $('msg').textContent = '';
   if (G.error) { $('msg').className = 'msg bad'; $('msg').textContent = G.error; return; }
   const o = { size: +$('size').value, flip: $('flip').checked, names: $('names').checked, coords: $('coords').checked, last: $('last').checked,
+    smooth: $('smooth').checked,
     labels: G.reviewed ? $('labels').value : 'off', evalbar: !!G.reviewed && $('evalbar').checked };
   const delay = +$('speed').value;
   const from = Math.max(0, parseInt($('from').value, 10) || 0), toMove = parseInt($('to').value, 10) || 0;
@@ -190,23 +320,32 @@ async function make() {
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
   const { w, h } = layout(o);
   canvas.width = w; canvas.height = h;
-  // One palette for the whole GIF, from a few of the pictures plus the label colours (so colours don't flicker).
-  const samples = [0, Math.floor(frames.length / 2), frames.length - 1].map(i => { drawFrame(ctx, frames[i], o, G); return ctx.getImageData(0, 0, w, h).data; });
-  const swatchCols = o.labels !== 'off' || o.evalbar ? [...Object.values(CLASSES).map(c => c.color), '#f1f1ef', '#403d39', '#ffffff'] : [];
-  const SW = 3000, sw = new Uint8ClampedArray(swatchCols.length * SW * 4);
-  swatchCols.forEach((c, k) => { const n = parseInt(c.slice(1), 16); for (let j = 0; j < SW; j++) sw.set([n >> 16, (n >> 8) & 255, n & 255, 255], (k * SW + j) * 4); });
-  const all = new Uint8ClampedArray(samples.reduce((t, a) => t + a.length, 0) + sw.length);
-  let off = 0; for (const a of samples) { all.set(a, off); off += a.length; } all.set(sw, off);
-  const palette = quantize(all, 256);
-  const gif = GIFEncoder();
+  makeSprites(o.size / 8);
+  for (let i = 1; i < frames.length; i++) { const c = frames[i].last && castling(frames[i - 1].pos, frames[i].last); if (c) frames[i].kingTo = c.king; }
+  // Colours come from pictures spread over the game, plus the first one with each move label.
+  const picks = new Set([0, 0.2, 0.4, 0.6, 0.8, 1].map(t => Math.round(t * (frames.length - 1))));
+  if (o.labels !== 'off') for (const c of Object.keys(CLASSES)) { const i = frames.findIndex(f => f.cls === c); if (i >= 0) picks.add(i); }
+  const palette = makePalette([...picks].map(i => { drawFrame(ctx, frames[i], o, G); return pixels(ctx, 0, 0, w, h); }), Object.values(colors()));
+  const out = gifWriter(ctx, w, h, palette);
+  const { N, strip, bar } = layout(o), sq = N / 8, board = { x: bar, y: strip, w: N, h: N };
+  let rested = performance.now();
   for (let i = 0; i < frames.length; i++) {
-    drawFrame(ctx, frames[i], o, G);
-    const data = ctx.getImageData(0, 0, w, h).data;
-    gif.writeFrame(applyPalette(data, palette), w, h, { palette: i === 0 ? palette : undefined, delay: i === 0 ? Math.max(1000, delay) : i === frames.length - 1 ? 3000 : delay });
-    if (i % 4 === 3) { $('bar-i').style.width = Math.round(100 * i / frames.length) + '%'; await new Promise(r => setTimeout(r)); }
+    const f = frames[i], before = i ? frames[i - 1].pos : null, moving = i && o.smooth ? movers(before, f) : [];
+    if (moving.length) {
+      // Only the strip of board the pieces travel over changes after the first step.
+      const pts = moving.flatMap(m => [squareXY(m.from, o, sq), squareXY(m.to, o, sq)]), xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+      const path = { x: bar + Math.min(...xs), y: strip + Math.min(...ys), w: Math.max(...xs) - Math.min(...xs) + sq, h: Math.max(...ys) - Math.min(...ys) + sq };
+      for (let k = 1; k < STEPS; k++) {
+        const area = k === 1 ? board : path;
+        drawFrame(ctx, f, o, G, { before, moving, t: easeOut(k / STEPS), area });
+        out.add(STEP_MS, area);
+      }
+    }
+    drawFrame(ctx, f, o, G);
+    out.add(i === 0 ? Math.max(1000, delay) : i === frames.length - 1 ? 3000 : delay - (moving.length ? STEP_MS * (STEPS - 1) : 0));
+    if (performance.now() - rested > 60) { $('bar-i').style.width = Math.round(100 * i / frames.length) + '%'; await new Promise(r => setTimeout(r)); rested = performance.now(); }
   }
-  gif.finish();
-  const blob = new Blob([gif.bytes()], { type: 'image/gif' });
+  const blob = new Blob([out.finish()], { type: 'image/gif' });
   if (lastUrl) URL.revokeObjectURL(lastUrl);
   lastUrl = URL.createObjectURL(blob);
   const fname = (`${G.white}-vs-${G.black}${G.year ? '-' + G.year : ''}`).replace(/[^A-Za-z0-9 _.-]+/g, '').replace(/\s+/g, '-').slice(0, 60) + '.gif';
