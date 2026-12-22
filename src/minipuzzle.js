@@ -37,8 +37,7 @@ const sq = s => 'abcdefgh'[s & 7] + ((s >> 3) + 1);
 export function mountPuzzle(el, pz, opts = {}) {
   const T = THEME_PAIRS[readSettings().theme] || ['#eeeed2', '#769656'];
   const pos = Chess.fromSetup(parseFen(pz.fen).unwrap()).unwrap();
-  // opts.solverFirst: the solver moves first (puzzles made from a position, like the video puzzles).
-  const S = { pos, idx: 0, color: opts.solverFirst ? pos.turn : opposite(pos.turn), sel: null, last: null, wrong: null, hint: null, done: false, failed: false, busy: !opts.solverFirst };
+  const S = { pos, idx: 0, color: opposite(pos.turn), sel: null, last: null, wrong: null, hint: null, done: false, failed: false, busy: true };
   const flip = S.color === 'black';
   const status = (t, kind = '') => opts.onStatus && opts.onStatus(t, kind);
 
@@ -98,8 +97,7 @@ export function mountPuzzle(el, pz, opts = {}) {
     if (S.sel !== null && S.sel !== s && !(p && p.color === S.color)) { tryMove(S.sel, s); return; }
     S.sel = p && p.color === S.color && S.pos.turn === S.color ? (S.sel === s ? null : s) : null; S.hint = null; render();
   };
-  if (opts.solverFirst) { status(`${S.color === 'white' ? 'White' : 'Black'} to play. Find the best move!`); render(); }
-  else { status(`${S.color === 'white' ? 'White' : 'Black'} to play, after the opponent’s move…`); render(); opponent(); }
+  status(`${S.color === 'white' ? 'White' : 'Black'} to play, after the opponent’s move…`); render(); opponent();
   return {
     hint() { if (S.done || S.busy) return; S.helped = true; S.hint = parseUci(pz.moves[S.idx]).from; render(); status('The green square shows which piece to move.'); },
     showAnswer() {

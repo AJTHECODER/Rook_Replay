@@ -101,22 +101,6 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
   </section>
 
   <section class="card">
-    <h2>🎬 Puzzles from your videos</h2>
-    <p class="muted" style="margin:0 0 10px">Make a puzzle from a position in one of your Shorts. Each one gets its own page (like checkblitz.com/v/1) to put in the video description. Set up the position on the <a href="/analysis">analysis board</a> and copy its FEN.</p>
-    <form id="f-vp">
-      <div class="grid">
-        <div style="grid-column:1/-1"><label for="vp-title">Title</label><input id="vp-title" maxlength="100" placeholder="e.g. Queen sacrifice into a smothered mate"></div>
-        <div style="grid-column:1/-1"><label for="vp-video">YouTube link</label><input id="vp-video" placeholder="https://youtube.com/shorts/…"></div>
-        <div style="grid-column:1/-1"><label for="vp-fen">Position (FEN), with the solver to move</label><input id="vp-fen" placeholder="r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4"></div>
-        <div style="grid-column:1/-1"><label for="vp-sol">Solution moves (solver first, ending on the solver’s move)</label><input id="vp-sol" placeholder="Qxf7#   or   Qxf7+ Kxf7 Bc4#"></div>
-      </div>
-      <button class="primary" type="submit" style="margin-top:12px">Create puzzle page</button>
-    </form>
-    <div class="new" id="vp-new" hidden></div>
-    <div class="scroll" style="margin-top:12px"><table class="tbl"><thead><tr><th>Puzzle</th><th>Page</th><th>Views</th><th>Solved</th><th></th></tr></thead><tbody id="vp-list"></tbody></table></div>
-  </section>
-
-  <section class="card">
     <h2>⭐ Pro codes</h2>
     <p class="muted" style="margin:0 0 10px">Each code gives one person Pro for the number of days you choose. They enter it on the <a href="/pro">Pro page</a>.</p>
     <form id="f-pro">
@@ -178,24 +162,6 @@ async function loadVisits() {
   $('vs-pages').innerHTML = v.pages.map(p => `<tr><td>${esc(p.path)}</td><td>${p.views}</td><td>${p.visitors}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No visits yet.</td></tr>';
   $('vs-refs').innerHTML = v.refs.map(r => `<tr><td>${esc(r.ref)}</td><td>${r.visitors}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">No links from other sites yet.</td></tr>';
 }
-async function loadVideoPuzzles() {
-  const { puzzles } = await api('/api/admin/video-puzzles');
-  $('vp-list').innerHTML = puzzles.map(v => `<tr${v.hidden ? ' style="opacity:.5"' : ''}><td>${esc(v.title)}</td><td><a href="/v/${v.id}" target="_blank">/v/${v.id}</a> <button class="small" type="button" data-vcopy="https://checkblitz.com/v/${v.id}">Copy link</button></td><td>${v.views}</td><td>${v.solves}</td><td><button class="small" type="button" data-vhide="${v.id}" data-h="${v.hidden ? 0 : 1}">${v.hidden ? 'Show' : 'Hide'}</button></td></tr>`).join('')
-    || '<tr><td colspan="5" class="muted">No video puzzles yet.</td></tr>';
-  for (const b of document.querySelectorAll('[data-vcopy]')) b.onclick = () => navigator.clipboard.writeText(b.dataset.vcopy).then(() => flash('Link copied'));
-  for (const b of document.querySelectorAll('[data-vhide]')) b.onclick = async () => { await api(`/api/admin/video-puzzles/${b.dataset.vhide}/hide`, 'POST', { hidden: b.dataset.h === '1' }); loadVideoPuzzles(); };
-}
-$('f-vp').onsubmit = async e => {
-  e.preventDefault();
-  const box = $('vp-new'); box.hidden = false;
-  try {
-    const r = await api('/api/admin/video-puzzles', 'POST', { title: $('vp-title').value, video: $('vp-video').value, fen: $('vp-fen').value, solution: $('vp-sol').value });
-    box.innerHTML = `✅ Puzzle page made: <a href="/v/${r.id}" target="_blank">${esc(r.link)}</a> <button class="small" type="button" id="vp-copy">Copy link</button><div class="muted" style="margin-top:4px">Put this link in your Short’s description.</div>`;
-    $('vp-copy').onclick = () => navigator.clipboard.writeText(r.link).then(() => flash('Link copied'));
-    for (const id of ['vp-title', 'vp-video', 'vp-fen', 'vp-sol']) $(id).value = '';
-    loadVideoPuzzles();
-  } catch (err) { box.innerHTML = `<span style="color:#e07a5f">${esc(err.message || 'Could not make that puzzle.')}</span>`; }
-};
 async function loadProCodes() {
   const { codes } = await api('/api/admin/pro-codes');
   $('pro-codes').innerHTML = codes.map(c => `<tr><td><code>${esc(c.code)}</code></td><td>${c.days}</td><td>${c.used_by ? esc(c.used_by) + ' <span class="muted">' + new Date(c.used_at).toLocaleDateString() + '</span>' : '<span class="muted">not used</span>'}</td><td>${esc(c.note || '')}</td><td>${new Date(c.created_at).toLocaleDateString()}</td></tr>`).join('')
@@ -340,7 +306,7 @@ $('gotw-weeks').addEventListener('click', async e => {
   const { user } = await api('/api/me');
   window.ME = user.username;
   $('me').textContent = 'Signed in as ' + user.username;
-  await Promise.all([loadCodes(), loadProCodes(), loadVideoPuzzles(), loadUsers(), loadVisits().catch(() => { $('vs-sum').textContent = 'Visitor stats are not available yet.'; }), loadAlerts().catch(() => {}), loadBackups().catch(() => {}), loadGotw().catch(() => {})]);
+  await Promise.all([loadCodes(), loadProCodes(), loadUsers(), loadVisits().catch(() => { $('vs-sum').textContent = 'Visitor stats are not available yet.'; }), loadAlerts().catch(() => {}), loadBackups().catch(() => {}), loadGotw().catch(() => {})]);
 })();
 </script>
 </body>
