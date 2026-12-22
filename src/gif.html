@@ -55,7 +55,7 @@ select:disabled, input:disabled + * { opacity:.5; } select:disabled { opacity:.5
       </div>
       <h2 style="margin-top:14px">2. How it looks</h2>
       <div class="opts">
-        <div><label for="size">Size</label><select id="size"><option value="320">Small (320 px)</option><option value="480" selected>Medium (480 px)</option><option value="640">Large (640 px)</option></select></div>
+        <div><label for="size">Size</label><select id="size"><option value="320">Tiny (320 px)</option><option value="480">Small (480 px)</option><option value="720" selected>Medium (720 px)</option><option value="1080">Large (1080 px, sharpest)</option></select></div>
         <div><label for="speed">Time per move</label><select id="speed"><option value="500">0.5 seconds</option><option value="800" selected>0.8 seconds</option><option value="1200">1.2 seconds</option><option value="2000">2 seconds</option></select></div>
         <div><label for="from">From move</label><input id="from" type="number" min="0" value="0"></div>
         <div><label for="to">To move (0 = end)</label><input id="to" type="number" min="0" value="0"></div>
@@ -63,6 +63,7 @@ select:disabled, input:disabled + * { opacity:.5; } select:disabled { opacity:.5
         <label class="chk"><input type="checkbox" id="names" checked> Show player names</label>
         <label class="chk"><input type="checkbox" id="coords" checked> Show coordinates</label>
         <label class="chk"><input type="checkbox" id="last" checked> Highlight the last move</label>
+        <label class="chk"><input type="checkbox" id="smooth" checked> Smooth moves (pieces slide)</label>
         <div><label for="labels">Move labels</label><select id="labels"><option value="all" selected>All moves (best, book, brilliant…)</option><option value="key">Only the big ones (brilliant, great, book, mistakes)</option><option value="off">Off</option></select></div>
         <label class="chk"><input type="checkbox" id="evalbar" checked> Evaluation bar</label>
       </div>

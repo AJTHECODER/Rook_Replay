@@ -11,6 +11,10 @@ CREATE TABLE IF NOT EXISTS users (
   created_at INTEGER NOT NULL,
   last_login_at INTEGER
 );
+-- Names players used before (also created automatically by the Worker): kept for them, so nobody else can take one.
+CREATE TABLE IF NOT EXISTS username_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, old_name TEXT NOT NULL COLLATE NOCASE, changed_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_username_changes_name ON username_changes(old_name);
+CREATE INDEX IF NOT EXISTS idx_username_changes_user ON username_changes(user_id, changed_at);
 CREATE TABLE IF NOT EXISTS invite_codes (
   code TEXT PRIMARY KEY,
   role TEXT NOT NULL DEFAULT 'player' CHECK (role IN ('player', 'admin')),
