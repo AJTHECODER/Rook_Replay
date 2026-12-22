@@ -120,6 +120,11 @@ function render() {
   $('over').hidden = !over;
   $('tour-link').hidden = !S.tournament;
   if (S.tournament) $('tour-link').innerHTML = `🏆 Tournament game: <a href="/tournaments/${esc(S.tournament.id)}">${esc(S.tournament.name)}</a>${over ? ' · <b>see the standings</b>' : ''}`;
+  // A room challenge is answered in the room, so its link isn't for sending to others.
+  if (S.room) {
+    $('invite').hidden = true;
+    if (S.room.id) { $('tour-link').hidden = false; $('tour-link').innerHTML = `💬 Room game: <a href="/rooms/${esc(S.room.id)}">${esc(S.room.name)}</a>`; } else $('join').hidden = true;
+  }
   if (over) {
     const r = S.result, me = S.you;
     $('over-text').textContent = S.status === 'aborted' ? 'Game aborted.' :
@@ -131,7 +136,7 @@ function render() {
   $('b-draw').disabled = S.moves.length < 2 || S.drawOffer === S.you;
   $('b-draw').textContent = S.drawOffer === S.you ? '½ Draw offered' : '½ Offer draw';
   let st;
-  if (S.status === 'waiting') st = S.creator ? 'Waiting for your friend to join…' : 'You have been invited';
+  if (S.status === 'waiting') st = S.creator ? 'Waiting for your friend to join…' : S.room && !S.room.id ? 'This challenge is for people in a room' : 'You have been invited';
   else if (S.status === 'active') st = !S.you ? 'Watching' : myTurn() ? (p.isCheck() ? 'Your move — you are in check!' : 'Your move') : `Waiting for ${S[S.you === 'white' ? 'black' : 'white']}…`;
   else st = 'Game over';
   $('status-text').textContent = st;
