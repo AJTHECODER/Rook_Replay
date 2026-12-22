@@ -60,6 +60,10 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .pf-name { font-size:24px; font-weight:800; } .pf-sub { color:var(--muted); font-size:13px; }
 .badges { display:flex; flex-wrap:wrap; gap:8px; } .bdg { background:var(--panel2); border-radius:10px; padding:6px 10px; font-size:13px; } .bdg b { margin-left:4px; }
 #pf-graph { width:100%; height:120px; display:block; background:var(--panel2); border-radius:10px; margin-top:10px; } #pf-graph[hidden] { display:none; }
+.people { margin-top:12px; } .people .row { display:flex; gap:8px; flex-wrap:wrap; } .people button { cursor:pointer; font:inherit; font-size:14px; padding:7px 12px; } .small { font-size:13px; } [hidden] { display:none !important; }
+#pp-msg { margin-top:8px; } #pp-msg:empty { display:none; }
+#pp-form { background:var(--panel2); border-radius:10px; padding:12px; margin-top:10px; max-width:460px; } #pp-form label { display:block; font-size:13px; color:var(--muted); margin:10px 0 5px; } #pp-form label:first-child { margin-top:0; }
+#pp-form select, #pp-form textarea { width:100%; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; } #pp-form .ck { display:flex; gap:8px; align-items:center; color:var(--text); } #pp-form .row { margin:12px 0 8px; }
 .inv-row { display:flex; gap:8px; } .inv-row input { flex:1; min-width:0; background:#2c313a; border:1px solid #3a404a; color:inherit; border-radius:8px; padding:8px 10px; font-size:14px; }
 </style>
 <script>
@@ -324,6 +328,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <button class="nv-top nv-user" aria-label="Account"><span>👤</span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
         <div class="nv-dd">
           <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
+          <a href="/friends"><span class="ic">👥</span><span><b>Friends</b><span class="d" id="ub-friends-d">Your friends and requests</span></span></a>
           <a href="/profile#invite"><span class="ic">🤝</span><span><b>Invite friends</b><span class="d">Earn invite badges</span></span></a>
           <a href="/pro" id="ub-pro"><span class="ic">⭐</span><span><b id="ub-pro-t">Get Pro</b><span class="d" id="ub-pro-d">No daily limits</span></span></a>
           <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
@@ -374,6 +379,8 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
     document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
     document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
     document.getElementById('ub-admin').hidden = me.role !== 'admin';
+    // Friend requests are only mentioned here, inside the menu: no pop-ups and nothing on the bar.
+    if (me.friendRequests) document.getElementById('ub-friends-d').textContent = me.friendRequests === 1 ? '1 friend request' : me.friendRequests + ' friend requests';
     // No recovery code yet (accounts made before codes existed): suggest making one, at most once a week.
     var later = 0; try { later = +localStorage.getItem('cb-rc-later') || 0; } catch (e) {}
     if (me.recovery === false && Date.now() - later > 7 * 86400000 && !document.getElementById('rc-banner')) {
@@ -471,6 +478,19 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
     
   </header>
   <section class="card"><div class="pf-top"><div class="avatar" id="pf-av">?</div><div><div class="pf-name" id="pf-name">Loading…</div><div class="pf-sub" id="pf-sub"></div></div></div>
+    <div class="people" id="pf-people" hidden>
+      <div class="row"><button class="btn" id="pp-friend"></button><button class="btn" id="pp-decline" hidden>Decline</button><button class="btn" id="pp-block"></button><button class="btn" id="pp-report">Report</button></div>
+      <form id="pp-form" hidden>
+        <label for="rp-why">What is wrong?</label>
+        <select id="rp-why" required><option value="">Choose a reason</option><option value="cheating">Cheating</option><option value="username">Rude or unsafe username</option><option value="behaviour">Being unkind or bothering me</option><option value="pretending">Pretending to be someone else</option><option value="other">Something else</option></select>
+        <label for="rp-note">Anything that helps us check (optional)</label>
+        <textarea id="rp-note" rows="3" maxlength="500"></textarea>
+        <label class="ck"><input type="checkbox" id="rp-block"> Block this player too</label>
+        <div class="row"><button class="btn" type="submit">Send report</button><button class="btn" type="button" id="rp-cancel">Cancel</button></div>
+        <div class="muted small">Only the people who run CheckBlitz see this. The player isn’t told.</div>
+      </form>
+      <div class="muted small" id="pp-msg" role="status"></div>
+    </div>
     <div class="tiles" id="pf-tiles" style="margin-top:14px"></div>
     <svg id="pf-graph" hidden></svg>
   </section>
@@ -520,6 +540,49 @@ async function showFeature() {
     };
   } catch (e) {}
 }
+// Friend, block and report buttons on someone else's profile.
+function showPeople(name, relation) {
+  const post = async (url, data) => {
+    const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, ...data }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+    return j;
+  };
+  const say = t => { $('pp-msg').textContent = t; };
+  const FRIEND = { none: ['Add friend', 'add'], sent: ['Cancel friend request', 'cancel'], received: ['Accept friend request', 'accept'], friend: ['Remove friend', 'remove'] };
+  const SAID = { add: 'Friend request sent.', cancel: 'Request cancelled.', accept: `You and ${name} are now friends.`, decline: 'Request declined. They aren’t told.', remove: 'Removed from your friends.', block: `You blocked ${name}. They can’t send you requests or messages or join your games, and they aren’t told.`, unblock: `You unblocked ${name}.` };
+  function draw() {
+    $('pf-people').hidden = false;
+    const f = FRIEND[relation];
+    $('pp-friend').hidden = !f; if (f) $('pp-friend').textContent = f[0];
+    $('pp-decline').hidden = relation !== 'received';
+    $('pp-block').textContent = relation === 'blocked' ? 'Unblock' : 'Block';
+  }
+  async function act(action) {
+    if (action === 'remove' && !confirm(`Remove ${name} from your friends?`)) return;
+    if (action === 'block' && !confirm(`Block ${name}? They won’t be able to send you requests or messages, or join your games.`)) return;
+    const buttons = $('pf-people').querySelectorAll('button'); for (const b of buttons) b.disabled = true;
+    try { const j = await post('/api/friends', { action }); relation = j.relation; draw(); say(action === 'add' && relation === 'friend' ? SAID.accept : SAID[action]); }
+    catch (e) { say(e.message); }
+    for (const b of buttons) b.disabled = false;
+  }
+  $('pp-friend').onclick = () => act(FRIEND[relation][1]);
+  $('pp-decline').onclick = () => act('decline');
+  $('pp-block').onclick = () => act(relation === 'blocked' ? 'unblock' : 'block');
+  $('pp-report').onclick = () => { $('pp-form').hidden = !$('pp-form').hidden; say(''); };
+  $('rp-cancel').onclick = () => { $('pp-form').hidden = true; };
+  $('pp-form').onsubmit = async e => {
+    e.preventDefault();
+    const send = $('pp-form').querySelector('[type=submit]'); send.disabled = true;
+    try {
+      const j = await post('/api/player-reports', { reason: $('rp-why').value, note: $('rp-note').value, block: $('rp-block').checked });
+      relation = j.relation; draw(); $('pp-form').reset(); $('pp-form').hidden = true;
+      say('Thank you. Your report was sent.' + (j.blocked ? ` You also blocked ${name}.` : ''));
+    } catch (er) { say(er.message); }
+    send.disabled = false;
+  };
+  draw();
+}
 async function showInvite() {
   try {
     const r = await fetch('/api/invites', { credentials: 'same-origin' }); if (!r.ok) return;
@@ -544,6 +607,7 @@ async function showInvite() {
   const P = await r.json();
   if (!r.ok) { $('pf-name').textContent = P.error || 'Not found'; return; }
   document.title = P.username + ' · CheckBlitz';
+  if (P.relation) showPeople(P.username, P.relation);
   $('pf-moves').innerHTML = moveTotalsHtml(P.moves);
   $('pf-av').textContent = P.username[0].toUpperCase();
   $('pf-name').textContent = P.username + (P.me ? ' (you)' : '');

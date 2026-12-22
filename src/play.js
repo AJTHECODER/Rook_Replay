@@ -150,6 +150,8 @@ function chatUpdate() {
   const playing = !!S.you && S.status !== 'waiting';
   box.hidden = !playing;
   if (!playing) return;
+  const them = S[S.you === 'white' ? 'black' : 'white'] || '';
+  $('chat-who').textContent = `Add, block or report ${them}`; $('chat-who').href = '/profile?u=' + encodeURIComponent(them);
   $('chat-mute').textContent = chatMuted ? '🔈 Show chat' : '🔇 Hide chat';
   $('chat-log').hidden = $('chat-btns').hidden = chatMuted;
   if (chatMuted) return;
@@ -185,7 +187,7 @@ async function poll() {
 const gameId = () => location.pathname.split('/')[2];
 async function send(action, body = {}) {
   sending = true;
-  try { apply(await api(`/api/online/${S.id}/${action}`, body)); } catch (e) { $('status-text').textContent = e.message; try { apply(await api(`/api/online/${S.id}`)); } catch (e2) {} }
+  try { apply(await api(`/api/online/${S.id}/${action}`, body)); } catch (e) { try { apply(await api(`/api/online/${S.id}`)); } catch (e2) {} $('status-text').textContent = e.message; }
   sending = false; poll();
 }
 async function moveTo(from, to) {

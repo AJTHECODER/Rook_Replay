@@ -307,6 +307,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
         <button class="nv-top nv-user" aria-label="Account"><span>👤</span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
         <div class="nv-dd">
           <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
+          <a href="/friends"><span class="ic">👥</span><span><b>Friends</b><span class="d" id="ub-friends-d">Your friends and requests</span></span></a>
           <a href="/profile#invite"><span class="ic">🤝</span><span><b>Invite friends</b><span class="d">Earn invite badges</span></span></a>
           <a href="/pro" id="ub-pro"><span class="ic">⭐</span><span><b id="ub-pro-t">Get Pro</b><span class="d" id="ub-pro-d">No daily limits</span></span></a>
           <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
@@ -357,6 +358,8 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
     document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
     document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
     document.getElementById('ub-admin').hidden = me.role !== 'admin';
+    // Friend requests are only mentioned here, inside the menu: no pop-ups and nothing on the bar.
+    if (me.friendRequests) document.getElementById('ub-friends-d').textContent = me.friendRequests === 1 ? '1 friend request' : me.friendRequests + ' friend requests';
     // No recovery code yet (accounts made before codes existed): suggest making one, at most once a week.
     var later = 0; try { later = +localStorage.getItem('cb-rc-later') || 0; } catch (e) {}
     if (me.recovery === false && Date.now() - later > 7 * 86400000 && !document.getElementById('rc-banner')) {
@@ -458,6 +461,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
     <h2>Alerts <span id="al-badge"></span></h2>
     <div class="vs-cols" style="margin-top:0">
       <div><h3>✉️ Messages from the Contact page</h3><div id="msg-list" class="muted">Loading…</div></div>
+      <div><h3>🚩 Reported players</h3><div id="rep-list" class="muted">Loading…</div></div>
       <div><h3>⚠️ Errors <button class="small" id="err-seen">Mark all as seen</button> <button class="small danger" id="err-clear">Clear</button></h3><div id="err-list" class="muted">Loading…</div></div>
     </div>
   </section>
@@ -669,13 +673,20 @@ document.addEventListener('click', async e => {
 
 // ---- alerts: contact messages and errors
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
-let alertCounts = { msgs: 0, errs: 0 };
-function alertBadge() { const n = alertCounts.msgs + alertCounts.errs; $('al-badge').innerHTML = n ? `<span class="badge">${n} new</span>` : ''; }
+let alertCounts = { msgs: 0, errs: 0, reps: 0 };
+function alertBadge() { const n = alertCounts.msgs + alertCounts.errs + alertCounts.reps; $('al-badge').innerHTML = n ? `<span class="badge">${n} new</span>` : ''; }
 const TOPIC = { help: 'Help', payment: 'Payment', refund: 'Refund', bug: 'Bug report', idea: 'Idea', other: 'Other' };
 function showMessages(d) {
   alertCounts.msgs = d.open; alertBadge();
   $('msg-list').innerHTML = d.messages.length ? d.messages.map(m => `<div class="msg ${m.done ? 'done' : ''}"><div class="meta">${esc(TOPIC[m.topic] || m.topic)} · ${ago(m.t)} · ${esc(m.username ? m.username + ' (account)' : m.name || 'Visitor')}${m.reply_to ? ` · reply to <a href="mailto:${esc(m.reply_to)}">${esc(m.reply_to)}</a>` : ''}</div>
     <p>${esc(m.message)}</p><div class="actions">${m.done ? '' : `<button class="small" data-mdone="${m.id}">Mark as done</button>`}<button class="small danger" data-mdel="${m.id}">Delete</button></div></div>`).join('') : 'No messages yet.';
+}
+const REASON = { cheating: 'Cheating', username: 'Rude or unsafe username', behaviour: 'Being unkind or bothering someone', pretending: 'Pretending to be someone else', other: 'Something else' };
+function showReports(d) {
+  alertCounts.reps = d.open; alertBadge();
+  $('rep-list').innerHTML = d.reports.length ? d.reports.map(r => `<div class="msg ${r.done ? 'done' : ''}"><div class="meta">${ago(r.t)} · reported by ${esc(r.reporter || 'a deleted account')}</div>
+    <a href="/profile?u=${encodeURIComponent(r.target || r.target_name)}"><b>${esc(r.target || r.target_name)}</b></a>${r.target && r.target !== r.target_name ? ` <span class="muted">(was ${esc(r.target_name)})</span>` : ''}${r.disabled ? ' <span class="tag off">Disabled</span>' : ''} · ${esc(REASON[r.reason] || r.reason)}${r.reporters > 1 ? ` · <b>${r.reporters} players</b> have reported them` : ''}
+    <p>${esc(r.note || '')}</p><div class="actions">${r.done ? '' : `<button class="small" data-rdone="${r.id}">Mark as done</button>`}<button class="small danger" data-rdel="${r.id}">Delete</button></div></div>`).join('') + '<div style="font-size:12px">To stop someone using the site, press Disable next to their name under Accounts.</div>' : 'No reports.';
 }
 function showErrors(d) {
   alertCounts.errs = d.unseen; alertBadge();
@@ -683,13 +694,18 @@ function showErrors(d) {
     ${e.detail || e.ua ? `<details><summary class="muted">Details</summary><pre>${esc([e.detail, e.ua].filter(Boolean).join('\n\n'))}</pre></details>` : ''}</div>`).join('') : 'No errors. 🎉';
 }
 async function loadAlerts() {
-  const [m, e] = await Promise.all([api('/api/admin/messages'), api('/api/admin/errors')]);
-  showMessages(m); showErrors(e);
+  const [m, e, r] = await Promise.all([api('/api/admin/messages'), api('/api/admin/errors'), api('/api/admin/player-reports')]);
+  showMessages(m); showErrors(e); showReports(r);
 }
 $('msg-list').addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.mdone) showMessages(await api('/api/admin/messages', 'POST', { action: 'done', id: +b.dataset.mdone }));
   if (b.dataset.mdel && confirm('Delete this message?')) showMessages(await api('/api/admin/messages', 'POST', { action: 'delete', id: +b.dataset.mdel }));
+});
+$('rep-list').addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.rdone) showReports(await api('/api/admin/player-reports', 'POST', { action: 'done', id: +b.dataset.rdone }));
+  if (b.dataset.rdel && confirm('Delete this report?')) showReports(await api('/api/admin/player-reports', 'POST', { action: 'delete', id: +b.dataset.rdel }));
 });
 $('err-seen').onclick = async () => showErrors(await api('/api/admin/errors', 'POST', { action: 'seen' }));
 $('err-clear').onclick = async () => { if (confirm('Delete all recorded errors?')) showErrors(await api('/api/admin/errors', 'POST', { action: 'clear' })); };
