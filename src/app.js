@@ -14,7 +14,7 @@ import { describeTactic } from './tactics.js';
 import { hangingMap, pieceValue } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
 import { SquareSet } from 'chessops/squareSet';
-import { loadFairy } from './fairy-loader.js';
+import { loadFairy, loadSimpleVariantEngine } from './fairy-loader.js';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
 import { BOTS, bookMove, pickStyled } from './bots.js';
 import { RUNGS, localLadder, setLocalLadder } from './ladder-data.js';
@@ -425,9 +425,24 @@ class Engine {
       this.worker.onerror = () => { this.failed = true; render(); };
       this.post = cmd => this.worker.postMessage(cmd);
     } else {
-      this.mod = await loadFairy();
-      this.mod.addMessageListener(line => this.onLine(line));
-      this.post = cmd => this.mod.postMessage(cmd);
+      try {
+        this.mod = await loadFairy();
+        this.mod.addMessageListener(line => this.onLine(line));
+        this.post = cmd => this.mod.postMessage(cmd);
+      } catch (e) {
+        // Fairy-Stockfish needs threads, which some browsers (or add-ons) switch off for the page.
+        // Multi-variant Stockfish needs none, so the variants still work.
+        this.worker = await loadSimpleVariantEngine();
+        this.worker.onmessage = ev => this.onLine(ev.data);
+        this.worker.onerror = () => { this.failed = true; render(); };
+        // It calls antichess "giveaway", and its own start position for it allows castling, which antichess doesn't.
+        let anti = false;
+        this.post = cmd => {
+          if (cmd.startsWith('setoption name UCI_Variant value ')) { anti = cmd.endsWith(' antichess'); if (anti) cmd = cmd.replace(/antichess$/, 'giveaway'); }
+          else if (anti && cmd.startsWith('position startpos')) cmd = cmd.replace('startpos', 'fen ' + rulesStartFen('antichess'));
+          this.worker.postMessage(cmd);
+        };
+      }
     }
     const ok = new Promise(res => {
       this.listener = line => {

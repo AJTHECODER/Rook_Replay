@@ -385,7 +385,7 @@ function render() {
   drawBoard(0); drawBoard(1);
   $('b-review').hidden = !G.over || !G.timeline.length;
   let st;
-  if (engine.failed) st = 'Could not load the engine. Please refresh the page.';
+  if (engine.failed) st = window.crossOriginIsolated === false ? 'Bughouse can’t start in this browser window. A browser add-on may be blocking it: try a private window, or switch your add-ons off for this site.' : 'Could not load the engine. Please refresh the page.';
   else if (!engine.ready) st = 'Loading Stockfish…';
   else if (G.over) st = (G.over.winnerTeam === 'us' ? 'Your team wins! ' : G.over.winnerTeam === 'them' ? 'Your team loses. ' : 'Draw. ') + G.over.reason;
   else {
