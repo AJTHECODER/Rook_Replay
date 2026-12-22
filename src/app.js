@@ -14,6 +14,7 @@ import { describeTactic } from './tactics.js';
 import { hangingMap, pieceValue } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
 import { SquareSet } from 'chessops/squareSet';
+import { loadFairy } from './fairy-loader.js';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
 import { BOTS, bookMove, pickStyled } from './bots.js';
 import { RUNGS, localLadder, setLocalLadder } from './ladder-data.js';
@@ -109,7 +110,7 @@ const VARIANTS = {
 };
 const ENGINES = {
   sf:    { kind: 'worker', url: '/engine/stockfish-19-lite-single.js', chess960: true },
-  fairy: { kind: 'emscripten', script: '/engine/fairy/stockfish.js', dir: '/engine/fairy/', chess960: false },
+  fairy: { kind: 'emscripten', chess960: false },
 };
 const VARIANT_END = {
   kingofthehill: 'King reached the centre', '3check': 'Third check', atomic: 'King exploded',
@@ -424,15 +425,7 @@ class Engine {
       this.worker.onerror = () => { this.failed = true; render(); };
       this.post = cmd => this.worker.postMessage(cmd);
     } else {
-      if (typeof crossOriginIsolated !== 'undefined' && !crossOriginIsolated) throw new Error('not isolated');
-      await new Promise((res, rej) => {
-        if (window.Stockfish) return res();
-        const s = document.createElement('script');
-        s.src = this.cfg.script; s.onload = res; s.onerror = rej;
-        document.head.appendChild(s);
-      });
-      const dir = this.cfg.dir;
-      this.mod = await window.Stockfish({ locateFile: f => dir + f });
+      this.mod = await loadFairy();
       this.mod.addMessageListener(line => this.onLine(line));
       this.post = cmd => this.mod.postMessage(cmd);
     }
@@ -522,7 +515,7 @@ function currentEngine() { return engines[engineKeyFor(activeVariant())]; }
 function engineIsReady() { const e = currentEngine(); return !!(e && e.ready); }
 function ensureEngine(variant = activeVariant()) {
   const key = engineKeyFor(variant);
-  if (!engines[key]) {
+  if (!engines[key] || engines[key].failed) { // a failed engine gets another try
     const e = new Engine(ENGINES[key]);
     engines[key] = e;
     e.startPromise = e.start().then(() => {
@@ -2762,7 +2755,7 @@ function render() {
   } else if (outcome) {
     const who = outcome.winner ? (exploring() ? `${state.explore.names[outcome.winner]} wins` : human() ? `${sideName(outcome.winner)} wins` : outcome.winner === player ? 'You win' : 'Stockfish wins') : 'Draw';
     status = `${who} — ${outcome.termination} (${resultString(outcome)})`;
-  } else if (engine && engine.failed) status = 'Could not load the engine for ' + v.label + '. Please refresh the page.';
+  } else if (engine && engine.failed) status = 'Could not load the engine for ' + v.label + '. Press “Start new game” to try again, or refresh the page.';
   else if (!engineIsReady() && !inPractice()) status = v.engine === 'fairy' ? 'Loading the ' + v.label + ' engine…' : 'Loading Stockfish…';
   else if (thinking) status = inPractice() ? 'Stockfish plays a book move…' : 'Stockfish is thinking…';
   else status = (human() ? `${sideName(pos.turn)} to move` : pos.turn === player ? 'Your move' : "Stockfish's move") + (checkSq !== undefined ? ' — check!' : '');
