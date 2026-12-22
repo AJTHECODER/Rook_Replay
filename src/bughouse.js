@@ -9,6 +9,7 @@ import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squar
 import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
 
+import { loadFairy } from './fairy-loader.js';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV } from './weak-play.js';
 const $ = id => document.getElementById(id);
 const ROLES = ['queen', 'rook', 'bishop', 'knight', 'pawn'];
@@ -31,13 +32,7 @@ const SETTINGS_KEY = 'rook-replay-settings';
 class Fairy {
   constructor() { this.listener = null; this.chain = Promise.resolve(); this.ready = false; this.failed = false; this.name = 'Fairy-Stockfish'; }
   async start() {
-    if (typeof crossOriginIsolated !== 'undefined' && !crossOriginIsolated) throw new Error('not isolated');
-    await new Promise((res, rej) => {
-      if (window.Stockfish) return res();
-      const s = document.createElement('script'); s.src = '/engine/fairy/stockfish.js'; s.onload = res; s.onerror = rej;
-      document.head.appendChild(s);
-    });
-    this.mod = await window.Stockfish({ locateFile: f => '/engine/fairy/' + f });
+    this.mod = await loadFairy();
     this.mod.addMessageListener(l => { if (this.listener) this.listener(String(l)); });
     await this.wait('uciok', 'uci');
     this.mod.postMessage('setoption name UCI_Chess960 value false');
