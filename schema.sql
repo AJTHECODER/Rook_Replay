@@ -139,5 +139,19 @@ CREATE TABLE IF NOT EXISTS friend_requests (from_id INTEGER NOT NULL, to_id INTE
 CREATE INDEX IF NOT EXISTS idx_friend_requests_to ON friend_requests(to_id);
 CREATE TABLE IF NOT EXISTS blocks (user_id INTEGER NOT NULL, blocked_id INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, blocked_id));
 CREATE INDEX IF NOT EXISTS idx_blocks_blocked ON blocks(blocked_id);
-CREATE TABLE IF NOT EXISTS player_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, reporter_id INTEGER, target_id INTEGER NOT NULL, target_name TEXT NOT NULL, reason TEXT NOT NULL, note TEXT, done INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS player_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, reporter_id INTEGER, target_id INTEGER NOT NULL, target_name TEXT NOT NULL, reason TEXT NOT NULL, note TEXT, done INTEGER NOT NULL DEFAULT 0, msg_id INTEGER, context TEXT);
 CREATE INDEX IF NOT EXISTS idx_player_reports_by ON player_reports(reporter_id, t);
+
+-- Rooms for groups of friends: people, chat and games (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, creator_id INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, ver INTEGER NOT NULL DEFAULT 1, redo INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS idx_rooms_creator ON rooms(creator_id);
+CREATE INDEX IF NOT EXISTS idx_rooms_expires ON rooms(expires_at);
+CREATE TABLE IF NOT EXISTS room_members (room_id TEXT NOT NULL, user_id INTEGER NOT NULL, joined_at INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room_id, user_id));
+CREATE INDEX IF NOT EXISTS idx_room_members_user ON room_members(user_id);
+CREATE TABLE IF NOT EXISTS room_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, room_id TEXT NOT NULL, user_id INTEGER NOT NULL, t INTEGER NOT NULL, text TEXT NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS idx_room_messages_room ON room_messages(room_id, id);
+CREATE INDEX IF NOT EXISTS idx_room_messages_user ON room_messages(user_id, t);
+CREATE TABLE IF NOT EXISTS room_games (game_id TEXT PRIMARY KEY, room_id TEXT NOT NULL, from_id INTEGER NOT NULL, to_id INTEGER, t INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_room_games_room ON room_games(room_id, t);
+CREATE TABLE IF NOT EXISTS room_wrong_codes (user_id INTEGER NOT NULL, t INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_room_wrong_codes ON room_wrong_codes(user_id, t);
