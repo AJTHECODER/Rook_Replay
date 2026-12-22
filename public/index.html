@@ -12,6 +12,11 @@
   --accent: #7fb069; --light: #eeeed2; --dark: #769656; --line: #3a404a;
 }
 * { box-sizing: border-box; }
+/* The slim bar that links to the YouTube channel. */
+.yt-bar { display:block; background:#15181c; border-bottom:1px solid #30353e; color:#c9cdd2; font:600 13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; text-align:center; text-decoration:none; padding:7px 12px; }
+.yt-bar:hover { color:#fff; }
+.yt-bar i { font-style:normal; color:#ff5c5c; margin-right:5px; }
+.yt-bar small { font-size:12px; font-weight:500; color:#9aa0a8; margin-left:6px; }
 html, body { margin: 0; background: var(--bg); color: var(--text);
   font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 .app { max-width: 1040px; margin: 0 auto; padding: 14px 12px 28px; display: grid; gap: 16px;
@@ -620,6 +625,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
 })();
 </script>
 
+<a class="yt-bar" href="https://www.youtube.com/channel/UC8LLf-b_cUt2OSJEafgGvLg" target="_blank" rel="noopener"><i aria-hidden="true">▶</i>Watch my videos on CheckBlitz<small>YouTube</small></a>
 <div class="app">
   <main>
     <div class="sub" id="pos-label"></div>
