@@ -39,6 +39,7 @@ header.top { display:flex; align-items:center; justify-content:space-between; ga
 .hero .ctas { display:flex; gap:12px; flex-wrap:wrap; }
 .note { color:var(--muted); font-size:14px; margin-top:14px; }
 .shot { width:100%; height:auto; display:block; border-radius:14px; border:1px solid var(--line); box-shadow:0 18px 50px rgba(0,0,0,.45); background:var(--panel); }
+.tour video { width:100%; height:auto; aspect-ratio:16/9; display:block; border-radius:14px; border:1px solid var(--line); background:#15181c; }
 section { padding:48px 0; border-top:1px solid var(--line); }
 h2 { font-size:30px; margin:0 0 8px; letter-spacing:-.01em; }
 .sub { color:var(--muted); margin:0 0 30px; font-size:17px; }
@@ -219,6 +220,17 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   <img class="shot" src="/landing/play.webp" srcset="/landing/play-600.webp 600w, /landing/play-800.webp 800w, /landing/play.webp 1080w" sizes="(max-width: 860px) 100vw, 560px" width="1080" height="787" fetchpriority="high" alt="A game against Stockfish on CheckBlitz, with the clock and new-game options">
 </div>
 </div>
+
+<section class="tour" id="tour">
+<div class="wrap">
+  <h2>See the whole site in just over 3 minutes</h2>
+  <p class="sub">Every way to play, practise and learn on CheckBlitz. With voice and captions.</p>
+  <video controls playsinline preload="none" poster="/landing/tour.webp" width="1920" height="1080" aria-label="A narrated, captioned tour of CheckBlitz: playing, game review, puzzles, lessons, analysis and progress">
+    <source src="/video/tour-720.mp4" type="video/mp4" media="(max-width: 860px)">
+    <source src="/video/tour-1080.mp4" type="video/mp4">
+  </video>
+</div>
+</section>
 
 <section>
 <div class="wrap">

@@ -5349,6 +5349,28 @@ async function page(env, request, name) {
   url.search = "";
   return isolate(await env.ASSETS.fetch(new Request(url.toString(), { method: "GET", headers: request.headers })));
 }
+async function videoFile(env, request) {
+  const res = await env.ASSETS.fetch(new Request(request.url, { method: "GET" }));
+  if (res.status !== 200) return isolate(res);
+  const r = isolate(res);
+  r.headers.set("content-type", "video/mp4");
+  r.headers.set("accept-ranges", "bytes");
+  r.headers.set("cache-control", "public, max-age=86400");
+  const m = (request.headers.get("range") || "").match(/^bytes=(\d*)-(\d*)$/);
+  if (!m || !m[1] && !m[2]) return request.method === "HEAD" ? new Response(null, r) : r;
+  const buf = await res.arrayBuffer(), size = buf.byteLength;
+  const start = m[1] ? +m[1] : Math.max(0, size - +m[2]);
+  const end = m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1;
+  const headers = new Headers(r.headers);
+  if (start >= size || start > end) {
+    headers.set("content-range", `bytes */${size}`);
+    headers.delete("content-length");
+    return new Response(null, { status: 416, headers });
+  }
+  headers.set("content-range", `bytes ${start}-${end}/${size}`);
+  headers.set("content-length", String(end - start + 1));
+  return new Response(request.method === "HEAD" ? null : buf.slice(start, end + 1), { status: 206, headers });
+}
 async function publicPage(res, origin) {
   if (!res.ok) return res;
   const r = new Response((await res.text()).split("__ORIGIN__").join(origin), res);
@@ -5935,6 +5957,7 @@ async function handle(request, env, ctx) {
       if (r.ok) r.headers.set("cache-control", "public, max-age=86400");
       return r;
     }
+    if (/^\/video\/[a-z0-9-]+\.mp4$/.test(path) && (request.method === "GET" || request.method === "HEAD")) return videoFile(env, request);
     if ((path === "/embed/daily" || path === "/embed") && (request.method === "GET" || request.method === "HEAD")) {
       const res = await env.ASSETS.fetch(new Request(new URL(path === "/embed" ? "/embedinfo" : "/embed", url).toString(), { headers: request.headers }));
       const r = new Response(res.body, res);
