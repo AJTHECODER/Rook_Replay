@@ -2751,6 +2751,18 @@ function sameOrigin(request) {
   if (!origin) return true;
   return origin === new URL(request.url).origin;
 }
+async function confirmPassword(env, userId, password, wrong) {
+  const u = await env.DB.prepare("SELECT password_hash, password_salt, failed_logins, locked_until FROM users WHERE id = ?").bind(userId).first();
+  const t = now();
+  if (u.locked_until && u.locked_until > t) return err("Too many attempts. Try again in a few minutes.", 429);
+  if (await checkPassword(password, u.password_hash, u.password_salt)) {
+    if (u.failed_logins) await env.DB.prepare("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?").bind(userId).run();
+    return null;
+  }
+  const fails = u.failed_logins + 1, lock = fails >= MAX_FAILED;
+  await env.DB.prepare("UPDATE users SET failed_logins = ?, locked_until = ? WHERE id = ?").bind(lock ? 0 : fails, lock ? t + LOCK_MINUTES * 6e4 : null, userId).run();
+  return err(wrong, 403);
+}
 async function currentUser(request, env) {
   const token = getCookie(request, SESSION_COOKIE);
   if (!token) return null;
@@ -2782,8 +2794,7 @@ async function signup(request, env) {
   if (!/^[A-Za-z0-9_-]{3,20}$/.test(username)) return err("Username must be 3\u201320 letters, numbers, _ or -.");
   if (password.length < 8 || password.length > 200) return err("Password must be at least 8 characters.");
   if (body.website) return err("Sign-up failed.");
-  const taken = await env.DB.prepare("SELECT 1 FROM users WHERE username = ?").bind(username).first();
-  if (taken) return err("That username is already taken.");
+  if (await nameTaken(env, username)) return err("That username is already taken.");
   const t = now();
   if (!code) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS signup_log (ip_hash TEXT NOT NULL, t INTEGER NOT NULL)").run();
@@ -2869,11 +2880,59 @@ async function changePassword(request, env, user) {
   const body = await readJson(request);
   const current = String(body.current || ""), next = String(body.next || "");
   if (next.length < 8 || next.length > 200) return err("New password must be at least 8 characters.");
-  const u = await env.DB.prepare("SELECT password_hash, password_salt FROM users WHERE id = ?").bind(user.id).first();
-  if (!await checkPassword(current, u.password_hash, u.password_salt)) return err("Current password is wrong.", 401);
+  const wrong = await confirmPassword(env, user.id, current, "Current password is wrong.");
+  if (wrong) return wrong;
   const fresh = await hashPassword(next);
-  await env.DB.prepare("UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?").bind(fresh.hash, fresh.salt, user.id).run();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?").bind(fresh.hash, fresh.salt, user.id),
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?").bind(user.id, await sha256(getCookie(request, SESSION_COOKIE)))
+  ]);
   return json({ ok: true });
+}
+var NAME_CHANGES = 3;
+var NAME_CHANGE_DAYS = 30;
+var nameTable = false;
+async function ensureNameTable(env) {
+  if (nameTable) return;
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS username_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, old_name TEXT NOT NULL COLLATE NOCASE, changed_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_username_changes_name ON username_changes(old_name)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_username_changes_user ON username_changes(user_id, changed_at)")
+  ]);
+  nameTable = true;
+}
+async function nameTaken(env, name, userId = 0) {
+  await ensureNameTable(env);
+  return !!await env.DB.prepare("SELECT 1 FROM users WHERE username = ?1 AND id != ?2 UNION ALL SELECT 1 FROM username_changes WHERE old_name = ?1 AND user_id != ?2 LIMIT 1").bind(name, userId).first();
+}
+async function playerByName(env, name) {
+  const cols = "SELECT u.id, u.username, u.role, u.created_at FROM users u";
+  const u = await env.DB.prepare(cols + " WHERE u.username = ? AND u.disabled = 0").bind(name).first();
+  if (u) return u;
+  await ensureNameTable(env);
+  return env.DB.prepare(cols + " JOIN username_changes c ON c.user_id = u.id WHERE c.old_name = ? AND u.disabled = 0 LIMIT 1").bind(name).first();
+}
+async function changeUsername(request, env, user) {
+  const body = await readJson(request);
+  const username = String(body.username || "").trim();
+  if (!/^[A-Za-z0-9_-]{3,20}$/.test(username)) return err("Username must be 3\u201320 letters, numbers, _ or -.");
+  if (username === user.username) return err("That is already your username.");
+  const wrong = await confirmPassword(env, user.id, String(body.password || ""), "That password is not right.");
+  if (wrong) return wrong;
+  if (await nameTaken(env, username, user.id)) return err("That username is already taken.");
+  const t = now();
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM username_changes WHERE user_id = ? AND changed_at > ?").bind(user.id, t - NAME_CHANGE_DAYS * 864e5).first();
+  if (recent.n >= NAME_CHANGES) return err(`You can change your username ${NAME_CHANGES} times in ${NAME_CHANGE_DAYS} days. Please try again later.`, 429);
+  try {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET username = ? WHERE id = ?").bind(username, user.id),
+      env.DB.prepare("INSERT INTO username_changes (user_id, old_name, changed_at) VALUES (?, ?, ?)").bind(user.id, user.username, t)
+    ]);
+  } catch (e) {
+    if (/UNIQUE/i.test(e && e.message)) return err("That username is already taken.");
+    throw e;
+  }
+  return json({ ok: true, username });
 }
 async function adminListCodes(env) {
   const { results } = await env.DB.prepare(
@@ -2941,9 +3000,11 @@ async function adminUpdateUser(request, env, admin, id) {
 async function adminDeleteUser(env, admin, id) {
   const uid = parseInt(id, 10);
   if (uid === admin.id) return err("You can't delete your own account.");
+  await ensureNameTable(env);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM games WHERE user_id = ?").bind(uid),
+    env.DB.prepare("DELETE FROM username_changes WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(uid)
   ]);
   return json({ ok: true });
@@ -3353,7 +3414,7 @@ async function report(env, user, url) {
   });
 }
 async function profile(env, viewer, name, url) {
-  const u = await env.DB.prepare("SELECT id, username, role, created_at FROM users WHERE username = ? AND disabled = 0").bind(String(name || "").slice(0, 40)).first();
+  const u = await playerByName(env, String(name || "").slice(0, 40));
   if (!u) return err("No player with that name.", 404);
   const [P, R, V, tot, recent, pz] = await Promise.all([
     progressData(env, u, url),
@@ -3795,7 +3856,7 @@ async function afterSignup(env, request, body, userId) {
     const stmts = [];
     const refName = String(body.ref || getCookie(request, "cb_ref") || "").trim();
     if (/^[A-Za-z0-9_-]{3,20}$/.test(refName)) {
-      const ref = await env.DB.prepare("SELECT id FROM users WHERE username = ? AND disabled = 0").bind(refName).first();
+      const ref = await playerByName(env, refName);
       if (ref && ref.id !== userId) stmts.push(env.DB.prepare("INSERT OR IGNORE INTO referrals (user_id, referrer_id, created_at) VALUES (?, ?, ?)").bind(userId, ref.id, t));
     }
     if (stmts.length) await env.DB.batch(stmts);
@@ -5212,6 +5273,7 @@ async function handleApi(request, env, path) {
   if (path === "/api/me" && method === "GET") return user ? json({ user: { ...user, ...await planOf(env, user), recovery: await hasRecovery(env, user.id) } }) : err("Not logged in.", 401);
   if (!user) return err("Not logged in.", 401);
   if (path === "/api/password" && method === "POST") return changePassword(request, env, user);
+  if (path === "/api/username" && method === "POST") return changeUsername(request, env, user);
   if (path === "/api/recovery" && method === "POST") return recoveryCreate(request, env, user);
   if (path === "/api/endgames/stars" && method === "POST") return endgameStars(request, env, user);
   if (path === "/api/feature-optin" && (method === "GET" || method === "POST")) return featureOptin(request, env, user);
@@ -5503,8 +5565,8 @@ async function hasRecovery(env, userId) {
 }
 async function recoveryCreate(request, env, user) {
   const b = await readJson(request);
-  const u = await env.DB.prepare("SELECT password_hash, password_salt FROM users WHERE id = ?").bind(user.id).first();
-  if (!u || !await checkPassword(String(b.password || ""), u.password_hash, u.password_salt)) return err("That password is not right.", 403);
+  const wrong = await confirmPassword(env, user.id, String(b.password || ""), "That password is not right.");
+  if (wrong) return wrong;
   return json({ ok: true, code: await newRecoveryCode(env, user.id) });
 }
 async function recover(request, env) {
@@ -6041,7 +6103,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
       const u = await currentUser(request, env);
       return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
     }
-    const isPage = clean === "/guest" || clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === "/guest" || clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/settings" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -6079,6 +6141,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/lessons") return page(env, request, "/lessons");
     if (clean === "/clock") return page(env, request, "/clock");
     if (clean === "/profile") return page(env, request, "/profile");
+    if (clean === "/settings") return page(env, request, "/settings");
     if (clean === "/coords") return page(env, request, "/coords");
     if (clean === "/vision") return page(env, request, "/vision");
     if (clean === "/coach") return page(env, request, "/coach");

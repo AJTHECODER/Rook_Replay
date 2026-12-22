@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Settings</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --bad:#ff7b72; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:560px; margin:0 auto; padding:16px 12px 40px; }
+h1 { font-size:20px; margin:0 0 14px; }
+.card { background:var(--panel); border-radius:12px; padding:16px; margin-bottom:14px; }
+.card h2 { font-size:16px; margin:0 0 4px; }
+.card p { margin:0 0 4px; color:var(--muted); font-size:14px; }
+.card p b { color:var(--text); }
+label { display:block; font-size:13px; color:var(--muted); margin:12px 0 5px; }
+input { width:100%; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+.go { margin-top:14px; background:var(--accent); color:#102010; border:0; border-radius:8px; padding:10px 16px; font:inherit; font-weight:700; cursor:pointer; }
+.go:disabled { opacity:.6; }
+.msg { margin-top:10px; font-size:14px; color:var(--bad); } .msg.ok { color:var(--accent); } .msg:empty { display:none; }
+.yt { display:flex; align-items:center; gap:12px; color:var(--text) !important; text-decoration:none; }
+.yt:hover { background:var(--panel2); }
+.yt i { font-style:normal; color:#ff5c5c; font-size:20px; } .yt b { display:block; } .yt small { color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Settings</h1>
+  <a class="card yt" href="https://www.youtube.com/channel/UC8LLf-b_cUt2OSJEafgGvLg" target="_blank" rel="noopener"><i aria-hidden="true">▶</i><span><b>Watch my videos on CheckBlitz</b><small>Opens YouTube</small></span></a>
+
+  <form class="card" id="f-name">
+    <h2>Username</h2>
+    <p>You are <b id="me">…</b>. Your games, ratings and badges stay with you, and you log in with the new name.</p>
+    <label for="n-name">New username</label><input id="n-name" autocomplete="off" required autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9_\-]{3,20}" title="3–20 letters, numbers, _ or -">
+    <label for="n-pass">Your password</label><input id="n-pass" type="password" autocomplete="current-password" required>
+    <button class="go" type="submit">Change username</button>
+    <div class="msg" role="status"></div>
+  </form>
+
+  <form class="card" id="f-pass">
+    <h2>Password</h2>
+    <p>Changing it logs you out on your other devices.</p>
+    <input id="p-user" name="username" autocomplete="username" hidden>
+    <label for="p-cur">Current password</label><input id="p-cur" type="password" autocomplete="current-password" required>
+    <label for="p-new">New password (at least 8 characters)</label><input id="p-new" type="password" autocomplete="new-password" required minlength="8" maxlength="200">
+    <label for="p-again">New password again</label><input id="p-again" type="password" autocomplete="new-password" required>
+    <button class="go" type="submit">Change password</button>
+    <div class="msg" role="status"></div>
+  </form>
+
+  <form class="card" id="f-code">
+    <h2>Recovery code</h2>
+    <p id="c-why">This code lets you choose a new password if you forget yours.</p>
+    <label for="c-pass">Your password</label><input id="c-pass" type="password" autocomplete="current-password" required>
+    <button class="go" type="submit">Make a new code</button>
+    <div class="msg" role="status"></div>
+  </form>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+function showName(name) { $('me').textContent = name; $('p-user').value = name; $('ub-name').textContent = name; }
+function say(form, text, ok) { const m = form.querySelector('.msg'); m.textContent = text; m.classList.toggle('ok', !!ok); }
+// Sends a form, shows what went wrong, or empties the boxes and calls `done` with the answer.
+function onSend(id, url, body, done) {
+  const form = $(id);
+  form.onsubmit = async e => {
+    e.preventDefault(); say(form, '');
+    const data = body(); if (!data) return;
+    const btn = form.querySelector('.go'); btn.disabled = true;
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(data) });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 401) { location.href = '/login?next=/settings'; return; }
+      if (!r.ok) { say(form, j.error || 'Something went wrong. Please try again.'); return; }
+      form.reset(); done(j, form);
+    } catch (err) { say(form, 'Network problem. Please try again.'); }
+    finally { btn.disabled = false; }
+  };
+}
+onSend('f-name', '/api/username', () => ({ username: $('n-name').value, password: $('n-pass').value }),
+  (j, form) => { showName(j.username); say(form, `Done. You are now ${j.username}.`, true); });
+onSend('f-pass', '/api/password', () => {
+  if ($('p-new').value !== $('p-again').value) { say($('f-pass'), 'The two new passwords are not the same.'); return null; }
+  return { current: $('p-cur').value, next: $('p-new').value };
+}, (j, form) => { $('p-user').value = $('me').textContent; say(form, 'Password changed.', true); });
+function hasCode() { $('c-why').textContent = 'This code lets you choose a new password if you forget yours. You already have one; making a new one stops the old one working.'; }
+onSend('f-code', '/api/recovery', () => ({ password: $('c-pass').value }), j => {
+  const bn = $('rc-banner'); if (bn) bn.remove();
+  hasCode(); window.cbShowRecovery(j.code);
+});
+(async () => {
+  try {
+    const r = await fetch('/api/me', { credentials: 'same-origin' });
+    if (r.status === 401) { location.href = '/login?next=/settings'; return; }
+    const { user } = await r.json();
+    showName(user.username); if (user.recovery) hasCode();
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
