@@ -41,6 +41,7 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
 .vs-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:16px; margin-top:14px; } .vs-cols h3 { font-size:14px; margin:0 0 6px; }
 .msg { background:var(--bg); border-radius:8px; padding:10px; margin-bottom:8px; font-size:14px; } .msg.done { opacity:.55; }
 .msg .meta { font-size:12px; color:var(--muted); margin-bottom:4px; } .msg p { margin:4px 0 8px; white-space:pre-wrap; word-break:break-word; }
+.thank { border-top:1px solid var(--line); margin-top:10px; padding-top:10px; } .thank p { margin:4px 0; } .thank input { margin:6px 0 8px; }
 .errrow { background:var(--bg); border-radius:8px; padding:8px 10px; margin-bottom:6px; font-size:13px; } .errrow.new { border-left:3px solid var(--bad); }
 .errrow b { word-break:break-word; } .errrow details pre { white-space:pre-wrap; word-break:break-all; font-size:11px; color:var(--muted); max-height:180px; overflow:auto; }
 .badge { background:var(--bad); color:#fff; border-radius:999px; padding:1px 8px; font-size:12px; letter-spacing:0; }
@@ -275,7 +276,32 @@ const TOPIC = { help: 'Help', payment: 'Payment', refund: 'Refund', bug: 'Bug re
 function showMessages(d) {
   alertCounts.msgs = d.open; alertBadge();
   $('msg-list').innerHTML = d.messages.length ? d.messages.map(m => `<div class="msg ${m.done ? 'done' : ''}"><div class="meta">${esc(TOPIC[m.topic] || m.topic)} · ${ago(m.t)} · ${esc(m.username ? m.username + ' (account)' : m.name || 'Visitor')}${m.reply_to ? ` · reply to <a href="mailto:${esc(m.reply_to)}">${esc(m.reply_to)}</a>` : ''}</div>
-    <p>${esc(m.message)}</p><div class="actions">${m.done ? '' : `<button class="small" data-mdone="${m.id}">Mark as done</button>`}<button class="small danger" data-mdel="${m.id}">Delete</button></div></div>`).join('') : 'No messages yet.';
+    <p>${esc(m.message)}</p><div class="actions">${m.done === 2 ? '<span class="tag ok">Fixed, thank-you sent</span>' : `${m.username || m.reply_to ? `<button class="small" data-mfix="${m.id}">Fixed, say thanks</button>` : ''}${m.done ? '<span class="tag">Closed</span>' : `<button class="small" data-mdone="${m.id}" title="Nothing is sent to the player">Close</button>`}`}<button class="small danger" data-mdel="${m.id}">Delete</button></div><div class="thank" hidden></div></div>`).join('') : 'No messages yet.';
+  msgs = Object.fromEntries(d.messages.map(m => [m.id, m]));
+}
+let msgs = {};
+// "Fixed, say thanks": shows the thank-you first. Players with an account get it on the site. The site can't send
+// email, so for other people the button opens a ready-written email in the admin's own mail app.
+function showThanks(box, m) {
+  if (!box.hidden) { box.hidden = true; return; }
+  box.innerHTML = `<div class="muted">${m.username ? `${esc(m.username)} will see this once, next time they open the site:` : `${esc(m.reply_to)} has no account here, so this goes by email from you:`}</div>
+    <p><b>${esc(m.thanks.title)}</b>\n${esc(m.thanks.quote)}</p>
+    <input maxlength="300" placeholder="Add a short note (optional)" aria-label="Short note to add (optional)">
+    <button class="small primary">${m.username ? 'Send thank-you' : 'Open the email'}</button>`;
+  box.hidden = false;
+  const note = box.querySelector('input'), send = box.querySelector('button');
+  send.onclick = async () => {
+    if (!m.username) {
+      const body = ['Hi' + (m.name ? ' ' + m.name : '') + ',', m.thanks.title, m.thanks.quote, note.value.trim(), 'CheckBlitz'].filter(Boolean).join('\n\n');
+      location.href = 'mailto:' + encodeURIComponent(m.reply_to).replace('%40', '@') + '?subject=' + encodeURIComponent('Your message to CheckBlitz') + '&body=' + encodeURIComponent(body);
+      flash('Send the email, then press "Close" here');
+      return;
+    }
+    send.disabled = true;
+    try { showMessages(await api('/api/admin/messages', 'POST', { action: 'thank', id: m.id, note: note.value })); flash('Thank-you sent to ' + m.username); }
+    catch (e) { send.disabled = false; }
+  };
+  note.focus();
 }
 const REASON = { cheating: 'Cheating', username: 'Rude or unsafe username', behaviour: 'Being unkind or bothering someone', pretending: 'Pretending to be someone else', other: 'Something else' };
 function showReports(d) {
@@ -295,6 +321,7 @@ async function loadAlerts() {
 }
 $('msg-list').addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.mfix) showThanks(b.closest('.msg').querySelector('.thank'), msgs[b.dataset.mfix]);
   if (b.dataset.mdone) showMessages(await api('/api/admin/messages', 'POST', { action: 'done', id: +b.dataset.mdone }));
   if (b.dataset.mdel && confirm('Delete this message?')) showMessages(await api('/api/admin/messages', 'POST', { action: 'delete', id: +b.dataset.mdel }));
 });
