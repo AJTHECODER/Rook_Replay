@@ -58,6 +58,7 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
     <h2>Alerts <span id="al-badge"></span></h2>
     <div class="vs-cols" style="margin-top:0">
       <div><h3>✉️ Messages from the Contact page</h3><div id="msg-list" class="muted">Loading…</div></div>
+      <div><h3>🚩 Reported players</h3><div id="rep-list" class="muted">Loading…</div></div>
       <div><h3>⚠️ Errors <button class="small" id="err-seen">Mark all as seen</button> <button class="small danger" id="err-clear">Clear</button></h3><div id="err-list" class="muted">Loading…</div></div>
     </div>
   </section>
@@ -269,8 +270,8 @@ document.addEventListener('click', async e => {
 
 // ---- alerts: contact messages and errors
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
-let alertCounts = { msgs: 0, errs: 0 };
-function alertBadge() { const n = alertCounts.msgs + alertCounts.errs; $('al-badge').innerHTML = n ? `<span class="badge">${n} new</span>` : ''; }
+let alertCounts = { msgs: 0, errs: 0, reps: 0 };
+function alertBadge() { const n = alertCounts.msgs + alertCounts.errs + alertCounts.reps; $('al-badge').innerHTML = n ? `<span class="badge">${n} new</span>` : ''; }
 const TOPIC = { help: 'Help', payment: 'Payment', refund: 'Refund', bug: 'Bug report', idea: 'Idea', other: 'Other' };
 function showMessages(d) {
   alertCounts.msgs = d.open; alertBadge();
@@ -302,20 +303,32 @@ function showThanks(box, m) {
   };
   note.focus();
 }
+const REASON = { cheating: 'Cheating', username: 'Rude or unsafe username', behaviour: 'Being unkind or bothering someone', pretending: 'Pretending to be someone else', other: 'Something else' };
+function showReports(d) {
+  alertCounts.reps = d.open; alertBadge();
+  $('rep-list').innerHTML = d.reports.length ? d.reports.map(r => `<div class="msg ${r.done ? 'done' : ''}"><div class="meta">${ago(r.t)} · reported by ${esc(r.reporter || 'a deleted account')}</div>
+    <a href="/profile?u=${encodeURIComponent(r.target || r.target_name)}"><b>${esc(r.target || r.target_name)}</b></a>${r.target && r.target !== r.target_name ? ` <span class="muted">(was ${esc(r.target_name)})</span>` : ''}${r.disabled ? ' <span class="tag off">Disabled</span>' : ''} · ${esc(REASON[r.reason] || r.reason)}${r.reporters > 1 ? ` · <b>${r.reporters} players</b> have reported them` : ''}
+    <p>${esc(r.note || '')}</p><div class="actions">${r.done ? '' : `<button class="small" data-rdone="${r.id}">Mark as done</button>`}<button class="small danger" data-rdel="${r.id}">Delete</button></div></div>`).join('') + '<div style="font-size:12px">To stop someone using the site, press Disable next to their name under Accounts.</div>' : 'No reports.';
+}
 function showErrors(d) {
   alertCounts.errs = d.unseen; alertBadge();
   $('err-list').innerHTML = d.errors.length ? d.errors.map(e => `<div class="errrow ${e.seen ? '' : 'new'}"><b>${esc(e.message)}</b><div class="muted">${e.kind === 'browser' ? '🌐 In a browser' : e.kind === 'backup' ? '💾 Backup' : '🖥️ On the server'} · ${esc(e.path || '')} · ${e.count}× · last ${ago(e.last_t)}</div>
     ${e.detail || e.ua ? `<details><summary class="muted">Details</summary><pre>${esc([e.detail, e.ua].filter(Boolean).join('\n\n'))}</pre></details>` : ''}</div>`).join('') : 'No errors. 🎉';
 }
 async function loadAlerts() {
-  const [m, e] = await Promise.all([api('/api/admin/messages'), api('/api/admin/errors')]);
-  showMessages(m); showErrors(e);
+  const [m, e, r] = await Promise.all([api('/api/admin/messages'), api('/api/admin/errors'), api('/api/admin/player-reports')]);
+  showMessages(m); showErrors(e); showReports(r);
 }
 $('msg-list').addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.mfix) showThanks(b.closest('.msg').querySelector('.thank'), msgs[b.dataset.mfix]);
   if (b.dataset.mdone) showMessages(await api('/api/admin/messages', 'POST', { action: 'done', id: +b.dataset.mdone }));
   if (b.dataset.mdel && confirm('Delete this message?')) showMessages(await api('/api/admin/messages', 'POST', { action: 'delete', id: +b.dataset.mdel }));
+});
+$('rep-list').addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.rdone) showReports(await api('/api/admin/player-reports', 'POST', { action: 'done', id: +b.dataset.rdone }));
+  if (b.dataset.rdel && confirm('Delete this report?')) showReports(await api('/api/admin/player-reports', 'POST', { action: 'delete', id: +b.dataset.rdel }));
 });
 $('err-seen').onclick = async () => showErrors(await api('/api/admin/errors', 'POST', { action: 'seen' }));
 $('err-clear').onclick = async () => { if (confirm('Delete all recorded errors?')) showErrors(await api('/api/admin/errors', 'POST', { action: 'clear' })); };
