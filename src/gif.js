@@ -78,11 +78,21 @@ function currentGame() { return reviewed && !$('use-pgn').checked ? reviewed : r
 
 // ---------------------------------------------------------------- drawing
 const images = {};
+// Some piece sets don't say how big their pictures are, and Firefox then squashes them on a canvas: add a square size.
+async function pieceSource(url) {
+  if (url.startsWith('data:')) return url;
+  try {
+    const r = await fetch(url); if (!r.ok) return url;
+    const svg = await r.text(), tag = (svg.match(/<svg\b[^>]*>/) || [''])[0];
+    if (!tag || /\swidth=/.test(tag)) return url;
+    return 'data:image/svg+xml,' + encodeURIComponent(svg.replace('<svg', '<svg width="512" height="512"'));
+  } catch (e) { return url; }
+}
 function loadPieces() {
   const all = [];
   for (const color of ['white', 'black']) for (const role of ROLES) {
-    const img = new Image(); img.src = pieceImg(color, role); images[color + role] = img;
-    all.push(img.decode ? img.decode().catch(() => {}) : Promise.resolve());
+    const img = new Image(); images[color + role] = img;
+    all.push(pieceSource(pieceImg(color, role)).then(src => { img.src = src; return img.decode(); }).catch(() => {}));
   }
   return Promise.all(all);
 }
