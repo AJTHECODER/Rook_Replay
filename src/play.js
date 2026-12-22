@@ -5,6 +5,7 @@ import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
 import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop, volume } from './style.js';
 import { destsFor } from './moves.js';
+import { audioContext } from './sound.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,10 +20,9 @@ async function api(url, body) {
   if (!r.ok) throw new Error(j.error || 'Something went wrong.');
   return j;
 }
-let actx = null;
 function beep(f, d, g = 0.1) {
   if (readSettings().sound === false || !volume()) return;
-  try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); const t = actx.currentTime, o = actx.createOscillator(), gn = actx.createGain();
+  try { const actx = audioContext(); const t = actx.currentTime, o = actx.createOscillator(), gn = actx.createGain();
     o.type = 'triangle'; o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02); } catch (e) {}
 }
 
@@ -242,7 +242,8 @@ function setupInput() {
     if (!press) return;
     const p = press; press = null;
     if (p.ghost) { p.ghost.remove(); const to = sqAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) { markDragDrop(); moveTo(p.sq, targets.get(to)); } else render(); }
-  });
+  });  board.addEventListener('pointercancel', () => { if (press && press.ghost) press.ghost.remove(); press = null; render(); });
+
 }
 function game() {
   $('game').hidden = false;

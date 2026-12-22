@@ -262,7 +262,8 @@ function setupInput() {
     if (!press) return;
     const p = press; press = null;
     if (p.ghost) { p.ghost.remove(); const to = sqAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) { markDragDrop(); moveTo(p.sq, targets.get(to)); } else render(); }
-  });
+  });  board.addEventListener('pointercancel', () => { drawStart = null; if (press && press.ghost) press.ghost.remove(); press = null; render(); });
+
 }
 
 function boot() {

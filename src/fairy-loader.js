@@ -45,9 +45,18 @@ async function attempt(fresh) {
   await loadScript();
   return withLimit(startEngine(), START_LIMIT, 'the engine did not start in time');
 }
+// The engine asks to be allowed up to 2 GB (it uses far less). Some iPhones refuse that, so ask for less until one is accepted.
+function engineMemory() {
+  for (const maximum of [32768, 16384, 8192, 4096]) {
+    try { return new WebAssembly.Memory({ initial: 2048, maximum, shared: true }); } catch (e) { /* try less */ }
+  }
+  return null;
+}
 // Ready only once it answers: the module can load while the threads behind it are dead.
 async function startEngine() {
-  const mod = await window.Stockfish({ locateFile: f => DIR + f });
+  const opts = { locateFile: f => DIR + f }, wasmMemory = engineMemory();
+  if (wasmMemory) opts.wasmMemory = wasmMemory;
+  const mod = await window.Stockfish(opts);
   await new Promise(res => {
     const onLine = line => { if (String(line).startsWith('readyok')) { mod.removeMessageListener(onLine); res(); } };
     mod.addMessageListener(onLine);
