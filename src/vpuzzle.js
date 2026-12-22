@@ -16,7 +16,7 @@ if (data) {
         status(clean ? '🎉 Solved! Now watch the Short to see the idea.' : 'That’s the solution. Watch the Short to see the idea explained.', clean ? 'good' : '');
         if (clean && !counted) { counted = true; fetch(`/api/video-puzzles/${V.id}/solved`, { method: 'POST' }).catch(() => {}); }
         $('after').hidden = false;
-        $('after').innerHTML = `<div class="after"><a href="${V.watch}" target="_blank" rel="noopener">▶ Watch the Short</a><a class="ghost" href="/videos">More video puzzles</a><a class="ghost" href="/">Play a bot</a></div>`;
+        $('after').innerHTML = `<div class="after"><a href="${V.watch}" target="_blank" rel="noopener">▶ Watch the Short</a><a class="ghost" href="/puzzles">More puzzles</a><a class="ghost" href="/">Play a bot</a></div>`;
       },
     });
     window.__vp = { get state() { return ctl.state; }, moves: V.moves };
