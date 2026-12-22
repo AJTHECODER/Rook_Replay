@@ -68,9 +68,17 @@ html[data-theme="light"] .verdict.loss { background:#fbe3e0; } html[data-theme="
 <style>
 /* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
    and drop-downs tall enough to tap easily. */
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-height: 500px) {
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size:16px !important; }
-  select { min-height:40px; }
+  /* Drawn by the site, not the phone: Safari's own drop-downs can ignore the site's colours and push the page wider than the screen. */
+  select { min-height:40px; max-width:100%; -webkit-appearance:none; appearance:none; background-color:var(--panel2, #2c313a); color:var(--text, #e8e6e3); border:1px solid var(--line, #3a404a); border-radius:8px;
+    padding:8px 30px 8px 12px; padding-right:30px !important; overflow:hidden; text-overflow:ellipsis; background-repeat:no-repeat !important; background-position:right 10px center !important; background-size:12px 8px !important;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238a919b' stroke-width='2'/%3E%3C/svg%3E") !important; }
+}
+/* A phone on its side: the whole board has to fit under the menu bar. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
+  .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
 }
 /* Light site theme (Board settings on the main page). Overrides the dark colours every page defines on :root. */
 html.light { --bg:#f3f4f6; --panel:#ffffff; --panel2:#eceef2; --text:#1c2128; --muted:#5b6470; --line:#d3d8df; --accent:#4e8a39; --bad:#c9372c; --warn:#a46a00; color-scheme: light; }
@@ -160,6 +168,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   <li><b>Friends and blocks:</b> your friends list, the friend requests you send and get, and the players you block. Other players can't see your lists. We don't tell a player when you block, decline or remove them.</li>
   <li><b>Invites:</b> if you join with a friend's invite link, we keep which player invited you. That player sees how many friends joined and how many have finished a game, but not who.</li>
   <li><b>Reports about players:</b> if you report a player, we keep who you reported, the reason, anything you write, and that it came from you. Only the people who run the site see it, and the player isn't told.</li>
+  <li><b>Rooms:</b> the rooms you make or join, who is in them, and what you write in their group chat. Everyone in a room can see its chat. A room and its chat are deleted 7 days after the room ends, or straight away if the person who made it deletes it. The chat isn't part of our backups. If someone reports a message, the people who run the site get a copy of it and the few messages before it, and the copy is kept with the report.</li>
   <li><b>Error reports:</b> if part of the site goes wrong in your browser, the error message, the page and your browser's name are sent to us so we can fix it. These reports are deleted after 30 days.</li>
   <li><b>Backups:</b> copies of the database are kept for up to about 6 months, so nothing is lost if something breaks.</li>
   <li><b>Sign-up limit:</b> to stop spam accounts, we keep a one-way code of the network address used to create an account, for two days.</li>

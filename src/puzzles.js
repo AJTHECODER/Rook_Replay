@@ -6,6 +6,7 @@ import { parseUci, makeUci, makeSquare, parseSquare, squareFile, squareRank, opp
 import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
 import { useQuota, limitHtml, proLockHtml } from './plan.js';
 import { setupReminder } from './remind.js';
+import { audioContext } from './sound.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -43,11 +44,10 @@ try { settings = Object.assign(settings, JSON.parse(localStorage.getItem(SETTING
   const T = THEME_PAIRS[settings.theme];
   if (T) { document.documentElement.style.setProperty('--light', T[0]); document.documentElement.style.setProperty('--dark', T[1]); }
 }
-let actx = null;
 function tone(f, d, type = 'triangle', g = 0.1, delay = 0) {
   if (!settings.sound || !volume()) return;
   try {
-    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const actx = audioContext();
     const t = actx.currentTime + delay, o = actx.createOscillator(), gn = actx.createGain();
     o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);

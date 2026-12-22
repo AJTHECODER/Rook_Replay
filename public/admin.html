@@ -96,9 +96,17 @@ html[data-theme="light"] .verdict.loss { background:#fbe3e0; } html[data-theme="
 <style>
 /* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
    and drop-downs tall enough to tap easily. */
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-height: 500px) {
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size:16px !important; }
-  select { min-height:40px; }
+  /* Drawn by the site, not the phone: Safari's own drop-downs can ignore the site's colours and push the page wider than the screen. */
+  select { min-height:40px; max-width:100%; -webkit-appearance:none; appearance:none; background-color:var(--panel2, #2c313a); color:var(--text, #e8e6e3); border:1px solid var(--line, #3a404a); border-radius:8px;
+    padding:8px 30px 8px 12px; padding-right:30px !important; overflow:hidden; text-overflow:ellipsis; background-repeat:no-repeat !important; background-position:right 10px center !important; background-size:12px 8px !important;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238a919b' stroke-width='2'/%3E%3C/svg%3E") !important; }
+}
+/* A phone on its side: the whole board has to fit under the menu bar. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
+  .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
 }
 /* Light site theme (Board settings on the main page). Overrides the dark colours every page defines on :root. */
 html.light { --bg:#f3f4f6; --panel:#ffffff; --panel2:#eceef2; --text:#1c2128; --muted:#5b6470; --line:#d3d8df; --accent:#4e8a39; --bad:#c9372c; --warn:#a46a00; color-scheme: light; }
@@ -210,7 +218,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
 @media (max-width: 900px) {
   #cb-nav .nv-burger { display:block; }
   #cb-nav #nv-colors-btn { padding:6px 6px; }
-  #cb-nav .nv-menu { display:none; position:absolute; top:52px; left:0; right:0; background:#15181c; border-bottom:1px solid #30353e; flex-direction:column; align-items:stretch; padding:8px 12px 14px; max-height:calc(100vh - 52px); overflow-y:auto; gap:0; }
+  #cb-nav .nv-menu { display:none; position:absolute; top:52px; left:0; right:0; background:#15181c; border-bottom:1px solid #30353e; flex-direction:column; align-items:stretch; padding:8px 12px 14px; max-height:calc(100vh - 52px); max-height:calc(100dvh - 52px); overflow-y:auto; overscroll-behavior:contain; gap:0; }
   #cb-nav.menu-open .nv-menu { display:flex; }
   #cb-nav .nv-menu .nv-grp > .nv-top { width:100%; justify-content:space-between; font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:#9aa0a8; padding:12px 6px 4px; pointer-events:none; box-shadow:none; }
   #cb-nav .nv-menu .nv-grp > .nv-top .nv-caret { display:none; }
@@ -218,6 +226,9 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   #cb-nav .nv-menu > a.nv-top { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:#9aa0a8; padding:12px 6px 4px; box-shadow:none; }
   #cb-nav .nv-user .nm, #cb-nav .nv-install, #cb-nav .nv-brand small { display:none; }
   #cb-nav .nv-right .nv-dd { min-width:200px; }
+  /* The colours and account panels hang from the bar itself, so they always fit on the screen, and scroll when it is short. */
+  #cb-nav .nv-right .nv-grp { position:static; }
+  #cb-nav .nv-right .nv-dd { right:8px; max-height:calc(100vh - 64px); max-height:calc(100dvh - 64px); overflow-y:auto; overscroll-behavior:contain; }
 }
 /* Small phones (360-420 px): tighter spacing so the whole bar fits without scrolling sideways. */
 @media (max-width: 420px) {
@@ -231,6 +242,8 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   #cb-nav #nv-colors-btn { padding:6px 4px; }
   #cb-nav .nv-user .nv-pro { display:none; }
 }
+/* Big enough for a thumb. */
+@media (max-width: 900px) { #cb-nav #nv-colors-btn, #cb-nav .nv-user, #cb-nav .nv-burger { min-width:38px; min-height:44px; justify-content:center; } }
 @media (max-width: 380px) { #cb-nav #ub-streak { display:none !important; } }
 .nv-pro { background:#f2c94c; color:#2a2000; font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
 </style>
@@ -245,6 +258,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
           <a href="/coach"><span class="ic">🧑‍🏫</span><span><b>Your coach</b><span class="d">Build your own coach and play against it</span></span></a>
           <a href="/ladder"><span class="ic">🪜</span><span><b>Bot ladder</b><span class="d">Beat each bot to unlock the next</span></span></a>
           <a href="/play"><span class="ic">👥</span><span><b>Play a friend online</b><span class="d">Send an invite link</span></span></a>
+          <a href="/rooms"><span class="ic">💬</span><span><b>Rooms</b><span class="d">Chat and play with a group of friends</span></span></a>
           <a href="/tournaments"><span class="ic">🏆</span><span><b>Friend tournaments</b><span class="d">Everyone plays everyone</span></span></a>
           <a href="/challenge"><span class="ic">🏁</span><span><b>Weekly challenge</b><span class="d">Beat this week’s bot in the fewest moves</span></span></a>
           <a href="/leaderboard"><span class="ic">🏆</span><span><b>Leaderboards</b><span class="d">The best players right now</span></span></a>
@@ -327,10 +341,10 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which section and item is open now.
-  var SEC = { '/': 'play', '/play': 'play', '/tournaments': 'play', '/bughouse': 'play', '/blindfold': 'play', '/clock': 'play', '/puzzles': 'puzzles',
+  var SEC = { '/': 'play', '/play': 'play', '/tournaments': 'play', '/rooms': 'play', '/bughouse': 'play', '/blindfold': 'play', '/clock': 'play', '/puzzles': 'puzzles',
     '/lessons': 'learn', '/endgames': 'learn', '/endgames/tablebase': 'learn', '/repertoire': 'learn', '/coords': 'learn', '/vision': 'learn', '/opening-quiz': 'learn', '/achievements': 'progress', '/game-of-the-week': 'progress',
     '/analysis': 'analyse', '/database': 'analyse', '/stats': 'progress', '/report': 'progress', '/profile': 'progress' };
-  var sec = SEC[path];
+  var sec = SEC[path] || (/^\/rooms?\//.test(path) ? 'play' : undefined);
   nav.querySelectorAll('.nv-menu .nv-grp').forEach(function (g) { if (g.dataset.sec === sec) g.querySelector('.nv-top').classList.add('on'); });
   nav.querySelectorAll('.nv-dd a').forEach(function (a) {
     var u = new URL(a.href, location.href);
@@ -731,11 +745,17 @@ function showThanks(box, m) {
   note.focus();
 }
 const REASON = { cheating: 'Cheating', username: 'Rude or unsafe username', behaviour: 'Being unkind or bothering someone', pretending: 'Pretending to be someone else', other: 'Something else' };
+// A reported chat message, with the few before it. The reported one is marked.
+function roomContext(r) {
+  if (!r.context) return '';
+  const c = JSON.parse(r.context);
+  return `<div class="muted" style="font-size:13px">In the room “${esc(c.room)}”, made by ${esc(c.creator)}${r.msg ? r.msg_removed ? ' · message deleted from the room' : '' : ' · the room is gone'}</div><div style="border-left:3px solid #3a404a;padding-left:10px;margin:6px 0;overflow-wrap:anywhere">${c.lines.map(l => `<div${l.it ? ' style="background:#3d2220;border-radius:6px;padding:3px 6px"' : ' class="muted"'}><b>${esc(l.who)}</b> <small>${esc(new Date(l.t).toLocaleString())}</small><br>${esc(l.text)}</div>`).join('')}</div>`;
+}
 function showReports(d) {
   alertCounts.reps = d.open; alertBadge();
   $('rep-list').innerHTML = d.reports.length ? d.reports.map(r => `<div class="msg ${r.done ? 'done' : ''}"><div class="meta">${ago(r.t)} · reported by ${esc(r.reporter || 'a deleted account')}</div>
     <a href="/profile?u=${encodeURIComponent(r.target || r.target_name)}"><b>${esc(r.target || r.target_name)}</b></a>${r.target && r.target !== r.target_name ? ` <span class="muted">(was ${esc(r.target_name)})</span>` : ''}${r.disabled ? ' <span class="tag off">Disabled</span>' : ''} · ${esc(REASON[r.reason] || r.reason)}${r.reporters > 1 ? ` · <b>${r.reporters} players</b> have reported them` : ''}
-    <p>${esc(r.note || '')}</p><div class="actions">${r.done ? '' : `<button class="small" data-rdone="${r.id}">Mark as done</button>`}<button class="small danger" data-rdel="${r.id}">Delete</button></div></div>`).join('') + '<div style="font-size:12px">To stop someone using the site, press Disable next to their name under Accounts.</div>' : 'No reports.';
+    <p>${esc(r.note || '')}</p>${roomContext(r)}<div class="actions">${r.msg && !r.msg_removed ? `<button class="small" data-runsend="${r.id}">Delete the message from the room</button>` : ''}${r.done ? '' : `<button class="small" data-rdone="${r.id}">Mark as done</button>`}<button class="small danger" data-rdel="${r.id}">Delete</button></div></div>`).join('') + '<div style="font-size:12px">To stop someone using the site, press Disable next to their name under Accounts.</div>' : 'No reports.';
 }
 function showErrors(d) {
   alertCounts.errs = d.unseen; alertBadge();
@@ -755,6 +775,7 @@ $('msg-list').addEventListener('click', async ev => {
 $('rep-list').addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.rdone) showReports(await api('/api/admin/player-reports', 'POST', { action: 'done', id: +b.dataset.rdone }));
+  if (b.dataset.runsend) showReports(await api('/api/admin/player-reports', 'POST', { action: 'unsend', id: +b.dataset.runsend }));
   if (b.dataset.rdel && confirm('Delete this report?')) showReports(await api('/api/admin/player-reports', 'POST', { action: 'delete', id: +b.dataset.rdel }));
 });
 $('err-seen').onclick = async () => showErrors(await api('/api/admin/errors', 'POST', { action: 'seen' }));

@@ -19,6 +19,7 @@ import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './w
 import { BOTS, bookMove, pickStyled } from './bots.js';
 import { RUNGS, localLadder, setLocalLadder } from './ladder-data.js';
 import { loadCoach, syncCoachFromServer, coachSvg, coachLine, PERSONALITIES, STYLES } from './coach-avatar.js';
+import { audioContext } from './sound.js';
 
 // ---------------------------------------------------------------- presets
 // Same presets as DIFFICULTY_PRESETS in chess_service.py.
@@ -128,16 +129,10 @@ function renderPieceCredit() { const el = $('piece-credit'); if (el) el.textCont
 function applyTheme() { const t = THEMES[settings.theme]; document.documentElement.style.setProperty('--light', t.light); document.documentElement.style.setProperty('--dark', t.dark); }
 
 // ---------------------------------------------------------------- sounds (synthesised, no files)
-let actx = null;
-function audio() {
-  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
-  if (actx.state === 'suspended') actx.resume();
-  return actx;
-}
 function tone(freq, dur, type = 'sine', gain = 0.12, delay = 0) {
   const vol = volume(); if (!vol) return;
   gain = Math.max(0.0001, gain * vol);
-  const a = audio(); if (!a) return;
+  const a = audioContext(); if (!a) return;
   const t0 = a.currentTime + delay;
   const o = a.createOscillator(), g = a.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t0);
@@ -2978,7 +2973,6 @@ function squareAt(x, y) {
 function setupBoardInput() {
   const board = $('board');
   board.addEventListener('pointerdown', e => {
-    audio(); // browsers only allow sound after a tap
     if (review || e.button > 0) return;
     const sq = squareAt(e.clientX, e.clientY);
     if (sq === undefined) return;

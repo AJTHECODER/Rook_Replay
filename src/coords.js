@@ -1,5 +1,6 @@
 // CheckBlitz coordinates trainer: find (or name) squares against the clock.
 import { pieceImg, readSettings, applyBoardTheme, volume } from './style.js';
+import { audioContext } from './sound.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'rook-replay-coords';
@@ -13,11 +14,10 @@ try { best = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
 let R = null; // round: { mode, white, target, score, miss, end, timer, flash }
 let flipped = false;
 const name = sq => FILES[sq & 7] + ((sq >> 3) + 1);
-let actx = null;
 function beep(f, d, g = 0.08) {
   if (readSettings().sound === false || !volume()) return;
   try {
-    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const actx = audioContext();
     const t = actx.currentTime, o = actx.createOscillator(), gn = actx.createGain();
     o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);

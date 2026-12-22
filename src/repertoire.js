@@ -7,6 +7,7 @@ import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop, vo
 import { destsFor } from './moves.js';
 import { loadOpenings, openingsList, openingFor } from './opening-names.js';
 import { loadPlan } from './plan.js';
+import { audioContext } from './sound.js';
 const FREE_LINES = 3; // per colour on the Free plan
 let pro = true;
 loadPlan().then(p => { pro = !!p.pro; });
@@ -131,10 +132,9 @@ function drillMove(n) {
     render();
   }
 }
-let actx = null;
 function beep(f, d) {
   if (readSettings().sound === false || !volume()) return;
-  try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+  try { const actx = audioContext(); const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
     o.frequency.value = f; g.gain.setValueAtTime(Math.max(0.0001, 0.08 * volume()), t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + d + 0.02); } catch (e) {}
 }
 
@@ -250,7 +250,8 @@ function setupInput() {
     if (!press) return;
     const p = press; press = null;
     if (p.ghost) { p.ghost.remove(); const to = sqAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) { markDragDrop(); moveTo(p.sq, targets.get(to)); } else render(); }
-  });
+  });  board.addEventListener('pointercancel', () => { if (press && press.ghost) press.ghost.remove(); press = null; render(); });
+
 }
 
 async function boot() {

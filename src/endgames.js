@@ -5,6 +5,7 @@ import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare, squareFile, squareRank, opposite } from 'chessops/util';
 import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
 import { LESSONS, CHALLENGES, GOAL_NAME } from './endgame-lessons.js';
+import { audioContext } from './sound.js';
 // Challenges borrow the explanation of the lesson they practise; their own "solution" is that lesson.
 const CH = CHALLENGES.map(c => { const l = LESSONS.find(x => x.id === c.learn); return { ...c, group: '⭐ Challenges', explain: l ? l.explain : { idea: c.text, steps: [] }, demo: null, notes: [] }; });
 const ALL = [...LESSONS, ...CH];
@@ -25,11 +26,10 @@ try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('rook-r
   const T = THEME_PAIRS[settings.theme];
   if (T) { document.documentElement.style.setProperty('--light', T[0]); document.documentElement.style.setProperty('--dark', T[1]); }
 }
-let actx = null;
 function tone(f, d, type = 'triangle', g = 0.1, delay = 0) {
   if (!settings.sound || !volume()) return;
   try {
-    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const actx = audioContext();
     const t = actx.currentTime + delay, o = actx.createOscillator(), gn = actx.createGain();
     o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);

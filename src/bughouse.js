@@ -11,6 +11,7 @@ import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.j
 
 import { loadFairy } from './fairy-loader.js';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV } from './weak-play.js';
+import { audioContext } from './sound.js';
 const $ = id => document.getElementById(id);
 const ROLES = ['queen', 'rook', 'bishop', 'knight', 'pawn'];
 // Strength by rating. Fairy-Stockfish's Skill Level covers the top end; below 1320 the bots choose among
@@ -289,10 +290,9 @@ function askPromotion(color) {
 }
 
 // ---------------------------------------------------------------- sounds
-let actx = null;
 function tone(f, d, type = 'triangle', g = 0.1, delay = 0) {
   try {
-    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const actx = audioContext();
     const t = actx.currentTime + delay, o = actx.createOscillator(), gn = actx.createGain();
     o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
