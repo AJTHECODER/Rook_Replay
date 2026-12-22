@@ -8,6 +8,7 @@ import { destsFor } from './moves.js';
 import LESSONS from './lesson-data.json';
 import { LESSONS as ENDGAME_LESSONS } from './endgame-lessons.js';
 import { loadPlan, proLockHtml } from './plan.js';
+import { audioContext } from './sound.js';
 
 // Which lessons each plan can open. Guests: the first lesson of every section. Free: the basics plus the first
 // tactics, mates and endgame idea. Pro: everything.
@@ -29,11 +30,10 @@ try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('rook-r
   const T = THEME_PAIRS[settings.theme];
   if (T) { document.documentElement.style.setProperty('--light', T[0]); document.documentElement.style.setProperty('--dark', T[1]); }
 }
-let actx = null;
 function tone(f, d, type = 'triangle', g = 0.1, delay = 0) {
   if (!settings.sound || !volume()) return;
   try {
-    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const actx = audioContext();
     const t = actx.currentTime + delay, o = actx.createOscillator(), gn = actx.createGain();
     o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
