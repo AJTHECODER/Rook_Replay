@@ -191,3 +191,6 @@ CREATE INDEX IF NOT EXISTS idx_team_battles_b ON team_battles(room_b);
 -- The holiday tournament (/holiday): a tournaments row with a start and an end, and who is looking for a game right now.
 CREATE TABLE IF NOT EXISTS arenas (t_id TEXT PRIMARY KEY, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS arena_waiting (t_id TEXT NOT NULL, user_id INTEGER NOT NULL, since INTEGER NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (t_id, user_id));
+
+-- Opening traps a player has tried on the bot (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS traps_done (user_id INTEGER NOT NULL, trap TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, trap));
