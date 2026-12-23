@@ -39,6 +39,9 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#10
 .ghost { position:fixed; pointer-events:none; z-index:20; background-size:100%; background-repeat:no-repeat; }
 .sq.dot::after { content:""; position:absolute; left:36%; top:36%; width:28%; height:28%; border-radius:50%; background:rgba(20,85,30,.45); z-index:2; }
 .sq.cap::after { content:""; position:absolute; inset:4%; border-radius:50%; border:5px solid rgba(20,85,30,.45); z-index:2; }
+.sq.pre::before { content: ""; position: absolute; inset: 0; background: rgba(61, 139, 253, .42); z-index: 0; pointer-events: none; }
+.sq.pdot::after { content: ""; position: absolute; left: 38%; top: 38%; width: 24%; height: 24%; border-radius: 50%; background: rgba(61, 139, 253, .55); z-index: 2; pointer-events: none; }
+.pnum { position: absolute; right: 4%; top: 4%; min-width: 30%; padding: 0 2px; border-radius: 99px; background: #2563c9; color: #fff; font-size: 11px; line-height: 1.45; font-weight: 700; text-align: center; z-index: 3; pointer-events: none; }
 .coord { position:absolute; font-size:10px; font-weight:700; z-index:3; pointer-events:none; } .coord.r { left:3px; top:2px; } .coord.f { right:3px; bottom:1px; }
 .sq.light .coord { color:var(--dark); } .sq.dark .coord { color:var(--light); }
 .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }

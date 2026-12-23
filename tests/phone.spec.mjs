@@ -30,6 +30,16 @@ for (const [name, from, to] of [
   expect(await page.evaluate(() => scrollY)).toBe(before);
 });
 
+test('game against a friend: finger drags line up pre-moves', async ({ page, friend }) => {
+  await boards['game against a friend'](page, friend);
+  await square(page, 'd4').evaluate(el => el.scrollIntoView({ block: 'center' }));
+  const before = await page.evaluate(() => scrollY), pawn = await pieceOn(page, 'a2');
+  for (const [from, to] of [['a2', 'a3'], ['a3', 'a4'], ['e1', 'g1']]) await fingerDrag(page, from, to);
+  await expect(page.locator('#status-text')).toContainText('2 pre-moves');
+  expect(await pieceOn(page, 'a4')).toBe(pawn);
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+});
+
 // Boards where only the right answer stays on the board: check that the finger belongs to the board.
 for (const url of ['/', '/analysis', '/lessons', '/puzzles', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz']) {
   test(`${url}: the board keeps the finger`, async ({ page }) => {
