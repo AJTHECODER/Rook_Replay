@@ -6,10 +6,11 @@
   document.documentElement.setAttribute('data-theme', t);
   var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'dark') m.setAttribute('content', '#0c2f4d');
   // Once per browser: the green board and Classic pieces were only the old starting choice, saved without being picked,
-  // so they move to the Islands board and pieces. Any other choice stays, and both can be picked again.
+  // so they move to the Islands board and pieces. Any other choice stays, and both can be picked again: `islands`
+  // marks a browser that has been through this, new ones too.
   try {
-    var K = 'rook-replay-settings', s = JSON.parse(localStorage.getItem(K) || 'null');
-    if (s && !s.islands) {
+    var K = 'rook-replay-settings', s = JSON.parse(localStorage.getItem(K) || '{}') || {};
+    if (!s.islands) {
       if (s.theme === 'green') s.theme = 'islands';
       if (s.pieces === 'cburnett') s.pieces = 'islands';
       s.islands = 1; localStorage.setItem(K, JSON.stringify(s));
