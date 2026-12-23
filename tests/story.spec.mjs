@@ -11,12 +11,13 @@ const won = async page => (await (await page.request.get('/api/story')).json()).
 // Plays a very short game to its end, before the boss has time to move.
 const finish = (page, win) => page.evaluate(win => {
   const A = window.__chessApp, white = ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6', 'h5f7'], black = ['f2f3', 'e7e5', 'g2g4', 'd8h4'];
+  A.state.moves = []; // in the same step as the moves below, so the boss can't move in between
   for (const m of (A.state.player === 'white') === win ? white : black) A.applyMove(m);
 }, win);
 async function playBoss(page, win) {
   await expect(page.locator('#ladder-note')).toBeVisible();
+  await expect(page.locator('#nv-login:not([hidden]), #nv-member:not([hidden])')).toHaveCount(1); // the page knows who is playing, so it can save the game
   await expect.poll(() => page.evaluate(() => window.__chessApp.state.moves.length + (window.__chessApp.thinking ? 1 : 0))).toBeLessThan(2);
-  await page.evaluate(() => { const A = window.__chessApp; A.state.moves = []; });
   await finish(page, win);
 }
 
