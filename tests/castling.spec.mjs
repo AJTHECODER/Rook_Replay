@@ -23,7 +23,7 @@ for (const [name, open] of Object.entries(boards)) {
       await open(page, friend);
       await castles(page, tap, 'e1', 'h1', KINGSIDE);
     });
-    // The small puzzle boards are tap-only.
+    // The other small puzzle boards are tap-only.
     if (!/level|daily|video/.test(name)) test('castle by dragging the king two squares', async ({ page, friend }) => {
       await open(page, friend);
       await castles(page, drag, 'e1', 'g1', KINGSIDE);

@@ -1,6 +1,5 @@
 // CheckBlitz opening repertoire: save your lines for White and Black and drill them with spaced repetition.
 import { Chess, normalizeMove } from 'chessops/chess';
-import { makeFen } from 'chessops/fen';
 import { makeSan, parseSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
 import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop, volume } from './style.js';
@@ -8,6 +7,7 @@ import { destsFor } from './moves.js';
 import { loadOpenings, openingsList, openingFor } from './opening-names.js';
 import { loadPlan } from './plan.js';
 import { audioContext } from './sound.js';
+import { replay, keyOf, answersIn, nextCardState, BOXES } from './repertoire-core.js';
 const FREE_LINES = 3; // per colour on the Free plan
 let pro = true;
 loadPlan().then(p => { pro = !!p.pro; });
@@ -15,7 +15,6 @@ loadPlan().then(p => { pro = !!p.pro; });
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LOCAL = 'rook-replay-repertoire';
-const DAY = 86400000, BOXES = [0, 1, 3, 7, 14, 30, 60]; // days until the next practice, by box
 applyBoardTheme(readSettings().theme);
 
 let R = { white: [], black: [], cards: {} }; // lines: { name, moves:[uci] }, cards: key -> { box, due }
@@ -37,25 +36,7 @@ async function load() {
 }
 
 // ---------------------------------------------------------------- positions and cards
-function replay(moves) {
-  const pos = Chess.default(), out = [pos.clone()], sans = [];
-  for (const u of moves) { const m = parseUci(u); if (!m) break; const n = normalizeMove(pos, m); if (!pos.isLegal(n)) break; sans.push(makeSan(pos, n)); pos.play(n); out.push(pos.clone()); }
-  return { positions: out, sans };
-}
-const keyOf = (color, pos) => color + ':' + makeFen(pos.toSetup()).split(' ').slice(0, 4).join(' ');
-// Every position in my lines where it's my move, with my answer.
-function answers(color) {
-  const map = new Map();
-  for (const line of R[color]) {
-    const { positions } = replay(line.moves);
-    for (let i = 0; i < line.moves.length; i++) {
-      if (positions[i].turn !== color) continue;
-      const k = keyOf(color, positions[i]);
-      if (!map.has(k)) map.set(k, { answer: line.moves[i], prefix: line.moves.slice(0, i), name: line.name });
-    }
-  }
-  return map;
-}
+const answers = color => answersIn(R, color); // every position in my lines where it's my move, with my answer
 function lineText(moves) {
   const { sans } = replay(moves); let out = '';
   sans.forEach((s, i) => { out += (i % 2 === 0 ? `${i / 2 + 1}.` : '') + s + ' '; });
@@ -114,14 +95,12 @@ function nextCard() {
 }
 function drillMove(n) {
   const u = makeUci(n), right = u === makeUci(normalizeMove(D.pos, parseUci(D.answer)));
-  const card = R.cards[D.key] || { box: 0, due: 0 };
   if (right) {
-    if (D.wrong === 0) { card.box = Math.min(BOXES.length - 1, card.box + 1); D.right++; } else card.box = 0;
-    card.due = Date.now() + BOXES[card.box] * DAY;
-    R.cards[D.key] = card; persist();
+    if (D.wrong === 0) D.right++;
+    R.cards[D.key] = nextCardState(R.cards[D.key], D.wrong === 0); persist();
     beep(880, 0.08);
     D.pos = D.pos.clone(); D.pos.play(n); D.last = n; hintSq = null;
-    setStatus('good', D.wrong ? 'Right — this one will come back soon.' : `Correct! Next practice in ${BOXES[card.box]} ${BOXES[card.box] === 1 ? 'day' : 'days'}.`);
+    setStatus('good', D.wrong ? 'Right — this one will come back soon.' : `Correct! Next practice in ${BOXES[R.cards[D.key].box]} ${BOXES[R.cards[D.key].box] === 1 ? 'day' : 'days'}.`);
     render();
     setTimeout(() => D && nextCard(), 900);
   } else {
