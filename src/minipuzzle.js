@@ -39,6 +39,8 @@ export function mountPuzzle(el, pz, opts = {}) {
   const T = THEME_PAIRS[readSettings().theme] || ['#eeeed2', '#769656'];
   const pos = Chess.fromSetup(parseFen(pz.fen).unwrap()).unwrap();
   // opts.solverFirst: the solver moves first (puzzles made from a position, like the video puzzles).
+  // opts.alts: { index: [uci, ...] } other moves that also solve the puzzle at that point.
+  // opts.drag: pieces can be dragged too (touching the board then moves pieces instead of scrolling the page).
   const S = { pos, idx: 0, color: opts.solverFirst ? pos.turn : opposite(pos.turn), sel: null, last: null, wrong: null, hint: null, done: false, failed: false, busy: !opts.solverFirst };
   const flip = S.color === 'black';
   const status = (t, kind = '') => opts.onStatus && opts.onStatus(t, kind);
@@ -60,7 +62,7 @@ export function mountPuzzle(el, pz, opts = {}) {
         + (vf === 0 ? `<span class="mp-c r" style="color:${light ? T[1] : T[0]}">${rank + 1}</span>` : '')
         + (vr === 7 ? `<span class="mp-c f" style="color:${light ? T[1] : T[0]}">${'abcdefgh'[file]}</span>` : '') + '</button>';
     }
-    el.innerHTML = `<div class="mp-board">${h}</div>`;
+    el.innerHTML = `<div class="mp-board${opts.drag ? ' mp-drag' : ''}">${h}</div>`;
   }
   function play(m) { S.pos.play(m); S.last = m; }
   function opponent() {
@@ -80,9 +82,11 @@ export function mountPuzzle(el, pz, opts = {}) {
     if (p && p.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0)) m.promotion = expected.from === from && expected.to === to && expected.promotion ? expected.promotion : 'queen';
     if (!S.pos.isLegal(m)) return false;
     const after = S.pos.clone(); after.play(m);
-    const right = makeUci(normalizeMove(S.pos, m)) === makeUci(normalizeMove(S.pos, expected)) || after.isCheckmate();
-    if (right) {
-      play(m); S.idx++; S.sel = null; render();
+    const uci = u => makeUci(normalizeMove(S.pos, u)), mine = uci(m);
+    const best = mine === uci(expected) || after.isCheckmate();
+    const alt = !best && ((opts.alts && opts.alts[S.idx]) || []).some(u => uci(parseUci(u)) === mine);
+    if (best || alt) {
+      play(m); S.idx = alt ? pz.moves.length : S.idx + 1; S.viaAlt = alt; S.sel = null; S.hint = null; render();
       if (S.idx >= pz.moves.length || S.pos.isCheckmate()) { status(S.failed ? 'Solved, with help.' : 'Correct! Puzzle solved.', 'good'); finish(); }
       else { status('Good move! Keep going…', 'good'); opponent(); }
     } else {
@@ -93,7 +97,38 @@ export function mountPuzzle(el, pz, opts = {}) {
     }
     return true;
   }
+  el.onpointerdown = el.onpointermove = el.onpointerup = el.onpointercancel = null;
+  if (opts.drag) setupDrag();
+  function setupDrag() {
+    let press = null;
+    const at = e => { const t = document.elementFromPoint(e.clientX, e.clientY), b = t && t.closest('.mp-sq'); return b && el.contains(b) ? +b.dataset.s : null; };
+    const drop = () => { if (press && press.ghost) press.ghost.remove(); press = null; };
+    el.onpointerdown = e => {
+      const s = at(e); if (s === null || S.done || S.busy || e.button > 0) return;
+      e.preventDefault(); drop();
+      if (S.sel !== null && destsFor(S.pos, S.sel).has(s)) { tryMove(S.sel, s); return; }
+      const p = S.pos.board.get(s), own = p && p.color === S.color && S.pos.turn === S.color;
+      S.sel = own ? s : null; S.hint = null; render();
+      if (own) { press = { s, x: e.clientX, y: e.clientY, img: pieceImg(p.color, p.role), size: el.firstChild.offsetWidth / 8 }; try { el.setPointerCapture(e.pointerId); } catch (err) {} }
+    };
+    el.onpointermove = e => {
+      if (!press) return;
+      if (!press.ghost && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) {
+        const g = press.ghost = document.createElement('img'); g.src = press.img; g.className = 'mp-ghost'; g.style.width = g.style.height = press.size + 'px'; document.body.appendChild(g);
+        const img = el.querySelector(`[data-s="${press.s}"] img`); if (img) img.style.opacity = '.3';
+      }
+      if (press.ghost) { press.ghost.style.left = (e.clientX - press.size / 2) + 'px'; press.ghost.style.top = (e.clientY - press.size / 2) + 'px'; }
+    };
+    el.onpointerup = e => {
+      const p = press; if (!p) return;
+      const moved = !!p.ghost; drop(); if (!moved) return;
+      const to = at(e);
+      if (S.done || S.busy || to === null || to === p.s || !tryMove(p.s, to)) render();
+    };
+    el.onpointercancel = () => { if (press) { drop(); render(); } };
+  }
   el.onclick = e => {
+    if (opts.drag && e.detail) return; // the pointer events above did it; this is for the keyboard
     const b = e.target.closest('.mp-sq'); if (!b || S.done || S.busy) return;
     const s = +b.dataset.s, p = S.pos.board.get(s);
     if (S.sel !== null && S.sel !== s && (!(p && p.color === S.color) || destsFor(S.pos, S.sel).has(s))) { tryMove(S.sel, s); return; }
@@ -119,4 +154,5 @@ export const MINI_CSS = `.mp-board{display:grid;grid-template-columns:repeat(8,1
 .mp-sq img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .mp-dot{position:absolute;left:36%;top:36%;width:28%;height:28%;border-radius:50%;background:rgba(0,0,0,.25);pointer-events:none}
 .mp-c{position:absolute;font:700 11px/1 sans-serif;pointer-events:none}.mp-c.r{left:3px;top:3px}.mp-c.f{right:3px;bottom:2px}
+.mp-drag{touch-action:none}.mp-ghost{position:fixed;z-index:60;pointer-events:none}
 .mp-dot.cap{left:4%;top:4%;width:92%;height:92%;background:none;box-shadow:inset 0 0 0 5px rgba(0,0,0,.25)}`;

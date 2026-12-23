@@ -64,7 +64,8 @@ export async function tap(page, from, to) {
 }
 // Where a square is on the screen. Read in one go: the boards are redrawn often, which replaces their squares.
 export const centre = (page, name) => page.evaluate(name => {
-  const b = document.querySelector(`#board .sq[data-sq="${name}"]`).getBoundingClientRect();
+  const n = 'abcdefgh'.indexOf(name[0]) + 8 * (name[1] - 1);
+  const b = document.querySelector(`#board .sq[data-sq="${name}"], #board .mp-sq[data-s="${n}"]`).getBoundingClientRect();
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }, name);
 export async function drag(page, from, to) {
