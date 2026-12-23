@@ -242,6 +242,8 @@ html:is([lang="hi"], [lang="ta"]) .btn { white-space:normal; text-align:center; 
 #cb-nav .cb-lang-row button { font-family:system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif; min-height:40px; display:grid; place-items:center; }
 .cb-lang-note { padding:6px 14px; background:var(--panel2); color:var(--text); text-align:center; font:600 14px/1.5 var(--body); } .cb-lang-note[hidden] { display:none; }
 .cb-lang-about { font-size:15px !important; }
+/* Small phones: the two islands and this line fit on one screen. */
+@media (max-width:480px) and (max-height:700px) { .choose > .cb-langs { margin:2px 0 -12px; } .choose > .cb-langs button { min-height:30px; padding:2px 12px; } .choose:has(> .cb-langs) > .note { margin-top:4px !important; } }
 </style>
 <script>
 // Hindi and Tamil. tools/languages.mjs puts this at the top of the pages in LANGUAGE_PAGES and nowhere else.
