@@ -3477,7 +3477,7 @@ async function progressData(env, user, url) {
     B("tour-win", "\u{1F947}", "Tournament winner", "Win (or share first place in) a friend tournament", X.toursWon, 1),
     B("invite-1", "\u{1F91D}", "Recruiter", "A friend joins CheckBlitz with your invite link", invited, 1),
     B("invite-3", "\u{1F4E3}", "Club builder", "3 friends join with your invite link", invited, 3),
-    B("invite-10", "\u{1F3DB}\uFE0F", "Chess ambassador", "10 friends join with your invite link. Once 10 have finished a game, you get 7 days of Pro", invited, 10)
+    B("invite-10", "\u{1F3DB}\uFE0F", "Chess ambassador", "10 friends join with your invite link", invited, 10)
   ];
   const weekStart2 = today - 6, prevStart = today - 13;
   const perDay = Array.from({ length: 7 }, (_, i) => ({ day: weekStart2 + i, games: 0, puzzles: 0 }));
@@ -4089,7 +4089,7 @@ async function ensurePlanTables(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_referrals_by ON referrals(referrer_id)"),
     // Players who already got their Pro days for inviting friends (one row each, so it can only happen once).
     env.DB.prepare("CREATE TABLE IF NOT EXISTS referral_rewards (user_id INTEGER PRIMARY KEY, days INTEGER NOT NULL, claim TEXT NOT NULL, created_at INTEGER NOT NULL)"),
-    // The same for reaching 10 friends (Chess ambassador).
+    // The same for the second reward (paid at 10 friends when it was new, hence the name; those players keep it).
     env.DB.prepare("CREATE TABLE IF NOT EXISTS ambassador_rewards (user_id INTEGER PRIMARY KEY, days INTEGER NOT NULL, claim TEXT NOT NULL, created_at INTEGER NOT NULL)")
   ]);
   planTables = true;
@@ -4115,7 +4115,7 @@ async function friendsInvited(env, userId) {
 }
 var INVITE_REWARDS = [
   { table: "referral_rewards", friends: 5, days: 7, title: "\u{1F91D} You got 7 days of Pro" },
-  { table: "ambassador_rewards", friends: 10, days: 7, title: "\u{1F3DB}\uFE0F Chess ambassador: you got 7 more days of Pro" }
+  { table: "ambassador_rewards", friends: 15, days: 7, title: "\u{1F91D} You got 7 more days of Pro" }
 ];
 var FRIENDS_PLAYED_SQL = "SELECT COUNT(*) FROM referrals r JOIN users u ON u.id = r.user_id WHERE r.referrer_id = ?1 AND u.disabled = 0 AND EXISTS (SELECT 1 FROM games g WHERE g.user_id = r.user_id)";
 async function rewardInviter(env, userId) {
