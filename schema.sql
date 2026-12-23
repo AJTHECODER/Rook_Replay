@@ -160,6 +160,9 @@ CREATE INDEX IF NOT EXISTS idx_room_games_room ON room_games(room_id, t);
 CREATE TABLE IF NOT EXISTS room_wrong_codes (user_id INTEGER NOT NULL, t INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_room_wrong_codes ON room_wrong_codes(user_id, t);
 
+-- Today's practice: one row per player and day, with its steps and how each one went (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS training (user_id INTEGER NOT NULL, day TEXT NOT NULL, plan TEXT NOT NULL, results TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, day));
+
 -- Short messages for one player, such as "the problem you wrote about is fixed" (also created automatically by the Worker).
 CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT, created_at INTEGER NOT NULL, seen_at INTEGER);
 CREATE INDEX IF NOT EXISTS idx_notices_user ON notices(user_id, seen_at);
