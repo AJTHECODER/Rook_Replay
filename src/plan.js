@@ -47,9 +47,9 @@ const WHAT = {
   weak: ['tactic training', 'Train every tactic, every day'],
   mistakes: ['your mistakes as puzzles', 'Turn your mistakes into puzzles'],
 };
-const BOX = 'background:#2c2a1f;border:1px solid #6b5a22;border-radius:12px;padding:14px 16px;margin:10px 0;color:#e8e6e3;line-height:1.45';
-const BTN = 'display:inline-block;margin-top:10px;background:#f2c94c;color:#2a2000;font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px';
-const BTN2 = 'display:inline-block;margin-top:10px;background:#7fb069;color:#132010;font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px';
+const BOX = 'background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:14px 16px;margin:10px 0;color:var(--text);line-height:1.45';
+const BTN = 'display:inline-block;margin-top:10px;background:var(--sun);color:var(--on-sun);font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px';
+const BTN2 = 'display:inline-block;margin-top:10px;background:var(--go);color:var(--on-go);font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px';
 
 // The message shown when a daily limit is reached (or a guest needs an account).
 export function limitHtml(kind, q = {}) {

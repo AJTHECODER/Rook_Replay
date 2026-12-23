@@ -36,7 +36,7 @@ export async function dailyPuzzle() {
 // ---------------------------------------------------------------- the board
 const sq = s => 'abcdefgh'[s & 7] + ((s >> 3) + 1);
 export function mountPuzzle(el, pz, opts = {}) {
-  const T = THEME_PAIRS[readSettings().theme] || ['#eeeed2', '#769656'];
+  const T = THEME_PAIRS[readSettings().theme] || ['#e3f5f1', '#4fb0bf'];
   const pos = Chess.fromSetup(parseFen(pz.fen).unwrap()).unwrap();
   // opts.solverFirst: the solver moves first (puzzles made from a position, like the video puzzles).
   // opts.alts: { index: [uci, ...] } other moves that also solve the puzzle at that point.
@@ -52,10 +52,10 @@ export function mountPuzzle(el, pz, opts = {}) {
       const rank = flip ? vr : 7 - vr, file = flip ? 7 - vf : vf, s = rank * 8 + file;
       const p = S.pos.board.get(s), light = (rank + file) % 2 === 1;
       let bg = light ? T[0] : T[1], mark = '';
-      if (S.last && (S.last.from === s || S.last.to === s)) mark = 'rgba(255,235,59,.45)';
-      if (S.sel === s) mark = 'rgba(20,120,255,.45)';
+      if (S.last && (S.last.from === s || S.last.to === s)) mark = 'rgba(255,201,60,.75)';
+      if (S.sel === s) mark = 'rgba(122,63,242,.45)';
       if (S.wrong === s) mark = 'rgba(224,80,60,.6)';
-      if (S.hint === s) mark = 'rgba(127,176,105,.75)';
+      if (S.hint === s) mark = 'rgba(122,63,242,.6)';
       h += `<button type="button" class="mp-sq" data-s="${s}" aria-label="${sq(s)}${p ? ' ' + p.color + ' ' + p.role : ''}" style="background:${bg};${mark ? `box-shadow:inset 0 0 0 999px ${mark};` : ''}">`
         + (p ? `<img src="${pieceImg(p.color, p.role)}" alt="" draggable="false">` : '')
         + (legal.includes(s) ? `<span class="mp-dot${p ? ' cap' : ''}"></span>` : '')
@@ -137,7 +137,7 @@ export function mountPuzzle(el, pz, opts = {}) {
   if (opts.solverFirst) { status(`${S.color === 'white' ? 'White' : 'Black'} to play. Find the best move!`); render(); }
   else { status(`${S.color === 'white' ? 'White' : 'Black'} to play, after the opponent’s move…`); render(); opponent(); }
   return {
-    hint() { if (S.done || S.busy) return; S.helped = true; S.hint = parseUci(pz.moves[S.idx]).from; render(); status('The green square shows which piece to move.'); },
+    hint() { if (S.done || S.busy) return; S.helped = true; S.hint = parseUci(pz.moves[S.idx]).from; render(); status('The purple square shows which piece to move.'); },
     showAnswer() {
       if (S.done || S.busy) return;
       S.failed = true; S.helped = true; const m = parseUci(pz.moves[S.idx]); play(m); S.idx++; render();

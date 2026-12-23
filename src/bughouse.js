@@ -298,7 +298,7 @@ function tone(f, d, type = 'triangle', g = 0.1, delay = 0) {
     o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
   } catch (e) {}
 }
-let settings = { theme: 'green', sound: true };
+let settings = { theme: 'islands', sound: true };
 function playSound(k) {
   if (!settings.sound) return;
   if (k === 'move') tone(330, 0.06); else if (k === 'capture') tone(160, 0.1, 'square', 0.07);
@@ -572,7 +572,7 @@ function renderReviewPanel() {
   const cur = R.idx > 0 ? R.events[R.idx - 1] : null;
   if (cur) {
     const c = CLASSES[cur.cls];
-    let note = `<b>Board ${cur.b === 0 ? 'A' : 'B'} · ${cur.num}${cur.color === 'black' ? '…' : '.'} ${cur.san}</b> <span class="badge" style="background:${c.color}">${c.sym}</span> ${seatR(cur.b, cur.color)}: <b style="color:${c.color}">${c.label}</b>`;
+    let note = `<b>Board ${cur.b === 0 ? 'A' : 'B'} · ${cur.num}${cur.color === 'black' ? '…' : '.'} ${cur.san}</b> <span class="badge" style="background:${c.color}">${c.sym}</span> ${seatR(cur.b, cur.color)}: <b>${c.label}</b>`;
     if (cur.bestSan && !['best', 'great'].includes(cur.cls)) note += ` · Best was <b>${cur.bestSan}</b> (shown in blue)`;
     $('rv-note').innerHTML = note;
   } else $('rv-note').textContent = 'Start. Use ▶ or tap a move to step through both boards in the order they were played.';

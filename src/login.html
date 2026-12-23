@@ -3,14 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23">
+<meta name="theme-color" content="#fffaf0">
 <title>CheckBlitz · Log in</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
-:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --bad:#ff7b72; }
 * { box-sizing: border-box; }
 body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); color:var(--text);
-  font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; padding:16px; }
+  font:15px/1.4 var(--body); padding:16px; }
 .box { width:100%; max-width:380px; background:var(--panel); border-radius:14px; padding:24px; box-shadow:0 10px 30px rgba(0,0,0,.35); }
 h1 { margin:0 0 4px; font-size:22px; } .sub { color:var(--muted); margin-bottom:18px; font-size:14px; }
 .tabs { display:flex; background:var(--panel2); border-radius:10px; padding:4px; margin-bottom:18px; }
@@ -19,19 +18,19 @@ h1 { margin:0 0 4px; font-size:22px; } .sub { color:var(--muted); margin-bottom:
 label { display:block; font-size:13px; color:var(--muted); margin:12px 0 5px; }
 input { width:100%; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:11px 12px; }
 input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
-.go { width:100%; margin-top:18px; background:var(--accent); color:#102010; border:0; border-radius:8px; padding:12px; font:inherit; font-weight:700; cursor:pointer; }
+.go { width:100%; margin-top:18px; background:var(--go); color:var(--on-go); border:0; border-radius:99px; padding:12px; font:inherit; font-weight:700; cursor:pointer; }
 .go:disabled { opacity:.6; }
 .msg { margin-top:12px; font-size:14px; min-height:20px; color:var(--bad); }
 .hint { color:var(--muted); font-size:12px; margin-top:6px; }
 [hidden] { display:none !important; }
-.perks { background:#2c2a1f; border:1px solid #6b5a22; border-radius:10px; padding:8px 12px; margin:0 0 12px; font-size:14px; line-height:1.5; }
+.perks { background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:10px; padding:8px 12px; margin:0 0 12px; font-size:14px; line-height:1.5; }
 .perks:empty { display:none; }
 </style>
 </head>
 <body>
 <div class="box">
-  <h1>♜ CheckBlitz</h1>
-  <div style="color:#9aa0a8;font-size:13px;margin:-8px 0 10px 32px">by Rook_Replay</div>
+  <h1><svg viewBox="0 0 40 40" width="30" height="30" style="vertical-align:-8px;margin-right:8px" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg>CheckBlitz</h1>
+  <div style="color:var(--muted);font-size:13px;margin:-8px 0 10px 32px">by Rook_Replay</div>
   <div class="sub">Learn chess by playing it</div>
   <div class="tabs"><button id="t-login" class="on" type="button">Log in</button><button id="t-signup" type="button">Create account</button></div>
 
@@ -39,7 +38,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
     <label for="l-user">Username</label><input id="l-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false">
     <label for="l-pass">Password</label><input id="l-pass" name="password" type="password" autocomplete="current-password" required>
     <button class="go" type="submit">Log in</button>
-    <div class="hint" style="text-align:center;margin-top:10px"><a href="#" id="forgot-link" style="color:#7fb069">Forgot password?</a></div>
+    <div class="hint" style="text-align:center;margin-top:10px"><a href="#" id="forgot-link" style="color:var(--accent)">Forgot password?</a></div>
   </form>
 
   <form id="f-forgot" hidden autocomplete="on">
@@ -48,8 +47,8 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
     <label for="r-code">Recovery code</label><input id="r-code" required autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-JKLM" autocomplete="off">
     <label for="r-pass">New password</label><input id="r-pass" type="password" autocomplete="new-password" required minlength="8">
     <button class="go" type="submit">Set new password</button>
-    <div class="hint" style="margin-top:10px">No recovery code? <a href="/contact?topic=help" style="color:#7fb069">Send us a message</a> with your username and we'll help.</div>
-    <div class="hint" style="text-align:center;margin-top:8px"><a href="#" id="back-login" style="color:#7fb069">← Back to log in</a></div>
+    <div class="hint" style="margin-top:10px">No recovery code? <a href="/contact?topic=help" style="color:var(--accent)">Send us a message</a> with your username and we'll help.</div>
+    <div class="hint" style="text-align:center;margin-top:8px"><a href="#" id="back-login" style="color:var(--accent)">← Back to log in</a></div>
   </form>
 
   <div id="rc-show" hidden>
@@ -73,7 +72,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
     <div class="hint" style="text-align:center;margin-top:10px">Just looking? <a href="/guest">Play without an account</a></div>
   </form>
   <div class="msg" id="msg" role="alert"></div>
-  <div style="text-align:center;margin-top:14px"><a href="#" class="install-app" hidden style="color:#7fb069;font-size:14px">📲 Install CheckBlitz as an app</a></div>
+  <div style="text-align:center;margin-top:14px"><a href="#" class="install-app" hidden style="color:var(--accent);font-size:14px">📲 Install CheckBlitz as an app</a></div>
 </div>
 <script>
 const $ = id => document.getElementById(id);

@@ -243,7 +243,7 @@ async function boot() {
   $('b-clear').onclick = () => { B.moves = []; render(); };
   $('b-save').onclick = () => {
     const e = addLine(B.moves);
-    if (e && e.startsWith('PRO:')) { $('err').innerHTML = e.slice(4) + ' <a href="/pro" style="color:#f2c94c;font-weight:700">⭐ Get Pro</a> for unlimited lines.'; return; }
+    if (e && e.startsWith('PRO:')) { $('err').innerHTML = e.slice(4) + ' <a href="/pro" style="color:var(--gold);font-weight:700">⭐ Get Pro</a> for unlimited lines.'; return; }
     $('err').textContent = e || ''; if (!e) setStatus('good', 'Line saved to your repertoire.'); renderSide(); };
   $('b-train').onclick = () => startDrill(false);
   $('b-all').onclick = () => startDrill(true);

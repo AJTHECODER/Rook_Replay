@@ -3,13 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23">
+<meta name="theme-color" content="#fffaf0">
 <title>CheckBlitz · Blindfold training</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
-:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --gold:#f2c94c; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 var(--body); }
 .wrap { max-width:820px; margin:0 auto; padding:14px 12px 40px; }
 header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
 h1 { font-size:20px; margin:0; } a { color:var(--accent); }
@@ -21,11 +20,11 @@ button { cursor:pointer; }
 .level { display:grid; grid-template-columns:64px 1fr auto; gap:12px; align-items:center; background:var(--panel); border-radius:12px; padding:12px; margin-bottom:10px; }
 .num { width:56px; height:56px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:26px; font-weight:800; background:var(--panel2); position:relative; }
 .num .star { position:absolute; top:-8px; right:-8px; font-size:20px; }
-.level.beaten .num { background:#3b3418; color:var(--gold); }
+.level.beaten .num { background:var(--warn-bg); color:var(--gold); }
 .level h3 { margin:0 0 2px; font-size:16px; }
 .level .what { color:var(--muted); font-size:14px; }
 .level .rec { font-size:12px; color:var(--muted); margin-top:4px; }
-.level button { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; padding:10px 16px; }
+.level button { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:700; padding:10px 16px; }
 .mini { display:grid; grid-template-columns:repeat(8, 1fr); width:56px; height:56px; border-radius:6px; overflow:hidden; flex:none; }
 .tips { background:var(--panel); border-radius:12px; padding:12px 14px; color:var(--muted); font-size:14px; margin-top:16px; }
 .tips b { color:var(--text); }

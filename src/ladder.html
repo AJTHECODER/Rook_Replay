@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23">
+<meta name="theme-color" content="#fffaf0">
 <title>Bot ladder · CheckBlitz</title>
 <meta name="description" content="Climb the bot ladder: 15 bots from 200 to 2800. Beat each one to unlock the next.">
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
-:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --rail:#8a6a45; }
+:root { --rail:#8a6a45; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 var(--body); }
 .wrap { max-width:640px; margin:0 auto; padding:14px 12px 48px; }
 h1 { font-size:22px; margin:4px 0 2px; } a { color:var(--accent); }
 .lead { margin:0 0 12px; color:var(--muted); }
@@ -27,7 +27,7 @@ h1 { font-size:22px; margin:4px 0 2px; } a { color:var(--accent); }
 .rung .d { font-size:13px; color:var(--muted); }
 .rung .st { flex:none; }
 .rung button { font:inherit; font-weight:800; border-radius:9px; padding:8px 14px; cursor:pointer; border:1px solid var(--line); background:var(--panel2); color:var(--text); }
-.rung.now { border-color:var(--accent); box-shadow:0 0 0 3px rgba(127,176,105,.18); } .rung.now button { background:var(--accent); border-color:var(--accent); color:#102010; }
+.rung.now { border-color:var(--accent); box-shadow:0 0 0 3px rgba(43,169,191,.18); } .rung.now button { background:var(--go); border-color:var(--go); color:var(--on-go); }
 .rung.done .ic::after { content:"✅"; position:absolute; left:34px; top:6px; font-size:16px; }
 .rung.locked { opacity:.5; } .rung.locked .ic { filter:grayscale(1); }
 .lock { font-size:20px; }

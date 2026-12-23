@@ -3,23 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23">
+<meta name="theme-color" content="#fffaf0">
 <title>CheckBlitz · Admin</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
-:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --bad:#ff7b72; --warn:#ffd98a; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 var(--body); }
 .wrap { max-width:1000px; margin:0 auto; padding:16px 12px 40px; }
 header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
 h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:14px; }
-.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 12px; }
+.card h2 { font-size:17px;   color:var(--muted); margin:0 0 12px; }
 .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
 label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
 input, select, button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:9px 10px; }
 input, select { width:100%; }
-button { cursor:pointer; } button.primary { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; }
+button { cursor:pointer; } button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:700; }
 button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--bad); }
 .new { margin-top:12px; padding:10px; background:var(--bg); border-radius:8px; }
 .new code { display:inline-block; font-size:17px; font-weight:700; letter-spacing:1px; margin:3px 10px 3px 0; }
@@ -32,7 +31,7 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
 .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:700; letter-spacing:.5px; white-space:nowrap; }
 .muted { color:var(--muted); } .actions { display:flex; gap:6px; flex-wrap:wrap; }
 .tbl .actions { flex-wrap:nowrap; } .tbl td { white-space:nowrap; }
-#flash { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#111; padding:10px 16px; border-radius:8px; z-index:9; }
+#flash { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--pop); color:var(--on-pop); padding:10px 16px; border-radius:8px; z-index:9; }
 [hidden] { display:none !important; }
 .d-head { display:flex; align-items:center; justify-content:space-between; gap:10px 16px; flex-wrap:wrap; margin-bottom:14px; } .d-head h2 { margin:0; }
 .d-set { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; font-size:14px; } .d-set label { display:flex; align-items:center; gap:7px; margin:0; font-size:14px; color:var(--text); cursor:pointer; } .d-set input { width:auto; }
@@ -46,11 +45,11 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
 .d-y { display:flex; flex-direction:column; justify-content:space-between; text-align:right; height:98px; margin:-7px 0; }
 .d-cols { display:flex; height:84px; border-bottom:1px solid var(--line); border-top:1px solid var(--line); }
 .d-cols button { all:unset; box-sizing:border-box; flex:1; min-width:0; height:100%; display:flex; align-items:flex-end; justify-content:center; padding:0 1px; cursor:default; }
-.d-cols i { width:100%; max-width:24px; background:#6a9c55; border-radius:4px 4px 0 0; } .d-cols button:hover, .d-cols button:focus-visible { background:rgba(127,127,127,.16); } .d-cols button:hover i, .d-cols button:focus-visible i { background:#85b970; }
+.d-cols i { width:100%; max-width:24px; background:var(--accent); border-radius:4px 4px 0 0; } .d-cols button:hover, .d-cols button:focus-visible { background:rgba(127,127,127,.16); } .d-cols button:hover i, .d-cols button:focus-visible i { background:var(--go); }
 .d-x { grid-column:2; display:flex; justify-content:space-between; margin-top:4px; }
-#d-tip { position:fixed; z-index:8; pointer-events:none; background:#111; border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:13px; max-width:240px; } #d-tip b { display:block; font-size:15px; }
+#d-tip { position:fixed; z-index:8; pointer-events:none; background:var(--pop); color:var(--on-pop); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:13px; max-width:240px; } #d-tip b { display:block; font-size:15px; }
 #d-feat { margin-top:20px; } #d-feat h3, .d-more h3 { font-size:14px; margin:0 0 6px; } #d-feat td { padding:6px 8px; white-space:normal; } #d-feat td:first-child { font-weight:600; }
-.d-bar { display:flex; align-items:center; gap:8px; font-variant-numeric:tabular-nums; } .d-bar i { height:12px; background:#6a9c55; border-radius:0 4px 4px 0; } #d-feat th:nth-child(2) { width:34%; }
+.d-bar { display:flex; align-items:center; gap:8px; font-variant-numeric:tabular-nums; } .d-bar i { height:12px; background:var(--accent); border-radius:0 4px 4px 0; } #d-feat th:nth-child(2) { width:34%; }
 .d-note { font-size:13px; color:var(--muted); margin:10px 0 0; } #dash details { margin-top:12px; } #dash summary { cursor:pointer; font-size:14px; }
 .vs-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:16px; margin-top:14px; } .vs-cols h3 { font-size:14px; margin:0 0 6px; }
 .msg { background:var(--bg); border-radius:8px; padding:10px; margin-bottom:8px; font-size:14px; } .msg.done { opacity:.55; }
@@ -58,7 +57,7 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
 .thank { border-top:1px solid var(--line); margin-top:10px; padding-top:10px; } .thank p { margin:4px 0; } .thank input { margin:6px 0 8px; }
 .errrow { background:var(--bg); border-radius:8px; padding:8px 10px; margin-bottom:6px; font-size:13px; } .errrow.new { border-left:3px solid var(--bad); }
 .errrow b { word-break:break-word; } .errrow details pre { white-space:pre-wrap; word-break:break-all; font-size:11px; color:var(--muted); max-height:180px; overflow:auto; }
-.badge { background:var(--bad); color:#fff; border-radius:999px; padding:1px 8px; font-size:12px; letter-spacing:0; }
+.badge { background:var(--bad); color:var(--panel); border-radius:999px; padding:1px 8px; font-size:12px; letter-spacing:0; }
 </style>
 </head>
 <body>
@@ -258,7 +257,7 @@ $('f-vp').onsubmit = async e => {
     $('vp-copy').onclick = () => navigator.clipboard.writeText(r.link).then(() => flash('Link copied'));
     for (const id of ['vp-title', 'vp-video', 'vp-fen', 'vp-sol']) $(id).value = '';
     loadVideoPuzzles();
-  } catch (err) { box.innerHTML = `<span style="color:#e07a5f">${esc(err.message || 'Could not make that puzzle.')}</span>`; }
+  } catch (err) { box.innerHTML = `<span style="color:var(--bad)">${esc(err.message || 'Could not make that puzzle.')}</span>`; }
 };
 async function loadProCodes() {
   const { codes } = await api('/api/admin/pro-codes');
@@ -370,7 +369,7 @@ const REASON = { cheating: 'Cheating', username: 'Rude or unsafe username', beha
 function roomContext(r) {
   if (!r.context) return '';
   const c = JSON.parse(r.context);
-  return `<div class="muted" style="font-size:13px">In the room “${esc(c.room)}”, made by ${esc(c.creator)}${r.msg ? r.msg_removed ? ' · message deleted from the room' : '' : ' · the room is gone'}</div><div style="border-left:3px solid #3a404a;padding-left:10px;margin:6px 0;overflow-wrap:anywhere">${c.lines.map(l => `<div${l.it ? ' style="background:#3d2220;border-radius:6px;padding:3px 6px"' : ' class="muted"'}><b>${esc(l.who)}</b> <small>${esc(new Date(l.t).toLocaleString())}</small><br>${esc(l.text)}</div>`).join('')}</div>`;
+  return `<div class="muted" style="font-size:13px">In the room “${esc(c.room)}”, made by ${esc(c.creator)}${r.msg ? r.msg_removed ? ' · message deleted from the room' : '' : ' · the room is gone'}</div><div style="border-left:3px solid var(--line);padding-left:10px;margin:6px 0;overflow-wrap:anywhere">${c.lines.map(l => `<div${l.it ? ' style="background:var(--bad-bg);border-radius:6px;padding:3px 6px"' : ' class="muted"'}><b>${esc(l.who)}</b> <small>${esc(new Date(l.t).toLocaleString())}</small><br>${esc(l.text)}</div>`).join('')}</div>`;
 }
 function showReports(d) {
   alertCounts.reps = d.open; alertBadge();

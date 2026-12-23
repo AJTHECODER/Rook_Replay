@@ -3,24 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23">
+<meta name="theme-color" content="#fffaf0">
 <title>Your coach · CheckBlitz</title>
 <meta name="description" content="Build your own chess coach: choose its look, name, personality, strength and style, then play against it while it coaches you.">
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
-:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 var(--body); }
 .wrap { max-width:1080px; margin:0 auto; padding:14px 12px 48px; }
 h1 { font-size:22px; margin:4px 0 2px; } a { color:var(--accent); }
 .lead { margin:0 0 14px; color:var(--muted); }
 button, select, input { font:inherit; color:var(--text); }
 button { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; cursor:pointer; }
-button.primary { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:800; }
+button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:800; }
 .layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
 @media (min-width: 860px) { .layout { grid-template-columns:320px minmax(0,1fr); align-items:start; } .preview { position:sticky; top:64px; } }
 .card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:12px; }
-.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 10px; }
+.card h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
 .preview { text-align:center; }
 .preview .av { display:flex; justify-content:center; margin:4px 0 8px; }
 .preview .av svg { width:200px; height:200px; filter:drop-shadow(0 6px 18px rgba(0,0,0,.3)); }
@@ -40,7 +39,7 @@ label.fl { display:block; font-weight:700; margin:12px 0 6px; } label.fl:first-c
 .thumb svg { width:54px; height:54px; } .thumb.on { border-color:var(--accent); color:var(--text); }
 .sw { width:34px; height:34px; border-radius:50%; border:3px solid transparent; padding:0; box-shadow:inset 0 0 0 1px rgba(0,0,0,.25); }
 .sw.on { border-color:var(--text); box-shadow:0 0 0 2px var(--accent); }
-.chip { border-radius:999px; padding:7px 13px; font-weight:600; } .chip.on { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:800; }
+.chip { border-radius:999px; padding:7px 13px; font-weight:600; } .chip.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:800; }
 .pers { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:8px; }
 .pers button { text-align:left; padding:10px 12px; border:2px solid transparent; background:var(--panel2); border-radius:10px; }
 .pers button.on { border-color:var(--accent); }
@@ -52,7 +51,7 @@ label.fl { display:block; font-weight:700; margin:12px 0 6px; } label.fl:first-c
 .tog b { display:block; } .tog span.d { display:block; font-size:12px; color:var(--muted); }
 .note { font-size:13px; color:var(--muted); background:var(--panel2); border-radius:10px; padding:10px 12px; }
 .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
-.tabs button { border-radius:999px; padding:6px 12px; font-size:13px; font-weight:700; } .tabs button.on { background:var(--accent); border-color:var(--accent); color:#102010; }
+.tabs button { border-radius:999px; padding:6px 12px; font-size:13px; font-weight:700; } .tabs button.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
 [hidden] { display:none !important; }
 </style>
 </head>

@@ -29,31 +29,31 @@ function diagram(pos, label) {
   let cells = '';
   for (let r = 7; r >= 0; r--) for (let f = 0; f < 8; f++) {
     const sq = r * 8 + f, p = pos.board.get(sq);
-    cells += `<i class="${(r + f) % 2 ? 'l' : 'd'}">${p ? `<img src="/pieces/cburnett/${p.color[0]}${ROLE[p.role]}.svg" alt="">` : ''}</i>`;
+    cells += `<i class="${(r + f) % 2 ? 'l' : 'd'}">${p ? `<img src="/pieces/islands/${p.color[0]}${ROLE[p.role]}.svg" alt="">` : ''}</i>`;
   }
   return `<div class="board" role="img" aria-label="${esc(label)}">${cells}</div>`;
 }
-const CSS = `:root{--bg:#1b1e23;--panel:#24282f;--text:#e8e6e3;--muted:#9aa0a8;--accent:#7fb069;--line:#3a404a}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+const LOOK = readFileSync(new URL('../src/look.css', import.meta.url), 'utf8'); // the colours and letters of the whole site
+const CSS = `body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 var(--body)}
 a{color:var(--accent)}.wrap{max-width:900px;margin:0 auto;padding:20px 20px 60px}
 .top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.brand{font-size:20px;font-weight:800;text-decoration:none;color:var(--text);margin-right:auto}
 .btn{display:inline-block;text-decoration:none;font-weight:700;border-radius:10px;padding:9px 16px;border:1px solid var(--line);color:var(--text);background:var(--panel)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#102010}h1{font-size:32px;margin:24px 0 6px;line-height:1.2}h2{font-size:20px;margin:28px 0 8px}
+.btn.primary{background:var(--go);border-color:var(--go);color:var(--on-go)}h1{font-size:32px;margin:24px 0 6px;line-height:1.2}h2{font-size:20px;margin:28px 0 8px}
 .muted{color:var(--muted)}.hero{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}.hero>div:first-child{flex:1;min-width:260px}
 .board{width:280px;height:280px;flex:0 0 280px;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);border-radius:6px;overflow:hidden;flex:none}
-.board i{display:block;position:relative}.board i.l{background:#eeeed2}.board i.d{background:#769656}.board img{width:100%;height:100%;display:block}
+.board i{display:block;position:relative}.board i.l{background:var(--light)}.board i.d{background:var(--dark)}.board img{width:100%;height:100%;display:block}
 .moves{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}.ctas{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--muted);font-weight:600}td.eco{white-space:nowrap;color:var(--muted)}.cols{columns:3 230px;column-gap:24px}.cols a{display:block;break-inside:avoid;padding:3px 0}
 .cols small{color:var(--muted)}footer{margin-top:40px;font-size:13px;color:var(--muted)}`;
 const page = ({ title, desc, path, body }) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
+<meta name="theme-color" content="#fffaf0"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${SITE}${path}"><link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${SITE}${path}"><meta property="og:image" content="${SITE}/icons/icon-512.png">
-<script>(function(){var t='dark';try{t=localStorage.getItem('cb-theme')||'dark'}catch(e){}if(t==='auto')t=window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t)})()</script><style>${CSS}html[data-theme="light"]{--bg:#f2f3ef;--panel:#ffffff;--panel2:#eceee9;--text:#1d2125;--muted:#5d6570;--line:#d3d7dc;color-scheme:light}html[data-theme="light"] .btn.primary{color:#102010}html[data-theme="light"] .wrap a:not(.btn):not(.brand){color:#3d7a28}</style></head><body><main class="wrap">
-<div class="top"><a class="brand" href="/">♜ CheckBlitz</a><a class="btn" href="/learn/">Chess guides</a><a class="btn" href="/openings/">All openings</a><a class="btn primary" href="/guest">Play now</a></div>
+<script>(function(){var t='light';try{t=localStorage.getItem('cb-theme')||'light'}catch(e){}if(t==='auto')t=window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t)})()</script><style>${CSS}</style><style>${LOOK}</style></head><body><main class="wrap">
+<div class="top"><a class="brand" href="/">CheckBlitz</a><a class="btn" href="/learn/">Chess guides</a><a class="btn" href="/openings/">All openings</a><a class="btn primary" href="/guest">Play now</a></div>
 ${body}
 <footer>Opening names and moves: the <a href="https://github.com/lichess-org/chess-openings">Lichess chess-openings list</a> (CC0). · <a href="/credits">Credits</a> · <a href="/privacy">Privacy</a></footer>
 </main></body></html>

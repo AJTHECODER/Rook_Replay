@@ -3,18 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23">
+<meta name="theme-color" content="#fffaf0">
 <title>CheckBlitz · Profile</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
-:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --bad:#ff7b72; --warn:#ffd98a; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 var(--body); }
 .wrap { max-width:1000px; margin:0 auto; padding:16px 12px 40px; }
 header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
 h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:14px; }
-.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 12px; }
+.card h2 { font-size:17px;   color:var(--muted); margin:0 0 12px; }
 .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:10px; }
 .tile { background:var(--panel2); border-radius:10px; padding:10px 12px; }
 .tile b { display:block; font-size:24px; font-variant-numeric:tabular-nums; }
@@ -23,19 +22,19 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .tbl { width:100%; border-collapse:collapse; font-size:14px; }
 .tbl th { text-align:left; color:var(--muted); font-weight:600; font-size:12px; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
 .tbl td { padding:8px; border-bottom:1px solid var(--line); white-space:nowrap; }
-.tbl tr.me td { background:rgba(127,176,105,.08); }
+.tbl tr.me td { background:rgba(43,169,191,.08); }
 .scroll { overflow-x:auto; }
 .res { font-weight:700; } .res.win { color:var(--accent); } .res.loss { color:var(--bad); } .res.draw { color:var(--warn); }
-.btn.done { background:#24361f; border-color:#3d5a32; color:#b9e3a3; }
+.btn.done { background:var(--good-bg); border-color:var(--good-line); color:var(--good-ink); }
 .btn { display:inline-block; padding:5px 10px; border-radius:8px; background:var(--panel2); border:1px solid var(--line); color:var(--text); text-decoration:none; font-size:13px; }
 .muted { color:var(--muted); }
 .rt-top { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
 .wk-chart { display:flex; gap:8px; align-items:flex-end; height:110px; margin-top:12px; }
 .wk-chart .d { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; height:100%; justify-content:flex-end; }
 .wk-chart .b { width:100%; max-width:44px; border-radius:6px 6px 0 0; background:var(--accent); min-height:2px; }
-.wk-chart .p { width:100%; max-width:44px; background:#3d8bfd; min-height:0; }
+.wk-chart .p { width:100%; max-width:44px; background:var(--hint); min-height:0; }
 .wk-chart span { font-size:11px; color:var(--muted); }
-.rt-big.streak { color:#ffb86b; }
+.rt-big.streak { color:var(--warn); }
 .goal { display:flex; align-items:center; gap:10px; padding:6px 0; }
 .goal .gb { flex:1; height:8px; border-radius:4px; background:var(--panel2); overflow:hidden; } .goal .gb i { display:block; height:100%; background:var(--accent); }
 .goal .gl { min-width:200px; } .goal.done .gl { color:var(--accent); }
@@ -45,9 +44,9 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .mv-cell b { font-size:20px; font-variant-numeric:tabular-nums; display:block; line-height:1.1; }
 .mv-cell small { color:var(--muted); font-size:12px; }
 .mvb { flex:none; display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:50%; color:#fff; font-weight:900; font-size:13px; letter-spacing:-.05em; font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif; }
-.bril, .tile .bril { display:inline-flex; align-items:center; justify-content:center; width:1.9em; height:1.9em; border-radius:50%; background:#26c2a3; color:#fff !important; font-weight:900; font-size:.66em !important; margin:0 !important; letter-spacing:-.05em; vertical-align:.15em; line-height:1; font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif; }
+.bril, .tile .bril { display:inline-flex; align-items:center; justify-content:center; width:1.9em; height:1.9em; border-radius:50%; background:var(--good); color:#fff !important; font-weight:900; font-size:.66em !important; margin:0 !important; letter-spacing:-.05em; vertical-align:.15em; line-height:1; font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif; }
 .badge { background:var(--panel2); border-radius:10px; padding:10px; text-align:center; opacity:.45; filter:grayscale(1); }
-.badge.on { opacity:1; filter:none; outline:1px solid rgba(127,176,105,.5); }
+.badge.on { opacity:1; filter:none; outline:1px solid rgba(43,169,191,.5); }
 .badge .ic { font-size:30px; } .badge b { display:block; margin-top:4px; } .badge span { color:var(--muted); font-size:12px; display:block; }
 .badge .pr { margin-top:6px; height:5px; border-radius:3px; background:var(--bg); overflow:hidden; } .badge .pr i { display:block; height:100%; background:var(--accent); }
 .rt-big { font-size:44px; font-weight:800; color:var(--accent); font-variant-numeric:tabular-nums; min-width:120px; }
@@ -56,7 +55,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .bar { height:8px; border-radius:4px; background:var(--panel2); overflow:hidden; display:flex; min-width:80px; }
 .bar i { display:block; height:100%; } .bar .bw { background:var(--accent); } .bar .bd { background:var(--warn); } .bar .bl { background:var(--bad); }
 .pf-top { display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
-.avatar { width:64px; height:64px; border-radius:16px; background:var(--accent); color:#102010; display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:800; }
+.avatar { width:64px; height:64px; border-radius:16px; background:var(--accent); color:var(--on-accent); display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:800; }
 .pf-name { font-size:24px; font-weight:800; } .pf-sub { color:var(--muted); font-size:13px; }
 .badges { display:flex; flex-wrap:wrap; gap:8px; } .bdg { background:var(--panel2); border-radius:10px; padding:6px 10px; font-size:13px; } .bdg b { margin-left:4px; }
 #pf-graph { width:100%; height:120px; display:block; background:var(--panel2); border-radius:10px; margin-top:10px; } #pf-graph[hidden] { display:none; }
@@ -64,8 +63,8 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 #pp-msg { margin-top:8px; } #pp-msg:empty { display:none; }
 #pp-form { background:var(--panel2); border-radius:10px; padding:12px; margin-top:10px; max-width:460px; } #pp-form label { display:block; font-size:13px; color:var(--muted); margin:10px 0 5px; } #pp-form label:first-child { margin-top:0; }
 #pp-form select, #pp-form textarea { width:100%; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; } #pp-form .ck { display:flex; gap:8px; align-items:center; color:var(--text); } #pp-form .row { margin:12px 0 8px; }
-.inv-dots { display:flex; gap:6px; margin-bottom:6px; } .inv-dots i { width:26px; height:8px; border-radius:4px; background:#3a404a; } .inv-dots i.on { background:#7fb069; }
-.inv-row { display:flex; gap:8px; } .inv-row input { flex:1; min-width:0; background:#2c313a; border:1px solid #3a404a; color:inherit; border-radius:8px; padding:8px 10px; font-size:14px; }
+.inv-dots { display:flex; gap:6px; margin-bottom:6px; } .inv-dots i { width:26px; height:8px; border-radius:4px; background:var(--line); } .inv-dots i.on { background:var(--accent); }
+.inv-row { display:flex; gap:8px; } .inv-row input { flex:1; min-width:0; background:var(--panel2); border:1px solid var(--line); color:inherit; border-radius:8px; padding:8px 10px; font-size:14px; }
 </style>
 </head>
 <body>
@@ -108,9 +107,9 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 </div>
 <script>
 // Every move label, in review order, with the review's own symbols and colours.
-const MOVE_KINDS = [['brilliant', 'Brilliant', '!!', '#26c2a3'], ['great', 'Great', '!', '#5c8bb0'], ['speculative', 'Speculative', '🎲', '#e88fc0'], ['best', 'Best', '★', '#81b64c'], ['excellent', 'Excellent', '✓', '#96bc4b'],
-  ['good', 'Good', '✓', '#7f9a6a'], ['book', 'Book', '📖', '#a88865'], ['forced', 'Forced', '→', '#9a9a9a'], ['inaccuracy', 'Inaccuracy', '?!', '#f7c631'],
-  ['mistake', 'Mistake', '?', '#ffa459'], ['miss', 'Miss', '✕', '#ff7769'], ['blunder', 'Blunder', '??', '#fa412d']];
+const MOVE_KINDS = [['brilliant', 'Brilliant', '!!', '#b79cff'], ['great', 'Great', '!', '#5fc9e8'], ['speculative', 'Speculative', '🎲', '#f29fc8'], ['best', 'Best', '★', '#45c49a'], ['excellent', 'Excellent', '✓', '#8ddcb4'],
+  ['good', 'Good', '✓', '#c3e6c9'], ['book', 'Book', '📖', '#dcb98a'], ['forced', 'Forced', '→', '#bccad3'], ['inaccuracy', 'Inaccuracy', '?!', '#ffdd70'],
+  ['mistake', 'Mistake', '?', '#ffad5c'], ['miss', 'Miss', '✕', '#ff9a94'], ['blunder', 'Blunder', '??', '#ff6b55']];
 function moveTotalsHtml(M) {
   if (!M || !M.counts) return '<div class="muted">Review a game to start counting your moves.</div>';
   const n = M.counts, all = MOVE_KINDS.reduce((t, [k]) => t + (n[k] || 0), 0);
@@ -235,7 +234,7 @@ async function showInvite() {
     let lo = Math.min(...pts), hi = Math.max(...pts); if (hi - lo < 100) { const m = (hi + lo) / 2; lo = m - 50; hi = m + 50; }
     const x = i => 6 + (W - 12) * i / (pts.length - 1), y = v => H - 8 - (H - 16) * (v - lo) / (hi - lo);
     g.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    g.innerHTML = `<path d="${pts.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}" fill="none" stroke="#7fb069" stroke-width="2.5"/>`;
+    g.innerHTML = `<path d="${pts.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>`;
   }
   $('pf-bcount').textContent = `· ${P.badges.length} of ${P.badgeTotal}`;
   $('pf-badges').innerHTML = P.badges.map(b => `<span class="bdg" title="${esc(b.desc)}">${b.icon}<b>${esc(b.name)}</b></span>`).join('') || '<span class="muted">No badges yet.</span>';

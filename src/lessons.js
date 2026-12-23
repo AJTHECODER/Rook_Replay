@@ -18,7 +18,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DONE_KEY = 'rook-replay-lessons';
 
-let settings = { theme: 'green', sound: true };
+let settings = { theme: 'islands', sound: true };
 try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('rook-replay-settings') || '{}')); } catch (e) {}
 {
   const T = THEME_PAIRS[settings.theme];
@@ -79,7 +79,7 @@ function startLesson(lesson, i = 0) {
   if (!lessonOpen(L)) {
     S.busy = true; S.locked = true;
     $('l-text').innerHTML = (tier === 'guest'
-      ? `<div style="background:#1f2a1c;border:1px solid #3f6a33;border-radius:12px;padding:14px 16px;margin:6px 0">🔒 <b>Create a free account</b> to open this lesson and many more.<br><a href="/login?signup=1" style="display:inline-block;margin-top:10px;background:#7fb069;color:#132010;font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px">Sign up free</a></div>`
+      ? `<div style="background:var(--good-bg);border:1px solid var(--good-line);border-radius:12px;padding:14px 16px;margin:6px 0">🔒 <b>Create a free account</b> to open this lesson and many more.<br><a href="/login?signup=1" style="display:inline-block;margin-top:10px;background:var(--go);color:var(--on-go);font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px">Sign up free</a></div>`
       : proLockHtml('This lesson', 'Free accounts get the basics and the first tactics and checkmate patterns. Pro opens every lesson.'));
     setStatus('neutral', '🔒 ' + (tier === 'guest' ? 'Free account needed' : 'Pro lesson'));
     $('hintbox').hidden = true; $('b-hint').hidden = true;

@@ -125,8 +125,8 @@ const ROLE_ORDER = ['queen', 'rook', 'bishop', 'knight', 'pawn', 'king'];
 const STORE_KEY = 'chess960-vs-stockfish-v1';
 const SETTINGS_KEY = 'rook-replay-settings';
 const THEMES = BOARD_THEMES;
-const settings = { theme: 'green', sound: true, autoFlip: false };
-function loadSettings() { try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {} if (!THEMES[settings.theme]) settings.theme = 'green'; }
+const settings = { theme: 'islands', sound: true, autoFlip: false };
+function loadSettings() { try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {} if (!THEMES[settings.theme]) settings.theme = 'islands'; }
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
 function renderPieceCredit() { const el = $('piece-credit'); if (el) el.textContent = `Pieces: ${PIECE_SETS[currentPieceSet()].label} by ${PIECE_SETS[currentPieceSet()].credit}`; }
 function applyTheme() { const t = THEMES[settings.theme]; document.documentElement.style.setProperty('--light', t.light); document.documentElement.style.setProperty('--dark', t.dark); }
@@ -2188,49 +2188,49 @@ async function shareBrilliantCard(rv, i) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   const css = getComputedStyle(document.documentElement);
-  const light = css.getPropertyValue('--light').trim() || '#eeeed2', dark = css.getPropertyValue('--dark').trim() || '#769656';
-  g.fillStyle = '#1b1e23'; g.fillRect(0, 0, W, H);
+  const light = css.getPropertyValue('--light').trim() || '#e3f5f1', dark = css.getPropertyValue('--dark').trim() || '#4fb0bf';
+  g.fillStyle = '#0c2f4d'; g.fillRect(0, 0, W, H);
   const mv = parseUci(h.uci), xy = s => { const f = s & 7, r = s >> 3; return [x0 + (flip ? 7 - f : f) * sq, y0 + (flip ? r : 7 - r) * sq]; };
   const load = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
   for (let s = 0; s < 64; s++) {
     const [x, y] = xy(s);
     g.fillStyle = ((s >> 3) + (s & 7)) % 2 ? light : dark; g.fillRect(x, y, sq, sq);
-    if (mv && (s === mv.to || s === mv.from)) { g.fillStyle = 'rgba(38,194,163,.45)'; g.fillRect(x, y, sq, sq); }
+    if (mv && (s === mv.to || s === mv.from)) { g.fillStyle = 'rgba(255,201,60,.75)'; g.fillRect(x, y, sq, sq); }
   }
   for (let s = 0; s < 64; s++) { const p = pos.board.get(s); if (!p) continue; const im = await load(pieceImg(p.color, p.role)); const [x, y] = xy(s); if (im) g.drawImage(im, x, y, sq, sq); }
   if (mv) { // the !! badge on the destination square
     const [x, y] = xy(mv.to);
-    g.fillStyle = '#26c2a3'; g.beginPath(); g.arc(x + sq - 6, y + 6, 30, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#1b1e23'; g.lineWidth = 4; g.stroke();
-    g.fillStyle = '#fff'; g.font = '900 30px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!!', x + sq - 6, y + 8);
+    g.fillStyle = '#b79cff'; g.beginPath(); g.arc(x + sq - 6, y + 6, 30, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#0c2f4d'; g.lineWidth = 4; g.stroke();
+    g.fillStyle = '#1d1440'; g.font = '900 30px "Baloo 2", Nunito, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!!', x + sq - 6, y + 8);
   }
   g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-  g.fillStyle = '#81b64c'; g.font = '700 36px system-ui, sans-serif'; g.fillText('CheckBlitz', x0, 80);
-  g.fillStyle = '#26c2a3'; g.beginPath(); g.arc(x0 + 38, 168, 38, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#fff'; g.font = '900 40px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('!!', x0 + 38, 182); g.textAlign = 'left';
-  g.fillStyle = '#e8e6e3'; g.font = '800 64px system-ui, sans-serif'; g.fillText(`${h.moveNumber}${mover === 'black' ? '…' : '.'} ${h.san}`, x0 + 100, 190);
-  g.fillStyle = '#9aa0a6'; g.font = '500 34px system-ui, sans-serif'; g.fillText('Brilliant move', x0 + 100, 236);
+  g.fillStyle = '#6ed3dc'; g.font = '700 36px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('CheckBlitz', x0, 80);
+  g.fillStyle = '#b79cff'; g.beginPath(); g.arc(x0 + 38, 168, 38, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#1d1440'; g.font = '900 40px "Baloo 2", Nunito, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('!!', x0 + 38, 182); g.textAlign = 'left';
+  g.fillStyle = '#eaf6f5'; g.font = '800 64px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText(`${h.moveNumber}${mover === 'black' ? '…' : '.'} ${h.san}`, x0 + 100, 190);
+  g.fillStyle = '#a6c3d1'; g.font = '500 34px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('Brilliant move', x0 + 100, 236);
   // Variant games: say which variant (so "impossible" positions make sense), and show pieces in hand in Crazyhouse.
   if (rv.variant && rv.variant !== 'standard' && VARIANTS[rv.variant]) {
     const label = VARIANTS[rv.variant].label;
-    g.font = '700 30px system-ui, sans-serif';
+    g.font = '700 30px "Baloo 2", Nunito, system-ui, sans-serif';
     const tw = g.measureText(label).width, px = W - x0 - tw - 36;
-    g.fillStyle = '#f2c94c'; g.beginPath(); g.roundRect(px, 46, tw + 36, 50, 25); g.fill();
+    g.fillStyle = '#ffc93c'; g.beginPath(); g.roundRect(px, 46, tw + 36, 50, 25); g.fill();
     g.fillStyle = '#2a2000'; g.textBaseline = 'middle'; g.fillText(label, px + 18, 72); g.textBaseline = 'alphabetic';
     if (pos.pockets) {
       let y = 130;
       for (const col of ['white', 'black']) {
         const roles = ['queen', 'rook', 'bishop', 'knight', 'pawn'].filter(r => pos.pockets[col][r] > 0);
-        g.textAlign = 'right'; g.fillStyle = '#9aa0a6'; g.font = '500 26px system-ui, sans-serif';
+        g.textAlign = 'right'; g.fillStyle = '#a6c3d1'; g.font = '500 26px "Baloo 2", Nunito, system-ui, sans-serif';
         let x = W - x0;
         if (!roles.length) { g.fillText(`${col === 'white' ? 'White' : 'Black'} in hand: nothing`, x, y + 34); y += 56; g.textAlign = 'left'; continue; }
         for (const r of roles.reverse()) {
           const n = pos.pockets[col][r];
-          if (n > 1) { g.fillStyle = '#e8e6e3'; g.font = '700 26px system-ui, sans-serif'; g.fillText('×' + n, x, y + 34); x -= g.measureText('×' + n).width + 4; }
+          if (n > 1) { g.fillStyle = '#eaf6f5'; g.font = '700 26px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('×' + n, x, y + 34); x -= g.measureText('×' + n).width + 4; }
           const im = await load(pieceImg(col, r)); if (im) g.drawImage(im, x - 46, y, 46, 46);
           x -= 50;
         }
-        g.fillStyle = '#9aa0a6'; g.font = '500 26px system-ui, sans-serif'; g.fillText(`${col === 'white' ? 'White' : 'Black'} in hand:`, x - 6, y + 34);
+        g.fillStyle = '#a6c3d1'; g.font = '500 26px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText(`${col === 'white' ? 'White' : 'Black'} in hand:`, x - 6, y + 34);
         g.textAlign = 'left'; y += 56;
       }
     }
@@ -2238,9 +2238,9 @@ async function shareBrilliantCard(rv, i) {
   const bot = rv.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(rv.preset || '') ? `Stockfish ${rv.preset.slice(1)}` : 'Stockfish';
   const you = rv.you || (me ? me.username : 'You');
   const nameOf = col => rv.names ? rv.names[col] : col === rv.player ? you : bot;
-  g.fillStyle = '#e8e6e3'; g.font = '600 38px system-ui, sans-serif';
+  g.fillStyle = '#eaf6f5'; g.font = '600 38px "Baloo 2", Nunito, system-ui, sans-serif';
   g.fillText(`${nameOf('white')} vs ${nameOf('black')}`.slice(0, 40), x0, y0 + B + 75);
-  g.fillStyle = '#9aa0a6'; g.font = '500 32px system-ui, sans-serif'; g.fillText('Play and review your games free at checkblitz.com', x0, y0 + B + 125);
+  g.fillStyle = '#a6c3d1'; g.font = '500 32px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('Play and review your games free at checkblitz.com', x0, y0 + B + 125);
   const blob = await new Promise(res => c.toBlob(res, 'image/png'));
   if (!blob) throw new Error('no image');
   const file = new File([blob], 'checkblitz-brilliant-move.png', { type: 'image/png' });
@@ -2258,8 +2258,8 @@ async function uploadShareImage(rv) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   const css = getComputedStyle(document.documentElement);
-  const light = css.getPropertyValue('--light').trim() || '#eeeed2', dark = css.getPropertyValue('--dark').trim() || '#769656';
-  g.fillStyle = '#1b1e23'; g.fillRect(0, 0, W, H);
+  const light = css.getPropertyValue('--light').trim() || '#e3f5f1', dark = css.getPropertyValue('--dark').trim() || '#4fb0bf';
+  g.fillStyle = '#0c2f4d'; g.fillRect(0, 0, W, H);
   const pos = rv.positions[rv.positions.length - 1], flip = rv.player === 'black';
   const imgs = new Map();
   const load = src => imgs.get(src) || imgs.set(src, new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; })).get(src);
@@ -2273,26 +2273,26 @@ async function uploadShareImage(rv) {
   const brilliant = rv.moves.filter((m, i) => m && m.cls === 'brilliant' && mine(i)).length;
   const o = rv.outcome, result = !o ? 'Unfinished' : !o.winner ? 'Draw' : o.winner === 'white' ? 'White won' : 'Black won';
   const tx = 640;
-  g.fillStyle = '#81b64c'; g.font = '700 30px system-ui, sans-serif'; g.fillText('CheckBlitz', tx, 85);
+  g.fillStyle = '#6ed3dc'; g.font = '700 30px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('CheckBlitz', tx, 85);
   if (rv.variant && rv.variant !== 'standard' && VARIANTS[rv.variant]) { // which variant, so odd positions make sense
     const label = VARIANTS[rv.variant].label, bx = tx + g.measureText('CheckBlitz').width + 18;
-    g.font = '700 24px system-ui, sans-serif'; const tw = g.measureText(label).width;
-    g.fillStyle = '#f2c94c'; g.beginPath(); g.roundRect(bx, 58, tw + 28, 38, 19); g.fill();
+    g.font = '700 24px "Baloo 2", Nunito, system-ui, sans-serif'; const tw = g.measureText(label).width;
+    g.fillStyle = '#ffc93c'; g.beginPath(); g.roundRect(bx, 58, tw + 28, 38, 19); g.fill();
     g.fillStyle = '#2a2000'; g.textBaseline = 'middle'; g.fillText(label, bx + 14, 78); g.textBaseline = 'alphabetic';
   }
-  g.fillStyle = '#e8e6e3'; g.font = '700 46px system-ui, sans-serif';
+  g.fillStyle = '#eaf6f5'; g.font = '700 46px "Baloo 2", Nunito, system-ui, sans-serif';
   const bot = rv.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(rv.preset || '') ? `Stockfish ${rv.preset.slice(1)}` : 'Stockfish';
   const you = rv.you || (me ? me.username : 'You');
   const names = rv.names ? [rv.names.white, rv.names.black] : rv.player === 'black' ? [bot, you] : [you, bot];
-  g.fillText(String(names[0]).slice(0, 18), tx, 190); g.font = '400 28px system-ui, sans-serif'; g.fillStyle = '#9aa0a6'; g.fillText('vs', tx, 240);
-  g.fillStyle = '#e8e6e3'; g.font = '700 46px system-ui, sans-serif'; g.fillText(String(names[1]).slice(0, 18), tx, 300);
-  g.font = '600 34px system-ui, sans-serif'; g.fillText(result + (o && o.termination ? ' · ' + o.termination : ''), tx, 380);
+  g.fillText(String(names[0]).slice(0, 18), tx, 190); g.font = '400 28px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillStyle = '#a6c3d1'; g.fillText('vs', tx, 240);
+  g.fillStyle = '#eaf6f5'; g.font = '700 46px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText(String(names[1]).slice(0, 18), tx, 300);
+  g.font = '600 34px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText(result + (o && o.termination ? ' · ' + o.termination : ''), tx, 380);
   if (brilliant) {
-    g.fillStyle = '#26c2a3'; g.beginPath(); g.arc(tx + 28, 450, 28, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#fff'; g.font = '900 28px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('!!', tx + 28, 460); g.textAlign = 'left';
-    g.fillStyle = '#e8e6e3'; g.font = '600 32px system-ui, sans-serif'; g.fillText(`${brilliant} brilliant move${brilliant === 1 ? '' : 's'}`, tx + 72, 461);
+    g.fillStyle = '#b79cff'; g.beginPath(); g.arc(tx + 28, 450, 28, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1d1440'; g.font = '900 28px "Baloo 2", Nunito, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('!!', tx + 28, 460); g.textAlign = 'left';
+    g.fillStyle = '#eaf6f5'; g.font = '600 32px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText(`${brilliant} brilliant move${brilliant === 1 ? '' : 's'}`, tx + 72, 461);
   }
-  g.fillStyle = '#9aa0a6'; g.font = '400 26px system-ui, sans-serif'; g.fillText('Replay it on checkblitz.com', tx, 580);
+  g.fillStyle = '#a6c3d1'; g.font = '400 26px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('Replay it on checkblitz.com', tx, 580);
   const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
   if (!blob) return;
   await fetch(`/api/games/${rv.gameId}/share/image`, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'image/jpeg' }, body: blob });
@@ -2882,13 +2882,13 @@ function renderReviewPanel() {
   const cur = pts[rv.idx] || pts[pts.length - 1];
   $('rv-graph').innerHTML = `<polygon points="0,40 ${line} 100,40" fill="#f2f2f2" opacity=".9"/>
     <line x1="0" y1="20" x2="100" y2="20" stroke="#888" stroke-width=".3"/>
-    ${cur ? `<line x1="${cur[0]}" y1="0" x2="${cur[0]}" y2="40" stroke="#3d8bfd" stroke-width=".8"/>` : ''}`;
+    ${cur ? `<line x1="${cur[0]}" y1="0" x2="${cur[0]}" y2="40" stroke="var(--hint)" stroke-width=".8"/>` : ''}`;
   let note;
   if (rv.idx > 0) {
     const h = rv.history[rv.idx - 1], m = rv.moves[rv.idx - 1];
     const who = rv.names ? rv.names[h.color] : h.color === rv.player ? 'You' : 'Stockfish';
     const c = CLASSES[m.cls];
-    note = `<b>${h.moveNumber}${h.color === 'black' ? '…' : '.'} ${h.san}</b> <span class="badge" style="background:${c.color}">${c.sym}</span> ${who}: <b style="color:${c.color}">${c.label}</b>`;
+    note = `<b>${h.moveNumber}${h.color === 'black' ? '…' : '.'} ${h.san}</b> <span class="badge" style="background:${c.color}">${c.sym}</span> ${who}: <b>${c.label}</b>`;
     if (m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) note += ` · Best was <b>${m.bestSan}</b> (shown in blue)`;
     if (m.why) note += `<div class="why">${m.why.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]))}</div>`;
     if (m.idea) note += me && me.pro ? `<div class="why idea">💡 ${escH(m.idea)}</div>`
@@ -3256,8 +3256,14 @@ function boot() {
   fillSelect($('pieces'), Object.fromEntries(Object.entries(PIECE_SETS).map(([k, v]) => [k, { label: v.label }])), currentPieceSet());
   $('pieces').onchange = e => { settings.pieces = e.target.value; saveSettings(); setPieceSet(settings.pieces); render(); renderPieceCredit(); };
   renderPieceCredit();
-  fillSelect($('site-theme'), { dark: { label: 'Dark' }, light: { label: 'Light' } }, settings.site === 'light' ? 'light' : 'dark');
-  $('site-theme').onchange = e => { settings.site = e.target.value; saveSettings(); document.documentElement.classList.toggle('light', settings.site === 'light'); };
+  { // the same day, night or automatic choice as the 🎨 menu (kept in cb-theme)
+    let site = 'light'; try { site = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}
+    fillSelect($('site-theme'), { light: { label: 'Day' }, dark: { label: 'Night' }, auto: { label: 'Same as this device' } }, site);
+    $('site-theme').onchange = e => {
+      const v = e.target.value; try { localStorage.setItem('cb-theme', v); } catch (err) {}
+      document.documentElement.setAttribute('data-theme', v === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : v);
+    };
+  }
   fillSelect($('anim'), ANIM_SPEEDS, ANIM_SPEEDS[settings.anim] ? settings.anim : 'normal');
   $('anim').onchange = e => { settings.anim = e.target.value; saveSettings(); };
   fillSelect($('blind'), { off: { label: 'Off' }, opp: { label: "Hide the opponent's pieces" }, all: { label: 'Hide all pieces' } }, settings.blind || 'off');

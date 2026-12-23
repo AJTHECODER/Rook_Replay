@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23">
+<meta name="theme-color" content="#fffaf0">
 <title>CheckBlitz · Learn chess by playing it</title>
 <meta name="description" content="CheckBlitz is a chess learning website: play Stockfish at your level, review every game, turn your mistakes into puzzles, take lessons, train blindfold and solve endgames with a 7-piece tablebase.">
 <link rel="canonical" href="__ORIGIN__/">
@@ -21,87 +21,91 @@
 <!-- The name Google shows for the site in its results. -->
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"CheckBlitz","url":"__ORIGIN__/"}</script>
 <style>
-:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; }
 * { box-sizing:border-box; }
 html { scroll-behavior:smooth; }
-body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font:17px/1.55 var(--body); }
 a { color:var(--accent); }
 .wrap { max-width:1120px; margin:0 auto; padding:0 20px; }
-/* The slim bar that links to the YouTube channel. */
-header.top { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:18px 0; }
-.brand { font-size:21px; font-weight:800; text-decoration:none; color:var(--text); }
+header.top { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:72px; padding:12px 0; } .brand svg { width:34px; height:34px; }
+.brand { font-size:25px; font-weight:800; display:flex; align-items:center; gap:9px; text-decoration:none; color:var(--text); }
 .brand small { font-size:13px; font-weight:500; color:var(--muted); margin-left:6px; }
-.btn { display:inline-block; text-decoration:none; font-weight:700; border-radius:10px; padding:12px 20px; border:1px solid var(--line); color:var(--text); background:var(--panel); white-space:nowrap; }
-.btn.primary { background:var(--accent); border-color:var(--accent); color:#102010; }
+.btn { display:inline-block; text-decoration:none; font-weight:700; border-radius:99px; padding:12px 22px; border:1px solid var(--line); color:var(--text); background:var(--panel); white-space:nowrap; }
+.btn.primary { background:var(--go); border-color:var(--go); color:var(--on-go); }
 .btn:hover { filter:brightness(1.08); }
 .top .btn { padding:9px 16px; font-size:15px; }
-.hero { display:grid; grid-template-columns:1fr 1.15fr; gap:40px; align-items:center; padding:36px 0 56px; }
-.hero h1 { font-size:46px; line-height:1.08; margin:0 0 16px; letter-spacing:-.02em; }
-.hero h1 em { font-style:normal; color:var(--accent); }
-.hero p.lead { font-size:19px; color:#c9cdd2; margin:0 0 26px; }
-.hero .ctas { display:flex; gap:12px; flex-wrap:wrap; }
 .note { color:var(--muted); font-size:14px; margin-top:14px; }
-.shot { width:100%; height:auto; display:block; border-radius:14px; border:1px solid var(--line); box-shadow:0 18px 50px rgba(0,0,0,.45); background:var(--panel); }
-.tour video { width:100%; height:auto; aspect-ratio:16/9; display:block; border-radius:14px; border:1px solid var(--line); background:#15181c; }
-section { padding:48px 0; border-top:1px solid var(--line); }
+.shot { width:100%; height:auto; display:block; border-radius:14px; border:1px solid var(--line); box-shadow:0 8px 0 var(--edge); background:var(--panel); }
+.tour video { width:100%; height:auto; aspect-ratio:16/9; display:block; border-radius:14px; border:1px solid var(--line); background:var(--panel2); }
+section { padding:52px 0; } section:nth-of-type(even) { background:var(--panel); }
 h2 { font-size:30px; margin:0 0 8px; letter-spacing:-.01em; }
 .sub { color:var(--muted); margin:0 0 30px; font-size:17px; }
 .feature { display:grid; grid-template-columns:1fr 1fr; gap:36px; align-items:center; margin-bottom:56px; }
 .feature:last-child { margin-bottom:0; }
 .feature:nth-child(even) .text { order:2; }
 .feature h3 { font-size:24px; margin:0 0 10px; }
-.feature p { color:#c9cdd2; margin:0 0 10px; }
-.feature ul { margin:8px 0 0; padding-left:20px; color:#c9cdd2; }
+.feature p { color:var(--text); margin:0 0 10px; }
+.feature ul { margin:8px 0 0; padding-left:20px; color:var(--text); }
 .feature li { margin:4px 0; }
-.tag { display:inline-block; font-size:13px; font-weight:700; color:var(--accent); text-transform:uppercase; letter-spacing:.06em; margin-bottom:6px; }
+.tag { display:inline-block; font-size:13px; font-weight:700; color:var(--accent); margin-bottom:6px; }
 .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; }
 .card b { display:block; font-size:17px; margin-bottom:4px; }
 .card span { color:var(--muted); font-size:15px; }
 .yt { display:flex; gap:24px; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:26px; }
-.yt .logo { flex:none; width:84px; height:84px; border-radius:50%; background:#2f3540; display:flex; align-items:center; justify-content:center; font-size:46px; }
+.yt .logo { flex:none; width:84px; height:84px; border-radius:50%; background:var(--panel2); display:flex; align-items:center; justify-content:center; font-size:46px; }
 .yt h2 { font-size:26px; }
-.yt p { color:#c9cdd2; margin:4px 0 14px; }
+.yt p { color:var(--text); margin:4px 0 14px; }
 .final { text-align:center; }
 .final .ctas { justify-content:center; display:flex; gap:12px; flex-wrap:wrap; margin-top:20px; }
 footer { border-top:1px solid var(--line); padding:26px 0 40px; color:var(--muted); font-size:14px; display:flex; gap:10px 20px; flex-wrap:wrap; }
 footer a { color:var(--muted); }
 @media (max-width:860px) {
-  .hero, .feature { grid-template-columns:1fr; gap:22px; }
-  .feature:nth-child(even) .text { order:0; }
-  .hero h1 { font-size:36px; }
-  .grid { grid-template-columns:1fr 1fr; }
+  .feature { grid-template-columns:minmax(0, 1fr); gap:22px; margin-bottom:40px; }
+    .feature:nth-child(even) .text { order:0; }
+    .grid { grid-template-columns:1fr 1fr; }
   .yt { flex-direction:column; text-align:center; }
 }
 @media (max-width:520px) { .grid { grid-template-columns:1fr; } .top .login-only { display:none; } }
+.isles .ctas { margin:22px 0 0; } .isles .btn.primary { font-size:20px; padding:12px 28px; } .isles .say p.note { font-size:14px; margin-top:14px; color:var(--note); } .note a { color:inherit; }
+.game { display:grid; grid-template-columns:minmax(0, 460px) minmax(0, 1fr); gap:52px; align-items:center; }
+.demo { background:var(--panel); padding:14px; border-radius:24px; box-shadow:0 8px 0 var(--edge); } .demo div { display:grid; grid-template-columns:repeat(8, 1fr); border-radius:12px; overflow:hidden; }
+.demo i { aspect-ratio:1; background:var(--light); } .demo i.d { background:var(--dark); } .demo i.m { background:var(--last-light); } .demo i.d.m { background:var(--last-dark); } .demo img { display:block; width:100%; height:100%; padding:4%; }
+.trail { width:100%; border-collapse:collapse; font-weight:700; } .trail td { padding:9px 6px; border-bottom:2px solid var(--line); white-space:nowrap; } .trail td:first-child { color:var(--muted); width:40px; }
+.trail .badge { display:inline-flex; align-items:center; font-size:12px; font-weight:800; margin:0 4px 0 6px; } .trail small { font-size:14px; }
+@media (max-width:860px) { .game { grid-template-columns:minmax(0, 1fr); gap:26px; } }
+@media (max-width:760px) { .trail small { display:none; } }
 </style>
 </head>
 <body>
 <main>
 <div class="wrap">
 <header class="top">
-  <a class="brand" href="/">♜ CheckBlitz<small>by Rook_Replay</small></a>
+  <a class="brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg>CheckBlitz</a>
   <nav style="display:flex;gap:10px">
     <a class="btn" href="/login">Log in</a>
-    <a class="btn primary login-only" href="/login?signup=1">Create account</a>
   </nav>
 </header>
-
-<div class="hero">
-  <div>
-    <h1>Learn chess by <em>playing</em> it.</h1>
-    <p class="lead">Play Stockfish at exactly your level, see what went wrong after every game, and practise your own mistakes until you stop making them.</p>
-    <div class="ctas">
-      <a class="btn primary" href="/guest">Play now</a>
-      <a class="btn" href="/login?signup=1">Create a free account</a>
-      <a class="btn" href="/level">📏 What’s my level?</a>
-    </div>
-    <p class="note">CheckBlitz is free. Play the bots, puzzles and lessons straight away; make a free account to save your games, rating and progress.</p>
+</div>
+<div class="isles">
+  <div class="say">
+    <h1>Explore the chess islands</h1>
+    <p>Play on the big board, then sail off to puzzles, lessons and endgames.</p>
+    <div class="ctas"><a class="btn primary" href="/guest">Play now</a></div>
+    <p class="note">It’s free. <a href="/login?signup=1">Make an account</a> to save your games and rating.</p>
   </div>
-  <img class="shot" src="/landing/play.webp" srcset="/landing/play-600.webp 600w, /landing/play-800.webp 800w, /landing/play.webp 1080w" sizes="(max-width: 860px) 100vw, 560px" width="1080" height="787" fetchpriority="high" alt="A game against Stockfish on CheckBlitz, with the clock and new-game options">
+  <!--ISLANDS /guest-->
 </div>
+<section>
+<div class="wrap game">
+  <div class="demo"><div role="img" aria-label="Morphy’s Opera game after 16.Qb8+: White gives up the queen, and mate follows"><i></i><i class="d m"><img src="/pieces/islands/wQ.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"></i><i><img src="/pieces/islands/bK.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/bB.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"><img src="/pieces/islands/bR.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"></i><i><img src="/pieces/islands/bN.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"></i><i></i><i class="d"></i><i><img src="/pieces/islands/bQ.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"></i><i class="d"></i><i></i><i class="d"></i><i></i><i class="d"><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"><img src="/pieces/islands/wB.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i></i><i class="d"></i><i></i><i class="d"></i><i><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"></i><i class="d"></i><i class="m"></i><i class="d"></i><i></i><i class="d"></i><i></i><i class="d"></i><i></i><i><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"><img src="/pieces/islands/wK.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/islands/wR.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"></i><i></i></div></div>
+  <div>
+    <h2>Every game leaves a trail to follow</h2>
+    <p class="sub">Your best moves are marked with a flag, and so are the places where you lost your way.</p>
+    <table class="trail"><tr><td>9</td><td>Bg5</td><td>b5 <span class="badge" style="background:#ffad5c">?</span><small>Mistake</small></td></tr><tr><td>10</td><td>Nxb5 <span class="badge" style="background:#5fc9e8">!</span><small>Great</small></td><td>cxb5</td></tr><tr><td>11</td><td>Bxb5+</td><td>Nbd7</td></tr><tr><td>12</td><td>O-O-O</td><td>Rd8</td></tr><tr><td>13</td><td>Rxd7 <span class="badge" style="background:#5fc9e8">!</span><small>Great</small></td><td>Rxd7</td></tr><tr><td>14</td><td>Rd1</td><td>Qe6</td></tr><tr><td>15</td><td>Bxd7+</td><td>Nxd7</td></tr><tr><td>16</td><td>Qb8+ <span class="badge" style="background:#b79cff">!!</span><small>Brilliant</small></td><td></td></tr></table>
+    <p class="note">From Paul Morphy’s Opera game, Paris 1858.</p>
+  </div>
 </div>
-
+</section>
 <section class="tour" id="tour">
 <div class="wrap">
   <h2>See the whole site in just over 3 minutes</h2>
@@ -186,7 +190,7 @@ footer a { color:var(--muted); }
 <section>
 <div class="wrap">
   <div class="yt">
-    <div class="logo">♜</div>
+    <div class="logo"><svg width=84 height=84 viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg></div>
     <div>
       <h2>Made by Rook_Replay</h2>
       <p>CheckBlitz is built by the creator of the Rook_Replay chess channel on YouTube. Watch chess Shorts, game breakdowns and openings there.</p>

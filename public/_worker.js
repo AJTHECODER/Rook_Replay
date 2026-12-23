@@ -2611,7 +2611,7 @@ var startingPosition = (headers) => {
 // ../src/coach-avatar.js
 var OPTIONS = {
   kind: [["person", "Person"], ["robot", "Robot"]],
-  bg: ["#7fb069", "#4f8fdc", "#f2994a", "#bb6bd9", "#eb5757", "#2d9cdb", "#f2c94c", "#333a45"],
+  bg: ["#2ba9bf", "#7fb069", "#4f8fdc", "#f2994a", "#bb6bd9", "#eb5757", "#2d9cdb", "#f2c94c", "#333a45"],
   skin: ["#f9d7c3", "#f1c27d", "#e0ac69", "#c68642", "#8d5524", "#5c3a21"],
   metal: ["#c9d1d9", "#9fb3c8", "#e0b04a", "#d98c6a", "#7fc8a9", "#6c7a89"],
   face: [["round", "Round"], ["oval", "Oval"], ["square", "Square"]],
@@ -2650,7 +2650,7 @@ var DEFAULT_COACH = {
   help: { warn: true, rate: true, explain: true, praise: true, after: true },
   look: {
     kind: "person",
-    bg: "#7fb069",
+    bg: "#2ba9bf",
     skin: "#f1c27d",
     face: "round",
     hair: "short",
@@ -7032,14 +7032,14 @@ async function publicPage(res, origin) {
 function noDbPage() {
   return new Response(
     `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<body style="font-family:system-ui;background:#1b1e23;color:#e8e6e3;padding:32px;max-width:560px;margin:auto">
+<body style="font-family:system-ui;background:#fff6e2;color:#123a5c;padding:32px;max-width:560px;margin:auto">
 <h2>Almost there: database not connected</h2>
 <p>In Cloudflare, open this Pages project \u2192 <b>Settings</b> \u2192 <b>Bindings</b> \u2192 <b>Add</b> \u2192 <b>D1 database</b>.
 Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save, then upload the zip again.</p></body>`,
     { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
   );
 }
-var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/coach", "/ladder", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/lessons", "/school", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/analysis"]);
+var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/islands", "/coach", "/ladder", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/lessons", "/school", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/analysis"]);
 var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
 var VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path TEXT NOT NULL, ref TEXT, vid TEXT NOT NULL, member INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL)";
 async function logVisit(request, env, url) {
@@ -7773,7 +7773,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
       const u = await currentUser(request, env);
       return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
     }
-    const isPage = clean === "/guest" || clean === "/" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === "/guest" || clean === "/" || clean === "/islands" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -7834,6 +7834,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/level") return page(env, request, "/level");
     if (clean === "/leaderboard") return page(env, request, "/leaderboard");
     if (clean === "/leagues") return page(env, request, "/leagues");
+    if (clean === "/islands") return page(env, request, "/islands");
     if (clean === "/analysis") return page(env, request, "/analysis");
     if (clean === "/repertoire") return page(env, request, "/repertoire");
     if (clean === "/play") return page(env, request, "/play");
