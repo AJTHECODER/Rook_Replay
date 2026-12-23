@@ -108,7 +108,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 </div>
 <script>
 // Every move label, in review order, with the review's own symbols and colours.
-const MOVE_KINDS = [['brilliant', 'Brilliant', '!!', '#26c2a3'], ['great', 'Great', '!', '#5c8bb0'], ['best', 'Best', '★', '#81b64c'], ['excellent', 'Excellent', '✓', '#96bc4b'],
+const MOVE_KINDS = [['brilliant', 'Brilliant', '!!', '#26c2a3'], ['great', 'Great', '!', '#5c8bb0'], ['speculative', 'Speculative', '🎲', '#e88fc0'], ['best', 'Best', '★', '#81b64c'], ['excellent', 'Excellent', '✓', '#96bc4b'],
   ['good', 'Good', '✓', '#7f9a6a'], ['book', 'Book', '📖', '#a88865'], ['forced', 'Forced', '→', '#9a9a9a'], ['inaccuracy', 'Inaccuracy', '?!', '#f7c631'],
   ['mistake', 'Mistake', '?', '#ffa459'], ['miss', 'Miss', '✕', '#ff7769'], ['blunder', 'Blunder', '??', '#fa412d']];
 function moveTotalsHtml(M) {
@@ -226,6 +226,7 @@ async function showInvite() {
     <div class="tile"><b>${P.puzzles ? P.puzzles.rating : '—'}</b><span>Puzzle rating${P.puzzles ? ' · ' + P.puzzles.solved + ' solved' : ''}</span></div>
     <div class="tile"><b>🔥 ${P.streak}</b><span>Day streak (best ${P.bestStreak})</span></div>
     <div class="tile"><b>📅 ${P.daily ? P.daily.streak : 0}</b><span>Daily puzzle streak (best ${P.daily ? P.daily.best : 0})</span></div>
+    <div class="tile"><b><img src="/landing/trophy-${P.league.id}-small.webp" alt="" style="height:36px;display:block"></b><span><a href="/leagues">${P.league.name} league</a>${P.league.stars ? ' · ⭐ ' + P.league.stars : ''}</span></div>
     <div class="tile"><b>${T.games}</b><span>Games · ${T.wins}W ${T.draws}D ${T.losses}L</span></div>
     <div class="tile" title="From reviewed games"><b><span class="bril" title="Brilliant">!!</span> ${P.moves ? P.moves.brilliant : 0}</b><span>Brilliant moves · ${P.moves ? P.moves.great : 0} great</span></div>`;
   if (R.history.length > 1) {

@@ -281,6 +281,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
           <a href="/tournaments"><span class="ic">🏆</span><span><b>Friend tournaments</b><span class="d">Everyone plays everyone</span></span></a>
           <a href="/challenge"><span class="ic">🏁</span><span><b>Weekly challenge</b><span class="d">Beat this week’s bot in the fewest moves</span></span></a>
           <a href="/leaderboard"><span class="ic">🏆</span><span><b>Leaderboards</b><span class="d">The best players right now</span></span></a>
+          <a href="/leagues"><span class="ic">🎖️</span><span><b>Season leagues</b><span class="d">Bronze, Silver and Gold, every month</span></span></a>
           <a href="/bughouse"><span class="ic">♞</span><span><b>Bughouse</b><span class="d">2 boards, with a Stockfish partner</span></span></a>
           <a href="/blindfold"><span class="ic">🙈</span><span><b>Blindfold training</b><span class="d">5 levels, up to pure blindfold</span></span></a>
           <hr>
@@ -363,7 +364,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which section and item is open now.
-  var SEC = { '/': 'play', '/play': 'play', '/tournaments': 'play', '/rooms': 'play', '/bughouse': 'play', '/blindfold': 'play', '/clock': 'play', '/puzzles': 'puzzles',
+  var SEC = { '/': 'play', '/play': 'play', '/leagues': 'play', '/tournaments': 'play', '/rooms': 'play', '/bughouse': 'play', '/blindfold': 'play', '/clock': 'play', '/puzzles': 'puzzles',
     '/school': 'learn', '/training': 'learn', '/lessons': 'learn', '/endgames': 'learn', '/endgames/tablebase': 'learn', '/repertoire': 'learn', '/coords': 'learn', '/vision': 'learn', '/opening-quiz': 'learn', '/achievements': 'progress', '/game-of-the-week': 'progress',
     '/analysis': 'analyse', '/database': 'analyse', '/stats': 'progress', '/report': 'progress', '/profile': 'progress' };
   var sec = SEC[path] || (/^\/rooms?\//.test(path) ? 'play' : undefined);
@@ -438,7 +439,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
     el.setAttribute('style', 'background:#1f2b1c;border-bottom:1px solid #4d7340;color:#dcefd3;padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:12px;align-items:center;justify-content:center');
     var tx = document.createElement('div'), t = document.createElement('b'), b = document.createElement('div');
     tx.setAttribute('style', 'min-width:0;max-width:720px;overflow-wrap:anywhere');
-    t.textContent = (n.kind === 'fixed' ? '🎉 ' : '') + n.title;
+    t.textContent = (n.kind === 'fixed' ? '🎉 ' : n.kind === 'league' ? '🏆 ' : '') + n.title;
     b.textContent = n.body || ''; b.setAttribute('style', 'font-size:13px;opacity:.85;white-space:pre-line');
     tx.appendChild(t); tx.appendChild(b);
     var x = document.createElement('button'); x.type = 'button'; x.textContent = 'OK'; x.setAttribute('aria-label', 'Close this message');

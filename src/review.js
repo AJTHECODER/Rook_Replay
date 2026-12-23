@@ -10,6 +10,7 @@ export function winPct(score) {
 export const CLASSES = {
   brilliant:  { label: 'Brilliant',  sym: '!!', color: '#26c2a3' },
   great:      { label: 'Great',      sym: '!',  color: '#5c8bb0' },
+  speculative: { label: 'Speculative', sym: '🎲', color: '#e88fc0' },
   best:       { label: 'Best',       sym: '★',  color: '#81b64c' },
   excellent:  { label: 'Excellent',  sym: '✓',  color: '#96bc4b' },
   good:       { label: 'Good',       sym: '✓',  color: '#7f9a6a' },
@@ -20,8 +21,8 @@ export const CLASSES = {
   miss:       { label: 'Miss',       sym: '✕',  color: '#ff7769' },
   blunder:    { label: 'Blunder',    sym: '??', color: '#fa412d' },
 };
-export const CLASS_ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
-// Good and bad move labels (book and forced moves are neither).
+export const CLASS_ORDER = ['brilliant', 'great', 'speculative', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+// Good and bad move labels (book, forced and speculative moves are neither).
 export const GOOD_CLASSES = ['brilliant', 'great', 'best', 'excellent', 'good'];
 export const BAD_CLASSES = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 
@@ -30,6 +31,7 @@ export function moveAccuracy(loss) {
 }
 
 // m: { forced, book, isBest, wBest, wAfter, wSecond (or null), sacrifice, forcesMate, allowBrilliant, chance }
+// sets: { wIfMissed, obvious } what the move asks of the opponent (null when unknown), see speculative() below.
 // forced: it was the only legal move. chance: the opponent had just made a mistake or blunder (or a forced mate
 // was there), so a bad move here means failing to punish it rather than spoiling your own position.
 export function classify(m) {
@@ -49,7 +51,18 @@ export function classify(m) {
   // leaving you no worse, when you weren't already totally winning anyway.
   if ((cls === 'best' || (cls === 'excellent' && loss <= 1.5)) && m.allowBrilliant && m.sacrifice && m.wAfter >= 45 && (m.wBest <= 97 || m.forcesMate)) cls = 'brilliant';
   else if (cls === 'best' && m.wSecond != null && m.wBest - m.wSecond >= 15 && m.wAfter >= 30) cls = 'great';
+  if (speculative(m, cls, loss)) cls = 'speculative';
   // Miss: a big chance was there and you let it go, without ending up worse than before it came.
   if ((cls === 'mistake' || cls === 'blunder') && m.chance) cls = 'miss';
   return { cls, loss };
+}
+
+// Speculative: a gamble that sets a real problem. It isn't the engine's choice and it does cost something (some
+// winning chances, or material given up), but it keeps you in the game and the opponent has exactly one good
+// answer, which isn't an obvious one. If they miss it, you are clearly better off than after the best move.
+function speculative(m, cls, loss) {
+  if (!m.sets || m.sets.wIfMissed == null || m.sets.obvious) return false;
+  if (!['excellent', 'good', 'inaccuracy'].includes(cls) || !(loss >= 2 || m.sacrifice)) return false;
+  // Limits set on 48 games (3,800 moves): about one game in eight has such a move.
+  return m.wAfter >= 30 && m.wBest <= 92 && m.sets.wIfMissed - m.wAfter >= 10 && m.sets.wIfMissed - m.wBest >= 5;
 }

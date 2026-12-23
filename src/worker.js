@@ -8,6 +8,7 @@ import { cleanCoach } from './coach-avatar.js';
 import { RUNGS } from './ladder-data.js';
 import { COURSE, applyEvent, cleanState, landFor, newState, placeOfLesson, topicLock } from './school-core.js';
 import { BOTS } from './bots.js';
+import { closeSeasons, ensureLeagueTables, leagueOf, leaguePage } from './leagues.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
 // Needs a D1 binding named DB (Pages project > Settings > Bindings).
@@ -606,6 +607,7 @@ async function adminDeleteUser(env, admin, id) {
   await ensureNotices(env);
   await ensurePlanTables(env);
   await ensureSocialTables(env);
+  await ensureLeagueTables(env);
   await ensureTraining(env);
   await ensureSchool(env);
   await ensureSurvival(env);
@@ -626,6 +628,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare('UPDATE player_reports SET reporter_id = NULL WHERE reporter_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM notices WHERE user_id = ?').bind(uid),
+    env.DB.prepare('DELETE FROM league_results WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM training WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM school WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM games WHERE user_id = ?').bind(uid),
@@ -962,7 +965,7 @@ async function profile(env, viewer, name, url) {
     variantRatings: V.map(({ last, ...v }) => v), totals: tot,
     puzzles: pz ? { rating: Math.round(pz.rating), solved: pz.solved, bestStreak: pz.best_streak } : null,
     streak: P.streak, bestStreak: P.bestStreak, daily: P.daily, badges: P.badges.filter(b => b.earned).map(({ id, icon, name, desc }) => ({ id, icon, name, desc })), badgeTotal: P.badges.length,
-    moves: await brilliantTotals(env, u.id),
+    moves: await brilliantTotals(env, u.id), league: await leagueOf(env, u.id),
     bestWins, recent: recent.results.map(({ extra, ...g }) => ({ ...g, opponent: opponentOf(extra) && (isMe ? opponentOf(extra) : 'a friend'), share: shareOf[g.id] || null, id: isMe || viewer.role === 'admin' ? g.id : null })),
   });
 }
@@ -3234,7 +3237,7 @@ async function ensureReviewed(env) {
   }
   reviewedTable = true;
 }
-const MOVE_CLASSES = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+const MOVE_CLASSES = ['brilliant', 'great', 'speculative', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 async function brilliantTotals(env, userId) {
   await ensureReviewed(env);
   const r = await env.DB.prepare('SELECT COALESCE(SUM(brilliant), 0) AS brilliant, COALESCE(SUM(great), 0) AS great, COUNT(*) AS games FROM review_counts WHERE user_id = ?').bind(userId).first();
@@ -3374,6 +3377,7 @@ async function handleApi(request, env, path) {
   if (path === '/api/challenge' && method === 'GET') return challengeApi(env, user);
   { const vs = path.match(/^\/api\/video-puzzles\/(\d+)\/solved$/); if (vs && method === 'POST') { await ensureVideoTable(env); await env.DB.prepare('UPDATE video_puzzles SET solves = solves + 1 WHERE id = ?').bind(parseInt(vs[1], 10)).run(); return json({ ok: true }); } }
   if (path === '/api/leaderboards' && method === 'GET') return leaderboardsApi(env, user);
+  if (path === '/api/leagues' && method === 'GET') { await ensureNotices(env); return json(await leaguePage(env, user, now())); }
   if (path === '/api/push/key' && method === 'GET') return json({ key: (await vapidKeys(env)).public_key });
   if (path === '/api/push/subscribe' && method === 'POST') return pushSubscribe(request, env, user);
   if (path === '/api/push/unsubscribe' && method === 'POST') return pushUnsubscribe(request, env);
@@ -3571,7 +3575,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
-const GUEST_PAGES = new Set(['/', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/puzzles', '/lessons', '/school', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
+const GUEST_PAGES = new Set(['/', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
 // ------------------------------------------------------------ visitor stats
 // One row per page view (pages only, not files or API calls), kept for 120 days, shown on the admin page.
 // No cookies and no IP addresses are stored: a visitor is a hash of address + browser + day, so the same
@@ -4127,6 +4131,7 @@ export default {
     ctx.waitUntil(importTopEvents(env).catch(e => console.log('top-event import failed', e && e.message)));
     ctx.waitUntil(challengeCleanup(env).catch(e => logError(env, 'server', 'cron: challenges', e && e.message, e && e.stack)));
     ctx.waitUntil(roomCleanup(env).catch(e => logError(env, 'server', 'cron: rooms', e && e.message, e && e.stack)));
+    ctx.waitUntil(ensureNotices(env).then(() => closeSeasons(env, now())).catch(e => logError(env, 'server', 'cron: leagues', e && e.message, e && e.stack)));
     ctx.waitUntil(backupStep(env).catch(e => logError(env, 'backup', 'cron', e && e.message, e && e.stack)));
   },
   async fetch(request, env, ctx) {
@@ -4237,7 +4242,7 @@ async function handle(request, env, ctx) {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -4302,6 +4307,7 @@ async function handle(request, env, ctx) {
     if (clean === '/challenge') return page(env, request, '/challenge');
     if (clean === '/level') return page(env, request, '/level');
     if (clean === '/leaderboard') return page(env, request, '/leaderboard');
+    if (clean === '/leagues') return page(env, request, '/leagues');
     if (clean === '/analysis') return page(env, request, '/analysis');
     if (clean === '/repertoire') return page(env, request, '/repertoire');
     if (clean === '/play') return page(env, request, '/play');

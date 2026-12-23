@@ -11,7 +11,7 @@ import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
 import { useQuota, limitHtml } from './plan.js';
 import { describeTactic } from './tactics.js';
-import { hangingMap, pieceValue } from './sacrifice.js';
+import { hangingMap, pieceValue, see } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
 import { SquareSet } from 'chessops/squareSet';
 import { loadFairy, loadSimpleVariantEngine } from './fairy-loader.js';
@@ -618,8 +618,8 @@ let me = null;           // logged-in user
 
 function save() {
   try {
-    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, bookOff, savedId, saveFailed } = state;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, bookOff, savedId, saveFailed }));
+    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, bookOff, savedId, saveFailed, ratings } = state;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, bookOff, savedId, saveFailed, ratings }));
   } catch (e) { /* storage unavailable */ }
 }
 function load() {
@@ -650,6 +650,7 @@ function load() {
       ladder: Number.isInteger(s.ladder) && RUNGS[s.ladder] ? s.ladder : null,
       school: s.school === true,
       think: s.think === 'instant' ? 'instant' : 'human',
+      ratings: s.ratings && typeof s.ratings === 'object' ? s.ratings : {},
       humanOpenings: s.humanOpenings !== false,
       bf: s.bf && s.bf.level >= 1 && s.bf.level <= 5 ? { level: s.bf.level | 0, peeks: Math.max(0, s.bf.peeks | 0), recorded: !!s.bf.recorded } : null,
       customTc: s.customTc && s.customTc.min > 0 ? { min: +s.customTc.min, inc: +s.customTc.inc || 0 } : { min: 10, inc: 5 },
@@ -1030,31 +1031,82 @@ let gameNo = 0; // which game is on the board (coachCheck must not finish a move
 let coachBusy = false, coachPending = null;
 const coachActive = () => (!!settings.coach || coachGame()) && !human() && !review && !inPractice() && !state.bf && !derived.outcome;
 // The generic coach (🎓 button) always checks your moves; your own coach only if one of its helps needs it.
-const coachNeedsEval = () => !!settings.coach || (coachGame() && myCoach.talk !== 'quiet' && (myCoach.help.warn || myCoach.help.after || myCoach.help.praise)) || (coachGame() && myCoach.help.warn);
+const coachNeedsEval = () => !!settings.coach || (coachGame() && myCoach.talk !== 'quiet' && (myCoach.help.after || myCoach.help.praise)) || (coachGame() && (myCoach.help.warn || myCoach.help.rate));
 const scoreOf = (l, sign) => l && l.score ? { type: l.score.type, value: l.score.value * sign } : null;
-async function coachEval(pos) {
+async function coachEval(pos, ms = REVIEW_MS) {
   const engine = currentEngine();
   if (!engineIsReady()) return null;
   if (bgJob) cancelBackgroundReview();
   const fen = makeFen(pos.toSetup());
   const res = await engine.search({ variant: VARIANTS[state.variant].uci, c960: !!VARIANTS[state.variant].c960, position: 'fen ' + fen,
-    skill: 20, limit: false, multipv: 1, ms: 350, depth: null });
+    skill: 20, limit: false, multipv: 2, ms, depth: null });
   return res && res.lines && res.lines[0] ? res : null;
 }
+// Rates a move you are about to play in a coach game, with the same labels and rules as the game review (which
+// looks longer, so it can still change its mind). b, a: the engine's readings before and after the move.
+async function rateMove(before, after, move, b, a) {
+  const rules = VARIANTS[state.variant].rules, uci = makeUci(move), ply = state.moves.length, no = gameNo;
+  let w = 100 - a.w;
+  const sans = [...derived.history.map(h => h.san), sanOf(before, move)];
+  let book = false;
+  if (state.variant === 'standard' && state.startFen === STANDARD_FEN) {
+    await Promise.all([loadOpenings(), loadHumanBook()]);
+    book = b.w - w < 10 && bookFlagsOf([...derived.positions, after], sans)[ply];
+  }
+  // Your chances before the opponent's last move, if your move before it was rated too.
+  const prev = (state.ratings || {})[ply - 2], gain = prev ? b.w - prev.w : 0;
+  const mating = !!(b.sc && b.sc.type === 'mate' && b.sc.value > 0);
+  const chance = !!(prev && gain >= 10 && b.w >= 60 && w >= prev.w - 3 && w - prev.w < gain / 2) || (mating && w >= 50);
+  const judge = unreal => {
+    const { sac, target } = sacrificeIn(rules, before, after, uci, a.pv, unreal);
+    return { target, cls: classify({
+      forced: onlyMove(before), book, chance, isBest: b.best === uci || a.end === before.turn, wBest: b.w, wAfter: w, wSecond: b.w2, sacrifice: sac >= 2,
+      forcesMate: !!(a.sc && a.sc.type === 'mate' && a.sc.value < 0) || a.end === before.turn,
+      allowBrilliant: !NO_SACRIFICE_RULES.includes(rules), sets: problemSet(rules, before, after, uci, a),
+    }).cls };
+  };
+  let { cls, target } = judge(false);
+  if (cls === 'brilliant' && !(await sacrificeHolds(currentEngine(), state.variant, before, after, target, REVIEW_MS))) cls = judge(true).cls;
+  // Speculative is rare and hangs on small differences, so look again for longer before saying so.
+  if (cls === 'speculative') {
+    const b2 = await coachEval(before, REVIEW_MS * 3), a2 = b2 && gameNo === no ? await coachEval(after, REVIEW_MS * 3) : null;
+    if (a2) { b = readSearch(before, b2); a = readSearch(after, a2); w = 100 - a.w; cls = judge(false).cls; }
+  }
+  const best = b.best && b.best !== uci ? engineMove(before, b.best) : null;
+  return { cls, w: Math.round(w * 10) / 10, best: best ? sanOf(before, best) : null };
+}
+// Your latest rated move, for the badge on the board and the coach's words: { ply, cls, best } or null.
+function lastRating() {
+  if (review || human() || exploring() || !state.ratings) return null;
+  const ply = state.moves.length - (derived.history.length && derived.history[derived.history.length - 1].color === state.player ? 1 : 2);
+  const rated = state.ratings[ply];
+  return rated && CLASSES[rated.cls] ? { ply, ...rated } : null;
+}
+const ratingBadge = cls => `<span class="badge" style="background:${CLASSES[cls].color}">${CLASSES[cls].sym}</span>`;
+const ratingHtml = R => `${ratingBadge(R.cls)} ${escHtml(derived.history[R.ply].san)} · ${CLASSES[R.cls].label}`;
 async function coachCheck(move) {
   if (coachBusy) return;
   const before = derived.pos, ply = state.moves.length, me = before.turn;
   const after = before.clone(); after.play(move);
   const mine = coachGame(), C = myCoach, no = gameNo;
   const same = () => gameNo === no && state.moves.length === ply && !derived.outcome; // still the same move to make
-  if (after.isCheckmate() || after.outcome()) { if (mine && C.help.praise && C.talk !== 'quiet') coachSay(coachLine(C.personality, 'great', {}), 'you'); applyMove(makeUci(move)); return; }
+  const over = after.outcome();
+  const rateOn = !mine || C.help.rate;
+  if (over && over.winner === me) {
+    if (rateOn) state.ratings = { ...state.ratings, [ply]: { cls: 'best', w: 100, best: null } };
+    if (mine && C.help.praise && C.talk !== 'quiet') coachSay(coachLine(C.personality, 'great', {}), 'you');
+    applyMove(makeUci(move)); return;
+  }
   coachBusy = true; clearSelection(); render();
   const el = $('coach');
   if (mine) coachThinking(true); else { el.hidden = false; el.textContent = '🎓 Coach is looking at your move…'; }
   const done = () => { coachBusy = false; if (mine) coachThinking(false); };
   try {
-    const [b, a] = [await coachEval(before), await coachEval(after)];
+    const [b, a] = [await coachEval(before), over ? { lines: [{ score: over.winner ? { type: 'mate', value: 1 } : { type: 'cp', value: 0 }, pv: [] }] } : await coachEval(after)];
     if (!same() || !b || !a) { done(); if (same()) applyMove(makeUci(move)); else el.hidden = true; return; }
+    const rated = rateOn ? await rateMove(before, after, move, readSearch(before, b), over ? readEnd(after, over) : readSearch(after, a)).catch(() => null) : null;
+    if (!same()) { done(); el.hidden = true; return; }
+    const play = () => { if (rated) state.ratings = { ...state.ratings, [ply]: rated }; applyMove(makeUci(move)); };
     const best = scoreOf(b.lines[0], 1), got = scoreOf(a.lines[0], -1); // both from my side
     const drop = winPct(best) - winPct(got);
     const reason = coachReason(before, after, move, best, got);
@@ -1063,7 +1115,7 @@ async function coachCheck(move) {
     if (drop < 22 || !reason || !warnOn) {
       done(); el.hidden = true;
       if (mine) coachAfterYourMove(before, move, b, drop, reason);
-      applyMove(makeUci(move));
+      play();
       return;
     }
     coachPending = move;
@@ -1073,7 +1125,7 @@ async function coachCheck(move) {
     else el.innerHTML = `<b>🎓 Coach: careful with ${escHtml(san)}!</b> ${escHtml(reason)}${buttons}`;
     const close = () => { if (mine) coachSay('', 'you'); else el.hidden = true; };
     $('coach-back').onclick = () => { coachPending = null; state.coachSaves = (state.coachSaves || 0) + 1; save(); close(); render(); };
-    $('coach-go').onclick = () => { const m = coachPending; coachPending = null; close(); if (m && same()) applyMove(makeUci(m)); };
+    $('coach-go').onclick = () => { const m = coachPending; coachPending = null; close(); if (m && same()) play(); };
     $('coach-hint').onclick = () => { coachPending = null; close(); hint(); };
     playSound('wrong');
   } catch (e) { el.hidden = true; if (same()) applyMove(makeUci(move)); }
@@ -1140,6 +1192,9 @@ function renderCoachTalk() {
   const av = coachAv();
   if (box.dataset.av !== av.key) { $('ct-av').innerHTML = av.big; box.dataset.av = av.key; }
   $('ct-name').textContent = myCoach.name;
+  const rated = coachTalk.warn || coachTalk.thinking ? null : lastRating();
+  $('ct-rate').hidden = !rated;
+  if (rated) $('ct-rate').innerHTML = ratingHtml(rated);
   const bub = box.querySelector('.ct-bub');
   bub.classList.toggle('warn', !!coachTalk.warn);
   let html;
@@ -1215,7 +1270,7 @@ function toggleCoach() {
   if (settings.coach && !human() && state.moves.length && !derived.outcome && !state.coached) {
     state.coached = true; save();
     flash('🎓 Coach is on. This game no longer counts for your rating.');
-  } else flash(settings.coach ? '🎓 Coach is on: it warns you before big mistakes. Coach games don’t count for your rating.' : 'Coach is off.');
+  } else flash(settings.coach ? '🎓 Coach is on: it rates your moves and warns you before big mistakes. Coach games don’t count for your rating.' : 'Coach is off.');
   render();
 }
 
@@ -1464,7 +1519,7 @@ function startGame(variant, id, color, opts = {}) {
   Object.assign(state, {
     variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
-    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveFailed: false, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, evalUsed: false,
+    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveFailed: false, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, evalUsed: false,
     showEval: opts.mode === 'human' ? state.showEval : false, // hidden at the start of every game against the bots
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds, bot: opts.bot || null,
     bf: opts.bf ? { level: opts.bf, peeks: BF_LEVELS[opts.bf].peeks, recorded: false } : null,
@@ -1527,6 +1582,7 @@ function undo() {
   thinking = false;
   if (human()) { state.moves.pop(); recompute(); }
   else { state.takebacks = (state.takebacks || 0) + 1; do { state.moves.pop(); recompute(); } while (state.moves.length && derived.pos.turn !== state.player); }
+  for (const ply of Object.keys(state.ratings || {})) if (+ply >= state.moves.length) delete state.ratings[ply];
   analysis = null; hintMove = null; clearSelection();
   save(); render();
   kick();
@@ -1567,7 +1623,12 @@ function showCoach() {
   const el = $('coach');
   if (!el) return;
   if (coachBusy || coachPending) return; // the coach's own warning is showing
-  if (!hintMove || hintMove === 'pending' || hintStage === 0) { el.hidden = true; return; }
+  if (!hintMove || hintMove === 'pending' || hintStage === 0) {
+    const rated = coachGame() ? null : lastRating();
+    el.hidden = !rated;
+    if (rated) el.innerHTML = `🎓 <span class="ct-rate">${ratingHtml(rated)}</span>${rated.best && BAD_CLASSES.includes(rated.cls) ? ` <span class="muted">Better was <b>${escHtml(rated.best)}</b>.</span>` : ''}`;
+    return;
+  }
   el.hidden = false;
   if (hintStage === 1) el.textContent = '💡 ' + coachIdea(hintMove) + ' Tap “Show move” to see the answer.';
   else { const m = parseUci(hintMove); el.textContent = '💡 Best move: ' + (m ? sanOf(derived.pos, normalizeMove(derived.pos, m)) : hintMove); }
@@ -1745,7 +1806,7 @@ function finishBackgroundReview(R) {
 function reviewSummary(rv) {
   const mine = rv.history.map((h, i) => h.color === rv.player && rv.moves[i] ? rv.moves[i].cls : null).filter(Boolean);
   const n = c => mine.filter(x => x === c).length;
-  const plural = (c, k) => k === 1 ? c : c === 'inaccuracy' ? 'inaccuracies' : ['best', 'book', 'forced'].includes(c) ? c : c === 'miss' ? 'misses' : c + 's';
+  const plural = (c, k) => k === 1 ? c : c === 'inaccuracy' ? 'inaccuracies' : ['best', 'book', 'forced', 'speculative'].includes(c) ? c : c === 'miss' ? 'misses' : c + 's';
   const parts = CLASS_ORDER.map(c => [n(c), CLASSES[c].sym, c]).filter(([k]) => k);
   const sum = list => list.reduce((t, c) => t + n(c), 0);
   return { good: sum(GOOD_CLASSES), bad: sum(BAD_CLASSES), counts: Object.fromEntries(CLASS_ORDER.map(c => [c, n(c)])),
@@ -2006,6 +2067,8 @@ function explainMove({ i, h, a, b, cls, bestSan, mateChance, forcesMate, target,
       if (a.alt && a.w2 != null) { const sm = engineMove(before, a.alt); t += ` The next best try, ${sm ? sanOf(before, sm) : 'another move'}, would have dropped ${side}'s winning chances from ${wB}% to ${Math.round(a.w2)}%.`; }
       return t;
     }
+    case 'speculative': return `A gamble that sets a real problem. Stockfish prefers ${bestSan || 'another move'}, but now ${opp} has only one good answer${reply ? ', ' + reply : ''}. `
+      + `If ${opp} misses it, ${side}'s winning chances rise to about ${Math.round(100 - b.w2)}%; if not, they are ${wA}% (${wB}% before the move).`;
     case 'best': return forcesMate ? `The best move — it forces mate${mateN ? ' in ' + mateN : ''}.` : `The best move — Stockfish would play it too. ${side}'s winning chances: ${wA}%.`;
     case 'excellent': return `Almost as good as the best move${bestSan ? ', ' + bestSan : ''}. ${chances}`;
     case 'good': return `A decent move, a little weaker than ${bestSan || 'the best move'}. ${chances}`;
@@ -2278,6 +2341,104 @@ function reviewRef(g) {
   let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
   return 'm' + h.toString(36);
 }
+// One engine search as the review uses it: winning chances for the side to move after the best and second-best moves.
+function readSearch(pos, res) {
+  const l1 = res.lines[0], l2 = res.lines[1];
+  const bm = engineMove(pos, (l1 && l1.pv[0]) || res.bestmove);
+  const am = l2 && l2.pv && l2.pv[0] ? engineMove(pos, l2.pv[0]) : null;
+  return { w: l1 ? winPct(l1.score) : 50, w2: l2 && l2.score ? winPct(l2.score) : null, best: bm ? makeUci(bm) : null, alt: am ? makeUci(am) : null, pv: l1 ? l1.pv : [], sc: l1 ? l1.score : null };
+}
+const readEnd = (pos, over) => ({ w: !over.winner ? 50 : over.winner === pos.turn ? 100 : 0, w2: null, best: null, pv: [], end: over.winner || 'draw' });
+// Book moves: a move is "book" while the game is still in opening theory, which means one of:
+//  - the position after it is on one of the 3,865 named opening lines (any move order),
+//  - at least 4% of players chose it there in the human opening book (2.5 million games, first 16 half-moves),
+//  - it's in one of the opening practice lines.
+// Book stops at the first move that isn't, and never goes past move 32.
+// (Needs loadOpenings and loadHumanBook to have finished.)
+function bookFlagsOf(positions, sans) {
+  const named = namedBookPositions();
+  const flags = []; let still = true;
+  for (let i = 0; i < sans.length; i++) {
+    if (still && i < 64) {   // up to move 32
+      const inNamed = !!(named && named.has(positionKey(positions[i + 1])));
+      const entry = humanBook && i < humanBook.maxPly ? humanBook.pos[sans.slice(0, i).join(' ')] : null;
+      const inHuman = !!(entry && entry.split('|').some(b => b.split(' ').some(x => x.slice(0, x.lastIndexOf(':')) === sans[i])));
+      still = inNamed || inHuman || !!bookNode(null, sans.slice(0, i + 1));
+    } else still = false;
+    flags.push(still);
+  }
+  return flags;
+}
+const NO_SACRIFICE_RULES = ['antichess', 'horde', 'racingkings', 'atomic'];
+// Material the mover leaves hanging with this move (a sacrifice), net of anything just captured.
+// pv: Stockfish's best line after the move. unreal: a check showed that the hanging piece isn't really given up.
+function sacrificeIn(rules, before, after, uci, pv, unreal) {
+  const me = before.turn;
+  if (!['chess', 'crazyhouse', 'kingofthehill', '3check'].includes(rules)) return { sac: 0, target: null, captured: 0, lineSac: 0 };
+  const moved = engineMove(before, uci);
+  const captured = moved && moved.to !== undefined && before.board.get(moved.to) && before.board.get(moved.to).color !== me ? pieceValue(before.board.get(moved.to).role) : 0;
+  // Material left en prise after the move. A threatened piece that captures on its way out (a desperado)
+  // doesn't count; a piece left hanging, or moved onto a square where it can be taken, does.
+  const wasMoved = moved && moved.from !== undefined ? ((hangingMap(before, me).get(moved.from) || {}).gain || 0) : 0;
+  let sac = 0, target = null, lineSac = 0;
+  for (const [sq, { gain, from }] of hangingMap(after, me)) {
+    const dest = moved && sq === moved.to;
+    if (dest && wasMoved >= 2 && captured > 0) continue; // desperado: a lost piece grabbing what it can
+    const v = dest ? gain - captured : gain;
+    if (v > sac) { sac = v; target = { sq, from }; }
+  }
+  if (unreal) { sac = 0; target = null; }
+  // Also count material actually given up in Stockfish's best line (opponent takes, we can't take back).
+  // Compare after the opponent's reply and our answer (2 plies) and two more (4 plies): material that is
+  // still missing at both points was really given up, not just traded.
+  if (pv && pv.length >= 2) {
+    const p = after.clone(); const losses = [];
+    for (let k = 0; k < Math.min(4, pv.length); k++) {
+      const m = engineMove(p, pv[k]); if (!m) break; p.play(m);
+      if (k === 1 || k === 3) losses.push(balance(before, me) - balance(p, me));
+    }
+    if (losses.length) { const pvSac = Math.min(...losses); if (pvSac >= 2 && pvSac >= sac) { sac = pvSac; target = null; lineSac = pvSac; } }
+  }
+  return { sac, target, captured, lineSac };
+}
+// Is a sacrifice real? Let the opponent take, ask Stockfish for our best answer, and see whether the
+// material is still given up afterwards (or we mate). Rxd5 in the Gold Coins game fails this: after
+// ...exd5 White simply wins the rook back with Qxe8+.
+async function sacrificeHolds(engine, variant, before, after, t, ms) {
+  if (!t) return true; // the material was really given up in Stockfish's own line
+  const me = before.turn, p = after.clone();
+  const a = p.board.get(t.from);
+  const cap = { from: t.from, to: t.sq, promotion: a && a.role === 'pawn' && (t.sq >> 3 === 0 || t.sq >> 3 === 7) ? 'queen' : undefined };
+  if (!p.isLegal(cap)) return true;
+  p.play(cap);
+  if (p.outcome()) return true;
+  const res = await engine.search({ variant: VARIANTS[variant].uci, c960: !!VARIANTS[variant].c960, position: 'fen ' + makeFen(p.toSetup()),
+    skill: 20, limit: false, multipv: 1, ms, depth: null, fresh: true });
+  if (!res) return true;
+  const pv = res.lines[0] && res.lines[0].pv.length ? res.lines[0].pv : [res.bestmove];
+  const q = p.clone(), losses = [];
+  for (let k = 0; k < Math.min(3, pv.length); k++) {
+    const m = engineMove(q, pv[k]); if (!m) break; q.play(m);
+    if (q.isCheckmate()) return true;
+    if (k === 0 || k === 2) losses.push(balance(before, me) - balance(q, me));
+  }
+  return !losses.length || Math.min(...losses) >= 2;
+}
+// What a move asks of the opponent, for the Speculative label: your winning chances if they miss their best
+// reply, and whether that reply is one anybody would see (taking back, taking a piece that is hanging or worth
+// at least as much as the taker, promoting, or choosing between very few legal moves). b: the engine's reading after the move.
+function problemSet(rules, before, after, uci, b) {
+  if (NO_SACRIFICE_RULES.includes(rules) || !b || b.w2 == null || !b.best) return null;
+  const moved = engineMove(before, uci), reply = engineMove(after, b.best);
+  if (!moved || !reply) return null;
+  let legal = 0;
+  for (const ds of after.allDests().values()) legal += ds.size();
+  const victim = reply.from !== undefined && after.board.get(reply.to);
+  const takes = victim && victim.color === before.turn;
+  const obvious = legal <= 3 || !!reply.promotion || !!(takes && (reply.to === moved.to
+    || pieceValue(victim.role) >= pieceValue(after.board.get(reply.from).role) || see(after.board, reply.to, after.turn, reply.from) >= 2));
+  return { wIfMissed: 100 - b.w2, obvious };
+}
 async function startReview(g, opts = {}) {
   const headless = !!opts.headless;
   if (!headless) {
@@ -2306,16 +2467,13 @@ async function startReview(g, opts = {}) {
   const analysePos = async (i, ms) => {
     const pos = r.positions[i];
     const over = pos.outcome();
-    if (over) return { w: !over.winner ? 50 : over.winner === pos.turn ? 100 : 0, w2: null, best: null, pv: [], end: over.winner || 'draw' };
+    if (over) return readEnd(pos, over);
     const res = await engine.search({
       variant: VARIANTS[g.variant].uci, c960: !!VARIANTS[g.variant].c960, position: enginePositionFor(g.variant, g.startFen, r.history.slice(0, i)),
       skill: 20, limit: false, multipv: 2, ms, depth: null,
     });
     if (!res) return null;
-    const l1 = res.lines[0], l2 = res.lines[1];
-    const bm = engineMove(pos, (l1 && l1.pv[0]) || res.bestmove);
-    const am = l2 && l2.pv && l2.pv[0] ? engineMove(pos, l2.pv[0]) : null;
-    return { w: l1 ? winPct(l1.score) : 50, w2: l2 && l2.score ? winPct(l2.score) : null, best: bm ? makeUci(bm) : null, alt: am ? makeUci(am) : null, pv: l1 ? l1.pv : [], sc: l1 ? l1.score : null };
+    return readSearch(pos, res);
   };
   // Quick pass over every position.
   for (let i = 0; i < n; i++) {
@@ -2329,84 +2487,22 @@ async function startReview(g, opts = {}) {
     if (!headless) { renderReviewPanel(); if (i === R.idx) renderReviewBar(); }
   }
   const sans = r.history.map(h => h.san);
-  // Book moves: a move is "book" while the game is still in opening theory, which means one of:
-  //  - the position after it is on one of the 3,865 named opening lines (any move order),
-  //  - at least 4% of players chose it there in the human opening book (2.5 million games, first 16 half-moves),
-  //  - it's in one of the opening practice lines.
-  // Book stops at the first move that isn't, and never goes past move 32.
   R.bookFlags = null;
   if (useBook && g.variant === 'standard') {
     await Promise.all([loadOpenings(), loadHumanBook()]);
     const named = namedBookPositions();
-    const flags = []; let still = true;
-    for (let i = 0; i < r.history.length; i++) {
-      if (still && i < 64) {   // up to move 32
-        const inNamed = !!(named && named.has(positionKey(r.positions[i + 1])));
-        const entry = humanBook && i < humanBook.maxPly ? humanBook.pos[sans.slice(0, i).join(' ')] : null;
-        const inHuman = !!(entry && entry.split('|').some(b => b.split(' ').some(x => x.slice(0, x.lastIndexOf(':')) === sans[i])));
-        still = inNamed || inHuman || !!bookNode(null, sans.slice(0, i + 1));
-      } else still = false;
-      flags.push(still);
-    }
-    R.bookFlags = flags;
+    R.bookFlags = bookFlagsOf(r.positions, sans);
   }
   // Material the mover leaves hanging with this move (a sacrifice), net of anything just captured.
   const sacrificeOf = i => {
-    const h = r.history[i], before = r.positions[i], after = r.positions[i + 1];
-    if (!['chess', 'crazyhouse', 'kingofthehill', '3check'].includes(rules)) return 0;
-    const moved = engineMove(before, h.uci);
-    const captured = moved && moved.to !== undefined && before.board.get(moved.to) && before.board.get(moved.to).color !== h.color ? pieceValue(before.board.get(moved.to).role) : 0;
-    // Material left en prise after the move. A threatened piece that captures on its way out (a desperado)
-    // doesn't count; a piece left hanging, or moved onto a square where it can be taken, does.
-    const wasMoved = moved && moved.from !== undefined ? ((hangingMap(before, h.color).get(moved.from) || {}).gain || 0) : 0;
-    let sac = 0, target = null;
-    for (const [sq, { gain, from }] of hangingMap(after, h.color)) {
-      const dest = moved && sq === moved.to;
-      if (dest && wasMoved >= 2 && captured > 0) continue; // desperado: a lost piece grabbing what it can
-      const v = dest ? gain - captured : gain;
-      if (v > sac) { sac = v; target = { sq, from }; }
-    }
-    if (R.unreal && R.unreal.has(i)) { sac = 0; target = null; }
-    // Also count material actually given up in Stockfish's best line (opponent takes, we can't take back).
     const b = R.results[i + 1];
-    // Compare after the opponent's reply and our answer (2 plies) and two more (4 plies): material that is
-    // still missing at both points was really given up, not just traded.
-    if (b && b.pv && b.pv.length >= 2) {
-      const p = after.clone(); const losses = [];
-      for (let k = 0; k < Math.min(4, b.pv.length); k++) {
-        const m = engineMove(p, b.pv[k]); if (!m) break; p.play(m);
-        if (k === 1 || k === 3) losses.push(balance(before, h.color) - balance(p, h.color));
-      }
-      if (losses.length) { const pvSac = Math.min(...losses); if (pvSac >= 2 && pvSac >= sac) { sac = pvSac; target = null; R.lineSac[i] = pvSac; } }
-    }
+    const { sac, target, captured, lineSac } = sacrificeIn(rules, r.positions[i], r.positions[i + 1], r.history[i].uci, b && b.pv, !!(R.unreal && R.unreal.has(i)));
+    if (lineSac) R.lineSac[i] = lineSac;
     R.targets[i] = target;
     R.captured[i] = captured;
     return sac;
   };
-  // Is a sacrifice real? Let the opponent take, ask Stockfish for our best answer, and see whether the
-  // material is still given up afterwards (or we mate). Rxd5 in the Gold Coins game fails this: after
-  // ...exd5 White simply wins the rook back with Qxe8+.
-  const sacrificeIsReal = async i => {
-    const t = R.targets[i];
-    if (!t) return true; // the material was really given up in Stockfish's own line
-    const h = r.history[i], p = r.positions[i + 1].clone();
-    const a = p.board.get(t.from);
-    const cap = { from: t.from, to: t.sq, promotion: a && a.role === 'pawn' && (t.sq >> 3 === 0 || t.sq >> 3 === 7) ? 'queen' : undefined };
-    if (!p.isLegal(cap)) return true;
-    p.play(cap);
-    if (p.outcome()) return true;
-    const res = await engine.search({ variant: VARIANTS[g.variant].uci, c960: !!VARIANTS[g.variant].c960, position: 'fen ' + makeFen(p.toSetup()),
-      skill: 20, limit: false, multipv: 1, ms: 1000, depth: null, fresh: true });
-    if (!res) return true;
-    const pv = res.lines[0] && res.lines[0].pv.length ? res.lines[0].pv : [res.bestmove];
-    const q = p.clone(), losses = [];
-    for (let k = 0; k < Math.min(3, pv.length); k++) {
-      const m = engineMove(q, pv[k]); if (!m) break; q.play(m);
-      if (q.isCheckmate()) return true;
-      if (k === 0 || k === 2) losses.push(balance(r.positions[i], h.color) - balance(q, h.color));
-    }
-    return !losses.length || Math.min(...losses) >= 2;
-  };
+  const sacrificeIsReal = i => sacrificeHolds(engine, g.variant, r.positions[i], r.positions[i + 1], R.targets[i], 1000);
   const classifyAll = () => {
     for (let i = 0; i < r.history.length; i++) {
       const h = r.history[i];
@@ -2425,7 +2521,7 @@ async function startReview(g, opts = {}) {
       const { cls, loss } = classify({
         forced, chance, book, isBest: a.best === h.uci, wBest: a.w, wAfter: 100 - b.w, wSecond: a.w2, sacrifice: sac >= 2,
         forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
-        allowBrilliant: !['antichess', 'horde', 'racingkings', 'atomic'].includes(rules),
+        allowBrilliant: !NO_SACRIFICE_RULES.includes(rules), sets: problemSet(rules, r.positions[i], r.positions[i + 1], h.uci, b),
       });
       let bestSan = null;
       if (a.best && a.best !== h.uci) { const bm = engineMove(r.positions[i], a.best); if (bm) bestSan = sanOf(r.positions[i], bm); }
@@ -2439,11 +2535,11 @@ async function startReview(g, opts = {}) {
     }
   };
   classifyAll();
-  // Double-check the key moves with a longer search: possible brilliancies, great moves, mistakes and blunders.
+  // Double-check the key moves with a longer search: possible brilliancies, speculative and great moves, mistakes and blunders.
   const key = [];
   R.moves.forEach((m, i) => {
     if (m.cls === 'book') return;
-    const pr = m.sac >= 2 ? 0 : m.cls === 'blunder' ? 1 : m.cls === 'mistake' || m.cls === 'miss' ? 2 : m.cls === 'great' ? 3 : m.cls === 'brilliant' ? 0 : 9;
+    const pr = m.sac >= 2 ? 0 : m.cls === 'blunder' || m.cls === 'speculative' ? 1 : m.cls === 'mistake' || m.cls === 'miss' ? 2 : m.cls === 'great' ? 3 : m.cls === 'brilliant' ? 0 : 9;
     if (pr < 9) key.push([pr, i]);
   });
   key.sort((x, y) => x[0] - y[0]);
@@ -2810,6 +2906,9 @@ function render() {
     const m = rv.moves[rv.idx - 1];
     if (m && m.best && m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) bestSq = parseUci(m.best);
   }
+  // Your last move's rating, on the piece you moved (gone once that piece is taken).
+  const rated = rv ? null : lastRating();
+  const ratedSq = rated ? parseUci(history[rated.ply].std).to : null;
   const frag = document.createDocumentFragment();
   for (let vr = 0; vr < 8; vr++) {
     for (let vf = 0; vf < 8; vf++) {
@@ -2830,6 +2929,7 @@ function render() {
       const p = pos.board.get(sq);
       if (p && !blindHides(p, rv)) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`; el.appendChild(pc); }
       if (!rv && targets.has(sq) && !(state.bf && !peek && !derived.outcome)) el.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
+      if (rated && sq === ratedSq && p && p.color === state.player && !blindHides(p, rv)) { const s = document.createElement('span'), c = CLASSES[rated.cls]; s.className = 'sq-rate'; s.style.background = c.color; s.textContent = c.sym; s.title = c.label; el.appendChild(s); }
       if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; el.appendChild(s); }
       if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; el.appendChild(s); }
       frag.appendChild(el);
@@ -2934,6 +3034,7 @@ function render() {
     if (h.color === 'white' || i === 0) html += `<span class="num">${h.moveNumber}.${h.color === 'black' ? '..' : ''}</span>`;
     let badge = '';
     if (rv && rv.done && rv.moves[i]) { const c = CLASSES[rv.moves[i].cls]; badge = `<span class="badge" style="background:${c.color}" title="${c.label}">${c.sym}</span>`; }
+    else if (!rv && !human() && state.ratings && state.ratings[i] && CLASSES[state.ratings[i].cls]) badge = ratingBadge(state.ratings[i].cls);
     const cls = rv ? (i === rv.idx - 1 ? ' at' : '') : (i === history.length - 1 ? ' cur' : '');
     html += `<span class="mv${cls}" data-i="${i}">${h.san}${badge}</span>`;
   }

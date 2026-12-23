@@ -34,6 +34,7 @@ const FEATURES = [
   { name: 'Tournaments and team battles', pages: ['/tournaments', '/tournaments/*'], table: 'tournaments', t: 'created_at', user: 'creator_id', done: 'tournament or battle started', plural: 'tournaments and battles started' },
   { name: 'Weekly challenge', pages: ['/challenge'] },
   { name: 'Leaderboards', pages: ['/leaderboard'] },
+  { name: 'Season leagues', pages: ['/leagues'] },
   { name: 'Bughouse', pages: ['/bughouse'], ...games("variant = 'bughouse'") },
   { name: 'Blindfold training', pages: ['/blindfold'] },
   { name: 'Chess clock', pages: ['/clock'] },
