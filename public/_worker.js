@@ -2647,7 +2647,7 @@ var DEFAULT_COACH = {
   elo: 800,
   style: "none",
   talk: "some",
-  help: { warn: true, explain: true, praise: true, after: true },
+  help: { warn: true, rate: true, explain: true, praise: true, after: true },
   look: {
     kind: "person",
     bg: "#7fb069",
@@ -2683,7 +2683,7 @@ function cleanCoach(c) {
     personality: PERSONALITIES[c.personality] ? c.personality : D.personality,
     style: STYLES[c.style] ? c.style : D.style,
     talk: TALK[c.talk] ? c.talk : D.talk,
-    help: { warn: h.warn !== false, explain: h.explain !== false, praise: h.praise !== false, after: h.after !== false },
+    help: { warn: h.warn !== false, rate: h.rate !== false, explain: h.explain !== false, praise: h.praise !== false, after: h.after !== false },
     look
   };
 }
@@ -6523,7 +6523,7 @@ async function ensureReviewed(env) {
   }
   reviewedTable = true;
 }
-var MOVE_CLASSES = ["brilliant", "great", "best", "excellent", "good", "book", "forced", "inaccuracy", "mistake", "miss", "blunder"];
+var MOVE_CLASSES = ["brilliant", "great", "speculative", "best", "excellent", "good", "book", "forced", "inaccuracy", "mistake", "miss", "blunder"];
 async function brilliantTotals(env, userId) {
   await ensureReviewed(env);
   const r = await env.DB.prepare("SELECT COALESCE(SUM(brilliant), 0) AS brilliant, COALESCE(SUM(great), 0) AS great, COUNT(*) AS games FROM review_counts WHERE user_id = ?").bind(userId).first();

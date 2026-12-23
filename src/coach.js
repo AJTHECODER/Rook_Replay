@@ -68,7 +68,7 @@ function renderStrength() {
   $('c-style-d').textContent = STYLES[coach.style].desc;
 }
 function renderHelp() {
-  for (const k of ['warn', 'after', 'explain', 'praise']) $('h-' + k).checked = !!coach.help[k];
+  for (const k of ['warn', 'rate', 'after', 'explain', 'praise']) $('h-' + k).checked = !!coach.help[k];
   $('c-talk').innerHTML = Object.entries(TALK).map(([k, t]) => `<button class="chip${coach.talk === k ? ' on' : ''}" data-t="${k}">${esc(t)}</button>`).join('');
 }
 function renderAll() { $('c-name').value = coach.name; renderPreview(); renderLook(); renderPersonality(); renderStrength(); renderHelp(); }
@@ -117,7 +117,7 @@ function boot() {
   $('c-elo').addEventListener('input', () => { coach.elo = +$('c-elo').value; changed(); renderStrength(); });
   $('c-style').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; coach.style = b.dataset.s; changed(); renderStrength(); });
   $('c-talk').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; coach.talk = b.dataset.t; changed(); renderHelp(); });
-  for (const k of ['warn', 'after', 'explain', 'praise']) $('h-' + k).addEventListener('change', () => { coach.help[k] = $('h-' + k).checked; changed(); });
+  for (const k of ['warn', 'rate', 'after', 'explain', 'praise']) $('h-' + k).addEventListener('change', () => { coach.help[k] = $('h-' + k).checked; changed(); });
   $('pv-random').onclick = () => { randomLook(); changed(); renderLook(); };
   $('pv-reset').onclick = () => { if (!confirm('Start again with the default coach?')) return; coach = cleanCoach(JSON.parse(JSON.stringify(DEFAULT_COACH))); changed(); renderAll(); sayHello(); };
   $('pv-play').onclick = async () => {
