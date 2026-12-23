@@ -1895,6 +1895,10 @@ async function onlineAction(request, env, user, id, action) {
     if (v === g.ver && cn === (g.chat_n || 0) && !(g.status === 'active' && g.base_ms && g.turn_since)) return json({ same: true });
     return json(await onlineView(env, g, user));
   }
+  if (action === 'saved') { // this player's own saved copy of a finished game, to open its review
+    const r = await env.DB.prepare("SELECT id FROM games WHERE user_id = ? AND CASE WHEN json_valid(extra) THEN json_extract(extra, '$.online') END = ? LIMIT 1").bind(user.id, g.id).first();
+    return r ? json({ id: r.id }) : err('This game was not saved.', 404);
+  }
   const b = request.method === 'POST' ? await readJson(request) : {};
   const you = user.id === g.white_id ? 'white' : user.id === g.black_id ? 'black' : null;
   if (action === 'join') {
@@ -3347,7 +3351,7 @@ async function handleApi(request, env, path) {
   if (path === '/api/player-reports' && method === 'POST') return reportPlayer(request, env, user);
   if (path === '/api/online' && method === 'POST') return onlineCreate(request, env, user);
   if (path === '/api/online' && method === 'GET') return onlineList(env, user);
-  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat))?$/);
+  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat|saved))?$/);
   if (ol) return onlineAction(request, env, user, ol[1], ol[2] || 'view');
   if (path === '/api/rooms' && method === 'GET') return roomList(env, user);
   if (path === '/api/rooms' && method === 'POST') return roomCreate(request, env, user);
