@@ -47,6 +47,7 @@ const FEATURES = [
   { name: 'What’s my level?', pages: ['/level'] },
   { name: 'Today’s practice', pages: ['/training'], table: 'training', t: 't', done: 'practice started', plural: 'practices started' },
   { name: 'Chess school', pages: ['/school'], table: 'school', t: 'updated_at', done: 'player learning', plural: 'players learning' },
+  { name: 'Opening traps', pages: ['/traps'], table: 'traps_done', t: 't', done: 'trap learned', plural: 'traps learned' },
   { name: 'Lessons', pages: ['/lessons'], table: 'lesson_done', t: 'created_at', done: 'lesson finished', plural: 'lessons finished' },
   { name: 'Guess the move', pages: ['/games/guess'], table: 'guess_games', t: 't', done: 'game finished', plural: 'games finished' }, // before Famous games, which takes everything below /games/
   { name: 'Famous games', pages: ['/games', '/games/*'] },
