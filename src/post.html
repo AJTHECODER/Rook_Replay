@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fffaf0">
+<meta name="robots" content="noindex">
+<title>CheckBlitz · Puzzle to post</title>
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+* { box-sizing:border-box; }
+body { margin:0; font-size:16px; line-height:1.45; }
+.wrap { max-width:940px; margin:0 auto; padding:20px 14px 40px; }
+h1 { font-size:32px; margin:0 0 4px; } h2 { font-size:23px; line-height:1.2; margin:0; }
+.how { margin:0 0 18px; color:var(--muted); }
+.pick { display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:16px; }
+.pick div { min-width:190px; text-align:center; line-height:1.2; } .pick b { display:block; font:800 24px/1.2 var(--head); } .pick span { color:var(--muted); }
+button { font:inherit; font-weight:700; min-height:46px; padding:8px 18px; border-radius:99px; border:1px solid var(--line); background:var(--panel2); color:var(--text); cursor:pointer; }
+button:disabled { opacity:.5; cursor:default; } .pick .go { width:46px; padding:0; font-size:22px; }
+.today { display:block; margin:-8px auto 14px; min-height:0; background:none; border:0; color:var(--accent); text-decoration:underline; }
+.cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap:18px; align-items:start; }
+.card { background:var(--panel); padding:16px; min-width:0; }
+.card > p { margin:2px 0 12px; color:var(--muted); }
+.card img { display:block; width:100%; aspect-ratio:1; border-radius:14px; background:var(--panel2); }
+.card textarea { display:block; width:100%; height:196px; margin:12px 0; resize:vertical; line-height:1.4; } #answer textarea { height:150px; }
+.acts { display:flex; flex-wrap:wrap; gap:10px; } .acts button { flex:1 1 130px; }
+.note { min-height:23px; margin-top:8px; color:var(--muted); font-size:15px; }
+.info { margin:0 0 14px; padding:10px 14px; border-radius:12px; background:var(--warn-bg); color:var(--warn-ink); }
+details { margin-top:18px; } summary { cursor:pointer; font-weight:700; } #solution { margin:6px 0 0; font-weight:700; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Puzzle to post</h1>
+  <p class="how">Save the picture and copy the text. Then <a href="https://www.youtube.com/" target="_blank" rel="noopener">open YouTube</a>, choose <b>Create</b>, then <b>Create post</b>, and add both.</p>
+  <div class="pick"><button type="button" class="go" id="prev" aria-label="The day before">‹</button><div aria-live="polite"><b id="day"></b><span id="date"></span></div><button type="button" class="go" id="next" aria-label="The day after">›</button></div>
+  <button type="button" class="today" id="to-today" hidden>Back to today</button>
+  <p class="info" id="early" hidden></p>
+  <p class="info" id="unchecked" hidden>This puzzle has not been checked with the engine yet, so the text makes no claim about it.</p>
+  <div class="cards">
+    <section class="card" id="puzzle"><h2>1. The new puzzle</h2><p>Post this first.</p>
+      <img alt=""><textarea aria-label="Text for the puzzle" spellcheck="false"></textarea>
+      <div class="acts"><button type="button" class="primary save" disabled>Save picture</button><button type="button" class="primary copy" disabled>Copy text</button><button type="button" class="share" hidden>Share picture…</button></div>
+      <div class="note" role="status"></div></section>
+    <section class="card" id="answer"><h2>2. The answer from the day before</h2><p>Skip this if you did not post that puzzle.</p>
+      <img alt=""><textarea aria-label="Text for the answer" spellcheck="false"></textarea>
+      <div class="acts"><button type="button" class="primary save" disabled>Save picture</button><button type="button" class="primary copy" disabled>Copy text</button><button type="button" class="share" hidden>Share picture…</button></div>
+      <div class="note" role="status"></div></section>
+  </div>
+  <details id="peek"><summary>See the answer to the new puzzle</summary><p id="solution"></p></details>
+</div>
+<script>/*__APP__*/</script>
+</body>
+</html>
