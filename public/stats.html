@@ -60,6 +60,8 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .lockbox a { display:inline-block; margin-top:8px; background:var(--sun); color:var(--on-sun); font-weight:800; text-decoration:none; padding:7px 14px; border-radius:9px; }
 .lbtabs { display:flex; gap:6px; margin:0 0 10px; } .lbtabs button { font:inherit; font-size:13px; padding:6px 12px; border-radius:999px; border:1px solid var(--line); background:transparent; color:var(--muted); cursor:pointer; }
 .lbtabs button.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:700; }
+.gname { display:inline-block; vertical-align:middle; font-weight:800; max-width:230px; white-space:normal; overflow-wrap:anywhere; }
+.pen { font:inherit; font-size:14px; cursor:pointer; padding:8px; margin:-8px 0 -8px -8px; border:0; background:none; }
 </style>
 <script>
 // Site colours: day (default), night, or follow the device. Set from the 🎨 menu; saved in this browser.
@@ -584,6 +586,20 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
     </div>
   </section>
 </div>
+<script>var RenameGame=(()=>{var c=Object.defineProperty;var u=Object.getOwnPropertyDescriptor;var m=Object.getOwnPropertyNames;var b=Object.prototype.hasOwnProperty;var x=(r,t)=>{for(var n in t)c(r,n,{get:t[n],enumerable:!0})},y=(r,t,n,e)=>{if(t&&typeof t=="object"||typeof t=="function")for(let o of m(t))!b.call(r,o)&&o!==n&&c(r,o,{get:()=>t[o],enumerable:!(e=u(t,o))||e.enumerable});return r};var v=r=>y(c({},"__esModule",{value:!0}),r);var k={};x(k,{GAME_NAME_MAX:()=>f,renameGame:()=>w});var f=50,h=`.rg { width:min(420px, calc(100vw - 24px)); box-sizing:border-box; border:1px solid var(--line); border-radius:18px; padding:18px; background:var(--panel); color:var(--text); font:15px/1.4 var(--body); }
+.rg::backdrop { background:rgba(0,0,0,.55); }
+.rg h2 { margin:0 0 10px; font-size:20px; color:var(--text); }
+.rg input { width:100%; box-sizing:border-box; font-size:16px; padding:10px 12px; }
+.rg .rg-msg { color:var(--bad); font-size:14px; margin-top:8px; } .rg .rg-msg:empty { display:none; }
+.rg .rg-hint { color:var(--muted); font-size:13px; margin-top:8px; }
+.rg .rg-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+.rg button { font:inherit; font-weight:700; padding:9px 16px; border-radius:99px; border:1px solid var(--line); background:var(--panel2); color:var(--text); cursor:pointer; }
+.rg button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); }`;function w(r,t,n){let e=document.createElement("dialog");e.className="rg",e.setAttribute("aria-labelledby","rg-title"),e.innerHTML=`<style>${h}</style><form><h2 id="rg-title">Name this game</h2>
+    <input maxlength="50" aria-label="Name of the game" placeholder="My brilliant game" autocomplete="off">
+    <div class="rg-msg" role="alert"></div>
+    <div class="rg-hint">Only you see this name, unless you share the game with a link.</div>
+    <div class="rg-row"><button class="primary" type="submit">Save</button><button type="button" data-a="normal">Use the normal name</button><button type="button" data-a="cancel">Cancel</button></div></form>`;let o=e.querySelector("input"),l=e.querySelector(".rg-msg"),s=e.querySelector("[data-a=normal]");o.value=t||"",s.hidden=!t,t||(s.style.display="none");let d=async i=>{let p=e.querySelectorAll("button");l.textContent="";for(let a of p)a.disabled=!0;try{let a=await fetch(`/api/games/${r}/name`,{method:"PUT",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({name:i})}),g=await a.json().catch(()=>({}));if(a.ok){e.close(),n(g.name);return}l.textContent=g.error||"Could not save the name. Please try again."}catch{l.textContent="Could not reach the server. Please try again."}for(let a of p)a.disabled=!1};e.querySelector("form").onsubmit=i=>{i.preventDefault(),o.value.trim()?d(o.value):t?d(""):l.textContent="Please type a name."},s.onclick=()=>d(""),e.querySelector("[data-a=cancel]").onclick=()=>e.close(),e.addEventListener("keydown",i=>i.stopPropagation()),e.addEventListener("close",()=>e.remove()),document.body.appendChild(e),e.showModal(),o.focus(),o.select()}return v(k);})();
+</script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -686,11 +702,17 @@ async function api(url) {
     || '<tr><td colspan="7" class="muted">Finish a game and it will show up here.</td></tr>';
   $('by-level').innerHTML = stats.byLevel.map(r => `<tr><td>${esc(levelName(r.preset) || '—')}</td><td>${r.games}</td><td>${r.wins}</td><td>${r.draws}</td><td>${r.losses}</td><td>${pct(r)}</td></tr>`).join('')
     || '<tr><td colspan="6" class="muted">No games yet.</td></tr>';
-  $('games').innerHTML = list.games.map(g => `<tr><td>${fmt(g.created_at)}</td><td>${esc(VARIANTS[g.variant] || g.variant)}${g.opening ? ' · ' + esc(g.opening) : ''}</td>
+  const drawGames = () => { $('games').innerHTML = list.games.map(g => `<tr><td>${fmt(g.created_at)}</td><td><button class="pen" data-name="${g.id}" title="Name this game" aria-label="${g.name ? 'Rename ' + esc(g.name) : 'Name this game'}">✏️</button>${g.name ? `<span class="gname">${esc(g.name)}</span><br>` : ''}${esc(VARIANTS[g.variant] || g.variant)}${g.opening ? ' · ' + esc(g.opening) : ''}</td>
     <td class="res ${g.result}">${g.result === 'win' ? 'Won' : g.result === 'loss' ? 'Lost' : 'Draw'}</td><td>${esc(g.termination || '')}</td>
     <td>${esc(g.variant === 'bughouse' ? 'Stockfish team' : g.opponent ? '👥 ' + g.opponent : levelName(g.preset))}</td><td>${Math.ceil(g.ply_count / 2)}</td><td>${esc(g.time_control || '—')}</td>
     <td><a class="btn${reviewed.has(g.id) ? ' done' : ''}" href="${g.variant === 'bughouse' ? '/bughouse?review=' : '/board?review='}${g.id}"${reviewed.has(g.id) ? ' title="Already reviewed: open it again"' : ''}>${reviewed.has(g.id) ? '✓ Reviewed' : 'Review'}</a></td></tr>`).join('')
-    || '<tr><td colspan="8" class="muted">No games yet.</td></tr>';
+    || '<tr><td colspan="8" class="muted">No games yet.</td></tr>'; };
+  drawGames();
+  $('games').onclick = e => {
+    const b = e.target.closest('[data-name]'); if (!b) return;
+    const g = list.games.find(x => x.id === +b.dataset.name);
+    RenameGame.renameGame(g.id, g.name, name => { g.name = name; drawGames(); });
+  };
   MOVES = stats.moves || null;
   $('mv-totals').innerHTML = moveTotalsHtml(MOVES);
   renderRating(stats.rating);

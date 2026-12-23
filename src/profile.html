@@ -65,6 +65,8 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 #pp-form select, #pp-form textarea { width:100%; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; } #pp-form .ck { display:flex; gap:8px; align-items:center; color:var(--text); } #pp-form .row { margin:12px 0 8px; }
 .inv-dots { display:flex; gap:6px; margin-bottom:6px; } .inv-dots i { width:26px; height:8px; border-radius:4px; background:var(--line); } .inv-dots i.on { background:var(--accent); }
 .inv-row { display:flex; gap:8px; } .inv-row input { flex:1; min-width:0; background:var(--panel2); border:1px solid var(--line); color:inherit; border-radius:8px; padding:8px 10px; font-size:14px; }
+.gname { display:inline-block; vertical-align:middle; font-weight:800; max-width:230px; white-space:normal; overflow-wrap:anywhere; }
+.pen { font:inherit; font-size:14px; cursor:pointer; padding:8px; margin:-8px 0 -8px -8px; border:0; background:none; }
 </style>
 </head>
 <body>
@@ -105,6 +107,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
   <section class="card"><h2>Best wins</h2><div class="scroll"><table class="tbl"><tbody id="pf-wins"></tbody></table></div></section>
   <section class="card"><h2>Recent games</h2><div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>Variant</th><th>Result</th><th>vs</th><th>Moves</th><th></th></tr></thead><tbody id="pf-games"></tbody></table></div></section>
 </div>
+<script>/*__RENAME__*/</script>
 <script>
 // Every move label, in review order, with the review's own symbols and colours.
 const MOVE_KINDS = [['brilliant', 'Brilliant', '!!', '#b79cff'], ['great', 'Great', '!', '#5fc9e8'], ['speculative', 'Speculative', '🎲', '#f29fc8'], ['best', 'Best', '★', '#45c49a'], ['excellent', 'Excellent', '✓', '#8ddcb4'],
@@ -239,10 +242,20 @@ async function showInvite() {
   $('pf-bcount').textContent = `· ${P.badges.length} of ${P.badgeTotal}`;
   $('pf-badges').innerHTML = P.badges.map(b => `<span class="bdg" title="${esc(b.desc)}">${b.icon}<b>${esc(b.name)}</b></span>`).join('') || '<span class="muted">No badges yet.</span>';
   $('pf-vr').innerHTML = P.variantRatings.map(v => `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><b>${v.rating}${v.provisional ? '?' : ''}</b></td><td>${v.games}</td><td>${v.peak || '—'}</td></tr>`).join('') || '<tr><td class="muted" colspan="4">No variant games yet.</td></tr>';
-  $('pf-wins').innerHTML = P.bestWins.map(w => `<tr><td>🏆 Beat <b>${w.opp === 3200 ? 'Stockfish Max' : 'Stockfish ' + w.opp}</b></td><td class="muted">${day(w.t)}</td><td>${P.me ? rvBtn('/board?review=' + w.id, w.id) : ''}</td></tr>`).join('') || '<tr><td class="muted">No rated wins yet.</td></tr>';
-  $('pf-games').innerHTML = P.recent.map(g => `<tr><td>${day(g.created_at)}</td><td>${esc(VARIANTS[g.variant] || g.variant)}</td>
+  const nameLine = g => g.name ? `<span class="gname">${esc(g.name)}</span><br>` : '';
+  const pen = g => P.me ? `<button class="pen" data-name="${g.id}" title="Name this game" aria-label="${g.name ? 'Rename ' + esc(g.name) : 'Name this game'}">✏️</button>` : '';
+  const drawGames = () => {
+  $('pf-wins').innerHTML = P.bestWins.map(w => `<tr><td>${pen(w)}${nameLine(w)}🏆 Beat <b>${w.opp === 3200 ? 'Stockfish Max' : 'Stockfish ' + w.opp}</b></td><td class="muted">${day(w.t)}</td><td>${P.me ? rvBtn('/board?review=' + w.id, w.id) : ''}</td></tr>`).join('') || '<tr><td class="muted">No rated wins yet.</td></tr>';
+  $('pf-games').innerHTML = P.recent.map(g => `<tr><td>${day(g.created_at)}</td><td>${pen(g)}${nameLine(g)}${esc(VARIANTS[g.variant] || g.variant)}</td>
     <td class="res ${g.result}">${g.result === 'win' ? 'Won' : g.result === 'loss' ? 'Lost' : 'Draw'}</td><td>${esc(g.variant === 'bughouse' ? 'Stockfish team' : g.opponent ? '👥 ' + g.opponent : bot(g.preset))}</td><td>${Math.ceil(g.ply_count / 2)}</td>
     <td>${g.share ? `<a class="btn" href="/g/${g.share}">Replay</a>` : g.id ? rvBtn((g.variant === 'bughouse' ? '/bughouse?review=' : '/board?review=') + g.id, g.id) : ''}</td></tr>`).join('') || '<tr><td class="muted" colspan="6">No games yet.</td></tr>';
+  };
+  drawGames();
+  $('pf-wins').onclick = $('pf-games').onclick = e => {
+    const b = e.target.closest('[data-name]'); if (!b) return;
+    const same = [...P.bestWins, ...P.recent].filter(g => g.id === +b.dataset.name); // a game can be in both lists
+    RenameGame.renameGame(same[0].id, same[0].name, name => { for (const g of same) g.name = name; drawGames(); });
+  };
 })();
 </script>
 </body>

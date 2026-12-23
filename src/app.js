@@ -23,6 +23,7 @@ import { COURSE } from './school-core.js';
 import { loadCoach, syncCoachFromServer, coachSvg, coachLine, PERSONALITIES, STYLES } from './coach-avatar.js';
 import { audioContext } from './sound.js';
 import { countUse } from './count-use.js';
+import { renameGame } from './rename-game.js';
 import { openWinCard } from './win-card.js';
 import { boardAfter, premoveTargets, makePremove, promotes, playable, markPremoves, premoveNote } from './premoves.js';
 
@@ -2166,6 +2167,15 @@ function buildReport(rv) {
     : { icon: '🧩', text: 'Keep your tactics sharp with a few rated puzzles every day.', link: '/puzzles', label: 'Puzzles' });
   return { phaseAcc, bad, missed, tips: tips.slice(0, 3) };
 }
+// The player's own name for the game (for games saved to the account), and the button to change it.
+function renderReviewName(rv) {
+  const can = !!(rv.gameId && rv.mine && me && rv.name !== undefined);
+  $('rv-name').hidden = !can;
+  if (!can) return;
+  $('rv-name-text').textContent = rv.name || '';
+  $('rv-rename').textContent = rv.name ? '✏️ Rename' : '✏️ Name this game';
+  $('rv-rename').onclick = () => renameGame(rv.gameId, rv.name, name => { rv.name = name; if (review === rv) renderReviewName(rv); });
+}
 // Share link and the player's notes on moves (for games saved to the account).
 let noteTimer = null, notePending = null; // { rv, ply, save }
 function renderReviewTools(rv) {
@@ -2479,6 +2489,9 @@ async function startReview(g, opts = {}) {
     noteMap: Object.fromEntries((g.notes || []).map(n => [n.ply, n.text])),
   };
   if (headless) bgJob.gen = myGen; else { review = R; render(); }
+  // A game reviewed straight from the board may have been given a name before.
+  if (!headless && R.gameId && R.mine && R.name === undefined) fetch('/api/games/' + R.gameId, { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null)
+    .then(j => { if (j) { R.name = j.game.name; if (review === R) renderReviewName(R); } }).catch(() => {});
   const alive = () => headless ? !!(bgJob && bgJob.gen === myGen) : !!(review && review === R && R.gen === myGen);
   const engine = ensureEngine(g.variant);
   await engine.startPromise;
@@ -2857,7 +2870,7 @@ async function openSavedGame(id) {
     let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
     startReview({ variant: VARIANTS[g.variant] ? g.variant : 'standard', startFen: g.start_fen, moves: g.moves, player: g.player_color, names: ex.names || null,
       preset: g.preset, tc: g.time_control || 'none', opening: g.opening, outcome: ending, you: g.username,
-      gameId: g.id, mine: !!g.mine, notes: g.notes || [], share: g.share || null, extra: ex });
+      gameId: g.id, mine: !!g.mine, notes: g.notes || [], share: g.share || null, name: g.name || null, extra: ex });
   } catch (e) { flash('Could not open that game.'); }
 }
 
@@ -2865,6 +2878,7 @@ function renderReviewPanel() {
   const rv = review;
   $('review-wrap').hidden = !rv;
   if (!rv) return;
+  renderReviewName(rv);
   const engine = currentEngine();
   $('rv-progress-wrap').hidden = rv.done;
   $('rv-progress').style.width = Math.round((rv.progress || 0) * 100) + '%';
