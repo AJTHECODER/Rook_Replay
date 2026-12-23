@@ -46,7 +46,8 @@ test('every page in the lists opens, on the right side', async ({ page }) => {
     expect(res.status(), href).toBe(200);
     if (href === '/games') continue; // made by the server
     expect(await side(page), href).toBe(id);
-    await page.waitForTimeout(400); // leaving while the page still loads its engine counts as a problem in Safari
+    // Leaving while the page still loads its engine counts as a problem in Safari. Some pages never stop asking for news, so don't wait forever.
+    await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
   }
 });
 
