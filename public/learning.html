@@ -223,6 +223,216 @@ button.primary:not(:disabled):active, .btn.primary:active { transform:translateY
 body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story)) { position:relative; min-height:100vh; min-height:100dvh; padding-bottom:178px; }
 body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content:""; position:absolute; left:0; right:0; bottom:0; height:130px; background:var(--shore); pointer-events:none; }
 </style>
+<style>
+/* Choosing a language, and Hindi and Tamil letters (src/i18n). The letters are only downloaded when a page uses them. */
+@font-face { font-family:"Baloo 2 Devanagari"; src:url(/data/fonts/baloo-2-devanagari.woff2) format("woff2"); font-weight:400 800; font-display:swap; unicode-range:U+0900-097F,U+200C-200D,U+25CC; }
+[lang="hi"]:not(button) { --head:"Baloo 2","Baloo 2 Devanagari",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; --body:Nunito,"Baloo 2 Devanagari",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+@font-face { font-family:"Baloo Thambi 2"; src:url(/data/fonts/baloo-thambi-2.woff2) format("woff2"); font-weight:400 800; font-display:swap; unicode-range:U+0B80-0BFF,U+0964-0965,U+200C-200D,U+25CC; }
+[lang="ta"]:not(button) { --head:"Baloo 2","Baloo Thambi 2",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; --body:Nunito,"Baloo Thambi 2",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+/* The joining line of Hindi letters breaks when letters are spread, and both scripts need more height than English. */
+html:is([lang="hi"], [lang="ta"]) body, html:is([lang="hi"], [lang="ta"]) body * { letter-spacing:0 !important; }
+html:is([lang="hi"], [lang="ta"]) :is(h1, h2, h3) { line-height:1.3; }
+html:is([lang="hi"], [lang="ta"]) .btn { white-space:normal; text-align:center; line-height:1.3; }
+.cb-lang-wait body { visibility:hidden; animation:cb-lang-show 0s 4s forwards; }
+@keyframes cb-lang-show { to { visibility:visible; } }
+.cb-langs { position:relative; z-index:1; display:flex; justify-content:center; gap:4px; margin:10px 0 0; }
+.cb-langs button { font:700 15px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif; min-height:44px; padding:4px 12px; background:none; border:0; border-radius:99px; color:inherit; cursor:pointer; text-decoration:underline; text-underline-offset:4px; }
+.cb-langs button.on { text-decoration:none; background:rgba(255,255,255,.45); cursor:default; } .box .cb-langs button.on { background:var(--panel2); }
+.choose > .cb-langs { color:var(--note); margin-bottom:-12px; } [data-theme="dark"] .choose .cb-langs button.on { background:rgba(255,255,255,.16); }
+#cb-nav .cb-lang-row button { font-family:system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif; min-height:40px; display:grid; place-items:center; }
+.cb-lang-note { padding:6px 14px; background:var(--panel2); color:var(--text); text-align:center; font:600 14px/1.5 var(--body); } .cb-lang-note[hidden] { display:none; }
+.cb-lang-about { font-size:15px !important; }
+</style>
+<script>
+// Hindi and Tamil. tools/languages.mjs puts this at the top of the pages in LANGUAGE_PAGES and nowhere else.
+// The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
+// so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
+(function () {
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=7d4a55b247"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=43accf9c6f"}}, KEY = 'cb-lang';
+  var lang = 'en', root = document.documentElement;
+  try {
+    // ?lang=hi in a link picks the language, so a page can be shared in it.
+    var q = new URLSearchParams(location.search), asked = q.get('lang');
+    if (asked === 'en' || LANGS[asked]) {
+      localStorage.setItem(KEY, asked); q.delete('lang');
+      history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+      lang = asked;
+    } else lang = localStorage.getItem(KEY) || 'en';
+  } catch (e) {}
+  if (!LANGS[lang]) lang = 'en';
+
+  // ------------------------------------------------ choosing: a small line on the opening screen and the log-in page, and the account menu
+  function pick(code) { try { localStorage.setItem(KEY, code); } catch (e) {} location.reload(); }
+  function choices(tag, cls) {
+    var box = document.createElement(tag); box.className = cls; box.setAttribute('data-own-words', '');
+    [['en', 'English']].concat(Object.keys(LANGS).map(function (c) { return [c, LANGS[c].name]; })).forEach(function (l) {
+      var b = document.createElement('button'); b.type = 'button'; b.lang = l[0]; b.textContent = l[1]; b.dataset.lang = l[0];
+      if (l[0] === lang) { b.className = 'on'; b.setAttribute('aria-pressed', 'true'); }
+      b.onclick = function () { if (l[0] !== lang) pick(l[0]); };
+      box.appendChild(b);
+    });
+    return box;
+  }
+  function addChoices() {
+    var choose = document.querySelector('.choose'), box = document.querySelector('.box > .msg'), menu = document.getElementById('nv-colors-dd');
+    if (choose) choose.appendChild(choices('div', 'cb-langs'));
+    if (box) box.parentNode.appendChild(choices('div', 'cb-langs'));
+    if (menu) {
+      var h = document.createElement('div'); h.className = 'clr-h'; h.textContent = 'Language · भाषा · மொழி'; h.setAttribute('data-own-words', '');
+      menu.insertAdjacentElement('afterend', h); h.insertAdjacentElement('afterend', choices('div', 'clr-row cb-lang-row'));
+    }
+  }
+  if (lang === 'en') { document.addEventListener('DOMContentLoaded', addChoices); return; }
+
+  // The words, and nothing on the screen until they are in place, so the page doesn't flash in English.
+  // (look.css of this feature shows the page after 4 seconds whatever happens.)
+  root.classList.add('cb-lang-wait');
+  document.write('<script src="' + LANGS[lang].words + '"><\/script>');
+
+  // ------------------------------------------------ finding the words for a text
+  var exact, patterns, notes, found = new Map();
+  var OPEN = '\u0001', SHUT = '\u0002'; // around the words inside a link, button or bold letters
+  function setUp(W) {
+    exact = new Map(W.exact); notes = W.notes;
+    patterns = W.patterns.map(function (p) { return { re: new RegExp(p[0]), raw: p[1], out: p[2] }; });
+  }
+  function find(s) {
+    if (exact.has(s)) return exact.get(s);
+    for (var i = 0; i < patterns.length; i++) {
+      var p = patterns[i], m = p.re.exec(s);
+      if (m) return p.out.replace(/\{(\d)=?\}/g, function (_, n) { return p.raw[n - 1] ? m[n] : words(m[n]); });
+    }
+    // A picture in front ("🎓 Coach"), a rating behind ("Rookie Rio (400)"), or several parts ("Normal chess · Rated").
+    var m2 = /^([^\p{L}\p{N}"“(\[{\u0001]+)(.+)$/u.exec(s), t;
+    if (m2 && (t = find(m2[2])) !== null) return m2[1] + t;
+    if ((m2 = /^(.+) (\(\d+\))$/.exec(s)) && (t = find(m2[1])) !== null) return t + ' ' + m2[2];
+    if (s.indexOf(' · ') > 0) { var parts = s.split(' · '), out = parts.map(words); if (out.join() !== parts.join()) return out.join(' · '); }
+    return null;
+  }
+  function look(s) { // null when there are no words for it
+    if (!/[A-Za-z]{2}/.test(s)) return null;
+    if (!found.has(s)) { if (found.size > 3000) found.clear(); found.set(s, find(s)); }
+    return found.get(s);
+  }
+  function words(s) {
+    var k = s.replace(/\s+/g, ' ').trim(), t = k ? look(k) : null;
+    return t === null ? s : (/^\s/.test(s) ? ' ' : '') + t + (/\s$/.test(s) ? ' ' : '');
+  }
+
+  // ------------------------------------------------ putting them on the page, and taking them off again
+  // What was changed is remembered with the English, so any part can go back to it.
+  var texts = new WeakMap(), groups = new WeakMap(), attrs = new WeakMap();
+  var SKIP = 'script,style,svg,textarea,[data-own-words],#ub-name,#rc-code,#rv-share-out,#moves .mv,#board .coord';
+  var ATTRS = ['title', 'placeholder', 'aria-label', 'alt'];
+  var english = false; // true while a part of the page that is only in English is open
+  function en(n) { var r = texts.get(n); return r && r.out === n.data ? r.en : n.data; }
+  function done(n) { var r = texts.get(n); return !!r && r.out === n.data; } // this may be the words of a whole sentence around it
+  function setText(n, out) { var was = en(n); if (out !== n.data) { n.data = out; texts.set(n, { en: was, out: out }); } }
+  var isText = function (n) { return n.nodeType === 3; }, isEl = function (n) { return n.nodeType === 1; };
+  var BLOCK = /^(BR|DIV|P|UL|OL|LI|SECTION|TABLE|H[1-6]|FORM|SELECT|INPUT|SVG|VIDEO|IMG|DETAILS|SUMMARY)$/i;
+  var only = function (el) { var c = el.childNodes; return c.length === 1 && isText(c[0]) ? c[0] : null; };
+
+  // A sentence with links or bold letters in it: its words can come in another order than in English.
+  function sentence(run) {
+    var els = run.filter(isEl);
+    if (!els.length || !run.some(function (n) { return isText(n) && /[A-Za-z]{2}/.test(en(n)); })) return null;
+    var key = function (inside) { return run.map(function (n) { return isText(n) ? en(n) : OPEN + (inside && only(n) ? en(only(n)).trim() : '') + SHUT; }).join('').replace(/\s+/g, ' ').trim(); };
+    var t = look(key(true)), inside = t !== null;
+    if (!inside) t = look(key(false));
+    if (t === null || t.indexOf(OPEN) < 0) return null;
+    var out = [], at = 0, first = run[0], lead = isText(first) && /^\s/.test(en(first)) ? ' ' : '';
+    t.split(/\u0001(\d)([^\u0002]*)\u0002/).forEach(function (part, i, all) {
+      if (i % 3 === 0) { if (part || (!i && lead)) out.push((i ? '' : lead) + part); }
+      else if (i % 3 === 1) { var el = els[part - 1]; out.push(el); if (inside && all[i + 1]) setText(only(el), all[i + 1]); }
+    });
+    return out.map(function (n) { return typeof n === 'string' ? document.createTextNode(n) : n; });
+  }
+  function one(el) { // the texts directly inside el
+    if (el.closest(SKIP)) return;
+    var g = groups.get(el), now = [].slice.call(el.childNodes);
+    if (g) { if (same(g.out, now)) return; groups.delete(el); }
+    var out = [], run = [], changed = false;
+    function close() {
+      var s = run.length > 1 ? sentence(run) : null;
+      if (s) { changed = true; out = out.concat(s); }
+      else { run.forEach(function (n) { if (isText(n) && !done(n)) setText(n, words(en(n))); }); out = out.concat(run); }
+      run = [];
+    }
+    now.forEach(function (n) { if (isEl(n) && BLOCK.test(n.tagName)) { close(); out.push(n); } else if (isText(n) || isEl(n)) run.push(n); else out.push(n); });
+    close();
+    if (changed) { el.replaceChildren.apply(el, out); groups.set(el, { en: now, out: out }); }
+  }
+  function same(a, b) { return a.length === b.length && a.every(function (n, i) { return n === b[i]; }); }
+  function attr(el) {
+    if (el.closest(SKIP)) return;
+    ATTRS.forEach(function (a) {
+      var v = el.getAttribute(a); if (!v) return;
+      var r = attrs.get(el) || {}, was = r[a] && r[a].out === v ? r[a].en : v, out = words(was);
+      if (out !== v) { el.setAttribute(a, out); r[a] = { en: was, out: out }; attrs.set(el, r); }
+    });
+  }
+  function all(top) {
+    if (top.closest(SKIP)) return;
+    [top].concat([].slice.call(top.querySelectorAll('*'))).forEach(function (el) { if (!el.closest('script,style,svg')) { one(el); attr(el); } });
+  }
+  function back(top) {
+    [top].concat([].slice.call(top.querySelectorAll('*'))).forEach(function (el) {
+      var g = groups.get(el), r = attrs.get(el);
+      if (g) { if (same(g.out, [].slice.call(el.childNodes))) el.replaceChildren.apply(el, g.en); groups.delete(el); }
+      el.childNodes.forEach(function (n) { if (isText(n)) { n.data = en(n); texts.delete(n); } });
+      if (r) { for (var a in r) if (el.getAttribute(a) === r[a].out) el.setAttribute(a, r[a].en); attrs.delete(el); }
+    });
+  }
+
+  // Game review, imported games, your own coach, the ladder, the story and blindfold training share the board page but are
+  // only in English. While one is open the whole page is in English, with a note: never two languages mixed.
+  var ONLY_ENGLISH = ['#review-wrap', '#ex-nav', '#ex-dialog', '#coach-talk', '#ladder-note'];
+  function onlyEnglish() {
+    if (ONLY_ENGLISH.some(function (s) { var el = document.querySelector(s); return el && !el.hidden; })) return true;
+    var bar = document.getElementById('blind-bar'), label = document.getElementById('blind-label');
+    return !!bar && !bar.hidden && /^🙈 Level/.test(label.textContent);
+  }
+  var note;
+  function check() {
+    var now = onlyEnglish(); if (now === english) return;
+    english = now; root.lang = english ? 'en' : lang;
+    if (english) back(document.body); else all(document.body);
+    if (!note) {
+      note = document.createElement('div'); note.className = 'cb-lang-note'; note.lang = lang; note.textContent = notes.part; note.setAttribute('data-own-words', '');
+      var nav = document.getElementById('cb-nav'); if (nav) nav.insertAdjacentElement('afterend', note);
+    }
+    note.hidden = !english;
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    try {
+      addChoices();
+      if (!window.CB_WORDS) return; // the words could not be loaded: the page stays in English
+      setUp(window.CB_WORDS);
+      root.lang = lang; document.title = words(document.title);
+      var lead = document.querySelector('main > header .lead'), about = notes[location.pathname];
+      if (lead && about) { var p = document.createElement('p'); p.className = 'lead cb-lang-about'; p.textContent = about; lead.insertAdjacentElement('afterend', p); }
+      ['confirm', 'alert', 'prompt'].forEach(function (f) { var real = window[f]; window[f] = function (m) { if (!english) arguments[0] = words(String(m)); return real.apply(window, arguments); }; });
+      all(document.body); check();
+      var seen = new MutationObserver(function (list) {
+        check();
+        if (!english) {
+          var once = new Set();
+          list.forEach(function (m) {
+            var el = isText(m.target) ? m.target.parentElement : m.target;
+            if (!el || !el.isConnected) return;
+            if (m.type === 'attributes') { if (m.attributeName !== 'hidden') attr(el); return; }
+            if (!once.has(el)) { once.add(el); one(el); }
+            m.addedNodes.forEach(function (n) { if (isEl(n) && n.isConnected && !once.has(n)) { once.add(n); all(n); } });
+          });
+        }
+        seen.takeRecords(); // what was just changed here
+      });
+      seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS.concat('hidden') });
+    } finally { root.classList.remove('cb-lang-wait'); }
+  });
+})();
+</script>
 </head>
 <body>
 <!-- CheckBlitz: the menu bar shown at the top of every page (added by tools/build.mjs). -->
