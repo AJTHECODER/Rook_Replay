@@ -317,7 +317,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on neither side, such as the profile, keep the side the player was on last.
-  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/story","/ladder","/challenge","/bughouse","/play","/rooms","/tournaments","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/room\//, '/rooms/'), side = null, best = 0;
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/story","/ladder","/challenge","/bughouse","/play","/rooms","/tournaments","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/room\//, '/rooms/'), side = null, best = 0;
   // The board also opens games that belong to School: a coach, a stop on the school map, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
@@ -504,6 +504,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
         <tr><td>Weak-tactic training (forks, pins…)</td><td class="c no">—</td><td class="c">1 tactic a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Your own mistakes as puzzles</td><td class="c no">—</td><td class="c no">—</td><td class="c pro yes">✓</td></tr>
         <tr><td>Lessons</td><td class="c">First of each section</td><td class="c">Basics + first tactics and mates</td><td class="c pro yes">All lessons</td></tr>
+        <tr><td>Opening traps</td><td class="c">10 of 20</td><td class="c">10 of 20</td><td class="c pro yes">All 20</td></tr>
         <tr><td>Famous games database and opening explorer</td><td class="c no">Sign up</td><td class="c yes">✓</td><td class="c pro yes">✓</td></tr>
         <tr><td>Opening repertoire trainer</td><td class="c no">—</td><td class="c">3 lines per colour</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Progress and stats</td><td class="c no">—</td><td class="c">Basic</td><td class="c pro yes">Full (moves, variants, levels)</td></tr>
