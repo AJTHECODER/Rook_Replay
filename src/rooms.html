@@ -39,6 +39,10 @@ label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
 .m .who { font-weight:700; font-size:13px; margin-right:6px; } .m.me .who { color:var(--accent); } .m time { font-size:11px; color:var(--muted); }
 .m .x { background:none; border:0; color:var(--muted); padding:4px 10px; font-size:16px; line-height:1; }
 .day { text-align:center; font-size:12px; color:var(--muted); padding:8px 0 4px; }
+.tbl { width:100%; border-collapse:collapse; font-size:14px; margin-top:8px; } .tbl th { text-align:left; color:var(--muted); font-size:12px; font-weight:600; } .tbl th, .tbl td { padding:5px 6px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.tbl .n { text-align:center; white-space:nowrap; } .tbl .pts { font-weight:800; } .tbl tr.me td { background:rgba(127,176,105,.12); }
+.win { color:var(--gold); font-weight:800; margin-top:6px; overflow-wrap:anywhere; }
+.score { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:10px; align-items:center; text-align:center; margin-top:8px; overflow-wrap:anywhere; } .score b { font-size:26px; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .code { font:700 20px/1.2 ui-monospace,Menlo,Consolas,monospace; letter-spacing:1px; user-select:all; }
 .msg { margin-top:8px; font-size:14px; color:var(--bad); } .msg.ok { color:var(--accent); } .msg:empty { display:none; }
 .check { display:flex; gap:8px; align-items:center; color:var(--text); font-size:14px; } .check input { width:auto; }
@@ -53,7 +57,7 @@ details > summary { cursor:pointer; color:var(--muted); font-size:14px; padding:
 <div class="wrap">
   <div id="home" class="narrow" hidden>
     <h1>Rooms</h1>
-    <p class="muted p0">A private place for you and your friends: chat together and challenge each other.</p>
+    <p class="muted p0">A private place for you and your friends: chat, challenge each other, and play tournaments and team battles.</p>
     <section class="card" id="mine-card" hidden><h2>Your rooms</h2><div id="mine"></div></section>
     <form class="card" id="f-new">
       <h2>Make a room</h2>
@@ -98,6 +102,8 @@ details > summary { cursor:pointer; color:var(--muted); font-size:14px; padding:
             <input id="r-url" aria-label="Room link" readonly style="margin-top:8px">
             <div class="row"><button class="primary" id="b-copy">Copy link</button><button id="b-share">Share…</button><span class="code" id="r-code"></span></div>
           </section>
+          <section class="card" id="c-tour" hidden><h2>Room tournament</h2><div id="tour"></div></section>
+          <section class="card" id="c-battle" hidden><h2>Team battle</h2><div id="battle"></div></section>
           <section class="card"><h2 id="h-players">Players</h2><div id="players"></div><div class="row" id="any-row"><button id="b-any">Challenge anyone in the room</button></div></section>
           <section class="card" id="c-games" hidden><h2>Games</h2><div id="games"></div></section>
           <section class="card"><details id="more"><summary id="more-t">Room settings</summary><div id="settings"></div></details></section>

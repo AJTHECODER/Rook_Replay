@@ -1,4 +1,4 @@
-// CheckBlitz: rooms for a group of friends, with a group chat and challenges. /rooms lists yours and makes new
+// CheckBlitz: rooms for a group of friends, with a group chat, challenges, tournaments and battles against other rooms. /rooms lists yours and makes new
 // ones; /room/<code> is the link people share; /rooms/<id> is the room. Games are ordinary online games (/play/<id>).
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -131,7 +131,13 @@ function render(first, newMessages) {
   const calls = r.challenges.map(c => `<div class="item"><span class="t">${c.mine ? `You challenged <b>${c.to ? esc(c.to) : 'anyone in the room'}</b>` : `<b>${esc(c.from)}</b> challenges ${c.to ? 'you' : 'anyone'}`} <span class="small">(${gameText(c)})</span></span>
       ${c.mine ? `<button data-act="cancel" data-game="${c.id}">Cancel</button>` : `<button class="primary" data-act="accept" data-game="${c.id}">Play</button>${c.to ? `<button data-act="cancel" data-game="${c.id}">No thanks</button>` : ''}`}</div>`)
     .concat(r.games.filter(g => g.mine && g.status === 'active').map(g => `<div class="item"><span class="t">Your game with <b>${esc(g.white === r.you ? g.black : g.white)}</b> <span class="small">(${gameText(g)})</span></span><a class="btn primary" href="/play/${g.id}">Open game</a></div>`));
+  for (const [t, what] of [[r.tournament, 'tournament'], [r.battle, 'team battle']]) {
+    if (t && t.next) calls.push(`<div class="item"><span class="t">Your ${what} game with <b>${esc(t.next.against)}</b></span><a class="btn primary" href="/play/${t.next.id}">Open game</a></div>`);
+    else if (r.open && t && t.status === 'joining' && !t.joined) calls.push(`<div class="item"><span class="t">${what === 'tournament' ? `Join the tournament <b>${esc(t.name)}</b>` : 'Your room has a <b>team battle</b>. Play for your team!'}</span><button class="primary" data-tour="join" data-id="${t.id}">Join</button></div>`);
+  }
   $('r-calls').hidden = !calls.length; $('r-calls').innerHTML = calls.join('');
+
+  tournamentCard(); battleCard();
 
   // Players
   $('h-players').textContent = `Players (${r.players.length})`;
@@ -144,6 +150,107 @@ function render(first, newMessages) {
 
   if (first || !$('settings').contains(document.activeElement)) settings();
   if (newMessages || first) chat(first);
+}
+// ---------------------------------------------------------------- tournament and team battle
+const half = x => (Math.floor(x) || (x % 1 ? '' : '0')) + (x % 1 ? '½' : '');
+const people = n => n === 1 ? '1 player' : n + ' players';
+const cupInfo = t => gameText({ base: t.base, inc: t.inc, variant: t.variant });
+const tourBtn = (action, t, label, cls = '', off = false) => `<button class="${cls}" data-tour="${action}" data-id="${t.id}"${off ? ' disabled' : ''}>${label}</button>`;
+function tournamentCard() {
+  const r = R, t = r.tournament, start = r.open && (!t || t.status === 'finished') ? `<div class="row"><button data-act="tournament">Start a ${t ? 'new ' : ''}tournament</button></div>` : '';
+  $('c-tour').hidden = !t && !r.open;
+  let h = '';
+  if (!t) h = '<div class="small muted">Everyone plays everyone, and the table shows who wins. It needs at least 3 players.</div>';
+  else {
+    h = `<b>${esc(t.name)}</b><div class="small muted">${cupInfo(t)}${t.double ? ' · everyone twice' : ''} · ${t.status === 'joining' ? `${t.players.length} of ${t.maxPlayers} players` : t.status === 'playing' ? `${t.over} of ${t.total} games played` : 'finished'}</div>`;
+    if (t.status === 'joining') {
+      h += `<div class="small" style="margin-top:6px">In so far: ${t.players.map(esc).join(', ')}</div>`;
+      const few = t.players.length < 3, b = [];
+      if (!t.joined && r.open) b.push(tourBtn('join', t, 'Join', 'primary', t.players.length >= t.maxPlayers));
+      if (t.canRun) b.push(tourBtn('start', t, 'Start', t.joined ? 'primary' : '', few || !r.open));
+      if (t.joined && !t.isCreator) b.push(tourBtn('leave', t, 'Step out'));
+      if (t.canRun) b.push(tourBtn('finish', t, 'Cancel it', 'danger'));
+      h += `<div class="row">${b.join('')}</div><div class="small muted" style="margin-top:6px">${few ? 'It needs at least 3 players to start.' : t.canRun ? '' : `It begins when ${esc(t.creator)} starts it.`}</div>`;
+    } else {
+      const top = t.standings.filter(p => p.rank === 1 && p.played);
+      if (t.status === 'finished' && top.length) h += `<div class="win">🥇 ${top.map(p => esc(p.name)).join(' and ')} won with ${half(top[0].pts)} points</div>`;
+      h += `<table class="tbl"><thead><tr><th>#</th><th>Player</th><th class="n">Played</th><th class="n">Points</th></tr></thead><tbody>${t.standings.map(p => `<tr class="${p.name === r.you ? 'me' : ''}"><td>${p.rank}</td><td>${esc(p.name)}</td><td class="n">${p.played}</td><td class="n pts">${half(p.pts)}</td></tr>`).join('')}</tbody></table>
+        <div class="row"><a class="btn" href="/tournaments/${t.id}">All games</a>${t.canRun && t.status === 'playing' ? tourBtn('finish', t, 'End it now', 'danger') : ''}</div>`;
+    }
+  }
+  h += start;
+  if (r.past.length) h += `<label>Earlier winners</label>${r.past.map(p => `<div class="item"><span class="t">${p.winners.length ? '🥇 ' + p.winners.map(esc).join(' and ') : 'No winner'}<br><span class="muted small">${esc(p.name)}</span></span><a class="btn" href="/tournaments/${p.id}">Table</a></div>`).join('')}`;
+  $('tour').innerHTML = h;
+}
+function battleCard() {
+  const r = R, t = r.battle, may = r.open && r.isCreator && (!t || t.status === 'finished');
+  $('c-battle').hidden = !t && !r.open;
+  let h = '';
+  if (!t) h = `<div class="small muted">Your room plays against another room. Every win adds a point for your team.${r.isCreator ? '' : ` ${esc(r.creator)} can start one.`}</div>`;
+  else if (t.waiting) {
+    h = `<b>Waiting for another room</b><div class="small muted">${cupInfo(t)} · ${t.teams[0].players.length} on your team so far: ${t.teams[0].players.map(p => esc(p.name)).join(', ') || 'nobody yet'}</div>`;
+    if (r.isCreator) h += `<div class="small" style="margin-top:8px">Send this link to someone who has made another room. They choose their room, and the battle is on. It doesn’t let anyone into your room.</div>
+      <input id="b-url" aria-label="Team battle link" readonly value="${location.origin}/tournaments/${t.id}" style="margin-top:8px"><div class="row"><button class="primary" data-act="copy-battle">Copy link</button></div>`;
+  } else {
+    const [a, b] = t.teams;
+    h = `<div class="score"><span>${esc(a.name)}</span><b>${t.status === 'joining' ? 'vs' : `${half(a.score)} – ${half(b.score)}`}</b><span>${esc(b.name)}</span></div>
+      <div class="small muted" style="text-align:center;margin-top:4px">${t.status === 'joining' ? `${people(a.players.length)} against ${people(b.players.length)}` : t.status === 'playing' ? `${t.over} of ${t.total} games played · until ${whenText(t.ends)}` : 'finished'}</div>`;
+    if (t.status === 'finished') h += `<div class="win" style="text-align:center">${a.score === b.score ? 'It’s a draw!' : `🏆 ${esc((a.score > b.score ? a : b).name)} won!`}</div>`;
+  }
+  if (t) {
+    const b = [];
+    if (t.status === 'joining') {
+      const mine = t.teams.filter(x => x.yours), few = mine.some(x => x.players.length < t.teamMin);
+      if (!t.joined && r.open) b.push(tourBtn('join', t, 'Play for your team', 'primary'));
+      if (!t.waiting && mine.some(x => !x.ready)) b.push(tourBtn('ready', t, 'Our team is ready', 'primary', few));
+      if (t.joined) b.push(tourBtn('leave', t, 'Step out'));
+      if (mine.length) b.push(tourBtn('finish', t, 'Cancel it', 'danger'));
+      if (!t.waiting) h += `<div class="small muted" style="margin-top:8px">${few ? `Your team needs at least ${t.teamMin} players. ` : ''}${t.teams.some(x => x.ready) ? t.teams.filter(x => x.ready).map(x => esc(x.name)).join(' and ') + ' is ready. ' : ''}The games begin when both teams are ready.</div>`;
+    }
+    if (!t.waiting) b.push(`<a class="btn" href="/tournaments/${t.id}">${t.status === 'joining' ? 'See the teams' : 'Teams and games'}</a>`);
+    h += `<div class="row">${b.join('')}</div>`;
+    if (!t.joined && t.status === 'joining') h += '<div class="small muted" style="margin-top:6px">The other room will see your username.</div>';
+  }
+  if (may) h += `<div class="row"><button data-act="battle">${t ? 'Start a new team battle' : 'Play against another room'}</button></div>`;
+  $('battle').innerHTML = h;
+}
+const TC_OPTIONS = (pick, clock) => TCS.filter(([v]) => !clock || v !== '0+0').map(([v, l]) => `<option value="${v}"${v === pick ? ' selected' : ''}>${l}</option>`).join('');
+const VARIANT_OPTIONS = '<option value="standard">Normal chess</option><option value="chess960">Chess960</option>';
+function tournamentDialog() {
+  dialog(`<form id="d-tr"><h3>Start a tournament</h3><div class="small muted">Everyone plays everyone. Games can be played on different days.</div>
+    <label for="d-name">Name</label><input id="d-name" maxlength="50" autocomplete="off" placeholder="${esc(R.name)} tournament">
+    <label for="d-tc">Clock</label><select id="d-tc">${TC_OPTIONS('10+0')}</select>
+    <label for="d-var">Variant</label><select id="d-var">${VARIANT_OPTIONS}</select>
+    <label for="d-max">Most players</label><select id="d-max">${[3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option${n === 8 ? ' selected' : ''}>${n}</option>`).join('')}</select>
+    <label class="check"><input type="checkbox" id="d-double"> Play everyone twice</label>
+    <div class="row"><button class="primary" type="submit">Make the tournament</button><button type="button" data-close>Cancel</button></div><div class="msg" id="d-msg" role="status"></div></form>`);
+  submitDialog('d-tr', 'tournament', () => ({ name: $('d-name').value, maxPlayers: +$('d-max').value, double: $('d-double').checked }));
+}
+function battleDialog() {
+  dialog(`<form id="d-bt"><h3>Play against another room</h3><div class="small muted">A win is 1 point for the team, a draw is ½ for both.</div>
+    <label for="d-tc">Clock</label><select id="d-tc">${TC_OPTIONS('10+0', true)}</select>
+    <label for="d-var">Variant</label><select id="d-var">${VARIANT_OPTIONS}</select>
+    <label for="d-games">Games for each player</label><select id="d-games"><option>1</option><option selected>2</option><option>3</option></select>
+    <div class="small muted" style="margin-top:4px">If one team is smaller, its players share out the extra games.</div>
+    <label for="d-days">Time to play them all</label><select id="d-days"><option value="1">1 day</option><option value="3">3 days</option><option value="7" selected>1 week</option><option value="14">2 weeks</option></select>
+    <div class="row"><button class="primary" type="submit">Make the team battle</button><button type="button" data-close>Cancel</button></div><div class="msg" id="d-msg" role="status"></div></form>`);
+  submitDialog('d-bt', 'battle', () => ({ games: +$('d-games').value, days: +$('d-days').value }));
+}
+function submitDialog(form, action, more) {
+  $(form).onsubmit = async e => {
+    e.preventDefault();
+    const [minutes, increment] = $('d-tc').value.split('+').map(Number), b = $(form).querySelector('[type=submit]'); b.disabled = true;
+    if (await act(action, { minutes, increment, variant: $('d-var').value, ...more() }, 'd-msg')) closeDialog(); else b.disabled = false;
+  };
+}
+async function tourAct(b) {
+  const { tour: action, id } = b.dataset, battle = R.battle && R.battle.id === id, what = battle ? 'team battle' : 'tournament', going = !battle && R.tournament && R.tournament.status === 'playing';
+  if (action === 'finish' && !confirm(going ? 'End the tournament now? Games that haven’t started are cancelled.' : `Cancel this ${what}?`)) return;
+  let team;
+  if (action === 'join' && battle) team = R.battle.teams[1].member && R.battle.room.id !== R.id ? 1 : 0;
+  b.disabled = true;
+  try { await api(`/api/tournaments/${id}/${action}`, { team }); } catch (e) { if (e.message !== 'login') alert(e.message); }
+  quiet = 0; await poll(); b.disabled = false;
 }
 function chat(first) {
   const box = $('log'), atEnd = first || box.scrollHeight - box.scrollTop - box.clientHeight < 60, keep = box.scrollTop;
@@ -231,8 +338,12 @@ async function room() {
   if (navigator.share) $('b-share').onclick = () => navigator.share({ title: R.name, text: `Join my room “${R.name}” on CheckBlitz!`, url: $('r-url').value }).catch(() => {}); else $('b-share').hidden = true;
   $('b-any').onclick = () => challengeDialog(null);
   $('room').addEventListener('click', async e => {
-    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const b = e.target.closest('button[data-act], button[data-tour]'); if (!b) return;
+    if (b.dataset.tour) return tourAct(b);
     const { act: a, name, game, id } = b.dataset;
+    if (a === 'tournament') return tournamentDialog();
+    if (a === 'battle') return battleDialog();
+    if (a === 'copy-battle') { try { await navigator.clipboard.writeText($('b-url').value); b.textContent = 'Copied ✓'; } catch (er) { $('b-url').select(); } return; }
     if (a === 'challenge') return challengeDialog(name);
     if (a === 'msg') return messageDialog(+id);
     if (a === 'accept') { b.disabled = true; try { await api(`/api/online/${game}/join`, {}); location.href = '/play/' + game; } catch (er) { alert(er.message); poll(); } return; }
