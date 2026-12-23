@@ -83,7 +83,9 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 #pgn-box { width: 100%; height: 120px; margin-top: 8px; background: var(--bg); }
 #flash a { color: var(--accent); font-weight: 700; margin-left: 6px; }
 #flash { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #111; padding: 10px 16px;
-  border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.4); z-index: 20; }
+  border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.4); z-index: 20; pointer-events: none; }
+/* On short screens the message lies over the bottom of the board: taps and drags go through it, except on its own links and buttons. */
+#flash a, #flash button { pointer-events: auto; }
 #promo { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 10; }
 #pos-row[hidden], #promo[hidden], #flash[hidden], #pgn-box[hidden], #eval-wrap[hidden] { display: none; }
 .promo-card { background: var(--panel); padding: 16px; border-radius: 12px; text-align: center; }
