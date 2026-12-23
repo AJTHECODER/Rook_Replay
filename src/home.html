@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fffaf0">
+<title>CheckBlitz</title>
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+/* What players and guests see when they open the site. New visitors get the same choice at the top of welcome.html. */
+body { margin:0; font:16px/1.5 var(--body); }
+</style>
+</head>
+<body>
+<main class="choose">
+  <h1>What do you want to do?</h1>
+  <!--CHOICES-->
+</main>
+<script>
+// A game against a bot that isn't finished yet is one tap away.
+(function () {
+  try {
+    var s = JSON.parse(localStorage.getItem('chess960-vs-stockfish-v1') || 'null');
+    if (s && s.mode !== 'explore' && s.moves && s.moves.length && !s.saved && !s.resigned && !s.flag) document.getElementById('last-game').hidden = false;
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>

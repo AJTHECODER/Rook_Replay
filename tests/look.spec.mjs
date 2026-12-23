@@ -8,6 +8,7 @@ const before = (page, settings) => page.addInitScript(s => {
   if (!sessionStorage.getItem('put')) { localStorage.setItem('rook-replay-settings', s); sessionStorage.setItem('put', 1); }
 }, JSON.stringify(settings));
 const pickBoard = async (page, name) => {
+  await page.locator('#nv-user').click();
   await page.locator('#nv-colors-btn').click();
   await page.locator(`#cb-nav [data-board="${name}"]`).click();
 };
@@ -46,6 +47,7 @@ test('the night colours can be turned on, and stay on', async ({ page }) => {
   await asGuest(page);
   await page.goto('/puzzles');
   const day = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.locator('#nv-user').click();
   await page.locator('#nv-colors-btn').click();
   await page.locator('#cb-nav [data-site="dark"]').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -54,19 +56,10 @@ test('the night colours can be turned on, and stay on', async ({ page }) => {
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(day);
 });
 
-test('every island on the map leads to its place', async ({ page }) => {
-  await asGuest(page);
-  await page.goto('/islands');
-  for (const [name, path] of [['Play', '/'], ['Puzzles', '/puzzles'], ['School', '/school'], ['Endgames', '/endgames'], ['Trophies', '/leagues']])
-    await expect(page.locator('.is-wide').getByRole('link', { name, exact: true })).toHaveAttribute('href', path);
-  await page.locator('.is-wide').getByRole('link', { name: 'School', exact: true }).click();
-  await expect(page).toHaveURL(/\/school$/);
-});
-
-for (const width of [390, 905, 1080]) test(`the menu bar fits a ${width} px wide screen`, async ({ page }) => {
+for (const width of [360, 390, 905]) test(`the menu bar fits a ${width} px wide screen`, async ({ page }) => {
   await page.setViewportSize({ width, height: 700 });
   await newAccount(page);
-  await page.goto('/puzzles');
+  await page.goto('/analysis');
   await expect(page.locator('#board')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 });

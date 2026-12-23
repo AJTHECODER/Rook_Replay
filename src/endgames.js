@@ -230,7 +230,7 @@ function analyse() {
   sans.forEach((s, i) => { const white = blackFirst ? i % 2 === 1 : i % 2 === 0; if (white) txt += `${num}. ${s} `; else { txt += (i === 0 ? `${num}... ` : '') + s + ' '; num++; } });
   const pgn = `[Event "Endgame: ${L.title.replace(/"/g, '')}"]\n[White "${G.me === 'white' ? 'You' : 'Stockfish'}"]\n[Black "${G.me === 'black' ? 'You' : 'Stockfish'}"]\n[SetUp "1"]\n[FEN "${L.fen}"]\n\n${txt.trim()} *\n`;
   try { localStorage.setItem('rook-replay-import-pgn', pgn); } catch (e) {}
-  location.href = '/?import=1';
+  location.href = '/board?import=1';
 }
 
 // ---------------------------------------------------------------- explanation & solution viewer

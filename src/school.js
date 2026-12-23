@@ -102,7 +102,7 @@ function nextButton(c) { const n = nextStep(c); return n && !n.lock ? `<button c
 // ---------------------------------------------------------------- pages
 const V = {};
 const missing = () => '<div class="card"><h1>There is nothing here</h1><button class="primary" data-go="home">Back to school</button></div>';
-V.start = () => `<div class="two"><div><h1>Chess school</h1><p>Learn chess on your own, one stop at a time.</p>
+V.start = () => `<div class="two"><div><h1>School map</h1><p>Learn chess on your own, one stop at a time.</p>
   <div class="crowd"><div class="big-pax">${pax(1)}</div><p class="bubble">Hello! I’m Professor Pax. I will show you why a move is good, not only that it is good.</p></div>
   <section class="card"><h2>First, let’s find your land</h2><p>Solve 5 puzzles. They get harder when you are right and easier when you are not. There is no clock.</p>
     <div class="row"><button class="primary" data-go="level">Find my land</button><button data-a="zero">I have never played chess</button></div>${who.guest ? `<p class="small muted mt" style="margin-bottom:0">Been here before? <a href="${logIn}">Log in</a> to go on where you stopped.</p>` : ''}</section></div>
@@ -176,7 +176,7 @@ V.game = a => {
   const lock = botLock(who, c); if (lock) return V[lock]();
   const b = botOf(c);
   return head('home', 'Map', `Beat ${b.name}`) + landCard(c, `<div class="item flat"><span class="bot">${b.icon}</span><span class="t"><b>${b.name}</b><br><span class="muted">Plays at about ${b.elo}. ${esc(b.desc)}</span></span></div>
-    <p class="mt">${bots[c] ? `You beat ${b.name}. You can play again any time.` : 'Win one game to finish this stop. Taking moves back is fine, but hints are not. There is no clock.'}</p><div class="row"><a class="btn primary" href="/?school=${c + 1}">${bots[c] ? 'Play again' : 'Play'}</a>${bots[c] ? nextButton(c) : ''}</div>`, BIG_PAX);
+    <p class="mt">${bots[c] ? `You beat ${b.name}. You can play again any time.` : 'Win one game to finish this stop. Taking moves back is fine, but hints are not. There is no clock.'}</p><div class="row"><a class="btn primary" href="/board?school=${c + 1}">${bots[c] ? 'Play again' : 'Play'}</a>${bots[c] ? nextButton(c) : ''}</div>`, BIG_PAX);
 };
 const boardPage = (back, name, title, extra = '') => `${head(back, name, title)}<div class="play"><div><div class="status" id="st" role="status" aria-live="polite"></div><div id="board"></div></div><div class="stack"><section class="card"><div id="prog"></div><div id="say"></div><div class="row mt" id="btns"></div></section>${extra}</div></div>`;
 V.lesson = (a, b, n) => inside(a, b, (c, t) => { const l = lessonOf(t.lessons[n - 1]); return l ? boardPage(`topic-${a}-${b}`, t.name, l.title, `<section class="card"><h2>Read this first</h2>${l.text.map(p => `<p>${esc(p)}</p>`).join('')}</section>`) : missing(); });

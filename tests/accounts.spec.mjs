@@ -13,7 +13,7 @@ test('sign up on the page, then log in again', async ({ page, browserName }) => 
   await page.locator('#f-signup button[type=submit]').click();
   await expect(page.locator('#rc-code')).toHaveText(/^[A-Z0-9-]{12,}$/);
   await page.locator('#rc-done').click();
-  await expect(page.locator('#board .sq')).toHaveCount(64);
+  await expect(page.getByRole('link', { name: 'Start playing' })).toBeVisible();
   expect(await loggedInAs(page)).toBe(name);
 });
 
@@ -33,7 +33,7 @@ test('log in with the wrong password, then the right one', async ({ page }) => {
 
 test('a finished game against a bot is saved', async ({ page }) => {
   await newAccount(page);
-  await page.goto('/');
+  await page.goto('/board');
   await page.locator('#color').selectOption('white');
   await page.locator('#new-game').click();
   await tap(page, 'e2', 'e4');

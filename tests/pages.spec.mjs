@@ -1,8 +1,8 @@
 // Every page opens, without script errors or missing files (helpers.mjs watches for those).
 import { test, expect, newAccount, asGuest } from './helpers.mjs';
 
-const EVERYONE = ['/', '/login', '/privacy', '/credits', '/terms', '/refunds', '/contact', '/game-of-the-week', '/gif', '/games', '/embed', '/embed/daily', '/openings/', '/learn/'];
-const GUEST = ['/', '/islands', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis'];
+const EVERYONE = ['/', '/learning', '/playing', '/login', '/privacy', '/credits', '/terms', '/refunds', '/contact', '/game-of-the-week', '/gif', '/games', '/embed', '/embed/daily', '/openings/', '/learn/'];
+const GUEST = ['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis'];
 const ACCOUNT = ['/stats', '/database', '/bughouse', '/profile', '/settings', '/friends', '/achievements', '/blindfold', '/report', '/training', '/repertoire', '/play', '/tournaments', '/rooms'];
 
 async function opens(page, path) {

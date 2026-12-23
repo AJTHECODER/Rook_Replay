@@ -344,7 +344,7 @@ async function renderRemote() {
   $('ex-games').innerHTML = list.map(g => `<tr data-lid="${esc(g.id)}"><td>${esc(g.white && g.white.name || '?')} <span class="muted">${g.white && g.white.rating || ''}</span></td><td>${esc(g.black && g.black.name || '?')} <span class="muted">${g.black && g.black.rating || ''}</span></td>
     <td class="res">${g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '½–½'}</td><td>${g.year || ''}</td><td class="muted">${db === 'lichess' ? g.kind + ' · ' + esc(g.speed || '') : 'Masters'}</td><td></td></tr>`).join('')
     || '<tr><td colspan="6" class="muted">No games listed.</td></tr>';
-  for (const tr of $('ex-games').querySelectorAll('tr[data-lid]')) { tr.style.cursor = 'pointer'; tr.onclick = () => { location.href = `/?lichess=${encodeURIComponent(tr.dataset.lid)}&db=${db}`; }; }
+  for (const tr of $('ex-games').querySelectorAll('tr[data-lid]')) { tr.style.cursor = 'pointer'; tr.onclick = () => { location.href = `/board?lichess=${encodeURIComponent(tr.dataset.lid)}&db=${db}`; }; }
 }
 
 // ---------------------------------------------------------------- famous games
@@ -432,7 +432,7 @@ function varRow(i) {
   const sub = name.includes(':') ? name.slice(name.indexOf(':') + 1).trim() : 'Main line';
   const depth = sub === 'Main line' ? 0 : sub.split(',').length - 1;
   return `<div class="ovar" style="padding-left:${4 + depth * 14}px"><span class="mono small">${eco}</span><div class="nm"><b>${esc(sub)}</b><div class="mv">${esc(mv)}</div></div>
-    <button class="small" data-ex="${i}">Explore</button><a class="btn small" href="/?practice=${i}&side=${n % 2 ? 'white' : 'black'}">Practise</a></div>`;
+    <button class="small" data-ex="${i}">Explore</button><a class="btn small" href="/board?practice=${i}&side=${n % 2 ? 'white' : 'black'}">Practise</a></div>`;
 }
 function bindVarRows(root) {
   for (const b of root.querySelectorAll('button[data-ex]')) b.onclick = () => { line = openingsList()[+b.dataset.ex][2].split(' '); tab('explorer'); renderExplorer(); };
@@ -553,8 +553,8 @@ async function openViewer(id) {
   $('viewer').hidden = false;
   $('v-title').innerHTML = `${playerCell(g.white, g.white_elo)} – ${playerCell(g.black, g.black_elo)}  ${esc(g.result || '')}`;
   $('v-sub').textContent = [g.event, g.site && !/^https?:/.test(g.site) ? g.site : null, g.date, g.eco ? `${g.eco} ${g.opening || ''}` : g.opening].filter(Boolean).join(' · ');
-  $('v-review').href = '/?dbgame=' + g.id;
-  $('v-openex').href = '/?explore=' + g.id;
+  $('v-review').href = '/board?dbgame=' + g.id;
+  $('v-openex').href = '/board?explore=' + g.id;
   $('v-source').hidden = !(g.site && /^https:\/\/(lichess\.org|www\.chess\.com)\//.test(g.site));
   if (!$('v-source').hidden) $('v-source').href = g.site;
   renderViewer();

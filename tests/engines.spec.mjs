@@ -4,7 +4,7 @@ import { test, expect, tap, drag, asGuest } from './helpers.mjs';
 const moves = page => page.evaluate(() => window.__chessApp.state.moves.length);
 
 async function antichess(page) {
-  await page.goto('/');
+  await page.goto('/board');
   await page.locator('#variant').selectOption('antichess');
   await page.locator('#color').selectOption('white');
   await page.locator('#new-game').click();
@@ -15,7 +15,7 @@ async function antichess(page) {
 
 test('Stockfish answers your move in a normal game', async ({ page }) => {
   await asGuest(page);
-  await page.goto('/?strength=e1000');
+  await page.goto('/board?strength=e1000');
   await expect.poll(() => page.evaluate(() => window.__chessApp.engineReady), { timeout: 30_000 }).toBe(true);
   // The colour is random here: as Black, the bot moves first.
   if (await page.evaluate(() => window.__chessApp.state.player) === 'white') await drag(page, 'e2', 'e4');
@@ -35,7 +35,7 @@ test.describe('page without threads', () => {
   test.use({ expectedProblems: [/not cross-origin isolated/] });
   test('antichess: the stand-in engine answers', async ({ page }) => {
     await asGuest(page);
-    await page.route(url => url.pathname === '/', async route => {
+    await page.route(url => url.pathname === '/board', async route => {
       const response = await route.fetch(), headers = response.headers();
       delete headers['cross-origin-opener-policy']; delete headers['cross-origin-embedder-policy'];
       await route.fulfill({ response, headers });

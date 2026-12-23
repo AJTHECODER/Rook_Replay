@@ -198,26 +198,30 @@ button.primary:not(:disabled):active, .btn.primary:active { transform:translateY
 .bril, .tile .bril { width:auto; background:#b79cff; }
 /* Pages end at the sea. */
 #cb-nav { border-bottom:0 !important; box-shadow:0 3px 0 var(--edge); }
-/* The picture of the islands (tools/islands.mjs). */
-.isles { position:relative; overflow:hidden; background:var(--sea-3); color:var(--on-sea); }
-.isles > svg.is-wide, .isles > svg.is-tall { display:block; width:100%; height:auto; }
-.isles > svg.is-tall { display:none; }
-.isles .say { position:absolute; z-index:1; left:3.4%; top:16%; width:min(28%, 390px); }
-.isles .say h1 { font-size:clamp(34px, 4.7vw, 66px); line-height:.98; margin:0; } .isles .say p { font-size:clamp(15px, 1.5vw, 20px); font-weight:700; line-height:1.4; margin:12px 0 0; }
-.isles text { font-family:var(--head); }
-.is-place .is-name { transition:translate .15s; } .is-place:hover .is-name, .is-place:focus-visible .is-name { translate:0 -5px; } .is-place:hover .is-pill, .is-place:focus-visible .is-pill { fill:#ffc93c; }
-.is-place:focus-visible { outline:none; } .is-place:focus-visible .is-pill { stroke:#7a3ff2; stroke-width:5; }
-.is-boat { animation:isboat 5s ease-in-out infinite alternate; } @keyframes isboat { from { transform:rotate(-2deg); } to { transform:translateY(-5px) rotate(2deg); } }
-@media (prefers-reduced-motion:reduce) { .is-boat { animation:none; } .is-place .is-name { transition:none; } }
-/* Small laptops: only the title, the button and the note, or they would run into the school. */
-@media (min-width:761px) and (max-width:1200px) { .isles .say { top:14%; } .isles:has(.ctas) .say p:not(.note) { display:none; } .isles .ctas { margin-top:14px !important; } }
-@media (max-width:760px) {
-  .isles > svg.is-wide { display:none; } .isles > svg.is-tall { display:block; }
-  .isles .say { position:static; width:auto; padding:24px 20px 10px; background:var(--sky-2); } .isles .say h1 { font-size:clamp(34px, 11.5vw, 46px); } .isles .say p { font-size:17px; }
+/* The choice between School and Just play (tools/islands.mjs). Sizes follow the height of the screen, so all of it is in view. */
+.choose { box-sizing:border-box; position:relative; overflow:hidden; --h:calc(100vh - 52px); min-height:var(--h); display:flex; flex-direction:column; justify-content:center; padding:16px 20px 22px; background:linear-gradient(var(--sky-1), var(--sky-2) 30%, var(--sea-1) 30%, var(--sea-2) 60%, var(--sea-3)); color:var(--on-sea); text-align:center; }
+@supports (height:1dvh) { .choose { --h:calc(100dvh - 52px); } }
+.choose > h1 { position:relative; z-index:1; margin:0 0 min(3vh, 26px); font-size:clamp(28px, 5vh, 44px); }
+.choose > .sky { position:absolute; left:0; top:0; width:100%; height:30%; }
+.choices { position:relative; display:flex; justify-content:center; gap:clamp(16px, 6vw, 80px); }
+.choice { position:relative; flex:0 1 340px; min-width:0; display:flex; flex-direction:column; } .choice > svg { display:block; width:100%; height:min(32vh, 250px); }
+.choice .say { position:relative; flex:1; margin-top:-22px; padding:12px 22px 20px; border-radius:24px; background:var(--panel); color:var(--text); box-shadow:0 6px 0 rgba(12,47,77,.27); }
+.choice h2 { margin:0; font-size:30px; line-height:1.15; } .choice p { margin:2px auto 12px; font-size:16px; line-height:1.35; font-weight:600; text-wrap:balance; }
+.choice .btn.primary { display:flex; justify-content:center; align-items:center; min-height:48px; padding:0 16px; font-size:19px; text-decoration:none; box-shadow:0 4px 0 var(--go-edge); }
+#to-school .btn.primary { background:var(--sun); border-color:var(--sun); color:var(--on-sun); box-shadow:0 4px 0 #cf8f12; }
+/* The whole island can be clicked, not only its button. */
+.choice .btn.primary::after { content:""; position:absolute; inset:-30vh 0 0; } #last-game { position:relative; z-index:1; display:inline-block; margin-top:10px; padding:4px 8px; font-weight:800; } #last-game[hidden] { display:none; }
+.choice > svg { transition:translate .15s; } .choice:hover > svg { translate:0 -5px; }
+@media (prefers-reduced-motion:reduce) { .choice > svg { transition:none; } }
+@media (max-width:640px) {
+  .choose { padding:8px 14px 14px; } .choose > h1 { margin:0; font-size:min(27px, 7.4vw, 4.4vh); } .choose > .note { margin-top:min(2vh, 16px) !important; font-size:14px !important; } .sun { display:none; }
+  .choices { flex-direction:column; align-items:center; gap:min(1.6vh, 14px); } .choice { flex:none; width:100%; max-width:360px; } .choice > svg { height:18vh; }
+  .choice .say { margin-top:-14px; padding:6px 14px 13px; border-radius:20px; } .choice h2 { font-size:25px; } .choice p { margin:0 auto 7px; font-size:15px; line-height:1.3; }
+  .choice .btn.primary { min-height:44px; font-size:18px; } .choice .btn.primary::after { inset:-18vh 0 0; } #last-game { margin-top:7px; padding:0 8px; }
 }
 /* Pages end at the sea. */
-body:has(> #cb-nav):not(:has(.isles, .shelf, #school)) { position:relative; min-height:100vh; min-height:100dvh; padding-bottom:178px; }
-body:has(> #cb-nav):not(:has(.isles, .shelf, #school))::after { content:""; position:absolute; left:0; right:0; bottom:0; height:130px; background:var(--shore); pointer-events:none; }
+body:has(> #cb-nav):not(:has(.choose, .shelf, #school)) { position:relative; min-height:100vh; min-height:100dvh; padding-bottom:178px; }
+body:has(> #cb-nav):not(:has(.choose, .shelf, #school))::after { content:""; position:absolute; left:0; right:0; bottom:0; height:130px; background:var(--shore); pointer-events:none; }
 </style>
 </head>
 <body>
@@ -225,12 +229,10 @@ body:has(> #cb-nav):not(:has(.isles, .shelf, #school))::after { content:""; posi
 <style>
 #cb-nav { position:sticky; top:0; z-index:50; background:var(--nav); border-bottom:1px solid var(--line); font:15px/1.3 var(--body); color:var(--text); }
 #cb-nav * { box-sizing:border-box; }
-#cb-nav .nv-in { max-width:1180px; margin:0 auto; padding:0 12px; height:52px; display:flex; align-items:center; gap:4px; }
+#cb-nav .nv-in { max-width:1320px; margin:0 auto; padding:0 12px; height:52px; display:flex; align-items:center; gap:4px; }
 #cb-nav a, #cb-nav button { font:inherit; color:inherit; text-decoration:none; background:none; border:0; border-radius:8px; cursor:pointer; margin:0; }
 #cb-nav .nv-brand { font-weight:800; font-size:18px; padding:6px 8px; margin-right:6px; white-space:nowrap; }
 #cb-nav .nv-brand svg { width:28px; height:28px; vertical-align:-8px; margin-right:7px; }
-#cb-nav .nv-brand small { font-weight:500; font-size:11px; color:var(--muted); margin-left:4px; }
-#cb-nav .nv-menu { display:flex; align-items:center; gap:2px; }
 #cb-nav .nv-grp { position:relative; }
 #cb-nav .nv-top { display:flex; align-items:center; gap:6px; padding:8px 11px; font-weight:600; color:var(--muted); white-space:nowrap; }
 #cb-nav .nv-top:hover, #cb-nav .nv-grp.open > .nv-top { background:var(--panel); color:var(--text); }
@@ -251,8 +253,6 @@ body:has(> #cb-nav):not(:has(.isles, .shelf, #school))::after { content:""; posi
 #cb-nav .nv-user { display:flex; align-items:center; gap:6px; padding:6px 10px; font-weight:600; max-width:170px; }
 #cb-nav .nv-face { position:relative; } #cb-nav .nv-dot { position:absolute; top:-2px; right:-4px; width:9px; height:9px; border-radius:50%; background:var(--accent); border:1.5px solid var(--nav); }
 #cb-nav .nv-user .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#cb-nav .nv-burger { display:none; font-size:22px; padding:6px 10px; }
-#cb-nav .nv-install { padding:5px 10px; font-size:13px; border:1px solid var(--line); border-radius:999px; }
 #cb-nav .clr-h { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:6px 8px 2px; }
 #cb-nav .clr-row { display:flex; gap:4px; padding:4px 6px 8px; } #cb-nav .clr-row button { flex:1; justify-content:center; padding:7px 4px; font-size:13px; border:1px solid var(--line); }
 #cb-nav .clr-row button.on, #cb-nav .clr-sw button.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
@@ -260,132 +260,50 @@ body:has(> #cb-nav):not(:has(.isles, .shelf, #school))::after { content:""; posi
 #cb-nav .clr-sw button { width:100%; aspect-ratio:1; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; display:block; }
 #cb-nav .clr-sw i { display:block; width:50%; height:50%; float:left; }
 #cb-nav [hidden] { display:none !important; }
-/* Small laptops: the bar must fit the account name, the rating and all the menus. */
-@media (max-width: 1180px) { #cb-nav .nv-brand small, #cb-nav .nv-install { display:none; } #cb-nav .nv-top { padding:8px; } #cb-nav .nv-user { padding:6px; } }
-@media (max-width: 1000px) { #cb-nav .nv-top { padding:8px 5px; gap:4px; } #cb-nav .nv-brand { margin-right:0; padding:6px 4px; } }
-@media (max-width: 900px) {
-  #cb-nav .nv-burger { display:block; }
-  #cb-nav #nv-colors-btn { padding:6px 6px; }
-  #cb-nav .nv-menu { display:none; position:absolute; top:52px; left:0; right:0; background:var(--nav); border-bottom:1px solid var(--line); flex-direction:column; align-items:stretch; padding:8px 12px 14px; max-height:calc(100vh - 52px); max-height:calc(100dvh - 52px); overflow-y:auto; overscroll-behavior:contain; gap:0; }
-  #cb-nav.menu-open .nv-menu { display:flex; }
-  #cb-nav .nv-menu .nv-grp > .nv-top { width:100%; justify-content:space-between; font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:12px 6px 4px; pointer-events:none; box-shadow:none; }
-  #cb-nav .nv-menu .nv-grp > .nv-top .nv-caret { display:none; }
-  #cb-nav .nv-menu .nv-grp > .nv-dd { display:block; position:static; box-shadow:none; border:0; background:none; padding:0; min-width:0; }
-  #cb-nav .nv-menu > a.nv-top { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:12px 6px 4px; box-shadow:none; }
-  #cb-nav .nv-user .nm, #cb-nav .nv-install, #cb-nav .nv-brand small { display:none; }
-  #cb-nav .nv-right .nv-dd { min-width:200px; }
-  /* The colours and account panels hang from the bar itself, so they always fit on the screen, and scroll when it is short. */
-  #cb-nav .nv-right .nv-grp { position:static; }
-  #cb-nav .nv-right .nv-dd { right:8px; max-height:calc(100vh - 64px); max-height:calc(100dvh - 64px); overflow-y:auto; overscroll-behavior:contain; }
+/* School or Just play. */
+#cb-nav .nv-switch { display:flex; margin:0 auto 0 4px; padding:3px; border-radius:99px; background:var(--panel2); }
+#cb-nav .nv-switch a { padding:6px 14px; border-radius:99px; font:800 15px/1.4 var(--head); white-space:nowrap; } #cb-nav .nv-switch a:hover { background:var(--panel); }
+#cb-nav .nv-switch a.on { background:var(--go); color:var(--on-go); } #cb-nav .nv-switch a.on[data-to="school"] { background:var(--sun); color:var(--on-sun); }
+/* The account menu hangs from the bar, so it always fits on the screen, and scrolls when that is short. */
+#cb-nav .nv-right .nv-grp { position:static; } #cb-nav .nv-in { position:relative; }
+#cb-nav .nv-right .nv-dd { right:8px; width:290px; max-width:calc(100vw - 16px); max-height:calc(100vh - 64px); max-height:calc(100dvh - 64px); overflow-y:auto; overscroll-behavior:contain; }
+#cb-nav .nv-chips { display:flex; gap:6px; padding:2px 10px 6px 42px; } #cb-nav .nv-dd .nv-chips a { width:auto; padding:4px 10px; border-radius:99px; background:var(--panel2); }
+@media (max-width: 600px) {
+  #cb-nav .nv-user .nm, #cb-nav .nv-user .nv-pro, #cb-nav .nv-user .nv-caret { display:none; }
+  #cb-nav .nv-user { min-width:44px; min-height:44px; justify-content:center; }
 }
-/* Small phones (360-420 px): tighter spacing so the whole bar fits without scrolling sideways. */
-@media (max-width: 420px) {
-  #cb-nav .nv-brand { font-size:16px; padding:6px 4px; margin-right:2px; }
-  #cb-nav .nv-right { gap:4px; }
-  #cb-nav .nv-chip { padding:4px 8px; font-size:12px; }
-  #cb-nav .nv-user { padding:6px 4px; gap:2px; }
-  #cb-nav .nv-user .nv-caret { display:none; }
-  #cb-nav .nv-burger { padding:6px 4px 6px 6px; }
-  #cb-nav #nv-login { padding:5px 8px; font-size:12px; }
-  #cb-nav #nv-colors-btn { padding:6px 4px; }
-  #cb-nav .nv-user .nv-pro { display:none; }
+@media (max-width: 420px) { #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) span { display:none; } }
+.nv-pro { display:none; }
 }
 /* Big enough for a thumb. */
-@media (max-width: 900px) { #cb-nav #nv-colors-btn, #cb-nav .nv-user, #cb-nav .nv-burger { min-width:38px; min-height:44px; justify-content:center; } }
-@media (max-width: 380px) { #cb-nav #ub-streak { display:none !important; } }
+@media (max-width: 1050px) { #cb-nav #nv-colors-btn, #cb-nav .nv-user, @media (max-width: 380px) { #cb-nav #ub-streak { display:none !important; } }
 .nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
-    <a class="nv-brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg>CheckBlitz<small>by Rook_Replay</small></a>
-    <div class="nv-menu" id="nv-menu">
-      <a class="nv-top" href="/islands">Map</a>
-      <div class="nv-grp" data-sec="play">
-        <button class="nv-top">Play <span class="nv-caret">▾</span></button>
-        <div class="nv-dd">
-          <a href="/"><span class="ic">🤖</span><span><b>Play Stockfish</b><span class="d">Every level, from 100 to full strength</span></span></a>
-          <a href="/coach"><span class="ic">🧑‍🏫</span><span><b>Your coach</b><span class="d">Build your own coach and play against it</span></span></a>
-          <a href="/ladder"><span class="ic">🪜</span><span><b>Bot ladder</b><span class="d">Beat each bot to unlock the next</span></span></a>
-          <a href="/play"><span class="ic">👥</span><span><b>Play a friend online</b><span class="d">Challenge a friend or send a link</span></span></a>
-          <a href="/rooms"><span class="ic">💬</span><span><b>Rooms</b><span class="d">Chat and play with a group of friends</span></span></a>
-          <a href="/tournaments"><span class="ic">🏆</span><span><b>Friend tournaments</b><span class="d">Everyone plays everyone</span></span></a>
-          <a href="/challenge"><span class="ic">🏁</span><span><b>Weekly challenge</b><span class="d">Beat this week’s bot in the fewest moves</span></span></a>
-          <a href="/leaderboard"><span class="ic">🏆</span><span><b>Leaderboards</b><span class="d">The best players right now</span></span></a>
-          <a href="/leagues"><span class="ic">🎖️</span><span><b>Season leagues</b><span class="d">Bronze, Silver and Gold, every month</span></span></a>
-          <a href="/bughouse"><span class="ic">♞</span><span><b>Bughouse</b><span class="d">2 boards, with a Stockfish partner</span></span></a>
-          <a href="/blindfold"><span class="ic">🙈</span><span><b>Blindfold training</b><span class="d">5 levels, up to pure blindfold</span></span></a>
-          <hr>
-          <a href="/clock"><span class="ic">⏱</span><span><b>Chess clock</b><span class="d">For a real board</span></span></a>
-        </div>
-      </div>
-      <div class="nv-grp" data-sec="puzzles">
-        <button class="nv-top">Puzzles <span class="nv-caret">▾</span></button>
-        <div class="nv-dd">
-          <a href="/puzzles"><span class="ic">🧩</span><span><b>Rated puzzles</b><span class="d">Picked near your puzzle rating</span></span></a>
-          <a href="/puzzles?mode=rush"><span class="ic">⚡</span><span><b>Puzzle Sprint</b><span class="d">As many as you can, against the clock</span></span></a>
-          <a href="/puzzles?mode=survival"><span class="ic">♥</span><span><b>Puzzle Survival</b><span class="d">Harder and harder, until three mistakes</span></span></a>
-          <a href="/puzzles?mode=daily"><span class="ic">📅</span><span><b>Daily puzzle</b></span></a>
-          <a href="/puzzles?mode=themes"><span class="ic">🎯</span><span><b>Themes</b><span class="d">Forks, pins, mates and more</span></span></a>
-          <a href="/puzzles?mode=mistakes"><span class="ic">🧠</span><span><b>My mistakes</b><span class="d">Positions from your own games</span></span></a>
-          <a href="/level"><span class="ic">📏</span><span><b>What’s my level?</b><span class="d">A 2-minute puzzle test</span></span></a>
-        </div>
-      </div>
-      <div class="nv-grp" data-sec="learn">
-        <button class="nv-top">Learn <span class="nv-caret">▾</span></button>
-        <div class="nv-dd">
-          <a href="/school"><span class="ic">🏫</span><span><b>Chess school</b><span class="d">Learn step by step, with homework and grades</span></span></a>
-          <a href="/training"><span class="ic">🗓️</span><span><b>Today’s practice</b><span class="d">10 minutes, picked from your mistakes</span></span></a>
-          <a href="/lessons"><span class="ic">🎓</span><span><b>Lessons</b><span class="d">From the rules to zugzwang</span></span></a>
-          <a href="/games"><span class="ic">🏛️</span><span><b>Famous games</b><span class="d">Play through history’s greatest games</span></span></a>
-          <a href="/endgames"><span class="ic">♔</span><span><b>Endgames</b><span class="d">Studies to practise</span></span></a>
-          <a href="/endgames/tablebase"><span class="ic">📖</span><span><b>Endgame tablebase</b><span class="d">Perfect answers with 7 pieces or fewer</span></span></a>
-          <a href="/repertoire"><span class="ic">📚</span><span><b>Opening repertoire</b><span class="d">Save and drill your openings</span></span></a>
-          <a href="/coords"><span class="ic">🎯</span><span><b>Coordinates trainer</b><span class="d">Learn every square's name</span></span></a>
-          <a href="/vision"><span class="ic">👀</span><span><b>Vision trainer</b><span class="d">Spot free pieces and checks fast</span></span></a>
-          <a href="/opening-quiz"><span class="ic">📖</span><span><b>Opening quiz</b><span class="d">Name the opening from the position</span></span></a>
-        </div>
-      </div>
-      <div class="nv-grp" data-sec="analyse">
-        <button class="nv-top">Analyse <span class="nv-caret">▾</span></button>
-        <div class="nv-dd">
-          <a href="/analysis"><span class="ic">🔬</span><span><b>Analysis board</b><span class="d">Set up and study any position</span></span></a>
-          <a href="/gif"><span class="ic">🎞️</span><span><b>GIF maker</b><span class="d">Turn a game into a GIF to share</span></span></a>
-          <a href="/?explorer=1"><span class="ic">📂</span><span><b>Import a game (PGN)</b><span class="d">Open a game and review it</span></span></a>
-          <a href="/database"><span class="ic">🗄</span><span><b>Database</b><span class="d">Openings and famous games</span></span></a>
-        </div>
-      </div>
-      <div class="nv-grp" data-sec="progress">
-        <button class="nv-top">Progress <span class="nv-caret">▾</span></button>
-        <div class="nv-dd">
-          <a href="/stats"><span class="ic">📈</span><span><b>Stats &amp; badges</b><span class="d">Ratings, games, goals and badges</span></span></a>
-          <a href="/achievements"><span class="ic">🏅</span><span><b>Achievements</b><span class="d">Every badge and how close you are</span></span></a>
-          <a href="/game-of-the-week"><span class="ic">🏆</span><span><b>Game of the week</b><span class="d">The best game on CheckBlitz</span></span></a>
-          <a href="/report"><span class="ic">📊</span><span><b>Weekly report</b><span class="d">What to practise next</span></span></a>
-          <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
-        </div>
-      </div>
-    </div>
+    <a class="nv-brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg><span>CheckBlitz</span></a>
+    <div class="nv-switch"><a href="/learning" data-to="school">School</a><a href="/playing" data-to="play">Just play</a></div>
     <div class="nv-right">
-      <a href="#" class="install-app nv-install" hidden title="Install CheckBlitz as an app">📲 Install</a>
-      <div class="nv-grp" id="nv-colors"><button class="nv-top" id="nv-colors-btn" title="Colours" aria-label="Colours">🎨</button>
-        <div class="nv-dd" id="nv-colors-dd" style="min-width:250px"></div></div>
-      <a href="/stats" class="nv-chip" id="ub-rating" hidden></a>
-      <a href="/stats#goals" class="nv-chip" id="ub-streak" hidden></a>
-      <div class="nv-grp" id="nv-account" hidden>
+      <div class="nv-grp" id="nv-account">
         <button class="nv-top nv-user" id="nv-user" aria-label="Account"><span class="nv-face">👤<i class="nv-dot" id="nv-dot" hidden></i></span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
         <div class="nv-dd">
+          <a href="/login?signup=1" id="nv-login" hidden><span class="ic">👋</span><span><b>Sign up free or log in</b><span class="d">Save your games and rating</span></span></a>
+          <div id="nv-member" hidden>
           <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
           <a href="/friends"><span class="ic">👥</span><span><b>Friends</b><span class="d" id="ub-friends-d">Your friends and requests</span></span></a>
-          <a href="/profile#invite"><span class="ic">🤝</span><span><b>Invite friends</b><span class="d">Earn invite badges</span></span></a>
+          <a href="/stats"><span class="ic">📈</span><span><b>Stats and badges</b></span></a>
+          <div class="nv-chips"><a href="/stats" class="nv-chip" id="ub-rating" hidden></a><a href="/stats#goals" class="nv-chip" id="ub-streak" hidden></a></div>
           <a href="/pro" id="ub-pro"><span class="ic">⭐</span><span><b id="ub-pro-t">Get Pro</b><span class="d" id="ub-pro-d">No daily limits</span></span></a>
+          <a href="/profile#invite"><span class="ic">🤝</span><span><b>Invite friends</b></span></a>
+          <a href="/settings"><span class="ic">⚙️</span><span><b>Settings</b></span></a>
           <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
-          <a href="/settings"><span class="ic">⚙️</span><span><b>Settings</b><span class="d">Username, password, recovery code</span></span></a>
-          <hr>
-          <button id="ub-logout"><span class="ic">🚪</span><span><b>Log out</b></span></button>
+          </div>
+          <button id="nv-colors-btn" aria-expanded="false"><span class="ic">🎨</span><span><b>Colours</b></span></button>
+          <div id="nv-colors-dd" hidden></div>
+          <a href="#" class="install-app" hidden><span class="ic">📲</span><span><b>Install as an app</b></span></a>
+          <button id="ub-logout" hidden><span class="ic">🚪</span><span><b>Log out</b></span></button>
         </div>
       </div>
-      <a href="/login?signup=1" class="nv-chip" id="nv-login" hidden>Sign up free · Log in</a>
-      <button class="nv-burger" id="nv-burger" aria-label="Menu">☰</button>
     </div>
   </div>
 </nav>
@@ -393,34 +311,29 @@ body:has(> #cb-nav):not(:has(.isles, .shelf, #school))::after { content:""; posi
 (function () {
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
-  // Which section and item is open now.
-  var SEC = { '/': 'play', '/play': 'play', '/leagues': 'play', '/tournaments': 'play', '/rooms': 'play', '/bughouse': 'play', '/blindfold': 'play', '/clock': 'play', '/puzzles': 'puzzles',
-    '/school': 'learn', '/training': 'learn', '/lessons': 'learn', '/endgames': 'learn', '/endgames/tablebase': 'learn', '/repertoire': 'learn', '/coords': 'learn', '/vision': 'learn', '/opening-quiz': 'learn', '/achievements': 'progress', '/game-of-the-week': 'progress',
-    '/analysis': 'analyse', '/database': 'analyse', '/stats': 'progress', '/report': 'progress', '/profile': 'progress' };
-  var sec = SEC[path] || (/^\/rooms?\//.test(path) ? 'play' : undefined);
-  nav.querySelectorAll('.nv-menu .nv-grp').forEach(function (g) { if (g.dataset.sec === sec) g.querySelector('.nv-top').classList.add('on'); });
-  nav.querySelectorAll('.nv-dd a').forEach(function (a) {
-    var u = new URL(a.href, location.href);
-    if (u.pathname === path && (u.search === q || (!u.search && !/mode=/.test(q) && path !== '/'))) a.classList.add('on');
+  // Which side of the site this page is on. Pages on neither side, such as the profile, keep the side the player was on last.
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/ladder","/challenge","/bughouse","/play","/rooms","/tournaments","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/room\//, '/rooms/'), side = null, best = 0;
+  // The board also opens games that belong to School: a coach, a stop on the school map, an imported game.
+  if (path === '/board' && /[?&]review=/.test(q)) best = -1;
+  else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
+  else for (var id in SIDE_PAGES) SIDE_PAGES[id].forEach(function (p) {
+    var n = p === path + q ? 1e3 : here === p || here.indexOf(p + '/') === 0 ? p.length : 0;
+    if (n > best) { best = n; side = id; }
   });
-  // Open/close the menus (click; hover too on computers).
-  function closeAll(except) { nav.querySelectorAll('.nv-grp.open').forEach(function (g) { if (g !== except) g.classList.remove('open'); }); }
-  nav.querySelectorAll('.nv-grp > .nv-top').forEach(function (b) {
-    b.addEventListener('click', function (e) { e.stopPropagation(); var g = b.parentNode; var o = !g.classList.contains('open'); closeAll(g); g.classList.toggle('open', o); });
-  });
-  var hover = window.matchMedia && matchMedia('(hover: hover) and (min-width: 901px)');
-  nav.querySelectorAll('.nv-menu .nv-grp').forEach(function (g) {
-    var t;
-    g.addEventListener('mouseenter', function () { if (hover && hover.matches) { clearTimeout(t); closeAll(g); g.classList.add('open'); } });
-    g.addEventListener('mouseleave', function () { if (hover && hover.matches) t = setTimeout(function () { g.classList.remove('open'); }, 180); });
-  });
-  document.addEventListener('click', function (e) { if (!nav.contains(e.target)) { closeAll(); nav.classList.remove('menu-open'); } });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeAll(); nav.classList.remove('menu-open'); } });
-  document.getElementById('nv-burger').addEventListener('click', function (e) { e.stopPropagation(); nav.classList.toggle('menu-open'); });
+  try { if (side) localStorage.setItem('cb-side', side); else side = localStorage.getItem('cb-side'); } catch (e) {}
+  var to = nav.querySelector('[data-to="' + side + '"]');
+  if (path === '/') nav.querySelector('.nv-switch').hidden = true; // the page itself is the choice
+  else if (to) { to.classList.add('on'); to.setAttribute('aria-current', 'true'); }
+  // Open and close the account menu.
+  var account = document.getElementById('nv-account');
+  function openMenu(on) { account.classList.toggle('open', on); document.getElementById('nv-user').setAttribute('aria-expanded', on); }
+  document.getElementById('nv-user').addEventListener('click', function () { openMenu(!account.classList.contains('open')); });
+  document.addEventListener('click', function (e) { if (!account.contains(e.target)) openMenu(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') openMenu(false); });
   // Account: on the main page the app fills these in itself; elsewhere the menu does it.
   function api(u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }); }
   function setup(me) {
-    document.getElementById('nv-account').hidden = false;
+    document.getElementById('nv-member').hidden = document.getElementById('ub-logout').hidden = false;
     document.getElementById('ub-name').textContent = me.username;
     var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
     document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
@@ -526,7 +439,9 @@ body:has(> #cb-nav):not(:has(.isles, .shelf, #school))::after { content:""; posi
       + BOARDS.map(function (b) { return '<button type="button" title="' + b[3] + '" data-board="' + b[0] + '" class="' + (board === b[0] ? 'on' : '') + '"><i style="background:' + b[1] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[1] + '"></i></button>'; }).join('')
       + '</div>';
   }
-  document.getElementById('nv-colors-btn').addEventListener('click', function (e) { e.stopPropagation(); drawColors(); });
+  document.getElementById('nv-colors-btn').addEventListener('click', function () {
+    var dd = document.getElementById('nv-colors-dd'); dd.hidden = !dd.hidden; this.setAttribute('aria-expanded', !dd.hidden); drawColors();
+  });
   document.getElementById('nv-colors-dd').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return; e.stopPropagation();
     if (b.dataset.site) {

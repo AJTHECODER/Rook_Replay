@@ -754,7 +754,7 @@ function analyse() {
   });
   const pgn = `[Event "Puzzle ${P.id}"]\n[White "${P.color === 'white' ? 'You (puzzle)' : 'Opponent'}"]\n[Black "${P.color === 'black' ? 'You (puzzle)' : 'Opponent'}"]\n[SetUp "1"]\n[FEN "${P.fen}"]\n\n${txt.trim()} *\n`;
   try { localStorage.setItem('rook-replay-import-pgn', pgn); } catch (e) {}
-  location.href = '/?import=1';
+  location.href = '/board?import=1';
 }
 
 // ---------------------------------------------------------------- rendering

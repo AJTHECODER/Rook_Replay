@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect, newAccount, asGuest, tap } from './helpers.mjs';
 import { onlineGame } from './boards.mjs';
 
-const MATE_IN_1 = '/?side=white&fen=' + encodeURIComponent('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1');
+const MATE_IN_1 = '/board?side=white&fen=' + encodeURIComponent('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1');
 const picture = page => page.locator('.wc-pic');
 const ready = async page => {
   await expect(page.getByRole('button', { name: 'Save picture' })).toBeEnabled();
@@ -66,7 +66,7 @@ test('the share button hands over the picture and the site’s address', async (
 
 test('no picture is offered after a loss', async ({ page }) => {
   await asGuest(page);
-  await page.goto('/');
+  await page.goto('/board');
   await page.locator('#color').selectOption('white');
   await page.locator('#new-game').click();
   await tap(page, 'e2', 'e4');

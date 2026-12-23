@@ -72,26 +72,30 @@ button.primary:not(:disabled):active, .btn.primary:active { transform:translateY
 .bril, .tile .bril { width:auto; background:#b79cff; }
 /* Pages end at the sea. */
 #cb-nav { border-bottom:0 !important; box-shadow:0 3px 0 var(--edge); }
-/* The picture of the islands (tools/islands.mjs). */
-.isles { position:relative; overflow:hidden; background:var(--sea-3); color:var(--on-sea); }
-.isles > svg.is-wide, .isles > svg.is-tall { display:block; width:100%; height:auto; }
-.isles > svg.is-tall { display:none; }
-.isles .say { position:absolute; z-index:1; left:3.4%; top:16%; width:min(28%, 390px); }
-.isles .say h1 { font-size:clamp(34px, 4.7vw, 66px); line-height:.98; margin:0; } .isles .say p { font-size:clamp(15px, 1.5vw, 20px); font-weight:700; line-height:1.4; margin:12px 0 0; }
-.isles text { font-family:var(--head); }
-.is-place .is-name { transition:translate .15s; } .is-place:hover .is-name, .is-place:focus-visible .is-name { translate:0 -5px; } .is-place:hover .is-pill, .is-place:focus-visible .is-pill { fill:#ffc93c; }
-.is-place:focus-visible { outline:none; } .is-place:focus-visible .is-pill { stroke:#7a3ff2; stroke-width:5; }
-.is-boat { animation:isboat 5s ease-in-out infinite alternate; } @keyframes isboat { from { transform:rotate(-2deg); } to { transform:translateY(-5px) rotate(2deg); } }
-@media (prefers-reduced-motion:reduce) { .is-boat { animation:none; } .is-place .is-name { transition:none; } }
-/* Small laptops: only the title, the button and the note, or they would run into the school. */
-@media (min-width:761px) and (max-width:1200px) { .isles .say { top:14%; } .isles:has(.ctas) .say p:not(.note) { display:none; } .isles .ctas { margin-top:14px !important; } }
-@media (max-width:760px) {
-  .isles > svg.is-wide { display:none; } .isles > svg.is-tall { display:block; }
-  .isles .say { position:static; width:auto; padding:24px 20px 10px; background:var(--sky-2); } .isles .say h1 { font-size:clamp(34px, 11.5vw, 46px); } .isles .say p { font-size:17px; }
+/* The choice between School and Just play (tools/islands.mjs). Sizes follow the height of the screen, so all of it is in view. */
+.choose { box-sizing:border-box; position:relative; overflow:hidden; --h:calc(100vh - 52px); min-height:var(--h); display:flex; flex-direction:column; justify-content:center; padding:16px 20px 22px; background:linear-gradient(var(--sky-1), var(--sky-2) 30%, var(--sea-1) 30%, var(--sea-2) 60%, var(--sea-3)); color:var(--on-sea); text-align:center; }
+@supports (height:1dvh) { .choose { --h:calc(100dvh - 52px); } }
+.choose > h1 { position:relative; z-index:1; margin:0 0 min(3vh, 26px); font-size:clamp(28px, 5vh, 44px); }
+.choose > .sky { position:absolute; left:0; top:0; width:100%; height:30%; }
+.choices { position:relative; display:flex; justify-content:center; gap:clamp(16px, 6vw, 80px); }
+.choice { position:relative; flex:0 1 340px; min-width:0; display:flex; flex-direction:column; } .choice > svg { display:block; width:100%; height:min(32vh, 250px); }
+.choice .say { position:relative; flex:1; margin-top:-22px; padding:12px 22px 20px; border-radius:24px; background:var(--panel); color:var(--text); box-shadow:0 6px 0 rgba(12,47,77,.27); }
+.choice h2 { margin:0; font-size:30px; line-height:1.15; } .choice p { margin:2px auto 12px; font-size:16px; line-height:1.35; font-weight:600; text-wrap:balance; }
+.choice .btn.primary { display:flex; justify-content:center; align-items:center; min-height:48px; padding:0 16px; font-size:19px; text-decoration:none; box-shadow:0 4px 0 var(--go-edge); }
+#to-school .btn.primary { background:var(--sun); border-color:var(--sun); color:var(--on-sun); box-shadow:0 4px 0 #cf8f12; }
+/* The whole island can be clicked, not only its button. */
+.choice .btn.primary::after { content:""; position:absolute; inset:-30vh 0 0; } #last-game { position:relative; z-index:1; display:inline-block; margin-top:10px; padding:4px 8px; font-weight:800; } #last-game[hidden] { display:none; }
+.choice > svg { transition:translate .15s; } .choice:hover > svg { translate:0 -5px; }
+@media (prefers-reduced-motion:reduce) { .choice > svg { transition:none; } }
+@media (max-width:640px) {
+  .choose { padding:8px 14px 14px; } .choose > h1 { margin:0; font-size:min(27px, 7.4vw, 4.4vh); } .choose > .note { margin-top:min(2vh, 16px) !important; font-size:14px !important; } .sun { display:none; }
+  .choices { flex-direction:column; align-items:center; gap:min(1.6vh, 14px); } .choice { flex:none; width:100%; max-width:360px; } .choice > svg { height:18vh; }
+  .choice .say { margin-top:-14px; padding:6px 14px 13px; border-radius:20px; } .choice h2 { font-size:25px; } .choice p { margin:0 auto 7px; font-size:15px; line-height:1.3; }
+  .choice .btn.primary { min-height:44px; font-size:18px; } .choice .btn.primary::after { inset:-18vh 0 0; } #last-game { margin-top:7px; padding:0 8px; }
 }
 /* Pages end at the sea. */
-body:has(> #cb-nav):not(:has(.isles, .shelf, #school)) { position:relative; min-height:100vh; min-height:100dvh; padding-bottom:178px; }
-body:has(> #cb-nav):not(:has(.isles, .shelf, #school))::after { content:""; position:absolute; left:0; right:0; bottom:0; height:130px; background:var(--shore); pointer-events:none; }
+body:has(> #cb-nav):not(:has(.choose, .shelf, #school)) { position:relative; min-height:100vh; min-height:100dvh; padding-bottom:178px; }
+body:has(> #cb-nav):not(:has(.choose, .shelf, #school))::after { content:""; position:absolute; left:0; right:0; bottom:0; height:130px; background:var(--shore); pointer-events:none; }
 </style></head><body><main class="wrap">
 <div class="top"><a class="brand" href="/">CheckBlitz</a><a class="btn" href="/learn/">All guides</a><a class="btn" href="/openings/">Openings</a><a class="btn primary" href="/guest">Play now</a></div>
 <div class="crumb muted"><a href="/learn/">Chess guides</a> › <a href="/learn/#tactics">Tactics</a></div><h1>Deflection</h1>

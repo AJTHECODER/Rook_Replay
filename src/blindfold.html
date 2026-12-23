@@ -85,7 +85,7 @@ function render(rec) {
   }).join('');
   for (const b of $('levels').querySelectorAll('button')) b.onclick = () => {
     keep();
-    location.href = `/?bf=${b.dataset.n}&color=${encodeURIComponent(opts.color)}&strength=${encodeURIComponent(opts.strength)}`;
+    location.href = `/board?bf=${b.dataset.n}&color=${encodeURIComponent(opts.color)}&strength=${encodeURIComponent(opts.strength)}`;
   };
 }
 render({});

@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CATS = [
-  ['Games', /^(first-game|games-)/, '/'], ['Wins and rating', /^(first-win|beat-|rating-)/, '/'], ['Streaks and goals', /^(streak-|perfect-)/, '/stats'],
+  ['Games', /^(first-game|games-)/, '/board'], ['Wins and rating', /^(first-win|beat-|rating-)/, '/board'], ['Streaks and goals', /^(streak-|perfect-)/, '/stats'],
   ['Puzzles', /^(puzzles-|daily-|fork-|pin-|mate-)/, '/puzzles'], ['Lessons and training', /^(lesson|blind-|review-|brilliant-|vision-|quiz-)/, '/lessons'],
   ['Endgame challenges', /^stars-/, '/endgames?l=c-queen'], ['Friends', /^(invite-|battle-|tour-)/, '/play'],
 ];

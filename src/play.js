@@ -318,7 +318,7 @@ function shareWin() {
   openWinCard({ pos: pos(), player: S.you, last: S.moves[S.moves.length - 1], you: S[S.you], opponent: 'a friend', note: '', moves: mvs.filter((_, i) => positions[i].turn === S.you).length,
     termination: S.termination, variant: S.variant === 'chess960' ? 'Chess960' : '', accuracy: null },
   { addAccuracy: S.moves.length < 2 ? null : async () => { // the accuracy comes from a game review, on the main page
-    try { location.href = `/?review=${(await api(`/api/online/${S.id}/saved`)).id}&win=1`; } catch (e) { $('status-text').textContent = e.message; }
+    try { location.href = `/board?review=${(await api(`/api/online/${S.id}/saved`)).id}&win=1`; } catch (e) { $('status-text').textContent = e.message; }
   } });
 }
 function game() {

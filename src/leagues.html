@@ -86,7 +86,7 @@ function mine(d) {
     <p class="from soft"><span>Games <b>${m.games}</b></span><span>Puzzles <b>${m.puzzles}</b></span><span>Daily puzzle <b>${m.daily}</b></span></p>
     ${m.stars ? `<p class="stars">⭐ ${m.stars === 1 ? 'One gold star' : m.stars + ' gold stars'} so far</p>` : ''}
     ${m.unranked ? '<p class="soft" style="margin-top:12px">You run the site, so you aren’t shown in the table.</p>' : ''}
-    <a class="play" href="/">Play a game</a></div>`;
+    <a class="play" href="/board">Play a game</a></div>`;
 }
 const rows = list => `<table>${list.map(r => `<tr${r.me ? ' class="me"' : ''}><td class="n">${r.place}</td><td class="i">${small(r.league)}</td><td class="u">${player(r)}</td><td class="v">${r.points}</td></tr>`).join('')}</table>`;
 const table = d => `<div><h2>${d.season.name}</h2>${d.table.length ? rows(d.table) : '<p class="soft">No points yet this season. The first game or puzzle starts the table.</p>'}</div>`;

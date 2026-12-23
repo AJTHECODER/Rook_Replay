@@ -42,7 +42,7 @@ tr.me td { background:var(--good-bg); } tr:last-child td { border-bottom:0; }
     <div class="hero">
       <div class="target" id="target">…</div>
       <div class="t"><b id="target-t">This week’s bot</b><div class="muted small" id="ends"></div></div>
-      <a class="go" id="play" href="/?challenge=1">▶ Play the challenge</a>
+      <a class="go" id="play" href="/board?challenge=1">▶ Play the challenge</a>
     </div>
   </div>
   <div class="card" id="me-card" hidden>
@@ -77,7 +77,7 @@ function left(ms) { const d = Math.floor(ms / 86400000), h = Math.floor(ms / 360
   $('target').textContent = c.elo;
   $('target-t').textContent = `Beat the ${c.elo} bot in as few moves as you can`;
   $('ends').textContent = `Ends in ${left(c.end - Date.now())} · ${c.players} player${c.players === 1 ? '' : 's'} so far`;
-  $('play').href = '/?challenge=' + c.target;
+  $('play').href = '/board?challenge=' + c.target;
   if (c.guest) { $('guest-card').hidden = false; $('play').href = '/login?signup=1'; $('play').textContent = 'Sign up to play'; }
   else {
     $('me-card').hidden = false;
@@ -86,7 +86,7 @@ function left(ms) { const d = Math.floor(ms / 86400000), h = Math.floor(ms / 360
       : stat('—', 'No win yet') + stat('—', 'Your place') + stat(c.tries, 'Games this week');
     if (c.mine) {
       const text = `I beat the ${c.elo} bot in ${c.mine.moves} moves in this week's CheckBlitz challenge. Can you do it faster?`;
-      $('me-acts').innerHTML = `<button class="go ghost" id="share">📣 Share my result</button><a class="go ghost" href="/?review=${c.mine.id}">🔍 Review my best game</a>`;
+      $('me-acts').innerHTML = `<button class="go ghost" id="share">📣 Share my result</button><a class="go ghost" href="/board?review=${c.mine.id}">🔍 Review my best game</a>`;
       $('share').onclick = () => {
         const url = 'https://checkblitz.com/challenge';
         if (navigator.share) navigator.share({ title: 'CheckBlitz weekly challenge', text, url }).catch(() => {});
