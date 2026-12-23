@@ -10,10 +10,10 @@
 #cb-nav .nv-menu { display:flex; align-items:center; gap:2px; }
 #cb-nav .nv-grp { position:relative; }
 #cb-nav .nv-top { display:flex; align-items:center; gap:6px; padding:8px 11px; font-weight:600; color:var(--muted); white-space:nowrap; }
-#cb-nav .nv-top:hover, #cb-nav .nv-grp.open > .nv-top { background:var(--panel); color:#fff; }
-#cb-nav .nv-top.on { color:#fff; box-shadow:inset 0 -2px 0 var(--accent); border-radius:8px 8px 0 0; }
+#cb-nav .nv-top:hover, #cb-nav .nv-grp.open > .nv-top { background:var(--panel); color:var(--text); }
+#cb-nav .nv-top.on { color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); border-radius:8px 8px 0 0; }
 #cb-nav .nv-caret { font-size:10px; opacity:.7; }
-#cb-nav .nv-dd { display:none; position:absolute; top:calc(100% + 4px); left:0; min-width:260px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.45); }
+#cb-nav .nv-dd { display:none; position:absolute; top:calc(100% + 4px); left:0; min-width:260px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.25); }
 #cb-nav .nv-grp.open > .nv-dd { display:block; }
 #cb-nav .nv-dd a, #cb-nav .nv-dd button { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; padding:8px 10px; }
 #cb-nav .nv-dd a:hover, #cb-nav .nv-dd button:hover { background:var(--panel2); }
@@ -37,6 +37,9 @@
 #cb-nav .clr-sw button { width:100%; aspect-ratio:1; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; display:block; }
 #cb-nav .clr-sw i { display:block; width:50%; height:50%; float:left; }
 #cb-nav [hidden] { display:none !important; }
+/* Small laptops: the bar must fit the account name, the rating and all the menus. */
+@media (max-width: 1180px) { #cb-nav .nv-brand small, #cb-nav .nv-install { display:none; } #cb-nav .nv-top { padding:8px; } #cb-nav .nv-user { max-width:140px; padding:6px; } }
+@media (max-width: 1000px) { #cb-nav .nv-top { padding:8px 5px; gap:4px; } #cb-nav .nv-brand { margin-right:0; padding:6px 4px; } }
 @media (max-width: 900px) {
   #cb-nav .nv-burger { display:block; }
   #cb-nav #nv-colors-btn { padding:6px 6px; }
@@ -107,6 +110,7 @@
       <div class="nv-grp" data-sec="learn">
         <button class="nv-top">Learn <span class="nv-caret">▾</span></button>
         <div class="nv-dd">
+          <a href="/school"><span class="ic">🏫</span><span><b>Chess school</b><span class="d">Learn step by step, with homework and grades</span></span></a>
           <a href="/training"><span class="ic">🗓️</span><span><b>Today’s practice</b><span class="d">10 minutes, picked from your mistakes</span></span></a>
           <a href="/lessons"><span class="ic">🎓</span><span><b>Lessons</b><span class="d">From the rules to zugzwang</span></span></a>
           <a href="/games"><span class="ic">🏛️</span><span><b>Famous games</b><span class="d">Play through history’s greatest games</span></span></a>
@@ -168,7 +172,7 @@
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which section and item is open now.
   var SEC = { '/': 'play', '/play': 'play', '/leagues': 'play', '/tournaments': 'play', '/rooms': 'play', '/bughouse': 'play', '/blindfold': 'play', '/clock': 'play', '/puzzles': 'puzzles',
-    '/training': 'learn', '/lessons': 'learn', '/endgames': 'learn', '/endgames/tablebase': 'learn', '/repertoire': 'learn', '/coords': 'learn', '/vision': 'learn', '/opening-quiz': 'learn', '/achievements': 'progress', '/game-of-the-week': 'progress',
+    '/school': 'learn', '/training': 'learn', '/lessons': 'learn', '/endgames': 'learn', '/endgames/tablebase': 'learn', '/repertoire': 'learn', '/coords': 'learn', '/vision': 'learn', '/opening-quiz': 'learn', '/achievements': 'progress', '/game-of-the-week': 'progress',
     '/analysis': 'analyse', '/database': 'analyse', '/stats': 'progress', '/report': 'progress', '/profile': 'progress' };
   var sec = SEC[path] || (/^\/rooms?\//.test(path) ? 'play' : undefined);
   nav.querySelectorAll('.nv-menu .nv-grp').forEach(function (g) { if (g.dataset.sec === sec) g.querySelector('.nv-top').classList.add('on'); });

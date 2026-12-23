@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#fffaf0">
 <title>CheckBlitz · Puzzles</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 var(--body); }
@@ -17,7 +17,7 @@ button { cursor:pointer; } button:disabled { opacity:.45; cursor:default; }
 button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:700; }
 .tabs { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 12px; }
 .tabs button { background:var(--panel); border-radius:999px; color:var(--muted); padding:8px 14px; }
-.tabcount { display:inline-block; min-width:18px; padding:0 5px; margin-left:4px; border-radius:9px; background:var(--bad); color:#fff; font-size:12px; font-weight:800; line-height:18px; }
+.tabcount { display:inline-block; min-width:18px; padding:0 5px; margin-left:4px; border-radius:9px; background:var(--bad); color:var(--panel); font-size:12px; font-weight:800; line-height:18px; }
 .tabs button.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:700; }
 .layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
 @media (min-width: 860px) { .layout { grid-template-columns:minmax(0,1fr) 340px; align-items:start; } }
@@ -53,7 +53,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .rushtop { font:700 15px ui-monospace,Menlo,monospace; background:var(--panel2); border-radius:8px; padding:6px 10px; margin-bottom:8px; display:flex; justify-content:space-between; }
 .marks { display:flex; flex-wrap:wrap; gap:4px; margin-top:8px; min-height:22px; }
 .marks i { display:inline-flex; width:22px; height:22px; border-radius:5px; align-items:center; justify-content:center; font-style:normal; font-size:12px; font-weight:800; color:var(--on-accent); }
-.marks i.ok { background:var(--good); } .marks i.no { background:var(--bad); color:#fff; }
+.marks i.ok { background:var(--good); } .marks i.no { background:var(--bad); color:var(--panel); }
 .strikes { font-size:20px; letter-spacing:4px; }
 table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tbl th { padding:5px 6px; text-align:left; border-bottom:1px solid var(--line); } .tbl th { color:var(--muted); font-weight:600; font-size:12px; }
 #promo { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:30; }

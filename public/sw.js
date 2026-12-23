@@ -1,7 +1,7 @@
 // CheckBlitz service worker: lets the site install as an app and keeps working without internet.
 // Pages: network first (so logins and updates always win), saved copy when offline.
 // Engines and puzzle data: kept after the first download. API calls: never cached.
-const VERSION = '30e01463b8ee';
+const VERSION = '9ecfab6afbee';
 const PAGES = 'rr-pages-v1';
 const ASSETS = 'rr-assets-' + VERSION;
 const PRECACHE = [
@@ -20,9 +20,9 @@ self.addEventListener('activate', e => {
 });
 
 const OFFLINE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CheckBlitz · offline</title><body style="font-family:system-ui;background:#1b1e23;color:#e8e6e3;padding:32px;max-width:520px;margin:auto">
+<title>CheckBlitz · offline</title><body style="font-family:system-ui;background:#fff6e2;color:#123a5c;padding:32px;max-width:520px;margin:auto">
 <h2>♜ You're offline</h2><p>This page hasn't been opened on this device yet, so there's no saved copy.
-Open it once while you're online and it will work offline next time.</p><p><a href="/" style="color:#7fb069">Go to the main page</a></p></body>`;
+Open it once while you're online and it will work offline next time.</p><p><a href="/" style="color:#0e6f82">Go to the main page</a></p></body>`;
 
 async function pageFirst(request) {
   const url = new URL(request.url);

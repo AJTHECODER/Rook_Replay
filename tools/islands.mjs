@@ -48,7 +48,7 @@ const DRAW = {
   endgames: (x, y) => isle(x, y, 106, 48) + `<ellipse cx="${x + 10}" cy="${y}" rx="60" ry="12" fill="#0002"/><path d="M${x - 32} ${y}l8-122h44l8 122z" fill="#fff"/><path d="M${x + 4} ${y - 122}h16l8 122h-24z" fill="#cfe3e6"/><path d="M${x - 29} ${y - 40}h55l-2-28h-51zM${x - 26} ${y - 90}h48l-2-24h-44z" fill="#ff6b4a"/><path d="M${x + 4} ${y - 40}h22l-2-28h-20zM${x + 4} ${y - 90}h18l-2-24h-16z" fill="#c9472b"/><path d="M${x - 34} ${y - 138}h64v16h-64zM${x - 34} ${y - 154}h14v18h-14zM${x - 9} ${y - 154}h14v18h-14zM${x + 16} ${y - 154}h14v18h-14z" fill="#123a5c"/>` + P('bP', x + 36, y - 48, 50),
   trophies: (x, y) => isle(x, y, 112, 50) + palm(x + 58, y - 4, .9) + palm(x - 66, y + 4, .7) + `<path d="M${x - 34} ${y - 22}h64v32h-64z" fill="#fff6e2"/><path d="M${x + 8} ${y - 22}h22v32h-22z" fill="#e0cda3"/><image href="/landing/trophy-gold-small.webp" x="${x - 52}" y="${y - 116}" width="98" height="98" preserveAspectRatio="xMidYMax"/>`,
 };
-const PLACES = { play: ['Play', '/'], puzzles: ['Puzzles', '/puzzles'], lessons: ['School', '/lessons'], endgames: ['Endgames', '/endgames'], trophies: ['Trophies', '/leagues'] };
+const PLACES = { play: ['Play', '/'], puzzles: ['Puzzles', '/puzzles'], lessons: ['School', '/school'], endgames: ['Endgames', '/endgames'], trophies: ['Trophies', '/leagues'] };
 const route = d => `<path d="${d}" stroke="#fff6e2" stroke-width="6" stroke-dasharray="2 17" stroke-linecap="round" fill="none"/>`;
 
 // playUrl: where the big board leads (visitors go through /guest, which starts a game without an account).

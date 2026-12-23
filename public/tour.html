@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23">
+<meta name="theme-color" content="#fffaf0">
 <title>CheckBlitz tour: every way to play and learn chess, in 3 minutes</title>
 <meta name="description" content="A 3-minute video tour of CheckBlitz: play Stockfish at your level, review your games, turn mistakes into puzzles, take lessons and practise endgames.">
 <link rel="canonical" href="__ORIGIN__/tour">
@@ -32,9 +32,8 @@
 }
 </script>
 <style>
-:root { --bg:#1b1e23; --panel:#24282f; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 var(--body); }
 a { color:var(--accent); }
 .wrap { max-width:960px; margin:0 auto; padding:24px 20px 60px; }
 .brand { font-size:20px; font-weight:800; text-decoration:none; color:var(--text); }
@@ -44,38 +43,30 @@ h3 { font-size:18px; margin:22px 0 4px; }
 h3 span { font-weight:400; font-size:15px; margin-left:4px; }
 p { margin:0 0 10px; }
 .muted { color:var(--muted); }
-video { width:100%; height:auto; aspect-ratio:16/9; display:block; margin:18px 0 20px; border-radius:14px; border:1px solid var(--line); background:#15181c; }
-.btn { display:inline-block; text-decoration:none; font-weight:700; border-radius:10px; padding:12px 20px; background:var(--accent); color:#102010; }
+video { width:100%; height:auto; aspect-ratio:16/9; display:block; margin:18px 0 20px; border-radius:14px; border:1px solid var(--line); background:var(--nav); }
+.btn { display:inline-block; text-decoration:none; font-weight:700; border-radius:99px; padding:12px 20px; background:var(--go); color:var(--on-go); }
 </style>
 <script>
-// Site colours: dark (default), light, or follow the device. Set from the 🎨 menu; saved in this browser.
+// Site colours: day (default), night, or follow the device. Set from the 🎨 menu; saved in this browser.
 (function () {
-  var t = 'dark'; try { t = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
+  var t = 'light'; try { t = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}
   if (t === 'auto') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', t);
-  var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'light') m.setAttribute('content', '#f2f3ef');
+  var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'dark') m.setAttribute('content', '#0c2f4d');
+  // Once per browser: the green board and Classic pieces were only the old starting choice, saved without being picked,
+  // so they move to the Islands board and pieces. Any other choice stays, and both can be picked again.
+  try {
+    var K = 'rook-replay-settings', s = JSON.parse(localStorage.getItem(K) || 'null');
+    if (s && !s.islands) {
+      if (s.theme === 'green') s.theme = 'islands';
+      if (s.pieces === 'cburnett') s.pieces = 'islands';
+      s.islands = 1; localStorage.setItem(K, JSON.stringify(s));
+    }
+  } catch (e) {}
 })();
 </script>
-<style>
-html[data-theme="light"] { --bg:#f2f3ef; --panel:#ffffff; --panel2:#eceee9; --text:#1d2125; --muted:#5d6570; --line:#d3d7dc; color-scheme:light; }
-html[data-theme="light"] body { background:var(--bg); color:var(--text); }
-html[data-theme="light"] .card, html[data-theme="light"] .panel, html[data-theme="light"] section.card { box-shadow:0 1px 3px rgba(20,30,40,.08); }
-html[data-theme="light"] .status.good { background:#e3f2da; color:#285c18; } html[data-theme="light"] .status.bad { background:#fbe3e0; color:#8c2418; }
-html[data-theme="light"] .muted { color:var(--muted); }
-html[data-theme="light"] .wrap a:not(.btn):not(.brand):not(.nv-top) { color:#3d7a28; }
-html[data-theme="light"] input, html[data-theme="light"] select, html[data-theme="light"] textarea { background:#fff; color:var(--text); border-color:var(--line); }
-html[data-theme="light"] button:not(.primary):not(.go):not([class*="nv-"]) { color:var(--text); }
-html[data-theme="light"] .goal.mate { background:#efe3fb; color:#5a2d86; } html[data-theme="light"] .goal.promote { background:#e0eefb; color:#20507e; } html[data-theme="light"] .goal.draw { background:#fbf0d4; color:#755a12; }
-html[data-theme="light"] .dstreak { background:#fff1e0; border-color:#f3c48c; } html[data-theme="light"] .dstreak .fire { color:#c46a00; }
-html[data-theme="light"] .stars-box { background:#fff7df; border-color:#f0d58a; }
-html[data-theme="light"] #coach-btn.on { background:#e2f1da; color:#285c18; }
-html[data-theme="light"] .b.on { background:linear-gradient(135deg, #fff4d6, #fff 60%); }
-html[data-theme="light"] .drill.on { background:#e8f3e1; }
-html[data-theme="light"] .ok { background:#e3f2da !important; color:#285c18 !important; }
-html[data-theme="light"] th.pro, html[data-theme="light"] td.pro { background:#fff4d6; } html[data-theme="light"] th.pro { color:#8a6200; }
-html[data-theme="light"] .verdict.win { background:#e3f2da; } html[data-theme="light"] .verdict.win .big { color:#285c18; }
-html[data-theme="light"] .verdict.loss { background:#fbe3e0; } html[data-theme="light"] .verdict.loss .big { color:#8c2418; }
-</style>
+<link rel="preload" href="/data/fonts/baloo-2.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/data/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
 <script>
 // Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
 (function () {
@@ -100,7 +91,7 @@ html[data-theme="light"] .verdict.loss { background:#fbe3e0; } html[data-theme="
 @media (max-width: 600px), (max-height: 500px) {
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size:16px !important; }
   /* Drawn by the site, not the phone: Safari's own drop-downs can ignore the site's colours and push the page wider than the screen. */
-  select { min-height:40px; max-width:100%; -webkit-appearance:none; appearance:none; background-color:var(--panel2, #2c313a); color:var(--text, #e8e6e3); border:1px solid var(--line, #3a404a); border-radius:8px;
+  select { min-height:40px; max-width:100%; -webkit-appearance:none; appearance:none; background-color:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px;
     padding:8px 30px 8px 12px; padding-right:30px !important; overflow:hidden; text-overflow:ellipsis; background-repeat:no-repeat !important; background-position:right 10px center !important; background-size:12px 8px !important;
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238a919b' stroke-width='2'/%3E%3C/svg%3E") !important; }
 }
@@ -109,15 +100,7 @@ html[data-theme="light"] .verdict.loss { background:#fbe3e0; } html[data-theme="
   .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
   .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
 }
-/* Light site theme (Board settings on the main page). Overrides the dark colours every page defines on :root. */
-html.light { --bg:#f3f4f6; --panel:#ffffff; --panel2:#eceef2; --text:#1c2128; --muted:#5b6470; --line:#d3d8df; --accent:#4e8a39; --bad:#c9372c; --warn:#a46a00; color-scheme: light; }
-html.light body { background:var(--bg); color:var(--text); }
-html.light .status.good, html.light .after { background:#e3f2dc !important; color:#244a17 !important; }
-html.light .status.bad { background:#fbe3e0 !important; color:#7a1f16 !important; }
-html.light button.primary, html.light .btn.primary { color:#fff !important; }
-html.light #install-sheet .box { background:#fff; color:#1c2128; }
 </style>
-<script>try { if ((JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}).site === 'light') document.documentElement.classList.add('light'); } catch (e) {}</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -127,12 +110,12 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
 <style>
 #install-sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px; }
 #install-sheet[hidden] { display:none; }
-#install-sheet .box { background:#24282f; color:#e8e6e3; border-radius:14px; padding:18px; max-width:420px; width:100%; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+#install-sheet .box { background:var(--panel); color:var(--text); border-radius:18px; padding:18px; max-width:420px; width:100%; font:15px/1.45 var(--body); box-shadow:0 10px 40px rgba(0,0,0,.5); }
 #install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
 #install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
 #install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
-#install-sheet .muted { color:#9aa0a8; font-size:13px; }
-#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:8px; border:0; background:#7fb069; color:#102010; font-weight:700; cursor:pointer; }
+#install-sheet .muted { color:var(--muted); font-size:13px; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:99px; border:0; background:var(--go); color:var(--on-go); font-weight:800; cursor:pointer; }
 .install-app[hidden] { display:none !important; }
 </style>
 <script>
@@ -177,10 +160,87 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   });
 })();
 </script>
+<style>
+/* The Chess islands look: every colour and letter shape of the site, in one place.
+   tools/build.mjs puts this file into every page, after the page's own styles. Pages use the names below, never plain colours.
+   Day is the default; night is the choice "Night" in the 🎨 menu (html[data-theme="dark"]). */
+@font-face { font-family:"Baloo 2"; src:url(/data/fonts/baloo-2.woff2) format("woff2"); font-weight:600 800; font-display:swap; }
+@font-face { font-family:Nunito; src:url(/data/fonts/nunito.woff2) format("woff2"); font-weight:400 900; font-display:swap; }
+:root {
+  color-scheme:light;
+  --bg:#fff6e2; --panel:#ffffff; --panel2:#e4f3f2; --text:#123a5c; --muted:#4c677d; --line:#d3dcd0; --edge:#ecd9ad;
+  --nav:#fffaf0; --accent:#0e6f82; --on-accent:#ffffff;
+  --go:#ff6b4a; --on-go:#3b0f05; --go-edge:#b93a1f;
+  --good:#1c7a4c; --good-bg:#d3efe2; --good-ink:#125038; --good-line:#7cc6a4;
+  --bad:#bf3a20; --bad-bg:#ffe0d8; --bad-ink:#86260f;
+  --warn:#8a5a00; --gold:#8a5a00; --warn-bg:#fff0c2; --warn-ink:#664400; --warn-line:#e6c25c;
+  --blue-bg:#d8ecf7; --blue-ink:#164c74; --purple-bg:#ebe1fa; --purple-ink:#54308a;
+  --sun:#ffc93c; --on-sun:#3a2a00;
+  --win:#1c7a4c; --draw:#4c677d; --loss:#bf3a20; --blue:#ff6b4a;
+  --light:#e3f5f1; --dark:#4fb0bf; --last-light:#ffe27a; --last-dark:#ffc93c; --hint:#7a3ff2; --mark:rgba(12,47,77,.45);
+  --sky-1:#8fd8ea; --sky-2:#dcf4ee; --sea-1:#7ad3d8; --sea-2:#3fb7c8; --sea-3:#1a8fae; --cloud:#ffffff; --sun-moon:#ffd84f; --far-land:#7cc7c2; --on-sea:#0c2f4d; --note:#06213a;
+  --shore:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='130' viewBox='0 0 800 130'><path d='M0 28q50-26 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V130H0z' fill='%237ad3d8'/><ellipse cx='170' cy='59' rx='69.6' ry='17.4' fill='%23c9f3ea' opacity='.6'/><path d='M112 52q17.4 24.36 58 24.36t58-24.36z' fill='%23d99a57'/><ellipse cx='170' cy='52' rx='58' ry='15.66' fill='%23fbe2a4'/><ellipse cx='170' cy='51' rx='49.88' ry='12.76' fill='%238fd06a'/><path d='M156 50l3-34h22l3 34z' fill='%23fff'/><path d='M157.500 34l1-11h23l1 11z' fill='%23ff6b4a'/><path d='M154 6h7v6h5V6h8v6h5V6h7v11h-32z' fill='%23123a5c'/><ellipse cx='585' cy='65' rx='52.8' ry='13.2' fill='%23c9f3ea' opacity='.6'/><path d='M541 58q13.2 18.48 44 18.48t44-18.48z' fill='%23d99a57'/><ellipse cx='585' cy='58' rx='44' ry='11.88' fill='%23fbe2a4'/><ellipse cx='585' cy='57' rx='37.839999999999996' ry='9.68' fill='%238fd06a'/><path d='M583 56q0-22 9-36l4 2q-8 14-7 34z' fill='%23a0653a'/><path d='M594 22q-20-12-30 4 16-6 30-4zM594 22q-8-20-26-14 18 2 26 14zM594 22q6-20 24-14-16 4-24 14zM594 22q20-8 28 8-14-8-28-8z' fill='%2323804f'/><path transform='translate(-40 46)' d='M0 28q50-26 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V130H0z' fill='%233fb7c8'/><path transform='translate(-75 74)' d='M0 28q50-26 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V130H0z' fill='%231a8fae'/></svg>") center bottom/800px 130px repeat-x;
+  --head:"Baloo 2",Nunito,system-ui,sans-serif; --body:Nunito,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+}
+html[data-theme="dark"] {
+  color-scheme:dark;
+  --bg:#0a2740; --panel:#123856; --panel2:#1b4767; --text:#eaf6f5; --muted:#a6c3d1; --line:#2f5d7c; --edge:#061c2f;
+  --nav:#0c2f4d; --accent:#6ed3dc; --on-accent:#06283a;
+  --go:#ff7d5e; --on-go:#2e0c04; --go-edge:#b0452b;
+  --good:#7fdcae; --good-bg:#12503f; --good-ink:#c9f5df; --good-line:#2f8a69;
+  --bad:#ff9a84; --bad-bg:#5a2622; --bad-ink:#ffd3c8;
+  --warn:#ffd166; --gold:#ffd166; --warn-bg:#4d4018; --warn-ink:#ffe9ae; --warn-line:#8f7526;
+  --blue-bg:#1c4d74; --blue-ink:#cfe8fb; --purple-bg:#45307a; --purple-ink:#e6d9ff;
+  --sky-1:#071a33; --sky-2:#15486b; --sea-1:#1d5f7e; --sea-2:#14506f; --sea-3:#0a2f4d; --cloud:#3d6a8a; --sun-moon:#fdf3cf; --far-land:#123f5c; --on-sea:#f2fbfa; --note:#f2fbfa;
+  --shore:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='130' viewBox='0 0 800 130'><path d='M0 28q50-26 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V130H0z' fill='%231d5f7e'/><ellipse cx='170' cy='59' rx='69.6' ry='17.4' fill='%23c9f3ea' opacity='.6'/><path d='M112 52q17.4 24.36 58 24.36t58-24.36z' fill='%23d99a57'/><ellipse cx='170' cy='52' rx='58' ry='15.66' fill='%23fbe2a4'/><ellipse cx='170' cy='51' rx='49.88' ry='12.76' fill='%238fd06a'/><path d='M156 50l3-34h22l3 34z' fill='%23fff'/><path d='M157.500 34l1-11h23l1 11z' fill='%23ff6b4a'/><path d='M154 6h7v6h5V6h8v6h5V6h7v11h-32z' fill='%23123a5c'/><ellipse cx='585' cy='65' rx='52.8' ry='13.2' fill='%23c9f3ea' opacity='.6'/><path d='M541 58q13.2 18.48 44 18.48t44-18.48z' fill='%23d99a57'/><ellipse cx='585' cy='58' rx='44' ry='11.88' fill='%23fbe2a4'/><ellipse cx='585' cy='57' rx='37.839999999999996' ry='9.68' fill='%238fd06a'/><path d='M583 56q0-22 9-36l4 2q-8 14-7 34z' fill='%23a0653a'/><path d='M594 22q-20-12-30 4 16-6 30-4zM594 22q-8-20-26-14 18 2 26 14zM594 22q6-20 24-14-16 4-24 14zM594 22q20-8 28 8-14-8-28-8z' fill='%2323804f'/><path transform='translate(-40 46)' d='M0 28q50-26 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V130H0z' fill='%2314506f'/><path transform='translate(-75 74)' d='M0 28q50-26 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V130H0z' fill='%230a2f4d'/></svg>") center bottom/800px 130px repeat-x;
+  --win:#7fdcae; --draw:#a6c3d1; --loss:#ff9a84; --blue:#ff7d5e;
+}
+html, body { background:var(--bg); color:var(--text); }
+body { font-family:var(--body); font-weight:500; }
+b, strong { font-weight:800; }
+h1, h2, h3, .brand, .nv-brand, button.primary, .btn.primary { font-family:var(--head); font-weight:800; letter-spacing:0; text-transform:none; }
+h1 { line-height:1.1; }
+a { color:var(--accent); }
+input, select, textarea { color:var(--text); }
+button.primary:not([class*="nv-"]), .btn.primary { background:var(--go); border-color:var(--go); color:var(--on-go); border-radius:99px; box-shadow:0 3px 0 var(--go-edge); }
+button.primary:not(:disabled):active, .btn.primary:active { transform:translateY(2px); box-shadow:0 1px 0 var(--go-edge); }
+/* Boxes and drop-downs that a page gives no style of its own. */
+:where(select, textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file])) { font:inherit; background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
+:where(input[type=checkbox], input[type=radio], input[type=range]) { accent-color:var(--accent); }
+:focus-visible { outline:3px solid var(--hint); outline-offset:2px; }
+.card { border-radius:18px; box-shadow:0 4px 0 var(--edge); }
+.sq.last.light { background:var(--last-light); } .sq.last.dark { background:var(--last-dark); }
+/* Move ratings are little flags. */
+.badge[style*="background"], .mvb[style*="background"], .sq .sq-rate, .bril, .tile .bril { border-radius:0; border-left:3px solid #123a5c; color:#0b2338 !important; padding:0 9px 0 5px; clip-path:polygon(0 0,100% 0,82% 50%,100% 100%,0 100%); box-shadow:none; }
+.badge[style*="background"] { min-width:26px; height:19px; }
+.bril, .tile .bril { width:auto; background:#b79cff; }
+/* Pages end at the sea. */
+#cb-nav { border-bottom:0 !important; box-shadow:0 3px 0 var(--edge); }
+/* The picture of the islands (tools/islands.mjs). */
+.isles { position:relative; overflow:hidden; background:var(--sea-3); color:var(--on-sea); }
+.isles > svg.is-wide, .isles > svg.is-tall { display:block; width:100%; height:auto; }
+.isles > svg.is-tall { display:none; }
+.isles .say { position:absolute; z-index:1; left:3.4%; top:16%; width:min(28%, 390px); }
+.isles .say h1 { font-size:clamp(34px, 4.7vw, 66px); line-height:.98; margin:0; } .isles .say p { font-size:clamp(15px, 1.5vw, 20px); font-weight:700; line-height:1.4; margin:12px 0 0; }
+.isles text { font-family:var(--head); }
+.is-place .is-name { transition:translate .15s; } .is-place:hover .is-name, .is-place:focus-visible .is-name { translate:0 -5px; } .is-place:hover .is-pill, .is-place:focus-visible .is-pill { fill:#ffc93c; }
+.is-place:focus-visible { outline:none; } .is-place:focus-visible .is-pill { stroke:#7a3ff2; stroke-width:5; }
+.is-boat { animation:isboat 5s ease-in-out infinite alternate; } @keyframes isboat { from { transform:rotate(-2deg); } to { transform:translateY(-5px) rotate(2deg); } }
+@media (prefers-reduced-motion:reduce) { .is-boat { animation:none; } .is-place .is-name { transition:none; } }
+/* Small laptops: only the title, the button and the note, or they would run into the school. */
+@media (min-width:761px) and (max-width:1200px) { .isles .say { top:14%; } .isles:has(.ctas) .say p:not(.note) { display:none; } .isles .ctas { margin-top:14px !important; } }
+@media (max-width:760px) {
+  .isles > svg.is-wide { display:none; } .isles > svg.is-tall { display:block; }
+  .isles .say { position:static; width:auto; padding:24px 20px 10px; background:var(--sky-2); } .isles .say h1 { font-size:clamp(34px, 11.5vw, 46px); } .isles .say p { font-size:17px; }
+}
+/* Pages end at the sea. */
+body:has(> #cb-nav):not(:has(.isles, .shelf, #school)) { position:relative; min-height:100vh; min-height:100dvh; padding-bottom:178px; }
+body:has(> #cb-nav):not(:has(.isles, .shelf, #school))::after { content:""; position:absolute; left:0; right:0; bottom:0; height:130px; background:var(--shore); pointer-events:none; }
+</style>
 </head>
 <body>
 <main class="wrap">
-<a class="brand" href="/">♜ CheckBlitz</a>
+<a class="brand" href="/"><svg viewBox="0 0 40 40" width="30" height="30" style="vertical-align:-8px;margin-right:8px" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg>CheckBlitz</a>
 <h1>A tour of CheckBlitz in 3 minutes</h1>
 <p class="muted">Every way to play, practise and learn chess on the site. With voice and captions.</p>
 <video controls playsinline preload="metadata" poster="/landing/tour.webp" width="1920" height="1080" aria-label="A narrated, captioned tour of CheckBlitz: playing, game review, puzzles, lessons, analysis and progress">

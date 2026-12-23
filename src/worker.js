@@ -6,6 +6,8 @@ import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { cleanCoach } from './coach-avatar.js';
 import { RUNGS } from './ladder-data.js';
+import { COURSE, applyEvent, cleanState, landFor, newState, placeOfLesson, topicLock } from './school-core.js';
+import { BOTS } from './bots.js';
 import { closeSeasons, ensureLeagueTables, leagueOf, leaguePage } from './leagues.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
@@ -607,6 +609,7 @@ async function adminDeleteUser(env, admin, id) {
   await ensureSocialTables(env);
   await ensureLeagueTables(env);
   await ensureTraining(env);
+  await ensureSchool(env);
   await ensureSurvival(env);
   await cancelChallenges(env, 'from_id = ?2 OR to_id = ?2', uid);
   await env.DB.batch([
@@ -627,6 +630,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare('DELETE FROM notices WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM league_results WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM training WHERE user_id = ?').bind(uid),
+    env.DB.prepare('DELETE FROM school WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM games WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM puzzle_survival WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM username_changes WHERE user_id = ?').bind(uid),
@@ -3271,6 +3275,60 @@ async function reviewedMark(request, env, user) {
   return json({ ok: true, totals: await brilliantTotals(env, user.id) });
 }
 
+// ------------------------------------------------------------ API: the chess school (/school)
+// The rules are in school-core.js. Progress is one JSON document per player; lessons finished here and on the
+// Lessons page are the same ones, and a bot is beaten when a won game against it is saved.
+let schoolTable = false;
+async function ensureSchool(env) {
+  if (schoolTable) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS school (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, ver INTEGER NOT NULL, updated_at INTEGER NOT NULL)').run();
+  schoolTable = true;
+}
+const SCHOOL_BOTS = COURSE.map(k => k.bot);
+async function schoolData(env, user) {
+  await Promise.all([ensureSchool(env), ensureFeatureTables(env)]);
+  const [{ pro }, row, done, wins] = await Promise.all([
+    planOf(env, user),
+    env.DB.prepare('SELECT data FROM school WHERE user_id = ?').bind(user.id).first(),
+    env.DB.prepare('SELECT lesson_id AS id FROM lesson_done WHERE user_id = ?').bind(user.id).all(),
+    // A clean enough win: the bot itself at its own strength, from the normal start, without hints. Take-backs are fine.
+    env.DB.prepare(`SELECT DISTINCT json_extract(extra, '$.bot') AS bot FROM games WHERE user_id = ? AND result = 'win' AND variant = 'standard' AND json_valid(extra)
+      AND (${SCHOOL_BOTS.map(b => `(json_extract(extra, '$.bot') = '${b}' AND preset = 'e${BOTS[b].elo}')`).join(' OR ')})
+      AND COALESCE(json_extract(extra, '$.hints'), 0) = 0 AND COALESCE(json_extract(extra, '$.odds'), 'none') = 'none'`).bind(user.id).all(),
+  ]);
+  return { pro, state: row ? JSON.parse(row.data) : null, lessons: done.results.map(r => r.id).filter(placeOfLesson), bots: SCHOOL_BOTS.map(b => wins.results.some(w => w.bot === b)) };
+}
+// One thing the player did: { today, ev } (see applyEvent). 'start' and 'adopt' only count when there is no progress yet.
+async function schoolStep(request, env, user) {
+  const b = await readJson(request), ev = b.ev && typeof b.ev === 'object' ? b.ev : {};
+  if (!validDay(b.today)) return err('Bad day.');
+  await Promise.all([ensureSchool(env), ensureFeatureTables(env)]);
+  const { pro } = await planOf(env, user), who = { guest: false, pro };
+  const finished = ids => ids.length ? env.DB.batch(ids.map(id => env.DB.prepare('INSERT OR IGNORE INTO lesson_done (user_id, lesson_id, created_at) VALUES (?, ?, ?)').bind(user.id, id, now()))) : null;
+  const mayRead = id => { const p = placeOfLesson(id); return p && !topicLock(who, ...p); };
+  if (ev.kind === 'start' || ev.kind === 'adopt') {
+    const lvl = Number.isInteger(ev.lvl) && ev.lvl >= 100 && ev.lvl <= 3000 ? ev.lvl : null, S = ev.kind === 'start' ? newState(landFor(lvl), lvl) : cleanState(ev.state);
+    if (!S) return err('Bad progress.');
+    const made = await env.DB.prepare('INSERT OR IGNORE INTO school (user_id, data, ver, updated_at) VALUES (?, ?, 1, ?)').bind(user.id, JSON.stringify(S), now()).run();
+    if (ev.kind === 'adopt' && made.meta.changes) await finished((Array.isArray(ev.lessons) ? ev.lessons : []).filter(id => typeof id === 'string' && mayRead(id)).slice(0, 60));
+    return json(await schoolData(env, user));
+  }
+  // Two windows can be open: when the other one saved first, take its progress and add this step to it.
+  for (let i = 0; i < 4; i++) {
+    const row = await env.DB.prepare('SELECT data, ver FROM school WHERE user_id = ?').bind(user.id).first();
+    if (!row) return err('Start the school first.');
+    const S = JSON.parse(row.data);
+    if (ev.kind === 'lesson') {
+      const p = placeOfLesson(ev.id);
+      if (!p || p[0] > S.open || !mayRead(ev.id)) return err('That lesson is not open.');
+      await finished([ev.id]);
+    } else { const no = applyEvent(S, ev, who, b.today); if (no) return err(no); }
+    const saved = await env.DB.prepare('UPDATE school SET data = ?, ver = ver + 1, updated_at = ? WHERE user_id = ? AND ver = ?').bind(JSON.stringify(S), now(), user.id, row.ver).run();
+    if (saved.meta.changes) return json({ ok: true });
+  }
+  return err('Please try again.', 503);
+}
+
 // ------------------------------------------------------------ API: blindfold training records (per level)
 let blindfoldTable = false;
 async function ensureBlindfold(env) {
@@ -3413,6 +3471,8 @@ async function handleApi(request, env, path) {
     await env.DB.prepare('UPDATE puzzle_stats SET rating = ?, updated_at = ? WHERE user_id = ?').bind(r, now(), user.id).run();
     return json({ ok: true, rating: r });
   }
+  if (path === '/api/school' && method === 'GET') return json(await schoolData(env, user));
+  if (path === '/api/school' && method === 'POST') return schoolStep(request, env, user);
   if (path === '/api/training' && method === 'GET') return json(await trainingData(env, user, new URL(request.url).searchParams.get('today')));
   if (path === '/api/training' && method === 'POST') return trainingStart(request, env, user);
   if (path === '/api/training/step' && method === 'POST') return trainingStep(request, env, user);
@@ -3515,7 +3575,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
-const GUEST_PAGES = new Set(['/', '/islands', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
+const GUEST_PAGES = new Set(['/', '/islands', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
 // ------------------------------------------------------------ visitor stats
 // One row per page view (pages only, not files or API calls), kept for 120 days, shown on the admin page.
 // No cookies and no IP addresses are stored: a visitor is a hash of address + browser + day, so the same
@@ -4153,7 +4213,7 @@ async function handle(request, env, ctx) {
     if (path === '/videos' || path === '/videos/') return Response.redirect(new URL('/puzzles', request.url).toString(), 302);
     { const vm = path.match(/^\/v\/(\d+)$/); if (vm && env.DB) return videoPuzzlePage(env, request, parseInt(vm[1], 10)); }
     { const gm = path.match(/^\/games\/(\d+)(?:-[a-z0-9-]*)?$/); if (gm && env.DB) return gamePage(env, request, parseInt(gm[1], 10)); }
-    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /tour$\nAllow: /video/\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /school$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /tour$\nAllow: /video/\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${url.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${url.origin}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
@@ -4182,7 +4242,7 @@ async function handle(request, env, ctx) {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/guest' || clean === '/' || clean === '/islands' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/islands' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -4236,6 +4296,7 @@ async function handle(request, env, ctx) {
     if (clean === '/blindfold') return page(env, request, '/blindfold');
     if (clean === '/report') return page(env, request, '/report');
     if (clean === '/training') return page(env, request, '/training');
+    if (clean === '/school') return page(env, request, '/school');
     if (clean === '/pro') {
       // When payments are switched on, the Pro page loads Razorpay's checkout from razorpay.com, which the
       // cross-origin isolation headers would block; the Pro page doesn't use the engine, so it goes without them.

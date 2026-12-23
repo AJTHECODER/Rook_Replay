@@ -161,6 +161,7 @@ CREATE TABLE IF NOT EXISTS room_wrong_codes (user_id INTEGER NOT NULL, t INTEGER
 CREATE INDEX IF NOT EXISTS idx_room_wrong_codes ON room_wrong_codes(user_id, t);
 
 -- Today's practice: one row per player and day, with its steps and how each one went (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS school (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, ver INTEGER NOT NULL, updated_at INTEGER NOT NULL); -- chess school progress (src/school-core.js)
 CREATE TABLE IF NOT EXISTS training (user_id INTEGER NOT NULL, day TEXT NOT NULL, plan TEXT NOT NULL, results TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, day));
 
 -- Short messages for one player, such as "the problem you wrote about is fixed" (also created automatically by the Worker).
