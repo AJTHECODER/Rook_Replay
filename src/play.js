@@ -7,6 +7,7 @@ import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop, vo
 import { destsFor } from './moves.js';
 import { audioContext } from './sound.js';
 import { openWinCard } from './win-card.js';
+import { boardAfter, premoveTargets, makePremove, playable, markPremoves, premoveNote } from './premoves.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,6 +26,31 @@ function beep(f, d, g = 0.1) {
   if (readSettings().sound === false || !volume()) return;
   try { const actx = audioContext(); const t = actx.currentTime, o = actx.createOscillator(), gn = actx.createGain();
     o.type = 'triangle'; o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02); } catch (e) {}
+}
+
+// ---------------------------------------------------------------- pre-moves (premoves.js)
+let premoves = [], sent = null, sends = 0; // sent: the move the server is being told about
+const canPremove = () => !!S && S.status === 'active' && !!S.you && pos().turn !== S.you && readSettings().premove !== false;
+const shownBoard = () => (premoves.length ? boardAfter(pos(), S.you, premoves) : pos().board);
+// Where the picked-up piece can go: now, or as a pre-move.
+function pick(sq) {
+  const p = sq === null ? null : shownBoard().get(sq);
+  selected = p && p.color === S.you && (myTurn() || canPremove()) ? sq : null;
+  targets = selected === null ? new Map() : myTurn() ? destsFor(pos(), sq) : new Map([...premoveTargets(pos(), S.you, premoves, sq)].map(to => [to, to]));
+}
+function go(from, to) {
+  if (myTurn()) { moveTo(from, targets.get(to)); return; }
+  premoves.push(makePremove(pos(), S.you, premoves, from, to)); quiet = 0;
+  pick(null); render();
+}
+// On your turn: play the first queued move if it is legal now, or else drop them all.
+function playPremove() {
+  if (!premoves.length || sending || !myTurn()) return;
+  const [first, ...rest] = premoves, found = playable(pos(), S.you, first, destsFor(pos(), first.from));
+  if (!found) { premoves = []; pick(selected); render(); return; }
+  premoves = rest;
+  markDragDrop(); // it already stands there: no sliding
+  commit(normalizeMove(pos(), { from: first.from, to: found.move, promotion: found.promotion }), first);
 }
 
 // ---------------------------------------------------------------- lobby
@@ -63,7 +89,11 @@ function apply(j) {
   if (prevChat !== null && (S.chat || []).length > prevChat && S.chat[S.chat.length - 1].who !== S.you && !chatMuted) beep(880, 0.08);
   if (prevStatus === null || (!prevYou && S.you)) flipped = S.you === 'black';
   chatUpdate();
+  if (S.status !== 'active') premoves = [];
+  pick(selected);
+  if (myTurn() && premoves.length && mvs.length && shownBoard().get(mvs[mvs.length - 1].to)?.color === S.you) markDragDrop(); // their piece is covered by yours
   render();
+  playPremove();
 }
 function fmt(ms) {
   if (ms < 10000) return (Math.max(0, ms) / 1000).toFixed(1);
@@ -88,6 +118,7 @@ function renderClocks() {
 function render() {
   if (!S) return;
   const p = pos(), last = mvs.length ? mvs[mvs.length - 1] : null;
+  const shown = shownBoard(), pre = premoves.length || !myTurn();
   const frag = document.createDocumentFragment();
   const checkSq = p.isCheck() ? p.board.kingOf(p.turn) : undefined;
   for (let vr = 0; vr < 8; vr++) for (let vf = 0; vf < 8; vf++) {
@@ -96,11 +127,12 @@ function render() {
     d.className = 'sq ' + ((rank + file) % 2 ? 'light' : 'dark');
     d.dataset.sq = makeSquare(sq);
     if (last && (sq === last.from || sq === last.to)) d.classList.add('last');
-    if (sq === selected) d.classList.add('sel');
+    if (sq === selected) d.classList.add(pre ? 'pre' : 'sel');
+    markPremoves(d, sq, premoves);
     if (sq === checkSq) d.classList.add('check');
-    const pc0 = p.board.get(sq);
-    if (pc0) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(pc0.color, pc0.role)}")`; d.appendChild(pc); }
-    if (targets.has(sq)) d.classList.add(pc0 && pc0.color !== p.turn ? 'cap' : 'dot');
+    const pc0 = shown.get(sq);
+    if (pc0) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(pc0.color, pc0.role)}")`; if (press && press.ghost && press.sq === sq) pc.style.opacity = '0.25'; d.appendChild(pc); }
+    if (targets.has(sq)) d.classList.add(pre ? 'pdot' : pc0 && pc0.color !== p.turn ? 'cap' : 'dot');
     if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; d.appendChild(s); }
     if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
     frag.appendChild(d);
@@ -141,7 +173,7 @@ function render() {
   $('b-draw').textContent = S.drawOffer === S.you ? '½ Draw offered' : '½ Offer draw';
   let st;
   if (S.status === 'waiting') st = S.challenge && S.challenge.to ? `Waiting for ${S.challenge.to}…` : S.challenge && !S.challenge.forYou ? 'This challenge is for someone else' : S.creator ? 'Waiting for your friend to join…' : S.room && !S.room.id ? 'This challenge is for people in a room' : 'You have been invited';
-  else if (S.status === 'active') st = !S.you ? 'Watching' : myTurn() ? (p.isCheck() ? 'Your move — you are in check!' : 'Your move') : `Waiting for ${S[S.you === 'white' ? 'black' : 'white']}…`;
+  else if (S.status === 'active') st = !S.you ? 'Watching' : myTurn() ? (p.isCheck() ? 'Your move — you are in check!' : 'Your move') : `Waiting for ${S[S.you === 'white' ? 'black' : 'white']}…${premoveNote(premoves)}`;
   else st = 'Game over';
   $('status-text').textContent = st;
   let html = '', num = 1;
@@ -175,7 +207,7 @@ function chatSetup() {
   $('chat-btns').addEventListener('click', async e => {
     const b = e.target.closest('button[data-m]'); if (!b || !S) return;
     for (const x of $('chat-btns').querySelectorAll('button')) x.disabled = true;
-    try { apply(await api(`/api/online/${S.id}/chat`, { m: +b.dataset.m })); } catch (err) { $('status-text').textContent = err.message; }
+    try { const before = sends, j = await api(`/api/online/${S.id}/chat`, { m: +b.dataset.m }); if (before === sends) apply(j); } catch (err) { $('status-text').textContent = err.message; }
     setTimeout(() => { for (const x of $('chat-btns').querySelectorAll('button')) x.disabled = false; }, 1500);
   });
   $('chat-mute').onclick = () => { chatMuted = !chatMuted; try { localStorage.setItem('cb-chat-muted', chatMuted ? '1' : '0'); } catch (e) {} chatUpdate(); };
@@ -183,21 +215,35 @@ function chatSetup() {
 let quiet = 0, lastVer = null; // polls in a row with no change
 async function poll() {
   clearTimeout(pollT);
-  try { if (!sending) apply(await api(`/api/online/${S ? S.id : gameId()}?ver=${S ? S.ver : -1}&chat=${S ? S.chatN || 0 : 0}`)); } catch (e) { if (e.message !== 'login') $('status-text').textContent = e.message; }
+  const before = sends;
+  try {
+    if (!sending) { const j = await api(`/api/online/${S ? S.id : gameId()}?ver=${S ? S.ver : -1}&chat=${S ? S.chatN || 0 : 0}`); if (before === sends) apply(j); } // an answer from before your move is out of date
+  } catch (e) { if (e.message !== 'login') $('status-text').textContent = e.message; }
   // How often to check for the other player's move. Each check is one request to the server, and the free
   // plan allows 100,000 a day, so: quick while waiting for their move (slowing down from 1.2 s to 3 s while
-  // nothing changes), every 4 s on your own move, every 3 s in the lobby and every 10 s in a hidden tab.
+  // nothing changes), every second while pre-moves are waiting, every 4 s on your own move, every 3 s in the lobby and every 10 s in a hidden tab.
   if (S && S.ver + ':' + S.chatN === lastVer) quiet++; else quiet = 0;
   lastVer = S ? S.ver + ':' + S.chatN : null;
   const theirMove = S && S.status === 'active' && !myTurn();
-  const wait = document.hidden ? 10000 : theirMove ? Math.min(3000, 1200 * Math.pow(1.15, quiet)) : S && S.status === 'active' ? 4000 : 3000;
+  const wait = document.hidden ? 10000 : theirMove && premoves.length ? 1000 : theirMove ? Math.min(3000, 1200 * Math.pow(1.15, quiet)) : S && S.status === 'active' ? 4000 : 3000;
   if (!S || S.status === 'waiting' || S.status === 'active' || (S.status !== 'active' && !S.rematch)) pollT = setTimeout(poll, wait);
 }
 const gameId = () => location.pathname.split('/')[2];
 async function send(action, body = {}) {
-  sending = true;
-  try { apply(await api(`/api/online/${S.id}/${action}`, body)); } catch (e) { try { apply(await api(`/api/online/${S.id}`)); } catch (e2) {} $('status-text').textContent = e.message; }
-  sending = false; poll();
+  sending = true; sends++;
+  try { apply(await api(`/api/online/${S.id}/${action}`, body)); } catch (e) { try { apply(await api(`/api/online/${S.id}`)); } catch (e2) { S.ver = -1; premoves = []; sent = null; } $('status-text').textContent = e.message; }
+  sending = false;
+  if (action === 'move') moveAnswered();
+  playPremove();
+  poll();
+}
+// The server can turn a move down, for example because a draw offer arrived at the same moment: try a pre-move
+// again a few times. Pre-moves lined up after a move that wasn't played no longer make sense.
+function moveAnswered() {
+  const m = sent; sent = null;
+  if (!m || S.moves.length >= m.plies) return;
+  premoves = m.premove && m.tries < 3 ? [Object.assign(m.premove, { tries: m.tries + 1 }), ...premoves] : [];
+  pick(selected); render();
 }
 async function moveTo(from, to) {
   const p = pos(), pc = p.board.get(from);
@@ -205,10 +251,14 @@ async function moveTo(from, to) {
   if (pc && pc.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0)) { promotion = await askPromotion(pc.color); if (!promotion) { render(); return; } }
   const n = normalizeMove(p, { from, to, promotion });
   if (!p.isLegal(n)) return;
-  selected = null; targets = new Map();
+  pick(null);
+  commit(n);
+}
+function commit(n, premove) {
   // Show the move straight away, then confirm with the server.
   const u = makeUci(n), ver = S.ver;
-  S.moves = S.moves.concat([u]); rebuild(); render(); beep(330, 0.06);
+  S.moves = S.moves.concat([u]); rebuild(); pick(selected); render(); beep(330, 0.06);
+  sent = { plies: S.moves.length, premove, tries: premove && premove.tries || 0 };
   send('move', { uci: u, ver });
 }
 function askPromotion(c) {
@@ -226,14 +276,13 @@ let press = null;
 function setupInput() {
   const board = $('board');
   board.addEventListener('pointerdown', e => {
-    if (!myTurn() || sending) return;
+    if (e.button > 0 || !(canPremove() || (myTurn() && !sending))) return;
     const sq = sqAt(e.clientX, e.clientY); if (sq === undefined) return;
-    const p = pos();
-    if (selected !== null && targets.has(sq)) { e.preventDefault(); moveTo(selected, targets.get(sq)); return; }
-    const pc = p.board.get(sq);
-    if (!pc || pc.color !== p.turn) { selected = null; targets = new Map(); render(); return; }
+    if (selected !== null && targets.has(sq)) { e.preventDefault(); go(selected, sq); return; }
+    const pc = shownBoard().get(sq);
+    if (!pc || pc.color !== S.you) { if (selected === null) premoves = []; pick(null); render(); return; } // a second tap elsewhere calls the pre-moves off
     e.preventDefault();
-    selected = sq; targets = destsFor(p, sq); render();
+    pick(sq); render();
     const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
     press = { sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
     board.setPointerCapture && board.setPointerCapture(e.pointerId);
@@ -250,9 +299,10 @@ function setupInput() {
   board.addEventListener('pointerup', e => {
     if (!press) return;
     const p = press; press = null;
-    if (p.ghost) { p.ghost.remove(); const to = sqAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) { markDragDrop(); moveTo(p.sq, targets.get(to)); } else render(); }
+    if (p.ghost) { p.ghost.remove(); const to = sqAt(e.clientX, e.clientY); if (to !== undefined && selected === p.sq && targets.has(to)) { markDragDrop(); go(p.sq, to); } else render(); }
   });  board.addEventListener('pointercancel', () => { if (press && press.ghost) press.ghost.remove(); press = null; render(); });
-
+  // The right mouse button calls the pre-moves off.
+  board.addEventListener('contextmenu', e => { if (e.pointerType !== 'touch' && premoves.length) { e.preventDefault(); premoves = []; pick(null); render(); } });
 }
 // Share a win as a picture (win-card.js). It can go anywhere, so it doesn't name the friend who lost.
 const won = () => S.status === 'finished' && !!S.you && S.result === (S.you === 'white' ? '1-0' : '0-1') && mvs.length > 0;

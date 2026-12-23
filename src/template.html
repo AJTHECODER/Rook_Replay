@@ -157,6 +157,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 #rv-share-out input { flex: 1; min-width: 160px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
 .sq.pre::before { content: ""; position: absolute; inset: 0; background: rgba(61, 139, 253, .42); z-index: 0; pointer-events: none; }
 .sq.pdot::after { content: ""; position: absolute; left: 38%; top: 38%; width: 24%; height: 24%; border-radius: 50%; background: rgba(61, 139, 253, .55); z-index: 2; pointer-events: none; }
+.pnum { position: absolute; right: 4%; top: 4%; min-width: 30%; padding: 0 2px; border-radius: 99px; background: #2563c9; color: #fff; font-size: 11px; line-height: 1.45; font-weight: 700; text-align: center; z-index: 3; pointer-events: none; }
 .rp { background: var(--panel2); border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; }
 .rp-h { font-weight: 800; margin-bottom: 6px; }
 .rp-phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .rp-phases div { background: var(--panel); border-radius: 8px; padding: 6px 8px; }
@@ -324,7 +325,7 @@ html[data-theme="light"] .coach-talk .ct-bub.warn { background:#fbe3e0; } html[d
       <label class="check-row"><input type="checkbox" id="auto-review"> Review each game automatically when it ends</label>
       <label class="check-row"><input type="checkbox" id="count-past"> Count brilliant moves in my past games (in the background)</label>
       <div class="row"><label for="review-depth">Review</label><select id="review-depth"></select></div>
-      <label class="check-row"><input type="checkbox" id="premove"> Premoves: tap a move while Stockfish is thinking</label>
+      <label class="check-row"><input type="checkbox" id="premove"> Pre-moves: line up moves while your opponent is thinking (tap an empty square to cancel them)</label>
       <label class="check-row" id="autoflip-row" style="margin-top:6px"><input type="checkbox" id="autoflip"> Two players: turn the board after each move</label>
       <div class="muted" style="font-size:12px;margin-top:8px">Tap a piece then a square, or drag it.</div>
     </details>

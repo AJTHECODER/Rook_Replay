@@ -13,7 +13,6 @@ import { useQuota, limitHtml } from './plan.js';
 import { describeTactic } from './tactics.js';
 import { hangingMap, pieceValue } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
-import { SquareSet } from 'chessops/squareSet';
 import { loadFairy, loadSimpleVariantEngine } from './fairy-loader.js';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
 import { BOTS, bookMove, pickStyled } from './bots.js';
@@ -22,6 +21,7 @@ import { loadCoach, syncCoachFromServer, coachSvg, coachLine, PERSONALITIES, STY
 import { audioContext } from './sound.js';
 import { countUse } from './count-use.js';
 import { openWinCard } from './win-card.js';
+import { boardAfter, premoveTargets, makePremove, playable, markPremoves, premoveNote } from './premoves.js';
 
 // ---------------------------------------------------------------- presets
 // Same presets as DIFFICULTY_PRESETS in chess_service.py.
@@ -687,6 +687,7 @@ function kick() {
 }
 // Called whenever the live game may have just finished.
 function afterChange() {
+  if (derived.outcome) clearPremoves();
   if (derived.outcome && !state.saved && state.moves.length) {
     state.saved = true;
     coachEndLine();
@@ -981,6 +982,10 @@ function applyMove(uci) {
   const capture = !!(mv && mv.from !== undefined && (before.board.get(mv.to) && !isCastle(before, mv) ||
     (before.board.get(mv.from) && before.board.get(mv.from).role === 'pawn' && squareFile(mv.from) !== squareFile(mv.to))));
   clockOnMove(before.turn);
+  if (!human() && before.turn === state.player) {
+    if (premoveFiring) { premoves.shift(); premoveFiring = false; markDragDrop(); } // it already stands there: no sliding
+    else clearPremoves();
+  }
   if (exploring()) {
     const ex = state.explore;
     if (ex.line[ex.idx] !== uci) ex.line = ex.line.slice(0, ex.idx).concat([uci]);
@@ -992,12 +997,11 @@ function applyMove(uci) {
   recompute();
   if (coachGame() && !exploring() && before.turn !== state.player && !derived.outcome) { try { coachExplainMove(before, mv); } catch (e) {} }
   afterChange();
-  if (premove && !human() && derived.pos.turn === state.player && !derived.outcome) setTimeout(tryPremove, 0);
-  else if (preSel !== null && !human() && derived.pos.turn === state.player && !derived.outcome) {
-    // A piece was picked up for a premove: keep it selected as a normal move.
-    const sq = preSel; clearPremove();
-    const p = derived.pos.board.get(sq);
-    if (p && p.color === state.player) { selected = sq; targets = computeTargets(sq); }
+  if (!human() && !derived.outcome) {
+    if (premoves.length && derived.pos.turn === state.player) {
+      if (boardAfter(derived.pos, state.player, premoves).get(mv.to)?.color === state.player) markDragDrop(); // the bot's piece is covered by yours
+      setTimeout(playPremove, 0);
+    } else keepPicked();
   }
   if (state.mode === 'human' && settings.autoFlip && !derived.outcome) state.flipped = derived.pos.turn === 'black';
   save(); render();
@@ -1012,7 +1016,7 @@ function tryPlayerMove(move) {
     if (!derived.book.children.has(cleanSan(san))) {
       state.bookMistakes++;
       save();
-      clearSelection(); render(); playSound('wrong');
+      clearPremoves(); clearSelection(); render(); playSound('wrong');
       flash(`${san} is not the book move — try again (tap Hint to see it).`);
       return;
     }
@@ -1065,6 +1069,7 @@ async function coachCheck(move) {
       return;
     }
     coachPending = move;
+    if (premoves.length) { clearPremoves(); render(); }
     const buttons = `<div class="row" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
       <button class="primary" id="coach-back">↩ Choose another move</button><button id="coach-go">Play ${escHtml(san)} anyway</button><button id="coach-hint">💡 Hint</button></div>`;
     if (mine) { coachThinking(false); coachSay(`<b>${escHtml(coachLine(C.personality, 'warn', {}))}</b> ${escHtml(reason)}${buttons}`, 'warn', true); }
@@ -1346,48 +1351,40 @@ function toggleBlindfold() {
   if (!set) setTimeout(() => { const box = $('san-input'); if (box && !$('blind-bar').hidden) box.focus(); }, 60);
 }
 
-// ---------------------------------------------------------------- premoves (queue your move while the bot thinks)
-let premove = null, preSel = null, preTargets = new Map();
+// ---------------------------------------------------------------- premoves (line up moves while the bot thinks: premoves.js)
+let premoves = [], premoveFiring = false, preSel = null, preTargets = new Set();
 const canPremove = () => settings.premove !== false && !review && !derived.outcome && !human() && derived.pos.turn !== state.player && !exploring();
-function clearPremove() { premove = null; preSel = null; preTargets = new Map(); }
-// Squares a piece might be able to go to after the opponent's move (sliders ignore blockers, which may move away).
-function premoveTargets(sq) {
-  const pos = derived.pos, p = pos.board.get(sq), map = new Map();
-  if (!p || p.color !== state.player) return map;
-  const own = pos.board[state.player];
-  let set;
-  if (p.role === 'pawn') {
-    const dir = p.color === 'white' ? 8 : -8, r = squareRank(sq), f = squareFile(sq);
-    set = SquareSet.empty();
-    if (sq + dir >= 0 && sq + dir < 64) set = set.with(sq + dir);
-    if ((p.color === 'white' && r === 1) || (p.color === 'black' && r === 6)) set = set.with(sq + 2 * dir);
-    for (const df of [-1, 1]) { const t = sq + dir + df; if (f + df >= 0 && f + df <= 7 && t >= 0 && t < 64) set = set.with(t); }
-  } else {
-    set = attacks(p, sq, p.role === 'knight' || p.role === 'king' ? pos.board.occupied : SquareSet.empty());
-    if (p.role === 'king' && squareFile(sq) === 4 && (squareRank(sq) === 0 || squareRank(sq) === 7)) set = set.with(sq + 2).with(sq - 2);
-  }
-  for (const t of set) if (!own.has(t)) map.set(t, { from: sq, to: t });
-  return map;
-}
+const pickPremove = sq => { preSel = sq; preTargets = sq === null ? new Set() : premoveTargets(derived.pos, state.player, premoves, sq); };
+function clearPremoves() { premoves = []; premoveFiring = false; pickPremove(null); }
+// The board on the screen: with the queued moves already made on it.
+const shownBoard = () => (premoves.length ? boardAfter(derived.pos, state.player, premoves) : derived.pos.board);
 function onPremoveSquare(sq) {
-  const p = derived.pos.board.get(sq);
-  if (preSel !== null && preTargets.has(sq)) { premove = { from: preSel, to: sq }; preSel = null; preTargets = new Map(); render(); return; }
-  if (p && p.color === state.player && preSel !== sq) { preSel = sq; preTargets = premoveTargets(sq); premove = null; }
-  else clearPremove();
+  const p = shownBoard().get(sq);
+  if (preSel !== null && preTargets.has(sq)) { premoves.push(makePremove(derived.pos, state.player, premoves, preSel, sq)); pickPremove(null); }
+  else if (p && p.color === state.player && preSel !== sq) pickPremove(sq);
+  else if (preSel !== null) pickPremove(null);
+  else clearPremoves(); // a tap on any other square calls them off
   render();
 }
-// Called once it is the player's move again: play the queued move if it is legal now.
-function tryPremove() {
-  if (!premove) return;
-  const pm = premove; clearPremove();
-  if (!myTurn() || human()) { render(); return; }
-  const move = computeTargets(pm.from).get(pm.to);
-  if (!move) { render(); return; }
-  const mover = derived.pos.board.get(move.from);
-  if (mover && mover.role === 'pawn' && (squareRank(move.to) === 7 || squareRank(move.to) === 0)) move.promotion = 'queen';
-  tryPlayerMove(move);
+// A piece that was picked up stays picked up when the position changes under it.
+function keepPicked() {
+  if (preSel === null) return;
+  const sq = preSel, p = shownBoard().get(sq), mine = p && p.color === state.player;
+  if (derived.pos.turn !== state.player) { pickPremove(mine ? sq : null); return; }
+  pickPremove(null);
+  if (mine) { selected = sq; targets = computeTargets(sq); }
+}
+// Called once it is the player's move again: play the first queued move if it is legal now, or else drop them all.
+function playPremove() {
+  if (!premoves.length || premoveFiring) return;
+  if (coachBusy) { setTimeout(playPremove, 100); return; } // the coach is still finishing with the game before this one
+  const found = myTurn() && !human() && playable(derived.pos, state.player, premoves[0], computeTargets(premoves[0].from));
+  if (!found) { premoves = []; if (myTurn()) keepPicked(); else clearPremoves(); render(); return; }
+  premoveFiring = true;
+  tryPlayerMove(found.promotion ? { ...found.move, promotion: found.promotion } : found.move);
 }
 function onSquare(sq) {
+  if (premoveFiring) return; // the coach is still looking at it
   if (!myTurn()) { if (canPremove()) { clearSelection(); onPremoveSquare(sq); return; } clearSelection(); render(); return; }
   const pos = derived.pos;
   const piece = pos.board.get(sq);
@@ -1449,7 +1446,7 @@ function customFen(text) {
 }
 function startGame(variant, id, color, opts = {}) {
   cancelBackgroundReview();
-  clearPremove();
+  clearPremoves();
   if (review) exitReview(true);
   stopEngines();
   thinking = false;
@@ -1519,7 +1516,7 @@ function newGame() {
 }
 
 function undo() {
-  clearPremove();
+  clearPremoves();
   if (!state.moves.length || clockOn() || state.resigned || state.flag) return;
   stopEngines();
   thinking = false;
@@ -2281,7 +2278,7 @@ async function startReview(g, opts = {}) {
     const q = await useQuota('review', reviewRef(g));
     if (!q.ok) { winAfterReview = false; flash(limitHtml('review', q), true, 12000); return; }
   }
-  if (!headless) { cancelBackgroundReview(); clearPremove(); stopEngines(); thinking = false; clearSelection(); hintMove = null; }
+  if (!headless) { cancelBackgroundReview(); clearPremoves(); stopEngines(); thinking = false; clearSelection(); hintMove = null; }
   const rules = VARIANTS[g.variant].rules;
   const r = replay(g.startFen, g.moves, rules);
   const outcome = g.outcome || rulesOutcome(r.pos, r.lastRep, rules);
@@ -2789,6 +2786,7 @@ function render() {
     const m = rv.moves[rv.idx - 1];
     if (m && m.best && m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) bestSq = parseUci(m.best);
   }
+  const shown = rv ? pos.board : shownBoard();
   const frag = document.createDocumentFragment();
   for (let vr = 0; vr < 8; vr++) {
     for (let vf = 0; vf < 8; vf++) {
@@ -2800,14 +2798,17 @@ function render() {
       el.dataset.sq = makeSquare(sq);
       if (last && (sq === last.from || sq === last.to) && !bfHidesMoves()) el.classList.add('last');
       if (sq === selected && !rv) el.classList.add('sel');
-      if (!rv && (sq === preSel || (premove && (sq === premove.from || sq === premove.to)))) el.classList.add('pre');
+      if (!rv) { if (sq === preSel) el.classList.add('pre'); markPremoves(el, sq, premoves); }
       if (!rv && preTargets.has(sq)) el.classList.add('pdot');
       if (sq === checkSq) el.classList.add('check');
       if (hm && (sq === hm.from || (hintStage === 2 && sq === hm.to))) el.classList.add('hint');
       if (bestSq && (sq === bestSq.from || sq === bestSq.to)) el.classList.add('best');
       if (v.rules === 'kingofthehill' && (sq === 27 || sq === 28 || sq === 35 || sq === 36)) el.classList.add('hill');
-      const p = pos.board.get(sq);
-      if (p && !blindHides(p, rv)) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`; el.appendChild(pc); }
+      const p = shown.get(sq);
+      if (p && !blindHides(p, rv)) {
+        const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`; el.appendChild(pc);
+        if (press && press.ghost && press.sq === sq) pc.style.opacity = '0.25'; // it is being dragged
+      }
       if (!rv && targets.has(sq) && !(state.bf && !peek && !derived.outcome)) el.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
       if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; el.appendChild(s); }
       if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; el.appendChild(s); }
@@ -2831,6 +2832,7 @@ function render() {
   else if (!engineIsReady() && !inPractice()) status = v.engine === 'fairy' ? 'Loading the ' + v.label + ' engine…' : 'Loading Stockfish…';
   else if (thinking) status = inPractice() ? 'Stockfish plays a book move…' : 'Stockfish is thinking…';
   else status = (human() ? `${sideName(pos.turn)} to move` : pos.turn === player ? 'Your move' : "Stockfish's move") + (checkSq !== undefined ? ' — check!' : '');
+  if (!rv && !outcome) status += premoveNote(premoves);
   if (!rv && exploring()) {
     const ex = state.explore;
     const onGame = exploreSplit() >= ex.idx;
@@ -3019,7 +3021,16 @@ function setupBoardInput() {
     if (review || e.button > 0) return;
     const sq = squareAt(e.clientX, e.clientY);
     if (sq === undefined) return;
-    press = { sq, x: e.clientX, y: e.clientY, ghost: null, wasSelected: selected === sq, id: e.pointerId, picked: false };
+    press = { sq, x: e.clientX, y: e.clientY, ghost: null, wasSelected: selected === sq || preSel === sq, id: e.pointerId, picked: false };
+    if (premoveFiring) { press = null; return; }
+    if (canPremove()) { // picking up a piece for a pre-move
+      const mine = shownBoard().get(sq);
+      if (!mine || mine.color !== state.player || (preSel !== null && preTargets.has(sq))) return;
+      if (preSel !== sq) { clearSelection(); pickPremove(sq); render(); }
+      press.picked = true;
+      try { board.setPointerCapture(e.pointerId); } catch (err) {}
+      return;
+    }
     const p = derived.pos.board.get(sq);
     if (myTurn() && p && p.color === derived.pos.turn && !(selected !== null && targets.has(sq) && sq !== selected)) {
       if (selected !== sq) { clearSelection(); selected = sq; targets = computeTargets(sq); render(); }
@@ -3030,7 +3041,7 @@ function setupBoardInput() {
   board.addEventListener('pointermove', e => {
     if (!press || !press.picked || press.id !== e.pointerId) return;
     if (!press.ghost && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) {
-      const p = derived.pos.board.get(press.sq);
+      const p = shownBoard().get(press.sq);
       if (!p) return;
       const size = board.getBoundingClientRect().width / 8;
       const g = document.createElement('div');
@@ -3054,7 +3065,7 @@ function setupBoardInput() {
     const target = squareAt(e.clientX, e.clientY);
     if (pr.ghost) {
       pr.ghost.remove();
-      if (target !== undefined && target !== pr.sq && targets.has(target)) { markDragDrop(); onSquare(target); }
+      if (target !== undefined && target !== pr.sq && (canPremove() ? preTargets : targets).has(target)) { markDragDrop(); onSquare(target); }
       else render();
       return;
     }
@@ -3063,6 +3074,8 @@ function setupBoardInput() {
     onSquare(target);
   };
   board.addEventListener('pointerup', finish);
+  // The right mouse button calls the pre-moves off.
+  board.addEventListener('contextmenu', e => { if (e.pointerType !== 'touch' && premoves.length && canPremove()) { e.preventDefault(); clearPremoves(); render(); } });
   board.addEventListener('pointercancel', e => { if (press && press.ghost) press.ghost.remove(); press = null; render(); });
 }
 
@@ -3123,7 +3136,7 @@ function boot() {
   fillSelect($('review-depth'), { quick: { label: 'Quick (about 30 seconds)' }, full: { label: 'Full depth (slower, more accurate)' } }, settings.reviewDepth === 'full' ? 'full' : 'quick');
   $('review-depth').onchange = e => { settings.reviewDepth = e.target.value; saveSettings(); };
   $('premove').checked = settings.premove !== false;
-  $('premove').onchange = e => { settings.premove = e.target.checked; saveSettings(); if (!settings.premove) { clearPremove(); render(); } };
+  $('premove').onchange = e => { settings.premove = e.target.checked; saveSettings(); if (!settings.premove) { clearPremoves(); render(); } };
   $('volume').value = settings.volume == null ? 100 : settings.volume;
   $('volume').oninput = e => { settings.volume = +e.target.value; saveSettings(); };
   $('volume').onchange = () => playSound('move');
