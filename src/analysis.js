@@ -55,7 +55,8 @@ const eng = {
     this.w.postMessage('uci'); this.w.postMessage('setoption name MultiPV value 3'); this.w.postMessage('isready');
   },
   request(fen) { this.start(); if (!this.w) return; this.pending = fen; if (this.busy) this.w.postMessage('stop'); else this.next(); },
-  stop() { this.pending = null; if (this.busy && this.w) this.w.postMessage('stop'); },
+  // Forget the position too: what the engine still sends after a stop is about the old one, not the board now.
+  stop() { this.pending = null; this.cur = null; if (this.busy && this.w) this.w.postMessage('stop'); },
   next() {
     const f = this.pending; if (!f) return;
     this.pending = null; this.cur = f; this.busy = true; this.lines = [];
@@ -68,14 +69,20 @@ const eng = {
       const k = mi >= 0 ? +t[mi + 1] - 1 : 0;
       this.lines[k] = { depth: +t[di + 1], score: { type: t[si + 1], value: +t[si + 2] }, pv: t.slice(t.indexOf('pv') + 1) };
       renderLines();
-    } else if (l.startsWith('bestmove')) { const done = !this.pending; this.busy = false; this.cur = null; if (done) renderLines(); this.next(); }
+    } else if (l.startsWith('bestmove')) { const done = !this.pending && this.cur; this.busy = false; this.cur = null; if (done) renderLines(); this.next(); }
   },
 };
 function analyse() {
   if (!$('eng-on').checked) { eng.stop(); $('lines').innerHTML = ''; $('eng-info').textContent = 'Off'; $('evbar').hidden = true; return; }
   $('evbar').hidden = false;
   const pos = cur();
-  if (pos.isEnd()) { eng.stop(); $('lines').innerHTML = ''; $('eng-info').textContent = pos.isCheckmate() ? 'Checkmate' : pos.isStalemate() ? 'Stalemate' : 'Game over'; return; }
+  if (pos.isEnd()) {
+    eng.stop(); $('lines').innerHTML = ''; $('evnum').textContent = '';
+    $('evbar').querySelector('i').style.height = !pos.isCheckmate() ? '50%' : pos.turn === 'black' ? '100%' : '0%';
+    $('evbar').classList.toggle('flip', A.flipped);
+    $('eng-info').textContent = pos.isCheckmate() ? 'Checkmate' : pos.isStalemate() ? 'Stalemate' : 'Game over';
+    return;
+  }
   $('eng-info').textContent = 'Thinking…'; $('lines').innerHTML = ''; $('evnum').textContent = '';
   eng.request(makeFen(pos.toSetup()));
 }
