@@ -6,6 +6,7 @@ import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
 import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop, volume } from './style.js';
 import { destsFor } from './moves.js';
 import { audioContext } from './sound.js';
+import { openWinCard } from './win-card.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -131,6 +132,7 @@ function render() {
     const r = S.result, me = S.you;
     $('over-text').textContent = S.status === 'aborted' ? 'Game aborted.' :
       `${r === '1/2-1/2' ? 'Draw' : (r === '1-0') === (me === 'white') && me ? 'You won! 🎉' : me ? 'You lost.' : (r === '1-0' ? 'White won' : 'Black won')} — ${S.termination}${S.status === 'finished' ? ' · saved to your Stats' : ''}`;
+    $('b-win').hidden = !won();
     $('b-rematch').hidden = !S.you || !!S.tournament; $('b-rematch').textContent = S.rematch ? 'Join the rematch' : 'Rematch';
   }
   $('g-btns').hidden = !(S.status === 'active' && S.you);
@@ -252,6 +254,15 @@ function setupInput() {
   });  board.addEventListener('pointercancel', () => { if (press && press.ghost) press.ghost.remove(); press = null; render(); });
 
 }
+// Share a win as a picture (win-card.js). It can go anywhere, so it doesn't name the friend who lost.
+const won = () => S.status === 'finished' && !!S.you && S.result === (S.you === 'white' ? '1-0' : '0-1') && mvs.length > 0;
+function shareWin() {
+  openWinCard({ pos: pos(), player: S.you, last: S.moves[S.moves.length - 1], you: S[S.you], opponent: 'a friend', note: '', moves: mvs.filter((_, i) => positions[i].turn === S.you).length,
+    termination: S.termination, variant: S.variant === 'chess960' ? 'Chess960' : '', accuracy: null },
+  { addAccuracy: S.moves.length < 2 ? null : async () => { // the accuracy comes from a game review, on the main page
+    try { location.href = `/?review=${(await api(`/api/online/${S.id}/saved`)).id}&win=1`; } catch (e) { $('status-text').textContent = e.message; }
+  } });
+}
 function game() {
   $('game').hidden = false;
   setupInput();
@@ -264,6 +275,7 @@ function game() {
   $('b-join').onclick = () => send('join');
   $('b-copy').onclick = async () => { try { await navigator.clipboard.writeText($('invite-url').value); $('b-copy').textContent = 'Copied!'; } catch (e) { $('invite-url').select(); } };
   $('b-share').onclick = () => { if (navigator.share) navigator.share({ title: 'Play chess with me on CheckBlitz', url: $('invite-url').value }).catch(() => {}); else $('b-copy').click(); };
+  $('b-win').onclick = shareWin;
   $('b-rematch').onclick = async () => { try { const j = S.rematch ? { id: S.rematch } : await api(`/api/online/${S.id}/rematch`, {}); location.href = '/play/' + j.id; } catch (e) { alert(e.message); } };
   setInterval(renderClocks, 100);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });

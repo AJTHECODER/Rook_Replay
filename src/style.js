@@ -44,6 +44,16 @@ export function pieceImg(color, role) {
   if (pieceSet === 'cburnett') return PIECES[c + role];
   return `/pieces/${pieceSet}/${c}${LETTER[role]}.svg`;
 }
+// Some piece sets don't say how big their pictures are, and Firefox then squashes them on a canvas: add a square size.
+export async function pieceSource(url) {
+  if (url.startsWith('data:')) return url;
+  try {
+    const r = await fetch(url); if (!r.ok) return url;
+    const svg = await r.text(), tag = (svg.match(/<svg\b[^>]*>/) || [''])[0];
+    if (!tag || /\swidth=/.test(tag)) return url;
+    return 'data:image/svg+xml,' + encodeURIComponent(svg.replace('<svg', '<svg width="512" height="512"'));
+  } catch (e) { return url; }
+}
 export function applyBoardTheme(key) {
   const t = BOARD_THEMES[key] || BOARD_THEMES.green;
   document.documentElement.style.setProperty('--light', t.light);
