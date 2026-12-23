@@ -3,15 +3,12 @@ import { test, expect, newAccount, asGuest } from './helpers.mjs';
 
 const app = (page, f, arg) => page.evaluate(f, arg);
 const state = page => app(page, () => { const { legend, preset, player, moves } = window.__chessApp.state; return { legend, preset, player, moves }; });
-// Plays a very short game to its end, before the bot has time to move.
-async function finish(page, win) {
-  await expect.poll(() => app(page, () => window.__chessApp.state.moves.length + (window.__chessApp.thinking ? 1 : 0))).toBeLessThan(2);
-  await app(page, win => {
-    const A = window.__chessApp, white = ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6', 'h5f7'], black = ['f2f3', 'e7e5', 'g2g4', 'd8h4'];
-    A.state.moves = [];
-    for (const m of (A.state.player === 'white') === win ? white : black) A.applyMove(m);
-  }, win);
-}
+// Starts the same game again as White and plays it to its end in one go, so the bot has no time to move.
+const finish = (page, win) => app(page, win => {
+  const A = window.__chessApp;
+  A.startGame('standard', 518, 'white', { mode: 'engine', legend: A.state.legend });
+  for (const m of win ? ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6', 'h5f7'] : ['f2f3', 'e7e5', 'g2g4', 'd8h4']) A.applyMove(m);
+}, win);
 
 test('pick a legend and a level, and the choice is remembered', async ({ page }) => {
   await asGuest(page);
@@ -54,6 +51,7 @@ test('after a loss there is an easier game, after a win a harder one, and the ga
   await expect(page.locator('#ladder-note')).toContainText('Not this time');
   await page.getByRole('link', { name: 'Play an easier game' }).click();
   await expect(page.locator('#ladder-note')).toContainText('Tal bot · level 400');
+  await page.waitForLoadState('networkidle'); // the page has to know who is playing before it can save the game
   const saved = page.waitForRequest(r => r.url().endsWith('/api/games') && r.method() === 'POST');
   await finish(page, true);
   expect(JSON.parse((await saved).postDataJSON().extra)).toMatchObject({ legend: 'tal' });
