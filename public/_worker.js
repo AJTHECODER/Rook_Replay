@@ -3015,7 +3015,7 @@ var DAY3 = 864e5;
 var IST2 = 5.5 * 36e5;
 var indiaDay = (t) => new Date(t + IST2).toISOString().slice(0, 10);
 var COUNTS_TABLE = "CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))";
-var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "sprint", "survival", "gif", "win-picture"];
+var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "sprint", "survival", "gif", "win-picture", "first-puzzle-open", "first-puzzle"];
 async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -3041,6 +3041,7 @@ var FEATURES = [
   { name: "Bughouse", pages: ["/bughouse"], ...games("variant = 'bughouse'") },
   { name: "Blindfold training", pages: ["/blindfold"] },
   { name: "Chess clock", pages: ["/clock"] },
+  { name: "First puzzle for new visitors", pages: [], tried: "first-puzzle-open", everyone: "first-puzzle", done: "solved", plural: "solved" },
   { name: "Puzzles", pages: ["/puzzles"], table: "puzzle_attempts", t: "created_at", done: "puzzle", guests: "guest-puzzle" },
   { name: "Daily puzzle", pages: [], table: "daily_puzzle", t: "t", done: "solved", plural: "solved", guests: "guest-daily" },
   { name: "Puzzle Sprint", pages: [], everyone: "sprint", done: "run" },
@@ -3123,7 +3124,7 @@ async function dashboardData(env, days, withAdmins) {
       const a = activity[i][0] || { n: 0, players: 0 }, opened = byFeature.find((r) => r.f === i);
       return {
         name: f.name,
-        opened: f.pages.length ? opened ? opened.n : 0 : null,
+        opened: f.tried ? counted(f.tried) : f.pages.length ? opened ? opened.n : 0 : null,
         done: f.everyone ? counted(f.everyone) : a.n,
         players: a.players,
         guests: f.guests ? counted(f.guests) : 0,

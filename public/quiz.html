@@ -385,6 +385,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school))::after { content:""; pos
     var n = p === path + q ? 1e3 : here === p || here.indexOf(p + '/') === 0 ? p.length : 0;
     if (n > best) { best = n; side = id; }
   });
+  try { localStorage.setItem('cb-first-puzzle', '1'); } catch (e) {} // no longer new here: see src/first-puzzle.js
   try { if (side) localStorage.setItem('cb-side', side); else side = localStorage.getItem('cb-side'); } catch (e) {}
   var to = nav.querySelector('[data-to="' + side + '"]');
   if (path === '/') nav.querySelector('.nv-switch').hidden = true; // the page itself is the choice
