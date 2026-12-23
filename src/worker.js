@@ -296,6 +296,9 @@ async function ensureSocialTables(env) {
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_blocks_blocked ON blocks(blocked_id)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS player_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, reporter_id INTEGER, target_id INTEGER NOT NULL, target_name TEXT NOT NULL, reason TEXT NOT NULL, note TEXT, done INTEGER NOT NULL DEFAULT 0)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_player_reports_by ON player_reports(reporter_id, t)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS friend_challenges (game_id TEXT PRIMARY KEY, from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, t INTEGER NOT NULL, declined_at INTEGER)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_friend_challenges_from ON friend_challenges(from_id, t)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_friend_challenges_to ON friend_challenges(to_id, t)'),
   ]);
   // Reports about a message in a room: which message, and a copy of it with the few before it (JSON).
   for (const c of ['msg_id INTEGER', 'context TEXT']) try { await env.DB.prepare('ALTER TABLE player_reports ADD COLUMN ' + c).run(); } catch (e) { /* already there */ }
@@ -311,13 +314,14 @@ async function requestCount(env, userId) {
 async function friendsData(env, user) {
   await ensureSocialTables(env);
   const all = q => env.DB.prepare(q).bind(user.id).all().then(r => r.results.map(u => u.username));
-  const [friends, incoming, outgoing, blocked] = await Promise.all([
+  const [friends, incoming, outgoing, blocked, games] = await Promise.all([
     all('SELECT u.username FROM friends f JOIN users u ON u.id = CASE WHEN f.a_id = ?1 THEN f.b_id ELSE f.a_id END WHERE (f.a_id = ?1 OR f.b_id = ?1) AND u.disabled = 0 ORDER BY u.username COLLATE NOCASE'),
     all(`SELECT u.username ${INCOMING_SQL} ORDER BY r.t DESC LIMIT 100`),
     all('SELECT u.username FROM friend_requests r JOIN users u ON u.id = r.to_id AND u.disabled = 0 WHERE r.from_id = ?1 AND r.cancelled = 0 ORDER BY r.t DESC LIMIT 200'),
     all('SELECT u.username FROM blocks b JOIN users u ON u.id = b.blocked_id AND u.disabled = 0 WHERE b.user_id = ?1 ORDER BY u.username COLLATE NOCASE'),
+    friendGames(env, user.id),
   ]);
-  return { friends, incoming, outgoing, blocked };
+  return { friends, incoming, outgoing, blocked, ...games };
 }
 // How the viewer stands with another player, for the buttons on their profile.
 async function relationTo(env, userId, otherId) {
@@ -352,6 +356,7 @@ async function blockPlayer(env, user, other) {
     env.DB.prepare('DELETE FROM friends WHERE a_id = MIN(?1, ?2) AND b_id = MAX(?1, ?2)').bind(user.id, other.id),
     env.DB.prepare('DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?').bind(user.id, other.id),
   ]);
+  await cancelChallenges(env, BETWEEN_SQL, user.id, other.id);
   return null;
 }
 async function sendFriendRequest(env, user, other) {
@@ -390,7 +395,10 @@ async function friendsAction(request, env, user) {
   else if (b.action === 'accept') bad = await acceptFriend(env, user, other);
   else if (b.action === 'decline') await env.DB.prepare('UPDATE friend_requests SET declined_at = ? WHERE from_id = ? AND to_id = ? AND declined_at IS NULL').bind(now(), other.id, user.id).run();
   else if (b.action === 'cancel') await env.DB.prepare('UPDATE friend_requests SET cancelled = 1 WHERE from_id = ? AND to_id = ?').bind(user.id, other.id).run();
-  else if (b.action === 'remove') await env.DB.prepare('DELETE FROM friends WHERE a_id = MIN(?1, ?2) AND b_id = MAX(?1, ?2)').bind(user.id, other.id).run();
+  else if (b.action === 'remove') {
+    await env.DB.prepare('DELETE FROM friends WHERE a_id = MIN(?1, ?2) AND b_id = MAX(?1, ?2)').bind(user.id, other.id).run();
+    await cancelChallenges(env, BETWEEN_SQL, user.id, other.id);
+  }
   else if (b.action === 'block') bad = await blockPlayer(env, user, other);
   // Requests they sent while blocked go too, so unblocking doesn't bring up an old one.
   else if (b.action === 'unblock') await env.DB.batch([
@@ -399,6 +407,86 @@ async function friendsAction(request, env, user) {
   ]);
   else return err('Unknown action.');
   return bad || json({ ok: true, name: other.username, relation: await relationTo(env, user.id, other.id), ...(await friendsData(env, user)) });
+}
+// ------------------------------------------------------------ challenging a friend from the friends list
+// A challenge is an ordinary online game (see "play friends online") that only one friend can join, for a day.
+// It is quiet on purpose: no pop-up, sound or push message, only a small dot on the account button and a line in its
+// menu. Someone who says "not now" isn't given away: the challenge goes on looking unanswered to the person who sent it.
+const CHALLENGES_OPEN = 3, CHALLENGES_AN_HOUR = 30, CHALLENGES_SAME_AN_HOUR = 5;
+const ARE_FRIENDS_SQL = 'EXISTS (SELECT 1 FROM friends f WHERE f.a_id = MIN(c.from_id, c.to_id) AND f.b_id = MAX(c.from_id, c.to_id))';
+const BETWEEN_SQL = '((from_id = ?2 AND to_id = ?3) OR (from_id = ?3 AND to_id = ?2))';
+const cancelChallenges = async (env, where, ...args) => {
+  await ensureExtraTables(env);
+  await env.DB.prepare(`UPDATE online_games SET status = 'aborted', termination = 'Cancelled', updated_at = ?1, ver = ver + 1
+    WHERE status = 'waiting' AND id IN (SELECT game_id FROM friend_challenges WHERE ${where})`).bind(now(), ...args).run();
+};
+// Challenges waiting between this player and their friends, and challenge games being played now.
+async function friendGames(env, userId) {
+  await ensureExtraTables(env);
+  const { results } = await env.DB.prepare(`SELECT c.game_id, c.from_id, c.declined_at, u.username, o.status, o.variant, o.base_ms, o.inc_ms
+    FROM friend_challenges c JOIN online_games o ON o.id = c.game_id JOIN users u ON u.id = CASE WHEN c.from_id = ?1 THEN c.to_id ELSE c.from_id END AND u.disabled = 0
+    WHERE (c.from_id = ?1 OR c.to_id = ?1) AND ${ARE_FRIENDS_SQL} AND ((o.status = 'waiting' AND c.t > ?2) OR (o.status = 'active' AND o.updated_at > ?2)) ORDER BY c.t DESC LIMIT 50`).bind(userId, now() - DAY).all();
+  const game = g => ({ id: g.game_id, name: g.username, variant: g.variant, base: g.base_ms, inc: g.inc_ms });
+  return {
+    challenges: results.filter(g => g.status === 'waiting' && (g.from_id === userId || !g.declined_at)).map(g => ({ ...game(g), mine: g.from_id === userId })),
+    playing: results.filter(g => g.status === 'active').map(game),
+  };
+}
+// For the account menu on every page: friends who want to play, and a friend who has just said yes to this player.
+async function friendNews(env, userId) {
+  await ensureSocialTables(env);
+  await ensureExtraTables(env);
+  const [any, { results }] = await Promise.all([
+    env.DB.prepare('SELECT EXISTS (SELECT 1 FROM friends WHERE a_id = ?1 OR b_id = ?1) AS n').bind(userId).first(),
+    env.DB.prepare(`SELECT c.game_id, u.username, o.status FROM friend_challenges c JOIN online_games o ON o.id = c.game_id
+      JOIN users u ON u.id = CASE WHEN c.from_id = ?1 THEN c.to_id ELSE c.from_id END AND u.disabled = 0
+      WHERE ${ARE_FRIENDS_SQL} AND c.t > ?2 AND ((c.to_id = ?1 AND c.declined_at IS NULL AND o.status = 'waiting')
+        OR (c.from_id = ?1 AND o.status = 'active' AND instr(o.moves, ' ') = 0 AND o.updated_at > ?3)) ORDER BY c.t DESC LIMIT 20`).bind(userId, now() - DAY, now() - 3600000).all(),
+  ]);
+  const ready = results.find(r => r.status === 'active');
+  return { friends: !!any.n, waiting: results.filter(r => r.status === 'waiting').map(r => r.username), ready: ready ? { id: ready.game_id, name: ready.username } : null };
+}
+async function friendChallenge(request, env, user) {
+  const b = await readJson(request), t = now();
+  const other = await playerByName(env, String(b.name || '').trim().slice(0, 40));
+  if (!other) return err('No player with that name.', 404);
+  if (other.id === user.id) return err('You can’t play yourself.');
+  await ensureExtraTables(env);
+  const rel = await relationTo(env, user.id, other.id);
+  if (rel !== 'friend') return err(rel === 'blocked' ? `You blocked ${other.username}. Unblock them first.` : `${other.username} isn’t in your friends list.`, 403);
+  const { results } = await env.DB.prepare(`SELECT c.*, o.status, o.ver FROM friend_challenges c JOIN online_games o ON o.id = c.game_id
+    WHERE (c.from_id = ?1 OR (c.from_id = ?2 AND c.to_id = ?1)) AND c.t > ?3 ORDER BY c.t DESC`).bind(user.id, other.id, t - DAY).all();
+  // They challenged you first: then you both want to play, so that game starts.
+  const theirs = results.find(c => c.from_id === other.id && c.status === 'waiting' && !c.declined_at);
+  if (theirs) return onlineAction(new Request(request.url), env, user, theirs.game_id, 'join');
+  const mine = results.filter(c => c.from_id === user.id), open = mine.filter(c => c.status === 'waiting'), hour = mine.filter(c => c.t > t - 3600000);
+  if (!open.some(c => c.to_id === other.id)) { // tapping twice sends one challenge
+    if (open.length >= CHALLENGES_OPEN) return err(`You can challenge ${CHALLENGES_OPEN} friends at a time. Cancel one first.`, 409);
+    if (hour.length >= CHALLENGES_AN_HOUR || hour.filter(c => c.to_id === other.id).length >= CHALLENGES_SAME_AN_HOUR) return err('That’s a lot of challenges. Please try again later.', 429);
+    const g = newOnlineGame(env, user, b);
+    // One they sent that you said "not now" to makes way for yours.
+    await cancelChallenges(env, 'from_id = ?2 AND to_id = ?3', other.id, user.id);
+    await env.DB.batch([g.insert, env.DB.prepare('INSERT INTO friend_challenges (game_id, from_id, to_id, t) VALUES (?, ?, ?, ?)').bind(g.id, user.id, other.id, t)]);
+  }
+  return json({ ok: true, name: other.username, ...(await friendsData(env, user)) });
+}
+// Cancel your own challenge, or say "not now" to a friend's.
+async function friendChallengeEnd(request, env, user) {
+  const id = String((await readJson(request)).game || '').slice(0, 20);
+  await ensureSocialTables(env);
+  await cancelChallenges(env, 'game_id = ?2 AND from_id = ?3', id, user.id);
+  await env.DB.prepare('UPDATE friend_challenges SET declined_at = ? WHERE game_id = ? AND to_id = ? AND declined_at IS NULL').bind(now(), id, user.id).run();
+  return json({ ok: true, ...(await friendsData(env, user)) });
+}
+async function challengeOf(env, gameId) {
+  await ensureSocialTables(env);
+  return env.DB.prepare(`SELECT c.*, u.username AS to_name, ${ARE_FRIENDS_SQL} AS friends FROM friend_challenges c JOIN users u ON u.id = c.to_id WHERE c.game_id = ?`).bind(gameId).first();
+}
+// Runs with the timed jobs: challenges nobody answered lapse after a day.
+async function challengeCleanup(env) {
+  await ensureSocialTables(env);
+  await cancelChallenges(env, 't < ?2', now() - DAY);
+  await env.DB.prepare('DELETE FROM friend_challenges WHERE t < ?').bind(now() - 7 * DAY).run();
 }
 // Reports go to the admin page. The reported player is not told.
 async function reportPlayer(request, env, user) {
@@ -513,6 +601,8 @@ async function adminDeleteUser(env, admin, id) {
   await ensureRoomTables(env);
   await ensureNotices(env);
   await ensurePlanTables(env);
+  await ensureSocialTables(env);
+  await cancelChallenges(env, 'from_id = ?2 OR to_id = ?2', uid);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM referral_rewards WHERE user_id = ?').bind(uid),
     env.DB.prepare('UPDATE rooms SET ver = ver + 1, redo = redo + 1 WHERE id IN (SELECT room_id FROM room_members WHERE user_id = ?)').bind(uid),
@@ -521,6 +611,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare('DELETE FROM room_messages WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM room_members WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM friends WHERE a_id = ?1 OR b_id = ?1').bind(uid),
+    env.DB.prepare('DELETE FROM friend_challenges WHERE from_id = ?1 OR to_id = ?1').bind(uid),
     env.DB.prepare('DELETE FROM friend_requests WHERE from_id = ?1 OR to_id = ?1').bind(uid),
     env.DB.prepare('DELETE FROM blocks WHERE user_id = ?1 OR blocked_id = ?1').bind(uid),
     env.DB.prepare('DELETE FROM player_reports WHERE target_id = ?').bind(uid),
@@ -1716,7 +1807,10 @@ async function onlineView(env, g, user) {
   const you = user.id === g.white_id ? 'white' : user.id === g.black_id ? 'black' : null;
   let room = await gameRoom(env, g.id);
   if (room) room = await inRoom(env, room.id, user.id) ? { id: room.id, name: room.name } : { id: null };
-  return { id: g.id, variant: g.variant, startFen: g.start_fen, moves: g.moves ? g.moves.split(' ') : [], status: g.status, result: g.result, termination: g.termination,
+  // A challenge sent from the friends list: who it is for (to the person who sent it), and whether this player can accept it.
+  const ch = g.status === 'waiting' ? await challengeOf(env, g.id) : null;
+  const challenge = ch ? { to: ch.from_id === user.id ? ch.to_name : null, forYou: ch.to_id === user.id && !!ch.friends && ch.t > t - DAY } : null;
+  return { id: g.id, challenge, variant: g.variant, startFen: g.start_fen, moves: g.moves ? g.moves.split(' ') : [], status: g.status, result: g.result, termination: g.termination,
     white: g.white_id ? nm[g.white_id] : null, black: g.black_id ? nm[g.black_id] : null, you, creator: g.creator_id === user.id,
     base: g.base_ms, inc: g.inc_ms, clock: { white: Math.max(0, c.white), black: Math.max(0, c.black), running: !!(g.status === 'active' && g.turn_since && g.base_ms) },
     drawOffer: g.draw_offer, rematch: g.rematch_id, ver: g.ver, now: t, tournament: await gameTournament(env, g.id), room, chat: await chatOf(env, g, user), chatN: g.chat_n || 0 };
@@ -1794,8 +1888,13 @@ async function onlineAction(request, env, user, id, action) {
     if (g.creator_id === user.id) return err('Send the link to a friend — you can’t play yourself.', 400);
     const apart = await blockedApart(env, user, [g.creator_id], 'You can’t join this game.') || await roomGameRefusal(env, g, user);
     if (apart) return apart;
+    const ch = await challengeOf(env, id);
+    if (ch && ch.to_id !== user.id) return err('This challenge is for someone else.', 403);
+    if (ch && (!ch.friends || ch.t < now() - DAY)) return err('This challenge has ended.', 409);
     const seat = g.white_id ? { black_id: user.id } : { white_id: user.id };
-    if (!(await onlineUpdate(env, g, Object.assign({ status: 'active' }, seat)))) return err('Someone else joined first.', 409);
+    if (!(await onlineUpdate(env, g, Object.assign({ status: 'active' }, seat)))) return err(ch ? 'This challenge has ended.' : 'Someone else joined first.', 409);
+    // Both are playing now, so other friends can't start a second game with them by accepting an older challenge.
+    if (ch) await cancelChallenges(env, 'from_id IN (?2, ?3)', ch.from_id, ch.to_id);
     await touchGameRoom(env, id);
     return json(await onlineView(env, await onlineLoad(env, id), user));
   }
@@ -2851,7 +2950,7 @@ async function handleApi(request, env, path) {
   if (path === '/api/push/key' && method === 'GET') return json({ key: (await vapidKeys(env)).public_key });
   if (path === '/api/push/subscribe' && method === 'POST') return pushSubscribe(request, env, user);
   if (path === '/api/push/unsubscribe' && method === 'POST') return pushUnsubscribe(request, env);
-  if (path === '/api/me' && method === 'GET') return user ? json({ user: { ...user, ...(await planOf(env, user)), recovery: await hasRecovery(env, user.id), friendRequests: await requestCount(env, user.id).catch(() => 0), notice: await nextNotice(env, user.id).catch(() => null) } }) : err('Not logged in.', 401);
+  if (path === '/api/me' && method === 'GET') return user ? json({ user: { ...user, ...(await planOf(env, user)), recovery: await hasRecovery(env, user.id), friendRequests: await requestCount(env, user.id).catch(() => 0), friendNews: await friendNews(env, user.id).catch(() => null), notice: await nextNotice(env, user.id).catch(() => null) } }) : err('Not logged in.', 401);
   if (!user) return err('Not logged in.', 401);
   if (path === '/api/password' && method === 'POST') return changePassword(request, env, user);
   if (path === '/api/notices/seen' && method === 'POST') return noticeSeen(request, env, user);
@@ -2880,6 +2979,9 @@ async function handleApi(request, env, path) {
   if (pf && method === 'GET') return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));
   if (path === '/api/friends' && method === 'GET') return json(await friendsData(env, user));
   if (path === '/api/friends' && method === 'POST') return friendsAction(request, env, user);
+  if (path === '/api/friends/news' && method === 'GET') return json(await friendNews(env, user.id));
+  if (path === '/api/friends/challenge' && method === 'POST') return friendChallenge(request, env, user);
+  if (path === '/api/friends/challenge/end' && method === 'POST') return friendChallengeEnd(request, env, user);
   if (path === '/api/player-reports' && method === 'POST') return reportPlayer(request, env, user);
   if (path === '/api/online' && method === 'POST') return onlineCreate(request, env, user);
   if (path === '/api/online' && method === 'GET') return onlineList(env, user);
@@ -3592,6 +3694,7 @@ export default {
     // Daily puzzle reminders: several runs in the evening (India time), each sending to up to 40 people.
     if (event.cron === REMINDER_CRON) { ctx.waitUntil(sendDailyReminders(env).catch(e => console.log('reminders failed', e && e.message))); return; }
     ctx.waitUntil(importTopEvents(env).catch(e => console.log('top-event import failed', e && e.message)));
+    ctx.waitUntil(challengeCleanup(env).catch(e => logError(env, 'server', 'cron: challenges', e && e.message, e && e.stack)));
     ctx.waitUntil(roomCleanup(env).catch(e => logError(env, 'server', 'cron: rooms', e && e.message, e && e.stack)));
     ctx.waitUntil(backupStep(env).catch(e => logError(env, 'backup', 'cron', e && e.message, e && e.stack)));
   },
