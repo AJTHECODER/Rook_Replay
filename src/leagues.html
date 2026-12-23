@@ -7,81 +7,113 @@
 <meta name="robots" content="noindex">
 <title>Season leagues · CheckBlitz</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<link rel="preload" href="/landing/outfit-800.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; }
+/* The trophy room: each league is a metal chess piece on its own stand.
+   The page keeps its own colours in the site's light and dark themes. */
+@font-face { font-family:Outfit; font-weight:400; font-display:swap; src:url(/landing/outfit-400.woff2) format("woff2"); }
+@font-face { font-family:Outfit; font-weight:800; font-display:swap; src:url(/landing/outfit-800.woff2) format("woff2"); }
+:root { --bg:#fbf3ea; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-.wrap { max-width:1000px; margin:0 auto; padding:18px 12px 40px; } a { color:var(--accent); }
-h1 { font-size:26px; margin:0 0 4px; } .intro { color:var(--muted); margin:0 0 16px; }
-.grid { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:14px; align-items:start; } .col { display:grid; gap:14px; min-width:0; }
-@media (max-width: 760px) { .grid { grid-template-columns:minmax(0, 1fr); } }
-.card { background:var(--panel); border-radius:12px; padding:14px 16px; min-width:0; }
-h2 { font-size:16px; margin:0 0 8px; } .muted { color:var(--muted); } .small { font-size:13px; } p { margin:0 0 8px; } p:last-child { margin-bottom:0; }
-.steps { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin:0 0 14px; padding:0; list-style:none; }
-.steps li { background:var(--panel2); border:2px solid transparent; border-radius:10px; padding:8px 4px; text-align:center; font-weight:700; }
-.steps li[aria-current] { border-color:var(--accent); } .steps i { display:block; font-style:normal; font-size:28px; line-height:1.25; } .steps small { display:block; font-weight:400; color:var(--muted); font-size:12px; }
-.pts { font-size:26px; font-weight:800; } .pts small { font-size:15px; font-weight:400; color:var(--muted); }
-.bar { height:12px; border-radius:6px; background:var(--panel2); overflow:hidden; margin:6px 0 10px; } .bar i { display:block; height:100%; background:var(--accent); border-radius:6px; }
-.from { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:14px; margin-top:10px; }
-table { width:100%; border-collapse:collapse; font-size:14px; } td { padding:7px 4px; border-bottom:1px solid var(--line); } tr:last-child td { border-bottom:0; }
-td.n { width:34px; color:var(--muted); font-weight:700; } td.u { overflow-wrap:anywhere; } td.v { text-align:right; font-weight:800; white-space:nowrap; }
-td.u a { color:var(--text); text-decoration:none; } td.u a:hover { text-decoration:underline; } tr.me td { font-weight:800; box-shadow:inset 0 0 0 99px rgba(127,176,105,.18); }
-ul.rules { margin:0; padding-left:20px; } ul.rules li { margin:5px 0; }
+body, html[data-theme] body:not(.x) { margin:0; background:#fbf3ea; color:#2f1418; font:17px/1.5 Outfit,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+main { overflow-x:clip; } h1, h2, p, ol, ul { margin:0; }
+.room { position:relative; overflow:hidden; color:#fbeee6; text-align:center; padding-top:26px; background:radial-gradient(ellipse 60% 90% at 50% 20%, #8d2a41 0, #641a2e 45%, #3f0f1e 100%); }
+.room::before { content:""; position:absolute; inset:0 2% 0; background:linear-gradient(90deg, #ffffff12 2px, transparent 2px calc(100% - 2px), #ffffff12 0) 0 0 / 33.33% 100%; box-shadow:inset 0 0 0 8px #0000001a; }
+.floor { position:absolute; left:0; right:0; bottom:0; height:122px; background:linear-gradient(#5b2a1b, #2c120c); border-top:5px solid #c78a4d; }
+h1 { position:relative; z-index:3; font-size:clamp(32px, 4.4vw, 46px); line-height:1.05; font-weight:800; } .when { position:relative; z-index:3; color:#f3cfc8; margin-top:8px; padding:0 16px; }
+.shelf { position:relative; list-style:none; padding:22px 16px 40px; max-width:1040px; margin:0 auto; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:clamp(6px, 2.4vw, 30px); align-items:end; min-height:clamp(330px, 46vw, 520px); }
+.shelf li { position:relative; min-width:0; }
+.shelf img { display:block; width:auto; height:clamp(130px, 25vw, 270px); max-width:100%; object-fit:contain; margin:0 auto -14px; position:relative; z-index:2; }
+.shelf .here img { height:clamp(168px, 32vw, 350px); filter:drop-shadow(0 0 30px #ffffff5c); } .shelf .locked img { filter:brightness(.36) saturate(.7); }
+.shelf .here::before { content:""; position:absolute; z-index:0; left:50%; bottom:60px; width:clamp(200px, 50vw, 600px); height:900px; transform:translateX(-50%); background:linear-gradient(#ffffff2e, #ffffff08 95%); clip-path:polygon(44% 0, 56% 0, 88% 100%, 12% 100%); animation:lamp .9s ease-out; }
+@keyframes lamp { from { opacity:0; } }
+.stand { position:relative; z-index:1; min-height:112px; padding:26px 8% 14px; color:#3a2320; background:linear-gradient(90deg, #d9cfc6, #fffaf3 30%, #e6dcd2 60%, #a4978d); clip-path:polygon(0 0, 100% 0, 96% 14px, 96% 100%, 4% 100%, 4% 14px); }
+.here .stand { min-height:146px; } .locked .stand { background:linear-gradient(90deg, #a49b94, #c4bcb4 30%, #aea69e 60%, #7b7069); }
+.stand b { display:inline-block; padding:4px clamp(9px, 1.6vw, 18px); border-radius:4px; font-size:clamp(16px, 2vw, 20px); font-weight:800; } .stand span { display:block; font-size:clamp(13px, 1.5vw, 16px); line-height:1.25; margin-top:7px; }
+.bronze b { background:linear-gradient(#f0b184, #c0703a); } .silver b { background:linear-gradient(#fff, #aab6c5); } .gold b { background:linear-gradient(#f7dc8c, #cf9a30); }
+.in { max-width:1040px; margin:0 auto; padding:0 16px; }
+.two { display:grid; grid-template-columns:minmax(0, 1.1fr) minmax(0, 1fr); gap:28px 56px; padding-top:34px; padding-bottom:38px; align-items:start; }
+h2 { font-size:24px; line-height:1.15; font-weight:800; margin-bottom:10px; } .soft { color:#74504e; font-size:15px; }
+.pts { font-size:64px; line-height:1; font-weight:800; } .pts small { font-size:20px; font-weight:400; color:#74504e; }
+.bar { height:22px; border-radius:11px; background:#ead9cc; margin:14px 0 12px; overflow:hidden; } .bar i { display:block; height:100%; min-width:22px; border-radius:11px; box-shadow:inset 0 0 0 1px #0003; animation:fill .9s ease-out; } @keyframes fill { from { width:22px; } }
+.to0 i { background:linear-gradient(#f6c19b, #b8642e 55%, #df9a69); } .to1 i { background:linear-gradient(#f5f8fc, #9eabbc 55%, #c7d1dd); } .to2 i { background:linear-gradient(#ffe9a6, #d99a1e 55%, #f3c65a); }
+.from { display:flex; flex-wrap:wrap; gap:4px 22px; margin-top:12px; } .stars { margin-top:12px; }
+main a.play, html[data-theme="light"] main a.play { display:inline-block; margin-top:18px; background:#7a1f36; color:#fff; font-weight:800; text-decoration:none; padding:12px 26px; border-radius:8px; } main a.play:hover { background:#93284a; }
+main a { color:#7a1f36; } main a:focus-visible { outline:3px solid #d99a1e; outline-offset:2px; }
+table { width:100%; border-collapse:collapse; } td { padding:8px 4px; border-bottom:1px solid #e3d0c4; } tr:last-child td { border-bottom:0; } td.n { width:30px; color:#74504e; } td.i { width:38px; } td.i img { display:block; height:34px; width:auto; margin:0 auto; }
+td.u { overflow-wrap:anywhere; } td.u a { color:inherit; text-decoration:none; } td.u a:hover { text-decoration:underline; } td.v { text-align:right; font-weight:800; white-space:nowrap; } tr.me td { background:#f3dccb; font-weight:800; }
+.how { background:#f1e0d2; padding:32px 0 36px; } .earn { list-style:none; padding:0; display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:8px; margin:0 0 18px; } .earn li { line-height:1.2; } .earn b { display:block; font-size:44px; line-height:1.1; font-weight:800; color:#7a1f36; }
+.how p { max-width:68ch; margin-top:6px; }
+@media (max-width: 760px) { .two { grid-template-columns:minmax(0, 1fr); } .earn { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px 8px; } .shelf { padding:16px 10px 26px; } .floor { height:104px; } .here .stand { min-height:128px; } }
+@media (prefers-reduced-motion: reduce) { .shelf .here::before, .bar i { animation:none; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>🎖️ Season leagues</h1>
-  <p class="intro" id="intro">A new season starts every month. Earn points, reach the goal and move up.</p>
-  <div class="grid" id="grid"><div class="card"><p class="muted">Loading…</p></div></div>
-</div>
+<main>
+  <section class="room"><div class="floor"></div><h1>Your trophy room</h1><p class="when" id="when">Season leagues</p><ol class="shelf" id="shelf"></ol></section>
+  <div id="rest"><p class="in" style="padding:34px 16px">Loading…</p></div>
+</main>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pts = n => n + (n === 1 ? ' point' : ' points');
 const place = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const player = r => `<a href="/profile?u=${encodeURIComponent(r.username)}">${esc(r.username)}</a>`;
-const card = (title, body) => `<section class="card"><h2>${title}</h2>${body}</section>`;
-function steps(d) {
-  return `<ol class="steps">${d.leagues.map((l, i) => `<li${d.me && d.me.league === i ? ' aria-current="true"' : ''}><i aria-hidden="true">${l.icon}</i>${l.name}<small>${d.me && d.me.league === i ? 'You are here' : `Goal: ${l.goal}`}</small></li>`).join('')}</ol>`;
+let L = [{ name: 'Bronze', id: 'bronze' }, { name: 'Silver', id: 'silver' }, { name: 'Gold', id: 'gold' }];
+const small = i => `<img src="/landing/trophy-${L[i].id}-small.webp" alt="${L[i].name}" title="${L[i].name}">`;
+// What the stand says under each trophy.
+function stand(d, i) {
+  const m = d && d.me, goal = i && L[i - 1].goal;
+  if (!d) return '';
+  if (!m) return i ? `${goal} points in a month` : 'Everyone starts here';
+  if (i === m.league) return 'You are here';
+  if (i > m.league + 1) return `After ${L[i - 1].name}`;
+  if (i > m.league) return m.points >= goal ? `Yours on ${d.season.nextStart}` : `${pts(goal - m.points)} to go`;
+  const won = m.past.find(p => p.league === i - 1 && p.reached);
+  return i === 0 ? 'Where you started' : won ? `You won this in ${won.season.split(' ')[0]}` : 'You won this';
+}
+function shelf(d) {
+  const m = d && d.me;
+  $('shelf').innerHTML = L.map((l, i) => `<li class="${l.id}${m && i === m.league ? ' here' : m && i > m.league ? ' locked' : ''}"${m && i === m.league ? ' aria-current="true"' : ''}><img src="/landing/trophy-${l.id}.webp" alt=""><div class="stand"><b>${l.name}</b><span>${stand(d, i)}</span></div></li>`).join('');
 }
 function mine(d) {
   const m = d.me;
-  if (!m) return card('Your league', steps(d) + '<p>Everyone starts in Bronze. <a href="/login?signup=1&next=/leagues">Make a free account</a> and your games and puzzles start earning points.</p>');
-  const L = d.leagues[m.league], next = d.leagues[m.league + 1], done = m.points >= L.goal;
-  const goal = done ? (next ? `✅ Goal reached! You move up to <b>${next.name}</b> on ${d.season.nextStart}.` : `✅ Goal reached! You get a <b>gold star</b> on ${d.season.nextStart}.`)
-    : next ? `Reach ${L.goal} by ${d.season.lastDay} to move up to <b>${next.name}</b>.` : `Reach ${L.goal} by ${d.season.lastDay} to earn a <b>gold star</b>.`;
-  return card('Your league', steps(d) + `<div class="pts">${m.points} <small>of ${pts(L.goal)}</small></div>
-    <div class="bar" role="progressbar" aria-label="Points this season" aria-valuemin="0" aria-valuemax="${L.goal}" aria-valuenow="${Math.min(m.points, L.goal)}"><i style="width:${Math.min(100, 100 * m.points / L.goal)}%"></i></div>
-    <p>${goal}</p>
-    <div class="from"><span>♟️ Games <b>${m.games}</b></span><span>🧩 Puzzles <b>${m.puzzles}</b></span><span>📅 Daily puzzle <b>${m.daily}</b></span></div>
-    ${m.stars ? `<p style="margin-top:10px">⭐ Gold stars: <b>${m.stars}</b></p>` : ''}
-    ${m.unranked ? '<p class="muted small" style="margin-top:10px">You run the site, so you aren’t shown in the table.</p>' : ''}`);
+  if (!m) return `<div><h2>Win your first trophy</h2><p>Make a free account and your games and puzzles start earning points. Reach ${L[0].goal} in a month and the silver knight is yours.</p><a class="play" href="/login?signup=1&next=/leagues">Make a free account</a></div>`;
+  const goal = L[m.league].goal, next = L[m.league + 1], done = m.points >= goal, prize = next ? `the ${next.trophy}` : 'a gold star';
+  return `<div><div class="pts">${m.points} <small>of ${pts(goal)}</small></div>
+    <div class="bar to${m.league}" role="progressbar" aria-label="Points this season" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${Math.min(m.points, goal)}">${m.points ? `<i style="width:${Math.min(100, 100 * m.points / goal)}%"></i>` : ''}</div>
+    <p>${done ? `You did it! You get ${prize} on ${d.season.nextStart}.` : `${goal - m.points} more point${goal - m.points === 1 ? '' : 's'} by ${d.season.lastDay} and you get ${prize}.`}</p>
+    <p class="from soft"><span>Games <b>${m.games}</b></span><span>Puzzles <b>${m.puzzles}</b></span><span>Daily puzzle <b>${m.daily}</b></span></p>
+    ${m.stars ? `<p class="stars">⭐ ${m.stars === 1 ? 'One gold star' : m.stars + ' gold stars'} so far</p>` : ''}
+    ${m.unranked ? '<p class="soft" style="margin-top:12px">You run the site, so you aren’t shown in the table.</p>' : ''}
+    <a class="play" href="/">Play a game</a></div>`;
 }
-function table(d) {
-  if (!d.table.length) return card(d.season.name, '<p class="muted">No points yet this season. The first game or puzzle starts the table.</p>');
-  return card(d.season.name, `<table>${d.table.map(r => `<tr${r.me ? ' class="me"' : ''}><td class="n">${r.place}</td><td class="u"><span title="${d.leagues[r.league].name}" role="img" aria-label="${d.leagues[r.league].name}">${d.leagues[r.league].icon}</span> ${player(r)}</td><td class="v">${r.points}</td></tr>`).join('')}</table>
-    <p class="muted small" style="margin-top:8px">The medal is the league each player is in. Moving up depends on your own points, not your place here.</p>`);
-}
-function rules(d) {
+const rows = list => `<table>${list.map(r => `<tr${r.me ? ' class="me"' : ''}><td class="n">${r.place}</td><td class="i">${small(r.league)}</td><td class="u">${player(r)}</td><td class="v">${r.points}</td></tr>`).join('')}</table>`;
+const table = d => `<div><h2>${d.season.name}</h2>${d.table.length ? rows(d.table) : '<p class="soft">No points yet this season. The first game or puzzle starts the table.</p>'}</div>`;
+function how(d) {
   const p = d.points;
-  return card('How it works', `<ul class="rules">
-    <li>Win a game: <b>${p.win}</b> points. Draw: <b>${p.draw}</b>. Lose: <b>${p.loss}</b>. Bots and friends both count.</li>
-    <li>Solve a new rated puzzle: <b>${p.puzzle}</b> point. Solve the daily puzzle: <b>${p.daily}</b> points.</li>
-    <li>Each day, your best ${p.gamesADay} games and first ${p.puzzlesADay} puzzles count. Games need at least ${p.minMoves} moves each.</li>
-    <li>Reach your league’s goal before the month ends and you move up. In Gold, you earn a gold star instead.</li>
-    <li>You never move down. If you miss a month, you keep your league.</li></ul>`);
+  return `<section class="how"><div class="in"><h2>How you earn points</h2>
+    <ul class="earn">${[[p.win, 'Win'], [p.draw, 'Draw'], [p.loss, 'Loss'], [p.puzzle, 'New rated puzzle'], [p.daily, 'Daily puzzle']].map(([n, t]) => `<li><b>${n}</b>${t}</li>`).join('')}</ul>
+    <p>Your best ${p.gamesADay} games and first ${p.puzzlesADay} puzzles count each day. Games against bots and friends both count, if each side makes at least ${p.minMoves} moves.</p>
+    <p>Moving up depends only on your own points. You never move down, even if you miss a month.</p></div></section>`;
 }
-const last = d => d.last ? card(`Top players, ${d.last.name}`, `<table>${d.last.top.map(r => `<tr><td class="n">${r.place}</td><td class="u">${d.leagues[r.league].icon} ${player(r)}</td><td class="v">${r.points}</td></tr>`).join('')}</table>`) : '';
-const past = d => d.me && d.me.past.length ? card('Your past seasons', `<table>${d.me.past.map(r => `<tr><td>${r.season}</td><td>${d.leagues[r.league].icon} ${d.leagues[r.league].name}${r.reached ? (d.leagues[r.league + 1] ? ', moved up' : ', gold star ⭐') : ''}</td><td class="v">${pts(r.points)}${r.place ? `<br><span class="muted small">${place(r.place)} place</span>` : ''}</td></tr>`).join('')}</table>`) : '';
+function before(d) {
+  const past = d.me && d.me.past.length ? `<div><h2>Your past seasons</h2><table>${d.me.past.map(r => `<tr><td class="i">${small(r.league)}</td><td>${r.season}${r.reached ? `<br><span class="soft">${L[r.league + 1] ? `Won the ${L[r.league + 1].trophy}` : 'Earned a gold star'}</span>` : ''}</td><td class="v">${pts(r.points)}${r.place ? `<br><span class="soft" style="font-weight:400">${place(r.place)} place</span>` : ''}</td></tr>`).join('')}</table></div>` : '';
+  const last = d.last ? `<div><h2>Top players in ${d.last.name}</h2>${rows(d.last.top)}</div>` : '';
+  return past || last ? `<div class="in two">${past}${last}</div>` : '';
+}
+shelf(null);
 (async () => {
   try {
     const r = await fetch('/api/leagues', { credentials: 'same-origin' });
     if (!r.ok) throw new Error(r.status);
     const d = await r.json();
-    $('intro').textContent = `A new season starts every month. The ${d.season.name} season runs until ${d.season.lastDay}.`;
-    $('grid').innerHTML = `<div class="col">${mine(d)}${rules(d)}</div><div class="col">${table(d)}${last(d)}${past(d)}</div>`;
-  } catch (e) { $('grid').innerHTML = '<div class="card"><p>The leagues couldn’t load. Please check your connection and reload the page.</p></div>'; }
+    L = d.leagues;
+    if (!d.me) document.querySelector('h1').textContent = 'The trophy room';
+    $('when').textContent = `${d.season.name} season, ends on ${d.season.lastDay}`;
+    shelf(d);
+    $('rest').innerHTML = `<div class="in two">${mine(d)}${table(d)}</div>${how(d)}${before(d)}`;
+  } catch (e) { $('rest').innerHTML = '<p class="in" style="padding:34px 16px">The leagues couldn’t load. Please check your connection and reload the page.</p>'; }
 })();
 </script>
 </body>

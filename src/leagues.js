@@ -3,10 +3,11 @@
 // points are added up from the saved games, puzzles and daily puzzles of that month.
 // Moving up means reaching the goal, not beating other players, so it works with any number of players.
 // Nobody moves down. When a month is over, closeSeasons writes everyone's result to league_results.
+// The trophies are pictures of 3D models made for this page: src/landing/trophy-<id>.webp, and -small for lists.
 export const LEAGUES = [
-  { name: 'Bronze', icon: '🥉', goal: 100 },
-  { name: 'Silver', icon: '🥈', goal: 200 },
-  { name: 'Gold', icon: '🥇', goal: 300 }, // reaching this one earns a gold star
+  { name: 'Bronze', id: 'bronze', trophy: 'bronze pawn', goal: 100 },
+  { name: 'Silver', id: 'silver', trophy: 'silver knight', goal: 200 },
+  { name: 'Gold', id: 'gold', trophy: 'gold queen', goal: 300 }, // reaching this one earns a gold star
 ];
 const TOP = LEAGUES.length - 1;
 // The daily limits keep it fair for people with less time, and make playing hundreds of quick games pointless.
@@ -95,7 +96,7 @@ export async function closeSeasons(env, t) {
       if (r.reached) {
         const to = LEAGUES[r.league + 1];
         q.push(env.DB.prepare(`INSERT INTO notices (user_id, kind, title, body, created_at) SELECT ?2, 'league', ?3, ?4, ?5 WHERE ${open}`)
-          .bind(s.key, r.id, to ? `${to.icon} You moved up to ${to.name}!` : '⭐ You earned a gold star!',
+          .bind(s.key, r.id, to ? `You won the ${to.trophy} and moved up to ${to.name}!` : 'You earned a gold star in the Gold league!',
             `You made ${r.points} points in the ${s.name} league season.`, t));
       }
     }
@@ -111,7 +112,7 @@ export async function leagueOf(env, userId) {
   const { results } = await env.DB.prepare('SELECT season, league, points, place, reached FROM league_results WHERE user_id = ? ORDER BY season DESC').bind(userId).all();
   const league = results.length ? Math.min(TOP, results[0].league + results[0].reached) : 0;
   return {
-    league, name: LEAGUES[league].name, icon: LEAGUES[league].icon, stars: results.filter(r => r.league === TOP && r.reached).length,
+    league, name: LEAGUES[league].name, id: LEAGUES[league].id, stars: results.filter(r => r.league === TOP && r.reached).length,
     past: results.slice(0, 12).map(r => ({ season: season(r.season).name, league: r.league, points: r.points, place: r.place, reached: !!r.reached })),
   };
 }

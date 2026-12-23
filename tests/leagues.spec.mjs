@@ -65,7 +65,7 @@ test('points, places, moving up and past seasons', async ({ browserName }) => {
     expect(jan.me.past).toEqual([{ season: 'December 2026', league: 0, points: 111, place: 1, reached: true }]);
     expect(jan.last).toMatchObject({ name: 'December 2026', top: [{ username: 'asha' }, { username: 'ben' }, { username: 'chen' }] });
     expect(jan.table).toMatchObject([{ username: 'ben', points: 5, league: 0 }]);
-    expect((await notices()).sort()).toEqual(['asha: 🥈 You moved up to Silver!', 'boss: 🥈 You moved up to Silver!']);
+    expect((await notices()).sort()).toEqual(['asha: You won the silver knight and moved up to Silver!', 'boss: You won the silver knight and moved up to Silver!']);
 
     // 111 points would not be enough in Silver, and nobody moves down. Then Gold, then a gold star. Months nobody visited are closed too.
     for (let d = 0; d < 5; d++) await games('asha', 5, 'win', JAN.start + d * DAY);
@@ -76,7 +76,7 @@ test('points, places, moving up and past seasons', async ({ browserName }) => {
     const end = await leagueOf(env, ids.asha);
     expect(end).toMatchObject({ league: 2, name: 'Gold', stars: 1 });
     expect(end.past.map(p => [p.season, p.league, p.points, p.reached])).toEqual([['March 2027', 2, 300, true], ['February 2027', 1, 200, true], ['January 2027', 1, 125, false], ['December 2026', 0, 111, true]]);
-    expect((await notices()).slice(2)).toEqual(['asha: 🥇 You moved up to Gold!', 'asha: ⭐ You earned a gold star!']);
+    expect((await notices()).slice(2)).toEqual(['asha: You won the gold queen and moved up to Gold!', 'asha: You earned a gold star in the Gold league!']);
     expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM league_seasons').first()).n).toBe(5);
   } finally { await local.dispose(); }
 });
@@ -89,6 +89,8 @@ test('a finished game earns points on the leagues page', async ({ page }) => {
   await page.reload();
   await expect(page.locator('.pts')).toHaveText('5 of 100 points');
   await expect(page.locator('tr.me')).toContainText(name);
+  await expect(page.locator('.shelf li')).toHaveText([/Bronze\s*You are here/, /Silver\s*95 points to go/, /Gold\s*After Silver/]);
+  expect(await page.locator('.shelf img').evaluateAll(all => all.every(i => i.naturalWidth > 0)), 'trophy pictures load').toBe(true);
   await page.goto('/profile');
   await expect(page.locator('#pf-tiles')).toContainText('Bronze');
 });

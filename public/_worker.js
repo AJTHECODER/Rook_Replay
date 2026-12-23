@@ -2681,9 +2681,9 @@ var RUNGS = [
 
 // ../src/leagues.js
 var LEAGUES = [
-  { name: "Bronze", icon: "\u{1F949}", goal: 100 },
-  { name: "Silver", icon: "\u{1F948}", goal: 200 },
-  { name: "Gold", icon: "\u{1F947}", goal: 300 }
+  { name: "Bronze", id: "bronze", trophy: "bronze pawn", goal: 100 },
+  { name: "Silver", id: "silver", trophy: "silver knight", goal: 200 },
+  { name: "Gold", id: "gold", trophy: "gold queen", goal: 300 }
   // reaching this one earns a gold star
 ];
 var TOP = LEAGUES.length - 1;
@@ -2776,7 +2776,7 @@ async function closeSeasons(env, t) {
         q.push(env.DB.prepare(`INSERT INTO notices (user_id, kind, title, body, created_at) SELECT ?2, 'league', ?3, ?4, ?5 WHERE ${open}`).bind(
           s.key,
           r.id,
-          to ? `${to.icon} You moved up to ${to.name}!` : "\u2B50 You earned a gold star!",
+          to ? `You won the ${to.trophy} and moved up to ${to.name}!` : "You earned a gold star in the Gold league!",
           `You made ${r.points} points in the ${s.name} league season.`,
           t
         ));
@@ -2794,7 +2794,7 @@ async function leagueOf(env, userId) {
   return {
     league,
     name: LEAGUES[league].name,
-    icon: LEAGUES[league].icon,
+    id: LEAGUES[league].id,
     stars: results.filter((r) => r.league === TOP && r.reached).length,
     past: results.slice(0, 12).map((r) => ({ season: season(r.season).name, league: r.league, points: r.points, place: r.place, reached: !!r.reached }))
   };

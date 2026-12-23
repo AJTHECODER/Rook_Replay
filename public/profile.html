@@ -440,7 +440,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
     el.setAttribute('style', 'background:#1f2b1c;border-bottom:1px solid #4d7340;color:#dcefd3;padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:12px;align-items:center;justify-content:center');
     var tx = document.createElement('div'), t = document.createElement('b'), b = document.createElement('div');
     tx.setAttribute('style', 'min-width:0;max-width:720px;overflow-wrap:anywhere');
-    t.textContent = (n.kind === 'fixed' ? '🎉 ' : '') + n.title;
+    t.textContent = (n.kind === 'fixed' ? '🎉 ' : n.kind === 'league' ? '🏆 ' : '') + n.title;
     b.textContent = n.body || ''; b.setAttribute('style', 'font-size:13px;opacity:.85;white-space:pre-line');
     tx.appendChild(t); tx.appendChild(b);
     var x = document.createElement('button'); x.type = 'button'; x.textContent = 'OK'; x.setAttribute('aria-label', 'Close this message');
@@ -689,7 +689,7 @@ async function showInvite() {
     <div class="tile"><b>${P.puzzles ? P.puzzles.rating : '—'}</b><span>Puzzle rating${P.puzzles ? ' · ' + P.puzzles.solved + ' solved' : ''}</span></div>
     <div class="tile"><b>🔥 ${P.streak}</b><span>Day streak (best ${P.bestStreak})</span></div>
     <div class="tile"><b>📅 ${P.daily ? P.daily.streak : 0}</b><span>Daily puzzle streak (best ${P.daily ? P.daily.best : 0})</span></div>
-    <div class="tile"><b>${P.league.icon}</b><span><a href="/leagues">${P.league.name} league</a>${P.league.stars ? ' · ⭐ ' + P.league.stars : ''}</span></div>
+    <div class="tile"><b><img src="/landing/trophy-${P.league.id}-small.webp" alt="" style="height:36px;display:block"></b><span><a href="/leagues">${P.league.name} league</a>${P.league.stars ? ' · ⭐ ' + P.league.stars : ''}</span></div>
     <div class="tile"><b>${T.games}</b><span>Games · ${T.wins}W ${T.draws}D ${T.losses}L</span></div>
     <div class="tile" title="From reviewed games"><b><span class="bril" title="Brilliant">!!</span> ${P.moves ? P.moves.brilliant : 0}</b><span>Brilliant moves · ${P.moves ? P.moves.great : 0} great</span></div>`;
   if (R.history.length > 1) {

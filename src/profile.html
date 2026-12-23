@@ -226,7 +226,7 @@ async function showInvite() {
     <div class="tile"><b>${P.puzzles ? P.puzzles.rating : '—'}</b><span>Puzzle rating${P.puzzles ? ' · ' + P.puzzles.solved + ' solved' : ''}</span></div>
     <div class="tile"><b>🔥 ${P.streak}</b><span>Day streak (best ${P.bestStreak})</span></div>
     <div class="tile"><b>📅 ${P.daily ? P.daily.streak : 0}</b><span>Daily puzzle streak (best ${P.daily ? P.daily.best : 0})</span></div>
-    <div class="tile"><b>${P.league.icon}</b><span><a href="/leagues">${P.league.name} league</a>${P.league.stars ? ' · ⭐ ' + P.league.stars : ''}</span></div>
+    <div class="tile"><b><img src="/landing/trophy-${P.league.id}-small.webp" alt="" style="height:36px;display:block"></b><span><a href="/leagues">${P.league.name} league</a>${P.league.stars ? ' · ⭐ ' + P.league.stars : ''}</span></div>
     <div class="tile"><b>${T.games}</b><span>Games · ${T.wins}W ${T.draws}D ${T.losses}L</span></div>
     <div class="tile" title="From reviewed games"><b><span class="bril" title="Brilliant">!!</span> ${P.moves ? P.moves.brilliant : 0}</b><span>Brilliant moves · ${P.moves ? P.moves.great : 0} great</span></div>`;
   if (R.history.length > 1) {
