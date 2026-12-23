@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz · Today’s practice</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --gold:#f2c94c; --bad:#e07a5f; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:940px; margin:0 auto; padding:18px 12px 40px; } a { color:var(--accent); }
+h1 { font-size:24px; margin:0 0 4px; } h2 { font-size:17px; margin:0 0 2px; } .intro { color:var(--muted); margin:0 0 16px; }
+.card { background:var(--panel); border-radius:12px; padding:16px; margin-bottom:14px; }
+.part { display:flex; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); } .part:first-child { padding-top:0; }
+.part .ic { font-size:22px; line-height:1.2; width:28px; text-align:center; flex:none; } .part b { display:block; }
+.part .n { margin-left:auto; color:var(--muted); font-size:13px; white-space:nowrap; padding-top:2px; }
+.layout { display:grid; grid-template-columns:minmax(0, 480px) minmax(0, 1fr); gap:18px; align-items:start; }
+#board { width:100%; max-width:calc(100vh - 170px); min-width:min(100%, 280px); margin:0 auto; scroll-margin-top:62px; }
+.go { display:inline-block; background:var(--accent); color:#132010; font:inherit; font-weight:800; text-decoration:none; padding:11px 20px; border-radius:10px; font-size:16px; border:0; cursor:pointer; }
+.ghost { background:var(--panel2); color:var(--text); border:1px solid var(--line); font:inherit; font-weight:700; padding:9px 14px; border-radius:9px; cursor:pointer; font-size:14px; }
+.steps { display:flex; gap:6px; margin:0 0 12px; } .steps i { flex:1; height:8px; border-radius:4px; background:var(--panel2); }
+.steps i.ok { background:var(--accent); } .steps i.no { background:var(--bad); } .steps i.now { background:var(--gold); }
+.status { min-height:48px; font-size:16px; font-weight:600; margin-top:10px; } .status.good { color:var(--accent); } .status.bad { color:var(--bad); }
+.row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.muted { color:var(--muted); } .small { font-size:13px; } #s-prompt { margin:8px 0 0; } #s-text:not(:empty) { border-top:1px solid var(--line); margin-top:14px; padding-top:4px; } #s-text p { margin:8px 0 0; }
+[hidden] { display:none !important; }
+@media (max-width:760px) { .layout { grid-template-columns:1fr; gap:12px; } #board { max-width:none; } .status { min-height:0; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🗓️ Today’s practice</h1>
+  <p class="intro" id="intro">About 10 minutes, picked for you. There’s no clock, and you can stop and come back later today.</p>
+
+  <div class="card" id="overview"><div class="muted">Choosing your practice…</div></div>
+
+  <div class="layout" id="session" hidden>
+    <div id="board"></div>
+    <div class="card">
+      <div class="steps" id="steps"></div>
+      <div class="muted small" id="s-count"></div>
+      <h2 id="s-title"></h2>
+      <div class="muted small" id="s-why"></div>
+      <p id="s-prompt"></p>
+      <div class="status" id="status" role="status"></div>
+      <div class="small" id="s-after"></div>
+      <div class="row">
+        <button class="ghost" id="b-hint">💡 Hint</button>
+        <button class="ghost" id="b-answer">Show answer</button>
+        <button class="go" id="b-next" hidden>Next →</button>
+      </div>
+      <div id="s-text"></div>
+    </div>
+  </div>
+</div>
+<script>/*__APP__*/</script>
+</body>
+</html>

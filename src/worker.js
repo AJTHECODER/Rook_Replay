@@ -1,4 +1,5 @@
 import { Chess, normalizeMove } from 'chessops/chess';
+import { REPORT_THEMES } from './tactic-names.js';
 import { parseFen, makeFen } from 'chessops/fen';
 import { parseUci, makeUci } from 'chessops/util';
 import { parseSan, makeSan } from 'chessops/san';
@@ -604,6 +605,7 @@ async function adminDeleteUser(env, admin, id) {
   await ensurePlanTables(env);
   await ensureSocialTables(env);
   await ensureLeagueTables(env);
+  await ensureTraining(env);
   await ensureSurvival(env);
   await cancelChallenges(env, 'from_id = ?2 OR to_id = ?2', uid);
   await env.DB.batch([
@@ -623,6 +625,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM notices WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM league_results WHERE user_id = ?').bind(uid),
+    env.DB.prepare('DELETE FROM training WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM games WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM puzzle_survival WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM username_changes WHERE user_id = ?').bind(uid),
@@ -890,15 +893,16 @@ async function featureStats(env, userId) {
   const themes = Object.fromEntries(th.results.map(r => [r.theme, { played: r.played, solved: r.solved }]));
   return { lessons: ls.n, themes, bfWins: bf.wins, bfTop: bf.top, reviews: rv.n, brilliant: br.n };
 }
-// Tactic themes shown in the weekly report, with their lesson.
-const REPORT_THEMES = {
-  fork: ['Forks', 'fork'], pin: ['Pins', 'pin'], skewer: ['Skewers', 'skewer'], discoveredAttack: ['Discovered attacks', 'discovered'],
-  doubleCheck: ['Double checks', 'double-check'], capturingDefender: ['Removing the defender', 'remove-defender'], deflection: ['Deflection', 'deflection'],
-  attraction: ['Decoys', 'decoy'], intermezzo: ['In-between moves', 'zwischenzug'], hangingPiece: ['Free pieces', 'hanging'], trappedPiece: ['Trapped pieces', 'trapped'],
-  xRayAttack: ['X-ray attacks', 'xray'], interference: ['Interference', 'interference'], clearance: ['Clearance', 'clearance'], attackingF2F7: ['Attacks on f2/f7', 'f7'],
-  backRankMate: ['Back-rank mates', 'back-rank'], smotheredMate: ['Smothered mates', 'smothered'], mateIn1: ['Mate in 1', null], mateIn2: ['Mate in 2', null],
-  mateIn3: ['Mate in 3', null], promotion: ['Promotion', 'promotion'], zugzwang: ['Zugzwang', 'zugzwang'], endgame: ['Endgames', null], defensiveMove: ['Defending', null],
-};
+// Tactics with at least 5 puzzles tried: weak = below the player's overall puzzle score, strong = at or above it.
+function tacticScores(themes, overall) {
+  const bar = overall === null ? 60 : overall;
+  const tried = Object.entries(themes).filter(([t, v]) => REPORT_THEMES[t] && v.played >= 5)
+    .map(([t, v]) => ({ theme: t, name: REPORT_THEMES[t][0], lesson: REPORT_THEMES[t][1], played: v.played, solved: v.solved, pct: Math.round(100 * v.solved / v.played) }));
+  return {
+    weakest: tried.filter(x => x.pct < bar).sort((a, b) => a.pct - b.pct || b.played - a.played).slice(0, 3),
+    strongest: tried.filter(x => x.pct >= bar).sort((a, b) => b.pct - a.pct || b.played - a.played).slice(0, 3),
+  };
+}
 async function report(env, user, url) {
   let tz = parseInt(url.searchParams.get('tz') || '0', 10);
   if (!(tz >= -840 && tz <= 840)) tz = 0;
@@ -919,13 +923,8 @@ async function report(env, user, url) {
   const startR = before.length ? before[before.length - 1].rating_after : 1200;
   const puzzles = { tried: inWeek.length, solved: inWeek.filter(r => r.ok).length, ratingNow: rows.length ? rows[rows.length - 1].rating_after : null, change: inWeek.length ? inWeek[inWeek.length - 1].rating_after - startR : 0 };
   // Tactics: all-time results per theme, weakest first (at least 5 tried).
-  const all = Object.entries(F.themes).filter(([t]) => REPORT_THEMES[t]).map(([t, v]) => ({ theme: t, name: REPORT_THEMES[t][0], lesson: REPORT_THEMES[t][1], played: v.played, solved: v.solved, pct: Math.round(100 * v.solved / v.played) }));
   const overall = rows.length ? Math.round(100 * rows.filter(r => r.ok).length / rows.length) : null;
-  const tried = all.filter(x => x.played >= 5);
-  // Weak = below your overall puzzle score; strong = at or above it.
-  const bar = overall === null ? 60 : overall;
-  const weakest = tried.filter(x => x.pct < bar).sort((a, b) => a.pct - b.pct || b.played - a.played).slice(0, 3);
-  const strongest = tried.filter(x => x.pct >= bar).sort((a, b) => b.pct - a.pct || b.played - a.played).slice(0, 3);
+  const { weakest, strongest } = tacticScores(F.themes, overall);
   // What to practise next: a few concrete suggestions from the numbers above.
   const todo = [];
   if (weakest[0] && overall !== null && weakest[0].pct < overall) todo.push({ icon: '🧩', text: `${weakest[0].name} are your weakest tactic (${weakest[0].pct}% solved, against ${overall}% overall). Do the lesson, then 10 puzzles on it.`, link: weakest[0].lesson ? '/lessons?l=' + weakest[0].lesson : '/puzzles?mode=themes&theme=' + weakest[0].theme, label: weakest[0].lesson ? 'Open the lesson' : 'Practise' });
@@ -3138,6 +3137,85 @@ async function mistakesDelete(env, user, id) {
   return json({ ok: true });
 }
 
+// ------------------------------------------------------------ API: today's practice (/training)
+// One short session a day. The page chooses the steps (the puzzle files are too big to read here) from what
+// trainingData tells it, and saves them when the player presses Start, so the same session waits on every device.
+const TRAINING_KEEP = 60; // days kept per player, also used to not repeat the same missed puzzles
+const TRAINING_KINDS = ['mistake', 'again', 'lesson', 'puzzle', 'opening'], TRAINING_PARTS = ['review', 'tactic', 'finish'];
+const TRAINING_REST = 3 * DAY; // a missed puzzle that was missed again waits this long
+let trainingTable = false;
+async function ensureTraining(env) {
+  if (trainingTable) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS training (user_id INTEGER NOT NULL, day TEXT NOT NULL, plan TEXT NOT NULL, results TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, day))').run();
+  trainingTable = true;
+}
+async function trainingData(env, user, today) {
+  if (!validDay(today)) return { error: 'Bad day.' };
+  await Promise.all([ensureTraining(env), ensureMistakes(env), ensureThemeStats(env), ensureReviewed(env)]);
+  const { pro } = await planOf(env, user);
+  const row = await env.DB.prepare('SELECT plan, results FROM training WHERE user_id = ? AND day = ?').bind(user.id, today).first();
+  if (row) {
+    const plan = JSON.parse(row.plan), ids = plan.items.filter(x => x.kind === 'mistake').map(x => Number(x.id));
+    return { pro, plan, results: JSON.parse(row.results), mistakes: pro ? await trainingMistakes(env, user, `id IN (${ids.map(() => '?').join(',')})`, ids) : [] };
+  }
+  const t = now();
+  const [st, themes, wrong, before, saved, reviewed] = await Promise.all([
+    puzzleStats(env, user),
+    env.DB.prepare('SELECT theme, played, solved FROM puzzle_theme_stats WHERE user_id = ?').bind(user.id).all(),
+    env.DB.prepare('SELECT puzzle_id AS id, rating_after AS near FROM puzzle_attempts WHERE user_id = ? AND ok = 0 AND created_at < ? ORDER BY id DESC LIMIT 60').bind(user.id, t - DAY / 2).all(),
+    env.DB.prepare('SELECT plan, results, t FROM training WHERE user_id = ? ORDER BY day DESC LIMIT ?').bind(user.id, TRAINING_KEEP).all(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM mistakes WHERE user_id = ? AND due_at <= ? AND box < 5').bind(user.id, t).first(),
+    env.DB.prepare('SELECT 1 FROM reviewed_games WHERE user_id = ? LIMIT 1').bind(user.id).first(),
+  ]);
+  // Puzzles missed before come back until they are solved here once.
+  const rest = new Set();
+  for (const r of before.results) {
+    const res = JSON.parse(r.results);
+    JSON.parse(r.plan).items.forEach((x, i) => { if (x.kind === 'again' && (res[i] === 1 || t - r.t < TRAINING_REST)) rest.add(x.id); });
+  }
+  const overall = st.played ? Math.round(100 * st.solved / st.played) : null;
+  return {
+    pro, plan: null, rating: Math.round(st.rating), played: st.played, overall,
+    mistakes: pro ? await trainingMistakes(env, user, 'due_at <= ? AND box < 5', [t]) : [], waiting: saved.n, reviewed: !!reviewed,
+    missed: wrong.results.filter(x => !rest.has(x.id)).slice(0, 8),
+    weakest: tacticScores(Object.fromEntries(themes.results.map(r => [r.theme, r])), overall).weakest,
+  };
+}
+async function trainingMistakes(env, user, where, args) {
+  if (!args.length) return [];
+  const { results } = await env.DB.prepare(`SELECT id, data, repeats FROM mistakes WHERE user_id = ? AND ${where} ORDER BY due_at, id LIMIT 3`).bind(user.id, ...args).all();
+  return results.map(r => ({ id: r.id, repeats: r.repeats, ...JSON.parse(r.data) }));
+}
+function cleanTraining(b) {
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 12).map(x => {
+    if (!x || !TRAINING_KINDS.includes(x.kind) || !TRAINING_PARTS.includes(x.part)) return null;
+    const id = String(x.id || ''), n = parseInt(x.n, 10) || 0;
+    if (!(x.kind === 'opening' ? /^(white|black):[\w\/ -]{15,100}$/ : x.kind === 'mistake' ? /^\d{1,12}$/ : x.kind === 'lesson' ? LESSON_ID : /^[A-Za-z0-9]{5,8}$/).test(id)) return null;
+    return { kind: x.kind, part: x.part, id, n: Math.max(0, Math.min(2900, n)) }; // n: the puzzle's file, or which exercise of the lesson
+  });
+  if (!items.length || items.includes(null)) return null;
+  const T = b.tactic || {}, pct = v => v == null ? null : Math.max(0, Math.min(100, Math.round(+v || 0)));
+  return { items, tactic: { theme: String(T.theme || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 30), pct: pct(T.pct), overall: pct(T.overall) } };
+}
+async function trainingStart(request, env, user) {
+  const b = await readJson(request), plan = cleanTraining(b);
+  if (!plan || !validDay(b.today)) return err('Bad practice.');
+  await ensureTraining(env);
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR IGNORE INTO training (user_id, day, plan, results, t) VALUES (?, ?, ?, ?, ?)').bind(user.id, b.today, JSON.stringify(plan), '{}', now()),
+    env.DB.prepare('DELETE FROM training WHERE user_id = ? AND t < ?').bind(user.id, now() - TRAINING_KEEP * DAY),
+  ]);
+  return json(await trainingData(env, user, b.today));
+}
+// The result of one step: 1 = right first time, 0 = missed, 2 = the step could not be shown. The first answer counts.
+async function trainingStep(request, env, user) {
+  const b = await readJson(request), i = Number(b.i);
+  if (!validDay(b.today) || !Number.isInteger(i) || i < 0 || i > 11 || ![0, 1, 2].includes(b.r)) return err('Bad step.');
+  await ensureTraining(env);
+  await env.DB.prepare('UPDATE training SET results = json_insert(results, ?, ?) WHERE user_id = ? AND day = ?').bind(`$."${i}"`, b.r, user.id, b.today).run();
+  return json({ ok: true });
+}
+
 // ------------------------------------------------------------ API: which saved games you have reviewed
 let reviewedTable = false;
 async function ensureReviewed(env) {
@@ -3332,6 +3410,9 @@ async function handleApi(request, env, path) {
     await env.DB.prepare('UPDATE puzzle_stats SET rating = ?, updated_at = ? WHERE user_id = ?').bind(r, now(), user.id).run();
     return json({ ok: true, rating: r });
   }
+  if (path === '/api/training' && method === 'GET') return json(await trainingData(env, user, new URL(request.url).searchParams.get('today')));
+  if (path === '/api/training' && method === 'POST') return trainingStart(request, env, user);
+  if (path === '/api/training/step' && method === 'POST') return trainingStep(request, env, user);
   if (path === '/api/mistakes' && method === 'GET') return mistakesList(env, user);
   if (path === '/api/mistakes' && method === 'POST') return mistakesSave(request, env, user);
   const mk = path.match(/^\/api\/mistakes\/(\d+)(\/result)?$/);
@@ -4101,7 +4182,7 @@ async function handle(request, env, ctx) {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -4154,6 +4235,7 @@ async function handle(request, env, ctx) {
     if (clean === '/achievements') return page(env, request, '/achievements');
     if (clean === '/blindfold') return page(env, request, '/blindfold');
     if (clean === '/report') return page(env, request, '/report');
+    if (clean === '/training') return page(env, request, '/training');
     if (clean === '/pro') {
       // When payments are switched on, the Pro page loads Razorpay's checkout from razorpay.com, which the
       // cross-origin isolation headers would block; the Pro page doesn't use the engine, so it goes without them.
