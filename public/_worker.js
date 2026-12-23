@@ -2684,7 +2684,7 @@ var DAY = 864e5;
 var IST = 5.5 * 36e5;
 var indiaDay = (t) => new Date(t + IST).toISOString().slice(0, 10);
 var COUNTS_TABLE = "CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))";
-var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "sprint", "gif"];
+var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "sprint", "survival", "gif"];
 async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -2712,6 +2712,7 @@ var FEATURES = [
   { name: "Puzzles", pages: ["/puzzles"], table: "puzzle_attempts", t: "created_at", done: "puzzle", guests: "guest-puzzle" },
   { name: "Daily puzzle", pages: [], table: "daily_puzzle", t: "t", done: "solved", plural: "solved", guests: "guest-daily" },
   { name: "Puzzle Sprint", pages: [], everyone: "sprint", done: "run" },
+  { name: "Puzzle Survival", pages: [], everyone: "survival", done: "run" },
   { name: "Puzzle battles", pages: [], table: "puzzle_battles", t: "created_at", user: "creator_id", done: "battle" },
   { name: "What\u2019s my level?", pages: ["/level"] },
   { name: "Lessons", pages: ["/lessons"], table: "lesson_done", t: "created_at", done: "lesson finished", plural: "lessons finished" },
@@ -3364,6 +3365,7 @@ async function adminDeleteUser(env, admin, id) {
   await ensureNotices(env);
   await ensurePlanTables(env);
   await ensureSocialTables(env);
+  await ensureSurvival(env);
   await cancelChallenges(env, "from_id = ?2 OR to_id = ?2", uid);
   await env.DB.batch([
     ...INVITE_REWARDS.map((w) => env.DB.prepare(`DELETE FROM ${w.table} WHERE user_id = ?`).bind(uid)),
@@ -3381,6 +3383,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM notices WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM games WHERE user_id = ?").bind(uid),
+    env.DB.prepare("DELETE FROM puzzle_survival WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM username_changes WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(uid)
   ]);
@@ -4062,13 +4065,18 @@ async function sendDailyReminders(env) {
 async function leaderboardsApi(env, user) {
   const me = user ? user.username : null;
   const mark = (rows) => rows.map((r) => ({ ...r, me: r.username === me }));
-  const [puz, rush3, rush5, daily, games2, ch, pros] = await Promise.all([
+  const [puz, rush3, rush5, survival, daily, games2, ch, pros] = await Promise.all([
     env.DB.prepare(`SELECT u.username, ROUND(p.rating) AS rating, p.played FROM puzzle_stats p JOIN users u ON u.id = p.user_id
       WHERE u.role != 'admin' AND u.disabled = 0 AND p.played >= 20 ORDER BY p.rating DESC LIMIT 15`).all(),
     env.DB.prepare(`SELECT u.username, p.rush3_best AS score FROM puzzle_stats p JOIN users u ON u.id = p.user_id
       WHERE u.role != 'admin' AND u.disabled = 0 AND p.rush3_best > 0 ORDER BY p.rush3_best DESC LIMIT 10`).all(),
     env.DB.prepare(`SELECT u.username, p.rush5_best AS score FROM puzzle_stats p JOIN users u ON u.id = p.user_id
       WHERE u.role != 'admin' AND u.disabled = 0 AND p.rush5_best > 0 ORDER BY p.rush5_best DESC LIMIT 10`).all(),
+    (async () => {
+      await ensureSurvival(env);
+      return env.DB.prepare(`SELECT u.username, s.best AS score FROM puzzle_survival s JOIN users u ON u.id = s.user_id
+      WHERE u.role != 'admin' AND u.disabled = 0 AND s.best > 0 ORDER BY s.best DESC, s.updated_at LIMIT 10`).all();
+    })(),
     (async () => {
       await env.DB.prepare(DAILY_TABLE).run();
       return env.DB.prepare(`SELECT u.username, d.day FROM daily_puzzle d JOIN users u ON u.id = d.user_id
@@ -4113,6 +4121,7 @@ async function leaderboardsApi(env, user) {
     streaks: mark(streaks.slice(0, 10)),
     rush3: mark(rush3.results),
     rush5: mark(rush5.results),
+    survival: mark(survival.results),
     challenge
   }, 200, { "cache-control": "no-store" });
 }
@@ -4193,7 +4202,7 @@ async function videoPuzzlePage(env, request, id) {
   const tpl = await (await page(env, request, "/vpuzzle")).text();
   return new Response(fillTemplate(tpl, head, content, title), { headers: pageHeaders });
 }
-var FREE_LIMITS = { review: 5, puzzle: 15, rush: 5, weak: 1 };
+var FREE_LIMITS = { review: 5, puzzle: 15, rush: 5, survival: 5, weak: 1 };
 var FREE_REPERTOIRE_LINES = 3;
 var dayKey = () => new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10);
 var planTables = false;
@@ -5748,7 +5757,9 @@ async function puzzleStats(env, user) {
 async function puzzlesMe(env, user) {
   const st = await puzzleStats(env, user);
   const { results } = await env.DB.prepare("SELECT puzzle_id AS id, ok FROM puzzle_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 400").bind(user.id).all();
-  return json({ stats: { ...st, rating: Math.round(st.rating) }, recent: results });
+  await ensureSurvival(env);
+  const sv = await env.DB.prepare("SELECT best FROM puzzle_survival WHERE user_id = ?").bind(user.id).first();
+  return json({ stats: { ...st, rating: Math.round(st.rating), survival_best: sv ? sv.best : 0 }, recent: results });
 }
 var puzzleBand = (r) => Math.min(2900, Math.max(400, Math.floor(r / 100) * 100));
 async function findPuzzle(env, request, id, band) {
@@ -5813,10 +5824,25 @@ async function puzzlesRush(request, env, user) {
   const st = await env.DB.prepare("SELECT rush3_best, rush5_best FROM puzzle_stats WHERE user_id = ?").bind(user.id).first();
   return json({ best: st[col], stats: st });
 }
+var survivalReady = false;
+async function ensureSurvival(env) {
+  if (survivalReady) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS puzzle_survival (user_id INTEGER PRIMARY KEY, best INTEGER NOT NULL, updated_at INTEGER NOT NULL)").run();
+  survivalReady = true;
+}
+async function puzzlesSurvival(request, env, user) {
+  const b = await readJson(request);
+  const score = Math.max(0, Math.min(300, parseInt(b.score, 10) || 0));
+  await ensureSurvival(env);
+  await env.DB.prepare(`INSERT INTO puzzle_survival (user_id, best, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT (user_id) DO UPDATE SET best = excluded.best, updated_at = excluded.updated_at WHERE excluded.best > best`).bind(user.id, score, now()).run();
+  return json(await env.DB.prepare("SELECT best FROM puzzle_survival WHERE user_id = ?").bind(user.id).first());
+}
 async function puzzlesLeaderboard(env) {
+  await ensureSurvival(env);
   const { results } = await env.DB.prepare(
-    `SELECT u.username, ROUND(p.rating) AS rating, p.played, p.solved, p.best_streak, p.rush3_best, p.rush5_best
-     FROM puzzle_stats p JOIN users u ON u.id = p.user_id WHERE u.role != 'admin' AND u.disabled = 0 AND (p.played > 0 OR p.rush3_best > 0 OR p.rush5_best > 0)
+    `SELECT u.username, ROUND(p.rating) AS rating, p.played, p.solved, p.best_streak, p.rush3_best, p.rush5_best, COALESCE(s.best, 0) AS survival_best
+     FROM puzzle_stats p JOIN users u ON u.id = p.user_id LEFT JOIN puzzle_survival s ON s.user_id = p.user_id WHERE u.role != 'admin' AND u.disabled = 0 AND (p.played > 0 OR p.rush3_best > 0 OR p.rush5_best > 0 OR s.best > 0)
      ORDER BY p.rating DESC LIMIT 100`
   ).all();
   return json({ players: results });
@@ -6118,6 +6144,7 @@ async function handleApi(request, env, path) {
   if (path === "/api/pro/order" && method === "POST") return createProOrder(request, env, user);
   if (path === "/api/pro/verify" && method === "POST") return verifyProPayment(request, env, user);
   if (path === "/api/puzzles/rush" && method === "POST") return puzzlesRush(request, env, user);
+  if (path === "/api/puzzles/survival" && method === "POST") return puzzlesSurvival(request, env, user);
   if (path === "/api/puzzles/leaderboard" && method === "GET") return puzzlesLeaderboard(env);
   if (path === "/api/puzzles/seed" && method === "POST") {
     const b = await readJson(request);

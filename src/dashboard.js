@@ -6,7 +6,7 @@ export const indiaDay = t => new Date(t + IST).toISOString().slice(0, 10);
 // ------------------------------------------------------------ things the other tables don't record
 // How many times a day something was done, by everyone together: no name, account or visitor code is kept.
 const COUNTS_TABLE = 'CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))';
-const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'sprint', 'gif']; // sent by countUse() in src/count-use.js
+const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'sprint', 'survival', 'gif']; // sent by countUse() in src/count-use.js
 export async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -40,6 +40,7 @@ const FEATURES = [
   { name: 'Puzzles', pages: ['/puzzles'], table: 'puzzle_attempts', t: 'created_at', done: 'puzzle', guests: 'guest-puzzle' },
   { name: 'Daily puzzle', pages: [], table: 'daily_puzzle', t: 't', done: 'solved', plural: 'solved', guests: 'guest-daily' },
   { name: 'Puzzle Sprint', pages: [], everyone: 'sprint', done: 'run' },
+  { name: 'Puzzle Survival', pages: [], everyone: 'survival', done: 'run' },
   { name: 'Puzzle battles', pages: [], table: 'puzzle_battles', t: 'created_at', user: 'creator_id', done: 'battle' },
   { name: 'What’s my level?', pages: ['/level'] },
   { name: 'Lessons', pages: ['/lessons'], table: 'lesson_done', t: 'created_at', done: 'lesson finished', plural: 'lessons finished' },

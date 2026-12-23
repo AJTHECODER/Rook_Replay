@@ -1,4 +1,4 @@
-// CheckBlitz puzzles page: rated puzzles, Puzzle Sprint, daily puzzle and themes (Lichess puzzle set, CC0).
+// CheckBlitz puzzles page: rated puzzles, Puzzle Sprint, Puzzle Survival, daily puzzle and themes (Lichess puzzle set, CC0).
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
@@ -95,7 +95,7 @@ async function pickPuzzle(target, opts = {}) {
   for (let widen = 0; widen < 4; widen++) {
     const lists = await Promise.all(spread.concat(widen ? [-400 * widen, 400 * widen] : []).map(d => loadBand(center + d)));
     const pool = lists.flat().filter(p => (!opts.theme || p.themes.includes(opts.theme)) && !(opts.avoid || recent).has(p.id)
-      && Math.abs(p.rating - target) <= (opts.theme ? 350 : 150) + widen * 250);
+      && Math.abs(p.rating - target) <= (opts.near || (opts.theme ? 350 : 150)) + widen * 250);
     if (pool.length) return pool[Math.floor(Math.random() * pool.length)];
   }
   const any = (await loadBand(center)).filter(p => !opts.theme || p.themes.includes(opts.theme));
@@ -187,6 +187,7 @@ async function tryMove(move) {
   fail();
   if (P.kind === 'rush') { rushMiss(); render(); return; }
   if (P.kind === 'battle') { battleMiss(); render(); return; }
+  if (P.kind === 'survival') { survivalMiss(); render(); return; }
   setStatus('bad', 'Not the right move. Try again, or tap Show solution.');
   render();
 }
@@ -201,6 +202,7 @@ function solved() {
   sound.good();
   if (P.kind === 'rush') { rushHit(); render(); return; }
   if (P.kind === 'battle') { battleHit(); render(); return; }
+  if (P.kind === 'survival') { survivalHit(); render(); return; }
   if (P.kind === 'mistake') {
     if (!P.failed) mistakeReport(true);
     else setStatus('good', "Solved, but it counted as a miss. You'll see it again in a few minutes.");
@@ -342,6 +344,7 @@ async function nextPuzzle() {
   }
   else if (mode === 'daily') startDaily();
   else if (mode === 'rush') rushStart();
+  else if (mode === 'survival') { if (survival && !survival.over) survivalNext(); else survivalStart(); }
   else if (mode === 'mistakes') mistakeNext();
 }
 
@@ -404,6 +407,107 @@ async function rushEnd(why) {
     const j = await r.json();
     if (r.ok) { stats.rush3_best = j.stats.rush3_best; stats.rush5_best = j.stats.rush5_best; renderStats(); loadLeaderboard(); if (j.best === rush.score && rush.score > 0) setStatus('good', `${why} You scored ${rush.score} — a new personal best! 🏆`); }
   } catch (e) {}
+}
+
+// ---------------------------------------------------------------- Puzzle Survival
+// No clock: every puzzle solved makes the next one harder, a mistake shows the right answer, and three end the run.
+// The run is kept in this browser after every puzzle, so closing the page or opening another tab doesn't lose it.
+let survival = null; // { score, strikes, used: [ids], marks: '110…', current: { id, band } | null, over }
+let survivalBusy = false, survivalAsk = 0;
+const survivalKey = () => 'cb-survival-' + (guest ? 'guest' : stats.user_id);
+const survivalRating = score => Math.min(2900, 600 + score * 50);
+function survivalSave() {
+  try { if (survival.over) localStorage.removeItem(survivalKey()); else localStorage.setItem(survivalKey(), JSON.stringify(survival)); } catch (e) {}
+}
+function survivalLoad() {
+  try {
+    const s = JSON.parse(localStorage.getItem(survivalKey()) || 'null');
+    if (s && Number.isInteger(s.score) && s.strikes < 3 && Array.isArray(s.used)) return s;
+  } catch (e) {}
+  return null;
+}
+function survivalTop() {
+  const s = survival, on = mode === 'survival' && !!s;
+  $('survival-top').hidden = !on;
+  if (on) $('survival-top').innerHTML = `<span>Solved ${s.score}</span><span>Level ${survivalRating(s.score)}</span><span aria-label="${3 - s.strikes} of 3 lives left">${'♥'.repeat(3 - s.strikes)}${'♡'.repeat(s.strikes)}</span>`;
+  $('sv-marks').innerHTML = s ? [...s.marks].map(m => m === '1' ? '<i class="ok">✓</i>' : '<i class="no">✗</i>').join('') : '';
+  $('sv-best').textContent = stats ? stats.survival_best || 0 : 0;
+  $('sv-restart').hidden = !s || s.over;
+}
+// Opening the tab: wait for the player, whether the run is new or a saved one.
+function survivalOpen() {
+  P = null;
+  if (!survival || survival.over) survival = survivalLoad();
+  setStatus('neutral', survival ? `Your run is saved: ${survival.score} solved. Carry on when you are ready.` : 'Solve puzzles until you make three mistakes. No clock.');
+  render(); survivalTop();
+}
+async function survivalStart() {
+  if (survivalBusy) return;
+  survivalBusy = true;
+  try {
+    if (!await gate('survival', Date.now().toString(36) + Math.random().toString(36).slice(2, 6))) return;
+    if (survival && !survival.over) survivalFinish(survival); // starting over: what was reached still counts
+    survival = { score: 0, strikes: 0, used: [], marks: '', current: null, over: false };
+    survivalSave();
+  } finally { survivalBusy = false; }
+  if (mode === 'survival') survivalNext();
+}
+async function survivalNext() {
+  const s = survival;
+  if (survivalBusy || mode !== 'survival' || !s || s.over) return;
+  survivalBusy = true;
+  let pz = null;
+  try {
+    if (s.current) pz = (await loadBand(s.current.band)).find(p => p.id === s.current.id);
+    if (!pz) pz = await pickPuzzle(survivalRating(s.score), { avoid: new Set(s.used), near: 60 });
+  } finally { survivalBusy = false; }
+  if (mode !== 'survival' || survival !== s) return;
+  if (!pz) { bandFiles.clear(); P = null; render(); setStatus('bad', 'The next puzzle could not be loaded. Check your internet and try again.'); return; }
+  if (!s.used.includes(pz.id)) s.used.push(pz.id);
+  s.current = { id: pz.id, band: pz.band };
+  survivalSave(); survivalTop();
+  startPuzzle(pz, 'survival');
+}
+function survivalHit() {
+  const s = survival, pz = P;
+  s.score++; s.marks += '1'; s.current = null;
+  survivalSave(); survivalTop();
+  setStatus('good', 'Correct! The next one is harder.');
+  setTimeout(() => { if (P === pz) survivalNext(); }, 600);
+}
+async function survivalMiss() {
+  const s = survival, pz = P;
+  s.strikes++; s.marks += '0'; s.current = null; s.over = s.strikes >= 3;
+  survivalSave(); survivalTop();
+  P.done = true;
+  const best = s.score > (stats.survival_best || 0);
+  const why = s.over ? `Three mistakes! You solved ${s.score} and reached level ${survivalRating(s.score)}${best ? ', a new personal best! 🏆' : '.'}` : `Not that one. ${3 - s.strikes === 1 ? 'One life' : 'Two lives'} left.`;
+  setStatus(s.over && best ? 'good' : 'bad', why + ' Here is the right answer…');
+  if (s.over) survivalFinish(s);
+  await new Promise(r => setTimeout(r, 900));
+  if (P === pz) wrongSqs = null;
+  while (P === pz && P.idx < P.moves.length) {
+    playUci(P.moves[P.idx]); P.idx++; render();
+    await new Promise(r => setTimeout(r, 650));
+  }
+}
+// Saves the score of a run that ended, if it is the best one so far.
+async function survivalFinish(s) {
+  countUse('survival');
+  s.over = true;
+  if (s.score <= (stats.survival_best || 0)) return;
+  stats.survival_best = s.score;
+  survivalTop();
+  if (guest) { try { localStorage.setItem('cb-guest-puzzles', JSON.stringify(stats)); } catch (e) {} return; }
+  try { await post('/api/puzzles/survival', { score: s.score }); loadLeaderboard(); } catch (e) {}
+}
+// "Start over" ends a run, so it asks for a second tap.
+function survivalRestart() {
+  const b = $('sv-restart');
+  const reset = () => { clearTimeout(survivalAsk); survivalAsk = 0; b.textContent = 'Start over'; };
+  if (survivalAsk) { reset(); survivalStart(); return; }
+  b.textContent = 'Tap again to start over';
+  survivalAsk = setTimeout(reset, 4000);
 }
 
 // ---------------------------------------------------------------- daily puzzle
@@ -684,13 +788,18 @@ function render() {
   if (P) maybeAnimate(board, P.last, flipped, (P.id || '') + ':' + (P.idx || 0) + ':' + (P.last ? P.last.from + '-' + P.last.to : ''));
   $('side-dot').style.background = P ? (P.color === 'white' ? '#f2f2f2' : '#222') : 'transparent';
   const live = P && !P.done;
-  $('b-hint').hidden = !P || P.kind === 'rush' || P.kind === 'battle';
-  $('b-solution').hidden = !P || P.kind === 'rush' || P.kind === 'battle';
+  const run = P && (P.kind === 'rush' || P.kind === 'battle' || P.kind === 'survival'); // no help in these
+  $('b-hint').hidden = $('b-solution').hidden = !P || run;
   $('b-hint').disabled = $('b-solution').disabled = !live || busy;
   $('b-next').hidden = !P || P.kind === 'rush' || P.kind === 'battle' || (!P.done && !P.failed);
   $('b-next').textContent = P && P.kind === 'daily' ? 'Back to rated puzzles →' : P && P.kind === 'mistake' ? 'Next mistake →' : 'Next puzzle →';
+  if (mode === 'survival') {
+    const on = survival && !survival.over;
+    $('b-next').hidden = !!P && !P.failed;
+    $('b-next').textContent = P ? (on ? 'Next puzzle →' : 'Play again') : on ? 'Carry on →' : 'Start';
+  }
   $('mk-delete').hidden = !P || P.kind !== 'mistake';
-  $('b-analyse').hidden = !P || !P.done || P.kind === 'rush' || P.kind === 'battle';
+  $('b-analyse').hidden = !P || !P.done || (run && !(P.kind === 'survival' && P.failed));
   $('rush-start').textContent = rush && !rush.over ? 'Restart' : 'Start';
   let info = '';
   if (P && P.kind === 'mistake') {
@@ -720,8 +829,8 @@ function renderStats() {
 async function loadLeaderboard() {
   try {
     const j = await (await api('/api/puzzles/leaderboard')).json();
-    $('lb').innerHTML = (j.players || []).map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.username)}</td><td>${p.played ? p.rating : '—'}</td><td>${p.rush3_best || 0} / ${p.rush5_best || 0}</td></tr>`).join('')
-      || '<tr><td colspan="4" class="muted">No one has played yet.</td></tr>';
+    $('lb').innerHTML = (j.players || []).map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.username)}</td><td>${p.played ? p.rating : '—'}</td><td>${p.rush3_best || 0} / ${p.rush5_best || 0}</td><td>${p.survival_best || 0}</td></tr>`).join('')
+      || '<tr><td colspan="5" class="muted">No one has played yet.</td></tr>';
   } catch (e) {}
   try {
     const r = await api('/api/leaderboard/week'); if (!r.ok) throw new Error();
@@ -807,15 +916,17 @@ function setupInput() {
 function setMode(m) {
   mode = m;
   $('limit-box').innerHTML = '';
-  for (const t of ['rated', 'rush', 'daily', 'themes', 'mistakes', 'battle']) {
+  for (const t of ['rated', 'rush', 'survival', 'daily', 'themes', 'mistakes', 'battle']) {
     $('t-' + t).classList.toggle('on', t === m);
     $('side-' + t).hidden = t !== m;
   }
   if (m !== 'rush' && rush && rush.timer) { clearInterval(rush.timer); rush.over = true; }
   $('rush-top').hidden = m !== 'rush' || !rush;
+  if (m !== 'survival') $('survival-top').hidden = true;
   if (m === 'rush') { P = null; setStatus('neutral', 'Press Start when you are ready.'); render(); return; }
   if (m !== 'battle') { $('battle-top').hidden = true; if (battle) { clearTimeout(battle.poll); clearInterval(battle.tick); battle = null; } }
   if (m === 'battle') { if (!battle) { P = null; setStatus('neutral', guest ? 'Sign up free to battle a friend.' : 'Make a battle link and send it to a friend.'); render(); } return; }
+  if (m === 'survival') { survivalOpen(); return; }
   nextPuzzle();
 }
 async function boot() {
@@ -826,7 +937,7 @@ async function boot() {
     stats = j.stats; recent = new Set((j.recent || []).map(r => r.id));
   } catch (e) {
     guest = true;
-    stats = { rating: 1200, played: 0, solved: 0, streak: 0, best_streak: 0, rush3_best: 0, rush5_best: 0 };
+    stats = { rating: 1200, played: 0, solved: 0, streak: 0, best_streak: 0, rush3_best: 0, rush5_best: 0, survival_best: 0 };
     try { Object.assign(stats, JSON.parse(localStorage.getItem('cb-guest-puzzles') || '{}')); } catch (e2) {}
     const l = document.getElementById('nv-login'); if (l) l.hidden = false;
   }
@@ -841,7 +952,7 @@ async function boot() {
     for (const o of $('theme-list').querySelectorAll('button')) o.classList.toggle('on', o === b);
     nextPuzzle();
   };
-  for (const t of ['rated', 'rush', 'daily', 'themes', 'mistakes', 'battle']) $('t-' + t).onclick = () => setMode(t);
+  for (const t of ['rated', 'rush', 'survival', 'daily', 'themes', 'mistakes', 'battle']) $('t-' + t).onclick = () => setMode(t);
   $('bt-create').onclick = battleCreate;
   $('daily-share').onclick = shareDaily;
   $('lb-week').onclick = () => lbTab(true); $('lb-all').onclick = () => lbTab(false);
@@ -853,12 +964,13 @@ async function boot() {
   $('b-flip').onclick = () => { flipped = !flipped; render(); };
   $('b-analyse').onclick = analyse;
   $('rush-start').onclick = rushStart;
+  $('sv-restart').onclick = survivalRestart;
   setupReminder($('remind-btn'), $('remind-note')).catch(() => {});
   const q = new URLSearchParams(location.search).get('mode');
   const wantBattle = new URLSearchParams(location.search).get('battle');
   if (wantBattle && /^[A-Za-z0-9_-]{6,20}$/.test(wantBattle)) { setMode('battle'); battleOpen(wantBattle); }
-  else setMode(['rush', 'daily', 'themes', 'mistakes', 'battle'].includes(q) ? q : 'rated');
-  window.__pz = { get P() { return P; }, get stats() { return stats; }, get rush() { return rush; }, tryMove, startPuzzle, loadBand, pickPuzzle, setMode, solutionMove: () => P && normalizeMove(P.pos, parseUci(P.moves[P.idx])),
+  else setMode(['rush', 'survival', 'daily', 'themes', 'mistakes', 'battle'].includes(q) ? q : 'rated');
+  window.__pz = { get P() { return P; }, get stats() { return stats; }, get rush() { return rush; }, get survival() { return survival; }, tryMove, startPuzzle, loadBand, pickPuzzle, setMode, solutionMove: () => P && normalizeMove(P.pos, parseUci(P.moves[P.idx])),
     legalMoves: () => { const out = []; if (P) for (const [from, d] of P.pos.allDests()) for (const to of d) out.push({ from, to }); return out; },
     sq: n => makeSquare(n) };
 }
