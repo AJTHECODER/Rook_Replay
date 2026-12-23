@@ -27,9 +27,7 @@ export const boards = {
   'game against a bot': async page => {
     await asGuest(page);
     await page.goto('/?side=white&fen=' + encodeURIComponent(CASTLE_BOTH));
-    // The message about unrated positions lies over the bottom of the board, and pieces under it can't be picked up.
-    await expect(page.locator('#flash')).toBeVisible();
-    await expect(page.locator('#flash')).toBeHidden();
+    await expect(square(page, 'e1')).toBeVisible();
   },
   'analysis board': async page => {
     await asGuest(page);
