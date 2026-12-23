@@ -7,6 +7,7 @@ import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './sty
 import { useQuota, limitHtml, proLockHtml } from './plan.js';
 import { setupReminder } from './remind.js';
 import { audioContext } from './sound.js';
+import { countUse } from './count-use.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -218,6 +219,7 @@ async function report(ok) {
   recent.add(P.id);
   if (guest) {
     // Guests get a puzzle rating kept in this browser only.
+    countUse('guest-puzzle');
     const exp = 1 / (1 + Math.pow(10, ((P.rating || 1200) - stats.rating) / 400)), delta = Math.round(24 * ((ok ? 1 : 0) - exp));
     stats.rating += delta; stats.played++; if (ok) stats.solved++; stats.streak = ok ? stats.streak + 1 : 0; stats.best_streak = Math.max(stats.best_streak, stats.streak);
     try { localStorage.setItem('cb-guest-puzzles', JSON.stringify(stats)); } catch (e) {}
@@ -394,6 +396,7 @@ function rushMiss() {
 }
 async function rushEnd(why) {
   rush.over = true; clearInterval(rush.timer); rush.timer = null;
+  countUse('sprint');
   if (P) P.done = true;
   busy = false;
   rushTick();
@@ -490,6 +493,7 @@ async function survivalMiss() {
 }
 // Saves the score of a run that ended, if it is the best one so far.
 async function survivalFinish(s) {
+  countUse('survival');
   s.over = true;
   if (s.score <= (stats.survival_best || 0)) return;
   stats.survival_best = s.score;
@@ -551,7 +555,7 @@ async function loadDailyStreak() {
 async function dailySolved() {
   const today = todayKey();
   if (guest) {
-    const days = guestDailyDays(); if (!days.includes(today)) days.push(today);
+    const days = guestDailyDays(); if (!days.includes(today)) { days.push(today); countUse('guest-daily'); }
     try { localStorage.setItem(GUEST_DAILY, JSON.stringify(days.slice(-400))); } catch (e) {}
     dailyInfo = localStreak(days, today); renderDailyStreak(true); return;
   }
