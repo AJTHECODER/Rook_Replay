@@ -188,3 +188,6 @@ CREATE INDEX IF NOT EXISTS idx_tgames_t ON tournament_games(t_id);
 CREATE TABLE IF NOT EXISTS team_battles (t_id TEXT PRIMARY KEY, room_b TEXT, name_a TEXT NOT NULL, name_b TEXT, games INTEGER NOT NULL, days INTEGER NOT NULL,
   ready_a INTEGER NOT NULL DEFAULT 0, ready_b INTEGER NOT NULL DEFAULT 0, ends_at INTEGER);
 CREATE INDEX IF NOT EXISTS idx_team_battles_b ON team_battles(room_b);
+-- The holiday tournament (/holiday): a tournaments row with a start and an end, and who is looking for a game right now.
+CREATE TABLE IF NOT EXISTS arenas (t_id TEXT PRIMARY KEY, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS arena_waiting (t_id TEXT NOT NULL, user_id INTEGER NOT NULL, since INTEGER NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (t_id, user_id));
