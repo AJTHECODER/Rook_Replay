@@ -23,6 +23,7 @@ export const SIDES = {
         ['/coords', '📍', 'Coordinates trainer'],
       ]],
       ['Openings and endgames', [
+        ['/traps', '🪤', 'Opening traps'],
         ['/repertoire', '📚', 'Opening repertoire'],
         ['/opening-quiz', '❓', 'Opening quiz'],
         ['/endgames', '♔', 'Endgames'],
