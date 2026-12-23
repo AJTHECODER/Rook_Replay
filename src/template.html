@@ -197,6 +197,9 @@ details.fold[open] > summary { margin-bottom:10px; }
 .coach-talk .ct-bub::before { content:""; position:absolute; left:-8px; top:18px; border:8px solid transparent; border-left:0; border-right-color:var(--line); }
 .coach-talk .ct-bub::after { content:""; position:absolute; left:-6px; top:19px; border:7px solid transparent; border-left:0; border-right-color:var(--panel2); }
 .coach-talk .ct-name { font-size:12px; font-weight:800; color:var(--muted); display:flex; justify-content:space-between; gap:8px; }
+.coach-talk .ct-name > span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .coach-talk .ct-name a { margin-left:auto; white-space:nowrap; }
+.ct-rate { color:var(--text); white-space:nowrap; font-size:13px; line-height:18px; } .ct-rate .badge { margin:0 2px 0 0; } .coach .ct-rate { font-weight:800; }
+.sq .sq-rate { position:absolute; top:3%; right:3%; z-index:3; min-width:38%; height:38%; padding:0 2px; border-radius:99px; display:flex; align-items:center; justify-content:center; font-size:clamp(10px, 2.6vw, 15px); line-height:1; font-weight:900; color:#111; box-shadow:0 1px 3px rgba(0,0,0,.5); pointer-events:none; }
 .coach-talk .ct-name a { font-weight:600; color:var(--muted); }
 .coach-talk .ct-say div + div { margin-top:3px; }
 .coach-talk .ct-bub.warn { border-color:#e5604f; background:#3d2220; } .coach-talk .ct-bub.warn::after { border-right-color:#3d2220; } .coach-talk .ct-bub.warn::before { border-right-color:#e5604f; }
@@ -219,7 +222,7 @@ html[data-theme="light"] .coach-talk .ct-bub.warn { background:#fbe3e0; } html[d
     <div class="goal" id="goal" hidden></div>
     <div class="ladder-note" id="ladder-note" hidden></div>
     <button id="stop-book" hidden title="End the book line and play on against Stockfish">⏹ Stop book moves</button>
-    <div class="coach-talk" id="coach-talk" hidden><div class="ct-av" id="ct-av"></div><div class="ct-bub"><div class="ct-name"><span id="ct-name"></span><a href="/coach">Edit coach</a></div><div class="ct-say" id="ct-say"></div></div></div>
+    <div class="coach-talk" id="coach-talk" hidden><div class="ct-av" id="ct-av"></div><div class="ct-bub"><div class="ct-name"><span id="ct-name"></span><span class="ct-rate" id="ct-rate" hidden></span><a href="/coach">Edit coach</a></div><div class="ct-say" id="ct-say"></div></div></div>
     <div class="pline"><div class="capline" id="cap-top"></div><div class="clock" id="clock-top" hidden></div></div>
     <div class="bwrap"><div class="evbar" id="rv-evbar" hidden><i></i><span></span></div><div id="board" class="bd" aria-label="Chess board"></div></div>
     <div class="pline"><div class="capline" id="cap-bot"></div><div class="clock" id="clock-bot" hidden></div></div>

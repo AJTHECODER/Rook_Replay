@@ -1,6 +1,6 @@
 // Pre-moves: moves lined up while the opponent is thinking. They are played one by one, one after each of the
 // opponent's moves. The first one that is no longer legal is dropped, together with everything after it.
-// A queue is a list of { from, to, role }, in the order the moves will be played.
+// A queue is a list of { from, to, role, promotion }, in the order the moves will be played.
 import { attacks } from 'chessops/attacks';
 import { SquareSet } from 'chessops/squareSet';
 import { squareFile, squareRank } from 'chessops/util';
@@ -32,7 +32,7 @@ export function boardAfter(pos, color, queue) {
       const kingSide = squareFile(rook) > squareFile(m.from), rank = squareRank(m.from) * 8, r = board.take(rook);
       board.set(rank + (kingSide ? 6 : 2), piece); board.set(rank + (kingSide ? 5 : 3), r);
       moved.add(rook);
-    } else board.set(m.to, piece.role === 'pawn' && lastRank(m.to) ? { role: 'queen', color, promoted: true } : piece);
+    } else board.set(m.to, m.promotion ? { role: m.promotion, color, promoted: true } : piece);
     moved.add(m.from);
   }
   return board;
@@ -66,14 +66,16 @@ export function premoveTargets(pos, color, queue, from) {
   return out;
 }
 
-export const makePremove = (pos, color, queue, from, to) => ({ from, to, role: boardAfter(pos, color, queue).get(from).role });
+// Does this move bring a pawn to the end? Then the player chooses the new piece before the move is queued.
+export const promotes = (pos, color, queue, from, to) => lastRank(to) && boardAfter(pos, color, queue).get(from)?.role === 'pawn';
+export const makePremove = (pos, color, queue, from, to, promotion) => ({ from, to, role: boardAfter(pos, color, queue).get(from).role, promotion });
 
 // The queued move as a real move in this position, or null if it can't be played. `dests` maps the squares
-// the piece can go to now. A pawn that gets to the end becomes a queen.
+// the piece can go to now.
 export function playable(pos, color, premove, dests) {
   const piece = pos.board.get(premove.from);
   if (!piece || piece.color !== color || piece.role !== premove.role || !dests.has(premove.to)) return null;
-  return { move: dests.get(premove.to), promotion: piece.role === 'pawn' && lastRank(premove.to) ? 'queen' : undefined };
+  return { move: dests.get(premove.to), promotion: premove.promotion };
 }
 
 // Colours the squares of the queued moves, and numbers them when there are several.

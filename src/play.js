@@ -7,7 +7,7 @@ import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop, vo
 import { destsFor } from './moves.js';
 import { audioContext } from './sound.js';
 import { openWinCard } from './win-card.js';
-import { boardAfter, premoveTargets, makePremove, playable, markPremoves, premoveNote } from './premoves.js';
+import { boardAfter, premoveTargets, makePremove, promotes, playable, markPremoves, premoveNote } from './premoves.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -38,9 +38,17 @@ function pick(sq) {
   selected = p && p.color === S.you && (myTurn() || canPremove()) ? sq : null;
   targets = selected === null ? new Map() : myTurn() ? destsFor(pos(), sq) : new Map([...premoveTargets(pos(), S.you, premoves, sq)].map(to => [to, to]));
 }
-function go(from, to) {
+async function go(from, to) {
   if (myTurn()) { moveTo(from, targets.get(to)); return; }
-  premoves.push(makePremove(pos(), S.you, premoves, from, to)); quiet = 0;
+  let role;
+  if (promotes(pos(), S.you, premoves, from, to)) {
+    role = await askPromotion(S.you);
+    // The opponent may have moved while the choice was open.
+    const p = shownBoard().get(from), still = role && p && p.color === S.you && p.role === 'pawn';
+    if (still && myTurn() && !sending && !premoves.length) { const now = destsFor(pos(), from).get(to); if (now !== undefined) { pick(null); commit(normalizeMove(pos(), { from, to: now, promotion: role })); return; } }
+    if (!still || !canPremove()) { pick(null); render(); return; }
+  }
+  premoves.push(makePremove(pos(), S.you, premoves, from, to, role)); quiet = 0;
   pick(null); render();
 }
 // On your turn: play the first queued move if it is legal now, or else drop them all.

@@ -74,7 +74,7 @@ async function loadPlain(id) {
   return { frames, white: names[0], black: names[1], result: winner ? (winner === 'white' ? '1-0' : '0-1') : '½-½', event: '', year: new Date(g.created_at).getFullYear() + '',
     flip: g.player_color === 'black' && !ex.names, reviewed: false, plain: true };
 }
-const KEY_CLASSES = new Set(['brilliant', 'great', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder']);
+const KEY_CLASSES = new Set(['brilliant', 'great', 'speculative', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder']);
 function currentGame() { return reviewed && !$('use-pgn').checked ? reviewed : readGame($('pgn').value); }
 
 // ---------------------------------------------------------------- drawing

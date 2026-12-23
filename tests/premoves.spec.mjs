@@ -17,10 +17,11 @@ async function slowBot(page, fen, query = '') {
   return go;
 }
 
-for (const [how, move] of [['tapping', tap], ['dragging', drag]]) test(`bot: four pre-moves by ${how}, with castling and a new queen`, async ({ page }) => {
+for (const [how, move] of [['tapping', tap], ['dragging', drag]]) test(`bot: four pre-moves by ${how}, with castling and a chosen promotion`, async ({ page }) => {
   const go = await slowBot(page, SHUFFLE);
   await move(page, 'f7', 'e7');
   await move(page, 'h5', 'h6'); await move(page, 'e1', 'g1'); await move(page, 'h6', 'h7'); await move(page, 'h7', 'h8');
+  await page.locator('#promo button[aria-label="rook"]').click();
   await expect(page.locator('#status')).toContainText('4 pre-moves');
   // The board already shows them.
   expect(await pieceOn(page, 'h6')).toBe('');
@@ -28,7 +29,7 @@ for (const [how, move] of [['tapping', tap], ['dragging', drag]]) test(`bot: fou
   await expect(square(page, 'h8').locator('.pnum')).toHaveText('4');
   expect(await history(page)).toEqual(['Re7']);
   go();
-  await expect.poll(() => history(page), { timeout: 45_000 }).toEqual(['Re7', 'h6', 'O-O', 'h7', 'h8=Q#']);
+  await expect.poll(() => history(page), { timeout: 45_000 }).toEqual(['Re7', 'h6', 'O-O', 'h7', 'h8=R#']);
   await expect(queued(page)).toHaveCount(0);
 });
 
@@ -115,4 +116,29 @@ test('coach: pre-moves carry on after its check, and a warning calls off the res
   await expect(queued(page)).toHaveCount(0);
   await page.locator('#coach-go').click();
   await expect.poll(() => history(page)).toHaveLength(3);
+});
+
+test('bot: the choice of piece can be cancelled, and still counts if the bot moves meanwhile', async ({ page }) => {
+  const go = await slowBot(page, SHUFFLE.replace('7P/8', '8/8').replace('k7/5R2', 'k7/5R1P'));
+  await tap(page, 'f7', 'e7');
+  await tap(page, 'h7', 'h8');
+  await page.locator('#promo-cancel').click();
+  await expect(queued(page)).toHaveCount(0);
+  await tap(page, 'h7', 'h8');
+  go();
+  await expect(page.locator('#status')).toHaveText('Your move', { timeout: 30_000 });
+  await page.locator('#promo button[aria-label="knight"]').click();
+  await expect.poll(() => history(page)).toEqual(['Re7', 'h8=N']);
+});
+
+test('friend: a pre-moved pawn becomes the piece you choose', async ({ page, friend }) => {
+  const { id } = await onlineGame(page, friend, ['a2a4', 'b7b5', 'a4b5', 'a7a6', 'b5a6', 'h7h6', 'a6a7', 'h6h5']);
+  await tap(page, 'h2', 'h3');
+  await tap(page, 'a7', 'b8');
+  await page.locator('#promo button[data-r="knight"]').click();
+  await expect(page.locator('#status-text')).toContainText('1 pre-move');
+  expect(await pieceOn(page, 'b8')).toBe(await pieceOn(page, 'g1'));
+  await reply(friend, id, 'h5h4');
+  await expect.poll(async () => (await (await page.request.get('/api/online/' + id)).json()).moves.at(-1)).toBe('a7b8n');
+  await expect(queued(page)).toHaveCount(0);
 });

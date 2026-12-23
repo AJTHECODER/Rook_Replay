@@ -3233,7 +3233,7 @@ async function ensureReviewed(env) {
   }
   reviewedTable = true;
 }
-const MOVE_CLASSES = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+const MOVE_CLASSES = ['brilliant', 'great', 'speculative', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 async function brilliantTotals(env, userId) {
   await ensureReviewed(env);
   const r = await env.DB.prepare('SELECT COALESCE(SUM(brilliant), 0) AS brilliant, COALESCE(SUM(great), 0) AS great, COUNT(*) AS games FROM review_counts WHERE user_id = ?').bind(userId).first();
