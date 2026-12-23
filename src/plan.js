@@ -1,5 +1,5 @@
 // Free and Pro (see /pro). Account limits are counted by the server; guests' smaller limits are kept in this browser.
-export const GUEST_LIMITS = { puzzle: 3, rush: 3 };
+export const GUEST_LIMITS = { puzzle: 3, rush: 3, survival: 3 };
 const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10); // India time, like the server
 
 let planP = null;
@@ -25,7 +25,7 @@ function guestUse(kind, ref) {
   return { ok: true, used: list.length, limit };
 }
 
-// Use one of today's allowance for `kind` (review, puzzle, rush, weak). Opening the same `ref` again is free.
+// Use one of today's allowance for `kind` (review, puzzle, rush, survival, weak). Opening the same `ref` again is free.
 export async function useQuota(kind, ref) {
   const p = await loadPlan();
   if (p.pro) return { ok: true, pro: true };
@@ -43,6 +43,7 @@ const WHAT = {
   review: ['game reviews', 'Review unlimited games'],
   puzzle: ['rated puzzles', 'Solve unlimited puzzles'],
   rush: ['Puzzle Rush runs', 'Play unlimited Puzzle Rush'],
+  survival: ['Puzzle Survival runs', 'Play unlimited Puzzle Survival'],
   weak: ['tactic training', 'Train every tactic, every day'],
   mistakes: ['your mistakes as puzzles', 'Turn your mistakes into puzzles'],
 };
