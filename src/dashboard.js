@@ -43,6 +43,7 @@ const FEATURES = [
   { name: 'Puzzle Survival', pages: [], everyone: 'survival', done: 'run' },
   { name: 'Puzzle battles', pages: [], table: 'puzzle_battles', t: 'created_at', user: 'creator_id', done: 'battle' },
   { name: 'What’s my level?', pages: ['/level'] },
+  { name: 'Today’s practice', pages: ['/training'], table: 'training', t: 't', done: 'practice started', plural: 'practices started' },
   { name: 'Lessons', pages: ['/lessons'], table: 'lesson_done', t: 'created_at', done: 'lesson finished', plural: 'lessons finished' },
   { name: 'Famous games', pages: ['/games', '/games/*'] },
   { name: 'Endgames', pages: ['/endgames'], table: 'endgame_stars', t: 't', done: 'challenge passed', plural: 'challenges passed' },
