@@ -1,0 +1,81 @@
+// The chess school's board: tap a piece and then a square, drag it, or use the keyboard. It only shows a position and
+// says which move was made; school.js decides what the move means.
+import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
+import { normalizeMove } from 'chessops/chess';
+import { pieceImg, readSettings, THEME_PAIRS } from './style.js';
+import { destsFor } from './moves.js';
+
+// The same move written the same way, whichever way castling was written.
+export const sameMove = (pos, a, b) => makeUci(normalizeMove(pos, parseUci(a))) === makeUci(normalizeMove(pos, parseUci(b)));
+const isLast = s => s >> 3 === 0 || s >> 3 === 7;
+
+export function Board(el, { onMove } = {}) {
+  // sel, hint and wrong are square names; last is a list of them. live: the player may move.
+  const S = { pos: null, flip: false, sel: null, last: [], hint: null, wrong: null, live: false };
+  el.className = 'board' + (onMove ? ' live' : '');
+  el.innerHTML = Array.from({ length: 64 }, () => onMove ? '<button type="button" class="sq"></button>' : '<div class="sq"></div>').join('');
+  const cells = [...el.children];
+  const colours = () => { const [light, dark] = THEME_PAIRS[readSettings().theme] || THEME_PAIRS.green; el.style.setProperty('--light', light); el.style.setProperty('--dark', dark); };
+  colours();
+  const at = i => { const r = i >> 3, f = i & 7; return makeSquare(S.flip ? r * 8 + 7 - f : (7 - r) * 8 + f); };
+  // Landing square -> the square chessops wants (the rook's, for castling).
+  const dests = s => destsFor(S.pos, parseSquare(s));
+  const canGo = (from, to) => dests(from).has(parseSquare(to));
+  function draw() {
+    const to = S.sel ? dests(S.sel) : new Map();
+    cells.forEach((c, i) => {
+      const s = at(i), n = parseSquare(s), p = S.pos.board.get(n), f = i & 7, r = i >> 3;
+      c.className = 'sq' + ((f + r) % 2 ? ' d' : '') + (S.last.includes(s) ? ' last' : '') + (S.sel === s ? ' sel' : '') + (S.hint === s ? ' hint' : '') + (S.wrong === s ? ' wrong' : '') + (to.has(n) ? ' to' + (p ? ' cap' : '') : '');
+      c.dataset.sq = s;
+      if (onMove) c.setAttribute('aria-label', s + (p ? `, ${p.color} ${p.role}` : ''));
+      c.innerHTML = (p ? `<img alt="" draggable="false" src="${pieceImg(p.color, p.role)}">` : '') + (f === 0 ? `<i class="r">${s[1]}</i>` : '') + (r === 7 ? `<i class="f">${s[0]}</i>` : '');
+    });
+  }
+  const mine = s => { const p = S.pos.board.get(parseSquare(s)); return !!p && p.color === S.pos.turn; };
+  // onMove gets the move as people write it: castling is the king's two steps (e1g1), a pawn becomes a queen.
+  function go(from, to) {
+    const p = S.pos.board.get(parseSquare(from)), last = parseSquare(to);
+    S.sel = null; onMove(from + to + (p.role === 'pawn' && isLast(last) ? 'q' : '')); draw();
+  }
+  if (onMove) {
+    let down = null;
+    const cell = e => e.target.closest && e.target.closest('.sq');
+    el.onpointerdown = e => {
+      const c = cell(e); if (!c || !S.live || e.button > 0) return; e.preventDefault();
+      const s = c.dataset.sq; S.hint = null;
+      if (S.sel && S.sel !== s && canGo(S.sel, s)) { go(S.sel, s); return; }
+      const again = S.sel === s; S.sel = mine(s) ? s : null; draw();
+      if (S.sel) { down = { s, c, x: e.clientX, y: e.clientY, again }; try { el.setPointerCapture(e.pointerId); } catch (err) {} }
+    };
+    el.onpointermove = e => {
+      if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y;
+      if (!down.moved && Math.hypot(dx, dy) < 6) return; down.moved = true;
+      down.c.classList.add('drag'); const im = down.c.querySelector('img'); if (im) im.style.transform = `translate(${dx}px,${dy}px)`;
+    };
+    el.onpointerup = el.onpointercancel = e => {
+      if (!down) return; const d = down; down = null;
+      const t = document.elementFromPoint(e.clientX, e.clientY), c = t && t.closest('.sq'), s = c && el.contains(c) ? c.dataset.sq : null;
+      if (e.type === 'pointerup' && S.live && d.moved && s && s !== d.s && canGo(d.s, s)) { go(d.s, s); return; }
+      if (d.again && !d.moved) S.sel = null;
+      draw();
+    };
+    el.onclick = e => { // the keyboard: the pointer events above did the rest
+      if (e.detail !== 0 || !S.live) return; const c = cell(e); if (!c) return; const s = c.dataset.sq;
+      if (S.sel && S.sel !== s && canGo(S.sel, s)) go(S.sel, s); else { S.sel = mine(s) && S.sel !== s ? s : null; S.hint = null; draw(); }
+    };
+    // The colour menu at the top of the page changes the board straight away.
+    const recolour = () => { if (el.isConnected) colours(); else window.removeEventListener('cb-board-theme', recolour); };
+    window.addEventListener('cb-board-theme', recolour);
+  }
+  const XY = s => { const f = s.charCodeAt(0) - 97, r = +s[1]; return S.flip ? [7.5 - f, r - .5] : [f + .5, 8.5 - r]; };
+  return {
+    S, draw,
+    set(pos, flip) { S.pos = pos; S.flip = flip; S.sel = S.hint = S.wrong = null; S.last = []; draw(); },
+    // list: arrows such as 'e2e4'. An empty list takes them away.
+    arrows(list) {
+      const old = el.querySelector('.arr'); if (old) old.remove(); if (!list.length) return;
+      const line = a => { const [x, y] = XY(a.slice(0, 2)), [X, Y] = XY(a.slice(2, 4)), d = Math.hypot(X - x, Y - y); return `<line x1="${x}" y1="${y}" x2="${X - (X - x) / d * .25}" y2="${Y - (Y - y) / d * .25}" stroke="#ff6b4a" stroke-width=".16" marker-end="url(#ah)" opacity=".9"/>`; };
+      el.insertAdjacentHTML('beforeend', `<svg class="arr" viewBox="0 0 8 8" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 4 4" refX="2.2" refY="2" markerWidth="2.6" markerHeight="2.6" orient="auto"><path d="M0 0 4 2 0 4z" fill="#ff6b4a"/></marker></defs>${list.map(line).join('')}</svg>`);
+    },
+  };
+}

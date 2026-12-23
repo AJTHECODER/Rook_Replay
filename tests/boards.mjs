@@ -64,6 +64,11 @@ export const boards = {
     await page.getByRole('button', { name: 'Start' }).click();
     await expect(page.locator('#status')).toContainText('Your move');
   },
+  'chess school': async page => {
+    await newAccount(page); await castlingPuzzles(page);
+    await page.goto('/school#level');
+    await expect(page.locator('#st')).toContainText('Your move');
+  },
   'daily puzzle for other websites': async page => {
     await castlingPuzzles(page);
     await page.goto('/embed/daily');

@@ -18,6 +18,7 @@ import { loadFairy, loadSimpleVariantEngine } from './fairy-loader.js';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
 import { BOTS, bookMove, pickStyled } from './bots.js';
 import { RUNGS, localLadder, setLocalLadder } from './ladder-data.js';
+import { COURSE } from './school-core.js';
 import { loadCoach, syncCoachFromServer, coachSvg, coachLine, PERSONALITIES, STYLES } from './coach-avatar.js';
 import { audioContext } from './sound.js';
 import { countUse } from './count-use.js';
@@ -617,8 +618,8 @@ let me = null;           // logged-in user
 
 function save() {
   try {
-    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, bookOff, savedId, saveFailed } = state;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, bookOff, savedId, saveFailed }));
+    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, bookOff, savedId, saveFailed } = state;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, bookOff, savedId, saveFailed }));
   } catch (e) { /* storage unavailable */ }
 }
 function load() {
@@ -647,6 +648,7 @@ function load() {
       odds: ODDS[s.odds] ? s.odds : 'none',
       takebacks: s.takebacks | 0, hintsUsed: s.hintsUsed | 0, coached: !!s.coached, evalUsed: !!s.evalUsed, bot: s.bot && (BOTS[s.bot] || s.bot === 'coach') ? s.bot : null,
       ladder: Number.isInteger(s.ladder) && RUNGS[s.ladder] ? s.ladder : null,
+      school: s.school === true,
       think: s.think === 'instant' ? 'instant' : 'human',
       humanOpenings: s.humanOpenings !== false,
       bf: s.bf && s.bf.level >= 1 && s.bf.level <= 5 ? { level: s.bf.level | 0, peeks: Math.max(0, s.bf.peeks | 0), recorded: !!s.bf.recorded } : null,
@@ -1462,7 +1464,7 @@ function startGame(variant, id, color, opts = {}) {
   Object.assign(state, {
     variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
-    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveFailed: false, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, evalUsed: false,
+    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveFailed: false, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, evalUsed: false,
     showEval: opts.mode === 'human' ? state.showEval : false, // hidden at the start of every game against the bots
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds, bot: opts.bot || null,
     bf: opts.bf ? { level: opts.bf, peeks: BF_LEVELS[opts.bf].peeks, recorded: false } : null,
@@ -1777,6 +1779,7 @@ async function saveGameToServer() {
       const j = await r.json().catch(() => ({}));
       if (gameNo === no) { state.savedId = j.id || null; state.saveFailed = false; save(); }
       if (j.id && gameNo === no && ladderCleanWin()) ladderReport(j.id);
+      if (gameNo === no && state.school) render();
       if (j.id && settings.autoReview !== false && derived.outcome && !review) setTimeout(() => { if (!review && state.savedId === j.id) { autoReviewing = true; $('review-btn').click(); } }, 1600);
       if (j.variantRating && !['standard', 'chess960'].includes(j.variantRating.variant)) {
         const v = j.variantRating, d = v.after - v.before;
@@ -1839,7 +1842,7 @@ function openExplorer(g) {
   Object.assign(state, {
     variant: g.variant, posId: g.variant === 'chess960' ? -1 : 518, startFen: g.startFen, moves: [], player: 'white', flipped: false,
     tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: true, savedId: null, saveFailed: false, mode: 'explore', customOpening: null,
-    bf: null, odds: 'none', bot: null, ladder: null,
+    bf: null, odds: 'none', bot: null, ladder: null, school: false,
     explore: { names: g.names, event: g.event || '', result: g.result || null, game: g.moves.slice(), notes: (g.notes || []).slice(), intro: g.intro || '', line: g.moves.slice(), idx: 0 },
   });
   gameNo++; coachPending = null; $('coach').hidden = true;
@@ -2503,8 +2506,9 @@ let ladderResult = null; // { ply, kind: 'climbed' | 'top' | 'lost' | 'unclean' 
 function renderLadderNote() {
   const el = $('ladder-note'); if (!el) return;
   const i = state.ladder;
-  const show = Number.isInteger(i) && !human() && !review && !exploring();
+  const show = (Number.isInteger(i) || state.school && !!BOTS[state.bot]) && !human() && !review && !exploring();
   el.hidden = !show; if (!show) return;
+  if (!Number.isInteger(i)) return renderSchoolNote(el);
   const r = RUNGS[i], next = RUNGS[i + 1];
   const res = ladderResult && ladderResult.ply === state.moves.length && derived.outcome ? ladderResult.kind : null;
   let html;
@@ -2516,6 +2520,23 @@ function renderLadderNote() {
   else html = `🪜 <b>Ladder rung ${i + 1} of ${RUNGS.length}:</b> beat ${escHtml(ladderName(i))} (${r.elo})${next ? ` to unlock ${escHtml(ladderName(i + 1))}` : ''}. No take-backs, hints, coach or evaluation. <a href="/ladder">Ladder</a>`;
   el.classList.toggle('win', res === 'climbed' || res === 'top');
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+}
+// The same note for a game that belongs to the chess school (/school): beat the land's bot, without hints.
+function renderSchoolNote(el) {
+  const name = escHtml(BOTS[state.bot].name), o = derived.outcome, won = o && o.winner === state.player, back = t => `<a href="/school">${t}</a>`;
+  const html = !o ? `🏫 <b>Chess school:</b> beat ${name}. Taking moves back is fine, but hints are not. ${back('Map')}`
+    : won && state.hintsUsed ? `🏫 You won, but with hints, so it doesn’t count for the school. <a href="/?school=${1 + COURSE.findIndex(k => k.bot === state.bot)}">Play again →</a> ${back('Map')}`
+    : won && !state.savedId ? '🏫 <b>You won!</b> Saving your game…'
+    : won ? `🎉 <b>You beat ${name}!</b> ${back('Back to the chess school →')}`
+    : `🏫 ${o.winner ? 'Not this time.' : 'A draw. You need a win for this stop.'} <a href="/?school=${1 + COURSE.findIndex(k => k.bot === state.bot)}">Play again →</a> ${back('Map')}`;
+  el.classList.toggle('win', !!won && !state.hintsUsed);
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+}
+function startSchool(c) {
+  const id = COURSE[c].bot;
+  $('mode').value = 'engine'; if ($('bot')) $('bot').value = id; renderBotCard();
+  state.preset = 'e' + BOTS[id].elo; $('difficulty').value = state.preset;
+  startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine', bot: id, school: true });
 }
 function ladderClimbed(i) {
   ladderResult = { ply: state.moves.length, kind: RUNGS[i + 1] ? 'climbed' : 'top' };
@@ -3303,6 +3324,10 @@ function boot() {
   else if (q.get('ladder') !== null && /^\d+$/.test(q.get('ladder')) && RUNGS[+q.get('ladder')]) {
     history.replaceState(null, '', '/');
     startLadder(+q.get('ladder'));
+  }
+  else if (COURSE[q.get('school') - 1]) {
+    history.replaceState(null, '', '/');
+    startSchool(q.get('school') - 1);
   }
   else if (q.get('coach') !== null) {
     // From the coach builder: play your coach.

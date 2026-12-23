@@ -290,6 +290,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
       <div class="nv-grp" data-sec="learn">
         <button class="nv-top">Learn <span class="nv-caret">▾</span></button>
         <div class="nv-dd">
+          <a href="/school"><span class="ic">🏫</span><span><b>Chess school</b><span class="d">Learn step by step, with homework and grades</span></span></a>
           <a href="/training"><span class="ic">🗓️</span><span><b>Today’s practice</b><span class="d">10 minutes, picked from your mistakes</span></span></a>
           <a href="/lessons"><span class="ic">🎓</span><span><b>Lessons</b><span class="d">From the rules to zugzwang</span></span></a>
           <a href="/games"><span class="ic">🏛️</span><span><b>Famous games</b><span class="d">Play through history’s greatest games</span></span></a>
@@ -351,7 +352,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which section and item is open now.
   var SEC = { '/': 'play', '/play': 'play', '/tournaments': 'play', '/rooms': 'play', '/bughouse': 'play', '/blindfold': 'play', '/clock': 'play', '/puzzles': 'puzzles',
-    '/training': 'learn', '/lessons': 'learn', '/endgames': 'learn', '/endgames/tablebase': 'learn', '/repertoire': 'learn', '/coords': 'learn', '/vision': 'learn', '/opening-quiz': 'learn', '/achievements': 'progress', '/game-of-the-week': 'progress',
+    '/school': 'learn', '/training': 'learn', '/lessons': 'learn', '/endgames': 'learn', '/endgames/tablebase': 'learn', '/repertoire': 'learn', '/coords': 'learn', '/vision': 'learn', '/opening-quiz': 'learn', '/achievements': 'progress', '/game-of-the-week': 'progress',
     '/analysis': 'analyse', '/database': 'analyse', '/stats': 'progress', '/report': 'progress', '/profile': 'progress' };
   var sec = SEC[path] || (/^\/rooms?\//.test(path) ? 'play' : undefined);
   nav.querySelectorAll('.nv-menu .nv-grp').forEach(function (g) { if (g.dataset.sec === sec) g.querySelector('.nv-top').classList.add('on'); });
