@@ -1,5 +1,5 @@
 // Bots in the style of three great players (/legends): Mikhail Tal, José Raúl Capablanca and Paul Morphy.
-// A legend is as strong as the normal bot of the same level: it goes wrong just as often and just as badly
+// A legend is about as strong as the normal bot of the same level: it goes wrong about as often and as badly
 // (src/weak-play.js). What changes is which move it picks among the equally good, or equally bad, ones: its "taste".
 // In the opening it plays what the real player played, from their own games (src/legend-openings.json).
 import { attacks, kingAttacks } from 'chessops/attacks';
@@ -125,10 +125,13 @@ export function taste(id, pos, move, score = 0) {
   }
   return b;
 }
+// Giving pieces up costs points: without this the Tal bot scored only 38% against the normal bot of its own level
+// (150 games, tools/legend-match.mjs). It goes wrong a little less often to make up for it.
+const EXTRA = { tal: 120 };
 // The bot's move among Stockfish's lines (see pickWeakMove). parse: uci -> move.
 export function pickLegendMove(id, lines, legal, elo, pos, parse, endgame, obvious, rnd = Math.random) {
   const top = lines[0] && lines[0].score ? (lines[0].score.type === 'mate' ? (lines[0].score.value > 0 ? 2000 : -2000) : lines[0].score.value) : 0;
   const cache = new Map();
   const like = uci => { if (!cache.has(uci)) { const m = parse(uci); cache.set(uci, m ? taste(id, pos, m, top) : 0); } return cache.get(uci); };
-  return pickWeakMove(lines, legal, weakParams(elo), rnd, pos.fullmoves, endgame, obvious, like);
+  return pickWeakMove(lines, legal, weakParams(elo + (EXTRA[id] || 0)), rnd, pos.fullmoves, endgame, obvious, like);
 }
