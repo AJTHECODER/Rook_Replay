@@ -9,6 +9,7 @@ import { RUNGS } from './ladder-data.js';
 import { COURSE, applyEvent, cleanState, landFor, newState, placeOfLesson, topicLock } from './school-core.js';
 import { BOTS } from './bots.js';
 import { STORY, islandsWon } from './story-data.js';
+import { cleanBest } from './guess-core.js';
 import { closeSeasons, ensureLeagueTables, leagueOf, leaguePage } from './leagues.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
@@ -612,6 +613,7 @@ async function adminDeleteUser(env, admin, id) {
   await ensureTraining(env);
   await ensureSchool(env);
   await ensureStory(env);
+  await ensureGuess(env);
   await ensureSurvival(env);
   await cancelChallenges(env, 'from_id = ?2 OR to_id = ?2', uid);
   await env.DB.batch([
@@ -634,6 +636,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare('DELETE FROM training WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM school WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM story WHERE user_id = ?').bind(uid),
+    env.DB.prepare('DELETE FROM guess_games WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM games WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM puzzle_survival WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM username_changes WHERE user_id = ?').bind(uid),
@@ -3302,6 +3305,28 @@ async function storyAdopt(request, env, user) {
   const { won } = await readJson(request);
   return Number.isInteger(won) && won >= 0 && won <= STORY.length ? storyWon(env, user, won) : err('Bad progress.');
 }
+
+// ------------------------------------------------------------ API: guess the move (/games/guess)
+// The best result of a player in each famous game. A worse one never replaces it.
+let guessTable = false;
+async function ensureGuess(env) {
+  if (guessTable) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS guess_games (user_id INTEGER NOT NULL, game TEXT NOT NULL, points INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, game))').run();
+  guessTable = true;
+}
+async function guessData(env, user) {
+  await ensureGuess(env);
+  const { results } = await env.DB.prepare('SELECT game, points FROM guess_games WHERE user_id = ?').bind(user.id).all();
+  return json({ best: Object.fromEntries(results.map(r => [r.game, r.points])) });
+}
+async function guessSave(request, env, user) {
+  const list = Object.entries(cleanBest((await readJson(request)).best));
+  if (!list.length) return err('Bad result.');
+  await ensureGuess(env);
+  await env.DB.batch(list.map(([game, points]) => env.DB.prepare('INSERT INTO guess_games (user_id, game, points, t) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, game) DO UPDATE SET points = MAX(points, excluded.points), t = excluded.t').bind(user.id, game, points, now())));
+  return guessData(env, user);
+}
+
 // ------------------------------------------------------------ API: the chess school (/school)
 // The rules are in school-core.js. Progress is one JSON document per player; lessons finished here and on the
 // Lessons page are the same ones, and a bot is beaten when a won game against it is saved.
@@ -3500,6 +3525,8 @@ async function handleApi(request, env, path) {
   }
   if (path === '/api/story' && method === 'GET') return storyWon(env, user);
   if (path === '/api/story' && method === 'POST') return storyAdopt(request, env, user);
+  if (path === '/api/guess' && method === 'GET') return guessData(env, user);
+  if (path === '/api/guess' && method === 'POST') return guessSave(request, env, user);
   if (path === '/api/school' && method === 'GET') return json(await schoolData(env, user));
   if (path === '/api/school' && method === 'POST') return schoolStep(request, env, user);
   if (path === '/api/training' && method === 'GET') return json(await trainingData(env, user, new URL(request.url).searchParams.get('today')));
@@ -3606,7 +3633,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
 const BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|import|ladder|lichess|practice|review|school|story|strength)=/; // what src/app.js reads from the address
 const GUEST_COOKIE = 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure';
-const GUEST_PAGES = new Set(['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/story', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
+const GUEST_PAGES = new Set(['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/games/guess', '/story', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
 // ------------------------------------------------------------ visitor stats
 // One row per page view (pages only, not files or API calls), kept for 120 days, shown on the admin page.
 // No cookies and no IP addresses are stored: a visitor is a hash of address + browser + day, so the same
@@ -4275,7 +4302,7 @@ async function handle(request, env, ctx) {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/story' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/story' || clean === '/games/guess' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -4327,6 +4354,7 @@ async function handle(request, env, ctx) {
     if (clean === '/coach') return page(env, request, '/coach');
     if (clean === '/ladder') return page(env, request, '/ladder');
     if (clean === '/story') return page(env, request, '/story');
+    if (clean === '/games/guess') return page(env, request, '/guess');
     if (clean === '/opening-quiz') return page(env, request, '/quiz');
     if (clean === '/achievements') return page(env, request, '/achievements');
     if (clean === '/blindfold') return page(env, request, '/blindfold');

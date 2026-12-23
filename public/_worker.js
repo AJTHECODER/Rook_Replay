@@ -2943,6 +2943,12 @@ function islandsWon(wins, have = 0) {
   return n;
 }
 
+// ../src/guess-core.js
+var GUESS = { opera: 7, kinghunt: 7, rubinstein: 7, marshall: 6, carlsen: 7, capablanca: 7, fischer: 7, anand: 7, short: 7, kasparov: 7 };
+var FULL = 3;
+var maxPoints = (id) => GUESS[id] * FULL;
+var cleanBest = (b) => Object.fromEntries(Object.entries(b && typeof b === "object" ? b : {}).filter(([id, n]) => Object.hasOwn(GUESS, id) && Number.isInteger(n) && n >= 0 && n <= maxPoints(id)));
+
 // ../src/leagues.js
 var LEAGUES = [
   { name: "Bronze", id: "bronze", trophy: "bronze pawn", goal: 100 },
@@ -3134,6 +3140,8 @@ var FEATURES = [
   { name: "Today\u2019s practice", pages: ["/training"], table: "training", t: "t", done: "practice started", plural: "practices started" },
   { name: "Chess school", pages: ["/school"], table: "school", t: "updated_at", done: "player learning", plural: "players learning" },
   { name: "Lessons", pages: ["/lessons"], table: "lesson_done", t: "created_at", done: "lesson finished", plural: "lessons finished" },
+  { name: "Guess the move", pages: ["/games/guess"], table: "guess_games", t: "t", done: "game finished", plural: "games finished" },
+  // before Famous games, which takes everything below /games/
   { name: "Famous games", pages: ["/games", "/games/*"] },
   { name: "Endgames", pages: ["/endgames"], table: "endgame_stars", t: "t", done: "challenge passed", plural: "challenges passed" },
   { name: "Endgame tablebase", pages: ["/endgames/tablebase"] },
@@ -3788,6 +3796,7 @@ async function adminDeleteUser(env, admin, id) {
   await ensureTraining(env);
   await ensureSchool(env);
   await ensureStory(env);
+  await ensureGuess(env);
   await ensureSurvival(env);
   await cancelChallenges(env, "from_id = ?2 OR to_id = ?2", uid);
   await env.DB.batch([
@@ -3810,6 +3819,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare("DELETE FROM training WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM school WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM story WHERE user_id = ?").bind(uid),
+    env.DB.prepare("DELETE FROM guess_games WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM games WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM puzzle_survival WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM username_changes WHERE user_id = ?").bind(uid),
@@ -6832,6 +6842,24 @@ async function storyAdopt(request, env, user) {
   const { won } = await readJson(request);
   return Number.isInteger(won) && won >= 0 && won <= STORY.length ? storyWon(env, user, won) : err("Bad progress.");
 }
+var guessTable = false;
+async function ensureGuess(env) {
+  if (guessTable) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS guess_games (user_id INTEGER NOT NULL, game TEXT NOT NULL, points INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, game))").run();
+  guessTable = true;
+}
+async function guessData(env, user) {
+  await ensureGuess(env);
+  const { results } = await env.DB.prepare("SELECT game, points FROM guess_games WHERE user_id = ?").bind(user.id).all();
+  return json({ best: Object.fromEntries(results.map((r) => [r.game, r.points])) });
+}
+async function guessSave(request, env, user) {
+  const list = Object.entries(cleanBest((await readJson(request)).best));
+  if (!list.length) return err("Bad result.");
+  await ensureGuess(env);
+  await env.DB.batch(list.map(([game, points]) => env.DB.prepare("INSERT INTO guess_games (user_id, game, points, t) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, game) DO UPDATE SET points = MAX(points, excluded.points), t = excluded.t").bind(user.id, game, points, now())));
+  return guessData(env, user);
+}
 var schoolTable = false;
 async function ensureSchool(env) {
   if (schoolTable) return;
@@ -7038,6 +7066,8 @@ async function handleApi(request, env, path) {
   }
   if (path === "/api/story" && method === "GET") return storyWon(env, user);
   if (path === "/api/story" && method === "POST") return storyAdopt(request, env, user);
+  if (path === "/api/guess" && method === "GET") return guessData(env, user);
+  if (path === "/api/guess" && method === "POST") return guessSave(request, env, user);
   if (path === "/api/school" && method === "GET") return json(await schoolData(env, user));
   if (path === "/api/school" && method === "POST") return schoolStep(request, env, user);
   if (path === "/api/training" && method === "GET") return json(await trainingData(env, user, new URL(request.url).searchParams.get("today")));
@@ -7149,7 +7179,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|import|ladder|lichess|practice|review|school|story|strength)=/;
 var GUEST_COOKIE = "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure";
-var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/coach", "/ladder", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/lessons", "/school", "/story", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/analysis"]);
+var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/coach", "/ladder", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/lessons", "/school", "/games/guess", "/story", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/analysis"]);
 var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
 var VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path TEXT NOT NULL, ref TEXT, vid TEXT NOT NULL, member INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL)";
 async function logVisit(request, env, url) {
@@ -7887,7 +7917,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
       const u = await currentUser(request, env);
       return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
     }
-    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/story" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/story" || clean === "/games/guess" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -7935,6 +7965,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/coach") return page(env, request, "/coach");
     if (clean === "/ladder") return page(env, request, "/ladder");
     if (clean === "/story") return page(env, request, "/story");
+    if (clean === "/games/guess") return page(env, request, "/guess");
     if (clean === "/opening-quiz") return page(env, request, "/quiz");
     if (clean === "/achievements") return page(env, request, "/achievements");
     if (clean === "/blindfold") return page(env, request, "/blindfold");
