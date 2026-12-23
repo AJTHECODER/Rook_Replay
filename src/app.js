@@ -20,6 +20,7 @@ import { BOTS, bookMove, pickStyled } from './bots.js';
 import { RUNGS, localLadder, setLocalLadder } from './ladder-data.js';
 import { loadCoach, syncCoachFromServer, coachSvg, coachLine, PERSONALITIES, STYLES } from './coach-avatar.js';
 import { audioContext } from './sound.js';
+import { openWinCard } from './win-card.js';
 
 // ---------------------------------------------------------------- presets
 // Same presets as DIFFICULTY_PRESETS in chess_service.py.
@@ -2277,7 +2278,7 @@ async function startReview(g, opts = {}) {
   const headless = !!opts.headless;
   if (!headless) {
     const q = await useQuota('review', reviewRef(g));
-    if (!q.ok) { flash(limitHtml('review', q), true, 12000); return; }
+    if (!q.ok) { winAfterReview = false; flash(limitHtml('review', q), true, 12000); return; }
   }
   if (!headless) { cancelBackgroundReview(); clearPremove(); stopEngines(); thinking = false; clearSelection(); hintMove = null; }
   const rules = VARIANTS[g.variant].rules;
@@ -2473,6 +2474,8 @@ async function startReview(g, opts = {}) {
   R.done = true;
   if (headless) return finishBackgroundReview(R);
   render();
+  if (wonReview(R)) lastWin = { key: gameKey(R.startFen, R.history), rv: R };
+  if (winAfterReview) { winAfterReview = false; if (wonReview(R)) shareReviewedWin(R); }
   if (gifAfterReview) { gifAfterReview = false; setTimeout(() => gifHandoff(R), 300); }
   saveMistakes(R);
   if (R.gameId && R.mine) {
@@ -2585,6 +2588,7 @@ async function saveMistakes(rv) {
 }
 function exitReview(quiet) {
   if (!review) return;
+  winAfterReview = false;
   review.gen = null;
   review = null;
   stopEngines();
@@ -2622,6 +2626,41 @@ async function startPracticeFromDb(index, side) {
   history.replaceState(null, '', '/');
   startGame('standard', 518, custom.side, { opening: custom.id, customOpening: custom });
 }
+// ---------------------------------------------------------------- share a win as a picture (win-card.js)
+// Who was beaten, from what a saved game remembers (its extra field) or the game on the board.
+function beatenName(preset, ex = {}) {
+  if (ex.opponent) return 'a friend'; // a picture can go anywhere, so it doesn't name the other player
+  const rung = Number.isInteger(ex.ladder) ? RUNGS[ex.ladder] : null;
+  const elo = DIFFICULTY[preset] && preset !== 'max' ? ` (${DIFFICULTY[preset].elo})` : '';
+  const name = ex.bot === 'coach' ? ex.coachName : BOTS[ex.bot] ? BOTS[ex.bot].name : rung && !rung.bot ? rung.name : null;
+  return name ? name + elo : preset === 'max' ? 'Stockfish Max' : elo ? 'Stockfish' + elo : 'Stockfish';
+}
+const gameExtra = () => ({ bot: state.bot, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, ladder: state.ladder, odds: state.odds });
+let lastWin = null; // the reviewed game on the board, so its accuracy is still there after closing the review
+let winAfterReview = false;
+const wonReview = rv => !!(rv && rv.done && rv.mine && (rv.gameId || !rv.names) && rv.outcome && rv.outcome.winner === rv.player);
+const wonGame = () => !review && !exploring() && !human() && !!derived.outcome && derived.outcome.winner === state.player && state.moves.length > 0;
+function winOf(g, history, pos, outcome, ex, accuracy) {
+  return { pos, player: g.player, last: history.length ? history[history.length - 1].uci : null, you: g.you || (me ? me.username : 'I'), opponent: beatenName(g.preset, ex),
+    note: ex.odds && ex.odds !== 'none' && ODDS[ex.odds] ? ODDS[ex.odds].label.replace('Stockfish', 'bot started') : '', moves: history.filter(h => h.color === g.player).length,
+    termination: outcome.termination, variant: g.variant === 'standard' ? '' : VARIANTS[g.variant].label, accuracy };
+}
+function shareReviewedWin(rv) {
+  openWinCard(winOf(rv, rv.history, rv.positions[rv.positions.length - 1], rv.outcome, rv.extra || {}, rv.acc[rv.player]));
+}
+const gameKey = (startFen, history) => startFen + '|' + history.map(h => h.uci).join(' ');
+// The game review may already have started by itself: then its accuracy is on the way, or there.
+function addAccuracy() {
+  if (wonReview(review)) return shareReviewedWin(review);
+  winAfterReview = true;
+  if (!review) $('review-btn').click();
+}
+function shareWin() {
+  if (!wonGame()) return;
+  if (lastWin && lastWin.key === gameKey(state.startFen, derived.history)) { shareReviewedWin(lastWin.rv); return; }
+  openWinCard(winOf(state, derived.history, derived.pos, derived.outcome, gameExtra(), null),
+    { addAccuracy: me ? addAccuracy : null }); // reviews need an account
+}
 // Hand a finished review to the GIF maker: the positions, each move's label (brilliant, book…) and the evaluation.
 let gifAfterReview = false;
 function gifHandoff(rv) {
@@ -2657,7 +2696,7 @@ async function openSavedGame(id) {
     let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
     startReview({ variant: VARIANTS[g.variant] ? g.variant : 'standard', startFen: g.start_fen, moves: g.moves, player: g.player_color, names: ex.names || null,
       preset: g.preset, tc: g.time_control || 'none', opening: g.opening, outcome: ending, you: g.username,
-      gameId: g.id, mine: !!g.mine, notes: g.notes || [], share: g.share || null });
+      gameId: g.id, mine: !!g.mine, notes: g.notes || [], share: g.share || null, extra: ex });
   } catch (e) { flash('Could not open that game.'); }
 }
 
@@ -2673,6 +2712,8 @@ function renderReviewPanel() {
   $('rv-summary').hidden = !rv.done;
   if (!rv.done) return;
   $('rv-gif').onclick = () => gifHandoff(rv);
+  $('rv-win').hidden = !wonReview(rv);
+  $('rv-win').onclick = () => shareReviewedWin(rv);
   renderReport(rv);
   renderReviewTools(rv);
   const L = rv.learn, le = $('rv-learn');
@@ -2957,6 +2998,7 @@ function render() {
   $('resign').hidden = !!derived.outcome;
   $('resign').disabled = !state.moves.length;
   $('review-btn').hidden = !derived.outcome || !state.moves.length;
+  $('win-btn').hidden = !wonGame();
   if (rv) {
     $('rv-prev').disabled = $('rv-first').disabled = rv.idx === 0;
     $('rv-next').disabled = $('rv-last').disabled = rv.idx === rv.history.length;
@@ -3153,11 +3195,12 @@ function boot() {
     state.bookOff = true; save(); flash('Book moves stopped — Stockfish plays freely from here.'); render();
     if (!derived.outcome && derived.pos.turn !== state.player) maybeEngineMove().then(() => runAnalysis());
   };
+  $('win-btn').onclick = shareWin;
   $('review-btn').onclick = () => {
     const op = openingById(state.opening);
     startReview({ variant: state.variant, startFen: state.startFen, moves: state.moves.slice(), player: state.player,
       preset: state.preset, tc: state.tc, opening: op ? op.name : null, outcome: derived.outcome,
-      names: human() ? { white: 'White', black: 'Black' } : null, gameId: !human() && state.savedId ? state.savedId : null, mine: true, notes: [], share: null });
+      names: human() ? { white: 'White', black: 'Black' } : null, gameId: !human() && state.savedId ? state.savedId : null, mine: true, notes: [], share: null, extra: gameExtra() });
   };
   $('open-explorer').onclick = showExplorerDialog;
   // Fold-out settings sections remember whether they were open; "More options" opens by itself when one is in use.
@@ -3271,7 +3314,7 @@ function boot() {
       startGame('standard', 518, color, { tc: 'none', mode: 'engine', bot: 'coach' });
     }
   }
-  else if (q.get('review')) { if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞️ Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } openSavedGame(q.get('review')); }
+  else if (q.get('review')) { if (q.get('win') === '1') winAfterReview = true; if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞️ Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } openSavedGame(q.get('review')); }
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
   else if (q.get('explore')) exploreDbGame(q.get('explore'));
   else if (q.get('lichess')) exploreLichessGame(q.get('lichess'), q.get('db'));
