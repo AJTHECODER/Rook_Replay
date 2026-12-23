@@ -46,7 +46,7 @@ test('every page in the lists opens, on the right side', async ({ page }) => {
     expect(res.status(), href).toBe(200);
     if (href === '/games') continue; // made by the server
     expect(await side(page), href).toBe(id);
-    await page.waitForTimeout(400); // leaving while the page still loads its engine counts as a problem in Safari
+    await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); // leaving while the page still loads its engine counts as a problem in Safari; some pages never go quiet
   }
 });
 
