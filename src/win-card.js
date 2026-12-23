@@ -2,6 +2,7 @@
 // the player's accuracy and the site's address. The picture is made in the browser and shown first; nothing is sent
 // anywhere until the player chooses to.
 import { parseUci } from 'chessops/util';
+import { countUse } from './count-use.js';
 import { pieceImg, pieceSource, readSettings, BOARD_THEMES } from './style.js';
 
 const SITE = 'checkblitz.com';
@@ -115,7 +116,8 @@ export function openWinCard(w, { addAccuracy = null } = {}) {
       <button type="button" data-a="copy" disabled hidden>Copy picture</button><button type="button" data-a="accuracy" hidden>Add my accuracy</button></div>
     <div class="wc-msg" role="status">Making your picture…</div></div>`;
   const $ = s => back.querySelector(s), btn = a => $(`[data-a="${a}"]`), pic = $('.wc-pic'), tick = $('label input'), say = t => { $('.wc-msg').textContent = t; };
-  let blob = null, url = null, turn = 0;
+  let blob = null, url = null, turn = 0, used = false;
+  const count = () => { if (!used) { used = true; countUse('win-picture'); } }; // once, however often it is shared or saved
   const file = () => new File([blob], 'checkblitz-win.png', { type: 'image/png' });
   $('label').hidden = w.accuracy == null;
   btn('accuracy').hidden = w.accuracy != null || !addAccuracy;
@@ -159,17 +161,18 @@ export function openWinCard(w, { addAccuracy = null } = {}) {
   btn('close').onclick = close;
   btn('accuracy').onclick = () => { close(); addAccuracy(); };
   btn('share').onclick = async () => {
-    try { await navigator.share({ files: [file()], text: winText(w, tick.checked) }); }
+    try { await navigator.share({ files: [file()], text: winText(w, tick.checked) }); count(); }
     catch (e) { if (!e || e.name !== 'AbortError') say('Sharing did not work here. You can save the picture instead.'); }
   };
   btn('save').onclick = () => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'checkblitz-win.png';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    count();
     say('Picture saved.');
   };
   btn('copy').onclick = async () => {
-    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); say('Copied. Paste it into WhatsApp or any chat.'); }
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); count(); say('Copied. Paste it into WhatsApp or any chat.'); }
     catch (e) { say('Copying did not work here. You can save the picture instead.'); }
   };
   document.addEventListener('keydown', keys, true);

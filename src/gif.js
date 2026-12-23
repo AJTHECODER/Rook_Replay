@@ -8,6 +8,7 @@ import { parseUci } from 'chessops/util';
 import { normalizeMove } from 'chessops/chess';
 import { setupPosition } from 'chessops/variant';
 import { CLASSES } from './review.js';
+import { countUse } from './count-use.js';
 
 const $ = id => document.getElementById(id);
 const ROLES = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn'];
@@ -336,6 +337,7 @@ async function make() {
     if (performance.now() - rested > 60) { $('bar-i').style.width = Math.round(100 * i / frames.length) + '%'; await new Promise(r => setTimeout(r)); rested = performance.now(); }
   }
   const blob = new Blob([out.finish()], { type: 'image/gif' });
+  countUse('gif');
   if (lastUrl) URL.revokeObjectURL(lastUrl);
   lastUrl = URL.createObjectURL(blob);
   const fname = (`${G.white}-vs-${G.black}${G.year ? '-' + G.year : ''}`).replace(/[^A-Za-z0-9 _.-]+/g, '').replace(/\s+/g, '-').slice(0, 60) + '.gif';

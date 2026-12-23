@@ -7,6 +7,7 @@ import { parsePgn, startingPosition } from 'chessops/pgn';
 import { cleanCoach } from './coach-avatar.js';
 import { RUNGS } from './ladder-data.js';
 import { closeSeasons, ensureLeagueTables, leagueOf, leaguePage } from './leagues.js';
+import { countUse, dashboardData, indiaDay } from './dashboard.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
 // Needs a D1 binding named DB (Pages project > Settings > Bindings).
 
@@ -3313,6 +3314,8 @@ async function handleApi(request, env, path) {
   if (path === '/api/errors' && method === 'POST') return browserError(request, env);
   if (path === '/api/contact' && method === 'POST') return contactSend(request, env);
   const user = await currentUser(request, env);
+  // Admins' own use isn't added to the totals on their dashboard.
+  if (path === '/api/count' && method === 'POST') { const { what } = await readJson(request); return (user && user.role === 'admin') || await countUse(env, what) ? json({ ok: true }) : err('Unknown.'); }
   if (path === '/api/challenge' && method === 'GET') return challengeApi(env, user);
   { const vs = path.match(/^\/api\/video-puzzles\/(\d+)\/solved$/); if (vs && method === 'POST') { await ensureVideoTable(env); await env.DB.prepare('UPDATE video_puzzles SET solves = solves + 1 WHERE id = ?').bind(parseInt(vs[1], 10)).run(); return json({ ok: true }); } }
   if (path === '/api/leaderboards' && method === 'GET') return leaderboardsApi(env, user);
@@ -3440,7 +3443,7 @@ async function handleApi(request, env, path) {
     let m = path.match(/^\/api\/admin\/codes\/([A-Za-z0-9-]+)$/);
     if (m && method === 'DELETE') return adminRevokeCode(env, m[1]);
     if (path === '/api/admin/users' && method === 'GET') return adminListUsers(env);
-    if (path === '/api/admin/visits' && method === 'GET') return adminVisits(env);
+    if (path === '/api/admin/dashboard' && method === 'GET') return adminDashboard(env, new URL(request.url));
     if (path === '/api/admin/gotw' && (method === 'GET' || method === 'POST')) return adminGotw(request, env);
     if (path === '/api/admin/backups' && method === 'GET') return adminBackups(env);
     if (path === '/api/admin/backups/step' && method === 'POST') return json(await backupStep(env, true));
@@ -3522,13 +3525,16 @@ const VISITS_TABLE = 'CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path
 async function logVisit(request, env, url) {
   const ua = request.headers.get('user-agent') || '';
   if (!ua || BOT_UA.test(ua)) return;
-  const t = now(), day = new Date(t).toISOString().slice(0, 10);
+  const t = now(), day = indiaDay(t);
   let path = url.pathname.replace(/\.html$/, '') || '/';
   if (path.startsWith('/g/')) path = '/g/…'; else if (path.startsWith('/play/')) path = '/play/…'; else if (/^\/rooms?\//.test(path)) path = path.slice(0, path.indexOf('/', 1)) + '/…';
   let ref = (url.searchParams.get('utm_source') || '').slice(0, 40);
   if (!ref) { try { const r = new URL(request.headers.get('referer') || ''); if (r.hostname !== url.hostname && !r.hostname.endsWith('checkblitz.com')) ref = r.hostname.replace(/^www\./, ''); } catch (e) {} }
   const vid = (await sha256([request.headers.get('cf-connecting-ip') || '', ua, day].join('|'))).slice(0, 16);
-  const member = getCookie(request, SESSION_COOKIE) ? 1 : 0;
+  // 0: not logged in, 1: a player, 2: an admin (the dashboard leaves those out).
+  const user = await currentUser(request, env), member = !user ? 0 : user.role === 'admin' ? 2 : 1;
+  // The home page is the board for players and guests, and the landing page for everyone else.
+  if (path === '/' && (user || getCookie(request, 'cb_guest') === '1')) path = '/board';
   await env.DB.prepare(VISITS_TABLE).run();
   await env.DB.prepare('INSERT INTO visits (day, path, ref, vid, member, t) VALUES (?, ?, ?, ?, ?, ?)').bind(day, path, ref || null, vid, member, t).run();
   if (Math.random() < 0.02) {
@@ -3536,16 +3542,10 @@ async function logVisit(request, env, url) {
     await env.DB.prepare('DELETE FROM visits WHERE t < ?').bind(t - 120 * 86400 * 1000).run();
   }
 }
-async function adminVisits(env) {
+async function adminDashboard(env, url) {
   await env.DB.prepare(VISITS_TABLE).run();
-  const t = now(), from = new Date(t - 29 * 86400 * 1000).toISOString().slice(0, 10);
-  const [days, pages, refs, signups] = await Promise.all([
-    env.DB.prepare('SELECT day, COUNT(*) AS views, COUNT(DISTINCT vid) AS visitors, COUNT(DISTINCT CASE WHEN member = 0 THEN vid END) AS guests FROM visits WHERE day >= ? GROUP BY day ORDER BY day').bind(from).all(),
-    env.DB.prepare('SELECT path, COUNT(*) AS views, COUNT(DISTINCT vid || day) AS visitors FROM visits WHERE day >= ? GROUP BY path ORDER BY views DESC LIMIT 15').bind(from).all(),
-    env.DB.prepare('SELECT ref, COUNT(DISTINCT vid || day) AS visitors FROM visits WHERE day >= ? AND ref IS NOT NULL GROUP BY ref ORDER BY visitors DESC LIMIT 15').bind(from).all(),
-    env.DB.prepare("SELECT strftime('%Y-%m-%d', created_at / 1000, 'unixepoch') AS day, COUNT(*) AS n FROM users WHERE created_at >= ? GROUP BY day").bind(t - 30 * 86400 * 1000).all(),
-  ]);
-  return json({ from, days: days.results, pages: pages.results, refs: refs.results, signups: signups.results });
+  const days = parseInt(url.searchParams.get('days'), 10);
+  return json(await dashboardData(env, [7, 30, 90].includes(days) ? days : 30, url.searchParams.get('admins') === '1'));
 }
 
 // ------------------------------------------------------------ endgame challenge stars, vision trainer scores
