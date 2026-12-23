@@ -2684,7 +2684,7 @@ var DAY = 864e5;
 var IST = 5.5 * 36e5;
 var indiaDay = (t) => new Date(t + IST).toISOString().slice(0, 10);
 var COUNTS_TABLE = "CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))";
-var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "sprint", "survival", "gif"];
+var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "sprint", "survival", "gif", "win-picture"];
 async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -2726,6 +2726,7 @@ var FEATURES = [
   { name: "Analysis board", pages: ["/analysis"] },
   { name: "Game review", pages: [], table: "reviewed_games", t: "reviewed_at", done: "review" },
   { name: "GIF maker", pages: ["/gif"], everyone: "gif", done: "GIF" },
+  { name: "Share a win", pages: [], everyone: "win-picture", done: "picture" },
   { name: "Database", pages: ["/database"] },
   { name: "Stats & badges", pages: ["/stats", "/achievements"] },
   { name: "Weekly report", pages: ["/report"] },
@@ -4855,6 +4856,10 @@ async function onlineAction(request, env, user, id, action) {
     if (v === g.ver && cn === (g.chat_n || 0) && !(g.status === "active" && g.base_ms && g.turn_since)) return json({ same: true });
     return json(await onlineView(env, g, user));
   }
+  if (action === "saved") {
+    const r = await env.DB.prepare("SELECT id FROM games WHERE user_id = ? AND CASE WHEN json_valid(extra) THEN json_extract(extra, '$.online') END = ? LIMIT 1").bind(user.id, g.id).first();
+    return r ? json({ id: r.id }) : err("This game was not saved.", 404);
+  }
   const b = request.method === "POST" ? await readJson(request) : {};
   const you = user.id === g.white_id ? "white" : user.id === g.black_id ? "black" : null;
   if (action === "join") {
@@ -6408,7 +6413,7 @@ async function handleApi(request, env, path) {
   if (path === "/api/player-reports" && method === "POST") return reportPlayer(request, env, user);
   if (path === "/api/online" && method === "POST") return onlineCreate(request, env, user);
   if (path === "/api/online" && method === "GET") return onlineList(env, user);
-  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat))?$/);
+  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat|saved))?$/);
   if (ol) return onlineAction(request, env, user, ol[1], ol[2] || "view");
   if (path === "/api/rooms" && method === "GET") return roomList(env, user);
   if (path === "/api/rooms" && method === "POST") return roomCreate(request, env, user);

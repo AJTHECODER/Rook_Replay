@@ -2,7 +2,7 @@
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { parseSan, makeSan } from 'chessops/san';
 import { GIFEncoder, quantize } from 'gifenc';
-import { pieceImg, readSettings, THEME_PAIRS } from './style.js';
+import { pieceImg, pieceSource, readSettings, THEME_PAIRS } from './style.js';
 import { parseFen } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
 import { normalizeMove } from 'chessops/chess';
@@ -79,16 +79,6 @@ function currentGame() { return reviewed && !$('use-pgn').checked ? reviewed : r
 
 // ---------------------------------------------------------------- drawing
 const images = {};
-// Some piece sets don't say how big their pictures are, and Firefox then squashes them on a canvas: add a square size.
-async function pieceSource(url) {
-  if (url.startsWith('data:')) return url;
-  try {
-    const r = await fetch(url); if (!r.ok) return url;
-    const svg = await r.text(), tag = (svg.match(/<svg\b[^>]*>/) || [''])[0];
-    if (!tag || /\swidth=/.test(tag)) return url;
-    return 'data:image/svg+xml,' + encodeURIComponent(svg.replace('<svg', '<svg width="512" height="512"'));
-  } catch (e) { return url; }
-}
 function loadPieces() {
   const all = [];
   for (const color of ['white', 'black']) for (const role of ROLES) {
