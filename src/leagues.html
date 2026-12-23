@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<meta name="robots" content="noindex">
+<title>Season leagues · CheckBlitz</title>
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:1000px; margin:0 auto; padding:18px 12px 40px; } a { color:var(--accent); }
+h1 { font-size:26px; margin:0 0 4px; } .intro { color:var(--muted); margin:0 0 16px; }
+.grid { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:14px; align-items:start; } .col { display:grid; gap:14px; min-width:0; }
+@media (max-width: 760px) { .grid { grid-template-columns:minmax(0, 1fr); } }
+.card { background:var(--panel); border-radius:12px; padding:14px 16px; min-width:0; }
+h2 { font-size:16px; margin:0 0 8px; } .muted { color:var(--muted); } .small { font-size:13px; } p { margin:0 0 8px; } p:last-child { margin-bottom:0; }
+.steps { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin:0 0 14px; padding:0; list-style:none; }
+.steps li { background:var(--panel2); border:2px solid transparent; border-radius:10px; padding:8px 4px; text-align:center; font-weight:700; }
+.steps li[aria-current] { border-color:var(--accent); } .steps i { display:block; font-style:normal; font-size:28px; line-height:1.25; } .steps small { display:block; font-weight:400; color:var(--muted); font-size:12px; }
+.pts { font-size:26px; font-weight:800; } .pts small { font-size:15px; font-weight:400; color:var(--muted); }
+.bar { height:12px; border-radius:6px; background:var(--panel2); overflow:hidden; margin:6px 0 10px; } .bar i { display:block; height:100%; background:var(--accent); border-radius:6px; }
+.from { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:14px; margin-top:10px; }
+table { width:100%; border-collapse:collapse; font-size:14px; } td { padding:7px 4px; border-bottom:1px solid var(--line); } tr:last-child td { border-bottom:0; }
+td.n { width:34px; color:var(--muted); font-weight:700; } td.u { overflow-wrap:anywhere; } td.v { text-align:right; font-weight:800; white-space:nowrap; }
+td.u a { color:var(--text); text-decoration:none; } td.u a:hover { text-decoration:underline; } tr.me td { font-weight:800; box-shadow:inset 0 0 0 99px rgba(127,176,105,.18); }
+ul.rules { margin:0; padding-left:20px; } ul.rules li { margin:5px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎖️ Season leagues</h1>
+  <p class="intro" id="intro">A new season starts every month. Earn points, reach the goal and move up.</p>
+  <div class="grid" id="grid"><div class="card"><p class="muted">Loading…</p></div></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pts = n => n + (n === 1 ? ' point' : ' points');
+const place = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+const player = r => `<a href="/profile?u=${encodeURIComponent(r.username)}">${esc(r.username)}</a>`;
+const card = (title, body) => `<section class="card"><h2>${title}</h2>${body}</section>`;
+function steps(d) {
+  return `<ol class="steps">${d.leagues.map((l, i) => `<li${d.me && d.me.league === i ? ' aria-current="true"' : ''}><i aria-hidden="true">${l.icon}</i>${l.name}<small>${d.me && d.me.league === i ? 'You are here' : `Goal: ${l.goal}`}</small></li>`).join('')}</ol>`;
+}
+function mine(d) {
+  const m = d.me;
+  if (!m) return card('Your league', steps(d) + '<p>Everyone starts in Bronze. <a href="/login?signup=1&next=/leagues">Make a free account</a> and your games and puzzles start earning points.</p>');
+  const L = d.leagues[m.league], next = d.leagues[m.league + 1], done = m.points >= L.goal;
+  const goal = done ? (next ? `✅ Goal reached! You move up to <b>${next.name}</b> on ${d.season.nextStart}.` : `✅ Goal reached! You get a <b>gold star</b> on ${d.season.nextStart}.`)
+    : next ? `Reach ${L.goal} by ${d.season.lastDay} to move up to <b>${next.name}</b>.` : `Reach ${L.goal} by ${d.season.lastDay} to earn a <b>gold star</b>.`;
+  return card('Your league', steps(d) + `<div class="pts">${m.points} <small>of ${pts(L.goal)}</small></div>
+    <div class="bar" role="progressbar" aria-label="Points this season" aria-valuemin="0" aria-valuemax="${L.goal}" aria-valuenow="${Math.min(m.points, L.goal)}"><i style="width:${Math.min(100, 100 * m.points / L.goal)}%"></i></div>
+    <p>${goal}</p>
+    <div class="from"><span>♟️ Games <b>${m.games}</b></span><span>🧩 Puzzles <b>${m.puzzles}</b></span><span>📅 Daily puzzle <b>${m.daily}</b></span></div>
+    ${m.stars ? `<p style="margin-top:10px">⭐ Gold stars: <b>${m.stars}</b></p>` : ''}
+    ${m.unranked ? '<p class="muted small" style="margin-top:10px">You run the site, so you aren’t shown in the table.</p>' : ''}`);
+}
+function table(d) {
+  if (!d.table.length) return card(d.season.name, '<p class="muted">No points yet this season. The first game or puzzle starts the table.</p>');
+  return card(d.season.name, `<table>${d.table.map(r => `<tr${r.me ? ' class="me"' : ''}><td class="n">${r.place}</td><td class="u"><span title="${d.leagues[r.league].name}" role="img" aria-label="${d.leagues[r.league].name}">${d.leagues[r.league].icon}</span> ${player(r)}</td><td class="v">${r.points}</td></tr>`).join('')}</table>
+    <p class="muted small" style="margin-top:8px">The medal is the league each player is in. Moving up depends on your own points, not your place here.</p>`);
+}
+function rules(d) {
+  const p = d.points;
+  return card('How it works', `<ul class="rules">
+    <li>Win a game: <b>${p.win}</b> points. Draw: <b>${p.draw}</b>. Lose: <b>${p.loss}</b>. Bots and friends both count.</li>
+    <li>Solve a new rated puzzle: <b>${p.puzzle}</b> point. Solve the daily puzzle: <b>${p.daily}</b> points.</li>
+    <li>Each day, your best ${p.gamesADay} games and first ${p.puzzlesADay} puzzles count. Games need at least ${p.minMoves} moves each.</li>
+    <li>Reach your league’s goal before the month ends and you move up. In Gold, you earn a gold star instead.</li>
+    <li>You never move down. If you miss a month, you keep your league.</li></ul>`);
+}
+const last = d => d.last ? card(`Top players, ${d.last.name}`, `<table>${d.last.top.map(r => `<tr><td class="n">${r.place}</td><td class="u">${d.leagues[r.league].icon} ${player(r)}</td><td class="v">${r.points}</td></tr>`).join('')}</table>`) : '';
+const past = d => d.me && d.me.past.length ? card('Your past seasons', `<table>${d.me.past.map(r => `<tr><td>${r.season}</td><td>${d.leagues[r.league].icon} ${d.leagues[r.league].name}${r.reached ? (d.leagues[r.league + 1] ? ', moved up' : ', gold star ⭐') : ''}</td><td class="v">${pts(r.points)}${r.place ? `<br><span class="muted small">${place(r.place)} place</span>` : ''}</td></tr>`).join('')}</table>`) : '';
+(async () => {
+  try {
+    const r = await fetch('/api/leagues', { credentials: 'same-origin' });
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    $('intro').textContent = `A new season starts every month. The ${d.season.name} season runs until ${d.season.lastDay}.`;
+    $('grid').innerHTML = `<div class="col">${mine(d)}${rules(d)}</div><div class="col">${table(d)}${last(d)}${past(d)}</div>`;
+  } catch (e) { $('grid').innerHTML = '<div class="card"><p>The leagues couldn’t load. Please check your connection and reload the page.</p></div>'; }
+})();
+</script>
+</body>
+</html>

@@ -163,3 +163,11 @@ CREATE INDEX IF NOT EXISTS idx_room_wrong_codes ON room_wrong_codes(user_id, t);
 -- Short messages for one player, such as "the problem you wrote about is fixed" (also created automatically by the Worker).
 CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT, created_at INTEGER NOT NULL, seen_at INTEGER);
 CREATE INDEX IF NOT EXISTS idx_notices_user ON notices(user_id, seen_at);
+
+-- Season leagues: the result of each month that is over (also created automatically by the Worker). Points for the
+-- month being played are added up from games, puzzle_attempts and daily_puzzle; see src/leagues.js.
+CREATE TABLE IF NOT EXISTS league_seasons (season TEXT PRIMARY KEY, players INTEGER NOT NULL, closed_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS league_results (season TEXT NOT NULL, user_id INTEGER NOT NULL, league INTEGER NOT NULL, points INTEGER NOT NULL, place INTEGER, reached INTEGER NOT NULL, PRIMARY KEY (season, user_id));
+CREATE INDEX IF NOT EXISTS idx_league_results_user ON league_results(user_id, season);
+CREATE INDEX IF NOT EXISTS idx_games_created ON games(created_at);
+CREATE INDEX IF NOT EXISTS idx_puzzle_attempts_created ON puzzle_attempts(created_at);
