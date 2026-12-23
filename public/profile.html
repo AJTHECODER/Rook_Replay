@@ -533,7 +533,7 @@ html.light #install-sheet .box { background:#fff; color:#1c2128; }
     <svg id="pf-graph" hidden></svg>
   </section>
   <section class="card" id="invite" hidden><h2>🤝 Invite friends</h2>
-    <p style="margin:0 0 8px">Send this link to friends. They get 7 days of Pro free. When <b>5 friends</b> have joined and finished a game, <b>you get 7 days of Pro too</b> (once).</p>
+    <p style="margin:0 0 8px">Send this link to friends. They get 7 days of Pro free. When <b>5 friends</b> have joined and finished a game, <b>you get 7 days of Pro too</b>. At <b>10 friends</b>, the <b>Chess ambassador</b> reward gives you <b>7 more days</b>. Each reward comes once.</p>
     <div class="inv-row"><input id="inv-link" readonly><button id="inv-copy" class="btn">Copy</button><button id="inv-share" class="btn" hidden>Share</button></div>
     <div style="margin-top:10px" id="inv-prog"><div class="inv-dots" id="inv-dots" aria-hidden="true"></div><span id="inv-count"></span></div>
     <div class="muted small" style="margin-top:8px">You also earn badges when friends join: <b>Recruiter</b> (1), <b>Club builder</b> (3) and <b>Chess ambassador</b> (10).</div>
@@ -628,12 +628,15 @@ async function showInvite() {
     const j = await r.json();
     $('invite').hidden = false;
     $('inv-link').value = j.link;
-    const done = !!j.rewarded_at, n = Math.min(j.played, j.need), waiting = j.count - j.played;
-    $('inv-dots').hidden = done;
-    $('inv-dots').innerHTML = Array.from({ length: j.need }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('');
-    $('inv-count').textContent = done ? `⭐ You got your ${j.days} days of Pro on ${day(j.rewarded_at)}. ${j.count} friend${j.count === 1 ? '' : 's'} joined with your link so far.`
-      : j.admin && n >= j.need ? `${j.count} friends joined with your link. You run the site, so you always have Pro.`
-      : `${n} of ${j.need} friends.` + (waiting > 0 ? ` ${waiting} more joined but ${waiting === 1 ? 'hasn’t' : 'haven’t'} finished a game yet.` : '');
+    const last = j.rewards.filter(w => w.at).pop(), next = j.rewards.find(w => !w.at), waiting = j.count - j.played;
+    const n = next ? Math.min(j.played, next.friends) : 0;
+    const joined = `${j.count} friend${j.count === 1 ? '' : 's'} joined with your link`;
+    $('inv-dots').hidden = !next;
+    $('inv-dots').innerHTML = next ? Array.from({ length: next.friends }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('') : '';
+    $('inv-count').textContent = !next ? `🏛️ You got your ${last.days} Chess ambassador days of Pro on ${day(last.at)}. ${joined} so far.`
+      : j.admin && n >= next.friends ? `${joined}. You run the site, so you always have Pro.`
+      : (last ? `⭐ You got ${last.days} days of Pro on ${day(last.at)}. Next, Chess ambassador: ` : '') + `${n} of ${next.friends} friends.`
+        + (waiting > 0 ? ` ${waiting} more joined but ${waiting === 1 ? 'hasn’t' : 'haven’t'} finished a game yet.` : '');
     $('inv-copy').onclick = () => { $('inv-link').select(); navigator.clipboard.writeText(j.link).then(() => { $('inv-copy').textContent = 'Copied!'; setTimeout(() => $('inv-copy').textContent = 'Copy', 1500); }); };
     if (navigator.share) { $('inv-share').hidden = false; $('inv-share').onclick = () => navigator.share({ title: 'CheckBlitz', text: 'Play chess with me on CheckBlitz! New accounts get 7 days of Pro free.', url: j.link }).catch(() => {}); }
     if (location.hash === '#invite') $('invite').scrollIntoView({ behavior: 'smooth' });

@@ -3164,7 +3164,7 @@ async function adminDeleteUser(env, admin, id) {
   await ensureNotices(env);
   await ensurePlanTables(env);
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM referral_rewards WHERE user_id = ?").bind(uid),
+    ...INVITE_REWARDS.map((w) => env.DB.prepare(`DELETE FROM ${w.table} WHERE user_id = ?`).bind(uid)),
     env.DB.prepare("UPDATE rooms SET ver = ver + 1, redo = redo + 1 WHERE id IN (SELECT room_id FROM room_members WHERE user_id = ?)").bind(uid),
     ...deleteRooms(env, "creator_id = ?2", uid),
     cancelRoomGames(env, "from_id = ?2 OR to_id = ?2").bind(now(), uid),
@@ -3395,7 +3395,7 @@ async function progressData(env, user, url) {
     B("tour-win", "\u{1F947}", "Tournament winner", "Win (or share first place in) a friend tournament", X.toursWon, 1),
     B("invite-1", "\u{1F91D}", "Recruiter", "A friend joins CheckBlitz with your invite link", invited, 1),
     B("invite-3", "\u{1F4E3}", "Club builder", "3 friends join with your invite link", invited, 3),
-    B("invite-10", "\u{1F3DB}\uFE0F", "Chess ambassador", "10 friends join with your invite link", invited, 10)
+    B("invite-10", "\u{1F3DB}\uFE0F", "Chess ambassador", "10 friends join with your invite link. Once 10 have finished a game, you get 7 days of Pro", invited, 10)
   ];
   const weekStart2 = today - 6, prevStart = today - 13;
   const perDay = Array.from({ length: 7 }, (_, i) => ({ day: weekStart2 + i, games: 0, puzzles: 0 }));
@@ -4006,7 +4006,9 @@ async function ensurePlanTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS referrals (user_id INTEGER PRIMARY KEY, referrer_id INTEGER NOT NULL, created_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_referrals_by ON referrals(referrer_id)"),
     // Players who already got their Pro days for inviting friends (one row each, so it can only happen once).
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS referral_rewards (user_id INTEGER PRIMARY KEY, days INTEGER NOT NULL, claim TEXT NOT NULL, created_at INTEGER NOT NULL)")
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS referral_rewards (user_id INTEGER PRIMARY KEY, days INTEGER NOT NULL, claim TEXT NOT NULL, created_at INTEGER NOT NULL)"),
+    // The same for reaching 10 friends (Chess ambassador).
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS ambassador_rewards (user_id INTEGER PRIMARY KEY, days INTEGER NOT NULL, claim TEXT NOT NULL, created_at INTEGER NOT NULL)")
   ]);
   planTables = true;
 }
@@ -4029,23 +4031,30 @@ async function friendsInvited(env, userId) {
   const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM referrals WHERE referrer_id = ?").bind(userId).first();
   return r ? r.n : 0;
 }
-var INVITE_REWARD = { friends: 5, days: 7 };
+var INVITE_REWARDS = [
+  { table: "referral_rewards", friends: 5, days: 7, title: "\u{1F91D} You got 7 days of Pro" },
+  { table: "ambassador_rewards", friends: 10, days: 7, title: "\u{1F3DB}\uFE0F Chess ambassador: you got 7 more days of Pro" }
+];
 var FRIENDS_PLAYED_SQL = "SELECT COUNT(*) FROM referrals r JOIN users u ON u.id = r.user_id WHERE r.referrer_id = ?1 AND u.disabled = 0 AND EXISTS (SELECT 1 FROM games g WHERE g.user_id = r.user_id)";
 async function rewardInviter(env, userId) {
   await ensurePlanTables(env);
-  if (await env.DB.prepare("SELECT 1 FROM referral_rewards WHERE user_id = ?").bind(userId).first()) return;
+  const got = await env.DB.prepare(`SELECT ${INVITE_REWARDS.map((w, i) => `EXISTS (SELECT 1 FROM ${w.table} WHERE user_id = ?1) AS w${i}`).join(", ")}`).bind(userId).first();
+  const open = INVITE_REWARDS.filter((w, i) => !got["w" + i]);
+  if (!open.length) return;
   const { n } = await env.DB.prepare(`SELECT (${FRIENDS_PLAYED_SQL}) AS n`).bind(userId).first();
-  if (n < INVITE_REWARD.friends) return;
+  for (const w of open) if (n >= w.friends) await giveInviteReward(env, userId, w);
+}
+async function giveInviteReward(env, userId, w) {
   await ensureNotices(env);
-  const t = now(), claim = crypto.randomUUID(), ms = INVITE_REWARD.days * 864e5;
-  const mine = "WHERE EXISTS (SELECT 1 FROM referral_rewards WHERE user_id = ?1 AND claim = ?2)";
+  const t = now(), claim = crypto.randomUUID(), ms = w.days * 864e5;
+  const mine = `WHERE EXISTS (SELECT 1 FROM ${w.table} WHERE user_id = ?1 AND claim = ?2)`;
   await env.DB.batch([
     // Admins always have Pro, so there is nothing to give them.
-    env.DB.prepare(`INSERT OR IGNORE INTO referral_rewards (user_id, claim, days, created_at) SELECT id, ?2, ?3, ?4 FROM users WHERE id = ?1 AND role != 'admin' AND disabled = 0`).bind(userId, claim, INVITE_REWARD.days, t),
+    env.DB.prepare(`INSERT OR IGNORE INTO ${w.table} (user_id, claim, days, created_at) SELECT id, ?2, ?3, ?4 FROM users WHERE id = ?1 AND role != 'admin' AND disabled = 0`).bind(userId, claim, w.days, t),
     // Added after any Pro or trial time they still have, so no day is lost.
     env.DB.prepare(`INSERT INTO pro_plans (user_id, pro_until, updated_at) SELECT ?1, ?3 + ?4, ?3 ${mine}
       ON CONFLICT (user_id) DO UPDATE SET pro_until = MAX(pro_until, ?3) + ?4, updated_at = ?3`).bind(userId, claim, t, ms),
-    env.DB.prepare(`INSERT INTO notices (user_id, kind, title, body, created_at) SELECT ?1, 'invite', ?3, ?4, ?5 ${mine}`).bind(userId, claim, `\u{1F91D} You got ${INVITE_REWARD.days} days of Pro`, `${INVITE_REWARD.friends} friends you invited are playing on CheckBlitz. Thank you!`, t)
+    env.DB.prepare(`INSERT INTO notices (user_id, kind, title, body, created_at) SELECT ?1, 'invite', ?3, ?4, ?5 ${mine}`).bind(userId, claim, w.title, `${w.friends} friends you invited are playing on CheckBlitz. Thank you!`, t)
   ]);
 }
 async function invitedFriendPlayed(env, userId) {
@@ -4060,9 +4069,9 @@ async function invitesInfo(env, user) {
   await rewardInviter(env, user.id);
   const [count, r] = await Promise.all([
     friendsInvited(env, user.id),
-    env.DB.prepare(`SELECT (${FRIENDS_PLAYED_SQL}) AS played, (SELECT created_at FROM referral_rewards WHERE user_id = ?1) AS rewarded_at`).bind(user.id).first()
+    env.DB.prepare(`SELECT (${FRIENDS_PLAYED_SQL}) AS played, ${INVITE_REWARDS.map((w, i) => `(SELECT created_at FROM ${w.table} WHERE user_id = ?1) AS at${i}`).join(", ")}`).bind(user.id).first()
   ]);
-  return json({ link: "https://checkblitz.com/invite/" + encodeURIComponent(user.username), count, played: r.played, need: INVITE_REWARD.friends, days: INVITE_REWARD.days, rewarded_at: r.rewarded_at, admin: user.role === "admin" });
+  return json({ link: "https://checkblitz.com/invite/" + encodeURIComponent(user.username), count, played: r.played, rewards: INVITE_REWARDS.map((w, i) => ({ friends: w.friends, days: w.days, at: r["at" + i] })), admin: user.role === "admin" });
 }
 async function planOf(env, user) {
   if (!user) return { pro: false, pro_until: null };
