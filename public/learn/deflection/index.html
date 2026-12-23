@@ -94,8 +94,8 @@ button.primary:not(:disabled):active, .btn.primary:active { transform:translateY
   .choice .btn.primary { min-height:44px; font-size:18px; } .choice .btn.primary::after { inset:-18vh 0 0; } #last-game { margin-top:7px; padding:0 8px; }
 }
 /* Pages end at the sea. */
-body:has(> #cb-nav):not(:has(.choose, .shelf, #school)) { position:relative; min-height:100vh; min-height:100dvh; padding-bottom:178px; }
-body:has(> #cb-nav):not(:has(.choose, .shelf, #school))::after { content:""; position:absolute; left:0; right:0; bottom:0; height:130px; background:var(--shore); pointer-events:none; }
+body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story)) { position:relative; min-height:100vh; min-height:100dvh; padding-bottom:178px; }
+body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content:""; position:absolute; left:0; right:0; bottom:0; height:130px; background:var(--shore); pointer-events:none; }
 </style></head><body><main class="wrap">
 <div class="top"><a class="brand" href="/">CheckBlitz</a><a class="btn" href="/learn/">All guides</a><a class="btn" href="/openings/">Openings</a><a class="btn primary" href="/guest">Play now</a></div>
 <div class="crumb muted"><a href="/learn/">Chess guides</a> › <a href="/learn/#tactics">Tactics</a></div><h1>Deflection</h1>

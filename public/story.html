@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fffaf0">
+<title>Chess story mode: beat six pirate bosses · CheckBlitz</title>
+<meta name="description" content="Sail from island to island, beat a chess boss on each one and win your crew back from the Storm King. Free, no account needed.">
+<link rel="canonical" href="https://checkblitz.com/story">
+<meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz">
+<meta property="og:title" content="Chess story mode: beat six pirate bosses · CheckBlitz"><meta property="og:description" content="Sail from island to island, beat a chess boss on each one and win your crew back from the Storm King. Free, no account needed."><meta property="og:url" content="https://checkblitz.com/story">
+<meta property="og:image" content="https://checkblitz.com/landing/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+/* One screen: the island, its boss, the player's ship and one button. Everything follows the size of the screen. */
+* { box-sizing:border-box; }
+body { margin:0; font:16px/1.4 var(--body); }
+#story { --h:calc(100vh - 52px); position:relative; height:var(--h); min-height:300px; overflow:hidden; display:flex; flex-direction:column; align-items:center; gap:10px; padding:12px 16px 20px; color:var(--on-sea);
+  background:linear-gradient(var(--sky-1), var(--sky-2) 34%, var(--sea-1) 34%, var(--sea-2) 62%, var(--sea-3)); }
+@supports (height:1dvh) { #story { --h:calc(100dvh - 52px); } }
+.sky { position:absolute; left:0; top:0; width:100%; height:34%; }
+#scene { position:relative; flex:1; min-height:0; width:100%; overflow:visible; }
+#says { position:absolute; z-index:1; max-width:270px; margin:0; padding:12px 18px; border-radius:20px; background:var(--panel); color:var(--text); font-size:18px; line-height:1.3; font-weight:700; box-shadow:0 5px 0 rgba(12,47,77,.2); }
+#says::after { content:""; position:absolute; border:11px solid transparent; }
+.boss-says #says::after { left:-20px; bottom:20px; border-right-color:var(--panel); }
+.crew-says #says::after { left:50%; bottom:-20px; margin-left:-11px; border-top-color:var(--panel); }
+#bar { position:relative; flex:none; width:min(820px, 100%); display:flex; align-items:center; gap:8px 14px; padding:14px 20px; border-radius:24px; background:var(--panel); color:var(--text); box-shadow:0 6px 0 rgba(12,47,77,.27); }
+#bar .t { flex:1; min-width:0; } #bar h1 { margin:0; font-size:28px; line-height:1.1; } #bar p { margin:0; font-size:15px; font-weight:700; color:var(--muted); }
+#bar .btn.primary { display:flex; align-items:center; justify-content:center; min-height:50px; padding:0 30px; border:0; font-size:20px; text-decoration:none; cursor:pointer; box-shadow:0 4px 0 var(--go-edge); }
+#bar .step { flex:none; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:var(--panel2); color:var(--text); font:800 24px/1 var(--head); cursor:pointer; }
+.tall #says { position:relative; flex:none; width:100%; max-width:480px; text-align:center; }
+.tall #says::after { left:50%; bottom:-20px; margin-left:-11px; border-color:transparent; border-top-color:var(--panel); }
+.tall.crew-says #says::after { display:none; }
+.tall #bar { flex-wrap:wrap; justify-content:center; text-align:center; padding:12px 16px 18px; } .tall #bar .btn.primary { flex:1 0 100%; }
+@media (max-height:480px) { #story { padding:6px 12px 10px; gap:4px; } #bar { padding:7px 14px; } #bar h1 { font-size:21px; } #bar p { font-size:13px; } #bar .btn.primary { min-height:42px; font-size:17px; } #says { font-size:14px; padding:8px 12px; max-width:200px; } }
+/* The ship sails to the next island. */
+#ship, #isle { transition:transform .9s ease-in, opacity .5s; }
+.sailing #ship { transform:translateX(var(--away)); } .sailing #isle, .sailing #says { opacity:0; }
+.landing #ship { animation:land .9s ease-out; } @keyframes land { from { transform:translateX(calc(var(--away) / -2)); } }
+@media (prefers-reduced-motion:reduce) { #ship, #isle { transition:none; } .landing #ship { animation:none; } }
+</style>
+<script>
+// Site colours: day (default), night, or follow the device. Set from the 🎨 menu; saved in this browser.
+(function () {
+  var t = 'light'; try { t = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}
+  if (t === 'auto') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'dark') m.setAttribute('content', '#0c2f4d');
+  // Once per browser: the green board and Classic pieces were only the old starting choice, saved without being picked,
+  // so they move to the Islands board and pieces. Any other choice stays, and both can be picked again: `islands`
+  // marks a browser that has been through this, new ones too.
+  try {
+    var K = 'rook-replay-settings', s = JSON.parse(localStorage.getItem(K) || '{}') || {};
+    if (!s.islands) {
+      if (s.theme === 'green') s.theme = 'islands';
+      if (s.pieces === 'cburnett') s.pieces = 'islands';
+      s.islands = 1; localStorage.setItem(K, JSON.stringify(s));
+    }
+  } catch (e) {}
+})();
+</script>
+<link rel="preload" href="/data/fonts/baloo-2.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/data/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
+(function () {
+  var sent = 0, seen = {};
+  function report(message, source, stack) {
+    try {
+      message = String(message || '');
+      if (!message || sent >= 5 || seen[message] || /ResizeObserver loop|Script error\.?$|AbortError|Load failed|NetworkError|Failed to fetch/i.test(message)) return;
+      if (source && source.indexOf(location.origin) !== 0) return;
+      seen[message] = 1; sent++;
+      fetch('/api/errors', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: location.pathname, message: message.slice(0, 300), source: source ? String(source).replace(location.origin, '') : '', stack: String(stack || '').slice(0, 1500) }) }).catch(function () {});
+    } catch (e) {}
+  }
+  addEventListener('error', function (e) { if (e && e.message) report(e.message, e.filename ? e.filename + ':' + e.lineno + ':' + e.colno : '', e.error && e.error.stack); });
+  addEventListener('unhandledrejection', function (e) { var r = e && e.reason; report(r && r.message ? r.message : String(r), location.href, r && r.stack); });
+})();
+</script>
+<style>
+/* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
+   and drop-downs tall enough to tap easily. */
+@media (max-width: 600px), (max-height: 500px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size:16px !important; }
+  /* Drawn by the site, not the phone: Safari's own drop-downs can ignore the site's colours and push the page wider than the screen. */
+  select { min-height:40px; max-width:100%; -webkit-appearance:none; appearance:none; background-color:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px;
+    padding:8px 30px 8px 12px; padding-right:30px !important; overflow:hidden; text-overflow:ellipsis; background-repeat:no-repeat !important; background-position:right 10px center !important; background-size:12px 8px !important;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238a919b' stroke-width='2'/%3E%3C/svg%3E") !important; }
+}
+/* A phone on its side: the whole board has to fit under the menu bar. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
+  .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
+}
+</style>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CheckBlitz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+#install-sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px; }
+#install-sheet[hidden] { display:none; }
+#install-sheet .box { background:var(--panel); color:var(--text); border-radius:18px; padding:18px; max-width:420px; width:100%; font:15px/1.45 var(--body); box-shadow:0 10px 40px rgba(0,0,0,.5); }
+#install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
+#install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
+#install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
+#install-sheet .muted { color:var(--muted); font-size:13px; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:99px; border:0; background:var(--go); color:var(--on-go); font-weight:800; cursor:pointer; }
+.install-app[hidden] { display:none !important; }
+</style>
+<script>
+(function () {
+  // Install as an app: service worker (offline + installable) and the "Install app" button.
+  if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  var promptEvent = null;
+  var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
+  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  function steps() {
+    var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
+    var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
+    if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
+  }
+  function sheet() {
+    var el = document.getElementById('install-sheet');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'install-sheet';
+      el.innerHTML = '<div class="box" role="dialog" aria-label="Install CheckBlitz"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+        '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
+        steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.hidden = true; });
+      document.body.appendChild(el);
+    }
+    el.hidden = false;
+  }
+  window.rrInstall = function () {
+    if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
+    sheet();
+  };
+  addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.install-app').forEach(function (b) {
+      if (standalone()) { b.hidden = true; return; }
+      b.hidden = false;
+      b.addEventListener('click', function (e) { e.preventDefault(); window.rrInstall(); });
+    });
+  });
+})();
+</script>
+<style>
+/* The Chess islands look: every colour and letter shape of the site, in one place.
+   tools/build.mjs puts this file into every page, after the page's own styles. Pages use the names below, never plain colours.
+   Day is the default; night is the choice "Night" in the 🎨 menu (html[data-theme="dark"]). */
+@font-face { font-family:"Baloo 2"; src:url(/data/fonts/baloo-2.woff2) format("woff2"); font-weight:600 800; font-display:swap; }
+@font-face { font-family:Nunito; src:url(/data/fonts/nunito.woff2) format("woff2"); font-weight:400 900; font-display:swap; }
+:root {
+  color-scheme:light;
+  --bg:#fff6e2; --panel:#ffffff; --panel2:#e4f3f2; --text:#123a5c; --muted:#4c677d; --line:#d3dcd0; --edge:#ecd9ad;
+  --nav:#fffaf0; --accent:#0e6f82; --on-accent:#ffffff;
+  --go:#ff6b4a; --on-go:#3b0f05; --go-edge:#b93a1f;
+  --good:#1c7a4c; --good-bg:#d3efe2; --good-ink:#125038; --good-line:#7cc6a4;
+  --bad:#bf3a20; --bad-bg:#ffe0d8; --bad-ink:#86260f;
+  --warn:#8a5a00; --gold:#8a5a00; --warn-bg:#fff0c2; --warn-ink:#664400; --warn-line:#e6c25c;
+  --blue-bg:#d8ecf7; --blue-ink:#164c74; --purple-bg:#ebe1fa; --purple-ink:#54308a;
+  --sun:#ffc93c; --on-sun:#3a2a00;
+  --win:#1c7a4c; --draw:#4c677d; --loss:#bf3a20; --blue:#ff6b4a;
+  --light:#e3f5f1; --dark:#4fb0bf; --last-light:#ffe27a; --last-dark:#ffc93c; --hint:#7a3ff2; --mark:rgba(12,47,77,.45);
+  --sky-1:#8fd8ea; --sky-2:#dcf4ee; --sea-1:#7ad3d8; --sea-2:#3fb7c8; --sea-3:#1a8fae; --cloud:#ffffff; --sun-moon:#ffd84f; --far-land:#7cc7c2; --on-sea:#0c2f4d; --note:#06213a; --pop:#0c2f4d; --on-pop:#f2fbfa; --pop-link:#8fe3ee;
+  --shore:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='130' viewBox='0 0 800 130'><path d='M0 28q50-26 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V130H0z' fill='%237ad3d8'/><ellipse cx='170' cy='59' rx='69.6' ry='17.4' fill='%23c9f3ea' opacity='.6'/><path d='M112 52q17.4 24.36 58 24.36t58-24.36z' fill='%23d99a57'/><ellipse cx='170' cy='52' rx='58' ry='15.66' fill='%23fbe2a4'/><ellipse cx='170' cy='51' rx='49.88' ry='12.76' fill='%238fd06a'/><path d='M156 50l3-34h22l3 34z' fill='%23fff'/><path d='M157.500 34l1-11h23l1 11z' fill='%23ff6b4a'/><path d='M154 6h7v6h5V6h8v6h5V6h7v11h-32z' fill='%23123a5c'/><ellipse cx='585' cy='65' rx='52.8' ry='13.2' fill='%23c9f3ea' opacity='.6'/><path d='M541 58q13.2 18.48 44 18.48t44-18.48z' fill='%23d99a57'/><ellipse cx='585' cy='58' rx='44' ry='11.88' fill='%23fbe2a4'/><ellipse cx='585' cy='57' rx='37.839999999999996' ry='9.68' fill='%238fd06a'/><path d='M583 56q0-22 9-36l4 2q-8 14-7 34z' fill='%23a0653a'/><path d='M594 22q-20-12-30 4 16-6 30-4zM594 22q-8-20-26-14 18 2 26 14zM594 22q6-20 24-14-16 4-24 14zM594 22q20-8 28 8-14-8-28-8z' fill='%2323804f'/><path transform='translate(-40 46)' d='M0 28q50-26 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V130H0z' fill='%233fb7c8'/><path transform='translate(-75 74)' d='M0 28q50-26 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V130H0z' fill='%231a8fae'/></svg>") center bottom/800px 130px repeat-x;
+  --head:"Baloo 2",Nunito,system-ui,sans-serif; --body:Nunito,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+}
+html[data-theme="dark"] {
+  color-scheme:dark;
+  --bg:#0a2740; --panel:#123856; --panel2:#1b4767; --text:#eaf6f5; --muted:#a6c3d1; --line:#2f5d7c; --edge:#061c2f;
+  --nav:#0c2f4d; --accent:#6ed3dc; --on-accent:#06283a;
+  --go:#ff7d5e; --on-go:#2e0c04; --go-edge:#b0452b;
+  --good:#7fdcae; --good-bg:#12503f; --good-ink:#c9f5df; --good-line:#2f8a69;
+  --bad:#ff9a84; --bad-bg:#5a2622; --bad-ink:#ffd3c8;
+  --warn:#ffd166; --gold:#ffd166; --warn-bg:#4d4018; --warn-ink:#ffe9ae; --warn-line:#8f7526;
+  --blue-bg:#1c4d74; --blue-ink:#cfe8fb; --purple-bg:#45307a; --purple-ink:#e6d9ff;
+  --sky-1:#071a33; --sky-2:#15486b; --sea-1:#1d5f7e; --sea-2:#14506f; --sea-3:#0a2f4d; --cloud:#3d6a8a; --sun-moon:#fdf3cf; --far-land:#123f5c; --on-sea:#f2fbfa; --note:#f2fbfa; --pop:#e3f5f1; --on-pop:#0c2f4d; --pop-link:#0b5f70;
+  --shore:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='130' viewBox='0 0 800 130'><path d='M0 28q50-26 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V130H0z' fill='%231d5f7e'/><ellipse cx='170' cy='59' rx='69.6' ry='17.4' fill='%23c9f3ea' opacity='.6'/><path d='M112 52q17.4 24.36 58 24.36t58-24.36z' fill='%23d99a57'/><ellipse cx='170' cy='52' rx='58' ry='15.66' fill='%23fbe2a4'/><ellipse cx='170' cy='51' rx='49.88' ry='12.76' fill='%238fd06a'/><path d='M156 50l3-34h22l3 34z' fill='%23fff'/><path d='M157.500 34l1-11h23l1 11z' fill='%23ff6b4a'/><path d='M154 6h7v6h5V6h8v6h5V6h7v11h-32z' fill='%23123a5c'/><ellipse cx='585' cy='65' rx='52.8' ry='13.2' fill='%23c9f3ea' opacity='.6'/><path d='M541 58q13.2 18.48 44 18.48t44-18.48z' fill='%23d99a57'/><ellipse cx='585' cy='58' rx='44' ry='11.88' fill='%23fbe2a4'/><ellipse cx='585' cy='57' rx='37.839999999999996' ry='9.68' fill='%238fd06a'/><path d='M583 56q0-22 9-36l4 2q-8 14-7 34z' fill='%23a0653a'/><path d='M594 22q-20-12-30 4 16-6 30-4zM594 22q-8-20-26-14 18 2 26 14zM594 22q6-20 24-14-16 4-24 14zM594 22q20-8 28 8-14-8-28-8z' fill='%2323804f'/><path transform='translate(-40 46)' d='M0 28q50-26 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V130H0z' fill='%2314506f'/><path transform='translate(-75 74)' d='M0 28q50-26 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V130H0z' fill='%230a2f4d'/></svg>") center bottom/800px 130px repeat-x;
+  --win:#7fdcae; --draw:#a6c3d1; --loss:#ff9a84; --blue:#ff7d5e;
+}
+html, body { background:var(--bg); color:var(--text); }
+body { font-family:var(--body); font-weight:500; }
+b, strong { font-weight:800; }
+h1, h2, h3, .brand, .nv-brand, button.primary, .btn.primary { font-family:var(--head); font-weight:800; letter-spacing:0; text-transform:none; }
+h1 { line-height:1.1; }
+a { color:var(--accent); }
+input, select, textarea { color:var(--text); }
+button.primary:not([class*="nv-"]), .btn.primary { background:var(--go); border-color:var(--go); color:var(--on-go); border-radius:99px; box-shadow:0 3px 0 var(--go-edge); }
+button.primary:not(:disabled):active, .btn.primary:active { transform:translateY(2px); box-shadow:0 1px 0 var(--go-edge); }
+/* Boxes and drop-downs that a page gives no style of its own. */
+:where(select, textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file])) { font:inherit; background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
+:where(input[type=checkbox], input[type=radio], input[type=range]) { accent-color:var(--accent); }
+:focus-visible { outline:3px solid var(--hint); outline-offset:2px; }
+.card { border-radius:18px; box-shadow:0 4px 0 var(--edge); }
+.sq.last.light { background:var(--last-light); } .sq.last.dark { background:var(--last-dark); }
+/* Move ratings are little flags. */
+.badge[style*="background"], .mvb[style*="background"], .sq .sq-rate, .bril, .tile .bril { border-radius:0; border-left:3px solid #123a5c; color:#0b2338 !important; padding:0 9px 0 5px; clip-path:polygon(0 0,100% 0,82% 50%,100% 100%,0 100%); box-shadow:none; }
+.badge[style*="background"] { min-width:26px; height:19px; }
+.bril, .tile .bril { width:auto; background:#b79cff; }
+/* Pages end at the sea. */
+#cb-nav { border-bottom:0 !important; box-shadow:0 3px 0 var(--edge); }
+/* The choice between School and Just play (tools/islands.mjs). Sizes follow the height of the screen, so all of it is in view. */
+.choose { box-sizing:border-box; position:relative; overflow:hidden; --h:calc(100vh - 52px); min-height:var(--h); display:flex; flex-direction:column; justify-content:center; padding:16px 20px 22px; background:linear-gradient(var(--sky-1), var(--sky-2) 30%, var(--sea-1) 30%, var(--sea-2) 60%, var(--sea-3)); color:var(--on-sea); text-align:center; }
+@supports (height:1dvh) { .choose { --h:calc(100dvh - 52px); } }
+.choose > h1 { position:relative; z-index:1; margin:0 0 min(3vh, 26px); font-size:clamp(28px, 5vh, 44px); }
+.choose > .sky { position:absolute; left:0; top:0; width:100%; height:30%; }
+.choices { position:relative; display:flex; justify-content:center; gap:clamp(16px, 6vw, 80px); }
+.choice { position:relative; flex:0 1 340px; min-width:0; display:flex; flex-direction:column; } .choice > svg { display:block; width:100%; height:min(32vh, 250px); }
+.choice .say { position:relative; flex:1; margin-top:-22px; padding:12px 22px 20px; border-radius:24px; background:var(--panel); color:var(--text); box-shadow:0 6px 0 rgba(12,47,77,.27); }
+.choice h2 { margin:0; font-size:30px; line-height:1.15; } .choice p { margin:2px auto 12px; font-size:16px; line-height:1.35; font-weight:600; text-wrap:balance; }
+.choice .btn.primary { display:flex; justify-content:center; align-items:center; min-height:48px; padding:0 16px; font-size:19px; text-decoration:none; box-shadow:0 4px 0 var(--go-edge); }
+#to-school .btn.primary { background:var(--sun); border-color:var(--sun); color:var(--on-sun); box-shadow:0 4px 0 #cf8f12; }
+/* The whole island can be clicked, not only its button. */
+.choice .btn.primary::after { content:""; position:absolute; inset:-30vh 0 0; } #last-game { position:relative; z-index:1; display:inline-block; margin-top:10px; padding:4px 8px; font-weight:800; } #last-game[hidden] { display:none; }
+.choice > svg { transition:translate .15s; } .choice:hover > svg { translate:0 -5px; }
+@media (prefers-reduced-motion:reduce) { .choice > svg { transition:none; } }
+@media (max-width:640px) {
+  .choose { padding:8px 14px 14px; } .choose > h1 { margin:0; font-size:min(27px, 7.4vw, 4.4vh); } .choose > .note { margin-top:min(2vh, 16px) !important; font-size:14px !important; } .sun { display:none; }
+  .choices { flex-direction:column; align-items:center; gap:min(1.6vh, 14px); } .choice { flex:none; width:100%; max-width:360px; } .choice > svg { height:18vh; }
+  .choice .say { margin-top:-14px; padding:6px 14px 13px; border-radius:20px; } .choice h2 { font-size:25px; } .choice p { margin:0 auto 7px; font-size:15px; line-height:1.3; }
+  .choice .btn.primary { min-height:44px; font-size:18px; } .choice .btn.primary::after { inset:-18vh 0 0; } #last-game { margin-top:7px; padding:0 8px; }
+}
+/* Pages end at the sea. */
+body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story)) { position:relative; min-height:100vh; min-height:100dvh; padding-bottom:178px; }
+body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content:""; position:absolute; left:0; right:0; bottom:0; height:130px; background:var(--shore); pointer-events:none; }
+</style>
+</head>
+<body>
+<!-- CheckBlitz: the menu bar shown at the top of every page (added by tools/build.mjs). -->
+<style>
+#cb-nav { position:sticky; top:0; z-index:50; background:var(--nav); border-bottom:1px solid var(--line); font:15px/1.3 var(--body); color:var(--text); }
+#cb-nav * { box-sizing:border-box; }
+#cb-nav .nv-in { max-width:1320px; margin:0 auto; padding:0 12px; height:52px; display:flex; align-items:center; gap:4px; }
+#cb-nav a, #cb-nav button { font:inherit; color:inherit; text-decoration:none; background:none; border:0; border-radius:8px; cursor:pointer; margin:0; }
+#cb-nav .nv-brand { font-weight:800; font-size:18px; padding:6px 8px; margin-right:6px; white-space:nowrap; }
+#cb-nav .nv-brand svg { width:28px; height:28px; vertical-align:-8px; margin-right:7px; }
+#cb-nav .nv-grp { position:relative; }
+#cb-nav .nv-top { display:flex; align-items:center; gap:6px; padding:8px 11px; font-weight:600; color:var(--muted); white-space:nowrap; }
+#cb-nav .nv-top:hover, #cb-nav .nv-grp.open > .nv-top { background:var(--panel); color:var(--text); }
+#cb-nav .nv-top.on { color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); border-radius:8px 8px 0 0; }
+#cb-nav .nv-caret { font-size:10px; opacity:.7; }
+#cb-nav .nv-dd { display:none; position:absolute; top:calc(100% + 4px); left:0; min-width:260px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.25); }
+#cb-nav .nv-grp.open > .nv-dd { display:block; }
+#cb-nav .nv-dd a, #cb-nav .nv-dd button { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; padding:8px 10px; }
+#cb-nav .nv-dd a:hover, #cb-nav .nv-dd button:hover { background:var(--panel2); }
+#cb-nav .nv-dd .ic { width:22px; text-align:center; flex:none; }
+#cb-nav .nv-dd b { display:block; font-weight:600; font-size:14px; } #cb-nav .nv-dd span.d { display:block; font-size:12px; color:var(--muted); }
+#cb-nav .nv-dd a.on b { color:var(--accent); }
+#cb-nav .nv-dd hr { border:0; border-top:1px solid var(--line); margin:6px 4px; }
+#cb-nav .nv-right { margin-left:auto; display:flex; align-items:center; gap:6px; }
+#cb-nav .nv-chip { padding:5px 10px; border-radius:999px; background:var(--panel); font-weight:700; font-size:13px; white-space:nowrap; }
+#cb-nav .nv-chip.cold { opacity:.55; }
+#cb-nav .nv-right .nv-dd { left:auto; right:0; min-width:220px; }
+#cb-nav .nv-user { display:flex; align-items:center; gap:6px; padding:6px 10px; font-weight:600; max-width:170px; }
+#cb-nav .nv-face { position:relative; } #cb-nav .nv-dot { position:absolute; top:-2px; right:-4px; width:9px; height:9px; border-radius:50%; background:var(--accent); border:1.5px solid var(--nav); }
+#cb-nav .nv-user .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#cb-nav .clr-h { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:6px 8px 2px; }
+#cb-nav .clr-row { display:flex; gap:4px; padding:4px 6px 8px; } #cb-nav .clr-row button { flex:1; justify-content:center; padding:7px 4px; font-size:13px; border:1px solid var(--line); }
+#cb-nav .clr-row button.on, #cb-nav .clr-sw button.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
+#cb-nav .clr-sw { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; padding:4px 8px 8px; }
+#cb-nav .clr-sw button { width:100%; aspect-ratio:1; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; display:block; }
+#cb-nav .clr-pc button { aspect-ratio:1; background:var(--panel2); padding:3px; } #cb-nav .clr-pc img { display:block; width:100%; height:100%; }
+#cb-nav .clr-sw i { display:block; width:50%; height:50%; float:left; }
+#cb-nav [hidden] { display:none !important; }
+/* School or Just play. */
+#cb-nav .nv-switch { display:flex; margin:0 auto 0 4px; padding:3px; border-radius:99px; background:var(--panel2); }
+#cb-nav .nv-switch a { padding:6px 14px; border-radius:99px; font:800 15px/1.4 var(--head); white-space:nowrap; } #cb-nav .nv-switch a:hover { background:var(--panel); }
+#cb-nav .nv-switch a.on { background:var(--go); color:var(--on-go); } #cb-nav .nv-switch a.on[data-to="school"] { background:var(--sun); color:var(--on-sun); }
+/* The account menu hangs from the bar, so it always fits on the screen, and scrolls when that is short. */
+#cb-nav .nv-right .nv-grp { position:static; } #cb-nav .nv-in { position:relative; }
+#cb-nav .nv-right .nv-dd { right:8px; width:290px; max-width:calc(100vw - 16px); max-height:calc(100vh - 64px); max-height:calc(100dvh - 64px); overflow-y:auto; overscroll-behavior:contain; }
+#cb-nav .nv-chips { display:flex; gap:6px; padding:2px 10px 6px 42px; } #cb-nav .nv-dd .nv-chips a { width:auto; padding:4px 10px; border-radius:99px; background:var(--panel2); }
+@media (max-width: 600px) {
+  #cb-nav .nv-user .nm, #cb-nav .nv-user .nv-pro, #cb-nav .nv-user .nv-caret { display:none; }
+  #cb-nav .nv-user { min-width:44px; min-height:44px; justify-content:center; }
+}
+@media (max-width: 420px) { #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) span { display:none; } }
+.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
+</style>
+<nav id="cb-nav" aria-label="Main menu">
+  <div class="nv-in">
+    <a class="nv-brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg><span>CheckBlitz</span></a>
+    <div class="nv-switch"><a href="/learning" data-to="school">School</a><a href="/playing" data-to="play">Just play</a></div>
+    <div class="nv-right">
+      <div class="nv-grp" id="nv-account">
+        <button class="nv-top nv-user" id="nv-user" aria-label="Account"><span class="nv-face">👤<i class="nv-dot" id="nv-dot" hidden></i></span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/login?signup=1" id="nv-login" hidden><span class="ic">👋</span><span><b>Sign up free or log in</b><span class="d">Save your games and rating</span></span></a>
+          <button id="nv-colors-btn" aria-expanded="false"><span class="ic">🎨</span><span><b>Pieces and colours</b><span class="d">The pieces, the board, day or night</span></span></button>
+          <div id="nv-colors-dd" hidden></div>
+          <div id="nv-member" hidden>
+          <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
+          <a href="/friends"><span class="ic">👥</span><span><b>Friends</b><span class="d" id="ub-friends-d">Your friends and requests</span></span></a>
+          <a href="/stats"><span class="ic">📈</span><span><b>Stats and badges</b></span></a>
+          <div class="nv-chips"><a href="/stats" class="nv-chip" id="ub-rating" hidden></a><a href="/stats#goals" class="nv-chip" id="ub-streak" hidden></a></div>
+          <a href="/pro" id="ub-pro"><span class="ic">⭐</span><span><b id="ub-pro-t">Get Pro</b><span class="d" id="ub-pro-d">No daily limits</span></span></a>
+          <a href="/profile#invite"><span class="ic">🤝</span><span><b>Invite friends</b></span></a>
+          <a href="/settings"><span class="ic">⚙️</span><span><b>Settings</b></span></a>
+          <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
+          </div>
+          <a href="#" class="install-app" hidden><span class="ic">📲</span><span><b>Install as an app</b></span></a>
+          <button id="ub-logout" hidden><span class="ic">🚪</span><span><b>Log out</b></span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</nav>
+<script>
+(function () {
+  var nav = document.getElementById('cb-nav');
+  var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
+  // Which side of the site this page is on. Pages on neither side, such as the profile, keep the side the player was on last.
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/story","/ladder","/challenge","/bughouse","/play","/rooms","/tournaments","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/room\//, '/rooms/'), side = null, best = 0;
+  // The board also opens games that belong to School: a coach, a stop on the school map, an imported game.
+  if (path === '/board' && /[?&]review=/.test(q)) best = -1;
+  else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
+  else for (var id in SIDE_PAGES) SIDE_PAGES[id].forEach(function (p) {
+    var n = p === path + q ? 1e3 : here === p || here.indexOf(p + '/') === 0 ? p.length : 0;
+    if (n > best) { best = n; side = id; }
+  });
+  try { if (side) localStorage.setItem('cb-side', side); else side = localStorage.getItem('cb-side'); } catch (e) {}
+  var to = nav.querySelector('[data-to="' + side + '"]');
+  if (path === '/') nav.querySelector('.nv-switch').hidden = true; // the page itself is the choice
+  else if (to) { to.classList.add('on'); to.setAttribute('aria-current', 'true'); }
+  // Open and close the account menu.
+  var account = document.getElementById('nv-account');
+  function openMenu(on) { account.classList.toggle('open', on); document.getElementById('nv-user').setAttribute('aria-expanded', on); }
+  document.getElementById('nv-user').addEventListener('click', function () { openMenu(!account.classList.contains('open')); });
+  document.addEventListener('click', function (e) { if (!account.contains(e.target)) openMenu(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') openMenu(false); });
+  // Account: on the main page the app fills these in itself; elsewhere the menu does it.
+  function api(u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }); }
+  function setup(me) {
+    document.getElementById('nv-member').hidden = document.getElementById('ub-logout').hidden = false;
+    document.getElementById('ub-name').textContent = me.username;
+    var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
+    document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
+    document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
+    document.getElementById('ub-admin').hidden = me.role !== 'admin';
+    // Friend requests are only mentioned here, inside the menu: no pop-ups and nothing on the bar.
+    if (me.friendRequests) friendsLine = me.friendRequests === 1 ? '1 friend request' : me.friendRequests + ' friend requests';
+    showNews(me.friendNews);
+    // On pages left open, look again every 2 minutes, and when you come back to the tab. Only for players with friends,
+    // because each look is a request (the free plan allows 100,000 a day). The friends page looks more often itself.
+    if (me.friendNews && me.friendNews.friends && path !== '/friends') {
+      setInterval(function () { if (!document.hidden) lookForNews(); }, 120000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - newsAt > 20000) lookForNews(); });
+    }
+    // No recovery code yet (accounts made before codes existed): suggest making one, at most once a week.
+    var later = 0; try { later = +localStorage.getItem('cb-rc-later') || 0; } catch (e) {}
+    if (me.recovery === false && Date.now() - later > 7 * 86400000 && !document.getElementById('rc-banner')) {
+      var bn = document.createElement('div'); bn.id = 'rc-banner';
+      bn.setAttribute('style', 'background:var(--warn-bg);border-bottom:1px solid var(--warn-line);color:var(--warn-ink);padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap');
+      bn.innerHTML = '<span>🔑 Make a <b>recovery code</b>, so you can get back into your account if you forget your password.</span>'
+        + '<button type="button" id="rc-make" style="font:inherit;font-weight:700;background:var(--go);color:var(--on-go);border:0;border-radius:8px;padding:5px 12px;cursor:pointer">Make one</button>'
+        + '<button type="button" id="rc-later" style="font:inherit;background:none;color:inherit;border:1px solid var(--warn-line);border-radius:8px;padding:5px 12px;cursor:pointer">Later</button>';
+      var nv = document.querySelector('nav.cb-nav, #cb-nav, header'); (nv && nv.parentNode === document.body ? nv : document.body.firstChild).insertAdjacentElement('afterend', bn);
+      document.getElementById('rc-make').onclick = makeRecovery;
+      document.getElementById('rc-later').onclick = function () { try { localStorage.setItem('cb-rc-later', String(Date.now())); } catch (e) {} bn.remove(); };
+    }
+    if (me.notice) showNotice(me.notice);
+  }
+  // A friend who wants to play: a small dot on the account button and a line in its menu. No pop-up, no sound.
+  var friendsLine = 'Your friends and requests', newsAt = Date.now();
+  function lookForNews() { newsAt = Date.now(); api('/api/friends/news').then(showNews).catch(function () {}); }
+  function showNews(n) {
+    if (!n) n = { waiting: [] };
+    var ready = n.ready && path !== '/play/' + n.ready.id ? n.ready : null, w = n.waiting;
+    var line = ready ? ready.name + ' is ready to play you' : w.length === 1 ? w[0] + ' wants to play' : w.length ? w.length + ' friends want to play' : '';
+    document.getElementById('ub-friends-d').textContent = line || friendsLine;
+    document.getElementById('nv-dot').hidden = !line;
+    document.getElementById('nv-user').setAttribute('aria-label', line ? 'Account: ' + line : 'Account');
+  }
+  window.cbFriends = function (line, news) { friendsLine = line; showNews(news); }; // the friends page keeps this up to date itself
+  // A short message for this player, such as "the problem you wrote about is fixed". It is shown once: it counts as
+  // seen when they close it, or after 10 seconds on screen.
+  function showNotice(n) {
+    var rc = document.getElementById('rc-banner'); if (rc) rc.remove(); // one bar at a time; that one comes back on the next page
+    var el = document.createElement('div'); el.id = 'cb-notice'; el.setAttribute('role', 'status');
+    el.setAttribute('style', 'background:var(--good-bg);border-bottom:1px solid var(--good-line);color:var(--good-ink);padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:12px;align-items:center;justify-content:center');
+    var tx = document.createElement('div'), t = document.createElement('b'), b = document.createElement('div');
+    tx.setAttribute('style', 'min-width:0;max-width:720px;overflow-wrap:anywhere');
+    t.textContent = (n.kind === 'fixed' ? '🎉 ' : n.kind === 'league' ? '🏆 ' : '') + n.title;
+    b.textContent = n.body || ''; b.setAttribute('style', 'font-size:13px;opacity:.85;white-space:pre-line');
+    tx.appendChild(t); tx.appendChild(b);
+    var x = document.createElement('button'); x.type = 'button'; x.textContent = 'OK'; x.setAttribute('aria-label', 'Close this message');
+    x.setAttribute('style', 'flex:none;font:inherit;background:none;color:inherit;border:1px solid var(--good-line);border-radius:8px;padding:5px 14px;cursor:pointer');
+    el.appendChild(tx); el.appendChild(x); nav.insertAdjacentElement('afterend', el);
+    var told = false;
+    function seen() {
+      if (told) return; told = true;
+      fetch('/api/notices/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', keepalive: true, body: JSON.stringify({ id: n.id }) }).catch(function () {});
+    }
+    x.onclick = function () { seen(); el.remove(); };
+    setTimeout(function () { if (document.visibilityState === 'visible') seen(); }, 10000);
+  }
+  window.cbNavReady = function (me) { setup(me); };
+  document.getElementById('ub-logout').addEventListener('click', function () {
+    fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin' }).catch(function () {}).then(function () { location.href = '/login'; });
+  });
+  function showRecovery(code) {
+    var ov = document.createElement('div');
+    ov.setAttribute('style', 'position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:200;padding:16px');
+    ov.innerHTML = '<div style="background:var(--panel);color:var(--text);border-radius:14px;padding:20px;max-width:420px;width:100%;font:15px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif">'
+      + '<h3 style="margin:0 0 6px;font-size:19px">🧾 Your recovery code</h3>'
+      + '<p style="margin:0 0 10px">If you ever forget your password, use this code with your username on the log-in page ("Forgot password?"). <b>Write it down or take a photo</b>, and keep it private. It is shown only now.</p>'
+      + '<div id="rc-code" style="font:700 22px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;background:var(--bg);border-radius:10px;padding:12px;text-align:center;user-select:all">' + code + '</div>'
+      + '<div style="display:flex;gap:8px;margin-top:12px"><button type="button" id="rc-copy" style="flex:1;font:inherit;background:var(--panel2);color:inherit;border:1px solid var(--line);border-radius:8px;padding:9px;cursor:pointer">Copy</button>'
+      + '<button type="button" id="rc-done" style="flex:1;font:inherit;font-weight:700;background:var(--go);color:var(--on-go);border:0;border-radius:8px;padding:9px;cursor:pointer">I\'ve saved it</button></div></div>';
+    document.body.appendChild(ov);
+    document.getElementById('rc-copy').onclick = function () { try { navigator.clipboard.writeText(code); this.textContent = 'Copied ✓'; } catch (e) {} };
+    document.getElementById('rc-done').onclick = function () { ov.remove(); };
+  }
+  function makeRecovery() {
+    var pw = prompt('To make a recovery code, type your password:'); if (!pw) return;
+    fetch('/api/recovery', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ password: pw }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) { alert(d.error || 'Could not make a code.'); return; }
+        var bn = document.getElementById('rc-banner'); if (bn) bn.remove();
+        showRecovery(d.code);
+      }); });
+  }
+  window.cbShowRecovery = showRecovery; // the Settings page makes codes too
+
+  // ---- 🎨 colours: site theme + board colours (the board list matches BOARD_THEMES in src/style.js)
+  var BOARDS = [['islands','#e3f5f1','#4fb0bf','Islands'],['green','#eeeed2','#769656','Green'],['brown','#f0d9b5','#b58863','Brown'],['blue','#dee3e6','#8ca2ad','Blue'],['grey','#e3e3e3','#a3a3a3','Grey'],
+    ['purple','#ece4f7','#9f87c4','Purple'],['coral','#f6e4d8','#d58a6e','Coral'],['night','#a5adb8','#4f5966','Night'],['sand','#f3e6c4','#c9a46b','Sand'],
+    ['wood','#e9cc9e','#a5703f','Wood'],['ocean','#d8eaf4','#4f8db8','Ocean'],['mint','#e4f4ea','#6fae8f','Mint'],['rose','#f6dfe5','#c47a8e','Rose'],['contrast','#ffffff','#5e5e5e','High contrast']];
+  // The piece sets, as in PIECE_SETS in src/style.js.
+  var PIECES = [['islands','Islands'],['cburnett','Classic'],['merida','Merida'],['chessnut','Chessnut'],['fantasy','Fantasy'],['spatial','Spatial'],['celtic','Celtic'],['shapes','Shapes'],
+    ['papercut','Papercut'],['totoy','Totoy'],['firi','Firi'],['rhosgfx','Pixel art'],['kiwen-suwi','Kiwen Suwi']];
+  function readSet() { try { return JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}; } catch (e) { return {}; } }
+  function drawColors() {
+    var site = 'light'; try { site = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}
+    var board = readSet().theme || 'islands';
+    var dd = document.getElementById('nv-colors-dd');
+    var pieces = readSet().pieces || 'islands', focus = dd.contains(document.activeElement) && document.activeElement.title;
+    dd.innerHTML = '<div class="clr-h">Pieces</div><div class="clr-sw clr-pc">'
+      + PIECES.map(function (p) { return '<button type="button" title="' + p[1] + '" aria-label="' + p[1] + ' pieces" aria-pressed="' + (pieces === p[0]) + '" data-pieces="' + p[0] + '" class="' + (pieces === p[0] ? 'on' : '') + '"><img src="/pieces/' + p[0] + '/wN.svg" width="40" height="40" alt=""></button>'; }).join('')
+      + '</div><div class="clr-h">Board</div><div class="clr-sw">'
+      + BOARDS.map(function (b) { return '<button type="button" title="' + b[3] + '" aria-label="' + b[3] + ' board" aria-pressed="' + (board === b[0]) + '" data-board="' + b[0] + '" class="' + (board === b[0] ? 'on' : '') + '"><i style="background:' + b[1] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[1] + '"></i></button>'; }).join('')
+      + '</div><div class="clr-h">Site</div><div class="clr-row">'
+      + [['light', '☀️ Day'], ['dark', '🌙 Night'], ['auto', '📱 Auto']].map(function (o) { return '<button type="button" data-site="' + o[0] + '" class="' + (site === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
+      + '</div>';
+    if (focus) dd.querySelector('[title="' + focus + '"]').focus();
+  }
+  document.getElementById('nv-colors-btn').addEventListener('click', function () {
+    var dd = document.getElementById('nv-colors-dd'); dd.hidden = !dd.hidden; this.setAttribute('aria-expanded', !dd.hidden); drawColors();
+  });
+  document.getElementById('nv-colors-dd').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+    if (b.dataset.site) {
+      try { localStorage.setItem('cb-theme', b.dataset.site); } catch (er) {}
+      var t = b.dataset.site === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : b.dataset.site;
+      document.documentElement.setAttribute('data-theme', t);
+      var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#fffaf0' : '#0c2f4d');
+    }
+    if (b.dataset.pieces) {
+      var sp = readSet(); sp.pieces = b.dataset.pieces;
+      try { localStorage.setItem('rook-replay-settings', JSON.stringify(sp)); } catch (er) {}
+      window.dispatchEvent(new CustomEvent('cb-piece-set', { detail: b.dataset.pieces })); // src/style.js changes the pieces on the page
+    }
+    if (b.dataset.board) {
+      var st = readSet(); st.theme = b.dataset.board;
+      try { localStorage.setItem('rook-replay-settings', JSON.stringify(st)); } catch (er) {}
+      var bd = BOARDS.filter(function (x) { return x[0] === b.dataset.board; })[0];
+      document.documentElement.style.setProperty('--light', bd[1]); document.documentElement.style.setProperty('--dark', bd[2]);
+      window.dispatchEvent(new CustomEvent('cb-board-theme', { detail: b.dataset.board }));
+    }
+    drawColors();
+  });
+  // Settings has a button for this too.
+  window.cbPickPieces = function () { openMenu(true); drawColors(); document.getElementById('nv-colors-dd').hidden = false; document.getElementById('nv-colors-btn').setAttribute('aria-expanded', true); document.getElementById('nv-colors-btn').focus(); };
+  if (document.body.dataset.app === 'main') return;
+  api('/api/me').then(function (d) {
+    setup(d.user);
+    api('/api/rating').then(function (r) {
+      var el = document.getElementById('ub-rating'); el.hidden = false;
+      el.textContent = r.games ? r.rating + (r.provisional ? '?' : '') : 'Unrated';
+      el.title = r.games ? 'Your CheckBlitz rating against the bots' : 'Play a rated game against Stockfish to get a rating';
+    }).catch(function () {});
+    api('/api/progress?tz=' + new Date().getTimezoneOffset()).then(function (p) {
+      var el = document.getElementById('ub-streak'); el.hidden = false;
+      el.textContent = '🔥 ' + p.streak; el.classList.toggle('cold', !p.todayDone);
+      el.title = p.streak + '-day streak' + (p.todayDone ? '' : ', play today to keep it going');
+    }).catch(function () {});
+  }).catch(function () { document.getElementById('nv-login').hidden = false; });
+})();
+</script>
+
+<main id="story"></main>
+<script>(()=>{var d=[{piece:"pawn",letter:"P",name:"One-Eyed Pip",place:"Pawn Beach",elo:300,style:"none",hi:"Arr! One eye is all I need to beat you.",won:"Arr! How did you see that?",lost:"Ha! Try again if you dare.",free:"You found me, captain! Now let\u2019s get the others."},{piece:"knight",letter:"N",name:"Captain Gallop",place:"Gallop Hills",elo:600,style:"none",hi:"I jump, you fall. Keep up if you can!",won:"You jumped higher than me.",lost:"Too slow! Another race?",free:"I knew you would jump in for me!"},{piece:"bishop",letter:"B",name:"Bishop Murk",place:"Foggy Marsh",elo:900,style:"none",hi:"Your bishop belongs to the fog now. Win, and I let it go.",won:"The fog lifts. Your bishop is free.",lost:"You got lost in the fog. Come back in.",free:"I can see the sun again. Thank you!"},{piece:"rook",letter:"R",name:"Old Stonewall",place:"Crumble Keep",elo:1200,style:"none",hi:"Nobody gets past me. Nobody.",won:"Crack! My wall is down.",lost:"Still standing. Want another go?",free:"Solid work, captain. I missed the sea."},{piece:"queen",letter:"Q",name:"Queen Ember",place:"Ember Peak",elo:1500,style:"gambit",hi:"Careful, captain. I play with fire.",won:"My fire is out. Take your queen and go.",lost:"Burned! Cool down and try again.",free:"Well played! Only our king is missing now."},{piece:"king",letter:"K",name:"The Storm King",place:"Storm Rock",elo:1800,style:"none",hi:"You came all this way to lose? Let it thunder!",won:"The storm is over. The sea is yours.",lost:"I win. But no storm lasts forever.",free:"The whole crew is back. Thank you, captain!"}];var x="cb-story";function v(){try{return Math.max(0,Math.min(d.length,parseInt(localStorage.getItem(x),10)||0))}catch{return 0}}function H(e){try{e?localStorage.setItem(x,String(e)):localStorage.removeItem(x)}catch{}}var s="#2b1a10",N=(e,t,o,i=0,a=0)=>`<circle cx="${e}" cy="${t}" r="${o}" fill="#fff" stroke-width="4"/><circle cx="${e+i}" cy="${t+a}" r="${o*.45}" fill="${s}" stroke="none"/>`,V=(e,t)=>`<path d="M44 207v-7c0-11 7-18 18-19h76c11 1 18 8 18 19v7c0 4-3 7-7 7H51c-4 0-7-3-7-7z" fill="${e}"/><path d="M47 201h106v6c0 3-2 5-5 5H52c-3 0-5-2-5-5z" fill="${t}" stroke="none"/>`,b=(e,t,o,i=0)=>`<g transform="translate(${e} ${t}) rotate(${i}) scale(${o})"><path d="M0 0C-17-2-20-18-11-29-10-22-6-21-5-25-6-37 1-44 6-48 5-38 19-30 17-14 16-4 9 0 0 0z" fill="#ff8a2b"/><path d="M0-3C-8-5-8-13-3-18-1-13 2-15 3-21 9-14 9-5 0-3z" fill="#ffe27a" stroke="none"/></g>`,S={pawn:()=>`<path d="M76 150C44 164 26 150 27 128" fill="none" stroke-width="17"/><path d="M76 150C44 164 26 150 27 128" fill="none" stroke="#d1774b" stroke-width="8"/>
+    <path d="M22 126 6 60c-2-9 9-12 13-4l14 66z" fill="#e9c48c"/><path d="M10 124 40 116" stroke-width="9"/><path d="M11 124 39 116.500" stroke="#ffc93c" stroke-width="3"/>
+    <path d="M80 116C80 146 58 158 55 184H145C142 158 120 146 120 116z" fill="#d1774b"/><path d="M112 116H120C120 146 142 158 145 184H124C124 160 110 150 112 116z" fill="#9c3d29" stroke="none"/>
+    <path d="M67 148C90 158 112 158 134 148L139 161C114 172 86 172 61 161z" fill="#fff6e2"/><path d="M67 155C90 165 112 165 134 155" fill="none" stroke="#2f6fb0" stroke-width="4"/>
+    ${V("#d1774b","#9c3d29")}<ellipse cx="100" cy="116" rx="36" ry="10" fill="#bb5938"/>
+    <circle cx="100" cy="72" r="43" fill="#e08a5b"/><path d="M118 34a43 43 0 0 1-6 79 60 60 0 0 0 6-79z" fill="#bb5938" stroke="none"/>
+    <path d="M139 52C158 44 166 50 172 42 173 56 160 62 142 60 156 68 160 76 158 86 146 82 140 70 136 60z" fill="#d8331f"/>
+    <path d="M57 64C54 14 146 14 143 64 118 48 82 48 57 64z" fill="#f04a34"/><path d="M61 55C84 41 116 41 139 55" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="1 9"/>
+    <path d="M60 60 118 78" stroke-width="4"/><path d="M66 68 92 72C92 88 84 92 78 91 69 90 64 80 66 68z" fill="${s}"/>${N(116,78,11,-3,1)}<path d="M104 63 128 66" stroke-width="5"/>
+    <path d="M78 98C92 108 110 106 120 95" fill="none"/><path d="M97 104v8h8v-9z" fill="#fff" stroke-width="3"/>`,knight:()=>`<path d="M40 214C34 178 52 146 82 138L142 134C172 146 184 182 184 214z" fill="#b8322a"/><path d="M150 138C172 150 184 182 184 214H150C156 180 156 156 140 136z" fill="#7d1c1c" stroke="none"/>
+    <path d="M84 138 112 214 144 134z" fill="#fff6e2"/><path d="M78 140 108 214H84C74 190 68 166 70 144zM144 134 116 214H136C148 188 152 160 150 138z" fill="#8f2320"/>
+    <g fill="#ffc93c" stroke-width="3"><circle cx="66" cy="176" r="5"/><circle cx="71" cy="196" r="5"/><circle cx="162" cy="176" r="5"/><circle cx="158" cy="196" r="5"/></g>
+    <g transform="translate(8 4) scale(4)" stroke-width="1.25"><path d="M22 10C32.500 11 36.500 20 35 37H18C16 30 25 32.500 23 18z" fill="#6b4a38"/><path d="M24 18C24.400 20.900 18.500 25.400 16 27 13 29 13.200 31.300 11 31 10 30 12.400 28 11 28 10 28 11.200 29.200 10 30 9 30 6 31 6 26 6 24 12 14 12 14S13.900 12.100 14 10.500C13.300 9.500 13.500 8.500 13.500 7.500 14.500 6.500 16.500 10 16.500 10H18.500S19.300 8 21 7C22 7 22 10 22 10z" fill="#8a6249"/><path d="M22.600 10.500C33 12 38 21 35.500 36 33 34 34 31 32 30 33 27 30.500 26 31 23 28.500 22 29.500 19 27 17.500 27 14.500 24 14 22.600 10.500z" fill="#241a22"/><path d="M7 25.500C10 24 13 25 14.500 27.500 12.500 29.300 13 31.200 11 31 10 30 12.400 28 11 28 10 28 11.200 29.200 10 30 9 30 6 31 7 25.500z" fill="#e6c9a6" stroke-width=".8"/><circle cx="9" cy="26.500" r=".7" fill="${s}" stroke="none"/><circle cx="16.200" cy="16.800" r="2" fill="#fff" stroke-width=".9"/><circle cx="15.700" cy="17.200" r=".9" fill="${s}" stroke="none"/><path d="M13 14.600 18.800 14.800" stroke-width="1.300"/><path d="M8.500 23.200C11 22 13 22.200 15 23.300" fill="none" stroke-width=".9"/></g>
+    <g transform="translate(-2 -9)"><path d="M116 24C134-4 168 2 184 26 166 18 150 22 136 38z" fill="#fff6e2"/><path d="M178 21C160 12 142 16 128 32" fill="none" stroke-width="3"/>
+    <path d="M24 44C40 48 48 38 54 20 72 6 104 8 116 24 126 40 146 40 158 32 158 60 132 72 92 66 56 66 30 62 24 44z" fill="#2c3f78"/><path d="M29 50C52 62 126 72 154 42" fill="none" stroke="#ffc93c" stroke-width="4"/>
+    <g fill="#fff" stroke="none"><circle cx="83" cy="34" r="9"/><path d="M78 40h10v7h-10z"/></g><g fill="#2c3f78" stroke="none"><circle cx="79.500" cy="34" r="2.500"/><circle cx="86.500" cy="34" r="2.500"/></g></g>`,bishop:()=>`<path d="M184 212V44C184 22 160 24 162 42" fill="none" stroke-width="13"/><path d="M184 210V44C184 24 162 26 162 42" fill="none" stroke="#a9713f" stroke-width="5"/>
+    <g transform="translate(18 2)"><circle cx="144" cy="66" r="26" fill="#c9ff8a" opacity=".35" stroke="none"/><path d="M144 44v8" /><path d="M134 54h20l5 24h-30z" fill="#d9ff7a"/><path d="M130 54h28M127 79h34" stroke-width="7"/><path d="M144 58v18" stroke-width="3"/></g>
+    <path d="M100 104C58 108 38 156 32 214H168C162 156 142 108 100 104z" fill="#5b3f94"/><path d="M118 107C146 118 162 164 168 214H132C140 172 134 134 118 107z" fill="#3b2769" stroke="none"/><path d="M100 128V214M74 146C68 168 64 190 63 214" fill="none" stroke="#3b2769" stroke-width="4"/>
+    <path d="M136 142C156 142 170 144 182 138" fill="none" stroke-width="26"/><path d="M134 142C154 142 168 144 178 139" fill="none" stroke="#5b3f94" stroke-width="17"/><circle cx="184" cy="137" r="9" fill="#d9c7e8"/>
+    <path d="M100 20C68 46 50 74 56 104 62 130 138 130 144 104 150 74 132 46 100 20z" fill="#7452b5"/><path d="M112 32C140 56 152 80 144 104 140 118 122 122 108 123 130 100 134 66 112 32z" fill="#54378f" stroke="none"/>
+    <circle cx="100" cy="17" r="9" fill="#ffc93c"/><path d="M128 48 106 66" stroke-width="7"/><path d="M68 88C70 66 130 66 132 88 134 116 112 122 100 122S66 116 68 88z" fill="#170f2b"/>
+    <g stroke="none"><path d="M76 86 95 95C93 104 78 102 76 86zM124 86 105 95C107 104 122 102 124 86z" fill="#d9ff7a"/><circle cx="87" cy="95" r="2.600" fill="#170f2b"/><circle cx="113" cy="95" r="2.600" fill="#170f2b"/></g>
+    <path d="M88 111C96 116 104 116 112 111" stroke="#d9ff7a" stroke-width="3" fill="none"/>
+    <g fill="#eef4fb" stroke="none"><path d="M10 216C4 200 24 192 34 202 42 188 66 190 70 204 84 196 98 206 92 216z" opacity=".95"/><path d="M104 216C104 204 122 198 132 206 142 194 164 196 168 206 184 202 194 208 190 216z" opacity=".85"/></g>`,rook:()=>`<path d="M46 118C20 118 14 140 18 158" fill="none" stroke-width="34"/><path d="M46 118C20 118 14 140 18 158" fill="none" stroke="#8fa0a8" stroke-width="24"/><path d="M154 118C180 118 186 140 182 158" fill="none" stroke-width="34"/><path d="M154 118C180 118 186 140 182 158" fill="none" stroke="#6b7c86" stroke-width="24"/>
+    <path d="M46 76H154L160 184H40z" fill="#a5b4ba"/><path d="M126 76H154L160 184H130z" fill="#74868f" stroke="none"/>
+    ${V("#a5b4ba","#74868f")}<path d="M34 22H62V38H84V22H116V38H138V22H166V60L154 80H46L34 60z" fill="#b9c6ca"/><path d="M140 24H164V60L153 78H130z" fill="#82949c" stroke="none"/><path d="M36 58H164" stroke-width="4"/>
+    <g fill="none" stroke="#6b7c86" stroke-width="4"><path d="M54 172H72M64 162V172M134 166H152M142 156V166M48 48h12M100 46h14"/></g>
+    <g fill="#6fbf5a" stroke-width="3"><path d="M34 60C36 74 46 78 48 90 54 88 54 80 60 80H46z"/><path d="M34 22H62V28C54 34 50 26 46 32 42 38 36 32 34 28z"/><path d="M60 181C66 172 74 178 80 174 86 172 92 176 96 181z"/></g>
+    <path d="M52 90 96 104V114H56zM148 90 104 104V114H144z" fill="#5a6a73"/><path d="M60 108H94V114C92 126 64 126 60 114zM106 108H140V114C136 126 108 126 106 114z" fill="#ffe27a"/><g fill="${s}" stroke="none"><circle cx="82" cy="114" r="5"/><circle cx="118" cy="114" r="5"/></g>
+    <path d="M68 164V150C68 130 132 130 132 150V164z" fill="#26313a"/><g fill="#fff6e2" stroke-width="3"><path d="M74 163V152H85V163zM89.500 163V152H100.500V163zM105 163V152H116V163z"/><path d="M80 138.500 90 136V145H80zM112 136 122 139V145H112z"/></g>
+    <g stroke-width="5"><rect x="2" y="148" width="36" height="32" rx="9" fill="#a5b4ba"/><rect x="162" y="148" width="36" height="32" rx="9" fill="#82949c"/></g><path d="M12 158v10M21 158v10M30 158v10M172 158v10M181 158v10M190 158v10" stroke-width="3"/>`,queen:()=>`${b(66,84,1.25,-38)}${b(134,84,1.25,38)}${b(58,108,1.15,-62)}${b(142,108,1.15,62)}
+    <path d="M80 150C44 166 24 146 26 122" fill="none" stroke-width="17"/><path d="M80 150C44 166 24 146 26 122" fill="none" stroke="#ffd9b8" stroke-width="8"/>${b(26,116,.95)}
+    <path d="M84 116C82 140 78 146 70 156 52 170 40 190 38 214H162C160 190 148 170 130 156 122 146 118 140 116 116z" fill="#d8331f"/><path d="M108 116H116C118 140 122 146 130 156 148 170 160 190 162 214H130C132 178 108 158 108 116z" fill="#8f1a1a" stroke="none"/>
+    <path d="M38 214C40 204 42 197 45 191 56 204 68 182 80 198 92 182 108 182 120 198 132 182 144 204 155 191 158 197 160 204 162 214z" fill="#ff8a2b"/><path d="M72 153C90 162 110 162 128 153" fill="none" stroke="#ffc93c" stroke-width="6"/>
+    <path d="M76 118C88 128 112 128 124 118L132 132C112 146 88 146 68 132z" fill="#ffc93c"/><path d="M100 130l7 8-7 9-7-9z" fill="#4fd0e0" stroke-width="3"/>
+    <circle cx="100" cy="82" r="38" fill="#ffd9b8"/><path d="M116 48a38 38 0 0 1-8 71 54 54 0 0 0 8-71z" fill="#f0b48b" stroke="none"/>
+    <path d="M62 78C62 50 80 50 100 60 120 50 138 50 138 78 126 72 112 70 100 62 88 70 74 72 62 78z" fill="#ff8a2b"/>
+    <path d="M62 56 48 18 74 36 82 6 100 32 118 6 126 36 152 18 138 56C114 48 86 48 62 56z" fill="#ffc93c"/><g fill="#f04a34" stroke-width="4"><circle cx="48" cy="16" r="6"/><circle cx="82" cy="8" r="6"/><circle cx="118" cy="8" r="6"/><circle cx="152" cy="16" r="6"/></g>
+    <path d="M74 84C80 76 90 78 94 88 86 92 78 92 74 84zM126 84C120 76 110 78 106 88 114 92 122 92 126 84z" fill="#fff" stroke-width="4"/><circle cx="86" cy="85" r="3.600" fill="${s}" stroke="none"/><circle cx="114" cy="85" r="3.600" fill="${s}" stroke="none"/><path d="M72 76 92 80M128 76 108 80" stroke-width="5"/>
+    <path d="M86 102C94 110 108 110 116 99" fill="none" stroke="#a3131a" stroke-width="6"/>`,king:()=>`<path d="M154 150C176 146 182 130 178 112" fill="none" stroke-width="27"/><path d="M154 150C176 146 182 130 178 112" fill="none" stroke="#2f5d9c" stroke-width="17"/>
+    <path d="M62 112C34 128 26 174 24 214H176C174 174 166 128 138 112z" fill="#2f5d9c"/><path d="M138 112C166 128 174 174 176 214H138C146 180 146 142 126 112z" fill="#183866" stroke="none"/>
+    <path d="M24 214C25 205 25 198 27 190 38 184 46 194 56 188 68 182 76 192 88 188 102 184 112 194 124 188 136 182 146 194 158 188 164 186 170 187 173 190 175 198 175 205 176 214z" fill="#eef4fb"/>
+    <path d="M92 4H108V16H121V31H108V46H92V31H79V16H92z" fill="#ffc93c"/><path d="M52 78 40 36 66 52 82 36 100 50 118 36 134 52 160 36 148 78z" fill="#ffc93c"/><path d="M128 48 134 52 160 36 148 78H128z" fill="#d6951a" stroke="none"/><g fill="#4fd0e0" stroke-width="3"><circle cx="76" cy="64" r="5"/><circle cx="100" cy="64" r="6"/><circle cx="124" cy="64" r="5"/></g>
+    <path d="M56 78H144V112C144 134 56 134 56 112z" fill="#c9d9ee"/>
+    <path d="M70 90 94 98C92 108 74 106 70 90zM130 90 106 98C108 108 126 106 130 90z" fill="#fff36b" stroke-width="4"/>
+    <path d="M58 108C40 108 38 128 50 134 42 150 60 162 72 156 78 176 104 184 114 170 130 174 142 162 138 150 156 148 160 128 146 122 150 108 136 104 128 110 118 104 108 106 100 112 90 104 70 102 58 108z" fill="#fff"/><path d="M146 122C160 128 156 148 138 150 142 162 130 174 114 170 124 156 132 146 134 126 138 118 142 118 146 122z" fill="#c4d3e6" stroke="none"/><path d="M84 128C94 120 106 120 116 128 106 126 94 126 84 128z" fill="${s}" stroke-width="3"/><path d="M70 136C72 144 80 146 86 142M104 152C110 156 120 152 122 144" fill="none" stroke="#9fb3cd" stroke-width="4"/>
+    <path d="M62 82 94 92M138 82 106 92" stroke="#fff" stroke-width="13"/><path d="M62 82 94 92M138 82 106 92" stroke="#fff" stroke-width="8"/>
+    <path d="M186 30 158 86H174L160 134 198 72H180L196 30z" fill="#ffe23d"/><circle cx="177" cy="106" r="12" fill="#c9d9ee"/>`},L=e=>`<g stroke="${s}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${S[e]()}</g>`,l1=Object.keys(S);var h="#2b1a10",l=(e,t,o="")=>`<path d="${e}" fill="${t}" ${o}/>`,T=(e,t,o,i=1)=>`<g transform="translate(${e} ${t}) scale(${o*i} ${o})">${l("M-7 0C-4-40 4-70 22-96L32-92C16-66 10-38 9 0z","#a8703c")}${l("M3 0C4-40 12-68 29-93L32-92C16-66 10-38 9 0z","#7d4a28")}<g fill="#2f9e58">${l("M27-94C4-122-26-116-38-94-20-102 4-102 27-94z","#2f9e58")}${l("M27-94C16-128-8-140-28-130-6-126 14-114 27-94z","#3fb56a")}${l("M27-94C38-126 64-134 82-120 62-120 42-112 27-94z","#3fb56a")}${l("M27-94C52-112 80-100 88-76 70-92 48-98 27-94z","#2f9e58")}${l("M27-94C20-78 4-68-10-68 2-78 12-88 27-94z","#23804a")}</g><circle cx="22" cy="-90" r="6" fill="#7d4a28"/><circle cx="33" cy="-88" r="6" fill="#5e3519"/></g>`,I=(e,t,o,i=1)=>`<g transform="translate(${e} ${t}) scale(${o*i} ${o})" fill="none" stroke="#4a3a48" stroke-linecap="round"><path d="M0 0C-4-36 4-60-2-100" stroke-width="14"/><path d="M0-56C-22-66-32-84-34-104M0-76C16-88 28-98 30-120M-24-80C-36-80-44-86-50-94M-2-96C-6-112-2-122 2-132" stroke-width="7"/></g>`,y=(e,t,o,i,a)=>`<g transform="translate(${e} ${t}) scale(${o})">${l("M-40 0-30-44-6-70 16-52 40-30 46 0z",i)}${l("M-6-70 16-52 40-30 46 0H12L2-34z",a)}</g>`,P=[{sand:"#fbe2a4",top:"#ffeebb",side:"#d99a57",dark:"#b97a40"},{sand:"#fbe2a4",top:"#8fd06a",side:"#d99a57",dark:"#b97a40"},{sand:"#a9ad74",top:"#7f9f66",side:"#7a6a55",dark:"#5c4d43"},{sand:"#d8dcc8",top:"#a9c08a",side:"#93a0a5",dark:"#6d7c84"},{sand:"#8a6a5c",top:"#6b4c44",side:"#553a38",dark:"#3d2729"},{sand:"#8fa5bb",top:"#6f88a5",side:"#4b6484",dark:"#344a68"}],K=[()=>T(-128,6,1.35)+T(128,0,1.15,-1),()=>l("M-176 2C-150-84-84-96-40 0z","#6db953")+l("M20 0C54-104 136-92 172 4z","#7cc55e")+l("M96-76C136-84 160-30 172 4H120C128-26 118-56 96-76z","#5fa848"),()=>I(-126,8,1.3)+I(134,4,1.05,-1),()=>l("M-172 8V-74h22v14h18v-14h22v14h16V8z","#9aabb3")+l("M-122 8V-60h12v-14h0v14h16V8z","#7c8f98")+l("M104 8V-34l22-12v-38h22V8z","#9aabb3")+l("M134-84h14V8h-14z","#7c8f98")+l("M-154 8v-26a10 10 0 0 1 20 0V8z","#4e5f69"),()=>'<g transform="translate(64 -6) scale(.9 1)">'+l("M-186 6C-120-20-84-100-62-176H58C86-100 122-20 184 6z","#6b4a45")+l("M58-176C86-100 122-20 184 6H60C70-60 50-120 22-176z","#4b3132")+l("M-66-164-62-176H58L62-164C50-150 46-120 34-120S24-146 10-146-4-104-18-104-30-150-42-148-52-128-58-132-62-150-66-164z","#ff7a2b")+l("M-62-176H58C40-166-44-166-62-176z","#ffd84f")+'<g fill="#a99a98"><circle cx="-24" cy="-206" r="20"/><circle cx="8" cy="-222" r="27"/><circle cx="42" cy="-206" r="18"/></g></g>',e=>y(-132,8,1.5,"#5b7698","#3e5678")+y(136,6,1.25,"#5b7698","#3e5678")+(e?`<g fill="#4b6484"><circle cx="-118" cy="-178" r="28"/><circle cx="-80" cy="-198" r="36"/><circle cx="-38" cy="-180" r="26"/><path d="M-118-180h82v28h-82z"/></g>${l("M-84-152-108-106H-90L-104-64-62-122H-82L-66-152z","#ffe23d",`stroke="${h}" stroke-width="4" stroke-linejoin="round"`)}`:"")],R=[()=>`<g transform="translate(118 34)" stroke="${h}" stroke-width="4" stroke-linejoin="round">${l("M-26 0V-18C-26-34 26-34 26-18V0z","#b5693a")}${l("M-26-14H26V4H-26z","#8f4e27")}${l("M-6-20H6V-6H-6z","#ffc93c")}</g><circle cx="-116" cy="36" r="5" fill="#ff8f77"/><circle cx="-96" cy="44" r="4" fill="#fff"/>`,()=>`<g stroke="${h}" stroke-width="4" stroke-linejoin="round">${l("M-156 30v-40h10v40zM-94 36v-40h10v40z","#fff6e2")}${l("M-162-2 -80 4v9l-82-6z","#ff6b4a")}</g><g fill="#fff"><circle cx="112" cy="30" r="5"/><circle cx="136" cy="18" r="4"/><circle cx="92" cy="40" r="4"/></g>`,()=>`<ellipse cx="-104" cy="28" rx="44" ry="11" fill="#4f7f78"/><ellipse cx="-112" cy="26" rx="18" ry="4" fill="#8fc4b4"/><g stroke="${h}" stroke-width="3">${l("M124 34v-12h9v12z","#fff6e2")}${l("M112 24c0-18 33-18 33 0z","#b48cf0")}</g>`,()=>y(118,38,.5,"#b9c6ca","#82949c")+y(-124,34,.4,"#b9c6ca","#82949c"),()=>l("M-150 20C-120 10-116 34-88 30-66 26-70 46-100 48-134 48-160 36-150 20z","#ff7a2b")+l("M-138 26C-120 20-116 38-94 36-104 44-136 42-138 26z","#ffd84f")+y(126,32,.45,"#8a6a5c","#553a38"),()=>y(118,40,.45,"#8fa5bb","#4b6484")+l("M-140 22l24 6-10 8 26 6","none",'stroke="#3e5678" stroke-width="4"')],q=({sand:e,top:t,side:o,dark:i})=>`<ellipse cy="50" rx="238" ry="76" fill="#7fdcdd" opacity=".45"/><ellipse cy="40" rx="218" ry="70" fill="#c9f3ea" opacity=".7"/>${l("M-200 0C-200 92-100 102 0 102S200 92 200 0z",o)}${l("M50 101C150 92 200 60 200 0H50z",i)}<ellipse rx="200" ry="62" fill="${e}"/><ellipse cy="-4" rx="178" ry="53" fill="${t}"/>`;var Y=(e,t)=>q(P[e])+K[e](t)+(t?`<ellipse cy="14" rx="96" ry="18" fill="#0003"/><g transform="translate(-100 -202)">${L(t)}</g>`:D(0,10,1.3))+R[e](),D=(e,t,o)=>`<g transform="translate(${e} ${t}) scale(${o})" stroke="${h}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><ellipse rx="16" ry="5" fill="#0003" stroke="none"/><path d="M0 0V-84" stroke-width="7"/>${l("M2-84C22-94 34-74 58-82V-46C34-38 22-58 2-48z","#fff6e2")}${l("M20-73h5v5h5v-5h5v5h4v-5h5v10h-3v8h-18v-8h-3z","#ff6b4a",'stroke="none"')}</g>`,j=(e,t=o=>`/pieces/islands/w${o}.svg`)=>{let o=[-106,-66,24,62,102,-21];return`<ellipse cy="26" rx="176" ry="24" fill="#c9f3ea" opacity=".75"/><g stroke="${h}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M-14-20V-226" stroke-width="13"/><path d="M-14-20V-226" stroke="#a9713f" stroke-width="5"/>${l("M-6-210C70-196 100-140 104-84 60-96 30-96-6-86z","#fff6e2")}${l("M-22-196C-64-170-84-126-88-84-60-92-44-92-22-86z","#ff6b4a")}${l("M-14-226C2-238 14-222 32-232V-212C14-204 2-218-14-210z","#ffc93c")}</g>
+  <g transform="translate(20 -166) scale(.95)" fill="#ff6b4a">${l("M0 0h9v9h9v-9h10v9h9v-9h9v18l-7 7v20l7 7v9H0v-9l7-7V34l-7-7z","#ff6b4a")}</g>
+  ${e.map((i,a)=>`<image href="${t(i)}" x="${o[a]-32}" y="-86" width="64" height="64"/>`).join("")}
+  <g stroke="${h}" stroke-width="5" stroke-linejoin="round">${l("M-140-34C-110-22 90-22 150-50 146-4 120 28 88 34H-84C-116 26-136-2-140-34z","#c9793a")}${l("M-130-8C-100 4 96 2 140-20 132 8 112 30 88 34H-84C-108 28-122 10-130-8z","#97552a")}</g><g fill="#ffe7b0" stroke="${h}" stroke-width="4"><circle cx="-66" cy="-10" r="8"/><circle cx="-20" cy="-8" r="8"/><circle cx="26" cy="-9" r="8"/><circle cx="72" cy="-13" r="8"/></g>${l("M-176 34q22-14 44 0t44 0 44 0 44 0 44 0 44 0 44 0 44 0","none",'stroke="#f2fbfa" stroke-width="6" stroke-linecap="round" opacity=".8"')}`};var E=e=>e.name.replace(/^The /,"the "),f=document.getElementById("story"),$=e=>document.getElementById(e),p=d.length-1,W="cb-story-shown",w=null;try{let e=parseInt(localStorage.getItem(W),10);e>=0&&(w=e)}catch{}var m=e=>{w=e;try{localStorage.setItem(W,String(e))}catch{}},r=0,M=null;async function B(e){let t=await fetch("/api/story",{credentials:"same-origin",...e?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(e)}:{}});if(t.status===401)return null;if(!t.ok)throw new Error("story");return(await t.json()).won}async function F(){let e=v(),t=await B();if(t==null){r=e;return}r=e>t?await B({won:e}):t,e&&H(0)}var A=(e,t,o)=>`<g transform="translate(${e} ${t}) scale(${o})" fill="var(--cloud)"><circle r="24"/><circle cx="32" cy="-14" r="32"/><circle cx="68" cy="0" r="24"/><path d="M0 0h68v24H0z"/></g>`,G=(e,t)=>`<path d="M${e} ${t}q14-12 28 0t28 0" fill="none" stroke="#f2fbfa" stroke-width="5" stroke-linecap="round" opacity=".5"/>`,J=`<svg class="sky" viewBox="0 0 1280 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><circle cx="1100" cy="62" r="32" fill="var(--sun-moon)"/><path d="M0 190q90-60 220-20 60-30 130 20zM900 190q120-60 380-14v14z" fill="var(--far-land)"/>${A(130,74,.8)}${A(860,60,.5)}</svg>`,Q={box:"40 10 1200 570",ship:[300,460,1.12],isle:[800,388,1.42],waves:[[90,300],[1130,330],[560,515]],away:"1100px"},U={box:"-215 -240 430 620",ship:[-46,300,.82],isle:[0,0,1],waves:[[-200,190],[140,250]],away:"420px"};function X(){let{kind:e,i:t}=M,o=d[t],i=(n,k)=>`<a class="btn primary" href="${n}">${k}</a>`,a=n=>`<button class="btn primary" id="go" type="button">${n}</button>`;return e==="intro"?{says:"Your crew is mine now! Come and get them, if you can.",who:"boss",small:"Win them back, one island at a time.",title:"The Storm King took your crew",button:a("Set sail")}:e==="freed"?{says:o.free,who:"crew",small:`You beat ${E(o)}`,title:t<p?`Your ${o.piece} is back on board`:"Your whole crew is home",button:t<p?a(`Sail to ${d[t+1].place}`):i("/playing","Back to Just play"),steps:t===p}:{says:o.hi,who:"boss",small:`Island ${t+1} of ${d.length} \xB7 ${t<r?"Won":`Level ${o.elo}`}`,title:o.place,button:i(`/board?story=${t+1}`,t<r?"Play again":`Play ${E(o)}`),steps:!0}}function u(e){let{kind:t,i:o}=M,i=X(),a=innerWidth<innerHeight,n=a?U:Q,k=([c,g,C])=>`translate(${c} ${g}) scale(${C})`,z=(c,g,C)=>i.steps&&c>=0&&c<=Math.min(r,p)?`<button class="step" type="button" data-to="${c}" aria-label="${C}">${g}</button>`:"";f.className=`${a?"tall":"wide"} ${i.who}-says${e?" landing":""}`,f.style.setProperty("--away",n.away),f.innerHTML=`${J}<p id="says">${i.says}</p>
+    <svg id="scene" viewBox="${n.box}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${n.waves.map(c=>G(...c)).join("")}<g id="isle"><g transform="${k(n.isle)}">${Y(o,t==="freed"?null:d[o].piece)}</g></g><g id="ship"><g transform="${k(n.ship)}">${j(d.slice(0,r).map(c=>c.letter))}</g></g></svg>
+    <div id="bar">${z(o-1,"\u2039","The island before")}<div class="t"><h1>${i.title}</h1><p>${i.small}</p></div>${z(o+1,"\u203A","The next island")}${i.button}</div>`,a||Z(i.who),$("go")&&($("go").onclick=_);for(let c of f.querySelectorAll(".step"))c.onclick=()=>{M={kind:"boss",i:+c.dataset.to},u()}}function Z(e){let t=(g,C)=>new DOMPoint(g,C).matrixTransform($("scene").getScreenCTM()),o=f.getBoundingClientRect(),i=$("says"),a=i.offsetWidth,n=i.offsetHeight,k=e==="boss"?t(960,190):t(300,180),z=k.x-o.left-(e==="boss"?0:a/2),c=k.y-o.top-n;i.style.left=Math.max(8,Math.min(z,o.width-a-8))+"px",i.style.top=Math.max(8,c)+"px"}function _(){let e=()=>{M={kind:"boss",i:Math.min(r,p)},m(r),u(!0)};if(matchMedia("(prefers-reduced-motion:reduce)").matches)return e();f.classList.remove("landing"),f.classList.add("sailing"),$("go").disabled=!0,setTimeout(e,900)}function e1(){!r&&w==null?M={kind:"intro",i:p}:w!=null&&w<r?(M={kind:"freed",i:r-1},m(r)):(M={kind:r>p?"freed":"boss",i:Math.min(r,p)},m(r)),u()}var O="";addEventListener("resize",()=>{let e=innerWidth+"x"+innerHeight;e!==O&&M&&!f.classList.contains("sailing")&&(O=e,u())});addEventListener("pageshow",e=>{e.persisted&&location.reload()});F().then(e1,()=>{f.innerHTML='<div id="bar"><div class="t"><h1>The story could not be opened</h1><p>Check your internet connection and open the page again.</p></div></div>'});})();
+</script>
+</body>
+</html>
