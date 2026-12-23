@@ -12,7 +12,7 @@ async function coachGame(page, help = {}, extra = '') {
   await asGuest(page);
   await page.goto('/coach');
   await page.evaluate(help => localStorage.setItem('cb-coach', JSON.stringify({ name: 'Coach Rook', elo: 400, help })), help);
-  await page.goto('/?coach=white' + extra);
+  await page.goto('/board?coach=white' + extra);
   await ready(page);
 }
 
@@ -37,7 +37,7 @@ test('the ratings can be turned off on the coach page', async ({ page }) => {
   await page.goto('/coach');
   await expect(page.locator('#h-rate')).toBeChecked();
   await page.locator('#h-rate').uncheck();
-  await page.goto('/?coach=white');
+  await page.goto('/board?coach=white');
   await ready(page);
   await tap(page, 'e2', 'e4');
   await expect.poll(() => moves(page), { timeout: 30_000 }).toBe(2);
@@ -48,10 +48,10 @@ test('the ratings can be turned off on the coach page', async ({ page }) => {
 // The 🎓 Coach button switched on, from a position with White to move.
 async function coachButton(page, fen) {
   await asGuest(page);
-  await page.goto('/');
+  await page.goto('/board');
   await ready(page);
   await page.locator('#coach-btn').click();
-  await page.goto('/?side=white&fen=' + encodeURIComponent(fen));
+  await page.goto('/board?side=white&fen=' + encodeURIComponent(fen));
   await ready(page);
 }
 
@@ -80,7 +80,7 @@ test.describe('on a phone', () => {
   test('the rating fits next to a long coach name', async ({ page }) => {
     await coachGame(page);
     await page.evaluate(() => { const c = JSON.parse(localStorage.getItem('cb-coach')); c.name = 'Grandmaster Rookwell'; localStorage.setItem('cb-coach', JSON.stringify(c)); });
-    await page.goto('/?coach=white');
+    await page.goto('/board?coach=white');
     await ready(page);
     await tap(page, 'g1', 'h3');
     await expect(page.locator('#ct-rate')).toContainText(LABELS, { timeout: 30_000 });

@@ -1,25 +1,28 @@
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, statSync } from 'fs';
 import { createHash } from 'crypto';
-import { islands } from './islands.mjs';
+import { choices } from './islands.mjs';
+import { SIDES, sidePage, sidePages, sideSwitch } from './sides.mjs';
 
 // Install-as-app tags (manifest, icons, service worker, Install button), added to every page.
 const PWA_HEAD = readFileSync('../src/pwa-head.html', 'utf8');
 // The menu bar (src/nav.html) goes at the top of every page except the logged-out ones and the full-screen clock.
-const NAV = readFileSync('../src/nav.html', 'utf8');
+const NAV = readFileSync('../src/nav.html', 'utf8').replace('<!--SWITCH-->', sideSwitch).replace('/*SIDE_PAGES*/{}', sidePages);
 const NO_NAV = ['login.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'clock.html', 'share.html', 'embed.html', 'tour.html'];
 const withNav = (html, name) => NO_NAV.includes(name) ? html : html.replace(/<body[^>]*>/, m => m + '\n' + NAV);
 // The colours and letters of the whole site (src/look.css), after each page's own styles.
 const LOOK = `<style>\n${readFileSync('../src/look.css', 'utf8')}</style>\n`;
 const withLook = html => html.replace('</head>', () => LOOK + '</head>');
-// The picture of the chess islands, on the home page and the Island map.
-const withIslands = html => html.replace(/<!--ISLANDS (\S+)-->/, (m, play) => islands(play));
+// The two islands, School and Just play, on the home page of visitors and of players.
+const withChoices = html => html.replace('<!--CHOICES-->', choices);
 const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </head>'); return html.replace('</head>', () => PWA_HEAD + '</head>'); };
 
 // Bundle a page script and inline it into its HTML template.
 // Pages that visitors without an account (and search engines) can open: a description, canonical address
 // and link-preview tags, so Google and chat apps show something useful.
 const SEO = {
+  'learning.html': ['/learning', 'Learn chess: lessons, practice, openings and endgames · CheckBlitz', 'Everything on CheckBlitz that teaches you chess: a step-by-step school, lessons, puzzles by theme, openings, endgames and an analysis board. Free to start.'],
+  'playing.html': ['/playing', 'Play chess: bots, friends and puzzle games · CheckBlitz', 'Every way to play on CheckBlitz: bots at every level, friends online, tournaments, Chess960, bughouse, Puzzle Sprint and more. Free to start.'],
   'puzzles.html': ['/puzzles', 'Chess puzzles · CheckBlitz', 'Free chess puzzles rated to your level: forks, pins, skewers, mates and more, plus Puzzle Rush. No account needed.'],
   'lessons.html': ['/lessons', 'Chess lessons · CheckBlitz', 'Free interactive chess lessons: checkmate patterns, tactics like forks and pins, zugzwang, zwischenzug and more. Learn by playing the moves.'],
   'school.html': ['/school', 'Chess school: learn chess step by step · CheckBlitz', 'Learn chess on your own: short lessons, exercises that explain why a move is good, a daily grade and a report card. Free to start, no account needed.'],
@@ -104,7 +107,8 @@ await page('school.js', 'school.html', 'school.html');
 await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');
 await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
-for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'welcome.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'islands.html']) writeFileSync('../public/' + f, withIslands(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8'))), f)));
+for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'welcome.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8'))), f)));
+for (const [id, s] of Object.entries(SIDES)) { const f = s.path.slice(1) + '.html'; writeFileSync('../public/' + f, withSeo(withNav(withLook(withPwa(readFileSync('../src/side.html', 'utf8').replace('<!--SIDE-->', () => sidePage(id)))), f), f)); }
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',

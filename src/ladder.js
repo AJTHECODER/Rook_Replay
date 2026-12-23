@@ -1,5 +1,5 @@
 // CheckBlitz bot ladder (/ladder): 15 bots, each unlocked by beating the one below. Games are played on the
-// main page (/?ladder=<rung>); the server checks each win (see ladderWin in worker.js).
+// main page (/board?ladder=<rung>); the server checks each win (see ladderWin in worker.js).
 import { RUNGS, localLadder } from './ladder-data.js';
 import { BOTS } from './bots.js';
 
@@ -23,7 +23,7 @@ function render(beaten, guest) {
   if (cur && !window.__ladderScrolled) { window.__ladderScrolled = true; cur.scrollIntoView({ block: 'center' }); }
 }
 async function boot() {
-  $('ladder').addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b) location.href = '/?ladder=' + b.dataset.play; });
+  $('ladder').addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b) location.href = '/board?ladder=' + b.dataset.play; });
   render(localLadder(), true);
   try {
     const r = await fetch('/api/ladder', { credentials: 'same-origin' });

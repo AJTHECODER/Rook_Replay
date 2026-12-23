@@ -1,4 +1,4 @@
-// CheckBlitz coach builder (/coach): design your coach, then play against it on the main page (/?coach=<colour>).
+// CheckBlitz coach builder (/coach): design your coach, then play against it on the main page (/board?coach=<colour>).
 import { OPTIONS, PERSONALITIES, STYLES, TALK, DEFAULT_COACH, cleanCoach, loadCoach, saveCoachLocal, syncCoachFromServer, saveCoachToServer, coachSvg, coachLine } from './coach-avatar.js';
 
 const $ = id => document.getElementById(id);
@@ -124,7 +124,7 @@ function boot() {
     clearTimeout(saveTimer); saveCoachLocal(coach);
     $('pv-play').disabled = true;
     if (loggedIn !== false) await saveCoachToServer(coach);
-    location.href = '/?coach=' + $('pv-color').value;
+    location.href = '/board?coach=' + $('pv-color').value;
   };
   // A coach saved on another device replaces the one in this browser (unless this browser's is newer work).
   syncCoachFromServer().then(c => {

@@ -48,7 +48,7 @@ function board(title, sub, rows, value, link) {
   PRO = new Set(d.pro || []);
   const ch = d.challenge;
   $('grid').innerHTML = [
-    board('♟️ Game rating', 'Rated games against the bots (at least 5)', d.games, r => r.rating, ['Play', '/']),
+    board('♟️ Game rating', 'Rated games against the bots (at least 5)', d.games, r => r.rating, ['Play', '/board']),
     board('🧩 Puzzle rating', 'At least 20 rated puzzles', d.puzzles, r => r.rating, ['Puzzles', '/puzzles']),
     board('🔥 Daily-puzzle streak', 'Days in a row solving the daily puzzle', d.streaks, r => r.streak + (r.streak === 1 ? ' day' : ' days'), ['Today’s puzzle', '/puzzles?mode=daily']),
     ch ? board(`🏁 Weekly challenge: the ${ch.elo} bot`, `Fewest moves to win this week (top 3; full list for Pro)`, ch.top, r => r.moves + ' moves', ['Play the challenge', '/challenge']) : '',

@@ -26,7 +26,7 @@ html { scroll-behavior:smooth; }
 body { margin:0; background:var(--bg); color:var(--text); font:17px/1.55 var(--body); }
 a { color:var(--accent); }
 .wrap { max-width:1120px; margin:0 auto; padding:0 20px; }
-header.top { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:72px; padding:12px 0; } .brand svg { width:34px; height:34px; }
+header.top { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:52px; padding:4px 0; } .brand svg { width:34px; height:34px; }
 .brand { font-size:25px; font-weight:800; display:flex; align-items:center; gap:9px; text-decoration:none; color:var(--text); }
 .brand small { font-size:13px; font-weight:500; color:var(--muted); margin-left:6px; }
 .btn { display:inline-block; text-decoration:none; font-weight:700; border-radius:99px; padding:12px 22px; border:1px solid var(--line); color:var(--text); background:var(--panel); white-space:nowrap; }
@@ -66,7 +66,7 @@ footer a { color:var(--muted); }
   .yt { flex-direction:column; text-align:center; }
 }
 @media (max-width:520px) { .grid { grid-template-columns:1fr; } .top .login-only { display:none; } }
-.isles .ctas { margin:22px 0 0; } .isles .btn.primary { font-size:20px; padding:12px 28px; } .isles .say p.note { font-size:14px; margin-top:14px; color:var(--note); } .note a { color:inherit; }
+.choose > .note { position:relative; margin:min(3vh, 24px) 0 0; font-size:15px; font-weight:700; color:var(--note); } .note a { color:inherit; }
 .game { display:grid; grid-template-columns:minmax(0, 460px) minmax(0, 1fr); gap:52px; align-items:center; }
 .demo { background:var(--panel); padding:14px; border-radius:24px; box-shadow:0 8px 0 var(--edge); } .demo div { display:grid; grid-template-columns:repeat(8, 1fr); border-radius:12px; overflow:hidden; }
 .demo i { aspect-ratio:1; background:var(--light); } .demo i.d { background:var(--dark); } .demo i.m { background:var(--last-light); } .demo i.d.m { background:var(--last-dark); } .demo img { display:block; width:100%; height:100%; padding:4%; }
@@ -86,14 +86,10 @@ footer a { color:var(--muted); }
   </nav>
 </header>
 </div>
-<div class="isles">
-  <div class="say">
-    <h1>Explore the chess islands</h1>
-    <p>Play on the big board, then sail off to puzzles, lessons and endgames.</p>
-    <div class="ctas"><a class="btn primary" href="/guest">Play now</a></div>
-    <p class="note">It’s free. <a href="/login?signup=1">Make an account</a> to save your games and rating.</p>
-  </div>
-  <!--ISLANDS /guest-->
+<div class="choose">
+  <h1>What do you want to do?</h1>
+  <!--CHOICES-->
+  <p class="note">It’s free. <a href="/login?signup=1">Make an account</a> to save your games.</p>
 </div>
 <section>
 <div class="wrap game">

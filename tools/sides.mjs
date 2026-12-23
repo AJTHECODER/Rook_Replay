@@ -1,0 +1,81 @@
+// The two sides of the site: School (everything that teaches) and Just play (everything that is a game or a contest).
+// This list makes the two pages that show a whole side (/learning and /playing, from src/side.html), and tells the menu
+// bar (src/nav.html) which side a page is on. To add a page to the site, add it here, once, on one side.
+// Each item: [address, icon, name]. The first one of a side is its big button.
+// Things that belong to the player (profile, stats, friends, settings) are on neither side: they are in the account
+// menu in src/nav.html.
+export const SIDES = {
+  school: {
+    path: '/learning', name: 'School', text: 'Pick something to learn or practise.',
+    groups: [
+      ['Learn', [
+        ['/school', '🏫', 'School map'],
+        ['/lessons', '🎓', 'Lessons'],
+        ['/coach', '🧑‍🏫', 'Your coach'],
+        ['/level', '📏', 'What’s my level?'],
+      ]],
+      ['Practise', [
+        ['/training', '🗓️', 'Today’s practice'],
+        ['/puzzles?mode=mistakes', '🧠', 'My mistakes'],
+        ['/puzzles?mode=themes', '🎯', 'Puzzles by theme'],
+        ['/blindfold', '🙈', 'Blindfold training'],
+        ['/vision', '👀', 'Vision trainer'],
+        ['/coords', '📍', 'Coordinates trainer'],
+      ]],
+      ['Openings and endgames', [
+        ['/repertoire', '📚', 'Opening repertoire'],
+        ['/opening-quiz', '❓', 'Opening quiz'],
+        ['/endgames', '♔', 'Endgames'],
+        ['/endgames/tablebase', '📖', 'Perfect endgames'],
+      ]],
+      ['Study', [
+        ['/analysis', '🔬', 'Analysis board'],
+        ['/board?explorer=1', '📂', 'Import a game'],
+        ['/games', '🏛️', 'Famous games'],
+        ['/database', '🗄', 'Database'],
+        ['/report', '📊', 'Weekly report'],
+      ]],
+    ],
+  },
+  play: {
+    path: '/playing', name: 'Just play', text: 'Pick a game.',
+    groups: [
+      ['Play', [
+        ['/board', '🤖', 'Play a bot'],
+        ['/ladder', '🪜', 'Bot ladder'],
+        ['/challenge', '🏁', 'Weekly challenge'],
+        ['/bughouse', '♞', 'Bughouse'],
+      ]],
+      ['Friends', [
+        ['/play', '👥', 'Play a friend online'],
+        ['/rooms', '💬', 'Rooms'],
+        ['/tournaments', '🏆', 'Friend tournaments'],
+        ['/clock', '⏱', 'Chess clock'],
+      ]],
+      ['Puzzles', [
+        ['/puzzles', '🧩', 'Rated puzzles'],
+        ['/puzzles?mode=rush', '⚡', 'Puzzle Sprint'],
+        ['/puzzles?mode=survival', '♥', 'Puzzle Survival'],
+        ['/puzzles?mode=battle', '⚔️', 'Puzzle battle'],
+        ['/puzzles?mode=daily', '📅', 'Daily puzzle'],
+      ]],
+      ['Winners', [
+        ['/leaderboard', '🥇', 'Leaderboards'],
+        ['/leagues', '🎖️', 'Season leagues'],
+        ['/game-of-the-week', '🌟', 'Game of the week'],
+        ['/gif', '🎞️', 'GIF maker'],
+      ]],
+    ],
+  },
+};
+const link = ([href, icon, name]) => `<a href="${href}"><span class="ic">${icon}</span>${name}</a>`;
+
+// For src/nav.html: the School / Just play switch, and which side each page is on.
+export const sideSwitch = () => `<div class="nv-switch">${Object.entries(SIDES).map(([id, s]) => `<a href="${s.path}" data-to="${id}">${s.name}</a>`).join('')}</div>`;
+export const sidePages = () => JSON.stringify(Object.fromEntries(Object.entries(SIDES).map(([id, s]) => [id, [s.path, ...s.groups.flatMap(g => g[1].map(i => i[0]))]])));
+// For src/side.html: everything on one side.
+export const sidePage = id => {
+  const { name, text, groups: [[first, [big, ...rest]], ...more] } = SIDES[id];
+  return `<header><div><h1>${name}</h1><p class="lead">${text}</p></div><a class="btn primary ${id}" href="${big[0]}">${big[1]} ${big[2]}</a></header>
+<div class="groups">${[[first, rest], ...more].map(([name, items]) => `<section><h2>${name}</h2>${items.map(link).join('')}</section>`).join('\n')}</div>`;
+};

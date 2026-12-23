@@ -1039,7 +1039,7 @@ async function gamePage(env, request, id) {
     <div class="card"><div class="acts">
       <a class="main" href="/?dbgame=${g.id}">🔍 Review with Stockfish</a>
       <a href="/gif?game=${g.id}">🎞️ Make a GIF</a>
-      <a href="/">♟️ Play a bot</a>
+      <a href="/board">♟️ Play a bot</a>
     </div><p class="muted small" style="margin:8px 0 0">Reviewing needs a free account (new accounts get 7 days of Pro).</p></div>
     <div class="card"><h2>Moves</h2><div class="moves" id="moves">${mv || '<span class="muted">No moves recorded.</span>'}</div></div>
     <div class="card"><h2>About this game</h2><div class="facts">
@@ -3575,7 +3575,9 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
-const GUEST_PAGES = new Set(['/', '/islands', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
+const BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|import|ladder|lichess|practice|review|school|strength)=/; // what src/app.js reads from the address
+const GUEST_COOKIE = 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure';
+const GUEST_PAGES = new Set(['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
 // ------------------------------------------------------------ visitor stats
 // One row per page view (pages only, not files or API calls), kept for 120 days, shown on the admin page.
 // No cookies and no IP addresses are stored: a visitor is a hash of address + browser + day, so the same
@@ -3593,8 +3595,9 @@ async function logVisit(request, env, url) {
   const vid = (await sha256([request.headers.get('cf-connecting-ip') || '', ua, day].join('|'))).slice(0, 16);
   // 0: not logged in, 1: a player, 2: an admin (the dashboard leaves those out).
   const user = await currentUser(request, env), member = !user ? 0 : user.role === 'admin' ? 2 : 1;
-  // The home page is the board for players and guests, and the landing page for everyone else.
-  if (path === '/' && (user || getCookie(request, 'cb_guest') === '1')) path = '/board';
+  // "/" is counted for new visitors only: the dashboard reads a player's "/" as the board, which was there until
+  // the board got its own address. For players and guests it is now the choice between School and Just play.
+  if (path === '/' && (user || getCookie(request, 'cb_guest') === '1')) path = '/home';
   await env.DB.prepare(VISITS_TABLE).run();
   await env.DB.prepare('INSERT INTO visits (day, path, ref, vid, member, t) VALUES (?, ?, ?, ?, ?, ?)').bind(day, path, ref || null, vid, member, t).run();
   if (Math.random() < 0.02) {
@@ -4209,11 +4212,12 @@ async function handle(request, env, ctx) {
     }
     if (path === '/sitemap-games.xml' && env.DB) return gamesSitemap(env);
     if (env.DB && (path === '/games' || path === '/games/')) return gamesIndex(env, request);
+    if (path === '/islands') return Response.redirect(new URL('/', request.url).toString(), 302); // the old map with five islands
     // The list of video puzzles was removed; old links to it go to the puzzles page.
     if (path === '/videos' || path === '/videos/') return Response.redirect(new URL('/puzzles', request.url).toString(), 302);
     { const vm = path.match(/^\/v\/(\d+)$/); if (vm && env.DB) return videoPuzzlePage(env, request, parseInt(vm[1], 10)); }
     { const gm = path.match(/^\/games\/(\d+)(?:-[a-z0-9-]*)?$/); if (gm && env.DB) return gamePage(env, request, parseInt(gm[1], 10)); }
-    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /school$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /tour$\nAllow: /video/\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /learning$\nAllow: /playing$\nAllow: /school$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /tour$\nAllow: /video/\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${url.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${url.origin}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
@@ -4242,7 +4246,7 @@ async function handle(request, env, ctx) {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/guest' || clean === '/' || clean === '/islands' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -4258,20 +4262,22 @@ async function handle(request, env, ctx) {
     if (clean === '/contact') return contactPage(await publicPage(await page(env, request, clean), url.origin), env);
     if (clean === '/terms' || clean === '/refunds') return publicPage(await page(env, request, clean), url.origin);
     if (clean === '/game-of-the-week') return publicPage(await page(env, request, '/gotw'), url.origin);
-    // Logged-out visitors: the home page shows the landing page, unless they chose "Play now" (/guest), which
+    // Logged-out visitors: the home page shows the landing page, unless they chose a side or "Play now" (/guest), which
     // lets them play the bots and use puzzles, lessons, endgames, the analysis board and the trainers without an
     // account. Games, ratings and stats need an account.
     if (clean === '/guest') {
       const keep = new URLSearchParams();
       for (const k of ['practice', 'fen', 'side', 'strength', 'coach', 'ladder']) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
-      const to = '/' + (keep.toString() ? '?' + keep.toString() : '');
-      return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, 'set-cookie': 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure' } });
+      const to = '/board' + (keep.toString() ? '?' + keep.toString() : '');
+      return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, 'set-cookie': GUEST_COOKIE } });
     }
     // A friend's invite link: remember who sent it (30 days) and open sign-up.
     const inv = clean.match(/^\/invite\/([A-Za-z0-9_-]{3,20})$/);
     if (inv) return new Response(null, { status: 302, headers: { location: user ? '/' : '/login?signup=1&ref=' + inv[1], 'set-cookie': `cb_ref=${inv[1]}; Path=/; Max-Age=2592000; SameSite=Lax; Secure` } });
     const guest = !user && getCookie(request, 'cb_guest') === '1';
     if (!user && clean === '/' && !guest) return publicPage(await page(env, request, '/welcome'), url.origin);
+    // The board was at "/" until the home page became the choice between School and Just play. Old links still open it.
+    if (clean === '/' && BOARD_LINK.test(url.search)) return redirect('/board' + url.search);
     if (clean === '/gif') return page(env, request, '/gif');
     if (!user && !GUEST_PAGES.has(clean)) return redirect('/login?next=' + encodeURIComponent(clean + url.search));
     if (clean === '/admin') return user.role === 'admin' ? page(env, request, '/admin') : redirect('/');
@@ -4308,12 +4314,17 @@ async function handle(request, env, ctx) {
     if (clean === '/level') return page(env, request, '/level');
     if (clean === '/leaderboard') return page(env, request, '/leaderboard');
     if (clean === '/leagues') return page(env, request, '/leagues');
-    if (clean === '/islands') return page(env, request, '/islands');
+    if (clean === '/board') return page(env, request, '/');
+    if (clean === '/learning' || clean === '/playing') {
+      const r = await page(env, request, clean);
+      if (!user && !guest) r.headers.append('set-cookie', GUEST_COOKIE);
+      return r;
+    }
     if (clean === '/analysis') return page(env, request, '/analysis');
     if (clean === '/repertoire') return page(env, request, '/repertoire');
     if (clean === '/play') return page(env, request, '/play');
     if (clean === '/tournaments') return page(env, request, '/tournaments');
     if (clean === '/rooms') return page(env, request, '/rooms');
-    return page(env, request, '/');
+    return page(env, request, '/home');
   }
 }

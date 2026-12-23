@@ -41,7 +41,7 @@ test('game against a friend: finger drags line up pre-moves', async ({ page, fri
 });
 
 // Boards where only the right answer stays on the board: check that the finger belongs to the board.
-for (const url of ['/', '/analysis', '/lessons', '/puzzles', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz']) {
+for (const url of ['/board', '/analysis', '/lessons', '/puzzles', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz']) {
   test(`${url}: the board keeps the finger`, async ({ page }) => {
     await asGuest(page);
     await page.goto(url);

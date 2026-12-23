@@ -12,7 +12,7 @@ async function slowBot(page, fen, query = '') {
   let go; const wait = new Promise(r => { go = r; });
   await page.route(/stockfish/i, async route => { await wait; await route.continue(); });
   await asGuest(page);
-  await page.goto('/?side=white&fen=' + encodeURIComponent(fen) + query);
+  await page.goto('/board?side=white&fen=' + encodeURIComponent(fen) + query);
   await expect(square(page, 'e1')).toBeVisible();
   return go;
 }

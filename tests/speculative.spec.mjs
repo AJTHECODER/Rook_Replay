@@ -19,7 +19,7 @@ test('only a gamble with one hidden answer is Speculative', () => {
 
 test('a game review shows it, with the answer the opponent had to find', async ({ page }) => {
   await newAccount(page);
-  await page.goto('/');
+  await page.goto('/board');
   await expect.poll(() => page.evaluate(() => window.__chessApp && window.__chessApp.engineReady), { timeout: 30_000 }).toBe(true);
   // After 5...Bd7 only 6.Qxe4 is good for White. The gamble is well inside the limits, so a slow computer finds the same.
   await page.evaluate(() => { window.__chessApp.startReview({ variant: 'standard', startFen: 'rn1qkbnr/ppp2ppp/8/4p3/Q3p1b1/2PP1N2/PP3PPP/RNB1KB1R b KQkq - 1 5', moves: ['g4d7'], player: 'black', tc: 'none', notes: [] }); });

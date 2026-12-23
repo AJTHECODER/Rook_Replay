@@ -5,7 +5,7 @@ import { CASTLE_BOTH } from './boards.mjs';
 
 for (const how of ['drag', 'tap']) test(`${how} a piece under the message`, async ({ page }) => {
   await asGuest(page);
-  await page.goto('/?side=white&fen=' + encodeURIComponent(CASTLE_BOTH));
+  await page.goto('/board?side=white&fen=' + encodeURIComponent(CASTLE_BOTH));
   await expect(page.locator('#flash')).toBeVisible();
   // Keep the message up: it normally fades after about 3 seconds.
   await page.evaluate(() => {
@@ -25,7 +25,7 @@ test('“Try again” in the message saves the game', async ({ page }) => {
   await newAccount(page);
   let offline = true;
   await page.route('**/api/games', (route, req) => req.method() === 'POST' && offline ? route.abort() : route.continue());
-  await page.goto('/');
+  await page.goto('/board');
   await page.locator('#color').selectOption('white');
   await page.locator('#new-game').click();
   await tap(page, 'e2', 'e4');

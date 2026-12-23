@@ -1992,14 +1992,14 @@ async function exploreDbGame(id) {
     const pos = positionFromFen(STANDARD_FEN, 'chess');
     const ucis = [];
     for (const san of g.moves.split(' ')) { const m = parseSan(pos, san); if (!m) break; ucis.push(makeUci(m)); pos.play(m); }
-    history.replaceState(null, '', '/');
+    history.replaceState(null, '', '/board');
     openExplorer({ variant: 'standard', startFen: STANDARD_FEN, moves: ucis, notes: [], names: { white: (g.white || 'White') + (g.white_elo ? ` (${g.white_elo})` : ''), black: (g.black || 'Black') + (g.black_elo ? ` (${g.black_elo})` : '') },
       event: [g.event, g.year].filter(Boolean).join(' '), result: ['1-0', '0-1', '1/2-1/2'].includes(g.result) ? g.result : null });
   } catch (e) { flash('Could not open that game.'); }
 }
 
 async function exploreLichessGame(id, db) {
-  history.replaceState(null, '', '/');
+  history.replaceState(null, '', '/board');
   try {
     const r = await fetch(`/api/db/lichess-pgn?db=${db === 'lichess' ? 'lichess' : 'masters'}&id=${encodeURIComponent(id)}`, { credentials: 'same-origin' });
     if (!r.ok) { const j = await r.json().catch(() => ({})); flash(j.error || 'Could not open that game.'); ensureEngine(); return; }
@@ -2623,10 +2623,10 @@ function renderLadderNote() {
   const r = RUNGS[i], next = RUNGS[i + 1];
   const res = ladderResult && ladderResult.ply === state.moves.length && derived.outcome ? ladderResult.kind : null;
   let html;
-  if (res === 'climbed') html = `🎉 <b>You beat ${escHtml(ladderName(i))}!</b> ${escHtml(ladderName(i + 1))} (${next.elo}) is unlocked. <a href="/?ladder=${i + 1}">Play the next bot →</a>`;
+  if (res === 'climbed') html = `🎉 <b>You beat ${escHtml(ladderName(i))}!</b> ${escHtml(ladderName(i + 1))} (${next.elo}) is unlocked. <a href="/board?ladder=${i + 1}">Play the next bot →</a>`;
   else if (res === 'top') html = `🏆 <b>You beat ${escHtml(ladderName(i))} and climbed the whole ladder!</b> <a href="/ladder">See the ladder →</a>`;
-  else if (res === 'unclean') html = `🪜 You won, but take-backs, hints, the coach or the evaluation were used, so it doesn’t count for the ladder. <a href="/?ladder=${i}">Try again →</a>`;
-  else if (res === 'lost') html = `🪜 Not this time. <a href="/?ladder=${i}">Try ${escHtml(ladderName(i))} again →</a> <a href="/ladder">Ladder</a>`;
+  else if (res === 'unclean') html = `🪜 You won, but take-backs, hints, the coach or the evaluation were used, so it doesn’t count for the ladder. <a href="/board?ladder=${i}">Try again →</a>`;
+  else if (res === 'lost') html = `🪜 Not this time. <a href="/board?ladder=${i}">Try ${escHtml(ladderName(i))} again →</a> <a href="/ladder">Ladder</a>`;
   else if (derived.outcome) html = `🪜 Checking your win…`;
   else html = `🪜 <b>Ladder rung ${i + 1} of ${RUNGS.length}:</b> beat ${escHtml(ladderName(i))} (${r.elo})${next ? ` to unlock ${escHtml(ladderName(i + 1))}` : ''}. No take-backs, hints, coach or evaluation. <a href="/ladder">Ladder</a>`;
   el.classList.toggle('win', res === 'climbed' || res === 'top');
@@ -2636,10 +2636,10 @@ function renderLadderNote() {
 function renderSchoolNote(el) {
   const name = escHtml(BOTS[state.bot].name), o = derived.outcome, won = o && o.winner === state.player, back = t => `<a href="/school">${t}</a>`;
   const html = !o ? `🏫 <b>Chess school:</b> beat ${name}. Taking moves back is fine, but hints are not. ${back('Map')}`
-    : won && state.hintsUsed ? `🏫 You won, but with hints, so it doesn’t count for the school. <a href="/?school=${1 + COURSE.findIndex(k => k.bot === state.bot)}">Play again →</a> ${back('Map')}`
+    : won && state.hintsUsed ? `🏫 You won, but with hints, so it doesn’t count for the school. <a href="/board?school=${1 + COURSE.findIndex(k => k.bot === state.bot)}">Play again →</a> ${back('Map')}`
     : won && !state.savedId ? '🏫 <b>You won!</b> Saving your game…'
     : won ? `🎉 <b>You beat ${name}!</b> ${back('Back to the chess school →')}`
-    : `🏫 ${o.winner ? 'Not this time.' : 'A draw. You need a win for this stop.'} <a href="/?school=${1 + COURSE.findIndex(k => k.bot === state.bot)}">Play again →</a> ${back('Map')}`;
+    : `🏫 ${o.winner ? 'Not this time.' : 'A draw. You need a win for this stop.'} <a href="/board?school=${1 + COURSE.findIndex(k => k.bot === state.bot)}">Play again →</a> ${back('Map')}`;
   el.classList.toggle('win', !!won && !state.hintsUsed);
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
@@ -2725,7 +2725,7 @@ function exitReview(quiet) {
   review.gen = null;
   review = null;
   stopEngines();
-  if (location.search.includes('review=')) history.replaceState(null, '', '/');
+  if (location.search.includes('review=')) history.replaceState(null, '', '/board');
   if (quiet) return;
   render();
   ensureEngine(state.variant);
@@ -2756,7 +2756,7 @@ async function startPracticeFromDb(index, side) {
   if (!o) { flash('Opening not found.'); return; }
   const custom = { id: 'db-' + index, name: `${o[0]} ${o[1]}`, side: side === 'black' ? 'black' : 'white', line: o[2] };
   addCustomOpening(custom);
-  history.replaceState(null, '', '/');
+  history.replaceState(null, '', '/board');
   startGame('standard', 518, custom.side, { opening: custom.id, customOpening: custom });
 }
 // ---------------------------------------------------------------- share a win as a picture (win-card.js)
@@ -2824,7 +2824,7 @@ async function openSavedGame(id) {
     const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
     if (!r.ok) { flash('Could not open that game.'); ensureEngine(); return; }
     const g = (await r.json()).game;
-    if (!VARIANTS[g.variant]) { flash('Review is not available for this game type.'); history.replaceState(null, '', '/'); ensureEngine(); return; }
+    if (!VARIANTS[g.variant]) { flash('Review is not available for this game type.'); history.replaceState(null, '', '/board'); ensureEngine(); return; }
     const ending = g.termination ? { winner: g.result === 'draw' ? null : (g.result === 'win' ? g.player_color : opposite(g.player_color)), termination: g.termination } : null;
     let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
     startReview({ variant: VARIANTS[g.variant] ? g.variant : 'standard', startFen: g.start_fen, moves: g.moves, player: g.player_color, names: ex.names || null,
@@ -3371,9 +3371,9 @@ function boot() {
   }
   // ?practice=<opening id> (from an opening page): pick that opening for the next game.
   { const pr = new URLSearchParams(location.search).get('practice');
-    if (pr && openingById(pr)) { $('mode').value = 'engine'; $('opening').value = pr; syncNew(); history.replaceState(null, '', '/'); flash(`Press New game to practise the ${openingById(pr).name}.`); } }
+    if (pr && openingById(pr)) { $('mode').value = 'engine'; $('opening').value = pr; syncNew(); history.replaceState(null, '', '/board'); flash(`Press New game to practise the ${openingById(pr).name}.`); } }
   if ($('more-opts') && ($('opening').selectedIndex > 0 || $('odds').selectedIndex > 0)) $('more-opts').open = true;
-  if (new URLSearchParams(location.search).get('explorer')) { history.replaceState(null, '', '/'); setTimeout(showExplorerDialog, 300); }
+  if (new URLSearchParams(location.search).get('explorer')) { history.replaceState(null, '', '/board'); setTimeout(showExplorerDialog, 300); }
   $('ex-cancel').onclick = closeExplorerDialog;
   $('ex-open').onclick = () => loadPgnText($('ex-text').value);
   $('ex-blank').onclick = () => openExplorer({ variant: 'standard', startFen: STANDARD_FEN, moves: [], names: { white: 'White', black: 'Black' }, event: '' });
@@ -3440,14 +3440,14 @@ function boot() {
     let color = q.get('color'); if (color !== 'white' && color !== 'black') color = Math.random() < 0.5 ? 'white' : 'black';
     if (DIFFICULTY[q.get('strength')]) { state.preset = q.get('strength'); $('difficulty').value = state.preset; }
     if ($('bot')) $('bot').value = '';
-    history.replaceState(null, '', '/');
+    history.replaceState(null, '', '/board');
     startGame('standard', 518, color, { tc: 'none', mode: 'engine', bf: level });
   }
   else if (q.get('challenge') && DIFFICULTY[q.get('challenge')]) {
     // The weekly challenge: a rated game of normal chess against this week's bot, random colour.
     state.preset = q.get('challenge'); $('difficulty').value = state.preset;
     if ($('bot')) $('bot').value = '';
-    history.replaceState(null, '', '/');
+    history.replaceState(null, '', '/board');
     startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine' });
     flash(`🏁 Weekly challenge: beat the ${DIFFICULTY[state.preset].elo} bot in as few moves as you can. No takebacks or hints, or it won’t count.`, false, 7000);
   }
@@ -3455,21 +3455,21 @@ function boot() {
     // From the level test: set the suggested bot and start a game against it.
     state.preset = q.get('strength'); $('difficulty').value = state.preset;
     if ($('bot')) $('bot').value = '';
-    history.replaceState(null, '', '/');
+    history.replaceState(null, '', '/board');
     startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine' });
     flash(`🎯 Playing the ${DIFFICULTY[state.preset].elo} bot, the level the test suggested. Good luck!`, false, 6000);
   }
   else if (q.get('ladder') !== null && /^\d+$/.test(q.get('ladder')) && RUNGS[+q.get('ladder')]) {
-    history.replaceState(null, '', '/');
+    history.replaceState(null, '', '/board');
     startLadder(+q.get('ladder'));
   }
   else if (COURSE[q.get('school') - 1]) {
-    history.replaceState(null, '', '/');
+    history.replaceState(null, '', '/board');
     startSchool(q.get('school') - 1);
   }
   else if (q.get('coach') !== null) {
     // From the coach builder: play your coach.
-    history.replaceState(null, '', '/');
+    history.replaceState(null, '', '/board');
     if (!myCoach) location.href = '/coach';
     else {
       let color = q.get('coach'); if (color !== 'white' && color !== 'black') color = Math.random() < 0.5 ? 'white' : 'black';
@@ -3485,14 +3485,14 @@ function boot() {
   else if (q.get('import')) {
     let text = '';
     try { text = localStorage.getItem('rook-replay-import-pgn') || ''; localStorage.removeItem('rook-replay-import-pgn'); } catch (e) {}
-    history.replaceState(null, '', '/');
+    history.replaceState(null, '', '/board');
     const list = gamesFromPgn(text).filter(g => !g.error);
     if (list.length) openExplorer(list[0]); else { flash('Nothing to open.'); ensureEngine(); }
   }
   else if (q.get('practice') !== null && q.get('practice') !== '') startPracticeFromDb(parseInt(q.get('practice'), 10), q.get('side'));
   else if (q.get('fen')) {
     const c = customFen(q.get('fen'));
-    history.replaceState(null, '', '/');
+    history.replaceState(null, '', '/board');
     if (c.error) { flash(c.error); ensureEngine(); }
     else {
       const side = q.get('side') === 'white' || q.get('side') === 'black' ? q.get('side') : c.turn;

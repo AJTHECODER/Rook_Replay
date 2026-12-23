@@ -26,7 +26,7 @@ export async function onlineGame(page, friend, moves) {
 export const boards = {
   'game against a bot': async page => {
     await asGuest(page);
-    await page.goto('/?side=white&fen=' + encodeURIComponent(CASTLE_BOTH));
+    await page.goto('/board?side=white&fen=' + encodeURIComponent(CASTLE_BOTH));
     await expect(square(page, 'e1')).toBeVisible();
   },
   'analysis board': async page => {

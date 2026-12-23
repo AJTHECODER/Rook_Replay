@@ -372,12 +372,12 @@ async function loadMyGames() {
   if (r.status === 401) { box.innerHTML = '<p class="muted small"><a href="/login?next=/gif">Log in</a> to make GIFs of your own games, with move labels and the evaluation bar.</p>'; return; }
   if (!r.ok) { box.innerHTML = '<p class="muted small">Could not load your games.</p>'; return; }
   const games = ((await r.json()).games || []).filter(g => g.variant !== 'bughouse' && g.ply_count >= 2).slice(0, 20);
-  if (!games.length) { box.innerHTML = '<p class="muted small">You have no saved games yet. <a href="/">Play a game</a> and it will show up here.</p>'; return; }
+  if (!games.length) { box.innerHTML = '<p class="muted small">You have no saved games yet. <a href="/board">Play a game</a> and it will show up here.</p>'; return; }
   const opp = g => g.opponent ? g.opponent : g.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(g.preset || '') ? 'Stockfish ' + g.preset.slice(1) : 'Stockfish';
   const res = { win: '🏆 Win', loss: 'Loss', draw: 'Draw' };
   const day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   box.innerHTML = games.map(g => `<div class="mg"><span><b>vs ${esc(opp(g))}</b><span class="muted small"> · ${res[g.result] || g.result} · ${Math.ceil(g.ply_count / 2)} moves${g.variant !== 'standard' ? ' · ' + esc(g.variant) : ''} · ${day(g.created_at)}</span></span>
-    <span class="mgb"><a class="go2" href="/?review=${g.id}&gif=1" title="Stockfish reviews the game first: move labels and the evaluation bar">With review</a><button type="button" class="plain" data-plain="${g.id}" title="Just the moves, straight away">Without review</button></span></div>`).join('');
+    <span class="mgb"><a class="go2" href="/board?review=${g.id}&gif=1" title="Stockfish reviews the game first: move labels and the evaluation bar">With review</a><button type="button" class="plain" data-plain="${g.id}" title="Just the moves, straight away">Without review</button></span></div>`).join('');
   for (const b of box.querySelectorAll('[data-plain]')) b.onclick = async () => {
     b.disabled = true; b.textContent = 'Loading…';
     try {
