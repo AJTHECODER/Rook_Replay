@@ -84,6 +84,7 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
   <div class="tabs">
     <button id="t-rated" class="on">Rated puzzles</button>
     <button id="t-rush">⚡ Puzzle Sprint</button>
+    <button id="t-survival">♥ Puzzle Survival</button>
     <button id="t-daily">📅 Daily puzzle</button>
     <button id="t-themes">🎯 Themes</button>
     <button id="t-battle">⚔️ Battle a friend</button>
@@ -94,6 +95,7 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
     <div>
       <div class="status" id="status"><span class="dot" id="side-dot"></span><span id="status-text">Loading puzzles…</span></div>
       <div class="rushtop" id="rush-top" hidden></div>
+      <div class="rushtop" id="survival-top" hidden></div>
       <div class="rushtop battletop" id="battle-top" hidden></div>
       <div id="limit-box"></div>
       <div class="board" id="board"></div>
@@ -138,6 +140,14 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
         <div class="muted small" style="margin-top:8px">Solve as many as you can before the clock runs out. They start easy and get harder. Three mistakes and it's over. Best: 3 min <b id="rush3-best">0</b> · 5 min <b id="rush5-best">0</b></div>
       </section>
 
+      <section class="card" id="side-survival" hidden>
+        <h2>Puzzle Survival</h2>
+        <div><div class="muted small">Your best</div><div class="big" id="sv-best">0</div></div>
+        <div class="marks" id="sv-marks"></div>
+        <div class="muted small" style="margin-top:8px">There is no clock, so take your time. Every puzzle you solve makes the next one harder. After a mistake you see the right answer, and three mistakes end the run. Your run is saved in this browser, so you can stop and come back. It doesn't change your puzzle rating.</div>
+        <div class="row"><button id="sv-restart" hidden>Start over</button></div>
+      </section>
+
       <section class="card" id="side-daily" hidden>
         <h2>Daily puzzle</h2>
         <div id="daily-date" class="muted"></div>
@@ -172,7 +182,7 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
         <div class="lbtabs"><button type="button" id="lb-week" class="on">This week</button><button type="button" id="lb-all">All time</button></div>
         <div id="lb-weekbox"><div style="max-height:320px;overflow-y:auto"><table class="tbl"><thead><tr><th>#</th><th>Player</th><th>Solved</th><th>Tried</th></tr></thead><tbody id="wlb"></tbody></table></div>
           <div class="muted small" id="wlb-note" style="margin-top:6px"></div></div>
-        <div id="lb-allbox" hidden><div style="max-height:320px;overflow-y:auto"><table class="tbl"><thead><tr><th>#</th><th>Player</th><th>Rating</th><th>Sprint 3/5</th></tr></thead><tbody id="lb"></tbody></table></div></div>
+        <div id="lb-allbox" hidden><div style="max-height:320px;overflow-y:auto"><table class="tbl"><thead><tr><th>#</th><th>Player</th><th>Rating</th><th>Sprint 3/5</th><th>Survival</th></tr></thead><tbody id="lb"></tbody></table></div></div>
       </section>
     </aside>
   </div>

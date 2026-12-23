@@ -55,6 +55,7 @@ function board(title, sub, rows, value, link) {
     ch ? board(`🏁 Weekly challenge: the ${ch.elo} bot`, `Fewest moves to win this week (top 3; full list for Pro)`, ch.top, r => r.moves + ' moves', ['Play the challenge', '/challenge']) : '',
     board('⚡ Puzzle Rush (3 min)', 'Most puzzles solved in 3 minutes', d.rush3, r => r.score, ['Rush', '/puzzles?mode=rush']),
     board('⚡ Puzzle Rush (5 min)', 'Most puzzles solved in 5 minutes', d.rush5, r => r.score, ['Rush', '/puzzles?mode=rush']),
+    board('♥ Puzzle Survival', 'Most puzzles solved before three mistakes', d.survival, r => r.score, ['Survival', '/puzzles?mode=survival']),
   ].join('');
   const mine = [...(d.games || []), ...(d.puzzles || []), ...(d.streaks || [])].some(r => r.me);
   if (mine) $('me-note').textContent = 'You’re on the board, highlighted in green!';
