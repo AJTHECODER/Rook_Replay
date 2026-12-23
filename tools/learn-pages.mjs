@@ -72,21 +72,21 @@ function diagram(pos, label, flip) {
   let cells = '';
   for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
     const r = flip ? i : 7 - i, f = flip ? 7 - j : j, sq = r * 8 + f, p = pos.board.get(sq);
-    cells += `<i class="${(r + f) % 2 ? 'l' : 'd'}">${p ? `<img src="/pieces/cburnett/${p.color[0]}${ROLE[p.role]}.svg" width="45" height="45" alt="">` : ''}</i>`;
+    cells += `<i class="${(r + f) % 2 ? 'l' : 'd'}">${p ? `<img src="/pieces/islands/${p.color[0]}${ROLE[p.role]}.svg" width="45" height="45" alt="">` : ''}</i>`;
   }
   return `<div class="board" role="img" aria-label="${esc(label)}">${cells}</div>`;
 }
 const analysisLink = (fen, moves = []) => `/analysis?fen=${encodeURIComponent(fen)}${moves.length ? '&moves=' + moves.join(',') : ''}`;
 
-const CSS = `:root{--bg:#1b1e23;--panel:#24282f;--text:#e8e6e3;--muted:#9aa0a8;--accent:#7fb069;--line:#3a404a}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+const LOOK = readFileSync(new URL('../src/look.css', import.meta.url), 'utf8'); // the colours and letters of the whole site
+const CSS = `body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 var(--body)}
 a{color:var(--accent)}.wrap{max-width:900px;margin:0 auto;padding:20px 20px 60px}
 .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.brand{font-size:20px;font-weight:800;text-decoration:none;color:var(--text);margin-right:auto}
 .btn{display:inline-block;text-decoration:none;font-weight:700;border-radius:10px;padding:9px 16px;border:1px solid var(--line);color:var(--text);background:var(--panel)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#102010}h1{font-size:32px;margin:24px 0 6px;line-height:1.2}h2{font-size:21px;margin:30px 0 8px}h3{font-size:17px;margin:0 0 6px}
+.btn.primary{background:var(--go);border-color:var(--go);color:var(--on-go)}h1{font-size:32px;margin:24px 0 6px;line-height:1.2}h2{font-size:21px;margin:30px 0 8px}h3{font-size:17px;margin:0 0 6px}
 .muted{color:var(--muted)}.crumb{font-size:14px;margin-top:18px}.hero{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}.hero>div:first-child{flex:1;min-width:260px}
 .board{width:280px;height:280px;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);border-radius:6px;overflow:hidden;flex:none}
-.board.sm{width:220px;height:220px}.board i{display:block}.board i.l{background:#eeeed2}.board i.d{background:#769656}.board img{width:100%;height:100%;display:block}
+.board.sm{width:220px;height:220px}.board i{display:block}.board i.l{background:var(--light)}.board i.d{background:var(--dark)}.board img{width:100%;height:100%;display:block}
 .moves{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}.ctas{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
 .ex{display:flex;gap:20px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}.ex>div:last-child{flex:1;min-width:240px}
 details{margin-top:10px}summary{cursor:pointer;font-weight:700;color:var(--accent)}details .board{margin-top:10px}
@@ -95,12 +95,12 @@ ol,ul{padding-left:22px}li{margin:4px 0}.notes li b{font-family:ui-monospace,Men
 .cols{columns:3 230px;column-gap:24px}.cols a{display:block;break-inside:avoid;padding:3px 0}footer{margin-top:40px;font-size:13px;color:var(--muted)}`;
 const page = ({ title, desc, path, body }) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
+<meta name="theme-color" content="#fffaf0"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${SITE}${path}"><link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <meta property="og:type" content="article"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${SITE}${path}"><meta property="og:image" content="${SITE}/landing/og.jpg">
-<script>(function(){var t='dark';try{t=localStorage.getItem('cb-theme')||'dark'}catch(e){}if(t==='auto')t=window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t)})()</script><style>${CSS}html[data-theme="light"]{--bg:#f2f3ef;--panel:#ffffff;--panel2:#eceee9;--text:#1d2125;--muted:#5d6570;--line:#d3d7dc;color-scheme:light}html[data-theme="light"] .btn.primary{color:#102010}html[data-theme="light"] .wrap a:not(.btn):not(.brand){color:#3d7a28}</style></head><body><main class="wrap">
-<div class="top"><a class="brand" href="/">♜ CheckBlitz</a><a class="btn" href="/learn/">All guides</a><a class="btn" href="/openings/">Openings</a><a class="btn primary" href="/guest">Play now</a></div>
+<script>(function(){var t='light';try{t=localStorage.getItem('cb-theme')||'light'}catch(e){}if(t==='auto')t=window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t)})()</script><style>${CSS}</style><style>${LOOK}</style></head><body><main class="wrap">
+<div class="top"><a class="brand" href="/">CheckBlitz</a><a class="btn" href="/learn/">All guides</a><a class="btn" href="/openings/">Openings</a><a class="btn primary" href="/guest">Play now</a></div>
 ${body}
 <footer>CheckBlitz by Rook_Replay · <a href="/learn/">Chess guides</a> · <a href="/openings/">Openings</a> · <a href="/credits">Credits</a> · <a href="/privacy">Privacy</a> · <a href="/contact">Contact</a></footer>
 </main></body></html>

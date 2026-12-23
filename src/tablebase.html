@@ -3,42 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23">
+<meta name="theme-color" content="#fffaf0">
 <title>CheckBlitz · Endgames · Tablebase</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
 <style>
-:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --light:#eeeed2; --dark:#769656; --win:#7fb069; --draw:#9aa0a8; --loss:#e5604f; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 var(--body); }
 .wrap { max-width:1080px; margin:0 auto; padding:14px 12px 40px; }
 header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
 .egtabs { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px; }
 .egtabs a { padding:8px 14px; border-radius:999px; background:var(--panel); color:var(--muted); text-decoration:none; font-weight:600; }
-.egtabs a.on { background:var(--accent); color:#102010; font-weight:700; }
+.egtabs a.on { background:var(--accent); color:var(--on-accent); font-weight:700; }
 h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 button, select, input { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
 button { cursor:pointer; } button:disabled { opacity:.45; cursor:default; }
-button.primary { background:var(--accent); border-color:var(--accent); color:#102010; font-weight:700; }
+button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:700; }
 button.on { border-color:var(--accent); color:var(--accent); font-weight:700; }
 .intro { color:var(--muted); font-size:14px; margin:8px 0 12px; }
 .layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
 @media (min-width: 880px) { .layout { grid-template-columns:minmax(0,1fr) 360px; align-items:start; } }
 .card { background:var(--panel); border-radius:12px; padding:12px; margin-bottom:12px; }
-.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 8px; }
+.card h2 { font-size:17px;   color:var(--muted); margin:0 0 8px; }
 .verdict { padding:12px; border-radius:10px; background:var(--panel); margin-bottom:10px; }
 .verdict .big { font-size:22px; font-weight:800; }
 .verdict .sub { color:var(--muted); font-size:14px; margin-top:2px; }
-.verdict.win { background:#24361f; } .verdict.win .big { color:#b9e3a3; }
-.verdict.loss { background:#3d2220; } .verdict.loss .big { color:#ffb4a8; }
-.verdict.bad { background:#3d2220; }
+.verdict.win { background:var(--good-bg); } .verdict.win .big { color:var(--good-ink); }
+.verdict.loss { background:var(--bad-bg); } .verdict.loss .big { color:var(--bad-ink); }
+.verdict.bad { background:var(--bad-bg); }
 .board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; box-shadow:0 6px 24px rgba(0,0,0,.35); }
 .sq { position:relative; cursor:pointer; } .sq.light { background:var(--light); } .sq.dark { background:var(--dark); }
-.sq.last.light { background:#f6f68a; } .sq.last.dark { background:#baca44; }
-.sq.sel { box-shadow:inset 0 0 0 4px rgba(20,85,30,.75); }
+.sq.last.light { background:var(--last-light); } .sq.last.dark { background:var(--last-dark); }
+.sq.sel { box-shadow:inset 0 0 0 4px rgba(12,47,77,.75); }
 .sq.check { background:radial-gradient(circle,#ff3b30 0%,rgba(255,59,48,.55) 45%,transparent 75%),var(--dark); }
 .pc { position:absolute; inset:0; background-size:100%; background-repeat:no-repeat; z-index:1; }
-.sq.dot::after { content:""; position:absolute; left:36%; top:36%; width:28%; height:28%; border-radius:50%; background:rgba(20,85,30,.45); z-index:2; }
-.sq.cap::after { content:""; position:absolute; inset:4%; border-radius:50%; border:5px solid rgba(20,85,30,.45); z-index:2; }
+.sq.dot::after { content:""; position:absolute; left:36%; top:36%; width:28%; height:28%; border-radius:50%; background:var(--mark); z-index:2; }
+.sq.cap::after { content:""; position:absolute; inset:4%; border-radius:50%; border:5px solid var(--mark); z-index:2; }
 .coord { position:absolute; font-size:10px; font-weight:700; z-index:3; pointer-events:none; } .coord.r { left:3px; top:2px; } .coord.f { right:3px; bottom:1px; }
 .sq.light .coord { color:var(--dark); } .sq.dark .coord { color:var(--light); }
 .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
@@ -90,7 +89,7 @@ button.on { border-color:var(--accent); color:var(--accent); font-weight:700; }
           <button class="primary" id="e-done">Done</button>
         </div>
         <div class="row"><input id="e-fen" placeholder="…or paste a FEN" style="flex:1;min-width:200px"><button id="e-fen-go">Load</button></div>
-        <div class="small" id="e-msg" style="margin-top:8px;color:#ffb4a8"></div>
+        <div class="small" id="e-msg" style="margin-top:8px;color:var(--bad-ink)"></div>
       </div>
     </div>
 

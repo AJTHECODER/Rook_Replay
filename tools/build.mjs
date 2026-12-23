@@ -1,6 +1,7 @@
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, statSync } from 'fs';
 import { createHash } from 'crypto';
+import { islands } from './islands.mjs';
 
 // Install-as-app tags (manifest, icons, service worker, Install button), added to every page.
 const PWA_HEAD = readFileSync('../src/pwa-head.html', 'utf8');
@@ -8,6 +9,11 @@ const PWA_HEAD = readFileSync('../src/pwa-head.html', 'utf8');
 const NAV = readFileSync('../src/nav.html', 'utf8');
 const NO_NAV = ['login.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'clock.html', 'share.html', 'embed.html', 'tour.html'];
 const withNav = (html, name) => NO_NAV.includes(name) ? html : html.replace(/<body[^>]*>/, m => m + '\n' + NAV);
+// The colours and letters of the whole site (src/look.css), after each page's own styles.
+const LOOK = `<style>\n${readFileSync('../src/look.css', 'utf8')}</style>\n`;
+const withLook = html => html.replace('</head>', () => LOOK + '</head>');
+// The picture of the chess islands, on the home page and the Island map.
+const withIslands = html => html.replace(/<!--ISLANDS (\S+)-->/, (m, play) => islands(play));
 const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </head>'); return html.replace('</head>', () => PWA_HEAD + '</head>'); };
 
 // Bundle a page script and inline it into its HTML template.
@@ -48,7 +54,7 @@ async function page(entry, template, out) {
   if (/<\/script/i.test(js)) throw new Error(entry + ' contains </script');
   // The embeddable puzzle runs inside other websites: no install code (service worker) there.
   const src = readFileSync('../src/' + template, 'utf8');
-  const html = withSeo(withNav(out === 'embed.html' ? src : withPwa(src), out), out).replace('/*__APP__*/', () => js);
+  const html = withSeo(withNav(withLook(out === 'embed.html' ? src : withPwa(src)), out), out).replace('/*__APP__*/', () => js);
   writeFileSync('../public/' + out, html);
   console.log(out, (html.length / 1024).toFixed(0), 'KB');
 }
@@ -96,7 +102,7 @@ await page('training.js', 'training.html', 'training.html');
 await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');
 await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
-for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'welcome.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html']) writeFileSync('../public/' + f, withNav(withPwa(readFileSync('../src/' + f, 'utf8')), f));
+for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'welcome.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'islands.html']) writeFileSync('../public/' + f, withIslands(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8'))), f)));
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',
@@ -110,7 +116,7 @@ mkdirSync('../public/engine/variants', { recursive: true });
 for (const f of ['stockfish.wasm.js', 'stockfish.wasm']) copyFileSync('node_modules/stockfish.js/' + f, '../public/engine/variants/' + f);
 mkdirSync('../public/data', { recursive: true });
 copyFileSync('../src/openings-data.json', '../public/data/openings.json');
-// The Classic (cburnett) pieces are built into the pages as data; also write them as files for the opening pages.
+// The Classic (cburnett) pieces are kept as data in src/pieces.json: write them as files.
 {
   const P = JSON.parse(readFileSync('../src/pieces.json', 'utf8')), L = { pawn: 'P', knight: 'N', bishop: 'B', rook: 'R', queen: 'Q', king: 'K' };
   mkdirSync('../public/pieces/cburnett', { recursive: true });

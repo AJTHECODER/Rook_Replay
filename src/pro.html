@@ -3,32 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23">
+<meta name="theme-color" content="#fffaf0">
 <title>CheckBlitz · Free and Pro</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
 <style>
-:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --gold:#f2c94c; --bad:#e07a5f; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 var(--body); }
 .wrap { max-width:860px; margin:0 auto; padding:18px 12px 40px; }
 h1 { font-size:26px; margin:0 0 4px; } h1 .star { color:var(--gold); }
 .intro { color:var(--muted); margin:0 0 16px; }
 .card { background:var(--panel); border-radius:12px; padding:14px 16px; margin-bottom:14px; }
-h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 10px; }
+h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
 table { width:100%; border-collapse:collapse; font-size:14px; }
 th, td { padding:8px 6px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
 th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
 @media (max-width:340px) { th, td { padding:8px 3px; font-size:12px; } }
 td.c, th.c { text-align:center; } tr:last-child td { border-bottom:0; }
-th.pro, td.pro { background:#3a3320; } th.pro { color:var(--gold); }
-.yes { color:var(--accent); font-weight:700; } .no { color:#6c727b; }
+th.pro, td.pro { background:var(--warn-bg); } th.pro { color:var(--gold); }
+.yes { color:var(--accent); font-weight:700; } .no { color:var(--muted); }
 .status { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
-.badge { display:inline-block; background:var(--gold); color:#2a2000; font-weight:800; padding:3px 10px; border-radius:9px; }
+.badge { display:inline-block; background:var(--gold); color:var(--on-sun); font-weight:800; padding:3px 10px; border-radius:9px; }
 .used { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin-top:10px; }
 .u { background:var(--panel2); border-radius:10px; padding:10px; } .u .v { font-size:20px; font-weight:800; } .u .l { font-size:12px; color:var(--muted); }
 form { display:flex; gap:8px; flex-wrap:wrap; }
 input { flex:1; min-width:180px; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:9px 10px; font-size:15px; text-transform:uppercase; }
-button { background:var(--accent); color:#132010; border:0; border-radius:8px; padding:9px 16px; font-weight:700; font-size:15px; cursor:pointer; }
+button { background:var(--go); color:var(--on-go); border:0; border-radius:99px; padding:9px 16px; font-weight:700; font-size:15px; cursor:pointer; }
 .msg { margin-top:8px; font-size:14px; } .ok { color:var(--accent); } .bad { color:var(--bad); }
 .muted { color:var(--muted); } .small { font-size:13px; } a { color:var(--accent); }
 @media (max-width:640px) { .used { grid-template-columns:repeat(2, 1fr); } table { font-size:13px; } }
@@ -129,7 +128,7 @@ async function buy(plan) {
     await loadCheckout();
     const rz = new window.Razorpay({
       key: o.key_id, order_id: o.order_id, amount: o.amount, currency: o.currency, name: o.name, description: o.description,
-      notes: { username: o.username }, theme: { color: '#7fb069' },
+      notes: { username: o.username }, theme: { color: 'var(--accent)' },
       handler: async resp => {
         $('buy-msg').textContent = 'Checking your payment…';
         const v = await fetch('/api/pro/verify', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(resp) });

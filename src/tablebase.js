@@ -94,10 +94,10 @@ function play(uci, byComputer) {
   selected = null; targets = new Map();
   if (!byComputer && was && info) {
     const now = flip(outcomeOf(info.category));
-    if (was === 'win' && now !== 'win') judge = `<span style="color:#ffb4a8">✗ ${esc(san)} throws away the win: ${now === 'draw' ? 'it is a draw now' : 'you are now losing'}.</span>`;
-    else if (was === 'draw' && now === 'loss') judge = `<span style="color:#ffb4a8">✗ ${esc(san)} loses: the position was a draw.</span>`;
-    else if (best && (info.uci === best)) judge = `<span style="color:#b9e3a3">✓ ${esc(san)} is a perfect move.</span>`;
-    else judge = `<span style="color:#b9e3a3">✓ ${esc(san)} keeps the ${was === 'win' ? 'win' : was === 'draw' ? 'draw' : 'result'}</span>${was === 'win' ? ' <span class="muted">(but not the fastest way)</span>' : ''}.`;
+    if (was === 'win' && now !== 'win') judge = `<span style="color:var(--bad-ink)">✗ ${esc(san)} throws away the win: ${now === 'draw' ? 'it is a draw now' : 'you are now losing'}.</span>`;
+    else if (was === 'draw' && now === 'loss') judge = `<span style="color:var(--bad-ink)">✗ ${esc(san)} loses: the position was a draw.</span>`;
+    else if (best && (info.uci === best)) judge = `<span style="color:var(--good-ink)">✓ ${esc(san)} is a perfect move.</span>`;
+    else judge = `<span style="color:var(--good-ink)">✓ ${esc(san)} keeps the ${was === 'win' ? 'win' : was === 'draw' ? 'draw' : 'result'}</span>${was === 'win' ? ' <span class="muted">(but not the fastest way)</span>' : ''}.`;
   }
   refresh();
   return true;
@@ -302,7 +302,7 @@ function boot() {
     if (e.target.value === '') return;
     if (editing) { editing = false; $('editor').hidden = true; }
     const msg = setStart(EXAMPLES[+e.target.value][1]);
-    if (msg) { judge = `<span style="color:#ffb4a8">${esc(msg)}</span>`; render(); }
+    if (msg) { judge = `<span style="color:var(--bad-ink)">${esc(msg)}</span>`; render(); }
   };
   $('b-back').onclick = takeBack;
   $('b-reset').onclick = () => setStart(start);
@@ -314,7 +314,7 @@ function boot() {
   $('vs').onchange = e => { vs = e.target.value; judge = ''; if (vs !== 'none') flipped = vs === 'black'; refresh(); };
   const q = new URLSearchParams(location.search).get('fen');
   const msg = q ? setStart(q.replace(/_/g, ' ')) : 'x';
-  if (msg) { setStart(EXAMPLES[5][1]); $('examples').value = '5'; if (q) judge = `<span style="color:#ffb4a8">${esc(msg)}</span>`; render(); }
+  if (msg) { setStart(EXAMPLES[5][1]); $('examples').value = '5'; if (q) judge = `<span style="color:var(--bad-ink)">${esc(msg)}</span>`; render(); }
   window.__tb = { get pos() { return pos; }, get shown() { return shown; }, get line() { return line; }, play, setStart, key, get busy() { return busy; } };
 }
 document.addEventListener('DOMContentLoaded', boot);

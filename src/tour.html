@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23">
+<meta name="theme-color" content="#fffaf0">
 <title>CheckBlitz tour: every way to play and learn chess, in 3 minutes</title>
 <meta name="description" content="A 3-minute video tour of CheckBlitz: play Stockfish at your level, review your games, turn mistakes into puzzles, take lessons and practise endgames.">
 <link rel="canonical" href="__ORIGIN__/tour">
@@ -32,9 +32,8 @@
 }
 </script>
 <style>
-:root { --bg:#1b1e23; --panel:#24282f; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 var(--body); }
 a { color:var(--accent); }
 .wrap { max-width:960px; margin:0 auto; padding:24px 20px 60px; }
 .brand { font-size:20px; font-weight:800; text-decoration:none; color:var(--text); }
@@ -44,13 +43,13 @@ h3 { font-size:18px; margin:22px 0 4px; }
 h3 span { font-weight:400; font-size:15px; margin-left:4px; }
 p { margin:0 0 10px; }
 .muted { color:var(--muted); }
-video { width:100%; height:auto; aspect-ratio:16/9; display:block; margin:18px 0 20px; border-radius:14px; border:1px solid var(--line); background:#15181c; }
-.btn { display:inline-block; text-decoration:none; font-weight:700; border-radius:10px; padding:12px 20px; background:var(--accent); color:#102010; }
+video { width:100%; height:auto; aspect-ratio:16/9; display:block; margin:18px 0 20px; border-radius:14px; border:1px solid var(--line); background:var(--nav); }
+.btn { display:inline-block; text-decoration:none; font-weight:700; border-radius:99px; padding:12px 20px; background:var(--go); color:var(--on-go); }
 </style>
 </head>
 <body>
 <main class="wrap">
-<a class="brand" href="/">♜ CheckBlitz</a>
+<a class="brand" href="/"><svg viewBox="0 0 40 40" width="30" height="30" style="vertical-align:-8px;margin-right:8px" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg>CheckBlitz</a>
 <h1>A tour of CheckBlitz in 3 minutes</h1>
 <p class="muted">Every way to play, practise and learn chess on the site. With voice and captions.</p>
 <video controls playsinline preload="metadata" poster="/landing/tour.webp" width="1920" height="1080" aria-label="A narrated, captioned tour of CheckBlitz: playing, game review, puzzles, lessons, analysis and progress">

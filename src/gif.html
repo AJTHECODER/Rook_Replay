@@ -3,28 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23">
+<meta name="theme-color" content="#fffaf0">
 <title>Chess game to GIF maker · CheckBlitz</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%9C%3C/text%3E%3C/svg%3E">
 <style>
-:root { --bg:#1b1e23; --panel:#24282f; --panel2:#2c313a; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; --bad:#e07a5f; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 var(--body); }
 .wrap { max-width:1000px; margin:0 auto; padding:16px 12px 40px; }
 h1 { font-size:24px; margin:0 0 4px; } .intro { color:var(--muted); margin:0 0 14px; } a { color:var(--accent); }
 .layout { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
 .card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:14px; }
-h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 10px; }
+h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
 textarea { width:100%; min-height:150px; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:9px; padding:10px; font:13px/1.4 ui-monospace,Menlo,monospace; resize:vertical; }
 .opts { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
 label { display:block; font-size:13px; color:var(--muted); margin-bottom:3px; }
 select, input[type=number] { width:100%; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:7px 8px; font-size:14px; }
 .chk { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--text); margin:0; }
-button.go { margin-top:12px; width:100%; background:var(--accent); color:#132010; border:0; border-radius:10px; padding:11px; font-size:16px; font-weight:800; cursor:pointer; }
+button.go { margin-top:12px; width:100%; background:var(--go); color:var(--on-go); border:0; border-radius:99px; padding:11px; font-size:16px; font-weight:800; cursor:pointer; }
 button.go:disabled { opacity:.6; cursor:default; }
 .out { text-align:center; } .out img { max-width:100%; border-radius:8px; background:#111; }
 .dl { display:flex; gap:8px; justify-content:center; margin-top:10px; flex-wrap:wrap; }
-.dl a, .dl button { text-decoration:none; background:var(--accent); color:#132010; font-weight:800; border:0; border-radius:9px; padding:9px 16px; font-size:15px; cursor:pointer; }
+.dl a, .dl button { text-decoration:none; background:var(--go); color:var(--on-go); font-weight:800; border:0; border-radius:99px; padding:9px 16px; font-size:15px; cursor:pointer; }
 .dl button { background:var(--panel2); color:var(--text); border:1px solid var(--line); }
 .msg { margin-top:8px; font-size:14px; } .bad { color:var(--bad); } .muted { color:var(--muted); } .small { font-size:13px; }
 .bar { height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; margin-top:10px; } .bar i { display:block; height:100%; width:0; background:var(--accent); }
@@ -32,7 +31,7 @@ button.go:disabled { opacity:.6; cursor:default; }
 select:disabled, input:disabled + * { opacity:.5; } select:disabled { opacity:.5; }
 .mg { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 10px; border-radius:9px; background:var(--panel2); margin-bottom:6px; text-decoration:none; color:var(--text); }
 .mgb { display:flex; gap:6px; flex-shrink:0; } .go2, .plain { font-weight:700; white-space:nowrap; font-size:13px; border-radius:8px; padding:6px 9px; cursor:pointer; text-decoration:none; }
-.go2 { background:var(--accent); color:#132010; } .plain { background:var(--bg); color:var(--text); border:1px solid var(--line); }
+.go2 { background:var(--go); color:var(--on-go); } .plain { background:var(--bg); color:var(--text); border:1px solid var(--line); }
 @media (max-width:480px) { .mg { flex-direction:column; align-items:stretch; } .mgb > * { flex:1; text-align:center; } }
 @media (max-width:760px) { .layout { grid-template-columns:1fr; } }
 </style>

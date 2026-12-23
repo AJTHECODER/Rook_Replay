@@ -3,13 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1b1e23">
+<meta name="theme-color" content="#fffaf0">
 <title>CheckBlitz · Credits and licences</title>
 <meta name="description" content="The open-source software, chess pieces and chess data CheckBlitz is built with, and their licences.">
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
-:root { --bg:#1b1e23; --panel:#24282f; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; }
-body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 var(--body); }
 a { color:var(--accent); }
 .wrap { max-width:760px; margin:0 auto; padding:24px 20px 60px; }
 .brand { font-size:20px; font-weight:800; text-decoration:none; color:var(--text); }
@@ -21,7 +20,7 @@ li { margin:5px 0; }
 </head>
 <body>
 <main class="wrap">
-<a class="brand" href="/">♜ CheckBlitz</a>
+<a class="brand" href="/"><svg viewBox="0 0 40 40" width="30" height="30" style="vertical-align:-8px;margin-right:8px" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg>CheckBlitz</a>
 <h1>Credits and licences</h1>
 <p class="muted">CheckBlitz is built on the work of many people who share their software, art and data for free. Thank you!</p>
 
@@ -35,6 +34,8 @@ li { margin:5px 0; }
 <h2>Chess rules library</h2>
 <ul>
   <li><b>gifenc</b> by Matt DesLauriers (used by the GIF maker). Licence: MIT. Source code: <a href="https://github.com/mattdesl/gifenc">github.com/mattdesl/gifenc</a>.</li>
+  <li><b>Baloo 2</b>, the lettering of titles and buttons, by Ek Type. Licence: SIL Open Font License 1.1. Source: <a href="https://github.com/EkType/Baloo2">github.com/EkType/Baloo2</a>.</li>
+  <li><b>Nunito</b>, the lettering of the text, by the Nunito Project Authors. Licence: SIL Open Font License 1.1. Source: <a href="https://github.com/googlefonts/nunito">github.com/googlefonts/nunito</a>.</li>
   <li><b>Outfit</b>, the lettering on the Season leagues page, by the Outfit Project Authors. Licence: SIL Open Font License 1.1. Source: <a href="https://github.com/Outfitio/Outfit-Fonts">github.com/Outfitio/Outfit-Fonts</a>.</li>
   <li><b>chessops</b> by Niklas Fiekas. Licence: GNU GPL version 3 or later. Source code: <a href="https://github.com/niklasf/chessops">github.com/niklasf/chessops</a>.</li>
 </ul>
@@ -42,6 +43,7 @@ li { margin:5px 0; }
 <h2>Chess pieces</h2>
 <p>All piece sets come from the <a href="https://github.com/lichess-org/lila">Lichess</a> project (see its <a href="https://github.com/lichess-org/lila/blob/master/COPYING.md">COPYING.md</a>).</p>
 <ul>
+  <li><b>Islands</b>: RhosGFX, CC0 1.0, with a new king and queen drawn for CheckBlitz.</li>
   <li><b>Classic</b> (cburnett): Colin M.L. Burnett, GNU GPL version 2 or later.</li>
   <li><b>Merida</b>: Armando Hernandez Marroquin, GNU GPL version 2 or later.</li>
   <li><b>Chessnut</b>: Alexis Luengas, Apache License 2.0.</li>

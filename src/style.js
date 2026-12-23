@@ -1,8 +1,9 @@
 // Board colours and piece sets, shared by every page. The choice is saved in the browser (rook-replay-settings).
-import PIECES from './pieces.json';
+import PIECES from './pieces-islands.json';
 
 export const SETTINGS_KEY = 'rook-replay-settings';
 export const BOARD_THEMES = {
+  islands:  { label: 'Islands', light: '#e3f5f1', dark: '#4fb0bf' },
   green:    { label: 'Green',  light: '#eeeed2', dark: '#769656' },
   brown:    { label: 'Brown',  light: '#f0d9b5', dark: '#b58863' },
   blue:     { label: 'Blue',   light: '#dee3e6', dark: '#8ca2ad' },
@@ -20,6 +21,7 @@ export const BOARD_THEMES = {
 export const THEME_PAIRS = Object.fromEntries(Object.entries(BOARD_THEMES).map(([k, t]) => [k, [t.light, t.dark]]));
 // Piece sets and their licences (all free to use with credit). Files live in /pieces/<set>/.
 export const PIECE_SETS = {
+  islands:      { label: 'Islands',   credit: 'RhosGFX (CC0 1.0), king and queen by CheckBlitz' },
   cburnett:     { label: 'Classic',   credit: 'Colin M.L. Burnett (GPLv2+)' },
   merida:       { label: 'Merida',    credit: 'Armando Hernandez Marroquin (GPLv2+)' },
   chessnut:     { label: 'Chessnut',  credit: 'Alexis Luengas (Apache 2.0)' },
@@ -35,13 +37,13 @@ export const PIECE_SETS = {
 };
 export function readSettings() { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {}; } catch (e) { return {}; } }
 let pieceSet = readSettings().pieces;
-if (!PIECE_SETS[pieceSet]) pieceSet = 'cburnett';
+if (!PIECE_SETS[pieceSet]) pieceSet = 'islands';
 export const currentPieceSet = () => pieceSet;
-export function setPieceSet(name) { pieceSet = PIECE_SETS[name] ? name : 'cburnett'; }
+export function setPieceSet(name) { pieceSet = PIECE_SETS[name] ? name : 'islands'; }
 const LETTER = { king: 'K', queen: 'Q', rook: 'R', bishop: 'B', knight: 'N', pawn: 'P' };
 export function pieceImg(color, role) {
   const c = color === 'white' ? 'w' : 'b';
-  if (pieceSet === 'cburnett') return PIECES[c + role];
+  if (pieceSet === 'islands') return PIECES[c + role];
   return `/pieces/${pieceSet}/${c}${LETTER[role]}.svg`;
 }
 // Some piece sets don't say how big their pictures are, and Firefox then squashes them on a canvas: add a square size.
@@ -55,7 +57,7 @@ export async function pieceSource(url) {
   } catch (e) { return url; }
 }
 export function applyBoardTheme(key) {
-  const t = BOARD_THEMES[key] || BOARD_THEMES.green;
+  const t = BOARD_THEMES[key] || BOARD_THEMES.islands;
   document.documentElement.style.setProperty('--light', t.light);
   document.documentElement.style.setProperty('--dark', t.dark);
 }
@@ -64,7 +66,7 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
   if (document.getElementById('piece-credit')) return;
   const d = document.createElement('div');
   d.id = 'piece-credit';
-  d.style.cssText = 'text-align:center;font-size:11px;color:#9aa0a8;margin:16px 0 20px';
+  d.style.cssText = 'text-align:center;font-size:11px;color:var(--muted);margin:16px 0 20px';
   d.innerHTML = `Pieces: ${PIECE_SETS[pieceSet].label} by ${PIECE_SETS[pieceSet].credit} · <a href="/credits" style="color:inherit">Credits and licences</a>`;
   document.body.appendChild(d);
 });

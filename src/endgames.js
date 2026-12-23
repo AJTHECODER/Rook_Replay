@@ -20,7 +20,7 @@ const DONE_KEY = 'rook-replay-endgames';
 
 
 // ---------------------------------------------------------------- settings & sound
-let settings = { theme: 'green', sound: true };
+let settings = { theme: 'islands', sound: true };
 try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('rook-replay-settings') || '{}')); } catch (e) {}
 {
   const T = THEME_PAIRS[settings.theme];

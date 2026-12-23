@@ -4,7 +4,7 @@ import { mountPuzzle, dailyPuzzle, MINI_CSS } from './minipuzzle.js';
 
 const $ = id => document.getElementById(id);
 const q = new URLSearchParams(location.search);
-if (q.get('theme') === 'light') document.body.classList.add('light');
+if (q.get('theme') === 'light') document.documentElement.setAttribute('data-theme', 'light');
 document.head.insertAdjacentHTML('beforeend', `<style>${MINI_CSS}</style>`);
 $('date').textContent = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 

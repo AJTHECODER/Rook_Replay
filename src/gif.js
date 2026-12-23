@@ -99,7 +99,7 @@ function makeSprites(sq) {
   }
 }
 function colors() {
-  const T = THEME_PAIRS[readSettings().theme] || ['#eeeed2', '#769656'];
+  const T = THEME_PAIRS[readSettings().theme] || ['#e3f5f1', '#4fb0bf'];
   return { light: T[0], dark: T[1] };
 }
 function layout(o) {
@@ -133,7 +133,7 @@ const squareXY = (s, o, sq) => ({ x: (o.flip ? 7 - (s & 7) : s & 7) * sq, y: (o.
 function drawFrame(ctx, f, o, G, slide = null) {
   const { N, strip, foot, bar: BW, w: TW, h: TH } = layout(o), sq = N / 8;
   const C = colors();
-  if (!slide) { ctx.fillStyle = '#1b1e23'; ctx.fillRect(0, 0, TW, TH); }
+  if (!slide) { ctx.fillStyle = '#0c2f4d'; ctx.fillRect(0, 0, TW, TH); }
   ctx.save();
   if (slide) { ctx.beginPath(); ctx.rect(slide.area.x, slide.area.y, slide.area.w, slide.area.h); ctx.clip(); }
   ctx.translate(BW, 0);
@@ -146,7 +146,7 @@ function drawFrame(ctx, f, o, G, slide = null) {
     const x = vf * sq, y = top + vr * sq, light = (rank + file) % 2 === 1;
     if (slide && (BW + x + sq <= slide.area.x || BW + x >= slide.area.x + slide.area.w || y + sq <= slide.area.y || y >= slide.area.y + slide.area.h)) continue;
     ctx.fillStyle = light ? C.light : C.dark; ctx.fillRect(x, y, Math.ceil(sq), Math.ceil(sq));
-    if (hl.has(s)) { ctx.fillStyle = 'rgba(255, 235, 59, 0.42)'; ctx.fillRect(x, y, Math.ceil(sq), Math.ceil(sq)); }
+    if (hl.has(s)) { ctx.fillStyle = 'rgba(255, 201, 60, 0.75)'; ctx.fillRect(x, y, Math.ceil(sq), Math.ceil(sq)); }
     if (o.coords) {
       ctx.fillStyle = light ? C.dark : C.light; ctx.font = `bold ${Math.round(sq * 0.18)}px sans-serif`;
       if (vf === 0) { ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(String(rank + 1), x + 2, y + 2); }
@@ -168,7 +168,7 @@ function drawFrame(ctx, f, o, G, slide = null) {
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.arc(cx + 1, cy + 2, r, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = CLASSES[f.cls].color; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.5, r * 0.12); ctx.stroke();
-    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#0b2338'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const sym = CLASSES[f.cls].sym, small = sym.length > 1 || f.cls === 'book';
     ctx.font = `900 ${Math.round(r * (small ? 0.95 : 1.15))}px -apple-system, Segoe UI, Roboto, sans-serif`;
     ctx.fillText(sym, cx, cy + r * 0.06);
@@ -176,20 +176,20 @@ function drawFrame(ctx, f, o, G, slide = null) {
   const font = px => `600 ${px}px -apple-system, Segoe UI, Roboto, sans-serif`;
   if (o.names) {
     const topName = o.flip ? G.white : G.black, botName = o.flip ? G.black : G.white;
-    ctx.fillStyle = '#e8e6e3'; ctx.font = font(Math.round(strip * 0.5)); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    ctx.fillStyle = '#eaf6f5'; ctx.font = font(Math.round(strip * 0.5)); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
     ctx.fillText(fit(ctx, (o.flip ? '♔ ' : '♚ ') + topName, N * 0.62), 8, strip / 2);
     ctx.fillText(fit(ctx, (o.flip ? '♚ ' : '♔ ') + botName, N * 0.62), 8, top + N + strip / 2);
     ctx.textAlign = 'right';
     let rx = N - 8;
     if (showCls) { ctx.fillStyle = CLASSES[f.cls].color; const word = CLASSES[f.cls].label; ctx.fillText(word, rx, strip / 2); rx -= ctx.measureText(word).width + 8; }
-    ctx.fillStyle = '#f2c94c'; ctx.fillText(f.label, rx, strip / 2);
+    ctx.fillStyle = '#ffc93c'; ctx.fillText(f.label, rx, strip / 2);
   }
   // The checkblitz.com mark.
   const fy = top + N + strip;
-  ctx.fillStyle = '#7fb069'; ctx.font = font(Math.round(foot * 0.55)); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#6ed3dc'; ctx.font = font(Math.round(foot * 0.55)); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   ctx.fillText('♜ checkblitz.com', N - 8, fy + foot / 2);
   if (!o.names) {
-    ctx.textAlign = 'left'; ctx.fillStyle = '#f2c94c'; ctx.fillText(f.label, 8, fy + foot / 2);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ffc93c'; ctx.fillText(f.label, 8, fy + foot / 2);
     if (showCls) { const lw = ctx.measureText(f.label).width; ctx.fillStyle = CLASSES[f.cls].color; ctx.fillText(CLASSES[f.cls].label, 8 + lw + 8, fy + foot / 2); }
   }
   ctx.restore();
@@ -200,7 +200,7 @@ function drawFrame(ctx, f, o, G, slide = null) {
 function drawEvalBar(ctx, ev, o, BW, top, N) {
   const w = ev ? Math.max(0, Math.min(100, ev.w)) : 50;
   const whiteH = Math.round(N * w / 100);
-  ctx.fillStyle = '#403d39'; ctx.fillRect(0, top, BW, N);
+  ctx.fillStyle = '#123a5c'; ctx.fillRect(0, top, BW, N);
   ctx.fillStyle = '#f1f1ef';
   if (o.flip) ctx.fillRect(0, top, BW, whiteH); else ctx.fillRect(0, top + N - whiteH, BW, N - (N - whiteH));
   ctx.fillStyle = '#808080'; ctx.fillRect(0, top + N / 2 - 0.5, BW, 1);
@@ -208,7 +208,7 @@ function drawEvalBar(ctx, ev, o, BW, top, N) {
     const whiteAhead = w >= 50, atBottom = whiteAhead !== !!o.flip;
     ctx.font = `800 ${Math.max(9, Math.round(BW * 0.36))}px -apple-system, Segoe UI, Roboto, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = atBottom ? 'bottom' : 'top';
-    ctx.fillStyle = whiteAhead ? '#403d39' : '#f1f1ef';
+    ctx.fillStyle = whiteAhead ? '#123a5c' : '#f1f1ef';
     const t = ev.txt.replace(/^\+/, '');
     ctx.fillText(fitText(ctx, t, BW - 2), BW / 2, atBottom ? top + N - 3 : top + 3);
   }

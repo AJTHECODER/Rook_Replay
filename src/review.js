@@ -8,18 +8,18 @@ export function winPct(score) {
 }
 
 export const CLASSES = {
-  brilliant:  { label: 'Brilliant',  sym: '!!', color: '#26c2a3' },
-  great:      { label: 'Great',      sym: '!',  color: '#5c8bb0' },
-  speculative: { label: 'Speculative', sym: '🎲', color: '#e88fc0' },
-  best:       { label: 'Best',       sym: '★',  color: '#81b64c' },
-  excellent:  { label: 'Excellent',  sym: '✓',  color: '#96bc4b' },
-  good:       { label: 'Good',       sym: '✓',  color: '#7f9a6a' },
-  book:       { label: 'Book',       sym: '📖', color: '#a88865' },
-  forced:     { label: 'Forced',     sym: '→',  color: '#9a9a9a' },
-  inaccuracy: { label: 'Inaccuracy', sym: '?!', color: '#f7c631' },
-  mistake:    { label: 'Mistake',    sym: '?',  color: '#ffa459' },
-  miss:       { label: 'Miss',       sym: '✕',  color: '#ff7769' },
-  blunder:    { label: 'Blunder',    sym: '??', color: '#fa412d' },
+  brilliant:  { label: 'Brilliant',  sym: '!!', color: '#b79cff' },
+  great:      { label: 'Great',      sym: '!',  color: '#5fc9e8' },
+  speculative: { label: 'Speculative', sym: '🎲', color: '#f29fc8' },
+  best:       { label: 'Best',       sym: '★',  color: '#45c49a' },
+  excellent:  { label: 'Excellent',  sym: '✓',  color: '#8ddcb4' },
+  good:       { label: 'Good',       sym: '✓',  color: '#c3e6c9' },
+  book:       { label: 'Book',       sym: '📖', color: '#dcb98a' },
+  forced:     { label: 'Forced',     sym: '→',  color: '#bccad3' },
+  inaccuracy: { label: 'Inaccuracy', sym: '?!', color: '#ffdd70' },
+  mistake:    { label: 'Mistake',    sym: '?',  color: '#ffad5c' },
+  miss:       { label: 'Miss',       sym: '✕',  color: '#ff9a94' },
+  blunder:    { label: 'Blunder',    sym: '??', color: '#ff6b55' },
 };
 export const CLASS_ORDER = ['brilliant', 'great', 'speculative', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 // Good and bad move labels (book, forced and speculative moves are neither).
