@@ -2890,6 +2890,89 @@ var BOTS = {
   pax: { name: "Professor Pax", icon: "\u{1F393}", elo: 2400, style: "none", desc: "Very strong, calm and principled. A real test." }
 };
 
+// ../src/story-data.js
+var STORY = [
+  {
+    piece: "pawn",
+    letter: "P",
+    name: "One-Eyed Pip",
+    place: "Pawn Beach",
+    elo: 300,
+    style: "none",
+    hi: "Arr! One eye is all I need to beat you.",
+    won: "Arr! How did you see that?",
+    lost: "Ha! Try again if you dare.",
+    free: "You found me, captain! Now let\u2019s get the others."
+  },
+  {
+    piece: "knight",
+    letter: "N",
+    name: "Captain Gallop",
+    place: "Gallop Hills",
+    elo: 600,
+    style: "none",
+    hi: "I jump, you fall. Keep up if you can!",
+    won: "You jumped higher than me.",
+    lost: "Too slow! Another race?",
+    free: "I knew you would jump in for me!"
+  },
+  {
+    piece: "bishop",
+    letter: "B",
+    name: "Bishop Murk",
+    place: "Foggy Marsh",
+    elo: 900,
+    style: "none",
+    hi: "Your bishop belongs to the fog now. Win, and I let it go.",
+    won: "The fog lifts. Your bishop is free.",
+    lost: "You got lost in the fog. Come back in.",
+    free: "I can see the sun again. Thank you!"
+  },
+  {
+    piece: "rook",
+    letter: "R",
+    name: "Old Stonewall",
+    place: "Crumble Keep",
+    elo: 1200,
+    style: "none",
+    hi: "Nobody gets past me. Nobody.",
+    won: "Crack! My wall is down.",
+    lost: "Still standing. Want another go?",
+    free: "Solid work, captain. I missed the sea."
+  },
+  {
+    piece: "queen",
+    letter: "Q",
+    name: "Queen Ember",
+    place: "Ember Peak",
+    elo: 1500,
+    style: "gambit",
+    hi: "Careful, captain. I play with fire.",
+    won: "My fire is out. Take your queen and go.",
+    lost: "Burned! Cool down and try again.",
+    free: "Well played! Only our king is missing now."
+  },
+  {
+    piece: "king",
+    letter: "K",
+    name: "The Storm King",
+    place: "Storm Rock",
+    elo: 1800,
+    style: "none",
+    hi: "You came all this way to lose? Let it thunder!",
+    won: "The storm is over. The sea is yours.",
+    lost: "I win. But no storm lasts forever.",
+    free: "The whole crew is back. Thank you, captain!"
+  }
+];
+var bossElo = (i, easier = 0) => Math.max(100, STORY[i].elo - 200 * Math.max(0, easier | 0));
+var easierBy = (i, elo) => Math.ceil((STORY[i].elo - elo) / 200);
+function islandsWon(wins, have = 0) {
+  let n = Math.max(0, Math.min(STORY.length, have | 0));
+  while (n < STORY.length && wins.some((w) => w.i === n && w.elo === bossElo(n, easierBy(n, w.elo)))) n++;
+  return n;
+}
+
 // ../src/leagues.js
 var LEAGUES = [
   { name: "Bronze", id: "bronze", trophy: "bronze pawn", goal: 100 },
@@ -3062,6 +3145,7 @@ var FEATURES = [
   { name: "Chess variants", pages: [], ...games("variant NOT IN ('standard', 'bughouse')") },
   { name: "Your coach", pages: ["/coach"], ...games(`${BOT} AND ${COACH}`) },
   { name: "Bot ladder", pages: ["/ladder"] },
+  { name: "Story mode", pages: ["/story"], table: "story", t: "updated_at", done: "player winning islands", plural: "players winning islands" },
   { name: "Play a friend", pages: ["/play", "/play/*"], ...games(ONLINE) },
   { name: "Rooms", pages: ["/rooms", "/rooms/*", "/room/*"] },
   { name: "Tournaments and team battles", pages: ["/tournaments", "/tournaments/*"], table: "tournaments", t: "created_at", user: "creator_id", done: "tournament or battle started", plural: "tournaments and battles started" },
@@ -3735,6 +3819,7 @@ async function adminDeleteUser(env, admin, id) {
   await ensureTraining(env);
   await ensureSchool(env);
   await ensureTraps(env);
+  await ensureStory(env);
   await ensureSurvival(env);
   await cancelChallenges(env, "from_id = ?2 OR to_id = ?2", uid);
   await env.DB.batch([
@@ -3757,6 +3842,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare("DELETE FROM training WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM school WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM traps_done WHERE user_id = ?").bind(uid),
+    env.DB.prepare("DELETE FROM story WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM games WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM puzzle_survival WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM username_changes WHERE user_id = ?").bind(uid),
@@ -6759,6 +6845,26 @@ async function reviewedMark(request, env, user) {
   ]);
   return json({ ok: true, totals: await brilliantTotals(env, user.id) });
 }
+var storyTable = false;
+async function ensureStory(env) {
+  if (storyTable) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS story (user_id INTEGER PRIMARY KEY, won INTEGER NOT NULL, updated_at INTEGER NOT NULL)").run();
+  storyTable = true;
+}
+async function storyWon(env, user, before = 0) {
+  await ensureStory(env);
+  const [row, wins] = await Promise.all([
+    env.DB.prepare("SELECT won FROM story WHERE user_id = ?").bind(user.id).first(),
+    env.DB.prepare(`SELECT DISTINCT json_extract(extra, '$.story') AS i, preset FROM games WHERE user_id = ? AND result = 'win' AND variant = 'standard' AND json_valid(extra) AND json_extract(extra, '$.story') IS NOT NULL`).bind(user.id).all()
+  ]);
+  const have = row ? row.won : 0, won = islandsWon(wins.results.map((g) => ({ i: g.i, elo: +String(g.preset).slice(1) })), Math.max(have, before));
+  if (won > have) await env.DB.prepare("INSERT INTO story (user_id, won, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET won = MAX(won, excluded.won), updated_at = excluded.updated_at").bind(user.id, won, now()).run();
+  return json({ won });
+}
+async function storyAdopt(request, env, user) {
+  const { won } = await readJson(request);
+  return Number.isInteger(won) && won >= 0 && won <= STORY.length ? storyWon(env, user, won) : err("Bad progress.");
+}
 var schoolTable = false;
 async function ensureSchool(env) {
   if (schoolTable) return;
@@ -6982,6 +7088,8 @@ async function handleApi(request, env, path) {
     await env.DB.prepare("UPDATE puzzle_stats SET rating = ?, updated_at = ? WHERE user_id = ?").bind(r, now(), user.id).run();
     return json({ ok: true, rating: r });
   }
+  if (path === "/api/story" && method === "GET") return storyWon(env, user);
+  if (path === "/api/story" && method === "POST") return storyAdopt(request, env, user);
   if (path === "/api/school" && method === "GET") return json(await schoolData(env, user));
   if (path === "/api/school" && method === "POST") return schoolStep(request, env, user);
   if (path === "/api/traps" && method === "GET") return json(await trapsData(env, user));
@@ -7093,9 +7201,9 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
     { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
   );
 }
-var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|import|ladder|lichess|practice|review|school|strength)=/;
+var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|import|ladder|lichess|practice|review|school|story|strength)=/;
 var GUEST_COOKIE = "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure";
-var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/coach", "/ladder", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/lessons", "/school", "/traps", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/analysis"]);
+var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/coach", "/ladder", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/lessons", "/school", "/traps", "/story", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/analysis"]);
 var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
 var VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path TEXT NOT NULL, ref TEXT, vid TEXT NOT NULL, member INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL)";
 async function logVisit(request, env, url) {
@@ -7783,6 +7891,7 @@ Allow: /learning$
 Allow: /playing$
 Allow: /school$
 Allow: /traps$
+Allow: /story$
 Allow: /endgames$
 Allow: /endgames/tablebase$
 Allow: /coords$
@@ -7833,7 +7942,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
       const u = await currentUser(request, env);
       return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
     }
-    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/traps" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/traps" || clean === "/story" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -7880,6 +7989,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/vision") return page(env, request, "/vision");
     if (clean === "/coach") return page(env, request, "/coach");
     if (clean === "/ladder") return page(env, request, "/ladder");
+    if (clean === "/story") return page(env, request, "/story");
     if (clean === "/opening-quiz") return page(env, request, "/quiz");
     if (clean === "/achievements") return page(env, request, "/achievements");
     if (clean === "/blindfold") return page(env, request, "/blindfold");

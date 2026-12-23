@@ -225,8 +225,8 @@ button.primary:not(:disabled):active, .btn.primary:active { transform:translateY
   .choice .btn.primary { min-height:44px; font-size:18px; } .choice .btn.primary::after { inset:-18vh 0 0; } #last-game { margin-top:7px; padding:0 8px; }
 }
 /* Pages end at the sea. */
-body:has(> #cb-nav):not(:has(.choose, .shelf, #school)) { position:relative; min-height:100vh; min-height:100dvh; padding-bottom:178px; }
-body:has(> #cb-nav):not(:has(.choose, .shelf, #school))::after { content:""; position:absolute; left:0; right:0; bottom:0; height:130px; background:var(--shore); pointer-events:none; }
+body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story)) { position:relative; min-height:100vh; min-height:100dvh; padding-bottom:178px; }
+body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content:""; position:absolute; left:0; right:0; bottom:0; height:130px; background:var(--shore); pointer-events:none; }
 </style>
 </head>
 <body>
@@ -317,7 +317,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school))::after { content:""; pos
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on neither side, such as the profile, keep the side the player was on last.
-  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/ladder","/challenge","/bughouse","/play","/rooms","/tournaments","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/room\//, '/rooms/'), side = null, best = 0;
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/story","/ladder","/challenge","/bughouse","/play","/rooms","/tournaments","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/room\//, '/rooms/'), side = null, best = 0;
   // The board also opens games that belong to School: a coach, a stop on the school map, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';

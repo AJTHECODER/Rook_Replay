@@ -27,6 +27,7 @@ const SEO = {
   'lessons.html': ['/lessons', 'Chess lessons · CheckBlitz', 'Free interactive chess lessons: checkmate patterns, tactics like forks and pins, zugzwang, zwischenzug and more. Learn by playing the moves.'],
   'school.html': ['/school', 'Chess school: learn chess step by step · CheckBlitz', 'Learn chess on your own: short lessons, exercises that explain why a move is good, a daily grade and a report card. Free to start, no account needed.'],
   'traps.html': ['/traps', 'Chess opening traps: learn 20 and try them on a bot · CheckBlitz', '20 chess opening traps, 10 with White and 10 with Black: why each move works, what to do when it doesn’t, and a bot to try them on. No account needed.'],
+  'story.html': ['/story', 'Chess story mode: beat six pirate bosses · CheckBlitz', 'Sail from island to island, beat a chess boss on each one and win your crew back from the Storm King. Free, no account needed.'],
   'endgames.html': ['/endgames', 'Endgame studies · CheckBlitz', 'Practise key chess endgame positions against full-strength Stockfish, each with a goal to reach. Free, no account needed.'],
   'tablebase.html': ['/endgames/tablebase', 'Endgame tablebase · CheckBlitz', 'Set up any chess endgame with up to 7 pieces and see the perfect result and best moves from the tablebase.'],
   'coords.html': ['/coords', 'Coordinates trainer · CheckBlitz', 'Learn the chessboard squares fast: a free coordinates trainer for beginners.'],
@@ -89,6 +90,7 @@ await page('rooms.js', 'rooms.html', 'rooms.html');
 await page('vision.js', 'vision.html', 'vision.html');
 await page('coach.js', 'coach.html', 'coach.html');
 await page('ladder.js', 'ladder.html', 'ladder.html');
+await page('story.js', 'story.html', 'story.html');
 await page('quiz.js', 'quiz.html', 'quiz.html');
 await page('gotw.js', 'gotw.html', 'gotw.html');
 await page('achievements.js', 'achievements.html', 'achievements.html');
