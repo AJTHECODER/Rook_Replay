@@ -518,7 +518,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
 <div class="wrap">
   <header>
     <h1>Profile</h1>
-    
+    <a class="btn" id="year-link" href="/year" hidden></a>
   </header>
   <section class="card"><div class="pf-top"><div class="avatar" id="pf-av">?</div><div><div class="pf-name" id="pf-name">Loading…</div><div class="pf-sub" id="pf-sub"></div></div></div>
     <div class="people" id="pf-people" hidden>
@@ -627,6 +627,11 @@ function showPeople(name, relation) {
   };
   draw();
 }
+// "Your year in chess" is on the player's own profile in December and January.
+function showYear() {
+  const t = new Date(), m = t.getMonth(); if (m !== 11 && m !== 0) return;
+  $('year-link').textContent = `🎆 Your ${t.getFullYear() - (m ? 0 : 1)} in chess`; $('year-link').hidden = false;
+}
 async function showInvite() {
   try {
     const r = await fetch('/api/invites', { credentials: 'same-origin' }); if (!r.ok) return;
@@ -651,7 +656,7 @@ async function showInvite() {
 }
 (async () => {
   let name = new URLSearchParams(location.search).get('u');
-  if (!name) { showInvite(); showFeature(); }
+  if (!name) { showYear(); showInvite(); showFeature(); }
   if (!name) { const r = await fetch('/api/me', { credentials: 'same-origin' }); if (r.status === 401) { location.href = '/login'; return; } name = (await r.json()).user.username; }
   const r = await fetch('/api/profile/' + encodeURIComponent(name) + '?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' });
   let reviewed = new Set();

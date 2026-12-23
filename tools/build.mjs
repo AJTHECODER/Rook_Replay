@@ -105,6 +105,7 @@ await page('achievements.js', 'achievements.html', 'achievements.html');
 await page('game.js', 'gamepage.html', 'gamepage.html');
 await page('gif.js', 'gif.html', 'gif.html');
 await page('training.js', 'training.html', 'training.html');
+await page('year.js', 'year.html', 'year.html');
 await page('school.js', 'school.html', 'school.html');
 await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');

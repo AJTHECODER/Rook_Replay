@@ -9,6 +9,7 @@ import { RUNGS } from './ladder-data.js';
 import { COURSE, applyEvent, cleanState, landFor, newState, placeOfLesson, topicLock } from './school-core.js';
 import { BOTS } from './bots.js';
 import { STORY, islandsWon } from './story-data.js';
+import { FIRST_YEAR, yearData } from './year-data.js';
 import { closeSeasons, ensureLeagueTables, leagueOf, leaguePage } from './leagues.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
@@ -3466,6 +3467,11 @@ async function handleApi(request, env, path) {
   if (path === '/api/lessons/done' && method === 'GET') return lessonsDone(env, user);
   if (path === '/api/lessons/done' && method === 'POST') return lessonDone(request, env, user);
   if (path === '/api/report' && method === 'GET') return report(env, user, new URL(request.url));
+  if (path === '/api/year' && method === 'GET') {
+    const q = new URL(request.url).searchParams, year = Number(q.get('year')), tz = parseInt(q.get('tz') || '0', 10);
+    if (!Number.isInteger(year) || year < FIRST_YEAR || year > new Date().getUTCFullYear() + 1) return err('Bad year.');
+    return json({ name: user.username, ...await yearData(env, user.id, year, tz >= -840 && tz <= 840 ? tz : 0) });
+  }
   if (path === '/api/rating' && method === 'GET') { const r = await userRating(env, user.id); delete r.history; return json(r); }
   if (path === '/api/leaderboard' && method === 'GET') return leaderboard(env, user.role === 'admin' && new URL(request.url).searchParams.get('all') === '1');
   if (path === '/api/db/meta' && method === 'GET') return dbMeta(env);
@@ -4274,6 +4280,11 @@ async function handle(request, env, ctx) {
       if (!env.DB) return noDbPage();
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
+    }
+    // A player's own year in chess: nobody else can open it.
+    if (clean === '/year' && request.method === 'GET') {
+      if (!env.DB) return noDbPage();
+      return await currentUser(request, env) ? page(env, request, '/year') : redirect('/login?next=/year');
     }
     const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/story' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
