@@ -256,6 +256,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school))::after { content:""; pos
 #cb-nav .clr-row button.on, #cb-nav .clr-sw button.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
 #cb-nav .clr-sw { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; padding:4px 8px 8px; }
 #cb-nav .clr-sw button { width:100%; aspect-ratio:1; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; display:block; }
+#cb-nav .clr-pc button { aspect-ratio:1; background:var(--panel2); padding:3px; } #cb-nav .clr-pc img { display:block; width:100%; height:100%; }
 #cb-nav .clr-sw i { display:block; width:50%; height:50%; float:left; }
 #cb-nav [hidden] { display:none !important; }
 /* School or Just play. */
@@ -271,10 +272,6 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school))::after { content:""; pos
   #cb-nav .nv-user { min-width:44px; min-height:44px; justify-content:center; }
 }
 @media (max-width: 420px) { #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) span { display:none; } }
-.nv-pro { display:none; }
-}
-/* Big enough for a thumb. */
-@media (max-width: 1050px) { #cb-nav #nv-colors-btn, #cb-nav .nv-user, @media (max-width: 380px) { #cb-nav #ub-streak { display:none !important; } }
 .nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
@@ -286,6 +283,8 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school))::after { content:""; pos
         <button class="nv-top nv-user" id="nv-user" aria-label="Account"><span class="nv-face">👤<i class="nv-dot" id="nv-dot" hidden></i></span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
         <div class="nv-dd">
           <a href="/login?signup=1" id="nv-login" hidden><span class="ic">👋</span><span><b>Sign up free or log in</b><span class="d">Save your games and rating</span></span></a>
+          <button id="nv-colors-btn" aria-expanded="false"><span class="ic">🎨</span><span><b>Pieces and colours</b><span class="d">The pieces, the board, day or night</span></span></button>
+          <div id="nv-colors-dd" hidden></div>
           <div id="nv-member" hidden>
           <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
           <a href="/friends"><span class="ic">👥</span><span><b>Friends</b><span class="d" id="ub-friends-d">Your friends and requests</span></span></a>
@@ -296,8 +295,6 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school))::after { content:""; pos
           <a href="/settings"><span class="ic">⚙️</span><span><b>Settings</b></span></a>
           <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
           </div>
-          <button id="nv-colors-btn" aria-expanded="false"><span class="ic">🎨</span><span><b>Colours</b></span></button>
-          <div id="nv-colors-dd" hidden></div>
           <a href="#" class="install-app" hidden><span class="ic">📲</span><span><b>Install as an app</b></span></a>
           <button id="ub-logout" hidden><span class="ic">🚪</span><span><b>Log out</b></span></button>
         </div>
@@ -426,16 +423,23 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school))::after { content:""; pos
   var BOARDS = [['islands','#e3f5f1','#4fb0bf','Islands'],['green','#eeeed2','#769656','Green'],['brown','#f0d9b5','#b58863','Brown'],['blue','#dee3e6','#8ca2ad','Blue'],['grey','#e3e3e3','#a3a3a3','Grey'],
     ['purple','#ece4f7','#9f87c4','Purple'],['coral','#f6e4d8','#d58a6e','Coral'],['night','#a5adb8','#4f5966','Night'],['sand','#f3e6c4','#c9a46b','Sand'],
     ['wood','#e9cc9e','#a5703f','Wood'],['ocean','#d8eaf4','#4f8db8','Ocean'],['mint','#e4f4ea','#6fae8f','Mint'],['rose','#f6dfe5','#c47a8e','Rose'],['contrast','#ffffff','#5e5e5e','High contrast']];
+  // The piece sets, as in PIECE_SETS in src/style.js.
+  var PIECES = [['islands','Islands'],['cburnett','Classic'],['merida','Merida'],['chessnut','Chessnut'],['fantasy','Fantasy'],['spatial','Spatial'],['celtic','Celtic'],['shapes','Shapes'],
+    ['papercut','Papercut'],['totoy','Totoy'],['firi','Firi'],['rhosgfx','Pixel art'],['kiwen-suwi','Kiwen Suwi']];
   function readSet() { try { return JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}; } catch (e) { return {}; } }
   function drawColors() {
     var site = 'light'; try { site = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}
     var board = readSet().theme || 'islands';
     var dd = document.getElementById('nv-colors-dd');
-    dd.innerHTML = '<div class="clr-h">Site</div><div class="clr-row">'
-      + [['light', '☀️ Day'], ['dark', '🌙 Night'], ['auto', '📱 Auto']].map(function (o) { return '<button type="button" data-site="' + o[0] + '" class="' + (site === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
+    var pieces = readSet().pieces || 'islands', focus = dd.contains(document.activeElement) && document.activeElement.title;
+    dd.innerHTML = '<div class="clr-h">Pieces</div><div class="clr-sw clr-pc">'
+      + PIECES.map(function (p) { return '<button type="button" title="' + p[1] + '" aria-label="' + p[1] + ' pieces" aria-pressed="' + (pieces === p[0]) + '" data-pieces="' + p[0] + '" class="' + (pieces === p[0] ? 'on' : '') + '"><img src="/pieces/' + p[0] + '/wN.svg" width="40" height="40" alt=""></button>'; }).join('')
       + '</div><div class="clr-h">Board</div><div class="clr-sw">'
-      + BOARDS.map(function (b) { return '<button type="button" title="' + b[3] + '" data-board="' + b[0] + '" class="' + (board === b[0] ? 'on' : '') + '"><i style="background:' + b[1] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[1] + '"></i></button>'; }).join('')
+      + BOARDS.map(function (b) { return '<button type="button" title="' + b[3] + '" aria-label="' + b[3] + ' board" aria-pressed="' + (board === b[0]) + '" data-board="' + b[0] + '" class="' + (board === b[0] ? 'on' : '') + '"><i style="background:' + b[1] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[1] + '"></i></button>'; }).join('')
+      + '</div><div class="clr-h">Site</div><div class="clr-row">'
+      + [['light', '☀️ Day'], ['dark', '🌙 Night'], ['auto', '📱 Auto']].map(function (o) { return '<button type="button" data-site="' + o[0] + '" class="' + (site === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
       + '</div>';
+    if (focus) dd.querySelector('[title="' + focus + '"]').focus();
   }
   document.getElementById('nv-colors-btn').addEventListener('click', function () {
     var dd = document.getElementById('nv-colors-dd'); dd.hidden = !dd.hidden; this.setAttribute('aria-expanded', !dd.hidden); drawColors();
@@ -448,6 +452,11 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school))::after { content:""; pos
       document.documentElement.setAttribute('data-theme', t);
       var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#fffaf0' : '#0c2f4d');
     }
+    if (b.dataset.pieces) {
+      var sp = readSet(); sp.pieces = b.dataset.pieces;
+      try { localStorage.setItem('rook-replay-settings', JSON.stringify(sp)); } catch (er) {}
+      window.dispatchEvent(new CustomEvent('cb-piece-set', { detail: b.dataset.pieces })); // src/style.js changes the pieces on the page
+    }
     if (b.dataset.board) {
       var st = readSet(); st.theme = b.dataset.board;
       try { localStorage.setItem('rook-replay-settings', JSON.stringify(st)); } catch (er) {}
@@ -457,6 +466,8 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school))::after { content:""; pos
     }
     drawColors();
   });
+  // Settings has a button for this too.
+  window.cbPickPieces = function () { openMenu(true); drawColors(); document.getElementById('nv-colors-dd').hidden = false; document.getElementById('nv-colors-btn').setAttribute('aria-expanded', true); document.getElementById('nv-colors-btn').focus(); };
   if (document.body.dataset.app === 'main') return;
   api('/api/me').then(function (d) {
     setup(d.user);
@@ -477,6 +488,12 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school))::after { content:""; pos
 <div class="wrap">
   <h1>Settings</h1>
   <a class="card yt" href="https://www.youtube.com/channel/UC8LLf-b_cUt2OSJEafgGvLg" target="_blank" rel="noopener"><i aria-hidden="true">▶</i><span><b>Watch my videos on CheckBlitz</b><small>Opens YouTube</small></span></a>
+
+  <div class="card">
+    <h2>Pieces and colours</h2>
+    <p>Change how the pieces and the board look, and choose day or night. You can also do this from the account button at the top of every page.</p>
+    <button class="go" type="button" id="looks">Change pieces and colours</button>
+  </div>
 
   <form class="card" id="f-name">
     <h2>Username</h2>
@@ -527,6 +544,7 @@ function onSend(id, url, body, done) {
     finally { btn.disabled = false; }
   };
 }
+$('looks').onclick = e => { e.stopPropagation(); scrollTo(0, 0); window.cbPickPieces(); };
 onSend('f-name', '/api/username', () => ({ username: $('n-name').value, password: $('n-pass').value }),
   (j, form) => { showName(j.username); say(form, `Done. You are now ${j.username}.`, true); });
 onSend('f-pass', '/api/password', () => {
