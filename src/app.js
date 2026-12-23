@@ -20,6 +20,7 @@ import { BOTS, bookMove, pickStyled } from './bots.js';
 import { RUNGS, localLadder, setLocalLadder } from './ladder-data.js';
 import { loadCoach, syncCoachFromServer, coachSvg, coachLine, PERSONALITIES, STYLES } from './coach-avatar.js';
 import { audioContext } from './sound.js';
+import { countUse } from './count-use.js';
 
 // ---------------------------------------------------------------- presets
 // Same presets as DIFFICULTY_PRESETS in chess_service.py.
@@ -1752,7 +1753,7 @@ function guestMode() {
   const l = document.getElementById('nv-login'); if (l) l.hidden = false;
 }
 async function saveGameToServer() {
-  if (!me) { flash('Nice game! Make a free account to save your games and get a rating.'); return; }
+  if (!me) { countUse('guest-game'); flash('Nice game! Make a free account to save your games and get a rating.'); return; }
   const o = derived.outcome, no = gameNo;
   const op = openingById(state.opening);
   // Not saved: say so and offer another try. A game still on the board is also tried again when the page opens.

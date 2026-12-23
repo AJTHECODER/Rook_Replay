@@ -34,10 +34,24 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
 .tbl .actions { flex-wrap:nowrap; } .tbl td { white-space:nowrap; }
 #flash { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#111; padding:10px 16px; border-radius:8px; z-index:9; }
 [hidden] { display:none !important; }
-.vs-sum { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:12px; }
-.vs-sum div { background:rgba(127,127,127,.12); border-radius:10px; padding:10px 12px; } .vs-sum b { display:block; font-size:22px; } .vs-sum span { font-size:12px; opacity:.75; }
-.vs-chart { display:flex; align-items:flex-end; gap:3px; height:110px; padding:6px 0; border-bottom:1px solid rgba(127,127,127,.3); }
-.vs-chart i { flex:1; background:#81b64c; border-radius:3px 3px 0 0; min-height:2px; position:relative; }
+.d-head { display:flex; align-items:center; justify-content:space-between; gap:10px 16px; flex-wrap:wrap; margin-bottom:14px; } .d-head h2 { margin:0; }
+.d-set { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; font-size:14px; } .d-set label { display:flex; align-items:center; gap:7px; margin:0; font-size:14px; color:var(--text); cursor:pointer; } .d-set input { width:auto; }
+.d-days { display:flex; } .d-days button { border-radius:0; padding:6px 11px; font-size:14px; } .d-days button + button { border-left:0; }
+.d-days button:first-child { border-radius:8px 0 0 8px; } .d-days button:last-child { border-radius:0 8px 8px 0; } .d-days button[aria-pressed=true] { background:var(--text); color:var(--bg); font-weight:600; }
+#dash.busy #d-body { opacity:.5; }
+.d-top { display:grid; grid-template-columns:repeat(auto-fit, minmax(255px, 1fr)); gap:12px; }
+.d-box { background:var(--bg); border-radius:10px; padding:12px 14px; min-width:0; } .d-box h3 { font-size:14px; font-weight:600; margin:0; } .d-num { font-size:34px; font-weight:650; line-height:1.15; margin-top:2px; }
+.d-sub { font-size:13px; color:var(--muted); min-height:37px; }
+.d-plot { display:grid; grid-template-columns:auto 1fr; gap:0 6px; margin-top:8px; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.d-y { display:flex; flex-direction:column; justify-content:space-between; text-align:right; height:98px; margin:-7px 0; }
+.d-cols { display:flex; height:84px; border-bottom:1px solid var(--line); border-top:1px solid var(--line); }
+.d-cols button { all:unset; box-sizing:border-box; flex:1; min-width:0; height:100%; display:flex; align-items:flex-end; justify-content:center; padding:0 1px; cursor:default; }
+.d-cols i { width:100%; max-width:24px; background:#6a9c55; border-radius:4px 4px 0 0; } .d-cols button:hover, .d-cols button:focus-visible { background:rgba(127,127,127,.16); } .d-cols button:hover i, .d-cols button:focus-visible i { background:#85b970; }
+.d-x { grid-column:2; display:flex; justify-content:space-between; margin-top:4px; }
+#d-tip { position:fixed; z-index:8; pointer-events:none; background:#111; border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:13px; max-width:240px; } #d-tip b { display:block; font-size:15px; }
+#d-feat { margin-top:20px; } #d-feat h3, .d-more h3 { font-size:14px; margin:0 0 6px; } #d-feat td { padding:6px 8px; white-space:normal; } #d-feat td:first-child { font-weight:600; }
+.d-bar { display:flex; align-items:center; gap:8px; font-variant-numeric:tabular-nums; } .d-bar i { height:12px; background:#6a9c55; border-radius:0 4px 4px 0; } #d-feat th:nth-child(2) { width:34%; }
+.d-note { font-size:13px; color:var(--muted); margin:10px 0 0; } #dash details { margin-top:12px; } #dash summary { cursor:pointer; font-size:14px; }
 .vs-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:16px; margin-top:14px; } .vs-cols h3 { font-size:14px; margin:0 0 6px; }
 .msg { background:var(--bg); border-radius:8px; padding:10px; margin-bottom:8px; font-size:14px; } .msg.done { opacity:.55; }
 .msg .meta { font-size:12px; color:var(--muted); margin-bottom:4px; } .msg p { margin:4px 0 8px; white-space:pre-wrap; word-break:break-word; }
@@ -51,8 +65,16 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
 <div class="wrap">
   <header>
     <h1>Admin</h1>
-    <div class="actions"><span class="muted" id="me"></span></div>
+    <div class="actions"><a href="#alerts-card" id="al-link" hidden></a><span class="muted" id="me"></span></div>
   </header>
+
+  <section class="card" id="dash">
+    <div class="d-head"><h2>Dashboard</h2>
+      <div class="d-set"><div class="d-days" role="group" aria-label="How far back"><button type="button" data-days="7">7 days</button><button type="button" data-days="30">30 days</button><button type="button" data-days="90">90 days</button></div>
+        <label><input type="checkbox" id="d-admins"> Count admins too</label></div></div>
+    <div id="d-body" class="muted">Loading…</div>
+  </section>
+  <div id="d-tip" hidden></div>
 
   <section class="card" id="alerts-card">
     <h2>Alerts <span id="al-badge"></span></h2>
@@ -60,17 +82,6 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
       <div><h3>✉️ Messages from the Contact page</h3><div id="msg-list" class="muted">Loading…</div></div>
       <div><h3>🚩 Reported players</h3><div id="rep-list" class="muted">Loading…</div></div>
       <div><h3>⚠️ Errors <button class="small" id="err-seen">Mark all as seen</button> <button class="small danger" id="err-clear">Clear</button></h3><div id="err-list" class="muted">Loading…</div></div>
-    </div>
-  </section>
-
-  <section class="card" id="visits-card">
-    <h2>Visitors (last 30 days)</h2>
-    <div class="vs-sum" id="vs-sum"></div>
-    <div class="vs-chart" id="vs-chart" title="Visitors per day"></div>
-    <div class="vs-cols">
-      <div><h3>Most visited pages</h3><table class="tbl"><thead><tr><th>Page</th><th>Views</th><th>Visitors</th></tr></thead><tbody id="vs-pages"></tbody></table></div>
-      <div><h3>Where visitors came from</h3><table class="tbl"><thead><tr><th>Site</th><th>Visitors</th></tr></thead><tbody id="vs-refs"></tbody></table>
-        <div class="muted" style="font-size:12px;margin-top:6px">Tip: add <code>?utm_source=youtube</code> to links you post, so they show up here by name.</div></div>
     </div>
   </section>
 
@@ -165,21 +176,72 @@ async function copy(text) {
   catch (e) { prompt('Copy this:', text); }
 }
 
-async function loadVisits() {
-  const v = await api('/api/admin/visits');
-  const byDay = Object.fromEntries(v.days.map(d => [d.day, d])), sign = Object.fromEntries(v.signups.map(d => [d.day, d.n]));
-  const days = []; for (let i = 29; i >= 0; i--) days.push(new Date(Date.now() - i * 86400000).toISOString().slice(0, 10));
-  const sum = (list, k) => list.reduce((t, d) => t + ((byDay[d] || {})[k] || 0), 0);
-  const today = days.slice(-1), week = days.slice(-7);
-  const signs = list => list.reduce((t, d) => t + (sign[d] || 0), 0);
-  $('vs-sum').innerHTML = [['Visitors today', sum(today, 'visitors')], ['Visitors, 7 days', sum(week, 'visitors')], ['Visitors, 30 days', sum(days, 'visitors')],
-    ['Page views, 30 days', sum(days, 'views')], ['Sign-ups, 7 days', signs(week)], ['Sign-ups, 30 days', signs(days)]]
-    .map(([l, n]) => `<div><b>${n.toLocaleString()}</b><span>${l}</span></div>`).join('');
-  const max = Math.max(1, ...days.map(d => (byDay[d] || {}).visitors || 0));
-  $('vs-chart').innerHTML = days.map(d => { const n = (byDay[d] || {}).visitors || 0; return `<i style="height:${Math.round(100 * n / max)}%" title="${d}: ${n} visitors, ${(byDay[d] || {}).views || 0} views, ${sign[d] || 0} sign-ups"></i>`; }).join('');
-  $('vs-pages').innerHTML = v.pages.map(p => `<tr><td>${esc(p.path)}</td><td>${p.views}</td><td>${p.visitors}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No visits yet.</td></tr>';
-  $('vs-refs').innerHTML = v.refs.map(r => `<tr><td>${esc(r.ref)}</td><td>${r.visitors}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">No links from other sites yet.</td></tr>';
+// ---- dashboard (the numbers come from src/dashboard.js)
+const dash = { days: 30, admins: false };
+const nf = n => Number(n).toLocaleString(), some = (n, one, many = one + 's') => `${nf(n)} ${n === 1 ? one : many}`;
+const dayName = d => new Date(d + 'T00:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+async function loadDash() {
+  const box = $('dash'), want = JSON.stringify(dash);
+  for (const b of box.querySelectorAll('[data-days]')) b.setAttribute('aria-pressed', String(+b.dataset.days === dash.days));
+  box.classList.add('busy');
+  try {
+    const d = await api(`/api/admin/dashboard?days=${dash.days}${dash.admins ? '&admins=1' : ''}`);
+    if (want === JSON.stringify(dash)) showDash(d); // otherwise another choice was made meanwhile
+  } catch (e) { if (want === JSON.stringify(dash)) $('d-body').textContent = 'The numbers could not be loaded. Reload the page to try again.'; }
+  if (want === JSON.stringify(dash)) box.classList.remove('busy');
 }
+// A column for each day, or for each week when there are too many days to tell apart.
+function columns(series, key, words) {
+  const step = series.length > 31 ? 7 : 1, bars = [];
+  for (let end = series.length; end > 0; end -= step) { const part = series.slice(Math.max(0, end - step), end); bars.unshift({ from: part[0].day, to: part[part.length - 1].day, n: part.reduce((t, d) => t + d[key], 0) }); }
+  const most = Math.max(...bars.map(b => b.n)), mag = 10 ** Math.floor(Math.log10(Math.max(most, 1)));
+  const top = most <= 5 ? Math.max(most, 1) : [1, 2, 3, 4, 5, 6, 8, 10].map(k => k * mag).find(k => k >= most);
+  return `<div class="d-plot"><div class="d-y"><span>${nf(top)}</span><span>0</span></div><div class="d-cols">${bars.map(b => {
+    const when = b.from === b.to ? dayName(b.from) : `${dayName(b.from)} to ${dayName(b.to)}`, what = some(b.n, ...words);
+    return `<button type="button" data-tip="${esc(what)}" data-when="${esc(when)}" aria-label="${esc(when)}: ${esc(what)}">${b.n ? `<i style="height:${Math.max(3, 100 * b.n / top)}%"></i>` : ''}</button>`;
+  }).join('')}</div><div class="d-x"><span>${dayName(bars[0].from)}</span>${step > 1 ? '<span>each column is a week</span>' : ''}<span>today</span></div></div>`;
+}
+function showDash(d) {
+  const sum = k => d.series.reduce((t, x) => t + x[k], 0), players = sum('players'), games = sum('games'), guestGames = sum('guestGames'), visitors = sum('visitors');
+  const than = (n, was) => d.before ? ` ${n === was ? 'Same as' : n > was ? nf(n - was) + ' more than' : nf(was - n) + ' fewer than'} the ${d.days} days before.` : '';
+  const box = (title, n, sub, key, words) => `<div class="d-box"><h3>${title}</h3><div class="d-num">${nf(n)}</div><div class="d-sub">${sub}</div>${columns(d.series, key, words)}</div>`;
+  const used = d.features.map(f => {
+    const bits = [];
+    if (f.done || f.guests) bits.push(some(f.done + f.guests, f.one, f.many) + (f.players ? ` by ${some(f.players, 'player')}` : '') + (f.guests ? f.players ? ` and guests` : ' by guests' : ''));
+    return { ...f, did: bits.join('') };
+  }).sort((a, b) => (b.opened || 0) - (a.opened || 0) || (b.done + b.guests) - (a.done + a.guests));
+  const shown = used.filter(f => f.opened || f.did), idle = used.filter(f => !f.opened && !f.did).map(f => f.name), most = Math.max(1, ...used.map(f => f.opened || 0));
+  $('d-body').className = '';
+  $('d-body').innerHTML = `<div class="d-top">
+      ${box('New players', players, `${some(d.totalPlayers, 'player')} in all, ${nf(d.activePlayers)} active in these ${d.days} days.${than(players, d.before && d.before.players)}`, 'players', ['new player'])}
+      ${box('Games finished', games, `By players with an account.${guestGames ? ` Guests finished ${nf(guestGames)} more.` : ''}${d.adminGames ? ` ${some(d.adminGames, 'game')} by admins left out.` : ''}${than(games, d.before && d.before.games)}`, 'games', ['game'])}
+      ${box('Daily visitors, added up', visitors, `${nf(sum('more'))} looked at more than one page. Many of the others are probably robots.`, 'visitors', ['visitor'])}
+    </div>
+    <div id="d-feat"><h3>Which features people use</h3>
+      ${shown.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>Feature</th><th>Visitors who opened it</th><th>What they did</th></tr></thead><tbody>${shown.map(f =>
+        `<tr><td>${esc(f.name)}</td><td>${f.opened === null ? '<span class="muted">no page of its own</span>' : `<div class="d-bar">${f.opened ? `<i style="width:${Math.max(1, 75 * f.opened / most)}%"></i>` : ''}<span>${nf(f.opened)}</span></div>`}</td><td>${esc(f.did) || '<span class="muted">–</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing yet in these days.</p>'}
+      ${idle.length ? `<p class="d-note"><b>Not used in these ${d.days} days:</b> ${esc(idle.join(', '))}.</p>` : ''}
+      <p class="d-note">Someone who comes back on another day counts as a visitor again.${d.visitsSince ? ` Visits are counted since ${dayName(d.visitsSince)} and kept for 120 days.` : ''} Games and puzzles by guests, Puzzle Sprint runs and GIFs are counted since this dashboard was added, and never include admins.</p></div>
+    <div class="vs-cols d-more"><div><h3>Where visitors came from</h3><table class="tbl"><thead><tr><th>Site</th><th>Visitors</th></tr></thead><tbody>${d.refs.map(r => `<tr><td>${esc(r.ref)}</td><td>${nf(r.visitors)}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">No links from other sites yet.</td></tr>'}</tbody></table>
+        <p class="d-note">Tip: add <code>?utm_source=youtube</code> to links you post, so they show up here by name.</p></div>
+      <div><details><summary>All pages</summary><table class="tbl"><thead><tr><th>Page</th><th>Views</th><th>Visitors</th></tr></thead><tbody>${d.pages.map(p => `<tr><td>${p.page === '/board' ? '/ (the board)' : esc(p.page)}</td><td>${nf(p.views)}</td><td>${nf(p.visitors)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No visits yet.</td></tr>'}</tbody></table></details>
+        <details><summary>Day by day</summary><table class="tbl"><thead><tr><th>Day</th><th>New players</th><th>Games</th><th>Guest games</th><th>Visitors</th></tr></thead><tbody>${d.series.slice().reverse().map(x => `<tr><td>${dayName(x.day)}</td><td>${nf(x.players)}</td><td>${nf(x.games)}</td><td>${nf(x.guestGames)}</td><td>${nf(x.visitors)}</td></tr>`).join('')}</tbody></table></details></div></div>`;
+}
+$('dash').addEventListener('click', e => { const b = e.target.closest('[data-days]'); if (b) { dash.days = +b.dataset.days; loadDash(); } });
+$('d-admins').checked = false;
+$('d-admins').onchange = e => { dash.admins = e.target.checked; loadDash(); };
+function dashTip(e) {
+  const b = e.target.closest && e.target.closest('[data-tip]'), tip = $('d-tip');
+  if (!b || e.type === 'focusout') { tip.hidden = true; return; }
+  tip.replaceChildren(Object.assign(document.createElement('b'), { textContent: b.dataset.tip }), b.dataset.when);
+  tip.hidden = false;
+  const r = b.getBoundingClientRect(), w = tip.offsetWidth;
+  tip.style.left = Math.max(6, Math.min(document.documentElement.clientWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px';
+  tip.style.top = Math.max(6, r.top - tip.offsetHeight - 6) + 'px';
+}
+for (const t of ['pointerover', 'focusin', 'focusout']) $('dash').addEventListener(t, dashTip);
+$('dash').addEventListener('pointerleave', () => { $('d-tip').hidden = true; });
+window.addEventListener('scroll', () => { $('d-tip').hidden = true; }, { passive: true });
 async function loadVideoPuzzles() {
   const { puzzles } = await api('/api/admin/video-puzzles');
   $('vp-list').innerHTML = puzzles.map(v => `<tr${v.hidden ? ' style="opacity:.5"' : ''}><td>${esc(v.title)}</td><td><a href="/v/${v.id}" target="_blank">/v/${v.id}</a> <button class="small" type="button" data-vcopy="https://checkblitz.com/v/${v.id}">Copy link</button></td><td>${v.views}</td><td>${v.solves}</td><td><button class="small" type="button" data-vhide="${v.id}" data-h="${v.hidden ? 0 : 1}">${v.hidden ? 'Show' : 'Hide'}</button></td></tr>`).join('')
@@ -271,7 +333,7 @@ document.addEventListener('click', async e => {
 // ---- alerts: contact messages and errors
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
 let alertCounts = { msgs: 0, errs: 0, reps: 0 };
-function alertBadge() { const n = alertCounts.msgs + alertCounts.errs + alertCounts.reps; $('al-badge').innerHTML = n ? `<span class="badge">${n} new</span>` : ''; }
+function alertBadge() { const n = alertCounts.msgs + alertCounts.errs + alertCounts.reps; $('al-badge').innerHTML = n ? `<span class="badge">${n} new</span>` : ''; $('al-link').hidden = !n; $('al-link').textContent = some(n, 'new alert'); }
 const TOPIC = { help: 'Help', payment: 'Payment', refund: 'Refund', bug: 'Bug report', idea: 'Idea', other: 'Other' };
 function showMessages(d) {
   alertCounts.msgs = d.open; alertBadge();
@@ -387,7 +449,7 @@ $('gotw-weeks').addEventListener('click', async e => {
   const { user } = await api('/api/me');
   window.ME = user.username;
   $('me').textContent = 'Signed in as ' + user.username;
-  await Promise.all([loadCodes(), loadProCodes(), loadVideoPuzzles(), loadUsers(), loadVisits().catch(() => { $('vs-sum').textContent = 'Visitor stats are not available yet.'; }), loadAlerts().catch(() => {}), loadBackups().catch(() => {}), loadGotw().catch(() => {})]);
+  await Promise.all([loadCodes(), loadProCodes(), loadVideoPuzzles(), loadUsers(), loadDash(), loadAlerts().catch(() => {}), loadBackups().catch(() => {}), loadGotw().catch(() => {})]);
 })();
 </script>
 </body>
