@@ -87,7 +87,9 @@ const cpOf = (score, endgame) => score.type === 'mate'
 
 // lines: [{ score: {type, value}, pv: [uci, ...] }]; legal: () => [uci]; fullmove: the move number;
 // obvious: uci moves that are obvious in the position (see above). Returns a uci move or null.
-export function pickWeakMove(lines, legal, p, rnd = Math.random, fullmove = 99, endgame = false, obvious = []) {
+// like: how much the bot likes a move (uci -> centipawns), for bots with a style of their own (src/legends.js). It
+// only decides between moves of the same kind, so a bot with a taste goes wrong as often as one without.
+export function pickWeakMove(lines, legal, p, rnd = Math.random, fullmove = 99, endgame = false, obvious = [], like = null) {
   const opening = fullmove <= 10;
   if (obvious.length) {
     const good = lines.filter(l => l && l.pv && l.pv.length && l.score).map(l => ({ uci: l.pv[0], cp: cpOf(l.score, endgame) }));
@@ -99,7 +101,13 @@ export function pickWeakMove(lines, legal, p, rnd = Math.random, fullmove = 99, 
   if (!scored.length) return null;
   const best = Math.max(...scored.map(s => s.cp));
   for (const s of scored) s.loss = best - s.cp;
-  const pick = list => list[Math.floor(rnd() * list.length)].uci;
+  const choose = (list, weight) => {
+    const w = list.map(weight);
+    let x = rnd() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < list.length; i++) { x -= w[i]; if (x <= 0) return list[i].uci; }
+    return list[list.length - 1].uci;
+  };
+  const pick = list => like ? choose(list, s => Math.exp(like(s.uci) / 25)) : list[Math.floor(rnd() * list.length)].uci;
   const f = opening ? 0.5 : 1;
   const r = rnd();
   const huge = scored.filter(s => s.loss > 800);
@@ -117,8 +125,5 @@ export function pickWeakMove(lines, legal, p, rnd = Math.random, fullmove = 99, 
   }
   // A normal move, sometimes a small inaccuracy: never one that loses more than 1.5 pawns.
   const ok = scored.filter(s => s.loss < 150);
-  const w = ok.map(s => Math.exp(-s.loss / p.temp));
-  let x = rnd() * w.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < ok.length; i++) { x -= w[i]; if (x <= 0) return ok[i].uci; }
-  return ok[ok.length - 1].uci;
+  return choose(ok, s => Math.exp((like ? like(s.uci) / 25 : 0) - s.loss / p.temp));
 }

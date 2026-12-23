@@ -18,6 +18,8 @@ import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './w
 import { BOTS, bookMove, pickStyled } from './bots.js';
 import { STORY, bossElo, easierBy, localStory, setLocalStory } from './story-data.js';
 import { boss } from './story-bosses.js';
+import { LEGENDS, LEVELS, BOOK_PLIES, legendBookMove, pickLegendMove, saveLegend } from './legends.js';
+import { legendPicture } from './legend-art.js';
 import { RUNGS, localLadder, setLocalLadder } from './ladder-data.js';
 import { COURSE } from './school-core.js';
 import { loadCoach, syncCoachFromServer, coachSvg, coachLine, PERSONALITIES, STYLES } from './coach-avatar.js';
@@ -620,8 +622,8 @@ let me = null;           // logged-in user
 
 function save() {
   try {
-    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, bookOff, savedId, saveFailed, ratings } = state;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, bookOff, savedId, saveFailed, ratings }));
+    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, bookOff, savedId, saveFailed, ratings } = state;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, bookOff, savedId, saveFailed, ratings }));
   } catch (e) { /* storage unavailable */ }
 }
 function load() {
@@ -652,6 +654,7 @@ function load() {
       ladder: Number.isInteger(s.ladder) && RUNGS[s.ladder] ? s.ladder : null,
       school: s.school === true,
       story: STORY[s.story] ? s.story : null,
+      legend: LEGENDS[s.legend] ? s.legend : null,
       think: s.think === 'instant' ? 'instant' : 'human',
       ratings: s.ratings && typeof s.ratings === 'object' ? s.ratings : {},
       humanOpenings: s.humanOpenings !== false,
@@ -791,6 +794,10 @@ function humanBookMove() {
   return null;
 }
 
+// The openings of the three legends (src/legends.js), from their own games.
+let legendBook = null;
+const loadLegendBook = () => fetch('/data/legend-openings.json').then(r => r.json()).then(j => (legendBook = j)).catch(() => null);
+
 // ---------------------------------------------------------------- engine turns
 async function maybeEngineMove() {
   const { pos, outcome } = derived;
@@ -824,11 +831,12 @@ async function maybeEngineMove() {
       render(); return;
     }
   }
-  // Human openings: a move real players at this rating play here.
-  if (humanBookApplies()) {
+  const legend = legendOn();
+  // Human openings: a move real players at this rating play here. A legend plays its own.
+  if (legend ? derived.history.length < BOOK_PLIES : humanBookApplies()) {
     const ply = state.moves.length, token = moveToken;
-    if (!humanBook) { thinking = true; render(); await loadHumanBook(); thinking = false; }
-    const san = humanBookMove();
+    if (legend ? !legendBook : !humanBook) { thinking = true; render(); await (legend ? loadLegendBook() : loadHumanBook()); thinking = false; }
+    const san = legend ? legendBookMove(legendBook, legend, derived.pos, derived.history.length) : humanBookMove();
     const m = san && state.moves.length === ply && token === moveToken ? parseSan(derived.pos, san) : null;
     if (m) {
       thinking = true; render();
@@ -857,6 +865,7 @@ async function maybeEngineMove() {
   if (!engineIsReady()) return;
   thinking = true; render();
   const preset = strengthFor(state.preset, VARIANTS[state.variant].engine);
+  if (legend) Object.assign(preset, { limit: false, ms: WEAK_MS, weak: weakParams(preset.elo) }); // also at 2000
   const variety = VARIETY[state.variety];
   const plyAtStart = state.moves.length;
   const variantAtStart = state.variant;
@@ -893,6 +902,8 @@ async function maybeEngineMove() {
   } else if (bot && bot.style !== 'none' && !preset.weak) {
     // Bot personality: among the good moves, the one that suits its style.
     choice = pickStyled(res.lines, derived.pos, bot.style, derived.pos.turn, u => engineMove(derived.pos, u)) || res.bestmove;
+  } else if (legend) {
+    choice = pickLegendMove(legend, res.lines, legalAll, preset.elo, derived.pos, u => engineMove(derived.pos, u), isEndgame(derived.pos), obviousMoves(derived.pos, derived.history)) || res.bestmove;
   } else if (preset.weak) {
     // Below 2000: choose among Stockfish's top moves like a real player of that rating (see weak-play.js).
     choice = pickWeakMove(res.lines, legalAll, preset.weak, Math.random, derived.pos.fullmoves, isEndgame(derived.pos), obviousMoves(derived.pos, derived.history)) || res.bestmove;
@@ -1311,12 +1322,15 @@ function computeDropTargets(role) {
 function myTurn() { return !review && !derived.outcome && !thinking && (human() || derived.pos.turn === state.player); }
 
 // ---------------------------------------------------------------- bot personalities
-const currentBot = () => (human() ? null : state.bot === 'coach' ? coachBot() : (state.bot && BOTS[state.bot]) || ladderBot() || storyBot());
+const currentBot = () => (human() ? null : state.bot === 'coach' ? coachBot() : (state.bot && BOTS[state.bot]) || ladderBot() || storyBot() || legendBot());
 // A ladder rung with its own name (not one of the personality bots): plays like the normal bot of that rating.
 const ladderBot = () => { const r = Number.isInteger(state.ladder) ? RUNGS[state.ladder] : null; return r && !r.bot ? { name: r.name, icon: r.icon, elo: r.elo, style: 'none', desc: r.desc } : null; };
 // A boss of story mode (/story). The strength is the game's own, because the player can ask for an easier game.
 const bossPicture = (i, px) => `<svg viewBox="-10 -14 220 236" width="${px}" height="${px}" aria-hidden="true">${boss(STORY[i].piece)}</svg>`;
 const storyBot = () => { const s = STORY[state.story]; return s ? { name: s.name, icon: `<span class="mini-av boss">${bossPicture(state.story, 24)}</span>`, elo: DIFFICULTY[state.preset].elo, style: s.style, desc: s.place } : null; };
+// A bot in the style of a great player (/legends), at the level the player picked.
+const legendOn = () => (!human() && LEGENDS[state.legend] && state.variant === 'standard' ? state.legend : null);
+const legendBot = () => { const id = legendOn(), l = LEGENDS[id]; return l ? { name: l.bot, icon: `<span class="mini-av boss">${legendPicture(id, 24)}</span>`, elo: DIFFICULTY[state.preset].elo, style: 'none', desc: l.style } : null; };
 const coachOption = () => `<option value="coach">🧑‍🏫 Your coach${myCoach ? ': ' + escHtml(myCoach.name) + ' (' + myCoach.elo + ')' : ' (build one)'}</option>`;
 const botThink = () => { const b = currentBot(); return b && b.think ? b.think : state.think; };
 function renderBotCard() {
@@ -1540,7 +1554,7 @@ function startGame(variant, id, color, opts = {}) {
   Object.assign(state, {
     variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
-    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveFailed: false, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, evalUsed: false,
+    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveFailed: false, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, legend: LEGENDS[opts.legend] ? opts.legend : null, evalUsed: false,
     showEval: opts.mode === 'human' ? state.showEval : false, // hidden at the start of every game against the bots
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds, bot: opts.bot || null,
     bf: opts.bf ? { level: opts.bf, peeks: BF_LEVELS[opts.bf].peeks, recorded: false } : null,
@@ -1853,7 +1867,7 @@ async function saveGameToServer() {
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op ? op.name : null, pgn: pgnText(),
-    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined }),
+    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined }),
   };
   try {
     const r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -1924,7 +1938,7 @@ function openExplorer(g) {
   Object.assign(state, {
     variant: g.variant, posId: g.variant === 'chess960' ? -1 : 518, startFen: g.startFen, moves: [], player: 'white', flipped: false,
     tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: true, savedId: null, saveFailed: false, mode: 'explore', customOpening: null,
-    bf: null, odds: 'none', bot: null, ladder: null, school: false, story: null,
+    bf: null, odds: 'none', bot: null, ladder: null, school: false, story: null, legend: null,
     explore: { names: g.names, event: g.event || '', result: g.result || null, game: g.moves.slice(), notes: (g.notes || []).slice(), intro: g.intro || '', line: g.moves.slice(), idx: 0 },
   });
   gameNo++; coachPending = null; $('coach').hidden = true;
@@ -2624,9 +2638,10 @@ function renderLadderNote() {
   const el = $('ladder-note'); if (!el) return;
   el.classList.remove('story');
   const i = state.ladder;
-  const show = (Number.isInteger(i) || state.school && !!BOTS[state.bot] || !!STORY[state.story]) && !human() && !review && !exploring();
+  const show = (Number.isInteger(i) || state.school && !!BOTS[state.bot] || !!STORY[state.story] || !!legendOn()) && !human() && !review && !exploring();
   el.hidden = !show; if (!show) return;
   if (STORY[state.story]) return renderStoryNote(el);
+  if (legendOn()) return renderLegendNote(el);
   if (!Number.isInteger(i)) return renderSchoolNote(el);
   const r = RUNGS[i], next = RUNGS[i + 1];
   const res = ladderResult && ladderResult.ply === state.moves.length && derived.outcome ? ladderResult.kind : null;
@@ -2672,6 +2687,22 @@ function startStory(i, easier) {
   $('mode').value = 'engine'; if ($('bot')) $('bot').value = ''; renderBotCard();
   state.preset = 'e' + bossElo(i, easier); $('difficulty').value = state.preset;
   startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine', story: i });
+}
+// And for a game against a legend: who it is, and after the game an easier or harder one.
+function renderLegendNote(el) {
+  const id = state.legend, l = LEGENDS[id], elo = DIFFICULTY[state.preset].elo, at = LEVELS.indexOf(elo), o = derived.outcome, won = !!o && o.winner === state.player;
+  const play = (level, t) => level ? `<a href="/board?legend=${id}&level=${level}">${t}</a>` : '';
+  const says = !o ? `In the style of ${l.name}. ${l.text}` : won ? `You beat the ${l.bot} at level ${elo}!` : o.winner ? 'Not this time.' : 'A draw!';
+  const then = !o ? '' : (won ? play(LEVELS[at + 1], `Try level ${LEVELS[at + 1]} →`) + play(elo, 'Play again') : play(elo, 'Play again →') + (o.winner ? play(LEVELS[at - 1], 'Play an easier game') : '')) + '<a href="/legends">All legends</a>';
+  const html = `${legendPicture(id, 52)}<div><b>${l.bot} · level ${elo}</b><br>${says}${then ? `<div class="then">${then}</div>` : ''}</div>`;
+  el.classList.toggle('win', won); el.classList.add('story');
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+}
+function startLegend(id, level) {
+  $('mode').value = 'engine'; if ($('bot')) $('bot').value = ''; renderBotCard();
+  state.preset = 'e' + level; $('difficulty').value = state.preset;
+  saveLegend(id, level); loadLegendBook();
+  startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine', legend: id });
 }
 // Without an account the browser counts the islands; with one, the server does, from the saved games.
 function storyOnEnd() {
@@ -2793,10 +2824,10 @@ function beatenName(preset, ex = {}) {
   if (ex.opponent) return 'a friend'; // a picture can go anywhere, so it doesn't name the other player
   const rung = Number.isInteger(ex.ladder) ? RUNGS[ex.ladder] : null;
   const elo = DIFFICULTY[preset] && preset !== 'max' ? ` (${DIFFICULTY[preset].elo})` : '';
-  const name = ex.bot === 'coach' ? ex.coachName : BOTS[ex.bot] ? BOTS[ex.bot].name : rung && !rung.bot ? rung.name : STORY[ex.story] ? STORY[ex.story].name : null;
+  const name = ex.bot === 'coach' ? ex.coachName : BOTS[ex.bot] ? BOTS[ex.bot].name : rung && !rung.bot ? rung.name : STORY[ex.story] ? STORY[ex.story].name : LEGENDS[ex.legend] ? 'the ' + LEGENDS[ex.legend].bot : null;
   return name ? name + elo : preset === 'max' ? 'Stockfish Max' : elo ? 'Stockfish' + elo : 'Stockfish';
 }
-const gameExtra = () => ({ bot: state.bot, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, ladder: state.ladder, story: state.story, odds: state.odds });
+const gameExtra = () => ({ bot: state.bot, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, ladder: state.ladder, story: state.story, legend: state.legend, odds: state.odds });
 let lastWin = null; // the reviewed game on the board, so its accuracy is still there after closing the review
 let winAfterReview = false;
 const wonReview = rv => !!(rv && rv.done && rv.mine && (rv.gameId || !rv.names) && rv.outcome && rv.outcome.winner === rv.player);
@@ -3494,6 +3525,10 @@ function boot() {
   else if (STORY[q.get('story') - 1]) {
     history.replaceState(null, '', '/board');
     startStory(q.get('story') - 1, +q.get('easier'));
+  }
+  else if (LEGENDS[q.get('legend')]) {
+    history.replaceState(null, '', '/board');
+    startLegend(q.get('legend'), LEVELS.includes(+q.get('level')) ? +q.get('level') : 600);
   }
   else if (COURSE[q.get('school') - 1]) {
     history.replaceState(null, '', '/board');
