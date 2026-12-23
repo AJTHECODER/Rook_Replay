@@ -38,8 +38,9 @@ async function watch(context, baseURL, problems) {
 // ------------------------------------------------------------ accounts
 let count = 0;
 // Makes a new account and logs the page's browser window in to it. Returns the username.
-export async function newAccount(page, { admin = false } = {}) {
-  const username = `t${Date.now().toString(36)}${process.pid.toString(36)}${count++}`.slice(-20);
+// free: without the week of Pro that new accounts get.
+export async function newAccount(page, { admin = false, free = false } = {}) {
+  const username = `${free ? 'free' : 't'}${Date.now().toString(36)}${process.pid.toString(36)}${count++}`.slice(0, 20);
   await post(page, '/api/signup', { username, password: PASSWORD, code: admin ? 'TESTADMN' : 'TESTPLAY' });
   return username;
 }
