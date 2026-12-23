@@ -38,7 +38,7 @@ export const TALK = { lots: 'Talks a lot', some: 'Talks sometimes', quiet: 'Only
 
 export const DEFAULT_COACH = {
   v: 1, name: 'Coach Rook', personality: 'friendly', elo: 800, style: 'none', talk: 'some',
-  help: { warn: true, explain: true, praise: true, after: true },
+  help: { warn: true, rate: true, explain: true, praise: true, after: true },
   look: { kind: 'person', bg: '#7fb069', skin: '#f1c27d', face: 'round', hair: 'short', hairColor: '#4a2c17', eyes: 'dots', mouth: 'smile',
     facial: 'none', glasses: 'none', hat: 'none', top: 'sweater', topColor: '#2f80ed' },
 };
@@ -61,7 +61,7 @@ export function cleanCoach(c) {
     personality: PERSONALITIES[c.personality] ? c.personality : D.personality,
     style: STYLES[c.style] ? c.style : D.style,
     talk: TALK[c.talk] ? c.talk : D.talk,
-    help: { warn: h.warn !== false, explain: h.explain !== false, praise: h.praise !== false, after: h.after !== false },
+    help: { warn: h.warn !== false, rate: h.rate !== false, explain: h.explain !== false, praise: h.praise !== false, after: h.after !== false },
     look,
   };
 }
@@ -229,7 +229,7 @@ const P = {
     hello: ['Hi, I’m {name}! Let’s have a good game. I’ll help you as we go.', 'Hello! {name} here. Play your best, and I’ll point out the big things.'],
     warn: ['Wait a moment!', 'Hold on, let’s check this.', 'Careful here!'],
     praise: ['Nice move!', 'Good one!', 'Well played!', 'That’s a smart move.'],
-    great: ['Excellent! That’s the best move.', 'Wow, great find!', 'Brilliant thinking!'],
+    great: ['Excellent! That’s the best move.', 'Wow, great find!', 'That took real thought!'],
     after: ['Oops, that one hurt.', 'Hmm, that wasn’t your best.', 'That gave me a chance.'],
     capture: ['I’ll take your {piece}.', 'Thanks, I’ll take that {piece}.'],
     check: ['Check! Keep your king safe.', 'Check! What will you do?'],
