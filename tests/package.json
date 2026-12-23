@@ -1,0 +1,12 @@
+{
+  "name": "checkblitz-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "wrangler": "^4.177.0"
+  }
+}

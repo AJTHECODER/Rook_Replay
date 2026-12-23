@@ -1,0 +1,41 @@
+// On a phone, dragging a piece must move the piece, not scroll the page.
+import { devices } from '@playwright/test';
+import { test, expect, asGuest, centre, pieceOn, square } from './helpers.mjs';
+import { boards } from './boards.mjs';
+
+const { viewport, userAgent, deviceScaleFactor } = devices['iPhone 15'];
+test.use({ viewport, userAgent, deviceScaleFactor, isMobile: true, hasTouch: true });
+
+async function fingerDrag(page, from, to) {
+  const touch = await page.context().newCDPSession(page);
+  const a = await centre(page, from), b = await centre(page, to);
+  const send = (type, touchPoints) => touch.send('Input.dispatchTouchEvent', { type, touchPoints });
+  await send('touchStart', [a]);
+  for (let i = 1; i <= 10; i++) await send('touchMove', [{ x: a.x + (b.x - a.x) * i / 10, y: a.y + (b.y - a.y) * i / 10 }]);
+  await send('touchEnd', []);
+}
+
+// A pawn or knight move up the board that every one of these positions allows.
+for (const [name, from, to] of [
+  ['game against a bot', 'a2', 'a4'], ['analysis board', 'a2', 'a4'], ['opening repertoire', 'a2', 'a4'],
+  ['game against a friend', 'a2', 'a4'],
+]) test(`${name}: a finger drag moves the piece and not the page`, async ({ page, friend }) => {
+  await boards[name](page, friend);
+  await square(page, 'd4').evaluate(el => el.scrollIntoView({ block: 'center' }));
+  const pawn = await pieceOn(page, from), before = await page.evaluate(() => scrollY);
+  expect(pawn).not.toBe('');
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), 'the page can scroll').toBeGreaterThan(100);
+  await fingerDrag(page, from, to);
+  await expect.poll(() => pieceOn(page, to)).toBe(pawn);
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+});
+
+// Boards where only the right answer stays on the board: check that the finger belongs to the board.
+for (const url of ['/', '/analysis', '/lessons', '/puzzles', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz']) {
+  test(`${url}: the board keeps the finger`, async ({ page }) => {
+    await asGuest(page);
+    await page.goto(url);
+    await expect(page.locator('#board')).toHaveCSS('touch-action', 'none');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'page wider than the phone').toBeLessThanOrEqual(0);
+  });
+}

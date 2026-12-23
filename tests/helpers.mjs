@@ -1,0 +1,83 @@
+import { test as base, expect } from '@playwright/test';
+
+// Every page in every test is watched: a script error, a missing file or a server error fails the test,
+// and nothing outside the private copy of the site can be reached.
+// A test that causes such a problem on purpose lists it: test.use({ expectedProblems: [/.../] }).
+export const test = base.extend({
+  expectedProblems: [[], { option: true }],
+  context: async ({ context, baseURL, expectedProblems }, use) => {
+    const problems = [];
+    await watch(context, baseURL, problems);
+    await use(context);
+    expect(problems.filter(p => !expectedProblems.some(r => r.test(p))), 'problems on the page').toEqual([]);
+  },
+  // A second player, in their own browser window.
+  friend: async ({ browser, baseURL, contextOptions }, use) => {
+    const context = await browser.newContext({ ...contextOptions, baseURL, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+    const problems = [];
+    await watch(context, baseURL, problems);
+    await use(await context.newPage());
+    await context.close();
+    expect(problems, 'problems on the second player’s page').toEqual([]);
+  },
+});
+export { expect };
+
+async function watch(context, baseURL, problems) {
+  await context.route(url => /^https?:$/.test(url.protocol) && url.origin !== baseURL, route => route.abort());
+  // The site asks Lichess's tablebase server for these; answer here instead.
+  await context.route('**/api/tablebase?*', route => route.fulfill({ json: { category: 'win', dtz: 1, dtm: 15, checkmate: false, stalemate: false, insufficient_material: false, moves: [] } }));
+  context.on('weberror', e => problems.push('script error: ' + e.error().message));
+  context.on('request', r => { if (new URL(r.url()).pathname === '/api/errors') problems.push('reported by the site: ' + r.postData()); });
+  context.on('response', r => {
+    if (!r.url().startsWith(baseURL)) return;
+    if (r.status() >= 500 || r.status() === 404) problems.push(`${r.status()} for ${r.url().slice(baseURL.length)}`);
+  });
+}
+
+// ------------------------------------------------------------ accounts
+let count = 0;
+// Makes a new account and logs the page's browser window in to it. Returns the username.
+export async function newAccount(page, { admin = false } = {}) {
+  const username = `t${Date.now().toString(36)}${process.pid.toString(36)}${count++}`.slice(-20);
+  await post(page, '/api/signup', { username, password: PASSWORD, code: admin ? 'TESTADMN' : 'TESTPLAY' });
+  return username;
+}
+export const PASSWORD = 'a-test-password';
+export async function post(page, url, data = {}) {
+  const r = await page.request.post(url, { data });
+  expect(r.ok(), `${url} answered ${r.status()}: ${await r.text()}`).toBe(true);
+  return r.json();
+}
+// "Play now" without an account.
+export const asGuest = page => page.request.get('/guest', { maxRedirects: 0 });
+
+// ------------------------------------------------------------ boards
+// The full boards name their squares (data-sq="e1"); the small puzzle boards number them (data-s="4").
+export function square(page, name) {
+  const n = 'abcdefgh'.indexOf(name[0]) + 8 * (name[1] - 1);
+  return page.locator(`#board .sq[data-sq="${name}"], #board .mp-sq[data-s="${n}"]`);
+}
+export async function tap(page, from, to) {
+  await square(page, from).click();
+  await square(page, to).click();
+}
+// Where a square is on the screen. Read in one go: the boards are redrawn often, which replaces their squares.
+export const centre = (page, name) => page.evaluate(name => {
+  const b = document.querySelector(`#board .sq[data-sq="${name}"]`).getBoundingClientRect();
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}, name);
+export async function drag(page, from, to) {
+  await page.locator('#board').scrollIntoViewIfNeeded();
+  const a = await centre(page, from), b = await centre(page, to);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 });
+  await page.mouse.move(b.x, b.y, { steps: 4 });
+  await page.mouse.up();
+}
+// The picture of the piece on a square, or '' if it is empty.
+export const pieceOn = (page, name) => square(page, name).evaluate(el => {
+  const big = el.querySelector('.pc'), small = el.querySelector('img');
+  return big ? big.style.backgroundImage : small ? small.getAttribute('src') : '';
+});
