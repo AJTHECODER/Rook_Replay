@@ -120,7 +120,7 @@ function render() {
   const over = S.status === 'finished' || S.status === 'aborted';
   $('over').hidden = !over;
   $('tour-link').hidden = !S.tournament;
-  if (S.tournament) $('tour-link').innerHTML = `🏆 Tournament game: <a href="/tournaments/${esc(S.tournament.id)}">${esc(S.tournament.name)}</a>${over ? ' · <b>see the standings</b>' : ''}`;
+  if (S.tournament) $('tour-link').innerHTML = `${S.tournament.battle ? '⚔️ Team battle' : '🏆 Tournament'} game: <a href="/tournaments/${esc(S.tournament.id)}">${esc(S.tournament.name)}</a>${over ? ` · <b>see the ${S.tournament.battle ? 'score' : 'standings'}</b>` : ''}`;
   // A room challenge is answered in the room, so its link isn't for sending to others.
   if (S.room) {
     $('invite').hidden = true;
