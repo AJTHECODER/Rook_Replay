@@ -1,5 +1,5 @@
 // CheckBlitz: friend tournaments (round robin). /tournaments lists yours and makes new ones;
-// /tournaments/<id> shows the players, standings and games. Games are ordinary online games (/play/<id>).
+// /tournaments/<id> shows the players, standings and games, or a team battle between two rooms. Games are ordinary online games (/play/<id>).
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TCS = [['3+2', '3 + 2'], ['5+0', '5 min'], ['5+3', '5 + 3'], ['10+0', '10 min'], ['10+5', '10 + 5'], ['15+10', '15 + 10'], ['30+0', '30 min'], ['0+0', 'No clock']];
@@ -30,7 +30,7 @@ async function home() {
   try {
     const j = await api('/api/tournaments');
     const label = { joining: 'Waiting for players', playing: 'In progress', finished: 'Finished' };
-    $('mine').innerHTML = j.tournaments.map(t => `<div class="t"><span><b>${esc(t.name)}</b><br><span class="muted small">${t.players} players · ${tcText(t.base, t.inc)}${t.variant === 'chess960' ? ' · 960' : ''}</span></span>
+    $('mine').innerHTML = j.tournaments.map(t => `<div class="t"><span><b>${t.battle ? '⚔️ ' : ''}${esc(t.name)}</b><br><span class="muted small">${t.battle ? 'Team battle · ' : ''}${t.players} players · ${tcText(t.base, t.inc)}${t.variant === 'chess960' ? ' · 960' : ''}</span></span>
       <span class="row" style="margin:0"><span class="tag ${t.status}">${label[t.status]}</span><a class="btn" href="/tournaments/${t.id}">Open</a></span></div>`).join('')
       || '<span class="muted small">No tournaments yet. Make one above, or ask a friend for their tournament link.</span>';
   } catch (e) { $('mine').textContent = e.message; }
@@ -41,6 +41,9 @@ let T = null, pollT = null;
 const tid = () => location.pathname.split('/')[2];
 function render() {
   const t = T;
+  $('tour').hidden = !!t.battle; $('battle').hidden = !t.battle;
+  if (t.battle) return renderBattle();
+  if (t.room) $('t-back').innerHTML = `<a href="/rooms/${t.room.id}">← ${esc(t.room.name)}</a>`;
   document.title = t.name + ' · CheckBlitz';
   $('t-name').textContent = '🏆 ' + t.name;
   const label = { joining: 'Waiting for players to join', playing: 'In progress', finished: 'Finished' }[t.status];
@@ -61,7 +64,7 @@ function render() {
     $('b-leave').onclick = () => act('leave');
   } else jb.hidden = true;
 
-  $('t-invite').hidden = t.status !== 'joining';
+  $('t-invite').hidden = t.status !== 'joining' || t.inRoom; // a room's tournament is for the people in the room
   $('t-url').value = location.origin + '/tournaments/' + t.id;
 
   // Standings
@@ -69,14 +72,14 @@ function render() {
 
   // Creator controls
   const ad = $('t-admin');
-  if (t.isCreator && t.status !== 'finished') {
+  if (t.canRun && t.status !== 'finished') {
     ad.hidden = false;
     ad.innerHTML = t.status === 'joining'
       ? `<h2>Start</h2><div class="small">When everyone has joined, start the tournament. It needs at least 3 players.${t.players.length >= 3 ? ` There will be ${games(t.players.length, t.double)} games.` : ''}</div>
          <div class="row"><button class="primary" id="b-start"${t.players.length < 3 ? ' disabled' : ''}>Start the tournament</button><button class="danger" id="b-cancel">Cancel tournament</button></div>`
       : `<h2>Finish early</h2><div class="small">The tournament finishes by itself when all games are over. You can also end it now: games that haven't started are cancelled.</div><div class="row"><button class="danger" id="b-finish">End the tournament now</button></div>`;
     if ($('b-start')) $('b-start').onclick = () => act('start');
-    if ($('b-cancel')) $('b-cancel').onclick = async () => { if (!confirm('Cancel this tournament? Everyone who joined is removed.')) return; await api(`/api/tournaments/${t.id}/finish`, {}); location.href = '/tournaments'; };
+    if ($('b-cancel')) $('b-cancel').onclick = async () => { if (!confirm('Cancel this tournament? Everyone who joined is removed.')) return; act('finish'); };
     if ($('b-finish')) $('b-finish').onclick = () => { if (confirm('End the tournament now?')) act('finish'); };
   } else ad.hidden = true;
 
@@ -84,22 +87,63 @@ function render() {
   if (!t.games.length) {
     $('t-games').innerHTML = `<span class="muted small">${t.status === 'joining' ? 'The games appear here when the tournament starts. Players: ' + t.players.map(esc).join(', ') : 'No games.'}</span>`;
   } else {
-    const rounds = [...new Set(t.games.map(g => g.round))].sort((a, b) => a - b);
-    const myNext = t.games.find(g => g.mine && g.status === 'active');
-    $('t-games').innerHTML = (myNext ? `<div class="row" style="margin:0 0 6px"><a class="btn primary" href="/play/${myNext.id}">▶ Play your next game: ${esc(myNext.white === t.you ? myNext.black : myNext.white)}</a></div>` : '')
-      + rounds.map(r => `<div class="round">Round ${r}</div>` + t.games.filter(g => g.round === r).map(g => {
-        const res = g.status === 'finished' ? (g.result === '1/2-1/2' ? '½–½' : g.result.replace('-', '–')) : g.status === 'aborted' ? '—' : g.plies >= 2 ? '…' : 'vs';
-        const link = g.status === 'active' ? (g.mine ? `<a class="btn${g.plies < 2 ? ' primary' : ''}" href="/play/${g.id}">${g.plies < 2 ? 'Play' : 'Continue'}</a>` : g.plies >= 2 ? `<a class="btn" href="/play/${g.id}">Watch</a>` : '<span class="muted small">Not started</span>')
-          : g.status === 'aborted' ? '<span class="muted small">Not played</span>' : `<a class="btn" href="/play/${g.id}">View</a>`;
-        return `<div class="g ${g.mine ? 'mine' : ''}"><span>⚪ ${esc(g.white)}</span><span class="res">${res}</span><span>⚫ ${esc(g.black)}</span><span style="margin-left:auto">${link}</span></div>`;
-      }).join('')).join('');
+    $('t-games').innerHTML = gamesHtml(t);
   }
 }
+function gamesHtml(t) {
+  const rounds = [...new Set(t.games.map(g => g.round))].sort((a, b) => a - b);
+  const myNext = t.games.find(g => g.mine && g.status === 'active');
+  return (myNext ? `<div class="row" style="margin:0 0 6px"><a class="btn primary" href="/play/${myNext.id}">▶ Play your next game: ${esc(myNext.white === t.you ? myNext.black : myNext.white)}</a></div>` : '')
+    + rounds.map(r => `<div class="round">Round ${r}</div>` + t.games.filter(g => g.round === r).map(g => {
+      const res = g.status === 'finished' ? (g.result === '1/2-1/2' ? '½–½' : g.result.replace('-', '–')) : g.status === 'aborted' ? '—' : g.plies >= 2 ? '…' : 'vs';
+      const link = g.status === 'active' ? (g.mine ? `<a class="btn${g.plies < 2 ? ' primary' : ''}" href="/play/${g.id}">${g.plies < 2 ? 'Play' : 'Continue'}</a>` : g.plies >= 2 ? `<a class="btn" href="/play/${g.id}">Watch</a>` : '<span class="muted small">Not started</span>')
+        : g.status === 'aborted' ? '<span class="muted small">Not played</span>' : `<a class="btn" href="/play/${g.id}">View</a>`;
+      return `<div class="g ${g.mine ? 'mine' : ''}"><span>⚪ ${esc(g.white)}</span><span class="res">${res}</span><span>⚫ ${esc(g.black)}</span><span style="margin-left:auto">${link}</span></div>`;
+    }).join('')).join('');
+}
 const games = (n, dbl) => n * (n - 1) / 2 * (dbl ? 2 : 1);
-async function act(action) {
+// ---------------------------------------------------------------- a team battle between two rooms
+function renderBattle() {
+  const t = T, [a, b] = t.teams, going = t.status !== 'joining';
+  document.title = t.name + ' · CheckBlitz';
+  $('b-back').innerHTML = t.room ? `<a href="/rooms/${t.room.id}">← ${esc(t.room.name)}</a>` : '<a href="/tournaments">← All tournaments</a>';
+  $('b-a').textContent = a.name; $('b-b').textContent = b.name || 'Your room?';
+  $('b-score').textContent = going ? `${half(a.score)} – ${half(b.score)}` : 'vs';
+  $('b-sub').textContent = `Team battle · ${tcText(t.base, t.inc)}${t.variant === 'chess960' ? ' · Chess960' : ''} · ${t.perPlayer === 1 ? '1 game' : t.perPlayer + ' games'} each`
+    + (t.status === 'playing' ? ` · until ${new Date(t.ends).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : '');
+  $('b-winner').hidden = t.status !== 'finished';
+  $('b-winner').textContent = a.score === b.score ? 'It’s a draw!' : `🏆 ${(a.score > b.score ? a : b).name} won!`;
+
+  const box = $('b-box'), typing = $('b-room') && $('b-room').value;
+  box.hidden = going;
+  if (!going) {
+    const mine = t.teams.filter(x => x.yours), few = mine.some(x => x.players.length < t.teamMin);
+    let h = '';
+    if (t.waiting && t.choices.length) h += `<h2>Do you want to play?</h2><div>Choose your room to play against <b>${esc(a.name)}</b>${a.owner ? ` (made by ${esc(a.owner)})` : ''}. Then people in your room can join your team. The two teams see each other’s usernames, but not each other’s chat.</div>
+      <div class="row"><select id="b-room" aria-label="Your room" style="width:auto;max-width:100%">${t.choices.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select><button class="primary" data-b="accept">Play with this room</button></div>`;
+    else if (t.waiting && t.outside) h += `<h2>A team battle</h2><div><b>${esc(a.name)}</b> is looking for another room to play against. Only someone who has made a room can say yes: send them this link, or make a room and then open this link again.</div><div class="row"><a class="btn primary" href="/rooms">Make a room</a></div>`;
+    else if (t.waiting) h += '<h2>Waiting for another room</h2><div>Send the link to this page to someone who has made another room.</div>';
+    else h += `<h2>Getting ready</h2><div>${t.teams.some(x => x.ready) ? t.teams.filter(x => x.ready).map(x => esc(x.name)).join(' and ') + ' is ready. ' : ''}The games begin when both teams are ready. Each team needs at least ${t.teamMin} players.</div>`;
+    const btn = [];
+    if (!t.joined) for (const [i, x] of t.teams.entries()) if (x.member) btn.push(`<button class="primary" data-b="join" data-team="${i}">Play for ${esc(x.name)}</button>`);
+    if (!t.waiting && mine.some(x => !x.ready)) btn.push(`<button class="primary" data-b="ready"${few ? ' disabled' : ''}>Our team is ready</button>`);
+    if (t.joined) btn.push('<button data-b="leave">Step out</button>');
+    if (mine.length) btn.push('<button class="danger" data-b="finish">Cancel the battle</button>');
+    box.innerHTML = h + (btn.length ? `<div class="row">${btn.join('')}</div>` : '');
+    if (typing && $('b-room')) $('b-room').value = typing;
+    box.querySelectorAll('[data-b]').forEach(x => x.onclick = () => {
+      if (x.dataset.b === 'finish' && !confirm('Cancel this team battle?')) return;
+      act(x.dataset.b, { team: +x.dataset.team || 0, room: $('b-room') ? $('b-room').value : undefined });
+    });
+  }
+  $('b-more').hidden = !!t.outside;
+  $('b-teams').innerHTML = t.teams.filter(x => x.name).map(x => `<section class="card"><h2>${esc(x.name)}${going ? ` · ${half(x.score)}` : x.ready ? ' · ready ✓' : ''}</h2>${x.players.length ? `<table class="tbl"><thead><tr><th>Player</th><th class="n">Played</th><th class="n">W</th><th class="n">D</th><th class="n">L</th><th class="n">Points</th></tr></thead><tbody>${x.players.map(p => `<tr class="${p.name === t.you ? 'me' : ''}"><td><a href="/profile?u=${encodeURIComponent(p.name)}">${esc(p.name)}</a></td><td class="n">${p.played}</td><td class="n">${p.w}</td><td class="n">${p.d}</td><td class="n">${p.l}</td><td class="n pts">${half(p.pts)}</td></tr>`).join('')}</tbody></table>` : '<span class="muted small">Nobody has joined yet.</span>'}</section>`).join('');
+  $('b-games').innerHTML = t.games.length ? gamesHtml(t) : '<span class="muted small">The games appear here when both teams are ready.</span>';
+}
+async function act(action, body) {
   try {
-    const j = await api(`/api/tournaments/${tid()}/${action}`, {});
-    if (j.deleted) { location.href = '/tournaments'; return; }
+    const j = await api(`/api/tournaments/${tid()}/${action}`, body || {});
+    if (j.deleted) { location.href = T.room ? '/rooms/' + T.room.id : '/tournaments'; return; }
     T = j; render();
   } catch (e) { alert(e.message); }
 }

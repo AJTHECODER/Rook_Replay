@@ -31,7 +31,7 @@ const FEATURES = [
   { name: 'Bot ladder', pages: ['/ladder'] },
   { name: 'Play a friend', pages: ['/play', '/play/*'], ...games(ONLINE) },
   { name: 'Rooms', pages: ['/rooms', '/rooms/*', '/room/*'] },
-  { name: 'Friend tournaments', pages: ['/tournaments', '/tournaments/*'], table: 'tournaments', t: 'created_at', user: 'creator_id', done: 'tournament' },
+  { name: 'Tournaments and team battles', pages: ['/tournaments', '/tournaments/*'], table: 'tournaments', t: 'created_at', user: 'creator_id', done: 'tournament or battle started', plural: 'tournaments and battles started' },
   { name: 'Weekly challenge', pages: ['/challenge'] },
   { name: 'Leaderboards', pages: ['/leaderboard'] },
   { name: 'Bughouse', pages: ['/bughouse'], ...games("variant = 'bughouse'") },
