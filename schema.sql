@@ -171,3 +171,15 @@ CREATE TABLE IF NOT EXISTS league_results (season TEXT NOT NULL, user_id INTEGER
 CREATE INDEX IF NOT EXISTS idx_league_results_user ON league_results(user_id, season);
 CREATE INDEX IF NOT EXISTS idx_games_created ON games(created_at);
 CREATE INDEX IF NOT EXISTS idx_puzzle_attempts_created ON puzzle_attempts(created_at);
+
+-- Friend tournaments, room tournaments (room_id) and team battles between two rooms (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS tournaments (id TEXT PRIMARY KEY, name TEXT NOT NULL, creator_id INTEGER NOT NULL, status TEXT NOT NULL, variant TEXT NOT NULL,
+  base_ms INTEGER NOT NULL, inc_ms INTEGER NOT NULL, max_players INTEGER NOT NULL, double INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER, room_id TEXT);
+CREATE INDEX IF NOT EXISTS idx_tournaments_room ON tournaments(room_id);
+CREATE TABLE IF NOT EXISTS tournament_players (t_id TEXT NOT NULL, user_id INTEGER NOT NULL, joined_at INTEGER NOT NULL, team INTEGER, PRIMARY KEY (t_id, user_id));
+CREATE INDEX IF NOT EXISTS idx_tplayers_user ON tournament_players(user_id);
+CREATE TABLE IF NOT EXISTS tournament_games (game_id TEXT PRIMARY KEY, t_id TEXT NOT NULL, round INTEGER NOT NULL, white_id INTEGER NOT NULL, black_id INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_tgames_t ON tournament_games(t_id);
+CREATE TABLE IF NOT EXISTS team_battles (t_id TEXT PRIMARY KEY, room_b TEXT, name_a TEXT NOT NULL, name_b TEXT, games INTEGER NOT NULL, days INTEGER NOT NULL,
+  ready_a INTEGER NOT NULL DEFAULT 0, ready_b INTEGER NOT NULL DEFAULT 0, ends_at INTEGER);
+CREATE INDEX IF NOT EXISTS idx_team_battles_b ON team_battles(room_b);

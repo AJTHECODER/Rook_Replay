@@ -37,6 +37,7 @@ label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
 .g { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 8px; border-radius:8px; font-size:14px; }
 .g:nth-child(odd) { background:rgba(127,127,127,.07); } .g.mine { outline:1px solid rgba(127,176,105,.5); }
 .g .res { font-weight:800; font-variant-numeric:tabular-nums; min-width:62px; text-align:center; }
+.score { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:14px; align-items:center; text-align:center; font-size:18px; font-weight:700; margin:12px 0 4px; overflow-wrap:anywhere; } .score b { font-size:36px; white-space:nowrap; }
 .invite input { margin:6px 0; }
 .winner { font-size:18px; font-weight:800; color:var(--gold); margin:4px 0 0; }
 [hidden] { display:none !important; }
@@ -61,8 +62,17 @@ label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
     <section class="card"><h2>Your tournaments</h2><div class="list" id="mine"><span class="muted small">Loading…</span></div></section>
   </div>
 
+  <div id="battle" hidden>
+    <div class="small" id="b-back"></div>
+    <div class="score"><span id="b-a"></span><b id="b-score"></b><span id="b-b"></span></div>
+    <div class="muted" id="b-sub" style="text-align:center"></div>
+    <div id="b-winner" class="winner" style="text-align:center" hidden></div>
+    <section class="card" id="b-box" style="margin-top:12px" hidden></section>
+    <div class="layout" id="b-more" style="margin-top:12px"><div id="b-teams"></div><section class="card"><h2>Games</h2><div id="b-games"></div></section></div>
+  </div>
+
   <div id="tour" hidden>
-    <div class="small"><a href="/tournaments">← All tournaments</a></div>
+    <div class="small" id="t-back"><a href="/tournaments">← All tournaments</a></div>
     <h1 id="t-name"></h1>
     <div class="muted" id="t-sub"></div>
     <div id="t-winner" class="winner" hidden></div>
