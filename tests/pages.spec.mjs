@@ -2,7 +2,7 @@
 import { test, expect, newAccount, asGuest } from './helpers.mjs';
 
 const EVERYONE = ['/', '/login', '/privacy', '/credits', '/terms', '/refunds', '/contact', '/game-of-the-week', '/gif', '/games', '/embed', '/embed/daily', '/openings/', '/learn/'];
-const GUEST = ['/', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/puzzles', '/lessons', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis'];
+const GUEST = ['/', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis'];
 const ACCOUNT = ['/stats', '/database', '/bughouse', '/profile', '/settings', '/friends', '/achievements', '/blindfold', '/report', '/training', '/repertoire', '/play', '/tournaments', '/rooms'];
 
 async function opens(page, path) {

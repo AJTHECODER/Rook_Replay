@@ -167,6 +167,14 @@ CREATE TABLE IF NOT EXISTS training (user_id INTEGER NOT NULL, day TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT, created_at INTEGER NOT NULL, seen_at INTEGER);
 CREATE INDEX IF NOT EXISTS idx_notices_user ON notices(user_id, seen_at);
 
+-- Season leagues: the result of each month that is over (also created automatically by the Worker). Points for the
+-- month being played are added up from games, puzzle_attempts and daily_puzzle; see src/leagues.js.
+CREATE TABLE IF NOT EXISTS league_seasons (season TEXT PRIMARY KEY, players INTEGER NOT NULL, closed_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS league_results (season TEXT NOT NULL, user_id INTEGER NOT NULL, league INTEGER NOT NULL, points INTEGER NOT NULL, place INTEGER, reached INTEGER NOT NULL, PRIMARY KEY (season, user_id));
+CREATE INDEX IF NOT EXISTS idx_league_results_user ON league_results(user_id, season);
+CREATE INDEX IF NOT EXISTS idx_games_created ON games(created_at);
+CREATE INDEX IF NOT EXISTS idx_puzzle_attempts_created ON puzzle_attempts(created_at);
+
 -- Friend tournaments, room tournaments (room_id) and team battles between two rooms (also created automatically by the Worker).
 CREATE TABLE IF NOT EXISTS tournaments (id TEXT PRIMARY KEY, name TEXT NOT NULL, creator_id INTEGER NOT NULL, status TEXT NOT NULL, variant TEXT NOT NULL,
   base_ms INTEGER NOT NULL, inc_ms INTEGER NOT NULL, max_players INTEGER NOT NULL, double INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER, room_id TEXT);
