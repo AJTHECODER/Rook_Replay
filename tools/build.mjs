@@ -6,7 +6,7 @@ import { createHash } from 'crypto';
 const PWA_HEAD = readFileSync('../src/pwa-head.html', 'utf8');
 // The menu bar (src/nav.html) goes at the top of every page except the logged-out ones and the full-screen clock.
 const NAV = readFileSync('../src/nav.html', 'utf8');
-const NO_NAV = ['login.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'clock.html', 'share.html', 'embed.html'];
+const NO_NAV = ['login.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'clock.html', 'share.html', 'embed.html', 'tour.html'];
 const withNav = (html, name) => NO_NAV.includes(name) ? html : html.replace(/<body[^>]*>/, m => m + '\n' + NAV);
 const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </head>'); return html.replace('</head>', () => PWA_HEAD + '</head>'); };
 
@@ -95,7 +95,7 @@ await page('gif.js', 'gif.html', 'gif.html');
 await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');
 await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
-for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html']) writeFileSync('../public/' + f, withNav(withPwa(readFileSync('../src/' + f, 'utf8')), f));
+for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'welcome.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html']) writeFileSync('../public/' + f, withNav(withPwa(readFileSync('../src/' + f, 'utf8')), f));
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',
@@ -119,7 +119,8 @@ copyFileSync('../src/openings-data.json', '../public/data/openings.json');
 {
   const { buildOpeningPages } = await import('./opening-pages.mjs');
   const { buildLearnPages } = await import('./learn-pages.mjs');
-  const urls = ['/', '/games', '/challenge', ...Object.values(SEO).map(x => x[0]), '/openings/', '/privacy', '/credits', '/terms', '/refunds', '/contact', '/game-of-the-week', '/vision', '/opening-quiz', ...buildOpeningPages('../src/openings-data.json', '../public/openings').slice(1), ...(await buildLearnPages('../public/learn'))];
+  const urls = ['/', '/tour', '/games', '/challenge', '/embed', ...Object.values(SEO).map(x => x[0]), '/openings/', '/privacy', '/credits', '/terms', '/refunds', '/contact', ...buildOpeningPages('../src/openings-data.json', '../public/openings').slice(1), ...(await buildLearnPages('../public/learn'))];
+  if (new Set(urls).size !== urls.length) throw new Error('sitemap lists a page twice');
   writeFileSync('../public/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.map(u => `  <url><loc>https://checkblitz.com${u}</loc></url>`).join('\n') + '\n</urlset>\n');
 }

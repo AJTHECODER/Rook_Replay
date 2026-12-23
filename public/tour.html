@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1e23">
+<title>CheckBlitz tour: every way to play and learn chess, in 3 minutes</title>
+<meta name="description" content="A 3-minute video tour of CheckBlitz: play Stockfish at your level, review your games, turn mistakes into puzzles, take lessons and practise endgames.">
+<link rel="canonical" href="__ORIGIN__/tour">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CheckBlitz">
+<meta property="og:title" content="CheckBlitz tour: every way to play and learn chess, in 3 minutes">
+<meta property="og:description" content="A 3-minute video tour of CheckBlitz: play Stockfish at your level, review your games, turn mistakes into puzzles, take lessons and practise endgames.">
+<meta property="og:url" content="__ORIGIN__/tour">
+<meta property="og:image" content="__ORIGIN__/landing/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<!-- Tells Google about the video. Google only lists a video from a page that is mainly about it, so the tour has this page as well as its place on the home page. -->
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "VideoObject",
+ "name": "CheckBlitz tour: every way to play and learn chess, in 3 minutes",
+ "description": "A 3-minute video tour of CheckBlitz: play Stockfish at your level, review your games, turn mistakes into puzzles, take lessons and practise endgames.",
+ "thumbnailUrl": "__ORIGIN__/landing/tour.webp",
+ "uploadDate": "2026-12-22T17:59:56+05:30",
+ "duration": "PT3M17S",
+ "contentUrl": "__ORIGIN__/video/tour-1080.mp4",
+ "inLanguage": "en"
+}
+</script>
+<style>
+:root { --bg:#1b1e23; --panel:#24282f; --text:#e8e6e3; --muted:#9aa0a8; --accent:#7fb069; --line:#3a404a; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+a { color:var(--accent); }
+.wrap { max-width:960px; margin:0 auto; padding:24px 20px 60px; }
+.brand { font-size:20px; font-weight:800; text-decoration:none; color:var(--text); }
+h1 { font-size:32px; line-height:1.2; margin:24px 0 8px; }
+h2 { font-size:24px; margin:36px 0 6px; }
+h3 { font-size:18px; margin:22px 0 4px; }
+h3 span { font-weight:400; font-size:15px; margin-left:4px; }
+p { margin:0 0 10px; }
+.muted { color:var(--muted); }
+video { width:100%; height:auto; aspect-ratio:16/9; display:block; margin:18px 0 20px; border-radius:14px; border:1px solid var(--line); background:#15181c; }
+.btn { display:inline-block; text-decoration:none; font-weight:700; border-radius:10px; padding:12px 20px; background:var(--accent); color:#102010; }
+</style>
+<script>
+// Site colours: dark (default), light, or follow the device. Set from the 🎨 menu; saved in this browser.
+(function () {
+  var t = 'dark'; try { t = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
+  if (t === 'auto') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'light') m.setAttribute('content', '#f2f3ef');
+})();
+</script>
+<style>
+html[data-theme="light"] { --bg:#f2f3ef; --panel:#ffffff; --panel2:#eceee9; --text:#1d2125; --muted:#5d6570; --line:#d3d7dc; color-scheme:light; }
+html[data-theme="light"] body { background:var(--bg); color:var(--text); }
+html[data-theme="light"] .card, html[data-theme="light"] .panel, html[data-theme="light"] section.card { box-shadow:0 1px 3px rgba(20,30,40,.08); }
+html[data-theme="light"] .status.good { background:#e3f2da; color:#285c18; } html[data-theme="light"] .status.bad { background:#fbe3e0; color:#8c2418; }
+html[data-theme="light"] .muted { color:var(--muted); }
+html[data-theme="light"] .wrap a:not(.btn):not(.brand):not(.nv-top) { color:#3d7a28; }
+html[data-theme="light"] input, html[data-theme="light"] select, html[data-theme="light"] textarea { background:#fff; color:var(--text); border-color:var(--line); }
+html[data-theme="light"] button:not(.primary):not(.go):not([class*="nv-"]) { color:var(--text); }
+html[data-theme="light"] .goal.mate { background:#efe3fb; color:#5a2d86; } html[data-theme="light"] .goal.promote { background:#e0eefb; color:#20507e; } html[data-theme="light"] .goal.draw { background:#fbf0d4; color:#755a12; }
+html[data-theme="light"] .dstreak { background:#fff1e0; border-color:#f3c48c; } html[data-theme="light"] .dstreak .fire { color:#c46a00; }
+html[data-theme="light"] .stars-box { background:#fff7df; border-color:#f0d58a; }
+html[data-theme="light"] #coach-btn.on { background:#e2f1da; color:#285c18; }
+html[data-theme="light"] .b.on { background:linear-gradient(135deg, #fff4d6, #fff 60%); }
+html[data-theme="light"] .drill.on { background:#e8f3e1; }
+html[data-theme="light"] .ok { background:#e3f2da !important; color:#285c18 !important; }
+html[data-theme="light"] th.pro, html[data-theme="light"] td.pro { background:#fff4d6; } html[data-theme="light"] th.pro { color:#8a6200; }
+html[data-theme="light"] .verdict.win { background:#e3f2da; } html[data-theme="light"] .verdict.win .big { color:#285c18; }
+html[data-theme="light"] .verdict.loss { background:#fbe3e0; } html[data-theme="light"] .verdict.loss .big { color:#8c2418; }
+</style>
+<script>
+// Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
+(function () {
+  var sent = 0, seen = {};
+  function report(message, source, stack) {
+    try {
+      message = String(message || '');
+      if (!message || sent >= 5 || seen[message] || /ResizeObserver loop|Script error\.?$|AbortError|Load failed|NetworkError|Failed to fetch/i.test(message)) return;
+      if (source && source.indexOf(location.origin) !== 0) return;
+      seen[message] = 1; sent++;
+      fetch('/api/errors', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: location.pathname, message: message.slice(0, 300), source: source ? String(source).replace(location.origin, '') : '', stack: String(stack || '').slice(0, 1500) }) }).catch(function () {});
+    } catch (e) {}
+  }
+  addEventListener('error', function (e) { if (e && e.message) report(e.message, e.filename ? e.filename + ':' + e.lineno + ':' + e.colno : '', e.error && e.error.stack); });
+  addEventListener('unhandledrejection', function (e) { var r = e && e.reason; report(r && r.message ? r.message : String(r), location.href, r && r.stack); });
+})();
+</script>
+<style>
+/* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
+   and drop-downs tall enough to tap easily. */
+@media (max-width: 600px), (max-height: 500px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size:16px !important; }
+  /* Drawn by the site, not the phone: Safari's own drop-downs can ignore the site's colours and push the page wider than the screen. */
+  select { min-height:40px; max-width:100%; -webkit-appearance:none; appearance:none; background-color:var(--panel2, #2c313a); color:var(--text, #e8e6e3); border:1px solid var(--line, #3a404a); border-radius:8px;
+    padding:8px 30px 8px 12px; padding-right:30px !important; overflow:hidden; text-overflow:ellipsis; background-repeat:no-repeat !important; background-position:right 10px center !important; background-size:12px 8px !important;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238a919b' stroke-width='2'/%3E%3C/svg%3E") !important; }
+}
+/* A phone on its side: the whole board has to fit under the menu bar. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
+  .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
+}
+/* Light site theme (Board settings on the main page). Overrides the dark colours every page defines on :root. */
+html.light { --bg:#f3f4f6; --panel:#ffffff; --panel2:#eceef2; --text:#1c2128; --muted:#5b6470; --line:#d3d8df; --accent:#4e8a39; --bad:#c9372c; --warn:#a46a00; color-scheme: light; }
+html.light body { background:var(--bg); color:var(--text); }
+html.light .status.good, html.light .after { background:#e3f2dc !important; color:#244a17 !important; }
+html.light .status.bad { background:#fbe3e0 !important; color:#7a1f16 !important; }
+html.light button.primary, html.light .btn.primary { color:#fff !important; }
+html.light #install-sheet .box { background:#fff; color:#1c2128; }
+</style>
+<script>try { if ((JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}).site === 'light') document.documentElement.classList.add('light'); } catch (e) {}</script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CheckBlitz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+#install-sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px; }
+#install-sheet[hidden] { display:none; }
+#install-sheet .box { background:#24282f; color:#e8e6e3; border-radius:14px; padding:18px; max-width:420px; width:100%; font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+#install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
+#install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
+#install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
+#install-sheet .muted { color:#9aa0a8; font-size:13px; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:8px; border:0; background:#7fb069; color:#102010; font-weight:700; cursor:pointer; }
+.install-app[hidden] { display:none !important; }
+</style>
+<script>
+(function () {
+  // Install as an app: service worker (offline + installable) and the "Install app" button.
+  if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  var promptEvent = null;
+  var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
+  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  function steps() {
+    var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
+    var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
+    if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
+  }
+  function sheet() {
+    var el = document.getElementById('install-sheet');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'install-sheet';
+      el.innerHTML = '<div class="box" role="dialog" aria-label="Install CheckBlitz"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+        '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
+        steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.hidden = true; });
+      document.body.appendChild(el);
+    }
+    el.hidden = false;
+  }
+  window.rrInstall = function () {
+    if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
+    sheet();
+  };
+  addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.install-app').forEach(function (b) {
+      if (standalone()) { b.hidden = true; return; }
+      b.hidden = false;
+      b.addEventListener('click', function (e) { e.preventDefault(); window.rrInstall(); });
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<main class="wrap">
+<a class="brand" href="/">♜ CheckBlitz</a>
+<h1>A tour of CheckBlitz in 3 minutes</h1>
+<p class="muted">Every way to play, practise and learn chess on the site. With voice and captions.</p>
+<video controls playsinline preload="metadata" poster="/landing/tour.webp" width="1920" height="1080" aria-label="A narrated, captioned tour of CheckBlitz: playing, game review, puzzles, lessons, analysis and progress">
+  <source src="/video/tour-720.mp4" type="video/mp4" media="(max-width: 860px)">
+  <source src="/video/tour-1080.mp4" type="video/mp4">
+</video>
+<a class="btn" href="/guest">Play now</a>
+
+<h2>What the video says</h2>
+<h3>What you will see <span class="muted">0:00</span></h3>
+<p>Black can take a free queen. That free queen loses the game. Checkmate. CheckBlitz shows you the mistake. Then it becomes your next puzzle. Everything on CheckBlitz: a quick tour of the whole site.</p>
+<h3>Play <span class="muted">0:15</span></h3>
+<p>Start with a game. Pick your way to play. Play Stockfish at your exact level. Or pick a bot with its own style. Try Chess960, Crazyhouse, Atomic and more. Build your own coach. It gives you tips while you play. Climb the ladder: 15 bots to beat. Send a link. Play a friend live. Run a tournament with your friends. <a href="/challenge">Every week brings a new bot to beat</a>. Leaderboards show who is on top. Bughouse: two boards, with a bot partner. Blindfold training: the pieces disappear. Real board at home? Use the clock.</p>
+<h3>Review your games <span class="muted">1:01</span></h3>
+<p>Playing more won’t fix your mistakes. This will. Every game gets a full review. Each move is rated, from brilliant to blunder. You see your accuracy and biggest mistakes. Share any game with a link.</p>
+<h3>Puzzles <span class="muted">1:16</span></h3>
+<p>Reviews find your mistakes. Puzzles fix them. <a href="/puzzles">Puzzles match your rating</a>. Your turn. White mates in two. Pause here and find it. Did you spot the sacrifice? Puzzle Sprint: beat the clock. Solve the daily puzzle. Build a streak. Missing forks? Train only forks. Battle a friend on the same puzzles.</p>
+<h3>Lessons and famous games <span class="muted">1:47</span></h3>
+<p>New here? <a href="/level">Find your level</a> in two minutes. Missed that mate? There’s a lesson for it. <a href="/lessons">59 lessons</a> start from the very basics. You learn by playing the moves. Replay <a href="/games">the greatest games in history</a>. Move by move, since the 1600s.</p>
+<h3>Endgames, openings and board vision <span class="muted">2:03</span></h3>
+<p>Practise <a href="/endgames">the endgames you keep drawing</a>. Seven pieces or fewer? <a href="/endgames/tablebase">See perfect play</a>. Save your openings. Then drill them. <a href="/coords">Learn every square by name</a>. Train your eyes to <a href="/vision">spot free pieces</a>. Can you <a href="/opening-quiz">name this opening</a>? Browse <a href="/openings/">149 openings</a> and their variations. Read <a href="/learn/">77 short chess guides</a>.</p>
+<h3>Analysis and tools <span class="muted">2:29</span></h3>
+<p>Got a position you can’t solve? Bring it here. <a href="/analysis">Set up any position</a>. Stockfish answers. Import games you played anywhere. Search openings and hundreds of famous games. <a href="/gif">Turn any game into a GIF</a>.</p>
+<h3>Progress and settings <span class="muted">2:46</span></h3>
+<p>Is all this working? Check your progress. Watch your rating move, game by game. Earn 44 badges as you improve. A weekly report says what to practise. Your win could be game of the week. Invite friends from your profile. Change the board, pieces and theme. Put the daily puzzle on your website. Install it like an app. It works offline. No account needed. Just press Play now. What will you try first?</p>
+</main>
+</body>
+</html>

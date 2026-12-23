@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://checkblitz.com/</loc></url>
+  <url><loc>https://checkblitz.com/tour</loc></url>
   <url><loc>https://checkblitz.com/games</loc></url>
   <url><loc>https://checkblitz.com/challenge</loc></url>
+  <url><loc>https://checkblitz.com/embed</loc></url>
   <url><loc>https://checkblitz.com/puzzles</loc></url>
   <url><loc>https://checkblitz.com/lessons</loc></url>
   <url><loc>https://checkblitz.com/endgames</loc></url>
@@ -20,9 +22,6 @@
   <url><loc>https://checkblitz.com/terms</loc></url>
   <url><loc>https://checkblitz.com/refunds</loc></url>
   <url><loc>https://checkblitz.com/contact</loc></url>
-  <url><loc>https://checkblitz.com/game-of-the-week</loc></url>
-  <url><loc>https://checkblitz.com/vision</loc></url>
-  <url><loc>https://checkblitz.com/opening-quiz</loc></url>
   <url><loc>https://checkblitz.com/openings/amar-opening/</loc></url>
   <url><loc>https://checkblitz.com/openings/amsterdam-attack/</loc></url>
   <url><loc>https://checkblitz.com/openings/anderssens-opening/</loc></url>
