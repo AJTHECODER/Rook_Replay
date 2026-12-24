@@ -2,20 +2,21 @@ import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, statSync } from 'fs';
 import { createHash } from 'crypto';
 import { choices } from './islands.mjs';
+import { withMusic } from './music.mjs';
 import { SIDES, sidePage, sidePages, sideSwitch } from './sides.mjs';
 import { LANGUAGE_PAGES, buildLanguages, withLanguages } from './languages.mjs';
 
 // Install-as-app tags (manifest, icons, service worker, Install button), added to every page.
 const PWA_HEAD = readFileSync('../src/pwa-head.html', 'utf8');
 // The menu bar (src/nav.html) goes at the top of every page except the logged-out ones and the full-screen clock.
-const NAV = readFileSync('../src/nav.html', 'utf8').replace('<!--SWITCH-->', sideSwitch).replace('/*SIDE_PAGES*/{}', sidePages);
+const NAV = withMusic(readFileSync('../src/nav.html', 'utf8')).replace('<!--SWITCH-->', sideSwitch).replace('/*SIDE_PAGES*/{}', sidePages);
 const NO_NAV = ['login.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'clock.html', 'share.html', 'embed.html', 'tour.html'];
 const withNav = (html, name) => NO_NAV.includes(name) ? html : html.replace(/<body[^>]*>/, m => m + '\n' + NAV);
 // The colours and letters of the whole site (src/look.css), after each page's own styles.
 const LOOK = `<style>\n${readFileSync('../src/look.css', 'utf8')}</style>\n`;
 const withLook = html => html.replace('</head>', () => LOOK + '</head>');
 // The two islands, School and Just play, on the home page of visitors and of players.
-const withChoices = html => html.replace('<!--CHOICES-->', choices);
+const withChoices = html => withMusic(html.replace('<!--CHOICES-->', choices));
 const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </head>'); return html.replace('</head>', () => PWA_HEAD + '</head>'); };
 
 // Bundle a page script and inline it into its HTML template.
@@ -165,6 +166,8 @@ copyFileSync('../src/openings-data.json', '../public/data/openings.json');
   writeFileSync('../public/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.map(u => `  <url><loc>https://checkblitz.com${u}</loc></url>`).join('\n') + '\n</urlset>\n');
 }
+mkdirSync('../public/data/music', { recursive: true });
+copyFileSync('../src/music/home.mp3', '../public/data/music/home.mp3');
 copyFileSync('../src/famous-games.json', '../public/data/famous.json');
 copyFileSync('../src/human-book.json', '../public/data/human-book.json');
 copyFileSync('../src/legend-openings.json', '../public/data/legend-openings.json');
