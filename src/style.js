@@ -4,6 +4,10 @@ import PIECES from './pieces-islands.json';
 export const SETTINGS_KEY = 'rook-replay-settings';
 export const BOARD_THEMES = {
   islands:  { label: 'Islands', light: '#e3f5f1', dark: '#4fb0bf' },
+  // These three also have a pattern on the squares, see "Boards with a pattern" in look.css.
+  deck:     { label: 'Ship deck', light: '#f2d6a2', dark: '#8a4f2d' },
+  beach:    { label: 'Beach',  light: '#fdf1d6', dark: '#35a3b3' },
+  storm:    { label: 'Storm',  light: '#d5dcee', dark: '#6674a8' },
   green:    { label: 'Green',  light: '#eeeed2', dark: '#769656' },
   brown:    { label: 'Brown',  light: '#f0d9b5', dark: '#b58863' },
   blue:     { label: 'Blue',   light: '#dee3e6', dark: '#8ca2ad' },
@@ -22,6 +26,10 @@ export const THEME_PAIRS = Object.fromEntries(Object.entries(BOARD_THEMES).map((
 // Piece sets and their licences (all free to use with credit). Files live in /pieces/<set>/.
 export const PIECE_SETS = {
   islands:      { label: 'Islands',   credit: 'RhosGFX (CC0 1.0), king and queen by CheckBlitz' },
+  // Drawn by tools/draw-pieces.mjs.
+  pirates:      { label: 'Pirates',   credit: 'CheckBlitz' },
+  reef:         { label: 'Reef',      credit: 'CheckBlitz' },
+  origami:      { label: 'Origami',   credit: 'CheckBlitz' },
   cburnett:     { label: 'Classic',   credit: 'Colin M.L. Burnett (GPLv2+)' },
   merida:       { label: 'Merida',    credit: 'Armando Hernandez Marroquin (GPLv2+)' },
   chessnut:     { label: 'Chessnut',  credit: 'Alexis Luengas (Apache 2.0)' },
@@ -46,6 +54,21 @@ export function pieceImg(color, role) {
   if (pieceSet === 'islands') return PIECES[c + role];
   return `/pieces/${pieceSet}/${c}${LETTER[role]}.svg`;
 }
+// Another set picked in the account menu: change the pieces that are on the page now. The page draws the next ones itself.
+function showPieceSet(name) {
+  const all = () => ['white', 'black'].flatMap(c => Object.keys(LETTER).map(r => pieceImg(c, r)));
+  const old = all(); setPieceSet(name);
+  const now = new Map(all().map((url, i) => [old[i], url]));
+  for (const el of document.querySelectorAll('img, [style*="background-image"]')) {
+    if (el.closest('#cb-nav')) continue;
+    const img = el.tagName === 'IMG', url = now.get(img ? el.getAttribute('src') : (el.style.backgroundImage.match(/^url\("(.*)"\)$/) || [])[1]);
+    if (!url) continue;
+    if (img) el.src = url; else el.style.backgroundImage = `url("${url}")`;
+  }
+  const credit = document.getElementById('piece-credit');
+  if (credit && credit.firstChild) credit.firstChild.textContent = `Pieces: ${PIECE_SETS[pieceSet].label} by ${PIECE_SETS[pieceSet].credit}${credit.children.length ? ' · ' : ''}`;
+}
+if (typeof window !== 'undefined') window.addEventListener('cb-piece-set', e => showPieceSet(e.detail));
 // Some piece sets don't say how big their pictures are, and Firefox then squashes them on a canvas: add a square size.
 export async function pieceSource(url) {
   if (url.startsWith('data:')) return url;
@@ -56,6 +79,9 @@ export async function pieceSource(url) {
     return 'data:image/svg+xml,' + encodeURIComponent(svg.replace('<svg', '<svg width="512" height="512"'));
   } catch (e) { return url; }
 }
+// The pattern on the squares (look.css) follows the board that is picked.
+export function showBoardPattern(key) { document.documentElement.dataset.board = BOARD_THEMES[key] ? key : 'islands'; }
+if (typeof document !== 'undefined') { showBoardPattern(readSettings().theme); window.addEventListener('cb-board-theme', e => showBoardPattern(e.detail)); }
 export function applyBoardTheme(key) {
   const t = BOARD_THEMES[key] || BOARD_THEMES.islands;
   document.documentElement.style.setProperty('--light', t.light);

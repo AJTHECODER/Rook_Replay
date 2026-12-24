@@ -26,6 +26,7 @@ const SEO = {
   'puzzles.html': ['/puzzles', 'Chess puzzles · CheckBlitz', 'Free chess puzzles rated to your level: forks, pins, skewers, mates and more, plus Puzzle Rush. No account needed.'],
   'lessons.html': ['/lessons', 'Chess lessons · CheckBlitz', 'Free interactive chess lessons: checkmate patterns, tactics like forks and pins, zugzwang, zwischenzug and more. Learn by playing the moves.'],
   'school.html': ['/school', 'Chess school: learn chess step by step · CheckBlitz', 'Learn chess on your own: short lessons, exercises that explain why a move is good, a daily grade and a report card. Free to start, no account needed.'],
+  'guess.html': ['/games/guess', 'Guess the move: play famous chess games as the winner · CheckBlitz', 'Sit in the winner’s chair in 10 famous chess games by Morphy, Fischer, Kasparov, Anand, Carlsen and more. Guess the big moves and learn why they work.'],
   'traps.html': ['/traps', 'Chess opening traps: learn 20 and try them on a bot · CheckBlitz', '20 chess opening traps, 10 with White and 10 with Black: why each move works, what to do when it doesn’t, and a bot to try them on. No account needed.'],
   'story.html': ['/story', 'Chess story mode: beat six pirate bosses · CheckBlitz', 'Sail from island to island, beat a chess boss on each one and win your crew back from the Storm King. Free, no account needed.'],
   'legends.html': ['/legends', 'Play a legend: chess bots that play like Tal, Capablanca and Morphy · CheckBlitz', 'Play chess against bots in the style of Mikhail Tal, José Raúl Capablanca and Paul Morphy, at a level you can beat. Free, no account needed.'],
@@ -33,6 +34,7 @@ const SEO = {
   'tablebase.html': ['/endgames/tablebase', 'Endgame tablebase · CheckBlitz', 'Set up any chess endgame with up to 7 pieces and see the perfect result and best moves from the tablebase.'],
   'coords.html': ['/coords', 'Coordinates trainer · CheckBlitz', 'Learn the chessboard squares fast: a free coordinates trainer for beginners.'],
   'level.html': ['/level', 'What’s your chess level? Free 2-minute test · CheckBlitz', 'Solve up to 8 puzzles that adapt to you and find your chess level in about 2 minutes. Get the right bot, puzzles and lessons for you. Free.'],
+  'find-my-elo.html': ['/find-my-elo', 'Find my chess Elo: play a bot that adapts to you · CheckBlitz', 'What is your chess Elo? Play Echo, a bot that adjusts its level to yours as you play, and get an estimate with an honest range. Free, no account needed.'],
   'gif.html': ['/gif', 'Chess game to GIF maker · CheckBlitz', 'Turn any chess game into an animated GIF in seconds. Paste a PGN, choose the size and speed, and download. Free, no account needed.'],
   'gotw.html': ['/game-of-the-week', 'Game of the week · CheckBlitz', 'The best chess game played on CheckBlitz each week: a win against a strong Stockfish bot, move by move.'],
   'vision.html': ['/vision', 'Chess vision trainer · CheckBlitz', 'Train your chess vision: spot free pieces, find every check, and tell safe pieces from pieces in danger. Free 60-second drills.'],
@@ -61,7 +63,7 @@ async function page(entry, template, out) {
   if (/<\/script/i.test(js)) throw new Error(entry + ' contains </script');
   // The embeddable puzzle runs inside other websites: no install code (service worker) there.
   const src = readFileSync('../src/' + template, 'utf8');
-  const html = withSeo(withNav(withLook(out === 'embed.html' ? src : withPwa(src)), out), out).replace('/*__APP__*/', () => js);
+  const html = withChoices(withSeo(withNav(withLook(out === 'embed.html' ? src : withPwa(src)), out), out)).replace('/*__APP__*/', () => js);
   writeFileSync('../public/' + out, html);
   console.log(out, (html.length / 1024).toFixed(0), 'KB');
 }
@@ -87,11 +89,13 @@ await page('analysis.js', 'analysis.html', 'analysis.html');
 await page('repertoire.js', 'repertoire.html', 'repertoire.html');
 await page('play.js', 'play.html', 'play.html');
 await page('tournaments.js', 'tournaments.html', 'tournaments.html');
+await page('holiday.js', 'holiday.html', 'holiday.html');
 await page('rooms.js', 'rooms.html', 'rooms.html');
 await page('vision.js', 'vision.html', 'vision.html');
 await page('coach.js', 'coach.html', 'coach.html');
 await page('ladder.js', 'ladder.html', 'ladder.html');
 await page('story.js', 'story.html', 'story.html');
+await page('elo.js', 'elo.html', 'find-my-elo.html');
 await page('legends-page.js', 'legends.html', 'legends.html');
 await page('quiz.js', 'quiz.html', 'quiz.html');
 await page('gotw.js', 'gotw.html', 'gotw.html');
@@ -108,12 +112,18 @@ await page('achievements.js', 'achievements.html', 'achievements.html');
 await page('game.js', 'gamepage.html', 'gamepage.html');
 await page('gif.js', 'gif.html', 'gif.html');
 await page('training.js', 'training.html', 'training.html');
+await page('year.js', 'year.html', 'year.html');
 await page('school.js', 'school.html', 'school.html');
+await page('guess.js', 'guess.html', 'guess.html');
 await page('traps.js', 'traps.html', 'traps.html');
 await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');
+await page('post.js', 'post.html', 'post.html'); // /admin/puzzle
 await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
-for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'welcome.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8'))), f)));
+await page('first-puzzle.js', 'welcome.html', 'welcome.html');
+// The "Name this game" window, for the pages with lists of saved games that have plain scripts.
+const RENAME = (await build({ entryPoints: ['../src/rename-game.js'], bundle: true, format: 'iife', globalName: 'RenameGame', minify: true, write: false, target: ['es2020'] })).outputFiles[0].text;
+for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME))), f)));
 for (const [id, s] of Object.entries(SIDES)) { const f = s.path.slice(1) + '.html'; writeFileSync('../public/' + f, withSeo(withNav(withLook(withPwa(readFileSync('../src/side.html', 'utf8').replace('<!--SIDE-->', () => sidePage(id)))), f), f)); }
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({

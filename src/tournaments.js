@@ -148,7 +148,11 @@ async function act(action, body) {
   } catch (e) { alert(e.message); }
 }
 async function load() {
-  try { T = await api(`/api/tournaments/${tid()}`); render(); }
+  try {
+    T = await api(`/api/tournaments/${tid()}`);
+    if (T.arena) { location.replace('/holiday?t=' + tid()); return; }
+    render();
+  }
   catch (e) { if (e.message !== 'login') { $('t-name').textContent = e.message; } }
   clearTimeout(pollT);
   if (!T || T.status !== 'finished') pollT = setTimeout(() => { if (!document.hidden) load(); else pollT = setTimeout(load, 15000); }, 10000);

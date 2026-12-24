@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fffaf0">
+<title>Find my chess Elo · CheckBlitz</title>
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 var(--body); }
+.wrap { max-width:680px; margin:0 auto; padding:18px 12px 48px; } a { color:var(--accent); }
+h1 { font-size:26px; margin:0 0 4px; } h2 { font-size:17px; margin:0 0 8px; }
+.intro { color:var(--muted); margin:0 0 16px; }
+.card { background:var(--panel); border-radius:12px; padding:16px; margin-bottom:14px; }
+.card p { margin:0 0 10px; } .card p:last-child { margin-bottom:0; }
+.big { font-size:60px; font-weight:900; color:var(--gold); line-height:1; margin:6px 0; }
+.scale { position:relative; height:12px; border-radius:6px; background:var(--panel2); margin:18px 0 6px; }
+.scale i { position:absolute; top:0; bottom:0; border-radius:6px; background:var(--accent); opacity:.6; } .scale b { position:absolute; top:-4px; width:6px; height:20px; margin-left:-3px; border-radius:3px; background:var(--gold); }
+.ends { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); }
+.go { display:inline-block; background:var(--go); color:var(--on-go); box-shadow:0 3px 0 var(--go-edge); font-weight:800; text-decoration:none; padding:11px 20px; border-radius:99px; font-size:16px; margin-top:12px; }
+.starts { display:grid; gap:8px; grid-template-columns:1fr 1fr; }
+.starts a { display:block; background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:11px 14px; color:var(--text); text-decoration:none; font-weight:700; }
+.starts a:hover, .starts a:focus-visible { border-color:var(--accent); } .starts span { display:block; font-weight:400; font-size:13px; color:var(--muted); }
+table { width:100%; border-collapse:collapse; } td, th { text-align:left; padding:7px 6px 7px 0; border-top:1px solid var(--line); } th { border:0; font-size:12px; color:var(--muted); }
+.muted { color:var(--muted); } .small { font-size:13px; } [hidden] { display:none !important; }
+@media (max-width:460px) { .starts { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🪞 Find my Elo</h1>
+  <p class="intro">Play Echo, a bot that follows your level. It gets harder when you play well and easier when you don’t, and works out your Elo from your moves and results.</p>
+
+  <div class="card" id="result" hidden>
+    <div class="muted">Your Elo is about</div>
+    <div class="big" id="elo"></div>
+    <div id="range"></div>
+    <div class="scale" aria-hidden="true"><i id="bar"></i><b id="dot"></b></div>
+    <div class="ends"><span>100</span><span>2800</span></div>
+    <p id="sure" style="margin-top:10px"></p>
+    <a class="go" id="next" href="/guest?findelo=next">Play the next game</a>
+  </div>
+
+  <div class="card" id="start" hidden>
+    <h2>How well do you play?</h2>
+    <p class="muted small">This only picks where Echo starts. If you’re not sure, take the second one.</p>
+    <div class="starts">
+      <a href="/guest?findelo=400">I’m new<span>I know how the pieces move</span></a>
+      <a href="/guest?findelo=800">I play now and then<span>I sometimes lose pieces</span></a>
+      <a href="/guest?findelo=1200">I play often<span>I know forks and pins</span></a>
+      <a href="/guest?findelo=1700">I’m a strong player<span>I play at a club or online a lot</span></a>
+    </div>
+  </div>
+  <div class="card" id="failed" hidden></div>
+
+  <div class="card" id="games-card" hidden>
+    <h2>Your games with Echo</h2>
+    <table><thead><tr><th>Result</th><th>Echo’s level</th><th>Your Elo after it</th></tr></thead><tbody id="games"></tbody></table>
+  </div>
+
+  <div class="card">
+    <h2>What the number means</h2>
+    <p>It is an estimate of your rating in 10-minute games on Chess.com. Other places use other scales: <span id="other">on Lichess the same player has a higher number.</span> It isn’t an official rating.</p>
+    <p>One game says little, so you see a range as well. We tested it on real games by players rated 500 to 1900. It was off by about 320 points after one game and 235 after four, and the range was right about 9 times in 10. It is less sure for complete beginners and masters.</p>
+    <p id="rating" hidden></p>
+    <p>Echo judges your moves from the 6th on. Take-backs, hints and the evaluation are off, there is no clock, and your last 12 games count.</p>
+    <p class="muted small" id="guest" hidden>Your games with Echo are kept on this device. <a href="/login?signup=1">Make a free account</a> to have your next ones on all your devices.</p>
+  </div>
+</div>
+<script>/*__APP__*/</script>
+</body>
+</html>
