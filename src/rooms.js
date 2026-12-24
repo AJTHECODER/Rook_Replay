@@ -49,7 +49,7 @@ async function home() {
     $('h-title').textContent = 'Clubs'; $('h-text').textContent = 'A club is yours to keep: your own badge, a chat, tournaments, and battles against other clubs.';
     $('mine-h').textContent = 'Your clubs'; $('j-code').setAttribute('aria-label', 'Club code');
     $('f-new').hidden = true; $('f-club').hidden = false; $('to-other').innerHTML = 'Only need it for a few days? <a href="/rooms">Make a room</a>';
-    clubFields($('n-club'), { name: '', about: '', icon: ICONS[Math.floor(Math.random() * ICONS.length)], colour: Object.keys(COLOURS)[Math.floor(Math.random() * 8)], ask: true, quiet: false });
+    clubFields($('n-club'), { name: '', about: '', icon: ICONS[Math.floor(Math.random() * ICONS.length)], colour: Object.keys(COLOURS)[Math.floor(Math.random() * 8)] });
     $('f-club').onsubmit = async e => {
       e.preventDefault(); say('c-msg', '');
       const b = $('f-club').querySelector('[type=submit]'), { name, ...details } = readClub($('n-club')); b.disabled = true;
@@ -151,7 +151,7 @@ function render(first, newMessages) {
   $('r-all').hidden = false;
   $('r-name').textContent = r.name;
   $('r-badge').hidden = $('r-about').hidden = $('c-points').hidden = !club;
-  if (club) { $('r-badge').innerHTML = badge(r.club, 72); $('r-about').textContent = r.club.about; if (first) points(); }
+  if (club) { $('r-badge').innerHTML = badge(r.club, 72); $('r-about').textContent = r.club.about; if (first) { $('left').append($('c-players')); points(); } }
   $('r-sub').textContent = club ? `Led by ${r.isCreator ? 'you' : r.creator} · ${r.players.length} ${r.players.length === 1 ? 'person' : 'people'}` : `Made by ${r.isCreator ? 'you' : r.creator} · ${r.open ? 'open until ' + whenText(r.expires) : 'ended'}`;
   $('r-ended').hidden = r.open;
   $('r-ended').innerHTML = `<b>This room has ended.</b> You can still read the chat until ${dateText(r.deleted)}. Then the room and its chat are deleted. Your finished games stay in your Stats.${r.isCreator ? ' You can open it again with a new end date in Room settings.' : ''}`;
@@ -301,18 +301,18 @@ function chat(first) {
   if (log.length) setSeen(R.id, log[log.length - 1].id);
 }
 // A club's name, badge and choices: the same boxes for a new club and in its settings.
-function clubFields(box, c) {
+function clubFields(box, c, more) {
   const pick = (kind, list, chosen, show) => `<div class="picks" role="radiogroup" aria-label="${kind === 'icon' ? 'Picture on the badge' : 'Colour of the badge'}">${list.map(v => `<label class="pick"><input type="radio" name="${box.id}-${kind}" value="${v}" aria-label="${v}"${v === chosen ? ' checked' : ''}>${show(v)}</label>`).join('')}</div>`;
   box.innerHTML = `<div class="hero"><span data-badge>${badge(c, 84)}</span><div style="flex:1;min-width:0"><label style="margin-top:0" for="${box.id}-name">Name of the club</label><input id="${box.id}-name" data-f="name" maxlength="40" required autocomplete="off" placeholder="e.g. Midnight Knights" value="${esc(c.name)}"></div></div>
     <label>Badge</label>${pick('icon', ICONS, c.icon, v => badge({ icon: v, colour: 'navy' }, 34))}${pick('colour', Object.keys(COLOURS), c.colour, v => `<i style="background:${COLOURS[v][0]}"></i>`)}
     <label for="${box.id}-about">What is it about? (optional)</label><input id="${box.id}-about" data-f="about" maxlength="120" autocomplete="off" placeholder="e.g. We love knights and late games" value="${esc(c.about)}">
-    <label for="${box.id}-ask">When someone opens the link</label><select id="${box.id}-ask" data-f="ask"><option value="1">They ask, and I say yes or no</option><option value="0"${c.ask ? '' : ' selected'}>They join straight away</option></select>
-    <label for="${box.id}-quiet">Who can write in the chat?</label><select id="${box.id}-quiet" data-f="quiet"><option value="0">Everyone in the club</option><option value="1"${c.quiet ? ' selected' : ''}>Only me and my helpers</option></select>`;
+    ${more ? `<label for="${box.id}-ask">When someone opens the link</label><select id="${box.id}-ask" data-f="ask"><option value="1">They ask, and I say yes or no</option><option value="0"${c.ask ? '' : ' selected'}>They join straight away</option></select>
+    <label for="${box.id}-quiet">Who can write in the chat?</label><select id="${box.id}-quiet" data-f="quiet"><option value="0">Everyone in the club</option><option value="1"${c.quiet ? ' selected' : ''}>Only me and my helpers</option></select>` : '<div class="small muted" style="margin-top:10px">People with your link ask to join, and you say yes or no. You can change this later.</div>'}`;
   box.onchange = e => { if (e.target.type === 'radio') box.querySelector('[data-badge]').innerHTML = badge(readClub(box), 84); };
 }
 function readClub(box) {
   const f = k => box.querySelector(`[data-f="${k}"]`).value, picked = k => box.querySelector(`[name="${box.id}-${k}"]:checked`).value;
-  return { name: f('name'), about: f('about'), icon: picked('icon'), colour: picked('colour'), ask: f('ask') === '1', quiet: f('quiet') === '1' };
+  return { name: f('name'), about: f('about'), icon: picked('icon'), colour: picked('colour'), ...(box.querySelector('[data-f="ask"]') ? { ask: f('ask') === '1', quiet: f('quiet') === '1' } : {}) };
 }
 // What its members earned for their season leagues this month, together. Read once: it doesn't change fast.
 async function points() {
@@ -336,7 +336,7 @@ function clubSettings(first) {
   const typed = !first && $('e-club') ? readClub($('e-club')) : { ...r.club, name: r.name };
   $('settings').innerHTML = `<form id="f-edit" style="margin-top:10px"><div id="e-club"></div><div class="row"><button class="primary" type="submit">Save</button></div><div class="msg" id="e-msg" role="status"></div></form>
     ${news}${removedList(r)}<div class="row"><button class="danger" data-act="delete">Delete the club</button></div>`;
-  clubFields($('e-club'), typed);
+  clubFields($('e-club'), typed, true);
   $('f-edit').onsubmit = async e => { e.preventDefault(); if (await act('club', readClub($('e-club')), 'e-msg')) say('e-msg', 'Saved.', true); };
 }
 function memberDialog(name) {
