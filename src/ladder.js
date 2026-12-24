@@ -2,6 +2,7 @@
 // main page (/board?ladder=<rung>); the server checks each win (see ladderWin in worker.js).
 import { RUNGS, localLadder } from './ladder-data.js';
 import { BOTS } from './bots.js';
+import { carryOver } from './visitor.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,7 +27,8 @@ async function boot() {
   $('ladder').addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b) location.href = '/board?ladder=' + b.dataset.play; });
   render(localLadder(), true);
   try {
-    const r = await fetch('/api/ladder', { credentials: 'same-origin' });
+    let r = await fetch('/api/ladder', { credentials: 'same-origin' });
+    if (r.ok && await carryOver()) r = await fetch('/api/ladder', { credentials: 'same-origin' });
     if (r.ok) { const j = await r.json(); render(j.beaten, false); window.__ladder = j.beaten; }
     else window.__ladder = localLadder();
   } catch (e) { window.__ladder = localLadder(); }

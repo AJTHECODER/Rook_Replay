@@ -1470,7 +1470,8 @@ async function startTrial(env, userId) {
   } catch (e) { /* the account still works without the trial */ }
 }
 // Use one item of a daily allowance. `ref` names the thing (a game, a puzzle, a theme) so opening the same one again is free.
-async function useQuota(env, user, kind, ref) {
+// look: only say whether there is room for it, without using any.
+async function useQuota(env, user, kind, ref, look) {
   const limit = FREE_LIMITS[kind];
   if (!limit) return { ok: true };
   const plan = await planOf(env, user);
@@ -1481,6 +1482,7 @@ async function useQuota(env, user, kind, ref) {
   const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND day = ? AND kind = ?').bind(user.id, day, kind).first();
   if (had) return { ok: true, used: n, limit };
   if (n >= limit) return { ok: false, used: n, limit };
+  if (look) return { ok: true, used: n, limit };
   await env.DB.prepare('INSERT OR IGNORE INTO usage (user_id, day, kind, ref, created_at) VALUES (?, ?, ?, ?, ?)').bind(user.id, day, kind, ref, now()).run();
   return { ok: true, used: n + 1, limit };
 }
@@ -1496,7 +1498,7 @@ async function planInfo(env, user) {
 async function quotaApi(request, env, user) {
   const b = await readJson(request);
   if (!FREE_LIMITS[b.kind]) return err('Unknown feature.');
-  const q = await useQuota(env, user, b.kind, b.ref);
+  const q = await useQuota(env, user, b.kind, b.ref, b.look === true);
   return q.ok ? json(q) : limitErr(b.kind, q);
 }
 // ------------------------------------------------------------ paying for Pro with Razorpay (SWITCHED OFF)
@@ -1766,6 +1768,25 @@ async function ladderWin(request, env, user) {
   await env.DB.prepare('INSERT INTO ladder_progress (user_id, beaten, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET beaten = excluded.beaten, updated_at = excluded.updated_at')
     .bind(user.id, nb, now()).run();
   return json({ ok: true, beaten: nb, climbed: nb > beaten });
+}
+// Someone who played without an account and then made one (src/visitor.js): their ladder, daily puzzles and puzzle rating.
+// The browser can't prove any of it, so it only goes to an account made in the last week, and nothing here can be worth
+// more than what the account has or could have: the ladder is only seen by its player; at most the 7 days before the
+// account was made count for the streak, and never for the league (t = 0); the rating stays within what the level test
+// gives, and only when the account has no puzzles and no tested level yet.
+async function visitorAdopt(request, env, user) {
+  const b = await readJson(request), t = now(), u = await env.DB.prepare('SELECT created_at FROM users WHERE id = ?').bind(user.id).first();
+  if ((b.owner && String(b.owner) !== String(user.id)) || t - u.created_at > 7 * DAY) return json({ ok: false });
+  const ladder = Number.isInteger(b.ladder) ? Math.min(b.ladder, RUNGS.length - 1) : -1, made = Math.floor(u.created_at / DAY);
+  const days = (Array.isArray(b.days) ? b.days : []).filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && dayNum(d) >= made - 7 && dayNum(d) <= made + 1).slice(-9);
+  const rating = Number(b.rating), survival = Math.max(0, Math.min(300, parseInt(b.survival, 10) || 0));
+  await Promise.all([env.DB.prepare(LADDER_TABLE).run(), env.DB.prepare(DAILY_TABLE).run(), ensureSurvival(env), puzzleStats(env, user)]);
+  const todo = days.map(d => env.DB.prepare('INSERT OR IGNORE INTO daily_puzzle (user_id, day, t) VALUES (?, ?, 0)').bind(user.id, d));
+  if (ladder >= 0) todo.push(env.DB.prepare('INSERT INTO ladder_progress (user_id, beaten, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET beaten = MAX(beaten, excluded.beaten)').bind(user.id, ladder, t));
+  if (rating > 0) todo.push(env.DB.prepare('UPDATE puzzle_stats SET rating = ?, updated_at = ? WHERE user_id = ? AND played = 0 AND rating = 1200').bind(Math.round(Math.max(400, Math.min(2600, rating))), t, user.id));
+  if (survival) todo.push(env.DB.prepare('INSERT INTO puzzle_survival (user_id, best, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET best = MAX(best, excluded.best)').bind(user.id, survival, t));
+  if (todo.length) await env.DB.batch(todo);
+  return json({ ok: true });
 }
 // Your coach (built on /coach): one per account, kept as JSON and cleaned by the same code as the page.
 // Find my Elo (/find-my-elo): the evidence from a player's latest games against Echo. elo-find.js turns it into a number.
@@ -3945,6 +3966,7 @@ async function handleApi(request, env, path) {
   if (path === '/api/find-elo' && method === 'GET') return findElo(env, user);
   if (path === '/api/ladder' && method === 'GET') return json({ beaten: await ladderBeaten(env, user.id) });
   if (path === '/api/ladder/win' && method === 'POST') return ladderWin(request, env, user);
+  if (path === '/api/visitor' && method === 'POST') return visitorAdopt(request, env, user);
   if (path === '/api/coach' && method === 'PUT') return putCoach(request, env, user);
   if (path === '/api/repertoire' && method === 'GET') return getRepertoire(env, user);
   if (path === '/api/repertoire' && method === 'PUT') return putRepertoire(request, env, user);

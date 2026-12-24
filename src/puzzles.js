@@ -8,7 +8,8 @@ import { useQuota, limitHtml, proLockHtml } from './plan.js';
 import { setupReminder } from './remind.js';
 import { audioContext } from './sound.js';
 import { countUse } from './count-use.js';
-import { dayKey, hasBegun, puzzleOf } from './daily.js';
+import { addDays, dayKey, hasBegun, puzzleOf } from './daily.js';
+import { carryOver } from './visitor.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -105,11 +106,36 @@ async function pickPuzzle(target, opts = {}) {
 
 // ---------------------------------------------------------------- puzzle flow
 // Daily limits (Free and Pro): returns false and shows a message when today's allowance is used up.
-async function gate(kind, ref) {
-  const m = mode, q = await useQuota(kind, ref);
+// look: only look whether there is room for one more, without using it.
+async function gate(kind, ref, look) {
+  const m = mode, q = await useQuota(kind, ref, look);
   if (q.ok) return true;
-  if (mode === m) showLimit(limitHtml(kind, q));
+  if (mode === m) showLimit(limitHtml(kind, q), q.signup);
   return false;
+}
+// A rated puzzle counts from the first move or hint, not when it is only opened. Resolves to false if it is one too many.
+function countPuzzle() {
+  if (P.counted || (P.kind !== 'rated' && P.kind !== 'theme')) return;
+  const pz = P;
+  pz.counted = (async () => {
+    for (const [kind, ref] of [pz.tactic && ['weak', pz.tactic], ['puzzle', pz.id]].filter(Boolean)) {
+      const q = await useQuota(kind, ref);
+      if (!q.ok) { if (P === pz) showLimit(limitHtml(kind, q)); return false; }
+    }
+    return true;
+  })();
+}
+// The puzzle that is open, for rated puzzles and for each theme: the same one is there again after a refresh.
+const openKey = () => 'cb-puzzles-open-' + (guest ? 'guest' : stats.user_id);
+function openPuzzles() { try { return JSON.parse(localStorage.getItem(openKey()) || '{}') || {}; } catch (e) { return {}; } }
+function keepOpen(name, pz) {
+  const o = openPuzzles();
+  if (pz) o[name] = [pz.id, pz.band]; else delete o[name];
+  try { localStorage.setItem(openKey(), JSON.stringify(o)); } catch (e) {}
+}
+async function openOrNew(name, opts) {
+  const [id, band] = openPuzzles()[name] || [];
+  return (id && !recent.has(id) && (await loadBand(band)).find(p => p.id === id)) || pickPuzzle(stats.rating + (Math.random() * 160 - 70), opts);
 }
 // Goes up whenever another puzzle or tab is asked for, so a puzzle that loads slowly isn't put over it.
 let asked = 0;
@@ -118,9 +144,9 @@ function noPuzzle() {
   setStatus('bad', 'The puzzle could not be loaded. Check your internet and try again.');
   $('b-next').hidden = false; $('b-next').textContent = 'Try again';
 }
-function showLimit(html) {
+function showLimit(html, signup) {
   P = null; render();
-  setStatus('neutral', 'Daily limit reached.');
+  setStatus('neutral', signup ? 'You need a free account for this.' : 'Daily limit reached.');
   $('limit-box').innerHTML = html;
   $('b-next').hidden = true;
 }
@@ -168,6 +194,7 @@ async function tryMove(move) {
     if (!role) { selected = null; targets = new Map(); render(); return; }
     move = { ...move, promotion: role };
   }
+  countPuzzle();
   const expected = normalizeMove(P.pos, parseUci(P.moves[P.idx]));
   const after = P.pos.clone(); after.play(move);
   selected = null; targets = new Map(); hintSq = null; wrongSqs = null;
@@ -218,18 +245,20 @@ function solved() {
     render(); return;
   }
   if (!P.failed) report(true);
-  if (P.kind === 'daily' && !linkedDay) { try { localStorage.setItem(DAILY_KEY, todayKey() + (P.failed ? ':helped' : ':solved')); } catch (e) {} if (!P.shown) dailySolved(); }
+  if (P.kind === 'daily' && P.day) { dailySeen(P.failed ? ':helped' : ':solved'); if (!P.shown) dailySolved(P.day); }
   setStatus('good', P.failed ? 'Solved — but it counted as a miss.' : 'Puzzle solved! 🎉');
   render();
 }
 async function report(ok) {
   if (!P || P.reported || (P.kind !== 'rated' && P.kind !== 'theme')) return;
   P.reported = true;
-  recent.add(P.id);
+  const pz = P;
+  recent.add(pz.id); keepOpen(pz.tactic || 'rated', null);
+  if (!await pz.counted) return;
   if (guest) {
     // Guests get a puzzle rating kept in this browser only.
     countUse('guest-puzzle');
-    const exp = 1 / (1 + Math.pow(10, ((P.rating || 1200) - stats.rating) / 400)), delta = Math.round(24 * ((ok ? 1 : 0) - exp));
+    const exp = 1 / (1 + Math.pow(10, ((pz.rating || 1200) - stats.rating) / 400)), delta = Math.round(24 * ((ok ? 1 : 0) - exp));
     stats.rating += delta; stats.played++; if (ok) stats.solved++; stats.streak = ok ? stats.streak + 1 : 0; stats.best_streak = Math.max(stats.best_streak, stats.streak);
     try { localStorage.setItem('cb-guest-puzzles', JSON.stringify(stats)); } catch (e) {}
     const d = $('my-delta'); d.textContent = (delta >= 0 ? '+' : '') + delta; d.className = 'delta ' + (delta >= 0 ? 'up' : 'down');
@@ -237,7 +266,7 @@ async function report(ok) {
     return;
   }
   try {
-    const r = await post('/api/puzzles/result', { id: P.id, band: P.band, ok });
+    const r = await post('/api/puzzles/result', { id: pz.id, band: pz.band, ok });
     const j = await r.json();
     if (r.status === 402) { $('limit-box').innerHTML = limitHtml('puzzle', { used: j.used, limit: j.max }); return; }
     if (!r.ok) return;
@@ -252,6 +281,7 @@ async function report(ok) {
 function hint() {
   if (!P || P.done || busy || P.pos.turn !== P.color) return;
   P.helped = true;
+  countPuzzle();
   fail();
   hintSq = normalizeMove(P.pos, parseUci(P.moves[P.idx])).from;
   setStatus('neutral', 'Hint: move the highlighted piece. (Using a hint counts as a miss.)');
@@ -259,6 +289,7 @@ function hint() {
 }
 async function showSolution() {
   if (!P || P.done || busy) return;
+  countPuzzle();
   fail(); P.helped = true; P.shown = true; busy = true; hintSq = null; wrongSqs = null; selected = null; targets = new Map();
   setStatus('neutral', 'Solution…');
   const pz = P;
@@ -268,7 +299,7 @@ async function showSolution() {
     if (P !== pz) return;
   }
   P.done = true; busy = false;
-  if (P.kind === 'daily' && !linkedDay) { try { localStorage.setItem(DAILY_KEY, todayKey() + ':helped'); } catch (e) {} }
+  if (P.kind === 'daily' && P.day) dailySeen(':helped');
   setStatus('neutral', 'That was the solution. Try the next one!');
   render();
 }
@@ -300,7 +331,7 @@ function whenText(ms) {
 }
 let mkLocked = false; // Free plan: your mistakes as puzzles is a Pro feature
 async function mistakeNext() {
-  if (guest) { showLimit(limitHtml('mistakes', { signup: true })); return; }
+  if (guest) { showLimit(limitHtml('mistakes', { signup: true }), true); return; }
   const n = ++asked;
   if (!mkQueue.length) await loadMistakes();
   if (n !== asked) return;
@@ -346,17 +377,18 @@ async function nextPuzzle() {
   $('limit-box').innerHTML = '';
   const n = ++asked;
   if (mode === 'rated') {
-    const pz = await pickPuzzle(stats.rating + (Math.random() * 160 - 70));
+    const pz = await openOrNew('rated');
     if (n !== asked) return;
     if (!pz) return noPuzzle();
-    if (await gate('puzzle', pz.id) && n === asked) startPuzzle(pz, 'rated');
+    if (await gate('puzzle', pz.id, true) && n === asked) { keepOpen('rated', pz); startPuzzle(pz, 'rated'); }
   } else if (mode === 'themes') {
     // Training a weak tactic: Free accounts get one tactic a day; each puzzle also counts as a rated puzzle.
-    if (!await gate('weak', theme) || n !== asked) return;
-    const pz = await pickPuzzle(stats.rating + (Math.random() * 160 - 70), { theme });
+    const tactic = theme;
+    if (!await gate('weak', tactic, true) || n !== asked) return;
+    const pz = await openOrNew(tactic, { theme: tactic });
     if (n !== asked) return;
     if (!pz) return noPuzzle();
-    if (await gate('puzzle', pz.id) && n === asked) startPuzzle(pz, 'theme');
+    if (await gate('puzzle', pz.id, true) && n === asked) { keepOpen(tactic, pz); startPuzzle({ ...pz, tactic }, 'theme'); }
   }
   else if (mode === 'daily') startDaily();
   else if (mode === 'rush') rushStart();
@@ -421,6 +453,7 @@ function rushMiss() {
 }
 async function rushEnd(why) {
   rush.over = true; clearInterval(rush.timer); rush.timer = null;
+  closePromotion();
   countUse('sprint');
   if (P) P.done = true;
   busy = false;
@@ -547,11 +580,12 @@ async function startDaily() {
   daily = pz;
   $('daily-date').textContent = dayName(key, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   $('daily-share').textContent = linkedDay ? '📤 Share this puzzle' : "📤 Share today's puzzle";
-  startPuzzle(daily, 'daily');
+  startPuzzle({ ...daily, day: linkedDay ? null : key }, 'daily'); // day: the day it counts for, also when it is finished after midnight
   if (linkedDay) return;
   let done = null; try { done = localStorage.getItem(DAILY_KEY); } catch (e) {}
   if (done && done.startsWith(key)) setTimeout(() => { if (P && P.kind === 'daily' && !P.done) setStatus('neutral', `You already ${done.endsWith('solved') ? 'solved' : 'saw'} today's puzzle — play it again if you like.`); }, 700);
 }
+function dailySeen(how) { if (P.day === todayKey()) try { localStorage.setItem(DAILY_KEY, P.day + how); } catch (e) {} }
 const dayName = (key, opts) => new Date(key + 'T12:00:00').toLocaleDateString(undefined, opts);
 
 
@@ -582,14 +616,15 @@ async function loadDailyStreak() {
   if (guest) { dailyInfo = localStreak(guestDailyDays(), today); renderDailyStreak(); return; }
   try { const r = await api('/api/puzzles/daily?today=' + today); if (r.ok) { dailyInfo = await r.json(); renderDailyStreak(); } } catch (e) {}
 }
-async function dailySolved() {
+async function dailySolved(day) {
   const today = todayKey();
+  if (day < addDays(today, -1)) return; // the page was open for days
   if (guest) {
-    const days = guestDailyDays(); if (!days.includes(today)) { days.push(today); countUse('guest-daily'); }
+    const days = guestDailyDays(); if (!days.includes(day)) { days.push(day); countUse('guest-daily'); }
     try { localStorage.setItem(GUEST_DAILY, JSON.stringify(days.slice(-400))); } catch (e) {}
-    dailyInfo = localStreak(days, today); renderDailyStreak(true); return;
+    dailyInfo = localStreak(days, today); renderDailyStreak(day === today); return;
   }
-  try { const r = await post('/api/puzzles/daily', { today, solved: true }); if (r.ok) { dailyInfo = await r.json(); renderDailyStreak(true); } } catch (e) {}
+  try { const r = await post('/api/puzzles/daily', { today: day, solved: true }); if (r.ok && day !== today) loadDailyStreak(); else if (r.ok) { dailyInfo = await r.json(); renderDailyStreak(true); } } catch (e) {}
 }
 
 
@@ -668,7 +703,7 @@ function battleSet(v) {
   if (!battle.rng) battle.rng = seeded(v.seed);
   if (v.you && v[v.you]) { battle.score = Math.max(battle.score, v[v.you].score); battle.misses = Math.max(battle.misses, v[v.you].misses); }
   battleSide(); battleTop();
-  if (v.status === 'finished' && prev !== 'finished') { if (P) P.done = true; busy = false; setStatus('neutral', 'Battle over!'); render(); }
+  if (v.status === 'finished' && prev !== 'finished') { closePromotion(); if (P) P.done = true; busy = false; setStatus('neutral', 'Battle over!'); render(); }
   if (v.rematch && v.status === 'finished' && !battle.toldRematch) { battle.toldRematch = true; setStatus('good', `${esc((battleThem() || {}).name || 'Your friend')} wants a rematch! Press "Join the rematch".`); }
 }
 async function battlePoll() {
@@ -682,7 +717,7 @@ function battleClock() {
   battleTop();
   const v = battle.view, t = Date.now() + (battle.offset || 0);
   if (v.you && !battle.started && v.startsAt && t >= v.startsAt && t < v.endsAt) { battle.started = true; battle.view.status = 'playing'; battleSide(); battleNext(); }
-  if (battle.started && !battle.ended && t >= v.endsAt) { battle.ended = true; battleSend(true); if (P) { P.done = true; busy = false; } setStatus('neutral', "Time's up! Waiting for the result…"); render(); }
+  if (battle.started && !battle.ended && t >= v.endsAt) { battle.ended = true; closePromotion(); battleSend(true); if (P) { P.done = true; busy = false; } setStatus('neutral', "Time's up! Waiting for the result…"); render(); }
 }
 async function battleNext() {
   if (!battle || battle.out || battle.ended || mode !== 'battle') return;
@@ -879,12 +914,14 @@ async function loadLeaderboard() {
   } catch (e) { lbTab(false); }
 }
 function lbTab(w) { $('lb-week').classList.toggle('on', w); $('lb-all').classList.toggle('on', !w); $('lb-weekbox').hidden = !w; $('lb-allbox').hidden = w; }
+let closePromotion = () => {}; // when the time runs out while choosing
 function askPromotion(color) {
   return new Promise(res => {
     const row = $('promo-row');
     row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(color, r)}')" aria-label="${r}"></button>`).join('');
     $('promo').hidden = false;
-    const done = r => { $('promo').hidden = true; res(r); };
+    const done = r => { $('promo').hidden = true; closePromotion = () => {}; res(r); };
+    closePromotion = () => done(null);
     for (const b of row.querySelectorAll('button')) b.onclick = () => done(b.dataset.r);
     $('promo-cancel').onclick = () => done(null);
   });
@@ -951,7 +988,7 @@ function setupInput() {
 
 // ---------------------------------------------------------------- tabs & boot
 function setMode(m) {
-  mode = m; asked++;
+  mode = m; asked++; closePromotion();
   $('limit-box').innerHTML = '';
   for (const t of ['rated', 'rush', 'survival', 'daily', 'themes', 'mistakes', 'battle']) {
     $('t-' + t).classList.toggle('on', t === m);
@@ -970,7 +1007,8 @@ async function boot() {
   setupInput();
   render();
   try {
-    const j = await (await api('/api/puzzles/me')).json();
+    let j = await (await api('/api/puzzles/me')).json();
+    if (await carryOver()) j = await (await api('/api/puzzles/me')).json();
     stats = j.stats; recent = new Set((j.recent || []).map(r => r.id));
   } catch (e) {
     guest = true; // or no internet: then nothing is said about logging in
