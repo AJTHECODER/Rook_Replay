@@ -4369,7 +4369,7 @@ async function saveGame(request, env, user) {
     PRESET_IDS.includes(b.preset) || /^e[1-9]\d{2,3}$/.test(b.preset || "") ? b.preset : null,
     str(b.variety, 20),
     b.result,
-    str(b.termination, 60),
+    str(b.termination == null ? null : String(b.termination).replace(/[<>&"]/g, ""), 60),
     str(b.time_control, 12),
     str(b.opening, 60),
     str(b.pgn, 3e4),
