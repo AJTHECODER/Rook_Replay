@@ -180,7 +180,7 @@ function render() {
   $('b-whatsapp').href = 'https://wa.me/?text=' + encodeURIComponent(`Play chess with me! You don’t need an account: ${url}`);
   $('join-text').textContent = `${S.white || S.black || 'A friend'} wants to play chess with you`;
   $('join-how').textContent = [S.variant === 'chess960' ? 'Chess960' : '', `You play ${S.white ? 'black' : 'white'}`, S.base ? `${S.base / 60000} min each${S.inc ? ` + ${S.inc / 1000} sec a move` : ''}` : 'No clock'].filter(Boolean).join(' · ');
-  $('join-login').hidden = !S.guest; $('join-login-a').href = loginLink('');
+  $('join-login').hidden = !S.guest; $('join-login-a').href = loginLink('login=1&');
   $('offer').hidden = !(S.status === 'active' && S.drawOffer && S.you && S.drawOffer !== S.you);
   const over = S.status === 'finished' || S.status === 'aborted';
   $('over').hidden = !over;
@@ -277,7 +277,7 @@ async function poll() {
 // The link was already used, or the game was cancelled.
 function showGone(text) {
   $('game').hidden = true; $('gone').hidden = false;
-  $('gone-text').textContent = text; $('gone-login').href = loginLink('');
+  $('gone-text').textContent = text; $('gone-login').href = loginLink('login=1&');
 }
 // The player who sent the link may have closed the page: say what to do instead of waiting in silence.
 function nudge() {

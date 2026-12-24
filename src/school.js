@@ -95,7 +95,7 @@ const landCard = (c, inside, on = '') => `<div class="card landcard"><div class=
 const BIG_PAX = `<div class="vpax">${pax(1)}</div>`, BIG_LOCK = `<div class="lk">${lockIcon}</div>`;
 const head = (back, name, title) => `<div class="head"><button class="link small" data-go="${back}">← ${name}</button><h1>${esc(title)}</h1></div>`;
 const cert = c => `<div class="cert">${medal('★')}<p>CheckBlitz chess school</p><h2>${SCENES[c].name}</h2><p>Test passed with ${S.test[c].score} of ${TEST_SIZE}</p></div>`;
-const signUp = '/login?signup=1&amp;next=/school', logIn = '/login?next=/school';
+const signUp = '/login?signup=1&amp;next=/school', logIn = '/login?login=1&amp;next=/school';
 // The button for what comes next, after something is finished.
 function nextButton(c) { const n = nextStep(c); return n && !n.lock ? `<button class="primary" data-go="${n.to}">Next: ${esc(n.name)}</button>` : '<button class="primary" data-go="home">Back to the map</button>'; }
 

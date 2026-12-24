@@ -42,7 +42,7 @@ export async function useQuota(kind, ref) {
 const WHAT = {
   review: ['game reviews', 'Review unlimited games'],
   puzzle: ['rated puzzles', 'Solve unlimited puzzles'],
-  rush: ['Puzzle Rush runs', 'Play unlimited Puzzle Rush'],
+  rush: ['Puzzle Sprint runs', 'Play unlimited Puzzle Sprint'],
   survival: ['Puzzle Survival runs', 'Play unlimited Puzzle Survival'],
   weak: ['tactic training', 'Train every tactic, every day'],
   mistakes: ['your mistakes as puzzles', 'Turn your mistakes into puzzles'],

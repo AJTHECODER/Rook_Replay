@@ -369,7 +369,7 @@ async function loadMyGames() {
   const box = $('my-games');
   let r;
   try { r = await fetch('/api/games', { credentials: 'same-origin' }); } catch (e) { box.innerHTML = '<p class="muted small">Could not load your games.</p>'; return; }
-  if (r.status === 401) { box.innerHTML = '<p class="muted small"><a href="/login?next=/gif">Log in</a> to make GIFs of your own games, with move labels and the evaluation bar.</p>'; return; }
+  if (r.status === 401) { box.innerHTML = '<p class="muted small"><a href="/login?login=1&next=/gif">Log in</a> to make GIFs of your own games, with move labels and the evaluation bar.</p>'; return; }
   if (!r.ok) { box.innerHTML = '<p class="muted small">Could not load your games.</p>'; return; }
   const games = ((await r.json()).games || []).filter(g => g.variant !== 'bughouse' && g.ply_count >= 2).slice(0, 20);
   if (!games.length) { box.innerHTML = '<p class="muted small">You have no saved games yet. <a href="/board">Play a game</a> and it will show up here.</p>'; return; }

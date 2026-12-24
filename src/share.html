@@ -22,7 +22,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 @media (min-width: 860px) { .layout { grid-template-columns:minmax(0,1fr) 360px; align-items:start; } }
 .card { background:var(--panel); border-radius:12px; padding:12px; margin-bottom:12px; }
 .card h2 { font-size:17px;   color:var(--muted); margin:0 0 8px; }
-.lesson-title { font-size:18px; font-weight:800; margin:0 0 4px; }
+.lesson-title { font-size:18px; font-weight:800; margin:0 0 4px; } .lesson-title, #sub { overflow-wrap:anywhere; }
 .goal { display:inline-block; font-size:12px; font-weight:800; padding:2px 8px; border-radius:999px; margin-right:6px; }
 .goal.mate { background:var(--purple-bg); color:var(--purple-ink); } .goal.promote { background:var(--blue-bg); color:var(--blue-ink); } .goal.draw { background:var(--warn-bg); color:var(--warn-ink); }
 .status { font-weight:700; padding:10px 12px; background:var(--panel); border-radius:10px; margin-bottom:10px; display:flex; align-items:center; gap:10px; }
@@ -81,7 +81,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
     <div>
       <div class="card"><div class="lesson-title" id="title"></div><div class="muted small" id="sub"></div></div>
       <div class="card"><h2>Moves</h2><div class="mlist" id="moves"></div></div>
-      <a class="cta" href="/login">Play chess on CheckBlitz →</a>
+      <a class="cta" href="/guest">Play chess on CheckBlitz →</a>
     </div>
   </div>
 </div>

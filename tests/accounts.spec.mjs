@@ -21,6 +21,7 @@ test('log in with the wrong password, then the right one', async ({ page }) => {
   const name = await newAccount(page);
   await page.context().clearCookies();
   await page.goto('/login?next=/stats');
+  await page.locator('#t-login').click(); // this browser has not been used to log in, so it starts on "Create account"
   await page.locator('#l-user').fill(name);
   await page.locator('#l-pass').fill('not-the-password');
   await page.locator('#f-login button[type=submit]').click();
@@ -68,4 +69,33 @@ test('the same game sent twice is saved and rated once', async ({ page }) => {
   // Without a key every game is a new one, as before.
   expect((await send()).id).not.toBe((await send()).id);
   expect((await (await page.request.get('/api/games')).json()).games).toHaveLength(4);
+});
+
+test('someone sent to log in reads why, starts on the right tab, and can go home or play without an account', async ({ page }) => {
+  await page.goto('/play');
+  await expect(page).toHaveURL('/login?next=%2Fplay');
+  await expect(page.locator('#why')).toHaveText('You need a free account to start a game with a friend. Your friend doesn’t need one.');
+  await expect(page.locator('#f-signup')).toBeVisible();
+  for (const tab of ['#t-login', '#t-signup']) {
+    await page.locator(tab).click();
+    await expect(page.getByRole('link', { name: 'Play without an account' })).toBeVisible();
+  }
+  await expect(page.getByRole('link', { name: 'CheckBlitz', exact: true })).toHaveAttribute('href', '/');
+  await page.goto('/settings');
+  await expect(page.locator('#why')).toHaveText('You need a free account to open that page.');
+  await page.goto('/login?login=1&next=/gif'); // they pressed "Log in"
+  await expect(page.locator('#f-login')).toBeVisible();
+  await page.goto('/login');
+  await expect(page.locator('#why')).toBeHidden();
+  await expect(page.locator('#f-login')).toBeVisible();
+  // Someone who has logged in here before gets "Log in".
+  await newAccount(page);
+  await page.goto('/friends');
+  await expect(page.locator('#nv-member:not([hidden])')).toHaveCount(1);
+  await page.context().clearCookies();
+  await page.goto('/friends');
+  await expect(page.locator('#f-login')).toBeVisible();
+  await page.evaluate(() => localStorage.setItem('cb-logged-out', '1')); // the same after "Log out"
+  await page.reload();
+  await expect(page.locator('#f-login')).toBeVisible();
 });
