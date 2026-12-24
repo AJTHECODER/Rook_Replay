@@ -158,6 +158,7 @@ async function signup(request, env) {
     ]);
     await startTrial(env, userId);
     await afterSignup(env, request, body, userId);
+    await adoptFriendGames(env, request, userId);
     const cookie = await startSession(env, userId);
     return json({ ok: true, recoveryCode: await newRecoveryCode(env, userId), user: { username, role: 'player' } }, 200, { 'set-cookie': cookie });
   }
@@ -181,6 +182,7 @@ async function signup(request, env) {
   }
   await startTrial(env, userId);
   await afterSignup(env, request, body, userId);
+  await adoptFriendGames(env, request, userId);
   const cookie = await startSession(env, userId);
   return json({ ok: true, recoveryCode: await newRecoveryCode(env, userId), user: { username, role: invite.role } }, 200, { 'set-cookie': cookie });
 }
@@ -206,6 +208,7 @@ async function login(request, env) {
   }
   if (u.disabled) return err('This account has been disabled.', 403);
   await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?').bind(t, u.id).run();
+  await adoptFriendGames(env, request, u.id);
   const cookie = await startSession(env, u.id);
   return json({ ok: true, user: { username: u.username, role: u.role } }, 200, { 'set-cookie': cookie });
 }
@@ -443,15 +446,22 @@ async function friendGames(env, userId) {
 async function friendNews(env, userId) {
   await ensureSocialTables(env);
   await ensureExtraTables(env);
-  const [any, { results }] = await Promise.all([
-    env.DB.prepare('SELECT EXISTS (SELECT 1 FROM friends WHERE a_id = ?1 OR b_id = ?1) AS n').bind(userId).first(),
+  await ensureRoomTables(env);
+  const [any, { results }, joined] = await Promise.all([
+    env.DB.prepare(`SELECT EXISTS (SELECT 1 FROM friends WHERE a_id = ?1 OR b_id = ?1) AS n,
+      EXISTS (SELECT 1 FROM online_games WHERE (white_id = ?1 OR black_id = ?1) AND creator_id = ?1 AND status = 'waiting' AND created_at > ?2) AS link`).bind(userId, now() - DAY).first(),
     env.DB.prepare(`SELECT c.game_id, u.username, o.status FROM friend_challenges c JOIN online_games o ON o.id = c.game_id
       JOIN users u ON u.id = CASE WHEN c.from_id = ?1 THEN c.to_id ELSE c.from_id END AND u.disabled = 0
       WHERE ${ARE_FRIENDS_SQL} AND c.t > ?2 AND ((c.to_id = ?1 AND c.declined_at IS NULL AND o.status = 'waiting')
         OR (c.from_id = ?1 AND o.status = 'active' AND instr(o.moves, ' ') = 0 AND o.updated_at > ?3)) ORDER BY c.t DESC LIMIT 20`).bind(userId, now() - DAY, now() - 3600000).all(),
+    // Someone opened this player's link and is waiting for them. (Room games are shown in the room.)
+    env.DB.prepare(`SELECT o.id AS game_id, COALESCE(u.username, 'Your friend') AS username FROM online_games o LEFT JOIN users u ON u.id = CASE WHEN o.white_id = ?1 THEN o.black_id ELSE o.white_id END
+      WHERE (o.white_id = ?1 OR o.black_id = ?1) AND o.creator_id = ?1 AND o.status = 'active' AND instr(o.moves, ' ') = 0 AND o.updated_at > ?2
+      AND NOT EXISTS (SELECT 1 FROM room_games g WHERE g.game_id = o.id) AND NOT EXISTS (SELECT 1 FROM friend_challenges c WHERE c.game_id = o.id) ORDER BY o.updated_at DESC LIMIT 1`).bind(userId, now() - 3600000).first(),
   ]);
-  const ready = results.find(r => r.status === 'active');
-  return { friends: !!any.n, waiting: results.filter(r => r.status === 'waiting').map(r => r.username), ready: ready ? { id: ready.game_id, name: ready.username } : null };
+  const ready = results.find(r => r.status === 'active') || joined;
+  // friends: whether open pages should keep looking for news.
+  return { friends: !!(any.n || any.link), waiting: results.filter(r => r.status === 'waiting').map(r => r.username), ready: ready ? { id: ready.game_id, name: ready.username } : null };
 }
 async function friendChallenge(request, env, user) {
   const b = await readJson(request), t = now();
@@ -1582,6 +1592,7 @@ async function ensureExtraTables(env) {
       white_ms INTEGER NOT NULL, black_ms INTEGER NOT NULL, turn_since INTEGER, draw_offer TEXT, rematch_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, ver INTEGER NOT NULL DEFAULT 0)`),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_online_white ON online_games(white_id, updated_at)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_online_black ON online_games(black_id, updated_at)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS online_guests (id INTEGER PRIMARY KEY AUTOINCREMENT, token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL)'),
   ]);
   extraTablesReady = true;
 }
@@ -1798,18 +1809,111 @@ async function onlineFinish(env, g, result, termination, extra = {}) {
   const nm = Object.fromEntries(names.results.map(u => [u.id, u.username]));
   const moves = after.moves ? after.moves.split(' ') : [];
   if (moves.length >= 2) {
-    const rows = [['white', after.white_id, after.black_id], ['black', after.black_id, after.white_id]].map(([color, uid, oid]) => {
-      const res = result === '1/2-1/2' ? 'draw' : (result === '1-0') === (color === 'white') ? 'win' : 'loss';
-      const ex = JSON.stringify({ online: g.id, opponent: nm[oid] || 'Friend', names: { white: nm[after.white_id], black: nm[after.black_id] } });
-      return env.DB.prepare(`INSERT INTO games (user_id, variant, pos_id, start_fen, moves, player_color, preset, variety, result, termination, time_control, opening, pgn, ply_count, created_at, extra)
-        VALUES (?, ?, NULL, ?, ?, ?, NULL, NULL, ?, ?, ?, NULL, NULL, ?, ?, ?)`).bind(uid, after.variant, after.start_fen, after.moves, color, res, termination,
-        after.base_ms ? `${after.base_ms / 60000}+${after.inc_ms / 1000}` : null, moves.length, now(), ex);
-    });
-    await env.DB.batch(rows);
-    await invitedFriendPlayed(env, after.white_id);
-    await invitedFriendPlayed(env, after.black_id);
+    const players = ['white', 'black'].filter(color => !isGuestId(after[color + '_id'])); // a guest has nowhere to save it
+    await env.DB.batch(players.map(color => savedOnlineGame(env, after, color, nm)));
+    for (const color of players) await invitedFriendPlayed(env, after[color + '_id']);
+    if (players.length < 2) await countUse(env, 'guest-friend').catch(() => {});
   }
   return true;
+}
+// The statement that saves a finished game to one player's games. nm: usernames by id.
+function savedOnlineGame(env, g, color, nm) {
+  const uid = g[color + '_id'], oid = color === 'white' ? g.black_id : g.white_id, name = id => isGuestId(id) ? GUEST_NAME : nm[id];
+  const res = g.result === '1/2-1/2' ? 'draw' : (g.result === '1-0') === (color === 'white') ? 'win' : 'loss';
+  const ex = JSON.stringify({ online: g.id, opponent: name(oid) || 'Friend', names: { white: name(g.white_id), black: name(g.black_id) } });
+  return env.DB.prepare(`INSERT INTO games (user_id, variant, pos_id, start_fen, moves, player_color, preset, variety, result, termination, time_control, opening, pgn, ply_count, created_at, extra)
+    VALUES (?, ?, NULL, ?, ?, ?, NULL, NULL, ?, ?, ?, NULL, NULL, ?, ?, ?)`).bind(uid, g.variant, g.start_fen, g.moves, color, res, g.termination,
+    g.base_ms ? `${g.base_ms / 60000}+${g.inc_ms / 1000}` : null, g.moves.split(' ').length, now(), ex);
+}
+
+// ------------------------------------------------------------ playing a friend without an account
+// Whoever opens a player's invite link can play without an account. The seat is kept by a cookie, so refreshing or
+// losing the connection doesn't lose the game. In online_games a guest's id is negative (-online_guests.id), so it can
+// never be mistaken for an account. Guests have no name to choose: they are "Guest" to everyone, so nothing rude can
+// be shown, and they only have the ready-made chat messages. They can't start new games, only join and rematch.
+const FRIEND_COOKIE = 'cb_friend', FRIEND_DAYS = 30, GUEST_NAME = 'Guest';
+const isGuestId = id => id < 0;
+async function friendGuest(request, env) {
+  const token = getCookie(request, FRIEND_COOKIE);
+  if (!token) return null;
+  const r = await env.DB.prepare('SELECT id FROM online_guests WHERE token_hash = ? AND created_at > ?').bind(await sha256(token), now() - FRIEND_DAYS * DAY).first();
+  return r ? { id: -r.id, username: GUEST_NAME, guest: true } : null;
+}
+// Only games made with an invite link are open to guests, not those of a room, a tournament or the friends list.
+async function isLinkGame(env, id) {
+  await ensureRoomTables(env); await ensureTourTables(env); await ensureSocialTables(env);
+  return !(await env.DB.prepare(`SELECT 1 WHERE EXISTS (SELECT 1 FROM room_games WHERE game_id = ?1) OR EXISTS (SELECT 1 FROM tournament_games WHERE game_id = ?1)
+    OR EXISTS (SELECT 1 FROM friend_challenges WHERE game_id = ?1)`).bind(id).first());
+}
+async function guestOnline(request, env, id, action) {
+  await ensureExtraTables(env);
+  const g = await onlineLoad(env, id);
+  const gone = (error, status = 409) => json({ error, gone: true }, status);
+  if (!g) return action === 'view' ? gone('This link doesn’t work.') : err('Game not found.', 404);
+  let guest = await friendGuest(request, env);
+  if (guest && (g.white_id === guest.id || g.black_id === guest.id)) return action === 'saved' ? err('Not logged in.', 401) : onlineAction(request, env, guest, id, action);
+  if (!(await isLinkGame(env, id)) || !['view', 'join'].includes(action)) return err('Not logged in.', 401);
+  if (g.status === 'aborted') return gone('This game was cancelled.');
+  if (g.status === 'finished') return gone('This game is over.');
+  if (g.status !== 'waiting') return gone('Two people are already playing this game.');
+  if (action === 'view') return onlineAction(request, env, { id: 0, username: GUEST_NAME, guest: true }, id, action);
+  let cookie = null;
+  if (!guest) {
+    const token = b64(randomBytes(32)).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
+    const r = await env.DB.prepare('INSERT INTO online_guests (token_hash, created_at) VALUES (?, ?)').bind(await sha256(token), now()).run();
+    guest = { id: -r.meta.last_row_id, username: GUEST_NAME, guest: true };
+    cookie = `${FRIEND_COOKIE}=${token}; Path=/; Max-Age=${FRIEND_DAYS * 86400}; HttpOnly; SameSite=Lax; Secure`;
+  }
+  const res = await onlineAction(request, env, guest, id, action);
+  if (cookie && res.ok) res.headers.append('set-cookie', cookie);
+  return res;
+}
+// Someone who played as a guest and then signs up or logs in keeps those games, also one still being played.
+async function adoptFriendGames(env, request, userId) {
+  try {
+    if (!getCookie(request, FRIEND_COOKIE)) return;
+    await ensureExtraTables(env); await ensureChat(env);
+    const guest = await friendGuest(request, env);
+    if (!guest) return;
+    // Not games against this same account: nobody plays themselves.
+    const { results } = await env.DB.prepare('SELECT id, white_id FROM online_games WHERE (white_id = ?1 AND black_id != ?2) OR (black_id = ?1 AND white_id != ?2)').bind(guest.id, userId).all();
+    for (const { id, white_id } of results) {
+      const color = white_id === guest.id ? 'white' : 'black';
+      await env.DB.batch([
+        env.DB.prepare(`UPDATE online_games SET ${color}_id = ?1, creator_id = CASE WHEN creator_id = ?2 THEN ?1 ELSE creator_id END, ver = ver + 1 WHERE id = ?3`).bind(userId, guest.id, id),
+        env.DB.prepare('UPDATE online_chat SET user_id = ? WHERE game_id = ? AND user_id = ?').bind(userId, id, guest.id),
+      ]);
+      const g = await onlineLoad(env, id);
+      if (g.status !== 'finished' || g.moves.split(' ').length < 2) continue;
+      const names = await env.DB.prepare('SELECT id, username FROM users WHERE id IN (?, ?)').bind(g.white_id, g.black_id).all();
+      await savedOnlineGame(env, g, color, Object.fromEntries(names.results.map(u => [u.id, u.username]))).run();
+    }
+    await env.DB.prepare('DELETE FROM online_guests WHERE id = ?').bind(-guest.id).run(); // its cookie is worth nothing now
+    if (results.length) await invitedFriendPlayed(env, userId);
+  } catch (e) { await logError(env, 'server', 'guest games', e && e.message, e && e.stack); /* never block a sign-up or log-in */ }
+}
+// Runs with the timed jobs. A guest can walk away for good, so a game where a guest is playing and no clock is running
+// is called off after 3 days without a move.
+async function guestCleanup(env) {
+  await ensureExtraTables(env);
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE online_games SET status = 'aborted', termination = 'Nobody moved for 3 days', updated_at = ?1, ver = ver + 1
+      WHERE status = 'active' AND (white_id < 0 OR black_id < 0) AND (base_ms = 0 OR turn_since IS NULL) AND updated_at < ?2`).bind(now(), now() - 3 * DAY),
+    env.DB.prepare('DELETE FROM online_guests WHERE created_at < ?').bind(now() - FRIEND_DAYS * DAY),
+  ]);
+}
+// The preview WhatsApp and others show for an invite link: who is asking, and that no account is needed.
+async function invitePage(res, env, id, origin) {
+  if (!res.ok) return res;
+  const g = await env.DB.prepare(`SELECT o.base_ms, o.inc_ms, o.variant, u.username FROM online_games o JOIN users u ON u.id = o.creator_id WHERE o.id = ? AND o.status = 'waiting'`).bind(id).first();
+  if (!g) return res;
+  const title = `${g.username} wants to play chess with you`;
+  const desc = [g.variant === 'chess960' ? 'Chess960' : '', g.base_ms ? `${g.base_ms / 60000} minutes each${g.inc_ms ? `, plus ${g.inc_ms / 1000} seconds a move` : ''}` : 'No clock', 'Tap to play. You don’t need an account.'].filter(Boolean).join(' · ');
+  const meta = `<meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${escAttr(title)}"><meta property="og:description" content="${escAttr(desc)}">
+<meta property="og:url" content="${escAttr(origin + '/play/' + id)}"><meta property="og:image" content="${escAttr(origin)}/landing/og.jpg"><meta name="twitter:card" content="summary_large_image"><meta name="description" content="${escAttr(desc)}">`;
+  const r = new Response((await res.text()).replace('</head>', () => meta + '\n</head>'), res);
+  r.headers.set('cache-control', 'no-cache');
+  return r;
 }
 async function gameTournament(env, gameId) {
   try {
@@ -1831,6 +1935,7 @@ async function onlineView(env, g, user) {
   const ids = [g.white_id, g.black_id].filter(Boolean);
   const names = ids.length ? await env.DB.prepare(`SELECT id, username FROM users WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all() : { results: [] };
   const nm = Object.fromEntries(names.results.map(u => [u.id, u.username]));
+  for (const id of ids) if (isGuestId(id)) nm[id] = GUEST_NAME;
   const c = clocksNow(g, t);
   const you = user.id === g.white_id ? 'white' : user.id === g.black_id ? 'black' : null;
   let room = await gameRoom(env, g.id);
@@ -1840,6 +1945,7 @@ async function onlineView(env, g, user) {
   const challenge = ch ? { to: ch.from_id === user.id ? ch.to_name : null, forYou: ch.to_id === user.id && !!ch.friends && ch.t > t - DAY } : null;
   return { id: g.id, challenge, variant: g.variant, startFen: g.start_fen, moves: g.moves ? g.moves.split(' ') : [], status: g.status, result: g.result, termination: g.termination,
     white: g.white_id ? nm[g.white_id] : null, black: g.black_id ? nm[g.black_id] : null, you, creator: g.creator_id === user.id,
+    guest: !!user.guest, guests: { white: isGuestId(g.white_id), black: isGuestId(g.black_id) },
     base: g.base_ms, inc: g.inc_ms, clock: { white: Math.max(0, c.white), black: Math.max(0, c.black), running: !!(g.status === 'active' && g.turn_since && g.base_ms) },
     drawOffer: g.draw_offer, rematch: g.rematch_id, ver: g.ver, now: t, tournament: await gameTournament(env, g.id), room, chat: await chatOf(env, g, user), chatN: g.chat_n || 0 };
 }
@@ -3434,6 +3540,8 @@ async function handleApi(request, env, path) {
   if (path === '/api/push/subscribe' && method === 'POST') return pushSubscribe(request, env, user);
   if (path === '/api/push/unsubscribe' && method === 'POST') return pushUnsubscribe(request, env);
   if (path === '/api/me' && method === 'GET') return user ? json({ user: { ...user, ...(await planOf(env, user)), recovery: await hasRecovery(env, user.id), friendRequests: await requestCount(env, user.id).catch(() => 0), friendNews: await friendNews(env, user.id).catch(() => null), notice: await nextNotice(env, user.id).catch(() => null) } }) : err('Not logged in.', 401);
+  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat|saved))?$/);
+  if (ol && !user) return guestOnline(request, env, ol[1], ol[2] || 'view');
   if (!user) return err('Not logged in.', 401);
   if (path === '/api/password' && method === 'POST') return changePassword(request, env, user);
   if (path === '/api/notices/seen' && method === 'POST') return noticeSeen(request, env, user);
@@ -3468,7 +3576,6 @@ async function handleApi(request, env, path) {
   if (path === '/api/player-reports' && method === 'POST') return reportPlayer(request, env, user);
   if (path === '/api/online' && method === 'POST') return onlineCreate(request, env, user);
   if (path === '/api/online' && method === 'GET') return onlineList(env, user);
-  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat|saved))?$/);
   if (ol) return onlineAction(request, env, user, ol[1], ol[2] || 'view');
   if (path === '/api/rooms' && method === 'GET') return roomList(env, user);
   if (path === '/api/rooms' && method === 'POST') return roomCreate(request, env, user);
@@ -4189,6 +4296,7 @@ export default {
     if (event.cron === REMINDER_CRON) { ctx.waitUntil(sendDailyReminders(env).catch(e => console.log('reminders failed', e && e.message))); return; }
     ctx.waitUntil(importTopEvents(env).catch(e => console.log('top-event import failed', e && e.message)));
     ctx.waitUntil(challengeCleanup(env).catch(e => logError(env, 'server', 'cron: challenges', e && e.message, e && e.stack)));
+    ctx.waitUntil(guestCleanup(env).catch(e => logError(env, 'server', 'cron: guests', e && e.message, e && e.stack)));
     ctx.waitUntil(roomCleanup(env).catch(e => logError(env, 'server', 'cron: rooms', e && e.message, e && e.stack)));
     ctx.waitUntil(ensureNotices(env).then(() => closeSeasons(env, now())).catch(e => logError(env, 'server', 'cron: leagues', e && e.message, e && e.stack)));
     ctx.waitUntil(backupStep(env).catch(e => logError(env, 'backup', 'cron', e && e.message, e && e.stack)));
@@ -4299,8 +4407,12 @@ async function handle(request, env, ctx) {
     }
     if (/^\/play\/[A-Za-z0-9_-]{6,20}$/.test(path) && request.method === 'GET') {
       if (!env.DB) return noDbPage();
-      const u = await currentUser(request, env);
-      return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
+      const u = await currentUser(request, env), id = path.slice(6);
+      await ensureExtraTables(env);
+      // Without an account: an invite link opens the game. Games of a room, a tournament or the friends list need a log-in.
+      if (!u && !(await isLinkGame(env, id)) && !(await friendGuest(request, env))) return redirect('/login?next=' + encodeURIComponent(path));
+      const res = await page(env, request, '/play');
+      return u ? res : invitePage(res, env, id, url.origin);
     }
     const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/traps' || clean === '/story' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
