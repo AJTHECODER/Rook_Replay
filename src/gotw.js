@@ -19,7 +19,7 @@ function load(i) {
   const youWhite = g.you === 'white';
   $('who').textContent = `${g.player} beat ${g.bot}`;
   $('when').textContent = `Week of ${fmtWeek(W[i].start)} · ${g.player} played ${youWhite ? 'White' : 'Black'}`;
-  $('tags').innerHTML = [`${Math.ceil(g.plies / 2)} moves`, g.termination || 'Win', g.brilliant ? `<b style="color:var(--good)">!!</b> ${g.brilliant} brilliant move${g.brilliant === 1 ? '' : 's'}` : '', g.opening ? esc(g.opening) : '']
+  $('tags').innerHTML = [`${Math.ceil(g.plies / 2)} moves`, esc(g.termination || 'Win'), g.brilliant ? `<b style="color:var(--good)">!!</b> ${g.brilliant} brilliant move${g.brilliant === 1 ? '' : 's'}` : '', g.opening ? esc(g.opening) : '']
     .filter(Boolean).map(t => `<span class="tag">${t}</span>`).join('');
   $('analyse').href = `/analysis?fen=${encodeURIComponent(g.startFen)}&moves=${moves.map(makeUci).join(',')}&ply=0`;
   $('arch').innerHTML = W.map((w, k) => `<a href="#" data-k="${k}" class="${k === i ? 'on' : ''}"><span>${esc(fmtWeek(w.start))}</span><span class="muted">${esc(w.game.player)}</span></a>`).join('');

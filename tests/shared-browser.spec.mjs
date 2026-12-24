@@ -66,3 +66,37 @@ test('without logging out first (an old login that ran out), the next player sta
   await visitAll(page);
   expect(await lessons(page)).toEqual([]);
 });
+
+test('a tab left open by the last player starts again as the next one', async ({ page, friend }) => {
+  const ben = await newAccount(friend);
+  await newAccount(page);
+  await page.request.put('/api/repertoire', { data: { data: LINE } });
+  const old = await page.context().newPage();
+  await old.goto('/repertoire');
+  await expect(old.locator('body')).toContainText('Ruy Lopez');
+  await page.goto('/lessons');
+  await logOut(page);
+  await expect.poll(() => new URL(old.url()).pathname).toBe('/login'); // a page for members only
+  await logIn(page, ben);
+  await old.goto('/repertoire');
+  await expect(old.locator('#nv-member:not([hidden])')).toHaveCount(1);
+  await expect(old.locator('body')).not.toContainText('Ruy Lopez');
+  expect(await repertoire(page)).toBeFalsy();
+});
+
+test('an unfinished game is still there after a visitor used the board', async ({ page }) => {
+  const anna = await newAccount(page);
+  const moves = () => page.evaluate(() => JSON.parse(localStorage.getItem('chess960-vs-stockfish-v1')).moves.slice(0, 1).join());
+  await page.goto('/board?story=1&color=white');
+  await expect(page.locator('#nv-member:not([hidden])')).toHaveCount(1);
+  await page.evaluate(() => { const k = 'chess960-vs-stockfish-v1', s = JSON.parse(localStorage.getItem(k)); s.moves = ['g1f3', 'g8f6']; addEventListener('pagehide', () => localStorage.setItem(k, JSON.stringify(s))); });
+  await page.goto('/lessons');
+  expect(await moves()).toBe('g1f3');
+  await logOut(page);
+  await page.request.get('/guest', { maxRedirects: 0 });
+  await page.goto('/board');
+  await page.evaluate(() => { const k = 'chess960-vs-stockfish-v1', s = JSON.parse(localStorage.getItem(k)) || {}; s.moves = ['a2a4', 'a7a5']; addEventListener('pagehide', () => localStorage.setItem(k, JSON.stringify(s))); });
+  await page.goto('/login');
+  await logIn(page, anna);
+  expect(await moves()).toBe('g1f3');
+});
