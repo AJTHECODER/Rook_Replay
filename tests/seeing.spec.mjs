@@ -98,7 +98,7 @@ test('a contact message that can’t be sent says so in plain words, and is stil
   await page.route('**/api/contact', route => route.abort());
   await page.locator('#cf-msg').fill('A question about my account');
   await page.locator('#cf-send').click();
-  await expect(page.locator('#cf-status')).toContainText('Check your internet and press Send again');
+  await expect(page.locator('#cf-status')).toContainText('check your internet connection and press Send again');
   await expect(page.locator('#cf-msg')).toHaveValue('A question about my account');
   await expect(page.locator('#cf-send')).toBeEnabled();
 });

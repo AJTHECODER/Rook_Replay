@@ -8185,7 +8185,7 @@ async function watchAccess(env, g, user) {
 }
 async function watchGame(env, g0, user, ver) {
   const w = await watchAccess(env, g0, user);
-  if (!w && g0.status === "aborted") return json({ error: "This game was cancelled.", gone: true }, 403);
+  if (!w && g0.status === "aborted" && g0.termination === "Cancelled") return json({ error: "This game was cancelled.", gone: true }, 403);
   if (!w) return json({ error: "You can\u2019t open this game", gone: true, why: `${g0.status === "active" ? "Two people are already playing it" : "It is over"}. Only friends of the players can watch, and a player can turn that off.` }, 403);
   const t = now(), then = t - WATCH_DELAY, g = gameAt(g0, then), c = clocksNow(g, then), over = g.status !== "active";
   if (!over && !(w.seen > t - WATCH_SEEN / 2)) {

@@ -84,6 +84,7 @@ test('a visitor’s ladder, daily streak and puzzle rating go to their new accou
   await newAccount(page);
   await page.goto('/ladder');
   await expect(page.locator('#prog-t')).toContainText('Rung 5');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('cb-ladder')), 'handed over').toBe(null); // the page shows the browser's copy first
   const mine = async () => ({ ladder: (await (await page.request.get('/api/ladder')).json()).beaten, daily: await (await page.request.get('/api/puzzles/daily?today=' + dayKey())).json(), stats: (await (await page.request.get('/api/puzzles/me')).json()).stats });
   const got = await mine();
   expect(got.ladder).toBe(3);
