@@ -65,6 +65,7 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
 // account it belongs to ('' for a visitor: their progress goes along when they log in or sign up). When someone else
 // comes, it is put away under cb-kept-<account>, and it is back when that player returns.
 (function () {
+  var owner = '', asked = 0;
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1']; // only kept in the browser: the player's own copy comes back over a visitor's
   var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
@@ -73,6 +74,7 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
     try {
       var L = localStorage, was = L.getItem('cb-owner') || '', kept = {}, i, k, v;
       id = String(id || '');
+      owner = id; // whose page this is now, see below
       if (was === id) return false;
       if (was) {
         for (i = 0; i < ALL.length; i++) { v = L.getItem(ALL[i]); if (v !== null) kept[ALL[i]] = v; }
@@ -94,11 +96,10 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
   // A page still open from the last player (another tab, or the Back button) has their progress in memory and would send it
   // to whoever is logged in now: open it afresh. A visitor's page that becomes a player's is fine as it is.
   var mine = function () { try { return localStorage.getItem('cb-logged-out') ? '' : localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
-  var owner = mine(), going = false;
+  owner = mine();
   function check() {
     if (!owner) { owner = mine(); return; }
-    if (going || mine() === owner) return;
-    going = true; window.stop && window.stop(); location.reload();
+    if (mine() !== owner && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
   }
   addEventListener('storage', function (e) { if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
   addEventListener('pageshow', check);
