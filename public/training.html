@@ -272,6 +272,15 @@ html:is([data-board="deck"], [data-board="storm"], [data-board="night"], [data-b
 .choice .btn.primary::after { content:""; position:absolute; inset:-30vh 0 0; } #last-game { position:relative; z-index:1; display:inline-block; margin-top:10px; padding:4px 8px; font-weight:800; } #last-game[hidden] { display:none; }
 .choice > svg { transition:translate .15s; } .choice:hover > svg { translate:0 -5px; }
 @media (prefers-reduced-motion:reduce) { .choice > svg { transition:none; } }
+/* The speaker button and the music's volume (tools/music.mjs). */
+header.top { position:relative; }
+#cb-music[hidden], #music-panel[hidden] { display:none !important; }
+#music-btn { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:none; color:var(--text); cursor:pointer; } #music-btn:hover { background:var(--panel); }
+#music-btn .on, #music-btn[aria-pressed="true"] .off { display:none; } #music-btn[aria-pressed="true"] .on { display:inline; }
+#music-panel { position:absolute; z-index:60; right:0; max-width:100%; top:calc(100% + 4px); width:270px; padding:12px 14px; border:1px solid var(--line); border-radius:16px; background:var(--panel); color:var(--text); box-shadow:0 12px 32px rgba(0,0,0,.25); text-align:left; font:600 15px/1.35 var(--body); } #cb-nav #music-panel { right:8px; }
+#music-panel .vol { display:flex; align-items:center; gap:8px; } #music-panel .vol button { flex:none; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:var(--panel2); color:var(--text); font:800 24px/1 var(--body); cursor:pointer; }
+#music-panel input { accent-color:var(--accent); margin:0; } #music-vol { flex:1; min-width:0; width:100%; height:44px; padding:0; }
+#music-panel label { display:flex; align-items:center; gap:10px; min-height:44px; margin:4px 0 0; color:var(--text); font:inherit; cursor:pointer; } #music-all { flex:none; width:22px; height:22px; } #music-panel p { margin:-6px 0 2px 32px; color:var(--muted); font-size:13px; }
 @media (max-width:640px) {
   .choose { padding:8px 14px 14px; } .choose > h1 { margin:0; font-size:min(27px, 7.4vw, 4.4vh); } .choose > .note { margin-top:min(2vh, 16px) !important; font-size:14px !important; } .sun { display:none; }
   .choices { flex-direction:column; align-items:center; gap:min(1.6vh, 14px); } .choice { flex:none; width:100%; max-width:360px; } .choice > svg { height:18vh; }
@@ -332,7 +341,12 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   #cb-nav .nv-user .nm, #cb-nav .nv-user .nv-pro, #cb-nav .nv-user .nv-caret { display:none; }
   #cb-nav .nv-user { min-width:44px; min-height:44px; justify-content:center; }
 }
-@media (max-width: 420px) { #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) span { display:none; } }
+@media (max-width: 420px) {
+  #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) span { display:none; }
+  #cb-nav .nv-in { padding:0 6px; gap:2px; } #cb-nav .nv-right { gap:0; } #cb-nav .nv-brand { padding:6px 4px; margin-right:0; } #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) svg { margin-right:0; }
+  #cb-nav .nv-switch { margin-left:2px; } #cb-nav .nv-switch a { padding:6px 10px; } #cb-nav .nv-user { padding:6px 4px; }
+}
+@media (max-width: 350px) { #cb-nav .nv-switch a { padding:6px 7px; font-size:13px; } }
 .nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
@@ -340,6 +354,105 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
     <a class="nv-brand" href="/" aria-label="CheckBlitz"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg><span>CheckBlitz</span></a>
     <div class="nv-switch"><a href="/learning" data-to="school">School</a><a href="/playing" data-to="play">Just play</a></div>
     <div class="nv-right">
+      <div id="cb-music" hidden>
+<button id="music-btn" type="button" aria-label="Music" title="Music" aria-pressed="false" aria-expanded="false" aria-controls="music-panel"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8.2 8.2 0 0 1 0 11.6"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+<div id="music-panel" hidden><div class="vol"><button id="music-less" type="button" aria-label="Quieter" title="Quieter">−</button><input id="music-vol" type="range" min="0" max="100" step="5" aria-label="Music volume"><button id="music-more" type="button" aria-label="Louder" title="Louder">+</button></div>
+<label><input id="music-all" type="checkbox"><span>Play music all the time</span></label><p>Also during games and puzzles</p></div>
+</div>
+<script>
+// The music of the site and the speaker button at the top of every page (tools/music.mjs puts both in).
+// It is on from the start and goes round without an end. Browsers keep a page silent until the first tap, so that is when
+// it begins, and only then the file is fetched. The button turns it off and on again and opens the volume.
+// It is quiet by itself on the pages for games and puzzles (QUIET), unless the player presses the button there or
+// chooses "Play music all the time". The choices are kept in this browser.
+// The tune is made by tools/music/make_music.py. Its file starts LEAD seconds before the loop and ends LEAD seconds after
+// it, because browsers add a little silence at the edges of an mp3. For another tune, change the file and SECONDS.
+(function () {
+  var FILE = '/data/music/home.mp3?v=bb6c1f2c6d', LEAD = 0.25, SECONDS = 1440 / 26; // 96 beats, 104 a minute
+  var QUIET = /^\/(board|two-players|play\/.+|p\/.+|puzzles|bughouse|find-my-elo|blindfold|vision|coords|opening-quiz|level|training|lessons|mates|school|traps|repertoire|endgames|games\/guess|clock)(\/|$)/;
+  var box = document.getElementById('cb-music'), Audio = window.AudioContext || window.webkitAudioContext;
+  if (!box || !Audio) return;
+  var button = document.getElementById('music-btn'), panel = document.getElementById('music-panel'), slider = document.getElementById('music-vol'), all = document.getElementById('music-all');
+  function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function keep(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var on = read('cb-music') !== 'off', always = read('cb-music-always') === '1', volume = read('cb-music-volume') === null ? 60 : Math.max(0, Math.min(100, +read('cb-music-volume') || 0));
+  var quiet = QUIET.test(location.pathname), pressed = false, film = null, first = null;
+  var ctx, tune, source, gain, from = 0, since = 0;
+  box.hidden = false;
+
+  function wanted() { return on && !film && (always || pressed || !(quiet || (first && first.open))); }
+  function level() { var v = volume / 100; return v * v * 1.6; } // steps that sound even; 1 is the file as it is, at about 80
+  function show() { button.setAttribute('aria-pressed', String(!!source)); slider.value = volume; all.checked = always; }
+  function load() {
+    if (!tune) {
+      tune = fetch(FILE, { priority: 'low' }).then(function (r) { if (!r.ok) throw new Error('music ' + r.status); return r.arrayBuffer(); })
+        .then(function (data) { return new Promise(function (yes, no) { ctx.decodeAudioData(data, yes, no); }); });
+      tune.catch(function () { tune = null; });
+    }
+    return tune;
+  }
+  function place() { return source ? (from + ctx.currentTime - since) % SECONDS : from; }
+  function start() {
+    if (source) return;
+    if (!ctx) ctx = new Audio();
+    // Before the first tap resume() doesn't finish; the tap tries again.
+    ctx.resume().then(function () { if (wanted()) return load(); }).then(function (sound) {
+      if (!sound || source || !wanted()) return;
+      gain = ctx.createGain(); gain.gain.setValueAtTime(0, ctx.currentTime); gain.gain.linearRampToValueAtTime(level(), ctx.currentTime + 0.8);
+      source = ctx.createBufferSource(); source.buffer = sound; source.loop = true; source.loopStart = LEAD; source.loopEnd = LEAD + SECONDS;
+      source.connect(gain); gain.connect(ctx.destination); since = ctx.currentTime; source.start(0, LEAD + from); show();
+      if (document.hidden) ctx.suspend();
+    }).catch(function () {});
+  }
+  function stop() {
+    if (!source) return;
+    from = place(); gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setTargetAtTime(0, ctx.currentTime, 0.08); source.stop(ctx.currentTime + 0.5);
+    source = null; show();
+  }
+  function update() { if (wanted()) start(); else stop(); show(); }
+
+  function open(yes) { panel.hidden = !yes; button.setAttribute('aria-expanded', String(yes)); }
+  button.addEventListener('click', function () {
+    on = !source; if (on) pressed = true;
+    keep('cb-music', on ? 'on' : 'off'); update(); open(true);
+  });
+  function setVolume(v) {
+    volume = Math.max(0, Math.min(100, v)); keep('cb-music-volume', volume); slider.value = volume;
+    if (source) { gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setTargetAtTime(level(), ctx.currentTime, 0.05); }
+  }
+  slider.addEventListener('input', function () { setVolume(+slider.value); });
+  document.getElementById('music-less').addEventListener('click', function () { setVolume(volume - 10); });
+  document.getElementById('music-more').addEventListener('click', function () { setVolume(volume + 10); });
+  function setAlways(yes) { always = yes; keep('cb-music-always', yes ? '1' : '0'); if (!yes) pressed = false; update(); }
+  all.addEventListener('change', function () { setAlways(all.checked); });
+  window.cbMusic = { always: function (yes) { if (yes !== undefined) setAlways(yes); return always; } }; // for the Settings page
+  addEventListener('click', function (e) { if (!box.contains(e.target)) open(false); }, true);
+  addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { open(false); button.focus(); } });
+
+  // The first tap on the page starts it, unless that tap opens another page.
+  ['click', 'keydown'].forEach(function (ev) {
+    addEventListener(ev, function (e) {
+      if (e.target.closest && e.target.closest('a, #cb-music')) return;
+      if (source) { if (ctx.state !== 'running' && !document.hidden) ctx.resume(); } // stopped by a phone call
+      else if (wanted()) start();
+    }, true);
+  });
+  // Silent while the page is out of sight, and while a video with sound plays.
+  document.addEventListener('visibilitychange', function () { if (ctx && source) { if (document.hidden) ctx.suspend(); else ctx.resume(); } });
+  addEventListener('play', function (e) { if (e.target.tagName === 'VIDEO' && !e.target.muted) { film = e.target; update(); } }, true);
+  ['pause', 'ended'].forEach(function (ev) { addEventListener(ev, function (e) { if (film && e.target === film) { film = null; update(); } }, true); });
+  // The first puzzle of new visitors is in a box further down the page (src/welcome.html).
+  document.addEventListener('DOMContentLoaded', function () {
+    first = document.getElementById('first-puzzle');
+    if (first && window.MutationObserver) new MutationObserver(update).observe(first, { attributes: true, attributeFilter: ['open'] });
+  });
+  // The next page goes on where this one stopped.
+  try { from = (+sessionStorage.getItem('cb-music-at') || 0) % SECONDS; } catch (e) {}
+  addEventListener('pagehide', function () { try { sessionStorage.setItem('cb-music-at', place().toFixed(2)); } catch (e) {} });
+  show();
+  if (wanted()) start();
+})();
+</script>
       <div class="nv-grp" id="nv-account">
         <button class="nv-top nv-user" id="nv-user" aria-label="Account" aria-expanded="false"><span class="nv-face">👤<i class="nv-dot" id="nv-dot" hidden></i></span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
         <div class="nv-dd">

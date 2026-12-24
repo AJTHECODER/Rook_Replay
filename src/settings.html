@@ -20,6 +20,7 @@ input { width:100%; font:inherit; color:var(--text); background:var(--bg); borde
 input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 .go { margin-top:14px; background:var(--go); color:var(--on-go); border:0; border-radius:99px; padding:10px 16px; font:inherit; font-weight:700; cursor:pointer; }
 .go:disabled { opacity:.6; }
+.tick { display:flex; align-items:center; gap:10px; min-height:44px; margin:4px 0 0; font-size:15px; font-weight:700; color:var(--text); cursor:pointer; } .tick input { width:22px; height:22px; margin:0; accent-color:var(--accent); }
 .msg { margin-top:10px; font-size:14px; color:var(--bad); } .msg.ok { color:var(--accent); } .msg:empty { display:none; }
 .yt { display:flex; align-items:center; gap:12px; color:var(--text) !important; text-decoration:none; }
 .yt:hover { background:var(--panel2); }
@@ -35,6 +36,12 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
     <h2>Pieces and colours</h2>
     <p>Change how the pieces and the board look, and choose day or night. You can also do this from the account button at the top of every page.</p>
     <button class="go" type="button" id="looks">Change pieces and colours</button>
+  </div>
+
+  <div class="card" id="music">
+    <h2>Music</h2>
+    <p>The speaker at the top of every page turns the music off and on, and makes it louder or quieter. During games and puzzles it is quiet by itself.</p>
+    <label class="tick"><input type="checkbox" id="m-all"> Play music all the time</label>
   </div>
 
   <div class="card" id="watching">
@@ -95,6 +102,7 @@ function onSend(id, url, body, done) {
   };
 }
 $('looks').onclick = e => { e.stopPropagation(); scrollTo(0, 0); window.cbPickPieces(); };
+if (window.cbMusic) { $('m-all').checked = window.cbMusic.always(); $('m-all').onchange = () => { window.cbMusic.always($('m-all').checked); }; $('music-all').addEventListener('change', e => { $('m-all').checked = e.target.checked; }); } else $('music').hidden = true;
 // Whether friends can watch this player's games. Called without a choice, it only asks.
 async function watching(on) {
   $('w-go').disabled = true; say($('watching'), '');
