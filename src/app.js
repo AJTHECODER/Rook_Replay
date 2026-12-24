@@ -5,7 +5,7 @@ import { makeSan, parseSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { defaultPosition, setupPosition } from 'chessops/variant';
 import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
-import { BOARD_THEMES, PIECE_SETS, ANIM_SPEEDS, pieceImg, setPieceSet, currentPieceSet, volume, maybeAnimate, markDragDrop } from './style.js';
+import { BOARD_THEMES, PIECE_SETS, ANIM_SPEEDS, pieceImg, setPieceSet, currentPieceSet, showBoardPattern, volume, maybeAnimate, markDragDrop } from './style.js';
 import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './openings.js';
 import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
@@ -132,7 +132,7 @@ const settings = { theme: 'islands', sound: true, autoFlip: false };
 function loadSettings() { try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {} if (!THEMES[settings.theme]) settings.theme = 'islands'; }
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
 function renderPieceCredit() { const el = $('piece-credit'); if (el) el.textContent = `Pieces: ${PIECE_SETS[currentPieceSet()].label} by ${PIECE_SETS[currentPieceSet()].credit}`; }
-function applyTheme() { const t = THEMES[settings.theme]; document.documentElement.style.setProperty('--light', t.light); document.documentElement.style.setProperty('--dark', t.dark); }
+function applyTheme() { const t = THEMES[settings.theme]; document.documentElement.style.setProperty('--light', t.light); document.documentElement.style.setProperty('--dark', t.dark); showBoardPattern(settings.theme); }
 
 // ---------------------------------------------------------------- sounds (synthesised, no files)
 function tone(freq, dur, type = 'sine', gain = 0.12, delay = 0) {
@@ -3376,6 +3376,7 @@ function boot() {
   window.addEventListener('cb-board-theme', e => { if (THEMES[e.detail]) { settings.theme = e.detail; saveSettings(); applyTheme(); $('theme').value = e.detail; } });
   fillSelect($('pieces'), Object.fromEntries(Object.entries(PIECE_SETS).map(([k, v]) => [k, { label: v.label }])), currentPieceSet());
   $('pieces').onchange = e => { settings.pieces = e.target.value; saveSettings(); setPieceSet(settings.pieces); render(); renderPieceCredit(); };
+  window.addEventListener('cb-piece-set', e => { settings.pieces = e.detail; saveSettings(); $('pieces').value = e.detail; render(); renderPieceCredit(); });
   renderPieceCredit();
   { // the same day, night or automatic choice as the 🎨 menu (kept in cb-theme)
     let site = 'light'; try { site = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}

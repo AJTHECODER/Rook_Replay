@@ -61,7 +61,7 @@ async function page(entry, template, out) {
   if (/<\/script/i.test(js)) throw new Error(entry + ' contains </script');
   // The embeddable puzzle runs inside other websites: no install code (service worker) there.
   const src = readFileSync('../src/' + template, 'utf8');
-  const html = withSeo(withNav(withLook(out === 'embed.html' ? src : withPwa(src)), out), out).replace('/*__APP__*/', () => js);
+  const html = withChoices(withSeo(withNav(withLook(out === 'embed.html' ? src : withPwa(src)), out), out)).replace('/*__APP__*/', () => js);
   writeFileSync('../public/' + out, html);
   console.log(out, (html.length / 1024).toFixed(0), 'KB');
 }
@@ -108,12 +108,14 @@ await page('achievements.js', 'achievements.html', 'achievements.html');
 await page('game.js', 'gamepage.html', 'gamepage.html');
 await page('gif.js', 'gif.html', 'gif.html');
 await page('training.js', 'training.html', 'training.html');
+await page('year.js', 'year.html', 'year.html');
 await page('school.js', 'school.html', 'school.html');
 await page('traps.js', 'traps.html', 'traps.html');
 await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');
 await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
-for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'welcome.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8'))), f)));
+await page('first-puzzle.js', 'welcome.html', 'welcome.html');
+for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8'))), f)));
 for (const [id, s] of Object.entries(SIDES)) { const f = s.path.slice(1) + '.html'; writeFileSync('../public/' + f, withSeo(withNav(withLook(withPwa(readFileSync('../src/side.html', 'utf8').replace('<!--SIDE-->', () => sidePage(id)))), f), f)); }
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({
