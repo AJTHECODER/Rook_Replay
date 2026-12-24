@@ -1,4 +1,4 @@
-// Hindi and Tamil. tools/languages.mjs puts this at the top of the pages in LANGUAGE_PAGES and nowhere else.
+// Other languages. tools/languages.mjs puts this at the top of the pages in LANGUAGE_PAGES and nowhere else.
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
@@ -17,23 +17,21 @@
 
   // ------------------------------------------------ choosing: a small line on the opening screen and the log-in page, and the account menu
   function pick(code) { try { localStorage.setItem(KEY, code); } catch (e) {} location.reload(); }
-  function choices(tag, cls) {
-    var box = document.createElement(tag); box.className = cls; box.setAttribute('data-own-words', '');
+  function choices(cls) {
+    var box = document.createElement('label'), list = document.createElement('select'); box.className = 'cb-langs ' + cls; box.setAttribute('data-own-words', '');
+    box.textContent = '🌐 '; list.setAttribute('aria-label', 'Language'); box.appendChild(list);
     [['en', 'English']].concat(Object.keys(LANGS).map(function (c) { return [c, LANGS[c].name]; })).forEach(function (l) {
-      var b = document.createElement('button'); b.type = 'button'; b.lang = l[0]; b.textContent = l[1]; b.dataset.lang = l[0];
-      if (l[0] === lang) { b.className = 'on'; b.setAttribute('aria-pressed', 'true'); }
-      b.onclick = function () { if (l[0] !== lang) pick(l[0]); };
-      box.appendChild(b);
+      var o = document.createElement('option'); o.value = o.lang = l[0]; o.textContent = l[1]; o.selected = l[0] === lang; list.appendChild(o);
     });
+    list.onchange = function () { pick(list.value); };
     return box;
   }
   function addChoices() {
     var choose = document.querySelector('.choose'), box = document.querySelector('.box > .msg'), menu = document.getElementById('nv-colors-dd');
-    if (choose) choose.appendChild(choices('div', 'cb-langs'));
-    if (box) box.parentNode.appendChild(choices('div', 'cb-langs'));
+    if (choose) choose.appendChild(choices('cb-langs-line'));
+    if (box) box.parentNode.appendChild(choices('cb-langs-line'));
     if (menu) {
-      var h = document.createElement('div'); h.className = 'clr-h'; h.textContent = 'Language · भाषा · மொழி'; h.setAttribute('data-own-words', '');
-      menu.insertAdjacentElement('afterend', h); h.insertAdjacentElement('afterend', choices('div', 'clr-row cb-lang-row'));
+      menu.insertAdjacentElement('afterend', choices('cb-lang-row'));
     }
   }
   if (lang === 'en') { document.addEventListener('DOMContentLoaded', addChoices); return; }

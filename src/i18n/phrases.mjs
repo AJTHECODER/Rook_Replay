@@ -1,16 +1,23 @@
-// Every phrase of the pages that also come in Hindi and Tamil: [English, Hindi, Tamil], grouped by where it shows.
+// Every phrase of the pages that also come in other languages: [English, Hindi, Tamil], grouped by where it shows.
+// German and Italian are in de.mjs and it.mjs, with the same English in front. A phrase added here needs its words there too.
+// A new language: a file like it.mjs and a line in LANGUAGES below. If its letters are not in Baloo 2 and Nunito, also a font (see hi and ta).
 // tools/languages.mjs turns this list into what the browser reads; src/i18n/lang.js puts the words on the page.
 //   {1}  something that changes and is translated itself, such as "Checkmate";  {1=}  something kept as it is, such as a name or a move.
 //   [Log in]  the words inside a link, a button or bold letters;  []  a piece of the page that is left alone or translated on its own.
 //   Where the order differs from English, brackets are numbered: [2:Log in] is the second bracket of the English phrase.
 // The English must be exactly what the page shows. A phrase that is missing here simply stays in English.
+import de from './de.mjs';
+import it from './it.mjs';
+
 export const LANGUAGES = {
   hi: { name: 'हिन्दी', english: 'Hindi', font: 'baloo-2-devanagari.woff2', family: 'Baloo 2 Devanagari' },
   ta: { name: 'தமிழ்', english: 'Tamil', font: 'baloo-thambi-2.woff2', family: 'Baloo Thambi 2' },
+  de: { name: 'Deutsch', english: 'German', words: de },
+  it: { name: 'Italiano', english: 'Italian', words: it },
 };
 
 export const PHRASES = {
-  'Notes only shown in Hindi and Tamil': [
+  'Notes not shown in English': [
     ['(note on the School list)', 'इस सूची के पेज अभी अंग्रेज़ी में खुलेंगे।', 'இந்தப் பட்டியலில் உள்ள பக்கங்கள் இப்போது ஆங்கிலத்தில் திறக்கும்.'],
     ['(note on the Just play list)', '“कंप्यूटर के साथ खेलें” हिन्दी में है। बाकी पेज अभी अंग्रेज़ी में खुलेंगे।', '“கணினியுடன் விளையாடு” தமிழில் உள்ளது. மற்ற பக்கங்கள் இப்போது ஆங்கிலத்தில் திறக்கும்.'],
     ['(note on parts that are still English)', 'यह हिस्सा अभी अंग्रेज़ी में है।', 'இந்தப் பகுதி இப்போது ஆங்கிலத்தில் மட்டுமே உள்ளது.'],
