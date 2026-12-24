@@ -6,7 +6,7 @@ export const indiaDay = t => new Date(t + IST).toISOString().slice(0, 10);
 // ------------------------------------------------------------ things the other tables don't record
 // How many times a day something was done, by everyone together: no name, account or visitor code is kept.
 const COUNTS_TABLE = 'CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))';
-const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'guest-friend', 'sprint', 'survival', 'gif', 'win-picture']; // sent by countUse() in src/count-use.js, except guest-friend, which src/worker.js counts itself
+const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'guest-friend', 'sprint', 'survival', 'gif', 'win-picture', 'year-picture', 'first-puzzle-open', 'first-puzzle']; // sent by countUse() in src/count-use.js, except guest-friend, which src/worker.js counts itself
 export async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -23,6 +23,8 @@ const BOT = `extra IS NOT NULL AND NOT (${ONLINE})`;
 const games = (where, done = 'game') => ({ table: 'games', where, count: GAME, done });
 // name, the pages it lives on (a * at the end takes in everything below), and what counts as using it:
 // rows of a table that has a user_id (or `user`) and a time `t`, and `guests`, a name from COUNTED.
+// `everyone` and `tried` are names from COUNTED too: how often it was done, and opened if it has no page of its own.
+// "Play the bots" stays first: FEATURE_OF_VISIT below counts on that.
 // To add a feature, add a line here (each `table` is one database query, and Cloudflare allows 50 per page load; this uses about 35). Pages that aren't listed still show under "All pages".
 const FEATURES = [
   { name: 'Play the bots', pages: ['/board'], ...games(`(extra IS NULL OR NOT (${ONLINE})) AND variant != 'bughouse' AND NOT COALESCE(${COACH}, 0)`), guests: 'guest-game' },
@@ -30,6 +32,7 @@ const FEATURES = [
   { name: 'Your coach', pages: ['/coach'], ...games(`${BOT} AND ${COACH}`) },
   { name: 'Bot ladder', pages: ['/ladder'] },
   { name: 'Story mode', pages: ['/story'], table: 'story', t: 'updated_at', done: 'player winning islands', plural: 'players winning islands' },
+  { name: 'Find my Elo', pages: ['/find-my-elo'], ...games(`extra LIKE '%"find":{%'`) },
   { name: 'Play a friend', pages: ['/play', '/play/*'], ...games(ONLINE) },
   { name: 'Friends who played without an account', pages: [], everyone: 'guest-friend', done: 'game' },
   { name: 'Rooms', pages: ['/rooms', '/rooms/*', '/room/*'] },
@@ -40,6 +43,7 @@ const FEATURES = [
   { name: 'Bughouse', pages: ['/bughouse'], ...games("variant = 'bughouse'") },
   { name: 'Blindfold training', pages: ['/blindfold'] },
   { name: 'Chess clock', pages: ['/clock'] },
+  { name: 'First puzzle for new visitors', pages: [], tried: 'first-puzzle-open', everyone: 'first-puzzle', done: 'solved', plural: 'solved' },
   { name: 'Puzzles', pages: ['/puzzles'], table: 'puzzle_attempts', t: 'created_at', done: 'puzzle', guests: 'guest-puzzle' },
   { name: 'Daily puzzle', pages: [], table: 'daily_puzzle', t: 't', done: 'solved', plural: 'solved', guests: 'guest-daily' },
   { name: 'Puzzle Sprint', pages: [], everyone: 'sprint', done: 'run' },
@@ -61,6 +65,7 @@ const FEATURES = [
   { name: 'Game review', pages: [], table: 'reviewed_games', t: 'reviewed_at', done: 'review' },
   { name: 'GIF maker', pages: ['/gif'], everyone: 'gif', done: 'GIF' },
   { name: 'Share a win', pages: [], everyone: 'win-picture', done: 'picture' },
+  { name: 'Year in chess', pages: ['/year'], everyone: 'year-picture', done: 'picture' },
   { name: 'Database', pages: ['/database'] },
   { name: 'Stats & badges', pages: ['/stats', '/achievements'] },
   { name: 'Weekly report', pages: ['/report'] },
@@ -126,7 +131,7 @@ export async function dashboardData(env, days, withAdmins) {
     features: FEATURES.map((f, i) => {
       const a = activity[i][0] || { n: 0, players: 0 }, opened = byFeature.find(r => r.f === i);
       return {
-        name: f.name, opened: f.pages.length ? (opened ? opened.n : 0) : null,
+        name: f.name, opened: f.tried ? counted(f.tried) : f.pages.length ? (opened ? opened.n : 0) : null,
         done: f.everyone ? counted(f.everyone) : a.n, players: a.players, guests: f.guests ? counted(f.guests) : 0,
         one: f.done || null, many: f.plural || (f.done ? f.done + 's' : null),
       };

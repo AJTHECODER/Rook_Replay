@@ -74,6 +74,17 @@ footer a { color:var(--muted); }
 .trail .badge { display:inline-flex; align-items:center; font-size:12px; font-weight:800; margin:0 4px 0 6px; } .trail small { font-size:14px; }
 @media (max-width:860px) { .game { grid-template-columns:minmax(0, 1fr); gap:26px; } }
 @media (max-width:760px) { .trail small { display:none; } }
+/* The first puzzle (src/first-puzzle.js): the boat lies beside Just play where there is sea, and at the edge of the island where there isn't. */
+#boat { position:absolute; z-index:2; left:calc(100% + 40px); top:0; display:flex; flex-direction:column; align-items:center; padding:0; border:0; background:none; color:var(--text); font:800 15px/1.3 var(--body); cursor:pointer; } #boat[hidden] { display:none; }
+#boat b { padding:7px 14px; border-radius:99px; background:var(--panel); box-shadow:0 4px 0 rgba(12,47,77,.27); white-space:nowrap; } #boat:hover b { text-decoration:underline; }
+#boat svg { animation:bob 4s ease-in-out 3; }
+@media (max-width:1170px) { #boat { left:auto; right:-8px; top:auto; bottom:100%; } #boat b { padding:5px 12px; font-size:14px; } #boat svg { width:74px; height:60px; } }
+@keyframes bob { 50% { transform:translateY(5px) rotate(-1.5deg); } }
+@media (prefers-reduced-motion:reduce) { #boat svg { animation:none; } }
+#first-puzzle { box-sizing:border-box; width:min(410px, calc(100vw - 24px), calc(100vh - 276px)); min-width:280px; max-height:calc(100vh - 16px); padding:16px; border:0; border-radius:24px; background:var(--panel); color:var(--text); text-align:center; box-shadow:0 8px 0 rgba(12,47,77,.27); }
+#first-puzzle::backdrop { background:rgba(12,47,77,.5); }
+#first-puzzle h2 { margin:0; font-size:25px; line-height:1.2; } #first-puzzle p { margin:4px 0 12px; font-size:16px; font-weight:600; line-height:1.35; } #fp-account p { margin:12px 0 10px; }
+#first-puzzle .btn { display:block; } #first-puzzle .link { min-height:44px; margin-top:4px; padding:0 14px; border:0; background:none; color:var(--accent); font:800 16px var(--body); cursor:pointer; }
 </style>
 </head>
 <body>
@@ -89,8 +100,20 @@ footer a { color:var(--muted); }
 <div class="choose">
   <h1>What do you want to do?</h1>
   <!--CHOICES-->
-  <p class="note">It’s free. <a href="/login?signup=1">Make an account</a> to save your games.</p>
+  <p class="note">It’s free, and you don’t need an account.</p>
+  <button id="boat" type="button" hidden><b>Try a quick puzzle</b><svg width="104" height="84" viewBox="0 0 104 84" aria-hidden="true"><path d="M50 6v54" stroke="#7d4a28" stroke-width="5"/><path d="M54 8q34 18 34 46H54z" fill="#fff7e6"/><path d="M46 16q-26 16-28 38h28z" fill="#ff6b4a"/><path d="M8 58h88q-8 22-24 22H30Q14 80 8 58z" fill="#c9793a"/><path d="M8 58h88l-3 7H11z" fill="#e9a455"/></svg></button>
 </div>
+<dialog id="first-puzzle" aria-labelledby="fp-title">
+  <h2 id="fp-title">Can you win in one move?</h2>
+  <p id="fp-say" role="status">You are White. Find the checkmate.</p>
+  <div id="fp-board"></div>
+  <button class="link" id="fp-later" type="button">Not now</button>
+  <div id="fp-account" hidden>
+    <p>Want to save your games and puzzles from now on? An account is free.</p>
+    <a class="btn primary" href="/login?signup=1">Make an account</a>
+    <button class="link" id="fp-no" type="button">No thanks, just look around</button>
+  </div>
+</dialog>
 <section>
 <div class="wrap game">
   <div class="demo"><div role="img" aria-label="Morphy’s Opera game after 16.Qb8+: White gives up the queen, and mate follows"><i></i><i class="d m"><img src="/pieces/islands/wQ.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"></i><i><img src="/pieces/islands/bK.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/bB.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"><img src="/pieces/islands/bR.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"></i><i><img src="/pieces/islands/bN.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"></i><i></i><i class="d"></i><i><img src="/pieces/islands/bQ.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"></i><i class="d"></i><i></i><i class="d"></i><i></i><i class="d"><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"><img src="/pieces/islands/wB.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i></i><i class="d"></i><i></i><i class="d"></i><i><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"></i><i class="d"></i><i class="m"></i><i class="d"></i><i></i><i class="d"></i><i></i><i class="d"></i><i></i><i><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"><img src="/pieces/islands/wK.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/islands/wR.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"></i><i></i></div></div>
@@ -215,5 +238,6 @@ footer a { color:var(--muted); }
   <span><a href="/puzzles">Puzzles</a></span> <span><a href="/lessons">Lessons</a></span> <span><a href="/endgames">Endgames</a></span> <span><a href="/analysis">Analysis board</a></span> <span><a href="/games">Famous games</a></span> <span><a href="/gif">GIF maker</a></span> <span><a href="/learn/">Chess guides</a></span> <span><a href="/game-of-the-week">Game of the week</a></span> <span><a href="/opening-quiz">Opening quiz</a></span> <span><a href="/openings/">Openings</a></span> <span><a href="/privacy">Privacy policy</a></span> <span><a href="/terms">Terms</a></span> <span><a href="/contact">Contact</a></span> <span><a href="/credits">Credits</a></span>
 </footer>
 </div>
+<script>/*__APP__*/</script>
 </body>
 </html>
