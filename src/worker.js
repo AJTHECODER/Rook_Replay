@@ -639,6 +639,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare('DELETE FROM school WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM traps_done WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM story WHERE user_id = ?').bind(uid),
+    env.DB.prepare('DELETE FROM game_names WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM games WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM puzzle_survival WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM username_changes WHERE user_id = ?').bind(uid),
@@ -967,6 +968,9 @@ async function profile(env, viewer, name, url) {
   const shares = await env.DB.prepare('SELECT game_id, token FROM game_shares WHERE user_id = ?').bind(u.id).all();
   const shareOf = Object.fromEntries(shares.results.map(x => [x.game_id, x.token]));
   const isMe = viewer.id === u.id;
+  // Names of games are only shown to the player who gave them.
+  const names = isMe ? (await env.DB.prepare('SELECT game_id, name FROM game_names WHERE user_id = ?').bind(u.id).all()).results : [];
+  const nameOf = Object.fromEntries(names.map(x => [x.game_id, x.name]));
   return json({
     username: u.username, joined: u.created_at, me: isMe, relation: isMe ? null : await relationTo(env, viewer.id, u.id),
     rating: { rating: R.rating, games: R.games, provisional: R.provisional, peak: R.peak, history: R.history.map(h => h.r) },
@@ -974,15 +978,16 @@ async function profile(env, viewer, name, url) {
     puzzles: pz ? { rating: Math.round(pz.rating), solved: pz.solved, bestStreak: pz.best_streak } : null,
     streak: P.streak, bestStreak: P.bestStreak, daily: P.daily, badges: P.badges.filter(b => b.earned).map(({ id, icon, name, desc }) => ({ id, icon, name, desc })), badgeTotal: P.badges.length,
     moves: await brilliantTotals(env, u.id), league: await leagueOf(env, u.id),
-    bestWins, recent: recent.results.map(({ extra, ...g }) => ({ ...g, opponent: opponentOf(extra) && (isMe ? opponentOf(extra) : 'a friend'), share: shareOf[g.id] || null, id: isMe || viewer.role === 'admin' ? g.id : null })),
+    bestWins: bestWins.map(w => ({ ...w, name: nameOf[w.id] || null })), recent: recent.results.map(({ extra, ...g }) => ({ ...g, name: nameOf[g.id] || null, opponent: opponentOf(extra) && (isMe ? opponentOf(extra) : 'a friend'), share: shareOf[g.id] || null, id: isMe || viewer.role === 'admin' ? g.id : null })),
   });
 }
 // The friend's name, for a game played against a person (null for games against Stockfish).
 function opponentOf(extra) { try { return (JSON.parse(extra || '{}') || {}).opponent || null; } catch (e) { return null; } }
 async function listGames(env, user) {
+  await ensureExtraTables(env);
   const { results } = await env.DB.prepare(
-    `SELECT id, variant, pos_id, player_color, preset, result, termination, time_control, opening, ply_count, created_at, extra
-     FROM games WHERE user_id = ? ORDER BY created_at DESC LIMIT 100`
+    `SELECT g.id, g.variant, g.pos_id, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.ply_count, g.created_at, g.extra, n.name
+     FROM games g LEFT JOIN game_names n ON n.game_id = g.id WHERE g.user_id = ? ORDER BY g.created_at DESC LIMIT 100`
   ).bind(user.id).all();
   for (const g of results) { g.opponent = opponentOf(g.extra); delete g.extra; }
   return json({ games: results });
@@ -1578,6 +1583,8 @@ async function ensureExtraTables(env) {
   await env.DB.batch([
     env.DB.prepare('CREATE TABLE IF NOT EXISTS game_shares (token TEXT PRIMARY KEY, game_id INTEGER NOT NULL UNIQUE, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS game_notes (game_id INTEGER NOT NULL, ply INTEGER NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (game_id, ply))'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS game_names (game_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, updated_at INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_game_names_user ON game_names(user_id)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS repertoire (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)'),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS online_games (id TEXT PRIMARY KEY, variant TEXT NOT NULL, start_fen TEXT NOT NULL, white_id INTEGER, black_id INTEGER,
       creator_id INTEGER NOT NULL, moves TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, result TEXT, termination TEXT, base_ms INTEGER NOT NULL, inc_ms INTEGER NOT NULL,
@@ -1639,8 +1646,8 @@ async function sharePageWithPreview(res, env, token, origin) {
   try {
     await ensureExtraTables(env);
     const g = await env.DB.prepare(
-      `SELECT g.id, g.user_id, g.player_color, g.preset, g.result, g.termination, g.opening, g.ply_count, g.extra, u.username
-       FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id WHERE s.token = ?`).bind(token).first();
+      `SELECT g.id, g.user_id, g.player_color, g.preset, g.result, g.termination, g.opening, g.ply_count, g.extra, u.username, n.name
+       FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.game_id = g.id WHERE s.token = ?`).bind(token).first();
     if (g) {
       let extra = {}; try { extra = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
       const opp = extra.opponent || (g.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(g.preset || '') ? `Stockfish ${g.preset.slice(1)}` : 'Stockfish');
@@ -1648,7 +1655,7 @@ async function sharePageWithPreview(res, env, token, origin) {
       const res2 = g.result === 'draw' ? 'Draw' : (g.result === 'win') === (g.player_color === 'white') ? 'White won' : 'Black won';
       let brilliant = 0;
       try { await ensureReviewed(env); const rc = await env.DB.prepare('SELECT brilliant FROM review_counts WHERE game_id = ? AND user_id = ?').bind(g.id, g.user_id).first(); brilliant = rc ? rc.brilliant : 0; } catch (e) {}
-      const title = `${white} vs ${black} · ${res2}${g.termination ? ' (' + g.termination.toLowerCase() + ')' : ''}`;
+      const title = `${g.name ? g.name + ' · ' : ''}${white} vs ${black} · ${res2}${g.termination ? ' (' + g.termination.toLowerCase() + ')' : ''}`;
       const desc = [brilliant ? `!! ${brilliant} brilliant move${brilliant === 1 ? '' : 's'} by ${g.username}` : '', g.opening || '', `${Math.ceil((g.ply_count || 0) / 2)} moves`, 'Replay it move by move on CheckBlitz'].filter(Boolean).join(' · ');
       await ensureShareImages(env);
       const hasImg = await env.DB.prepare('SELECT 1 FROM share_images WHERE token = ?').bind(token).first();
@@ -1681,6 +1688,22 @@ async function saveNote(request, env, user, id) {
   else await env.DB.prepare('INSERT INTO game_notes (game_id, ply, text, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (game_id, ply) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at')
     .bind(g.id, ply, text, now()).run();
   return json({ ok: true });
+}
+// A player's own name for one of their saved games; an empty name brings back the normal one. Both players of an online
+// game have their own saved copy, so each has their own name for it. It can be seen on a shared link, so it follows the
+// rules for text in rooms.
+const GAME_NAME_MAX = 50;
+async function nameGame(request, env, user, id) {
+  await ensureExtraTables(env);
+  const g = await env.DB.prepare('SELECT id FROM games WHERE id = ? AND user_id = ?').bind(parseInt(id, 10), user.id).first();
+  if (!g) return err('Game not found.', 404);
+  const name = cleanLine((await readJson(request)).name, GAME_NAME_MAX);
+  if (!name) { await env.DB.prepare('DELETE FROM game_names WHERE game_id = ?').bind(g.id).run(); return json({ ok: true, name: null }); }
+  const bad = roomTextProblem(name);
+  if (bad) return err(bad);
+  await env.DB.prepare('INSERT INTO game_names (game_id, user_id, name, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (game_id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at')
+    .bind(g.id, user.id, name, now()).run();
+  return json({ ok: true, name });
 }
 // Opening repertoire (lines and practice progress), one JSON document per player.
 // The bot ladder (/ladder): the highest rung beaten. A rung counts only after a clean win against that rung's
@@ -2725,8 +2748,8 @@ async function sharedGame(env, token) {
   await ensureExtraTables(env);
   if (!/^[A-Za-z0-9_-]{8,20}$/.test(token)) return err('Not found.', 404);
   const g = await env.DB.prepare(
-    `SELECT g.id, g.variant, g.start_fen, g.moves, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.created_at, g.extra, u.username
-     FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id WHERE s.token = ?`).bind(token).first();
+    `SELECT g.id, g.variant, g.start_fen, g.moves, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.created_at, g.extra, u.username, n.name
+     FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.game_id = g.id WHERE s.token = ?`).bind(token).first();
   if (!g) return err('This link is not shared any more.', 404);
   g.moves = g.moves ? g.moves.split(' ') : [];
   g.notes = await notesFor(env, g.id);
@@ -2743,6 +2766,8 @@ async function getGame(env, user, id) {
   const sh = await env.DB.prepare('SELECT token FROM game_shares WHERE game_id = ?').bind(g.id).first();
   g.share = sh ? sh.token : null;
   g.mine = g.user_id === user.id;
+  const nm = g.mine ? await env.DB.prepare('SELECT name FROM game_names WHERE game_id = ?').bind(g.id).first() : null;
+  g.name = nm ? nm.name : null;
   return json({ game: g });
 }
 async function myStats(env, user) {
@@ -3470,6 +3495,8 @@ async function handleApi(request, env, path) {
   if (gsi && method === 'PUT') return saveShareImage(request, env, user, gsi[1]);
   const gn = path.match(/^\/api\/games\/(\d+)\/notes$/);
   if (gn && method === 'PUT') return saveNote(request, env, user, gn[1]);
+  const gname = path.match(/^\/api\/games\/(\d+)\/name$/);
+  if (gname && method === 'PUT') return nameGame(request, env, user, gname[1]);
   if (path === '/api/stats' && method === 'GET') return myStats(env, user);
   const pf = path.match(/^\/api\/profile\/([^/]+)$/);
   if (pf && method === 'GET') return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));

@@ -65,6 +65,8 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 #pp-form select, #pp-form textarea { width:100%; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; } #pp-form .ck { display:flex; gap:8px; align-items:center; color:var(--text); } #pp-form .row { margin:12px 0 8px; }
 .inv-dots { display:flex; gap:6px; margin-bottom:6px; } .inv-dots i { width:26px; height:8px; border-radius:4px; background:var(--line); } .inv-dots i.on { background:var(--accent); }
 .inv-row { display:flex; gap:8px; } .inv-row input { flex:1; min-width:0; background:var(--panel2); border:1px solid var(--line); color:inherit; border-radius:8px; padding:8px 10px; font-size:14px; }
+.gname { display:inline-block; vertical-align:middle; font-weight:800; max-width:230px; white-space:normal; overflow-wrap:anywhere; }
+.pen { font:inherit; font-size:14px; cursor:pointer; padding:8px; margin:-8px 0 -8px -8px; border:0; background:none; }
 </style>
 <script>
 // Site colours: day (default), night, or follow the device. Set from the 🎨 menu; saved in this browser.
@@ -570,6 +572,20 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   <section class="card"><h2>Best wins</h2><div class="scroll"><table class="tbl"><tbody id="pf-wins"></tbody></table></div></section>
   <section class="card"><h2>Recent games</h2><div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>Variant</th><th>Result</th><th>vs</th><th>Moves</th><th></th></tr></thead><tbody id="pf-games"></tbody></table></div></section>
 </div>
+<script>var RenameGame=(()=>{var c=Object.defineProperty;var u=Object.getOwnPropertyDescriptor;var m=Object.getOwnPropertyNames;var b=Object.prototype.hasOwnProperty;var x=(r,t)=>{for(var n in t)c(r,n,{get:t[n],enumerable:!0})},y=(r,t,n,e)=>{if(t&&typeof t=="object"||typeof t=="function")for(let o of m(t))!b.call(r,o)&&o!==n&&c(r,o,{get:()=>t[o],enumerable:!(e=u(t,o))||e.enumerable});return r};var v=r=>y(c({},"__esModule",{value:!0}),r);var k={};x(k,{GAME_NAME_MAX:()=>f,renameGame:()=>w});var f=50,h=`.rg { width:min(420px, calc(100vw - 24px)); box-sizing:border-box; border:1px solid var(--line); border-radius:18px; padding:18px; background:var(--panel); color:var(--text); font:15px/1.4 var(--body); }
+.rg::backdrop { background:rgba(0,0,0,.55); }
+.rg h2 { margin:0 0 10px; font-size:20px; color:var(--text); }
+.rg input { width:100%; box-sizing:border-box; font-size:16px; padding:10px 12px; }
+.rg .rg-msg { color:var(--bad); font-size:14px; margin-top:8px; } .rg .rg-msg:empty { display:none; }
+.rg .rg-hint { color:var(--muted); font-size:13px; margin-top:8px; }
+.rg .rg-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+.rg button { font:inherit; font-weight:700; padding:9px 16px; border-radius:99px; border:1px solid var(--line); background:var(--panel2); color:var(--text); cursor:pointer; }
+.rg button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); }`;function w(r,t,n){let e=document.createElement("dialog");e.className="rg",e.setAttribute("aria-labelledby","rg-title"),e.innerHTML=`<style>${h}</style><form><h2 id="rg-title">Name this game</h2>
+    <input maxlength="50" aria-label="Name of the game" placeholder="My brilliant game" autocomplete="off">
+    <div class="rg-msg" role="alert"></div>
+    <div class="rg-hint">Only you see this name, unless you share the game with a link.</div>
+    <div class="rg-row"><button class="primary" type="submit">Save</button><button type="button" data-a="normal">Use the normal name</button><button type="button" data-a="cancel">Cancel</button></div></form>`;let o=e.querySelector("input"),l=e.querySelector(".rg-msg"),s=e.querySelector("[data-a=normal]");o.value=t||"",s.hidden=!t,t||(s.style.display="none");let d=async i=>{let p=e.querySelectorAll("button");l.textContent="";for(let a of p)a.disabled=!0;try{let a=await fetch(`/api/games/${r}/name`,{method:"PUT",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({name:i})}),g=await a.json().catch(()=>({}));if(a.ok){e.close(),n(g.name);return}l.textContent=g.error||"Could not save the name. Please try again."}catch{l.textContent="Could not reach the server. Please try again."}for(let a of p)a.disabled=!1};e.querySelector("form").onsubmit=i=>{i.preventDefault(),o.value.trim()?d(o.value):t?d(""):l.textContent="Please type a name."},s.onclick=()=>d(""),e.querySelector("[data-a=cancel]").onclick=()=>e.close(),e.addEventListener("keydown",i=>i.stopPropagation()),e.addEventListener("close",()=>e.remove()),document.body.appendChild(e),e.showModal(),o.focus(),o.select()}return v(k);})();
+</script>
 <script>
 // Every move label, in review order, with the review's own symbols and colours.
 const MOVE_KINDS = [['brilliant', 'Brilliant', '!!', '#b79cff'], ['great', 'Great', '!', '#5fc9e8'], ['speculative', 'Speculative', '🎲', '#f29fc8'], ['best', 'Best', '★', '#45c49a'], ['excellent', 'Excellent', '✓', '#8ddcb4'],
@@ -709,10 +725,20 @@ async function showInvite() {
   $('pf-bcount').textContent = `· ${P.badges.length} of ${P.badgeTotal}`;
   $('pf-badges').innerHTML = P.badges.map(b => `<span class="bdg" title="${esc(b.desc)}">${b.icon}<b>${esc(b.name)}</b></span>`).join('') || '<span class="muted">No badges yet.</span>';
   $('pf-vr').innerHTML = P.variantRatings.map(v => `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><b>${v.rating}${v.provisional ? '?' : ''}</b></td><td>${v.games}</td><td>${v.peak || '—'}</td></tr>`).join('') || '<tr><td class="muted" colspan="4">No variant games yet.</td></tr>';
-  $('pf-wins').innerHTML = P.bestWins.map(w => `<tr><td>🏆 Beat <b>${w.opp === 3200 ? 'Stockfish Max' : 'Stockfish ' + w.opp}</b></td><td class="muted">${day(w.t)}</td><td>${P.me ? rvBtn('/board?review=' + w.id, w.id) : ''}</td></tr>`).join('') || '<tr><td class="muted">No rated wins yet.</td></tr>';
-  $('pf-games').innerHTML = P.recent.map(g => `<tr><td>${day(g.created_at)}</td><td>${esc(VARIANTS[g.variant] || g.variant)}</td>
+  const nameLine = g => g.name ? `<span class="gname">${esc(g.name)}</span><br>` : '';
+  const pen = g => P.me ? `<button class="pen" data-name="${g.id}" title="Name this game" aria-label="${g.name ? 'Rename ' + esc(g.name) : 'Name this game'}">✏️</button>` : '';
+  const drawGames = () => {
+  $('pf-wins').innerHTML = P.bestWins.map(w => `<tr><td>${pen(w)}${nameLine(w)}🏆 Beat <b>${w.opp === 3200 ? 'Stockfish Max' : 'Stockfish ' + w.opp}</b></td><td class="muted">${day(w.t)}</td><td>${P.me ? rvBtn('/board?review=' + w.id, w.id) : ''}</td></tr>`).join('') || '<tr><td class="muted">No rated wins yet.</td></tr>';
+  $('pf-games').innerHTML = P.recent.map(g => `<tr><td>${day(g.created_at)}</td><td>${pen(g)}${nameLine(g)}${esc(VARIANTS[g.variant] || g.variant)}</td>
     <td class="res ${g.result}">${g.result === 'win' ? 'Won' : g.result === 'loss' ? 'Lost' : 'Draw'}</td><td>${esc(g.variant === 'bughouse' ? 'Stockfish team' : g.opponent ? '👥 ' + g.opponent : bot(g.preset))}</td><td>${Math.ceil(g.ply_count / 2)}</td>
     <td>${g.share ? `<a class="btn" href="/g/${g.share}">Replay</a>` : g.id ? rvBtn((g.variant === 'bughouse' ? '/bughouse?review=' : '/board?review=') + g.id, g.id) : ''}</td></tr>`).join('') || '<tr><td class="muted" colspan="6">No games yet.</td></tr>';
+  };
+  drawGames();
+  $('pf-wins').onclick = $('pf-games').onclick = e => {
+    const b = e.target.closest('[data-name]'); if (!b) return;
+    const same = [...P.bestWins, ...P.recent].filter(g => g.id === +b.dataset.name); // a game can be in both lists
+    RenameGame.renameGame(same[0].id, same[0].name, name => { for (const g of same) g.name = name; drawGames(); });
+  };
 })();
 </script>
 </body>
