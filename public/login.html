@@ -34,7 +34,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 (function () {
   var owner = '', asked = 0;
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1']; // only kept in the browser: the player's own copy comes back over a visitor's
-  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
   // Returns true if another player's progress was put away.
   window.cbPlayer = function (id) {
@@ -302,7 +302,7 @@ html:is([lang="hi"], [lang="ta"]) .btn { white-space:normal; text-align:center; 
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=d5cb2adf11"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=af2cf0d171"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=c68f1beba7"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=acc46fdc14"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
