@@ -30,6 +30,7 @@ button.go:disabled { opacity:.6; cursor:default; }
 .rvbox { background:var(--panel2); border:1px solid var(--line); border-radius:9px; padding:10px; } .rvt { font-size:15px; }
 select:disabled, input:disabled + * { opacity:.5; } select:disabled { opacity:.5; }
 .mg { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 10px; border-radius:9px; background:var(--panel2); margin-bottom:6px; text-decoration:none; color:var(--text); }
+.mg > :first-child { min-width:0; } .mg, .rvt, #info { overflow-wrap:anywhere; }
 .mgb { display:flex; gap:6px; flex-shrink:0; } .go2, .plain { font-weight:700; white-space:nowrap; font-size:13px; border-radius:8px; padding:6px 9px; cursor:pointer; text-decoration:none; }
 .go2 { background:var(--go); color:var(--on-go); } .plain { background:var(--bg); color:var(--text); border:1px solid var(--line); }
 @media (max-width:480px) { .mg { flex-direction:column; align-items:stretch; } .mgb > * { flex:1; text-align:center; } }

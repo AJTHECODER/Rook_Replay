@@ -1031,11 +1031,12 @@ const PUBLIC_SOURCES = "('famous', 'broadcast')";
 const htmlEsc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // "Kasparov, Garry" -> "Garry Kasparov" (only for the usual "Surname, First names" form)
 function personName(n) {
-  n = String(n || '?').trim();
+  n = String(n || '?').trim().replace('Fran\u0437ois', 'François'); // game 160 came with a Russian letter in Philidor's name
   const m = n.match(/^([^,]+),\s*([^,]+)$/);
   return m ? `${m[2].trim()} ${m[1].trim()}` : n;
 }
 const slugify = t => String(t).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+const hasNames = g => personName(g.white) !== '?' || personName(g.black) !== '?'; // two games in the list have no players at all
 const gamePath = g => `/games/${g.id}-${slugify(`${personName(g.white)} vs ${personName(g.black)} ${g.year || ''}`)}`;
 const resultWords = r => r === '1-0' ? 'White won' : r === '0-1' ? 'Black won' : r === '1/2-1/2' ? 'Draw' : 'Result unknown';
 async function gameTemplate(env, request) {
@@ -1103,7 +1104,7 @@ async function gamePage(env, request, id) {
   return new Response(fillTemplate(await gameTemplate(env, request), head, content, title), { headers: pageHeaders });
 }
 async function gamesIndex(env, request) {
-  const { results } = await env.DB.prepare(`SELECT id, source, white, black, year, result, event FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY source = 'broadcast' DESC, year, id`).all();
+  const { results: all } = await env.DB.prepare(`SELECT id, source, white, black, year, result, event FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY source = 'broadcast' DESC, year, id`).all(), results = all.filter(hasNames);
   const groups = new Map();
   for (const g of results) {
     const k = g.source === 'broadcast' ? '🏆 Recent top events' : !g.year ? 'Year unknown' : g.year < 1800 ? 'Before 1800' : `${Math.floor(g.year / (g.year < 1900 ? 50 : 10)) * (g.year < 1900 ? 50 : 10)}s`;
@@ -1129,7 +1130,7 @@ async function gamesIndex(env, request) {
 }
 async function gamesSitemap(env) {
   const { results } = await env.DB.prepare(`SELECT id, white, black, year FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY id`).all();
-  const urls = ['https://checkblitz.com/games', ...results.map(g => 'https://checkblitz.com' + gamePath(g))];
+  const urls = ['https://checkblitz.com/games', ...results.filter(hasNames).map(g => 'https://checkblitz.com' + gamePath(g))];
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${htmlEsc(u)}</loc></url>`).join('\n')}\n</urlset>\n`,
     { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 }
