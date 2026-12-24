@@ -15,6 +15,7 @@ const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const other = c => (c === 'white' ? 'black' : 'white'), label = c => (c === 'white' ? 'White' : 'Black');
 const load = (key, or) => { try { return JSON.parse(localStorage.getItem(key)) || or; } catch (e) { return or; } };
 const store = (key, v) => { try { if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} };
+// These belong to the device, not to the player who is logged in, so they are not in the list in src/pwa-head.html.
 const CHOICES = 'cb-two-choices', GAME = 'cb-two-game', PLAYED = 'cb-two-played', KEEP = 20;
 const TIMES = [0, 1, 3, 5, 10, 15, 30], EXTRA = [0, 1, 2, 3, 5, 10, 30]; // minutes, 0: no clock; seconds added after each move
 // facing: the device lies flat between the players and the far one reads everything the other way up.

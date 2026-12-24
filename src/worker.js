@@ -8,6 +8,7 @@ import { cleanCoach } from './coach-avatar.js';
 import { RUNGS } from './ladder-data.js';
 import { LAST_GAMES, counts as findCounts } from './elo-find.js';
 import { trapById, trapOpen } from './traps-core.js';
+import { mateById, mateOpen } from './mates-core.js';
 import { COURSE, applyEvent, cleanState, landFor, newState, placeOfLesson, topicLock } from './school-core.js';
 import { BOTS } from './bots.js';
 import { STORY, islandsWon } from './story-data.js';
@@ -15,6 +16,7 @@ import { cleanBest } from './guess-core.js';
 import { FIRST_YEAR, yearData } from './year-data.js';
 import { COLOURS as CLUB_COLOURS, ICONS as CLUB_ICONS } from './clubs.js';
 import { closeSeasons, clubPoints, ensureLeagueTables, leagueOf, leaguePage } from './leagues.js';
+import { PUZZLE_ID, ensurePlayerPuzzles, playerPuzzles } from './player-puzzles.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
 // Needs a D1 binding named DB (Pages project > Settings > Bindings).
@@ -164,7 +166,7 @@ async function signup(request, env) {
     await afterSignup(env, request, body, userId);
     await adoptFriendGames(env, request, userId);
     const cookie = await startSession(env, userId);
-    return json({ ok: true, recoveryCode: await newRecoveryCode(env, userId), user: { username, role: 'player' } }, 200, { 'set-cookie': cookie });
+    return json({ ok: true, recoveryCode: await newRecoveryCode(env, userId), user: { id: userId, username, role: 'player' } }, 200, { 'set-cookie': cookie });
   }
   const invite = await env.DB.prepare('SELECT role FROM invite_codes WHERE code = ?').bind(code).first();
   // Claim one use of the code atomically.
@@ -188,7 +190,7 @@ async function signup(request, env) {
   await afterSignup(env, request, body, userId);
   await adoptFriendGames(env, request, userId);
   const cookie = await startSession(env, userId);
-  return json({ ok: true, recoveryCode: await newRecoveryCode(env, userId), user: { username, role: invite.role } }, 200, { 'set-cookie': cookie });
+  return json({ ok: true, recoveryCode: await newRecoveryCode(env, userId), user: { id: userId, username, role: invite.role } }, 200, { 'set-cookie': cookie });
 }
 
 async function login(request, env) {
@@ -214,7 +216,7 @@ async function login(request, env) {
   await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?').bind(t, u.id).run();
   await adoptFriendGames(env, request, u.id);
   const cookie = await startSession(env, u.id);
-  return json({ ok: true, user: { username: u.username, role: u.role } }, 200, { 'set-cookie': cookie });
+  return json({ ok: true, user: { id: u.id, username: u.username, role: u.role } }, 200, { 'set-cookie': cookie });
 }
 
 async function logout(request, env) {
@@ -531,7 +533,8 @@ async function reportPlayer(request, env, user) {
 }
 async function adminReports(env) {
   await ensureRoomTables(env);
-  const { results } = await env.DB.prepare(`SELECT r.id, r.t, r.reason, r.note, r.done, r.context, r.target_name, m.id AS msg, m.removed AS msg_removed, (SELECT 1 FROM rooms c WHERE c.id = json_extract(r.context, '$.club')) AS club_open, t.username AS target, t.disabled, b.username AS reporter,
+  await ensurePlayerPuzzles(env);
+  const { results } = await env.DB.prepare(`SELECT r.id, r.t, r.reason, r.note, r.done, r.context, r.target_name, m.id AS msg, m.removed AS msg_removed, (SELECT 1 FROM rooms c WHERE c.id = json_extract(r.context, '$.club')) AS club_open, (SELECT 1 FROM player_puzzles p WHERE p.id = json_extract(r.context, '$.puzzle') AND p.hidden = 0) AS puzzle_open, t.username AS target, t.disabled, b.username AS reporter,
       (SELECT COUNT(DISTINCT x.reporter_id) FROM player_reports x WHERE x.target_id = r.target_id) AS reporters
     FROM player_reports r LEFT JOIN users t ON t.id = r.target_id LEFT JOIN users b ON b.id = r.reporter_id LEFT JOIN room_messages m ON m.id = r.msg_id ORDER BY r.done, r.t DESC LIMIT 100`).all();
   const open = await env.DB.prepare('SELECT COUNT(*) AS n FROM player_reports WHERE done = 0').first();
@@ -547,6 +550,10 @@ async function adminReportAction(request, env) {
   if (b.action === 'close') { // deletes the club that was reported
     const c = await env.DB.prepare("SELECT c.id FROM player_reports r JOIN rooms c ON c.id = json_extract(r.context, '$.club') WHERE r.id = ?").bind(id).first();
     if (c) await env.DB.batch(deleteRooms(env, 'id = ?2', c.id));
+  }
+  if (b.action === 'puzzle') { // takes the reported puzzle off the site
+    await ensurePlayerPuzzles(env);
+    await env.DB.prepare("UPDATE player_puzzles SET hidden = 1 WHERE id = (SELECT json_extract(context, '$.puzzle') FROM player_reports WHERE id = ?)").bind(id).run();
   }
   if (b.action === 'done') await env.DB.prepare('UPDATE player_reports SET done = 1 WHERE id = ?').bind(id).run();
   else if (b.action === 'delete') await env.DB.prepare('DELETE FROM player_reports WHERE id = ?').bind(id).run();
@@ -632,9 +639,11 @@ async function adminDeleteUser(env, admin, id) {
   await ensureTraining(env);
   await ensureSchool(env);
   await ensureTraps(env);
+  await ensureMates(env);
   await ensureStory(env);
   await ensureGuess(env);
   await ensureSurvival(env);
+  await ensurePlayerPuzzles(env);
   await cancelChallenges(env, 'from_id = ?2 OR to_id = ?2', uid);
   await env.DB.batch([
     // Their games still going are called off, so nobody waits for a move and tournaments can finish.
@@ -661,11 +670,13 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare('DELETE FROM training WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM school WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM traps_done WHERE user_id = ?').bind(uid),
+    env.DB.prepare('DELETE FROM mates_done WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM story WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM guess_games WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM game_names WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM games WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM puzzle_survival WHERE user_id = ?').bind(uid),
+    env.DB.prepare('DELETE FROM player_puzzles WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM username_changes WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM users WHERE id = ?').bind(uid),
   ]);
@@ -1349,6 +1360,10 @@ async function videoPuzzlePage(env, request, id) {
   const tpl = await (await page(env, request, '/vpuzzle')).text();
   return new Response(fillTemplate(tpl, head, content, title), { headers: pageHeaders });
 }
+// ------------------------------------------------------------ puzzles made by players (/puzzle-maker and /p/<id>)
+// Called when needed, because some of these helpers are further down.
+const PP = () => playerPuzzles({ json, err, readJson, cleanLine, roomTextProblem, newToken, htmlEsc, fillTemplate, page, blockPlayer, blockedApart, ensureSocialTables, REPORT_REASONS, REPORTS_A_DAY });
+const PP_PAGE = new RegExp(`^/p/(${PUZZLE_ID})$`), PP_API = new RegExp(`^/api/player-puzzles/(${PUZZLE_ID})(?:/(tried|report))?$`);
 // ------------------------------------------------------------ plans: Free and Pro
 // Free accounts get daily limits on some features; Pro (and admins) have none. Days reset at midnight India time.
 // Pro is given with codes that an admin creates (until online payments are set up).
@@ -1997,7 +2012,18 @@ async function onlineView(env, g, user) {
     white: g.white_id ? nm[g.white_id] : null, black: g.black_id ? nm[g.black_id] : null, you, creator: g.creator_id === user.id,
     guest: !!user.guest, guests: { white: isGuestId(g.white_id), black: isGuestId(g.black_id) },
     base: g.base_ms, inc: g.inc_ms, clock: { white: Math.max(0, c.white), black: Math.max(0, c.black), running: !!(g.status === 'active' && g.turn_since && g.base_ms) },
-    drawOffer: g.draw_offer, rematch: g.rematch_id, ver: g.ver, now: t, tournament: await gameTournament(env, g.id), room, chat: await chatOf(env, g, user), chatN: g.chat_n || 0 };
+    drawOffer: you ? g.draw_offer : null, rematch: g.rematch_id, ver: g.ver, now: t, tournament: await gameTournament(env, g.id), room, chat: you ? await chatOf(env, g, user) : [], chatN: you ? g.chat_n || 0 : 0 };
+}
+// Someone who isn't playing can only look at a game of a room, club or tournament they are in, and not if they blocked, or were
+// blocked by, one of the players. They don't get the chat or the draw offers.
+async function mayLook(env, g, user) {
+  await ensureSocialTables(env); await ensureRoomTables(env); await ensureTourTables(env);
+  const r = await env.DB.prepare(`SELECT EXISTS (SELECT 1 FROM room_games x JOIN room_members m ON m.room_id = x.room_id AND m.user_id = ?1 AND m.removed = 0 WHERE x.game_id = ?4) AS room,
+    EXISTS (SELECT 1 FROM tournament_games x JOIN tournaments t ON t.id = x.t_id LEFT JOIN team_battles b ON b.t_id = t.id WHERE x.game_id = ?4 AND (
+      EXISTS (SELECT 1 FROM tournament_players p WHERE p.t_id = t.id AND p.user_id = ?1)
+      OR EXISTS (SELECT 1 FROM room_members m WHERE m.room_id IN (t.room_id, b.room_b) AND m.user_id = ?1 AND m.removed = 0))) AS tour,
+    EXISTS (SELECT 1 FROM blocks WHERE (user_id = ?1 AND blocked_id IN (?2, ?3)) OR (blocked_id = ?1 AND user_id IN (?2, ?3))) AS apart`).bind(user.id, g.white_id || 0, g.black_id || 0, g.id).first();
+  return !r.apart && !!(r.room || r.tour);
 }
 // A new game waiting for a second player: its id and the statement that adds it.
 function newOnlineGame(env, user, b) {
@@ -2056,14 +2082,53 @@ async function chatOf(env, g, viewer) {
   const { results } = await env.DB.prepare('SELECT user_id, msg, t FROM online_chat WHERE game_id = ? ORDER BY id DESC LIMIT 30').bind(g.id).all();
   return results.reverse().filter(r => r.user_id !== muted).map(r => ({ who: r.user_id === g.white_id ? 'white' : 'black', m: r.msg, t: r.t }));
 }
+// Plays a move for `you`. If something else about the game changes at the same moment, such as a draw offer, the move is tried again.
+async function onlineMove(env, g, user, you, b, tries = 0) {
+  const again = async () => {
+    const g2 = await onlineLoad(env, g.id);
+    return tries < 3 && g2 && g2.status === 'active' && g2.moves === g.moves ? onlineMove(env, g2, user, you, b, tries + 1) : err('Please try again.', 409);
+  };
+  const { pos, ucis, repeated } = replayOnline(g);
+  if (pos.turn !== you) return err("It's not your move.", 409);
+  const m = parseUci(String(b.uci || ''));
+  const n = m && m.from !== undefined ? normalizeMove(pos, m) : null;
+  if (!n || !pos.isLegal(n)) return err('Illegal move.', 400);
+  const t = now(), fields = {};
+  let mine = you === 'white' ? g.white_ms : g.black_ms;
+  if (g.base_ms && g.turn_since) {
+    mine -= t - g.turn_since;
+    if (mine <= 0) { await onlineTimeout(env, g, you); return json(await onlineView(env, await onlineLoad(env, g.id), user)); }
+    mine += g.inc_ms;
+  }
+  fields[you === 'white' ? 'white_ms' : 'black_ms'] = mine;
+  pos.play(n);
+  const all = ucis.concat([makeUci(n)]);
+  fields.moves = all.join(' ');
+  fields.turn_since = all.length >= 2 ? t : null;
+  if (g.draw_offer && g.draw_offer !== you) fields.draw_offer = null;
+  const out = pos.outcome();
+  let rep = 0;
+  if (!out) { const r2 = replayOnline(Object.assign({}, g, { moves: fields.moves })); rep = r2.repeated; }
+  if (out) {
+    const g2 = Object.assign({}, g); const ok = await onlineUpdate(env, g2, fields); if (!ok) return again();
+    const fresh = await onlineLoad(env, g.id);
+    await onlineFinish(env, fresh, out.winner ? (out.winner === 'white' ? '1-0' : '0-1') : '1/2-1/2', out.winner ? 'Checkmate' : pos.isStalemate() ? 'Stalemate' : 'Insufficient material');
+  } else if (rep >= 3 || pos.halfmoves >= 100) {
+    if (!(await onlineUpdate(env, g, fields))) return again();
+    await onlineFinish(env, await onlineLoad(env, g.id), '1/2-1/2', rep >= 3 ? 'Threefold repetition' : 'Fifty-move rule');
+  } else if (!(await onlineUpdate(env, g, fields))) return again();
+  return json(await onlineView(env, await onlineLoad(env, g.id), user));
+}
 async function onlineAction(request, env, user, id, action) {
   await ensureExtraTables(env);
   let g = await onlineLoad(env, id);
   if (!g) return err('Game not found.', 404);
   if (action === 'view') {
+    const playing = user.id === g.white_id || user.id === g.black_id;
+    if (!playing && g.status !== 'waiting' && !(await mayLook(env, g, user))) return json({ error: g.status === 'active' ? 'Two people are already playing this game.' : 'This game is over.', gone: true }, 403);
     if (arenaNoShow(g, now()) && await cancelNoShow(env, id)) g = await onlineLoad(env, id);
     const sp = new URL(request.url).searchParams, v = parseInt(sp.get('ver') || '-1', 10), cn = parseInt(sp.get('chat') || '0', 10);
-    if (v === g.ver && cn === (g.chat_n || 0) && !(g.status === 'active' && g.base_ms && g.turn_since)) return json({ same: true });
+    if (v === g.ver && cn === (playing ? g.chat_n || 0 : 0) && !(g.status === 'active' && g.base_ms && g.turn_since)) return json({ same: true });
     return json(await onlineView(env, g, user));
   }
   if (action === 'saved') { // this player's own saved copy of a finished game, to open its review
@@ -2091,37 +2156,9 @@ async function onlineAction(request, env, user, id, action) {
   if (action === 'chat') return onlineChat(env, g, user, you, b);
   if (action === 'move') {
     if (g.status !== 'active') return err('The game is not in progress.', 409);
-    if (Number(b.ver) !== g.ver) return json(Object.assign(await onlineView(env, g, user), { stale: true }));
-    const { pos, ucis, repeated } = replayOnline(g);
-    if (pos.turn !== you) return err("It's not your move.", 409);
-    const m = parseUci(String(b.uci || ''));
-    const n = m && m.from !== undefined ? normalizeMove(pos, m) : null;
-    if (!n || !pos.isLegal(n)) return err('Illegal move.', 400);
-    const t = now(), fields = {};
-    let mine = you === 'white' ? g.white_ms : g.black_ms;
-    if (g.base_ms && g.turn_since) {
-      mine -= t - g.turn_since;
-      if (mine <= 0) { await onlineTimeout(env, g, you); return json(await onlineView(env, await onlineLoad(env, id), user)); }
-      mine += g.inc_ms;
-    }
-    fields[you === 'white' ? 'white_ms' : 'black_ms'] = mine;
-    pos.play(n);
-    const all = ucis.concat([makeUci(n)]);
-    fields.moves = all.join(' ');
-    fields.turn_since = all.length >= 2 ? t : null;
-    if (g.draw_offer && g.draw_offer !== you) fields.draw_offer = null;
-    const out = pos.outcome();
-    let rep = 0;
-    if (!out) { const r2 = replayOnline(Object.assign({}, g, { moves: fields.moves })); rep = r2.repeated; }
-    if (out) {
-      const g2 = Object.assign({}, g); const ok = await onlineUpdate(env, g2, fields); if (!ok) return err('Please try again.', 409);
-      const fresh = await onlineLoad(env, id);
-      await onlineFinish(env, fresh, out.winner ? (out.winner === 'white' ? '1-0' : '0-1') : '1/2-1/2', out.winner ? 'Checkmate' : pos.isStalemate() ? 'Stalemate' : 'Insufficient material');
-    } else if (rep >= 3 || pos.halfmoves >= 100) {
-      if (!(await onlineUpdate(env, g, fields))) return err('Please try again.', 409);
-      await onlineFinish(env, await onlineLoad(env, id), '1/2-1/2', rep >= 3 ? 'Threefold repetition' : 'Fifty-move rule');
-    } else if (!(await onlineUpdate(env, g, fields))) return err('Please try again.', 409);
-    return json(await onlineView(env, await onlineLoad(env, id), user));
+    // `ply` is how many moves the player saw. A draw offer or a chat line since then doesn't change the position, so the move counts.
+    if (Number(b.ver) !== g.ver && b.ply !== (g.moves ? g.moves.split(' ').length : 0)) return json(Object.assign(await onlineView(env, g, user), { stale: true }));
+    return onlineMove(env, g, user, you, b);
   }
   if (action === 'resign') {
     if (g.status !== 'active') return err('The game is not in progress.', 409);
@@ -3789,6 +3826,28 @@ async function trapsDone(request, env, user) {
   return json(await trapsData(env, user));
 }
 
+// ------------------------------------------------------------ API: checkmate patterns (/mates)
+// Which patterns a player has learned. What each player may open is in mates-core.js.
+let matesTable = false;
+async function ensureMates(env) {
+  if (matesTable) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS mates_done (user_id INTEGER NOT NULL, mate TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, mate))').run();
+  matesTable = true;
+}
+async function matesData(env, user) {
+  await ensureMates(env);
+  const [{ pro }, { results }] = await Promise.all([planOf(env, user), env.DB.prepare('SELECT mate FROM mates_done WHERE user_id = ?').bind(user.id).all()]);
+  return { pro, done: results.map(r => r.mate).filter(mateById) };
+}
+async function matesDone(request, env, user) {
+  const { ids } = await readJson(request), { pro } = await planOf(env, user);
+  const list = (Array.isArray(ids) ? ids.slice(0, 50) : []).filter(id => mateById(id) && mateOpen(mateById(id), pro));
+  if (!list.length) return err('That pattern is not open.');
+  await ensureMates(env);
+  await env.DB.batch(list.map(id => env.DB.prepare('INSERT OR IGNORE INTO mates_done (user_id, mate, t) VALUES (?, ?, ?)').bind(user.id, id, now())));
+  return json(await matesData(env, user));
+}
+
 // ------------------------------------------------------------ API: blindfold training records (per level)
 let blindfoldTable = false;
 async function ensureBlindfold(env) {
@@ -3836,6 +3895,8 @@ async function handleApi(request, env, path) {
   if (path === '/api/count' && method === 'POST') { const { what } = await readJson(request); return (user && user.role === 'admin') || await countUse(env, what) ? json({ ok: true }) : err('Unknown.'); }
   if (path === '/api/challenge' && method === 'GET') return challengeApi(env, user);
   { const vs = path.match(/^\/api\/video-puzzles\/(\d+)\/solved$/); if (vs && method === 'POST') { await ensureVideoTable(env); await env.DB.prepare('UPDATE video_puzzles SET solves = solves + 1 WHERE id = ?').bind(parseInt(vs[1], 10)).run(); return json({ ok: true }); } }
+  const pp = path.match(PP_API);
+  if (pp && pp[2] === 'tried' && method === 'POST') return PP().tried(request, env, user, pp[1]);
   { const ho = path.match(/^\/api\/holiday(?:\/(join|leave|ready|rest|set|stop))?$/); if (ho && method === (ho[1] ? 'POST' : 'GET')) return arenaAction(request, env, user, ho[1] || 'view'); }
   if (path === '/api/leaderboards' && method === 'GET') return leaderboardsApi(env, user);
   if (path === '/api/leagues' && method === 'GET') { await ensureNotices(env); return json(await leaguePage(env, user, now())); }
@@ -3874,6 +3935,10 @@ async function handleApi(request, env, path) {
   if (path === '/api/stats' && method === 'GET') return myStats(env, user);
   const pf = path.match(/^\/api\/profile\/([^/]+)$/);
   if (pf && method === 'GET') return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));
+  if (path === '/api/player-puzzles' && method === 'GET') return PP().mine(env, user);
+  if (path === '/api/player-puzzles' && method === 'POST') return PP().make(request, env, user);
+  if (pp && !pp[2] && method === 'DELETE') return PP().remove(env, user, pp[1]);
+  if (pp && pp[2] === 'report' && method === 'POST') return PP().report(request, env, user, pp[1]);
   if (path === '/api/friends' && method === 'GET') return json(await friendsData(env, user));
   if (path === '/api/friends' && method === 'POST') return friendsAction(request, env, user);
   if (path === '/api/friends/news' && method === 'GET') return json(await friendNews(env, user.id));
@@ -3950,6 +4015,8 @@ async function handleApi(request, env, path) {
   if (path === '/api/school' && method === 'POST') return schoolStep(request, env, user);
   if (path === '/api/traps' && method === 'GET') return json(await trapsData(env, user));
   if (path === '/api/traps' && method === 'POST') return trapsDone(request, env, user);
+  if (path === '/api/mates' && method === 'GET') return json(await matesData(env, user));
+  if (path === '/api/mates' && method === 'POST') return matesDone(request, env, user);
   if (path === '/api/training' && method === 'GET') return json(await trainingData(env, user, new URL(request.url).searchParams.get('today')));
   if (path === '/api/training' && method === 'POST') return trainingStart(request, env, user);
   if (path === '/api/training/step' && method === 'POST') return trainingStep(request, env, user);
@@ -3990,6 +4057,7 @@ async function handleApi(request, env, path) {
     if (path === '/api/admin/errors' && method === 'POST') return adminErrorsAction(request, env);
     if (path === '/api/admin/messages' && method === 'GET') return adminMessages(env);
     if (path === '/api/admin/messages' && method === 'POST') return adminMessageAction(request, env);
+    if (path === '/api/admin/player-puzzles' && (method === 'GET' || method === 'POST')) return PP().admin(request, env);
     if (path === '/api/admin/player-reports' && method === 'GET') return adminReports(env);
     if (path === '/api/admin/player-reports' && method === 'POST') return adminReportAction(request, env);
     m = path.match(/^\/api\/admin\/users\/(\d+)$/);
@@ -4054,7 +4122,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
 const BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|legend|lichess|practice|review|school|story|strength)=/; // what src/app.js reads from the address
 const GUEST_COOKIE = 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure';
-const GUEST_PAGES = new Set(['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/find-my-elo', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/traps', '/games/guess', '/story', '/legends', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/two-players', '/analysis']);
+const GUEST_PAGES = new Set(['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/find-my-elo', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/puzzle-maker', '/lessons', '/school', '/traps', '/mates', '/games/guess', '/story', '/legends', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/two-players', '/analysis']);
 // ------------------------------------------------------------ visitor stats
 // One row per page view (pages only, not files or API calls), kept for 120 days, shown on the admin page.
 // No cookies and no IP addresses are stored: a visitor is a hash of address + browser + day, so the same
@@ -4066,7 +4134,7 @@ async function logVisit(request, env, url) {
   if (!ua || BOT_UA.test(ua)) return;
   const t = now(), day = indiaDay(t);
   let path = url.pathname.replace(/\.html$/, '') || '/';
-  if (path.startsWith('/g/')) path = '/g/…'; else if (path.startsWith('/play/')) path = '/play/…'; else if (/^\/(room|club)s?\//.test(path)) path = path.slice(0, path.indexOf('/', 1)) + '/…';
+  if (path.startsWith('/g/')) path = '/g/…'; else if (path.startsWith('/p/')) path = '/p/…'; else if (path.startsWith('/play/')) path = '/play/…'; else if (/^\/(room|club)s?\//.test(path)) path = path.slice(0, path.indexOf('/', 1)) + '/…';
   let ref = (url.searchParams.get('utm_source') || '').slice(0, 40);
   if (!ref && path === '/puzzles' && url.searchParams.has('day')) ref = 'puzzle post'; // the link in the owner's daily post (src/post-text.js)
   if (!ref) { try { const r = new URL(request.headers.get('referer') || ''); if (r.hostname !== url.hostname && !r.hostname.endsWith('checkblitz.com')) ref = r.hostname.replace(/^www\./, ''); } catch (e) {} }
@@ -4198,7 +4266,7 @@ async function recover(request, env) {
   ]);
   const next = await newRecoveryCode(env, u.id);
   const cookie = await startSession(env, u.id);
-  return json({ ok: true, code: next, user: { username: u.username, role: u.role } }, 200, { 'set-cookie': cookie });
+  return json({ ok: true, code: next, user: { id: u.id, username: u.username, role: u.role } }, 200, { 'set-cookie': cookie });
 }
 
 // ------------------------------------------------------------ weekly leaderboards
@@ -4695,8 +4763,9 @@ async function handle(request, env, ctx) {
     // The list of video puzzles was removed; old links to it go to the puzzles page.
     if (path === '/videos' || path === '/videos/') return Response.redirect(new URL('/puzzles', request.url).toString(), 302);
     { const vm = path.match(/^\/v\/(\d+)$/); if (vm && env.DB) return videoPuzzlePage(env, request, parseInt(vm[1], 10)); }
+    { const pm = path.match(PP_PAGE); if (pm && env.DB && (request.method === 'GET' || request.method === 'HEAD')) return PP().show(request, env, await currentUser(request, env), pm[1], url.origin); }
     { const gm = path.match(/^\/games\/(\d+)(?:-[a-z0-9-]*)?$/); if (gm && env.DB) return gamePage(env, request, parseInt(gm[1], 10)); }
-    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /learning$\nAllow: /playing$\nAllow: /school$\nAllow: /traps$\nAllow: /story$\nAllow: /legends$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /tour$\nAllow: /video/\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /learning$\nAllow: /playing$\nAllow: /school$\nAllow: /traps$\nAllow: /mates$\nAllow: /story$\nAllow: /legends$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /tour$\nAllow: /video/\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${url.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${url.origin}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
@@ -4736,7 +4805,7 @@ async function handle(request, env, ctx) {
     }
     // Open to visitors too: they are asked to log in when they join.
     if (clean === '/holiday' && env.DB) return await currentUser(request, env) ? page(env, request, '/holiday') : publicPage(await page(env, request, '/holiday'), url.origin);
-    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/login' || clean === '/admin' || clean === '/admin/puzzle' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/two-players' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/traps' || clean === '/story' || clean === '/legends' || clean === '/games/guess' || clean === '/find-my-elo' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/clubs' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/login' || clean === '/admin' || clean === '/admin/puzzle' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/two-players' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/traps' || clean === '/mates' || clean === '/puzzle-maker' || clean === '/story' || clean === '/legends' || clean === '/games/guess' || clean === '/find-my-elo' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/clubs' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -4776,6 +4845,7 @@ async function handle(request, env, ctx) {
     if (clean === '/database') return page(env, request, '/database');
     if (clean === '/bughouse') return page(env, request, '/bughouse');
     if (clean === '/puzzles') return page(env, request, '/puzzles');
+    if (clean === '/puzzle-maker') return page(env, request, '/puzzle-maker');
     if (clean === '/endgames/tablebase') return page(env, request, '/tablebase');
     if (clean === '/tablebase') return redirect('/endgames/tablebase' + new URL(request.url).search);
     if (clean === '/endgames') return page(env, request, '/endgames');
@@ -4800,6 +4870,7 @@ async function handle(request, env, ctx) {
     if (clean === '/training') return page(env, request, '/training');
     if (clean === '/school') return page(env, request, '/school');
     if (clean === '/traps') return page(env, request, '/traps');
+    if (clean === '/mates') return page(env, request, '/mates');
     if (clean === '/pro') {
       // When payments are switched on, the Pro page loads Razorpay's checkout from razorpay.com, which the
       // cross-origin isolation headers would block; the Pro page doesn't use the engine, so it goes without them.

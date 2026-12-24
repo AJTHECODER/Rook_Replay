@@ -40,8 +40,25 @@ test('game against a friend: finger drags line up pre-moves', async ({ page, fri
   expect(await page.evaluate(() => scrollY)).toBe(before);
 });
 
+test('puzzle maker: a finger drags pieces on the board and from the list to it', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/puzzle-maker');
+  const king = await pieceOn(page, 'e1'), before = await page.evaluate(() => scrollY);
+  await fingerDrag(page, 'e1', 'c3');
+  await expect.poll(() => pieceOn(page, 'c3')).toBe(king);
+  expect(await pieceOn(page, 'e1')).toBe('');
+  const from = await page.getByRole('button', { name: 'white rook', exact: true }).boundingBox(), to = await centre(page, 'f5');
+  const touch = await page.context().newCDPSession(page), send = (type, touchPoints) => touch.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const a = { x: from.x + 20, y: from.y + 20 };
+  await send('touchStart', [a]);
+  for (let i = 1; i <= 10; i++) await send('touchMove', [{ x: a.x + (to.x - a.x) * i / 10, y: a.y + (to.y - a.y) * i / 10 }]);
+  await send('touchEnd', []);
+  await expect(square(page, 'f5')).toHaveAttribute('aria-label', 'f5, white rook');
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+});
+
 // Boards where only the right answer stays on the board: check that the finger belongs to the board.
-for (const url of ['/board', '/analysis', '/lessons', '/puzzles', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz']) {
+for (const url of ['/board', '/analysis', '/lessons', '/puzzles', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz', '/puzzle-maker']) {
   test(`${url}: the board keeps the finger`, async ({ page }) => {
     await asGuest(page);
     await page.goto(url);
@@ -49,3 +66,12 @@ for (const url of ['/board', '/analysis', '/lessons', '/puzzles', '/endgames', '
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'page wider than the phone').toBeLessThanOrEqual(0);
   });
 }
+
+test('starting a new game from the form brings the board back on the screen', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/board');
+  await page.locator('#color').selectOption('black');
+  await page.locator('#new-game').tap();
+  await expect(page.locator('#board')).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator('#status')).toBeInViewport({ ratio: 0.99 });
+});

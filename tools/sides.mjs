@@ -11,6 +11,7 @@ export const SIDES = {
       ['Learn', [
         ['/school', '🏫', 'School map'],
         ['/lessons', '🎓', 'Lessons'],
+        ['/mates', '♚', 'Checkmate patterns'],
         ['/coach', '🧑‍🏫', 'Your coach'],
         ['/level', '📏', 'What’s my level?'],
       ]],
@@ -66,6 +67,7 @@ export const SIDES = {
         ['/puzzles?mode=survival', '♥', 'Puzzle Survival'],
         ['/puzzles?mode=battle', '⚔️', 'Puzzle battle'],
         ['/puzzles?mode=daily', '📅', 'Daily puzzle'],
+        ['/puzzle-maker', '✏️', 'Make a puzzle'],
       ]],
       ['Winners', [
         ['/leaderboard', '🥇', 'Leaderboards'],
