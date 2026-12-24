@@ -11,6 +11,7 @@ export const SIDES = {
       ['Learn', [
         ['/school', '🏫', 'School map'],
         ['/lessons', '🎓', 'Lessons'],
+        ['/mates', '♚', 'Checkmate patterns'],
         ['/coach', '🧑‍🏫', 'Your coach'],
         ['/level', '📏', 'What’s my level?'],
       ]],
