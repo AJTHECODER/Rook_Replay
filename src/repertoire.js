@@ -174,9 +174,15 @@ function renderHits() {
     const pos = Chess.default(), moves = [];
     for (const s of line.split(' ')) { const m = parseSan(pos, s); if (!m) break; moves.push(makeUci(m)); pos.play(m); }
     const e = addLine(moves, name);
-    $('err').textContent = e || ''; if (!e) { setStatus('good', `Added: ${name}`); B.moves = moves; render(); }
+    showErr(e); if (!e) { setStatus('good', `Added: ${name}`); B.moves = moves; render(); }
     renderSide();
   };
+}
+
+// What addLine said: 'PRO:' in front means that Pro has no such limit.
+function showErr(e) {
+  if (e && e.startsWith('PRO:')) $('err').innerHTML = esc(e.slice(4)) + ' <a href="/pro" style="color:var(--gold);font-weight:700">⭐ Get Pro</a> for unlimited lines.';
+  else $('err').textContent = e || '';
 }
 
 // ---------------------------------------------------------------- input
@@ -243,8 +249,7 @@ async function boot() {
   $('b-clear').onclick = () => { B.moves = []; render(); };
   $('b-save').onclick = () => {
     const e = addLine(B.moves);
-    if (e && e.startsWith('PRO:')) { $('err').innerHTML = e.slice(4) + ' <a href="/pro" style="color:var(--gold);font-weight:700">⭐ Get Pro</a> for unlimited lines.'; return; }
-    $('err').textContent = e || ''; if (!e) setStatus('good', 'Line saved to your repertoire.'); renderSide(); };
+    showErr(e); if (!e) setStatus('good', 'Line saved to your repertoire.'); renderSide(); };
   $('b-train').onclick = () => startDrill(false);
   $('b-all').onclick = () => startDrill(true);
   $('b-hint').onclick = () => { if (!D) return; const want = normalizeMove(D.pos, parseUci(D.answer)); D.wrong = Math.max(D.wrong, 1); hintSq = want.from; setStatus('neutral', `Your repertoire move: ${makeSan(D.pos, want)}`); render(); };

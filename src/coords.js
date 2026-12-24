@@ -47,7 +47,6 @@ function render() {
   }
   $('board').replaceChildren(frag);
 }
-function bestKey() { return `${$('mode').value}-${R ? (R.white ? 'white' : 'black') : 'white'}`; }
 function renderBest() {
   const rows = [['find-white', 'Find · as White'], ['find-black', 'Find · as Black'], ['name-white', 'Name · as White'], ['name-black', 'Name · as Black']];
   $('best').innerHTML = rows.map(([k, l]) => `<tr><td>${l}</td><td><b>${best[k] || '—'}</b></td></tr>`).join('');
@@ -81,6 +80,8 @@ function start() {
   $('choices').hidden = R.mode !== 'name';
   $('score').textContent = 0; $('miss').textContent = 0;
   $('start').disabled = true;
+  // On a phone the Start button is far below the board: bring the question and the board on the screen first.
+  if (window.innerWidth < 860) $('target').parentNode.scrollIntoView({ block: 'start' });
   nextTarget();
   clearInterval(R.timer);
   R.timer = setInterval(() => {
@@ -92,7 +93,7 @@ function start() {
 }
 function finish() {
   clearInterval(R.timer);
-  const k = bestKey(), rec = R.score > (best[k] || 0);
+  const k = `${R.mode}-${R.white ? 'white' : 'black'}`, rec = R.score > (best[k] || 0);
   if (rec) { best[k] = R.score; try { localStorage.setItem(KEY, JSON.stringify(best)); } catch (e) {} }
   $('target').textContent = `${R.score} ${R.score === 1 ? 'square' : 'squares'}${rec ? ' — new best! 🎉' : ''}`;
   $('choices').hidden = true; $('start').disabled = false; $('start').textContent = 'Play again (30 seconds)';
