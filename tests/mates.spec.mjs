@@ -91,16 +91,16 @@ test('every exercise can be played to checkmate', async ({ page }) => {
   await expect.poll(async () => (await (await page.request.get('/api/mates')).json()).done.length).toBe(12);
 });
 
-test('eight patterns are free, and Pro opens the rare ones', async ({ page }) => {
+test('eight patterns are free, and Pro opens the rare ones', async ({ page, friend }) => {
   await newAccount(page, { free: true });
   await open(page, 'bishop-knight');
   await expect(page.locator('.next')).toContainText('This pattern is part of Pro');
   await expect(page.locator('.list button', { hasText: 'Pro' })).toHaveCount(4);
   expect((await page.request.post('/api/mates', { data: { ids: ['bishop-knight'] } })).ok()).toBe(false);
   expect((await page.request.post('/api/mates', { data: { ids: ['boden'] } })).ok()).toBe(true);
-  await newAccount(page);
-  await open(page, 'bishop-knight');
-  await expect(page.locator('h1')).toHaveText('Bishop and knight');
+  await newAccount(friend);
+  await open(friend, 'bishop-knight');
+  await expect(friend.locator('h1')).toHaveText('Bishop and knight');
 });
 
 test('it fits a small phone', async ({ page }) => {

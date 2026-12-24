@@ -60,6 +60,37 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
 .badge { background:var(--bad); color:var(--panel); border-radius:999px; padding:1px 8px; font-size:12px; letter-spacing:0; }
 </style>
 <script>
+// Whose progress this browser holds. Pages keep a copy of lessons, openings, the board and more in the browser, and send
+// it to whoever is logged in, so on a shared phone or computer it must not reach the next player. cb-owner is the
+// account it belongs to ('' for a visitor: their progress goes along when they log in or sign up). When someone else
+// comes, it is put away under cb-kept-<account>, and it is back when that player returns.
+(function () {
+  var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best']; // only kept in the browser: the player's own copy comes back over a visitor's
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+    'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles', 'rook-replay-analysis', 'chess960-vs-stockfish-v1']);
+  // Returns true if another player's progress was put away.
+  window.cbPlayer = function (id) {
+    try {
+      var L = localStorage, was = L.getItem('cb-owner') || '', kept = {}, i, k, v;
+      id = String(id || '');
+      if (was === id) return false;
+      if (was) {
+        for (i = 0; i < ALL.length; i++) { v = L.getItem(ALL[i]); if (v !== null) kept[ALL[i]] = v; }
+        L.setItem('cb-kept-' + was, JSON.stringify(kept));
+        for (i = 0; i < ALL.length; i++) L.removeItem(ALL[i]);
+      }
+      L.setItem('cb-owner', id);
+      if (id && (v = L.getItem('cb-kept-' + id))) {
+        kept = JSON.parse(v);
+        for (k in kept) if (FIRST.indexOf(k) >= 0 || L.getItem(k) === null) L.setItem(k, kept[k]);
+        L.removeItem('cb-kept-' + id);
+      }
+      return !!was;
+    } catch (e) { return false; }
+  };
+  // Just logged out (src/nav.html): done here, before anything on this page has read or written its copy.
+  try { if (localStorage.getItem('cb-logged-out')) { localStorage.removeItem('cb-logged-out'); window.cbPlayer(''); } } catch (e) {}
+})();
 // Site colours: day (default), night, or follow the device. Set from the 🎨 menu; saved in this browser.
 (function () {
   var t = 'light'; try { t = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}
@@ -369,6 +400,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   // Account: on the main page the app fills these in itself; elsewhere the menu does it.
   function api(u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }); }
   function setup(me) {
+    if (window.cbPlayer && window.cbPlayer(me.id)) { location.reload(); return; } // this page has read another player's progress (src/pwa-head.html)
     document.getElementById('nv-member').hidden = document.getElementById('ub-logout').hidden = false;
     document.getElementById('ub-name').textContent = me.username;
     var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
@@ -434,7 +466,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   }
   window.cbNavReady = function (me) { setup(me); };
   document.getElementById('ub-logout').addEventListener('click', function () {
-    fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin' }).catch(function () {}).then(function () { location.href = '/login'; });
+    fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin' }).then(function (r) { if (r.ok) try { localStorage.setItem('cb-logged-out', '1'); } catch (e) {} }).catch(function () {}).then(function () { location.href = '/login'; });
   });
   function showRecovery(code) {
     var ov = document.createElement('div');
