@@ -1,20 +1,6 @@
 // Tournaments in a room, and team battles between two rooms.
-import { test as base, expect, newAccount, post } from './helpers.mjs';
+import { crowdTest as test, expect, newAccount, post } from './helpers.mjs';
 
-// More players, each in their own browser window. They only talk to the site; `page` is the one that is looked at.
-const test = base.extend({
-  crowd: async ({ browser, baseURL }, use) => {
-    const contexts = [];
-    await use(async n => Promise.all(Array.from({ length: n }, async () => {
-      const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
-      contexts.push(context);
-      const p = await context.newPage();
-      p.name = await newAccount(p);
-      return p;
-    })));
-    for (const c of contexts) await c.close();
-  },
-});
 const get = async (p, url) => (await p.request.get(url)).json();
 const refused = async (p, url, data = {}) => { const r = await p.request.post(url, { data }); return r.ok() ? 0 : r.status(); };
 const room = async (p, name) => { const { id } = await post(p, '/api/rooms', { name }); return { id, code: (await get(p, '/api/rooms/' + id)).code }; };
