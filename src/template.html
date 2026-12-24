@@ -209,7 +209,7 @@ details.fold[open] > summary { margin-bottom:10px; }
 .ladder-note { background:var(--panel); border-left:3px solid var(--warn-line); border-radius:8px; padding:8px 12px; margin:0 0 8px; font-size:14px; } .ladder-note a { color:var(--accent); font-weight:700; margin-left:4px; }
 .ladder-note.win { border-left-color:var(--accent); background:var(--good-bg); }
 .ladder-note.story { display:flex; align-items:center; gap:12px; line-height:1.35; } .ladder-note.story > svg { flex:none; } .ladder-note.story .then a { margin:0 14px 0 0; }
-.mini-av.boss svg { width:24px; height:24px; border-radius:0; }
+.mini-av.boss svg { width:24px; height:24px; border-radius:0; } .bot-card .mini-av.boss svg { width:44px; height:44px; }
 
 </style>
 </head>
@@ -294,7 +294,7 @@ details.fold[open] > summary { margin-bottom:10px; }
       <div class="row"><label for="variant">Variant</label><select id="variant"></select></div>
       <div class="row" id="pos-row"><label for="pos-id">Position #</label><input id="pos-id" type="number" min="0" max="959" inputmode="numeric" placeholder="random (0–959)"><button id="random-id" title="Pick a random number">🎲</button></div>
       <div class="row" id="color-row"><label for="color">Play as</label><select id="color"><option value="white">White</option><option value="black">Black</option><option value="random">Random</option></select></div>
-      <div class="row"><label for="tc">Clock</label><select id="tc"></select></div>
+      <div class="row" id="tc-row"><label for="tc">Clock</label><select id="tc"></select></div>
       <div class="row" id="tc-custom-row" hidden><label for="tc-min">Custom</label><input id="tc-min" type="number" min="0.5" max="180" step="0.5" style="width:80px" inputmode="decimal"> <span class="muted">min +</span> <input id="tc-inc" type="number" min="0" max="60" step="1" style="width:70px" inputmode="numeric"> <span class="muted">sec</span></div>
       <details class="more" id="more-opts">
         <summary>More options: opening practice, odds, start position</summary>
