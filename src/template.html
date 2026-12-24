@@ -168,6 +168,14 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 .corner-install { position: absolute; top: 2px; right: 0; font-size: 12px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel2); color: var(--muted); text-decoration: none; white-space: nowrap; }
 .corner-install:hover { color: var(--text); }
 #rv-note { font-size: 14px; margin: 8px 0; min-height: 20px; }
+#rv-explain { background: var(--panel2); border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; } #rv-explain[hidden], .xp-out[hidden] { display: none; }
+.xp-h { font-weight: 800; margin-bottom: 6px; }
+.xp-qs { display: flex; flex-wrap: wrap; gap: 6px; } .xp-qs button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 99px; padding: 8px 12px; font: inherit; font-weight: 700; cursor: pointer; }
+.xp-qs button[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.xp-out { margin-top: 10px; line-height: 1.45; } .xp-out p { margin: 0 0 8px; }
+.xp-play { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .xp-side { flex: 1 1 130px; }
+.xp-board { flex: 0 1 230px; display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; border-radius: 6px; overflow: hidden; } .xp-board .sq { cursor: default; }
+.xp-nav { display: flex; align-items: center; gap: 8px; } .xp-nav button { min-width: 44px; min-height: 40px; }
 #rv-learn { font-size: 14px; background: var(--panel2); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
 #rv-learn .learn-go { display: block; margin-top: 6px; text-align: center; padding: 8px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 700; text-decoration: none; }
 #rv-note .why { margin-top: 6px; font-size: 13px; line-height: 1.45; opacity: .9; }
@@ -277,6 +285,7 @@ details.fold[open] > summary { margin-bottom:10px; }
         <div class="rv-gif"><button id="rv-win" type="button" hidden>📸 Share this win as a picture</button></div>
         <svg id="rv-graph" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
         <div id="rv-note"></div>
+        <div id="rv-explain" hidden></div>
         <div class="rv-notes-wrap"><textarea id="rv-notes" rows="2" hidden></textarea><span class="muted" id="rv-notes-status"></span></div>
         <div class="rv-gif"><button id="rv-gif" type="button">🎞️ Make a GIF of this game</button></div>
         <div id="rv-tools" hidden><button id="rv-share">🔗 Share this game</button><span id="rv-share-out"></span></div>

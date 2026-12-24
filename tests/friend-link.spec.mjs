@@ -128,7 +128,7 @@ test('a link nobody has used can be cancelled, and games being played come first
   await page.locator('#mygames').getByRole('button', { name: 'Cancel' }).click();
   await expect(page.locator('#mygames .g')).toHaveCount(1);
   await friend.goto(url);
-  await expect(friend.locator('#over-text')).toHaveText('This game was cancelled.');
+  await expect(friend.locator('#gone-text')).toHaveText('This game was cancelled.');
   expect((await friend.request.post(`/api/online/${id}/join`, { data: {} })).status()).toBe(409);
 });
 
