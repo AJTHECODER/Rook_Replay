@@ -44,6 +44,7 @@ async function start() {
 // Everything the player does goes through here: it changes the page at once and is then saved, in order.
 let queue = [], sending = false;
 function did(ev) {
+  ev = { ...ev, key: Math.random().toString(36).slice(2, 12) };
   if (ev.kind === 'lesson') lessons.add(ev.id);
   else if (ev.kind === 'start') S = newState(landFor(ev.lvl), ev.lvl);
   else { const no = applyEvent(S, ev, who, today()); if (no) { toast(no); return; } }
@@ -272,7 +273,7 @@ function render() {
 }
 $('school').addEventListener('click', e => {
   const b = e.target.closest('[data-a],[data-go]'); if (!b) return;
-  if (b.closest('#btns') && secondTap(e)) return;
+  if (secondTap(e)) return;
   if (b.dataset.go) return go(b.dataset.go);
   if (ctl && ctl[b.dataset.a]) ctl[b.dataset.a](); else if (A[b.dataset.a]) A[b.dataset.a](b.dataset);
 });

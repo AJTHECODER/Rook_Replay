@@ -13,6 +13,7 @@ import { loadFairy } from './fairy-loader.js';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV } from './weak-play.js';
 import { audioContext } from './sound.js';
 import { newSaveKey } from './save-key.js';
+import { boardKeys, squareName } from './board-keys.js';
 const $ = id => document.getElementById(id);
 const ROLES = ['queen', 'rook', 'bishop', 'knight', 'pawn'];
 // Strength by rating. Fairy-Stockfish's Skill Level covers the top end; below 1320 the bots choose among
@@ -305,9 +306,13 @@ function onPocket(b, role) {
   for (let sq = 0; sq < 64; sq++) if (pos.isLegal({ role, to: sq })) G.targets.set(sq, { role, to: sq });
   render();
 }
+const keys = []; // both boards for the keyboard and screen readers (board-keys.js)
+const announce = b => { if (G.over) return b === 0 ? G.over.reason : ''; const B = G.boards[b], san = B.sans[B.sans.length - 1]; return san && B.pos.turn === humanColor(b) ? `${seat(b, opposite(B.pos.turn))} played ${san}` : ''; };
 function clearSel() { G.selected = null; G.drop = null; G.targets = new Map(); }
 function askPromotion(color) {
-  return new Promise(resolve => {
+  const from = keys.find(k => k.active()); // chosen with the keyboard: go to the window with it, and back afterwards
+  return new Promise(done => {
+    const resolve = r => { if (from) from.focus(); done(r); };
     const row = $('promo-row'); row.innerHTML = '';
     for (const r of ['queen', 'rook', 'bishop', 'knight']) {
       const b = document.createElement('button'); b.className = 'promo-btn'; b.style.backgroundImage = `url("${pieceImg(color, r)}")`; b.setAttribute('aria-label', r);
@@ -315,6 +320,7 @@ function askPromotion(color) {
     }
     $('promo-cancel').onclick = () => { $('promo').hidden = true; resolve(null); };
     $('promo').hidden = false;
+    if (from) row.firstChild.focus();
   });
 }
 
@@ -372,7 +378,8 @@ function drawBoard(b) {
     if (humanColor(b)) d.onclick = () => onSquare(b, sq);
     frag.appendChild(d);
   }
-  el.replaceChildren(frag);
+  keys[b].draw(frag, flipped, sq => squareName(sq, pos.board.get(sq)) + (b !== G.selBoard ? '' : sq === G.selected ? ' · picked up' : G.targets.has(sq) ? ' · can move here' : ''));
+  keys[b].say(announce(b));
   const top = flipped ? 'white' : 'black', bot = opposite(top);
   for (const [where, color] of [['top', top], ['bot', bot]]) {
     const id = `${b === 0 ? 'a' : 'b'}-${where}`;
@@ -380,14 +387,16 @@ function drawBoard(b) {
     const mine = color === humanColor(b);
     let h = `<span class="who ${teamOf(b, color)}">${seat(b, color)}</span>`;
     for (const r of ROLES) if (pk[r]) h += `<button class="pk${mine && G.drop === r ? ' on' : ''}" data-role="${r}" data-b="${b}" ${mine && myTurn(b) ? '' : 'disabled'} style="background-image:url('${pieceImg(color, r)}')" aria-label="${r}">${pk[r] > 1 ? `<i>${pk[r]}</i>` : ''}</button>`;
+    const held = $(id).contains(document.activeElement) && document.activeElement.dataset.role;
     $(id).innerHTML = h;
+    if (held) { const again = $(id).querySelector(`[data-role="${held}"]:not([disabled])`); if (again) again.focus(); } // stay on it when a bot moves
     const ck = $(id + '-clock');
     ck.hidden = !G.base;
     ck.textContent = fmt(timeLeft(b, color));
     ck.classList.toggle('run', !G.over && B.started && pos.turn === color);
     ck.classList.toggle('low', G.base && timeLeft(b, color) < 10000);
   }
-  for (const btn of document.querySelectorAll(`#${b === 0 ? 'a' : 'b'}-bot .pk:not([disabled]), #${b === 0 ? 'a' : 'b'}-top .pk:not([disabled])`)) btn.onclick = () => onPocket(b, btn.dataset.role);
+  for (const btn of document.querySelectorAll(`#${b === 0 ? 'a' : 'b'}-bot .pk:not([disabled]), #${b === 0 ? 'a' : 'b'}-top .pk:not([disabled])`)) btn.onclick = e => { onPocket(b, btn.dataset.role); if (!e.detail) keys[b].focus(); }; // pressed with the keyboard: on to the board
   el.classList.toggle('live', !!humanColor(b));
   $(b === 0 ? 'moves-a' : 'moves-b').textContent = B.sans.map((s, i) => (i % 2 === 0 ? `${i / 2 + 1}. ` : '') + s).join(' ') || '—';
 }
@@ -521,7 +530,7 @@ function drawStatic(b, pos, last, best) {
     if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
     frag.appendChild(d);
   }
-  el.replaceChildren(frag);
+  keys[b].draw(frag, flipped, sq => squareName(sq, pos.board.get(sq)));
   const top = flipped ? 'white' : 'black';
   for (const [where, color] of [['top', top], ['bot', opposite(top)]]) {
     const id = `${b === 0 ? 'a' : 'b'}-${where}`;
@@ -635,6 +644,11 @@ function boot() {
   $('b-pace').value = 'match';
   $('b-pace').onchange = () => { if (G) G.pace = $('b-pace').value; saveSettings(); };
   loadSettings();
+  for (const b of [0, 1]) {
+    const el = $(b === 0 ? 'board-a' : 'board-b');
+    keys[b] = boardKeys(el, sq => { if (!R) onSquare(b, sq); });
+    el.querySelector('.bk').setAttribute('aria-label', b === 0 ? 'Board A' : 'Board B');
+  }
   $('b-new').onclick = () => { exitReview(); newGame(); };
   $('b-review').onclick = () => { if (G && G.over) startReview({ timeline: G.timeline, you: G.you, partnerHuman: G.partnerHuman, result: G.over }); };
   $('rv-first').onclick = () => { R.idx = 0; render(); };

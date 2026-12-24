@@ -25,8 +25,10 @@ export function answersIn(R, color) {
   }
   return map;
 }
-// The card after an answer: right first time moves it up a box, anything else starts it again.
+// The card after an answer: right first time moves it up a box, anything else starts it again. Practised before its day and
+// right: it stays as it is, because remembering it after a minute doesn't show that it is learned.
 export function nextCardState(card, right) {
+  if (right && card && card.due > Date.now()) return card;
   const box = right ? Math.min(BOXES.length - 1, ((card && card.box) || 0) + 1) : 0;
   return { box, due: Date.now() + BOXES[box] * DAY };
 }

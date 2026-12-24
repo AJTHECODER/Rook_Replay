@@ -80,9 +80,11 @@ function start() {
   $('choices').hidden = R.mode !== 'name';
   $('score').textContent = 0; $('miss').textContent = 0;
   $('start').disabled = true;
-  // On a phone the Start button is far below the board: bring the question and the board on the screen first.
-  if (window.innerWidth < 860) $('target').parentNode.scrollIntoView({ block: 'start' });
   nextTarget();
+  // On a phone the Start button is far below the board, and in a low window the board is below the page's title: bring
+  // the question and the board on the screen first.
+  const on = $('round').getBoundingClientRect();
+  if (window.innerWidth < 860 || on.top < 50 || on.bottom > window.innerHeight) $('round').scrollIntoView({ block: 'start' });
   clearInterval(R.timer);
   R.timer = setInterval(() => {
     const left = Math.max(0, R.end - Date.now());

@@ -7,7 +7,7 @@ import { destsFor } from './moves.js';
 import { loadOpenings, openingsList, openingFor } from './opening-names.js';
 import { loadPlan } from './plan.js';
 import { audioContext } from './sound.js';
-import { replay, keyOf, answersIn, nextCardState, BOXES } from './repertoire-core.js';
+import { replay, keyOf, answersIn, nextCardState, DAY } from './repertoire-core.js';
 const FREE_LINES = 3; // per colour on the Free plan
 let pro = true;
 loadPlan().then(p => { pro = !!p.pro; });
@@ -24,16 +24,63 @@ let D = null;                   // drill: { queue:[key], key, card, prefix, answ
 let selected = null, targets = new Map(), hintSq = null;
 
 // ---------------------------------------------------------------- storage (account, with a local copy)
-let saveTimer = null;
-function persist() {
-  try { localStorage.setItem(LOCAL, JSON.stringify(R)); } catch (e) {}
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { fetch('/api/repertoire', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: R }) }).catch(() => {}); }, 500);
+// Saving replaces everything the account has, so nothing is sent before the account's own lines have been loaded: after a
+// failed load this page may know none of them. Each change also waits in `todo` until it is saved, here and in the
+// browser's copy, and is made again on what the account has when that is loaded.
+//   { add: [colour, line] }, { del: [colour, moves] }, { card: [key, card] }
+let todo = [], loaded = false, sending = false, saveTimer = null;
+const lineKey = l => l.moves.join(' ');
+function apply(c) {
+  if (c.add) { const [color, line] = c.add; if (!R[color].some(l => lineKey(l) === lineKey(line))) R[color].push(line); }
+  if (c.del) { const [color, moves] = c.del; R[color] = R[color].filter(l => lineKey(l) !== moves); }
+  if (c.card) R.cards[c.card[0]] = c.card[1];
 }
+const keep = () => { try { localStorage.setItem(LOCAL, JSON.stringify({ ...R, todo })); } catch (e) {} };
+function change(c) { apply(c); todo.push(c); keep(); saveSoon(500); }
+function saveSoon(ms) { clearTimeout(saveTimer); saveTimer = setTimeout(save, ms); }
+function note(text) { $('unsaved').hidden = !text; $('unsaved').textContent = text || ''; }
 async function load() {
-  try { const l = JSON.parse(localStorage.getItem(LOCAL) || 'null'); if (l) R = Object.assign(R, l); } catch (e) {}
-  try { const r = await fetch('/api/repertoire', { credentials: 'same-origin' }); if (r.ok) { const j = await r.json(); if (j.data) R = Object.assign({ white: [], black: [], cards: {} }, j.data); } } catch (e) {}
+  try {
+    const l = JSON.parse(localStorage.getItem(LOCAL) || 'null');
+    if (l && !todo.length) { todo = Array.isArray(l.todo) ? l.todo : []; delete l.todo; R = Object.assign(R, l); }
+  } catch (e) {}
+  await loadAccount();
 }
+// Returns true when the account's lines are here. If not, it is tried again until they are.
+async function loadAccount() {
+  let status = 0;
+  try {
+    const r = await fetch('/api/repertoire', { credentials: 'same-origin' }); status = r.status;
+    if (r.ok) {
+      const j = await r.json();
+      if (j.data) R = Object.assign({ white: [], black: [], cards: {} }, j.data);
+      todo.forEach(apply); loaded = true; keep(); note('');
+      if (todo.length) saveSoon(0);
+      return true;
+    }
+  } catch (e) {}
+  if (status === 401) note('You are logged out. Log in again to see and save all your lines.');
+  else { note(`Your lines could not be loaded from your account. ${todo.length ? 'What you add is kept here. ' : ''}Trying again…`); saveSoon(8000); }
+  return false;
+}
+async function save() {
+  if (sending) return;
+  sending = true;
+  try {
+    if (!loaded) { if (await loadAccount() && !D) { render(); renderSide(); } return; }
+    if (!todo.length) return;
+    const n = todo.length;
+    let r = null, j = {};
+    try { r = await fetch('/api/repertoire', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: R }) }); j = await r.json().catch(() => ({})); } catch (e) {}
+    if (r && r.ok) { todo = todo.slice(n); keep(); note(''); if (todo.length) saveSoon(500); }
+    else if (r && r.status === 401) note('Not saved yet: you are logged out. Log in again and it will be saved.');
+    else if (r && r.status < 500) { // the account can't take it, for example over the Free plan's number of lines: back to what it has
+      todo = []; loaded = false;
+      if (await loadAccount()) { if (!D) { render(); renderSide(); } note('Your last change was not saved. ' + (j.error || '')); }
+    } else { note('Not saved yet. Check your internet connection. Trying again…'); saveSoon(8000); }
+  } finally { sending = false; }
+}
+window.addEventListener('online', () => { if (!loaded || todo.length) saveSoon(0); });
 
 // ---------------------------------------------------------------- positions and cards
 const answers = color => answersIn(R, color); // every position in my lines where it's my move, with my answer
@@ -59,8 +106,8 @@ function addLine(moves, name) {
   if (R[color].some(l => l.moves.join(' ') === moves.join(' '))) return 'That line is already in your repertoire.';
   if (!pro && R[color].length >= FREE_LINES) return `PRO:Free accounts can save ${FREE_LINES} lines for each colour.`;
   const on = openingFor(replay(moves).sans);
-  R[color].push({ name: name || (on ? on.name : 'My line'), moves: moves.slice() });
-  persist(); return null;
+  change({ add: [color, { name: name || (on ? on.name : 'My line'), moves: moves.slice() }] });
+  return null;
 }
 function dueKeys(all) {
   const now = Date.now(), map = answers(side);
@@ -97,10 +144,11 @@ function drillMove(n) {
   const u = makeUci(n), right = u === makeUci(normalizeMove(D.pos, parseUci(D.answer)));
   if (right) {
     if (D.wrong === 0) D.right++;
-    R.cards[D.key] = nextCardState(R.cards[D.key], D.wrong === 0); persist();
+    change({ card: [D.key, nextCardState(R.cards[D.key], D.wrong === 0)] });
+    const days = Math.max(1, Math.ceil((R.cards[D.key].due - Date.now()) / DAY));
     beep(880, 0.08);
     D.pos = D.pos.clone(); D.pos.play(n); D.last = n; hintSq = null;
-    setStatus('good', D.wrong ? 'Right — this one will come back soon.' : `Correct! Next practice in ${BOXES[R.cards[D.key].box]} ${BOXES[R.cards[D.key].box] === 1 ? 'day' : 'days'}.`);
+    setStatus('good', D.wrong ? 'Right — this one will come back soon.' : `Correct! Next practice in ${days} ${days === 1 ? 'day' : 'days'}.`);
     render();
     setTimeout(() => D && nextCard(), 900);
   } else {
@@ -159,7 +207,7 @@ function renderSide() {
   $('b-train').disabled = !due; $('b-all').disabled = !map.size;
   $('lines').innerHTML = R[side].map((l, i) => `<div class="line"><div class="t"><b>${esc(l.name)}</b><span>${esc(lineText(l.moves))}</span></div><button data-show="${i}">Show</button><button data-del="${i}">Delete</button></div>`).join('')
     || '<div class="muted small">No lines yet.</div>';
-  for (const b of $('lines').querySelectorAll('[data-del]')) b.onclick = () => { if (confirm('Delete this line?')) { R[side].splice(+b.dataset.del, 1); persist(); renderSide(); } };
+  for (const b of $('lines').querySelectorAll('[data-del]')) b.onclick = () => { if (confirm('Delete this line?')) { change({ del: [side, lineKey(R[side][+b.dataset.del])] }); renderSide(); } };
   for (const b of $('lines').querySelectorAll('[data-show]')) b.onclick = () => { if (D) return; B.moves = R[side][+b.dataset.show].moves.slice(); render(); };
   if (!D) setStatus('neutral', `Building your ${side === 'white' ? 'White' : 'Black'} repertoire`);
 }

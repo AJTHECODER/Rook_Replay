@@ -58,6 +58,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tbl th { padding:5px 6px; text-align:left; border-bottom:1px solid var(--line); } .tbl th { color:var(--muted); font-weight:600; font-size:12px; }
 #promo { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:30; }
 #promo[hidden] { display:none; }
+.err { color:var(--bad); font-size:14px; margin-bottom:8px; }
 .promo-card { background:var(--panel); padding:16px; border-radius:12px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
 .promo-btn { width:64px; height:64px; background-color:var(--light); background-size:90%; background-position:center; background-repeat:no-repeat; }
 [hidden] { display:none !important; }
@@ -92,10 +93,11 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
 
   <div class="layout">
     <div>
-      <div class="status" id="status"><span class="dot" id="side-dot"></span><span id="status-text">Loading puzzles…</span></div>
+      <div class="status" id="status"><span class="dot" id="side-dot"></span><span id="status-text" role="status">Loading puzzles…</span></div>
       <div class="rushtop" id="rush-top" hidden></div>
       <div class="rushtop" id="survival-top" hidden></div>
       <div class="rushtop battletop" id="battle-top" hidden></div>
+      <div class="err" id="unsaved" role="status" hidden></div>
       <div id="limit-box"></div>
       <div class="board" id="board"></div>
       <div class="row" id="btns">
