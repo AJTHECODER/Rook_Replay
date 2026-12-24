@@ -28,7 +28,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .status { font-weight:700; padding:10px 12px; background:var(--panel); border-radius:10px; margin-bottom:10px; display:flex; align-items:center; gap:10px; }
 .status .dot { width:14px; height:14px; border-radius:3px; flex:none; border:1px solid #0006; }
 .status.good { background:var(--good-bg); color:var(--good-ink); } .status.bad { background:var(--bad-bg); color:var(--bad-ink); }
-.board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; box-shadow:0 6px 24px rgba(0,0,0,.35); }
+.board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; max-width:calc(100vh - 190px); min-width:min(100%, 280px); margin:0 auto; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; box-shadow:0 6px 24px rgba(0,0,0,.35); }
 .sq { position:relative; cursor:pointer; } .sq.light { background:var(--light); } .sq.dark { background:var(--dark); }
 .sq.last.light { background:var(--last-light); } .sq.last.dark { background:var(--last-dark); }
 .sq.sel { box-shadow:inset 0 0 0 4px rgba(12,47,77,.75); }
@@ -85,6 +85,7 @@ input.search { width:100%; background:var(--panel2); color:var(--text); border:1
       <div class="row" id="drill-btns" hidden><button id="b-hint">💡 Show my move</button><button id="b-stop">Stop practising</button></div>
       <div class="muted small" id="line-now" style="margin-top:6px"></div>
       <div class="err" id="err"></div>
+      <div class="err" id="unsaved" role="status" hidden></div>
     </div>
     <div>
       <div class="card">

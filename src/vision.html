@@ -29,7 +29,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .status { font-weight:700; padding:10px 12px; background:var(--panel); border-radius:10px; margin-bottom:10px; display:flex; align-items:center; gap:10px; }
 .status .dot { width:14px; height:14px; border-radius:3px; flex:none; border:1px solid #0006; }
 .status.good { background:var(--good-bg); color:var(--good-ink); } .status.bad { background:var(--bad-bg); color:var(--bad-ink); }
-.board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; box-shadow:0 6px 24px rgba(0,0,0,.35); }
+.board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; max-width:calc(100vh - 260px); min-width:min(100%, 280px); margin:0 auto; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; box-shadow:0 6px 24px rgba(0,0,0,.35); }
 .sq { position:relative; cursor:pointer; } .sq.light { background:var(--light); } .sq.dark { background:var(--dark); }
 .sq.last.light { background:var(--last-light); } .sq.last.dark { background:var(--last-dark); }
 .sq.sel { box-shadow:inset 0 0 0 4px rgba(12,47,77,.75); }
@@ -61,7 +61,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .drill { display:flex; gap:10px; align-items:center; text-align:left; width:100%; padding:10px; } .drill.on { border-color:var(--accent); background:var(--good-bg); }
 .drill .ic { font-size:24px; } .drill b { display:block; } .drill span { font-size:13px; color:var(--muted); }
 .drill .best { margin-left:auto; font-size:12px; color:var(--muted); white-space:nowrap; }
-.hud { display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--panel); border-radius:10px; padding:8px 12px; margin-bottom:10px; font-weight:700; }
+.hud { scroll-margin-top:62px; display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--panel); border-radius:10px; padding:8px 12px; margin-bottom:10px; font-weight:700; }
 .hud .big { font-size:24px; } .hud .clk { font:800 22px ui-monospace,Menlo,monospace; }
 .q { font-size:17px; font-weight:800; margin:0 0 8px; } .sq.pick { box-shadow:inset 0 0 0 5px var(--hint); } .sq.ask { box-shadow:inset 0 0 0 5px var(--go); }
 .sq.right { box-shadow:inset 0 0 0 5px var(--good); } .sq.wrong { box-shadow:inset 0 0 0 5px var(--bad); } .sq.missed { box-shadow:inset 0 0 0 5px var(--bad); animation:blink .5s 3; }

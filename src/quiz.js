@@ -123,6 +123,8 @@ async function start() {
   $('end').hidden = true; $('hud').hidden = false;
   run = { score: 0, ends: Date.now() + 60000, streak: 0, timer: setInterval(hud, 200) };
   setStatus('', 'Go! A wrong answer costs 5 seconds.');
+  // On a phone the Start button is far below the board: bring the clock and the question on the screen first.
+  if (window.innerWidth < 860) $('hud').scrollIntoView({ block: 'start' });
   hud(); next();
 }
 function renderLevels() {

@@ -22,7 +22,7 @@ async function api(url, body) {
   try { r = await fetch(url, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' }); } catch (e) { throw Object.assign(new Error('No connection. Trying again…'), { offline: true }); }
   if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); throw new Error('login'); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong.'), { gone: !!j.gone });
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong.'), { gone: !!j.gone, why: j.why });
   return j;
 }
 function beep(f, d, g = 0.1) {
@@ -33,6 +33,7 @@ function beep(f, d, g = 0.1) {
 
 // ---------------------------------------------------------------- pre-moves (premoves.js)
 let premoves = [], sent = null, sends = 0; // sent: the move the server is being told about
+let unsent = null; // a move that couldn't be sent because the connection was lost
 const canPremove = () => !!S && S.status === 'active' && !!S.you && pos().turn !== S.you && readSettings().premove !== false;
 const shownBoard = () => (premoves.length ? boardAfter(pos(), S.you, premoves) : pos().board);
 // Where the picked-up piece can go: now, or as a pre-move.
@@ -74,10 +75,15 @@ async function lobby() {
     try { const j = await api('/api/online', { minutes: m, increment: i, variant: $('c-variant').value, color: $('c-color').value }); location.href = '/play/' + j.id; }
     catch (e) { alert(e.message); $('c-go').disabled = false; }
   };
+  await listGames();
+}
+const cancelLink = async id => confirm('Cancel this game? Its link will stop working.') && !!(await api(`/api/online/${id}/cancel`, {}));
+async function listGames() {
   try {
     const j = await api('/api/online');
-    $('mygames').innerHTML = j.games.map(g => `<div class="g"><span>${g.status === 'waiting' ? '⏳ Waiting for a friend' : `♟ ${esc(g.white || '?')} vs ${esc(g.black || '?')}`} · ${g.base ? g.base / 60000 + '+' + g.inc / 1000 : 'no clock'}${g.variant === 'chess960' ? ' · 960' : ''}</span><a class="btn" href="/play/${g.id}">Open</a></div>`).join('')
+    $('mygames').innerHTML = j.games.map(g => `<div class="g"><span>${g.status === 'waiting' ? '⏳ Waiting for a friend' : `♟ ${esc(g.white || '?')} vs ${esc(g.black || '?')}`} · ${g.base ? g.base / 60000 + '+' + g.inc / 1000 : 'no clock'}${g.variant === 'chess960' ? ' · 960' : ''}</span><span class="row" style="margin:0;flex-wrap:nowrap">${g.status === 'waiting' ? `<button data-cancel="${g.id}">Cancel</button>` : ''}<a class="btn" href="/play/${g.id}">Open</a></span></div>`).join('')
       || '<span class="muted small">No games in progress.</span>';
+    for (const b of $('mygames').querySelectorAll('[data-cancel]')) b.onclick = async () => { try { if (!(await cancelLink(b.dataset.cancel))) return; } catch (e) { alert(e.message); } listGames(); };
   } catch (e) { $('mygames').textContent = e.message; }
 }
 
@@ -93,20 +99,25 @@ const them = () => (S.you === 'white' ? 'black' : 'white');
 const seat = c => (S.you !== c ? S[c] || 'Waiting…' : S.guest ? 'You' : S[c] + ' (you)');
 const loginLink = extra => '/login?' + extra + 'next=' + encodeURIComponent(location.pathname);
 const pos = () => positions[positions.length - 1];
+// A game that has hardly begun can be called off, but not one of a tournament or team battle: there it would dodge an opponent.
+const inCup = () => !!S.tournament && !S.tournament.arena;
+const canAbort = () => S.moves.length < 2 && !inCup();
 const myTurn = () => S && S.status === 'active' && S.you && pos().turn === S.you;
 function apply(j) {
+  if (j.watch) { watch = j.watch; watchAt = performance.now(); if (j.same) drawWatch(); }
   if (j.same) { if (trouble) { trouble = false; render(); } return; } // the connection is back
   trouble = false;
   const prevMoves = S ? S.moves.length : 0, prevStatus = S ? S.status : null, prevYou = S ? S.you : null, prevChat = S ? (S.chat || []).length : null;
   S = j; got = performance.now();
   rebuild();
-  if (prevStatus !== null && S.moves.length > prevMoves && pos().turn === S.you) beep(330, 0.07);
+  if (prevStatus !== null && S.moves.length > prevMoves && (!S.you || pos().turn === S.you)) beep(330, 0.07);
   if (prevStatus === 'active' && S.status !== 'active') beep(523, 0.35);
   if (prevStatus === 'waiting' && S.status === 'active') { beep(660, 0.2); startedAt = performance.now(); if (document.hidden) document.title = '♟ Your friend is here!'; }
   if (prevChat !== null && (S.chat || []).length > prevChat && S.chat[S.chat.length - 1].who !== S.you && !chatMuted) beep(880, 0.08);
-  if (prevStatus === null || (!prevYou && S.you)) flipped = S.you ? S.you === 'black' : S.status === 'waiting' && !!S.white; // an invited friend sees the side they will play
+  if (prevStatus === null || (!prevYou && S.you)) flipped = S.you ? S.you === 'black' : S.watching ? S.watching.side === 'black' : S.status === 'waiting' && !!S.white; // an invited friend sees the side they will play
   chatUpdate();
   if (S.status !== 'active') premoves = [];
+  if (sendAgain()) return;
   pick(selected);
   if (myTurn() && premoves.length && mvs.length && shownBoard().get(mvs[mvs.length - 1].to)?.color === S.you) markDragDrop(); // their piece is covered by yours
   render();
@@ -116,10 +127,11 @@ function fmt(ms) {
   if (ms < 10000) return (Math.max(0, ms) / 1000).toFixed(1);
   const t = Math.ceil(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 }
+const ticking = () => (unsent ? S.you : pos().turn); // your clock runs until your move has arrived
 function clockVal(color) {
   if (!S) return 0;
   let v = S.clock[color];
-  if (S.clock.running && pos().turn === color) v -= performance.now() - got;
+  if (S.clock.running && ticking() === color) v -= performance.now() - got;
   return Math.max(0, v);
 }
 function renderClocks() {
@@ -129,7 +141,7 @@ function renderClocks() {
     c.hidden = !S.base;
     const v = clockVal(color);
     c.textContent = fmt(v);
-    c.className = 'clk' + (S.clock.running && pos().turn === color ? (v < 20000 ? ' low' : ' run') : '') + (v <= 0 && S.base ? ' out' : '');
+    c.className = 'clk' + (S.clock.running && ticking() === color ? (v < 20000 ? ' low' : ' run') : '') + (v <= 0 && S.base ? ' out' : '');
   }
 }
 function render() {
@@ -169,7 +181,7 @@ function render() {
   $('b-whatsapp').href = 'https://wa.me/?text=' + encodeURIComponent(`Play chess with me! You don’t need an account: ${url}`);
   $('join-text').textContent = `${S.white || S.black || 'A friend'} wants to play chess with you`;
   $('join-how').textContent = [S.variant === 'chess960' ? 'Chess960' : '', `You play ${S.white ? 'black' : 'white'}`, S.base ? `${S.base / 60000} min each${S.inc ? ` + ${S.inc / 1000} sec a move` : ''}` : 'No clock'].filter(Boolean).join(' · ');
-  $('join-login').hidden = !S.guest; $('join-login-a').href = loginLink('');
+  $('join-login').hidden = !S.guest; $('join-login-a').href = loginLink('login=1&');
   $('offer').hidden = !(S.status === 'active' && S.drawOffer && S.you && S.drawOffer !== S.you);
   const over = S.status === 'finished' || S.status === 'aborted';
   $('over').hidden = !over;
@@ -185,22 +197,25 @@ function render() {
   if (S.challenge) { $('invite').hidden = true; if (!S.challenge.forYou) $('join').hidden = true; }
   if (over) {
     const r = S.result, me = S.you;
-    $('over-text').textContent = S.status === 'aborted' ? 'Game aborted.' :
-      `${r === '1/2-1/2' ? 'Draw' : (r === '1-0') === (me === 'white') && me ? 'You won! 🎉' : me ? 'You lost.' : (r === '1-0' ? 'White won' : 'Black won')} — ${S.termination}${S.status === 'finished' && S.you && !S.guest ? ' · saved to your Stats' : ''}`;
+    $('over-text').textContent = S.status === 'aborted' ? (S.termination === 'Cancelled' ? 'This game was cancelled.' : 'Game aborted.') :
+      `${r === '1/2-1/2' ? 'Draw' : (r === '1-0') === (me === 'white') && me ? 'You won! 🎉' : me ? 'You lost.' : `${(r === '1-0' ? S.white : S.black) || (r === '1-0' ? 'White' : 'Black')} won`} — ${S.termination}${S.status === 'finished' && S.you && !S.guest && S.moves.length > 1 ? ' · saved to your Stats' : ''}`;
     // One quiet offer of an account, only once a game has been played.
     $('keep').hidden = !(S.guest && S.status === 'finished' && S.moves.length > 1);
     $('keep-a').href = loginLink(`signup=1&${/^[A-Za-z0-9_-]{3,20}$/.test(S[them()] || '') ? `ref=${S[them()]}&` : ''}`);
     $('b-win').hidden = !won();
     $('b-next').hidden = !(S.you && S.tournament && S.tournament.arena); $('b-new').hidden = S.guest || !$('b-next').hidden;
-    $('b-rematch').hidden = !S.you || !!S.tournament; setLabel($('b-rematch'), S.rematch ? 'Join the rematch' : 'Rematch');
+    $('b-rematch').hidden = !(S.you || S.rematch) || !!S.tournament || !S.white || !S.black; setLabel($('b-rematch'), !S.you ? 'Watch the rematch' : S.rematch ? 'Join the rematch' : 'Rematch');
   }
-  $('g-btns').hidden = !(S.status === 'active' && S.you);
-  setLabel($('b-resign'), S.moves.length < 2 ? 'Abort' : 'Resign');
-  $('b-draw').disabled = S.moves.length < 2 || S.drawOffer === S.you;
+  $('g-btns').hidden = !(S.watching || (S.status === 'active' && S.you));
+  $('b-resign').hidden = $('b-draw').hidden = !S.you;
+  drawWatch();
+  setLabel($('b-resign'), canAbort() ? 'Abort' : 'Resign');
+  $('b-draw').disabled = S.moves.length < 2 || S.drawOffer === S.you || S.drawWait;
+  $('b-draw').title = S.drawWait ? 'You can offer a draw again after your next move.' : '';
   setLabel($('b-draw'), S.drawOffer === S.you ? '½ Draw offered' : '½ Offer draw');
   let st;
   if (S.status === 'waiting') st = S.challenge && S.challenge.to ? `Waiting for ${S.challenge.to}…` : S.challenge && !S.challenge.forYou ? 'This challenge is for someone else' : S.creator ? 'Waiting for your friend to join…' : S.room && !S.room.id ? `This challenge is for people in a ${S.room.club ? 'club' : 'room'}` : 'You have been invited';
-  else if (S.status === 'active') st = !S.you ? 'Watching' : myTurn() ? (p.isCheck() ? 'Your move — you are in check!' : 'Your move') : `Waiting for ${S[S.you === 'white' ? 'black' : 'white']}…${premoveNote(premoves)}`;
+  else if (S.status === 'active') st = !S.you ? `👁 Watching live, ${S.watching.delay} seconds behind` : myTurn() ? (p.isCheck() ? 'Your move — you are in check!' : 'Your move') : `Waiting for ${S[S.you === 'white' ? 'black' : 'white']}…${premoveNote(premoves)}`;
   else st = 'Game over';
   $('status-text').textContent = st;
   let html = '', num = 1;
@@ -240,14 +255,29 @@ function chatSetup() {
   });
   $('chat-mute').onclick = () => { chatMuted = !chatMuted; try { localStorage.setItem('cb-chat-muted', chatMuted ? '1' : '0'); } catch (e) {} chatUpdate(); };
 }
+// ---------------------------------------------------------------- friends watching (the rules are in worker.js, "watching a friend's game")
+let watch = null, watchAt = -1e9; // what the server last said about people watching this player's game, and when
+function drawWatch() {
+  const w = watch, show = !!w && !!S.you && S.status === 'active' && (w.open || w.mine);
+  $('watch').hidden = !show;
+  if (!show) return;
+  const who = S.tournament ? 'Friends and the other players in this tournament' : S.room && S.room.id ? `Friends and people in this ${S.room.club ? 'club' : 'room'}` : 'Friends';
+  $('watch-text').textContent = !w.open ? 'Nobody can watch this game.' : w.n ? `👁 ${w.n} ${w.n === 1 ? 'person is' : 'people are'} watching, a few seconds behind.` : `👁 ${who} can watch this game.`;
+  setLabel($('b-watch'), w.mine ? 'Let friends watch' : 'Turn off');
+}
+async function watchToggle() {
+  $('b-watch').disabled = true;
+  try { apply({ same: true, ...await api(`/api/online/${S.id}/watch`, { on: watch.mine }) }); } catch (e) { $('status-text').textContent = e.message; }
+  $('b-watch').disabled = false;
+}
 let quiet = 0, lastVer = null; // polls in a row with no change
 async function poll() {
   clearTimeout(pollT);
   const before = sends;
   try {
-    if (!sending) { const j = await api(`/api/online/${S ? S.id : gameId()}?ver=${S ? S.ver : -1}&chat=${S ? S.chatN || 0 : 0}`); if (before === sends) apply(j); } // an answer from before your move is out of date
+    if (!sending) { const j = await api(`/api/online/${S ? S.id : gameId()}?ver=${S ? S.ver : -1}&chat=${S ? S.chatN || 0 : 0}${(!S || S.you) && performance.now() - watchAt > 10000 ? '&w=1' : ''}`); if (before === sends) apply(j); } // an answer from before your move is out of date
   } catch (e) {
-    if (e.gone && !(S && S.you)) { showGone(e.message); return; }
+    if (e.gone && !(S && S.you)) { showGone(e.message, e.why); return; }
     if (e.message !== 'login') { trouble = !!e.offline; $('status-text').textContent = e.message; }
   }
   nudge();
@@ -259,13 +289,17 @@ async function poll() {
   lastVer = S ? S.ver + ':' + S.chatN : null;
   const theirMove = S && S.status === 'active' && !myTurn();
   const over = S && S.status !== 'active' && S.status !== 'waiting';
-  const wait = over ? Math.min(600000, 3000 * Math.pow(1.1, quiet)) : document.hidden ? 10000 : theirMove && premoves.length ? 1000 : theirMove ? Math.min(3000, 1200 * Math.pow(1.15, quiet)) : S && S.status === 'active' ? 4000 : 3000;
+  // Someone watching stops asking while they look at something else, and asks less often once nothing has moved for some minutes.
+  if (S && S.watching && document.hidden) return;
+  const wait = S && S.watching && !over ? Math.min(30000, 3000 * Math.pow(1.05, Math.max(0, quiet - 100))) : over ? Math.min(600000, 3000 * Math.pow(1.1, quiet)) : document.hidden ? 10000 : theirMove && premoves.length ? 1000 : theirMove ? Math.min(3000, 1200 * Math.pow(1.15, quiet)) : S && S.status === 'active' ? 4000 : 3000;
   if (!S || S.status === 'waiting' || S.status === 'active' || (S.status !== 'active' && !S.rematch)) pollT = setTimeout(poll, wait);
 }
 // The link was already used, or the game was cancelled.
-function showGone(text) {
+function showGone(text, why) {
   $('game').hidden = true; $('gone').hidden = false;
-  $('gone-text').textContent = text; $('gone-login').href = loginLink('');
+  if (why) $('gone-why').textContent = why;
+  $('gone-mine').hidden = !!why; // they are logged in already
+  $('gone-text').textContent = text; $('gone-login').href = loginLink('login=1&');
 }
 // The player who sent the link may have closed the page: say what to do instead of waiting in silence.
 function nudge() {
@@ -276,18 +310,33 @@ function nudge() {
 const gameId = () => location.pathname.split('/')[2];
 async function send(action, body = {}) {
   sending = true; sends++;
-  try { apply(await api(`/api/online/${S.id}/${action}`, body)); } catch (e) { try { apply(await api(`/api/online/${S.id}`)); } catch (e2) { if (e2.gone) { sending = false; showGone(e2.message); return; } S.ver = -1; premoves = []; sent = null; } trouble = !!e.offline; $('status-text').textContent = e.message; }
+  let known = true; // whether the server has said how the game stands
+  try { apply(await api(`/api/online/${S.id}/${action}`, body)); } catch (e) {
+    if (action === 'move' && e.offline && sent && sent.tries < 5) unsent = { ...sent, before: S.moves.slice(0, -1).join(' ') };
+    try { apply(await api(`/api/online/${S.id}`)); } catch (e2) { if (e2.gone) { sending = false; showGone(e2.message); return; } known = false; S.ver = -1; if (!unsent) premoves = []; sent = null; } trouble = !!e.offline; $('status-text').textContent = e.message;
+  }
   sending = false;
+  if (known && sendAgain()) return;
   if (action === 'move') moveAnswered();
   playPremove();
   poll();
+}
+// The move is still on the board. Once the connection is back it is sent again, if the game stands as it did before it;
+// if it did arrive, or the game is over, there is nothing to send.
+function sendAgain() {
+  const m = unsent;
+  if (!m || sending) return false;
+  unsent = null;
+  if (S.status !== 'active' || S.moves.join(' ') !== m.before) return false;
+  commit(m.move, m.premove, m.tries + 1);
+  return true;
 }
 // The server can turn a move down, for example when the connection drops: try a pre-move
 // again a few times. Pre-moves lined up after a move that wasn't played no longer make sense.
 function moveAnswered() {
   const m = sent; sent = null;
   if (!m || S.moves.length >= m.plies) return;
-  premoves = m.premove && m.tries < 3 ? [Object.assign(m.premove, { tries: m.tries + 1 }), ...premoves] : [];
+  premoves = m.premove && m.turned < 3 ? [Object.assign(m.premove, { tries: m.turned + 1 }), ...premoves] : [];
   pick(selected); render();
 }
 async function moveTo(from, to) {
@@ -299,11 +348,11 @@ async function moveTo(from, to) {
   pick(null);
   commit(n);
 }
-function commit(n, premove) {
+function commit(n, premove, tries = 0) {
   // Show the move straight away, then confirm with the server.
   const u = makeUci(n), ver = S.ver, ply = S.moves.length;
   S.moves = S.moves.concat([u]); rebuild(); pick(selected); render(); beep(330, 0.06);
-  sent = { plies: S.moves.length, premove, tries: premove && premove.tries || 0 };
+  sent = { plies: S.moves.length, move: n, premove, turned: premove && premove.tries || 0, tries }; // turned: times turned down
   send('move', { uci: u, ver, ply });
 }
 function askPromotion(c) {
@@ -363,14 +412,16 @@ function game() {
   setupInput();
   chatSetup();
   $('b-flip').onclick = () => { flipped = !flipped; render(); };
-  $('b-resign').onclick = () => { if (confirm(S.moves.length < 2 ? 'Abort this game?' : 'Resign this game?')) send('resign'); };
+  $('b-resign').onclick = () => { if (confirm(canAbort() ? 'Abort this game?' : 'Resign this game?' + (inCup() ? ` It counts as a loss in the ${S.tournament.battle ? 'team battle' : 'tournament'}.` : ''))) send('resign'); };
   $('b-draw').onclick = () => send('draw', { action: 'offer' });
   $('b-accept').onclick = () => send('draw', { action: 'accept' });
   $('b-decline').onclick = () => send('draw', { action: 'decline' });
   $('b-join').onclick = async () => { $('b-join').disabled = true; await send('join'); $('b-join').disabled = false; };
   $('b-copy').onclick = async () => { try { await navigator.clipboard.writeText($('invite-url').value); $('b-copy').textContent = 'Copied!'; } catch (e) { $('invite-url').select(); } };
   $('b-share').onclick = () => { if (navigator.share) navigator.share({ title: 'Play chess with me on CheckBlitz', url: $('invite-url').value }).catch(() => {}); else $('b-copy').click(); };
+  $('b-cancel').onclick = async () => { try { if (await cancelLink(S.id)) location.href = '/play'; } catch (e) { alert(e.message); poll(); } };
   $('b-win').onclick = shareWin;
+  $('b-watch').onclick = watchToggle;
   $('b-rematch').onclick = async () => { try { const j = S.rematch ? { id: S.rematch } : await api(`/api/online/${S.id}/rematch`, {}); location.href = '/play/' + j.id; } catch (e) { alert(e.message); } };
   setInterval(renderClocks, 100);
   const title = document.title;

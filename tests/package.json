@@ -7,6 +7,8 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
+    "chessops": "0.15.2",
+    "esbuild": "0.28.2",
     "wrangler": "^4.177.0"
   }
 }

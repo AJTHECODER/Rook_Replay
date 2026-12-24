@@ -1,7 +1,7 @@
 // CheckBlitz service worker: lets the site install as an app and keeps working without internet.
 // Pages: network first (so logins and updates always win), saved copy when offline.
 // Engines and puzzle data: kept after the first download. API calls: never cached.
-const VERSION = '3ca8f5c7c16e';
+const VERSION = '9060aa98752c';
 const PAGES = 'rr-pages-v1';
 const ASSETS = 'rr-assets-' + VERSION;
 const PRECACHE = [
@@ -10,7 +10,15 @@ const PRECACHE = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(ASSETS).then(c => c.addAll(PRECACHE)).catch(() => {}).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    try { await (await caches.open(ASSETS)).addAll(PRECACHE); }
+    catch (err) {
+      // Bad internet. If an older version is here with its engine, keep that one: this version then isn't used yet, and
+      // the browser tries it again later. Taking over now would throw the only engine away (see activate).
+      if ((await caches.keys()).some(k => k.startsWith('rr-assets-') && k !== ASSETS)) { await caches.delete(ASSETS); throw err; }
+    }
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {

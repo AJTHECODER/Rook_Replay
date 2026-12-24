@@ -122,3 +122,24 @@ test('the language can be changed in the account menu, and other pages stay Engl
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   expect(await page.locator('.cb-lang-row').count()).toBe(0);
 });
+
+for (const lang of LANGS) test(`the log-in page’s reasons and "Forgot password" errors come in ${lang}`, async ({ page }) => {
+  const reasons = (await (await page.request.get('/login')).text()).match(/'(You need|A free account|Log in or)[^']+\.'/g).map(s => s.slice(1, -1));
+  expect(reasons.length).toBeGreaterThan(10);
+  for (const r of reasons) expect(say(lang, r), r).toBeTruthy();
+  await page.goto('/?lang=' + lang);
+  await page.goto('/friends');
+  await expect(page.locator('#why')).toHaveText(say(lang, 'You need a free account to add friends and play with them.'));
+  await page.locator('#t-login').click();
+  await page.locator('#forgot-link').click();
+  await page.locator('#r-user').fill('nobody_' + lang);
+  await page.locator('#r-code').fill('AAAA-BBBB-CCCC');
+  await page.locator('#r-pass').fill('a-new-password');
+  await page.locator('#f-forgot button[type=submit]').click();
+  await expect(page.locator('#msg')).toHaveText(say(lang, 'That username and recovery code don’t match.'));
+  for (const error of ['Too many tries. Please wait an hour and try again.', 'The new password must be at least 8 characters.']) {
+    await page.route('**/api/recover', r => r.fulfill({ status: 400, json: { error } }), { times: 1 });
+    await page.locator('#f-forgot button[type=submit]').click();
+    await expect(page.locator('#msg')).toHaveText(say(lang, error));
+  }
+});

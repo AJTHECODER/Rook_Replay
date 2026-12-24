@@ -108,6 +108,8 @@ body { margin:0; }
 #school .crowd .bubble { position:static; width:auto; flex:1 1 220px; font-size:19px; align-self:center; }
 #school .play { display:grid; gap:20px; grid-template-columns:minmax(0,1fr); }
 @media (min-width:820px) { #school .play { grid-template-columns:minmax(0,560px) minmax(0,1fr); align-items:start; } }
+/* The first lesson on a phone: the reading comes before the board. */
+@media (max-width:819px) { #school .read-first .stack { display:contents; } #school .read-first .reading { order:-1; } }
 #school .board { position:relative; display:grid; grid-template-columns:repeat(8,1fr); aspect-ratio:1; border-radius:14px; overflow:hidden; user-select:none; -webkit-user-select:none; box-shadow:0 7px 0 #17324733; }
 #school .board.live { touch-action:none; }
 #school .q .board { border-radius:9px; }
@@ -117,13 +119,13 @@ body { margin:0; }
 #school div.sq { cursor:default; }
 #school .sq.last, #school .sq.last:hover { background:#ffe98a; }
 #school .sq.d.last, #school .sq.d.last:hover { background:#e3c545; }
-#school .sq.sel { box-shadow:inset 0 0 0 4px var(--navy); }
-#school .sq.hint { box-shadow:inset 0 0 0 5px #1d6fe0; }
+#school .sq.sel { box-shadow:inset 0 0 0 4px var(--mark); }
+#school .sq.hint { box-shadow:inset 0 0 0 5px #0c3f96, inset 0 0 0 7px #fff; }
 #school .sq.wrong { box-shadow:inset 0 0 0 5px #e5432e; }
 #school .sq img { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 #school .sq.drag { z-index:5; }
-#school .sq.to::after { content:""; position:absolute; left:35%; top:35%; width:30%; height:30%; border-radius:50%; background:#123a5c80; }
-#school .sq.to.cap::after { inset:4%; width:auto; height:auto; background:none; border:5px solid #123a5c80; }
+#school .sq.to::after { content:""; position:absolute; left:35%; top:35%; width:30%; height:30%; border-radius:50%; background:var(--mark); }
+#school .sq.to.cap::after { inset:4%; width:auto; height:auto; background:none; border:5px solid var(--mark); }
 #school .sq:focus-visible { outline-offset:-3px; }
 #school .sq i { position:absolute; font:800 11px/1 Nunito,sans-serif; color:#3a7a58; pointer-events:none; }
 #school .sq.d i { color:#fff; }
