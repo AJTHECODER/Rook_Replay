@@ -494,7 +494,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
 html:is([lang="hi"], [lang="ta"]) body, html:is([lang="hi"], [lang="ta"]) body * { letter-spacing:0 !important; }
 html:is([lang="hi"], [lang="ta"]) :is(h1, h2, h3) { line-height:1.3; }
 /* Words are often longer than in English. */
-html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:1.3; }
+html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:1.3; } html:not([lang="en"]) .top .btn { display:inline-flex; align-items:center; }
 .cb-lang-wait body { visibility:hidden; animation:cb-lang-show 0s 4s forwards; }
 @keyframes cb-lang-show { to { visibility:visible; } }
 .cb-langs { display:flex; align-items:center; width:max-content; margin:0 auto; padding-left:12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); font-size:17px; }
