@@ -485,7 +485,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
     var dd = document.getElementById('nv-colors-dd');
     var pieces = readSet().pieces || 'islands', focus = dd.contains(document.activeElement) && document.activeElement.title;
     dd.innerHTML = '<div class="clr-h">Pieces</div><div class="clr-sw clr-pc">'
-      + PIECES.map(function (p) { return '<button type="button" title="' + p[1] + '" aria-label="' + p[1] + ' pieces" aria-pressed="' + (pieces === p[0]) + '" data-pieces="' + p[0] + '" class="' + (pieces === p[0] ? 'on' : '') + '"><img src="/pieces/' + p[0] + '/wN.svg" width="40" height="40" alt=""></button>'; }).join('')
+      + PIECES.map(function (p) { return '<button type="button" title="' + p[1] + '" aria-label="' + p[1] + ' pieces" aria-pressed="' + (pieces === p[0]) + '" data-pieces="' + p[0] + '" class="' + (pieces === p[0] ? 'on' : '') + '"><img src="/pieces/' + p[0] + '/wR.svg" width="40" height="40" alt=""></button>'; }).join('')
       + '</div><div class="clr-h">Board</div><div class="clr-sw">'
       + BOARDS.map(function (b) { return '<button type="button" title="' + b[3] + '" aria-label="' + b[3] + ' board" aria-pressed="' + (board === b[0]) + '" data-board="' + b[0] + '" class="' + (board === b[0] ? 'on' : '') + '"><i style="background:' + b[1] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[1] + '"></i></button>'; }).join('')
       + '</div><div class="clr-h">Site</div><div class="clr-row">'
