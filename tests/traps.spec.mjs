@@ -85,6 +85,7 @@ test('ten traps are free, and Pro opens the rest', async ({ page }) => {
   await expect(page.locator('.next')).toContainText('This trap is part of Pro');
   for (const name of ['With White', 'With Black']) { await button(page, name).click(); await expect(page.locator('.list button')).toHaveCount(10); await expect(page.locator('.list button', { hasText: 'Pro' })).toHaveCount(5); }
   expect((await page.request.post('/api/traps', { data: { ids: ['opera'] } })).ok()).toBe(false);
+  await page.evaluate(() => localStorage.clear()); // as in another browser: a page that finds a different player's progress here loads again
   await newAccount(page);
   await open(page, 'opera');
   await expect(page.locator('h1')).toHaveText('Morphy’s opera trap');
