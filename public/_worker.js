@@ -3477,7 +3477,7 @@ async function signup(request, env) {
     await afterSignup(env, request, body, userId2);
     await adoptFriendGames(env, request, userId2);
     const cookie2 = await startSession(env, userId2);
-    return json({ ok: true, recoveryCode: await newRecoveryCode(env, userId2), user: { username, role: "player" } }, 200, { "set-cookie": cookie2 });
+    return json({ ok: true, recoveryCode: await newRecoveryCode(env, userId2), user: { id: userId2, username, role: "player" } }, 200, { "set-cookie": cookie2 });
   }
   const invite = await env.DB.prepare("SELECT role FROM invite_codes WHERE code = ?").bind(code).first();
   const claim = await env.DB.prepare(
@@ -3499,7 +3499,7 @@ async function signup(request, env) {
   await afterSignup(env, request, body, userId);
   await adoptFriendGames(env, request, userId);
   const cookie = await startSession(env, userId);
-  return json({ ok: true, recoveryCode: await newRecoveryCode(env, userId), user: { username, role: invite.role } }, 200, { "set-cookie": cookie });
+  return json({ ok: true, recoveryCode: await newRecoveryCode(env, userId), user: { id: userId, username, role: invite.role } }, 200, { "set-cookie": cookie });
 }
 async function login(request, env) {
   const body = await readJson(request);
@@ -3527,7 +3527,7 @@ async function login(request, env) {
   await env.DB.prepare("UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?").bind(t, u.id).run();
   await adoptFriendGames(env, request, u.id);
   const cookie = await startSession(env, u.id);
-  return json({ ok: true, user: { username: u.username, role: u.role } }, 200, { "set-cookie": cookie });
+  return json({ ok: true, user: { id: u.id, username: u.username, role: u.role } }, 200, { "set-cookie": cookie });
 }
 async function logout(request, env) {
   const token = getCookie(request, SESSION_COOKIE);
@@ -5528,6 +5528,50 @@ async function chatOf(env, g, viewer) {
   const { results } = await env.DB.prepare("SELECT user_id, msg, t FROM online_chat WHERE game_id = ? ORDER BY id DESC LIMIT 30").bind(g.id).all();
   return results.reverse().filter((r) => r.user_id !== muted).map((r) => ({ who: r.user_id === g.white_id ? "white" : "black", m: r.msg, t: r.t }));
 }
+async function onlineMove(env, g, user, you, b, tries = 0) {
+  const again = async () => {
+    const g2 = await onlineLoad(env, g.id);
+    return tries < 3 && g2 && g2.status === "active" && g2.moves === g.moves ? onlineMove(env, g2, user, you, b, tries + 1) : err("Please try again.", 409);
+  };
+  const { pos, ucis, repeated } = replayOnline(g);
+  if (pos.turn !== you) return err("It's not your move.", 409);
+  const m = parseUci(String(b.uci || ""));
+  const n = m && m.from !== void 0 ? normalizeMove(pos, m) : null;
+  if (!n || !pos.isLegal(n)) return err("Illegal move.", 400);
+  const t = now(), fields = {};
+  let mine = you === "white" ? g.white_ms : g.black_ms;
+  if (g.base_ms && g.turn_since) {
+    mine -= t - g.turn_since;
+    if (mine <= 0) {
+      await onlineTimeout(env, g, you);
+      return json(await onlineView(env, await onlineLoad(env, g.id), user));
+    }
+    mine += g.inc_ms;
+  }
+  fields[you === "white" ? "white_ms" : "black_ms"] = mine;
+  pos.play(n);
+  const all = ucis.concat([makeUci(n)]);
+  fields.moves = all.join(" ");
+  fields.turn_since = all.length >= 2 ? t : null;
+  if (g.draw_offer && g.draw_offer !== you) fields.draw_offer = null;
+  const out = pos.outcome();
+  let rep = 0;
+  if (!out) {
+    const r2 = replayOnline(Object.assign({}, g, { moves: fields.moves }));
+    rep = r2.repeated;
+  }
+  if (out) {
+    const g2 = Object.assign({}, g);
+    const ok = await onlineUpdate(env, g2, fields);
+    if (!ok) return again();
+    const fresh = await onlineLoad(env, g.id);
+    await onlineFinish(env, fresh, out.winner ? out.winner === "white" ? "1-0" : "0-1" : "1/2-1/2", out.winner ? "Checkmate" : pos.isStalemate() ? "Stalemate" : "Insufficient material");
+  } else if (rep >= 3 || pos.halfmoves >= 100) {
+    if (!await onlineUpdate(env, g, fields)) return again();
+    await onlineFinish(env, await onlineLoad(env, g.id), "1/2-1/2", rep >= 3 ? "Threefold repetition" : "Fifty-move rule");
+  } else if (!await onlineUpdate(env, g, fields)) return again();
+  return json(await onlineView(env, await onlineLoad(env, g.id), user));
+}
 async function onlineAction(request, env, user, id, action) {
   await ensureExtraTables(env);
   let g = await onlineLoad(env, id);
@@ -5564,45 +5608,8 @@ async function onlineAction(request, env, user, id, action) {
   if (action === "chat") return onlineChat(env, g, user, you, b);
   if (action === "move") {
     if (g.status !== "active") return err("The game is not in progress.", 409);
-    if (Number(b.ver) !== g.ver) return json(Object.assign(await onlineView(env, g, user), { stale: true }));
-    const { pos, ucis, repeated } = replayOnline(g);
-    if (pos.turn !== you) return err("It's not your move.", 409);
-    const m = parseUci(String(b.uci || ""));
-    const n = m && m.from !== void 0 ? normalizeMove(pos, m) : null;
-    if (!n || !pos.isLegal(n)) return err("Illegal move.", 400);
-    const t = now(), fields = {};
-    let mine = you === "white" ? g.white_ms : g.black_ms;
-    if (g.base_ms && g.turn_since) {
-      mine -= t - g.turn_since;
-      if (mine <= 0) {
-        await onlineTimeout(env, g, you);
-        return json(await onlineView(env, await onlineLoad(env, id), user));
-      }
-      mine += g.inc_ms;
-    }
-    fields[you === "white" ? "white_ms" : "black_ms"] = mine;
-    pos.play(n);
-    const all = ucis.concat([makeUci(n)]);
-    fields.moves = all.join(" ");
-    fields.turn_since = all.length >= 2 ? t : null;
-    if (g.draw_offer && g.draw_offer !== you) fields.draw_offer = null;
-    const out = pos.outcome();
-    let rep = 0;
-    if (!out) {
-      const r2 = replayOnline(Object.assign({}, g, { moves: fields.moves }));
-      rep = r2.repeated;
-    }
-    if (out) {
-      const g2 = Object.assign({}, g);
-      const ok = await onlineUpdate(env, g2, fields);
-      if (!ok) return err("Please try again.", 409);
-      const fresh = await onlineLoad(env, id);
-      await onlineFinish(env, fresh, out.winner ? out.winner === "white" ? "1-0" : "0-1" : "1/2-1/2", out.winner ? "Checkmate" : pos.isStalemate() ? "Stalemate" : "Insufficient material");
-    } else if (rep >= 3 || pos.halfmoves >= 100) {
-      if (!await onlineUpdate(env, g, fields)) return err("Please try again.", 409);
-      await onlineFinish(env, await onlineLoad(env, id), "1/2-1/2", rep >= 3 ? "Threefold repetition" : "Fifty-move rule");
-    } else if (!await onlineUpdate(env, g, fields)) return err("Please try again.", 409);
-    return json(await onlineView(env, await onlineLoad(env, id), user));
+    if (Number(b.ver) !== g.ver && b.ply !== (g.moves ? g.moves.split(" ").length : 0)) return json(Object.assign(await onlineView(env, g, user), { stale: true }));
+    return onlineMove(env, g, user, you, b);
   }
   if (action === "resign") {
     if (g.status !== "active") return err("The game is not in progress.", 409);
@@ -7885,7 +7892,7 @@ async function recover(request, env) {
   ]);
   const next = await newRecoveryCode(env, u.id);
   const cookie = await startSession(env, u.id);
-  return json({ ok: true, code: next, user: { username: u.username, role: u.role } }, 200, { "set-cookie": cookie });
+  return json({ ok: true, code: next, user: { id: u.id, username: u.username, role: u.role } }, 200, { "set-cookie": cookie });
 }
 var IST_MS = 5.5 * 36e5;
 function weekStart(t = now()) {

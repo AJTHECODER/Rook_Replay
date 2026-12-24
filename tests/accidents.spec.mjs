@@ -159,3 +159,50 @@ test('pages say so in plain words when the internet is away', async ({ page }) =
     await expect(page.locator('#nv-login')).toBeHidden();
   }
 });
+
+test('a game that ends before the page knows who is playing is saved', async ({ page }) => {
+  await newAccount(page);
+  await queenEnding(page, '/board?strength=e800');
+  let slow = true;
+  await page.route('**/api/me', async r => { if (slow) await new Promise(done => setTimeout(done, 2500)); await r.fallback(); });
+  await page.reload();
+  await tap(page, 'a7', 'a8');
+  await expect(page.locator('#status')).toContainText('You win');
+  await expect(page.locator('#flash')).not.toContainText('Make a free account');
+  await expect.poll(() => results(page)).toEqual(['win']);
+  slow = false;
+});
+
+test('choosing another strength in the middle of a game is for the next game', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/board?strength=e100');
+  await page.locator('#color').selectOption('white');
+  await page.locator('#new-game').click();
+  await page.locator('#difficulty').selectOption('e800'); // not moved yet: this game
+  const preset = () => page.evaluate(() => JSON.parse(localStorage.getItem('chess960-vs-stockfish-v1')).preset);
+  expect(await preset()).toBe('e800');
+  await tap(page, 'e2', 'e4');
+  await expect(page.locator('#moves')).toContainText('e4');
+  await page.locator('#difficulty').selectOption('max');
+  await expect(page.locator('#flash')).toContainText('next game');
+  expect(await preset()).toBe('e800');
+  await page.locator('#new-game').click();
+  await expect.poll(preset).toBe('max');
+});
+
+test('friend: a move made just after a draw offer counts, and the offer lapses', async ({ page, friend }) => {
+  await newAccount(page); await newAccount(friend);
+  const { id } = await post(page, '/api/online', { minutes: 5, increment: 0, variant: 'standard', color: 'white' });
+  await post(friend, `/api/online/${id}/join`);
+  await page.goto('/play/' + id);
+  await expect(text(page)).toHaveText('Your move');
+  await page.route(`**/api/online/${id}?*`, r => r.abort()); // the page hasn't heard of the offer
+  await post(friend, `/api/online/${id}/draw`, { action: 'offer' });
+  await tap(page, 'e2', 'e4');
+  const game = async () => (await page.request.get('/api/online/' + id)).json();
+  await expect.poll(async () => (await game()).moves).toEqual(['e2e4']);
+  expect((await game()).drawOffer).toBeFalsy();
+  // An answer to a position that is no longer on the board is still refused.
+  await post(friend, `/api/online/${id}/move`, { uci: 'e7e5', ver: (await game()).ver });
+  expect(await post(page, `/api/online/${id}/move`, { uci: 'd2d4', ver: 1, ply: 0 })).toMatchObject({ stale: true });
+});
