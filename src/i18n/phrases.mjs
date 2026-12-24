@@ -106,6 +106,7 @@ export const PHRASES = {
   ],
 
   'School list': [
+    ['Checkmate patterns', 'मात के पैटर्न', 'செக்மேட் வடிவங்கள்'],
     ['Opening traps', 'ओपनिंग के जाल', 'தொடக்கப் பொறிகள்'],
     ['Learn chess: lessons, practice, openings and endgames · CheckBlitz', 'शतरंज सीखें: पाठ, अभ्यास, ओपनिंग और एंडगेम · CheckBlitz', 'செஸ் கற்க: பாடங்கள், பயிற்சி, தொடக்கங்கள், இறுதி ஆட்டங்கள் · CheckBlitz'],
     ['Pick something to learn or practise.', 'सीखने या अभ्यास के लिए कुछ चुनें।', 'கற்க அல்லது பயிற்சி செய்ய ஒன்றைத் தேர்ந்தெடுங்கள்.'],
