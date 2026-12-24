@@ -6,7 +6,7 @@ export const indiaDay = t => new Date(t + IST).toISOString().slice(0, 10);
 // ------------------------------------------------------------ things the other tables don't record
 // How many times a day something was done, by everyone together: no name, account or visitor code is kept.
 const COUNTS_TABLE = 'CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))';
-const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'sprint', 'survival', 'gif', 'win-picture']; // sent by countUse() in src/count-use.js
+const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'sprint', 'survival', 'gif', 'win-picture', 'year-picture']; // sent by countUse() in src/count-use.js
 export async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -60,6 +60,7 @@ const FEATURES = [
   { name: 'Game review', pages: [], table: 'reviewed_games', t: 'reviewed_at', done: 'review' },
   { name: 'GIF maker', pages: ['/gif'], everyone: 'gif', done: 'GIF' },
   { name: 'Share a win', pages: [], everyone: 'win-picture', done: 'picture' },
+  { name: 'Year in chess', pages: ['/year'], everyone: 'year-picture', done: 'picture' },
   { name: 'Database', pages: ['/database'] },
   { name: 'Stats & badges', pages: ['/stats', '/achievements'] },
   { name: 'Weekly report', pages: ['/report'] },

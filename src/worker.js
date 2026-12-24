@@ -10,6 +10,7 @@ import { trapById, trapOpen } from './traps-core.js';
 import { COURSE, applyEvent, cleanState, landFor, newState, placeOfLesson, topicLock } from './school-core.js';
 import { BOTS } from './bots.js';
 import { STORY, islandsWon } from './story-data.js';
+import { FIRST_YEAR, yearData } from './year-data.js';
 import { closeSeasons, ensureLeagueTables, leagueOf, leaguePage } from './leagues.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
@@ -3491,6 +3492,11 @@ async function handleApi(request, env, path) {
   if (path === '/api/lessons/done' && method === 'GET') return lessonsDone(env, user);
   if (path === '/api/lessons/done' && method === 'POST') return lessonDone(request, env, user);
   if (path === '/api/report' && method === 'GET') return report(env, user, new URL(request.url));
+  if (path === '/api/year' && method === 'GET') {
+    const q = new URL(request.url).searchParams, year = Number(q.get('year')), tz = parseInt(q.get('tz') || '0', 10);
+    if (!Number.isInteger(year) || year < FIRST_YEAR || year > new Date().getUTCFullYear() + 1) return err('Bad year.');
+    return json({ name: user.username, ...await yearData(env, user.id, year, tz >= -840 && tz <= 840 ? tz : 0) });
+  }
   if (path === '/api/rating' && method === 'GET') { const r = await userRating(env, user.id); delete r.history; return json(r); }
   if (path === '/api/leaderboard' && method === 'GET') return leaderboard(env, user.role === 'admin' && new URL(request.url).searchParams.get('all') === '1');
   if (path === '/api/db/meta' && method === 'GET') return dbMeta(env);
@@ -4278,6 +4284,11 @@ async function handle(request, env, ctx) {
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
+    // A player's own year in chess: nobody else can open it.
+    if (clean === '/year' && request.method === 'GET') {
+      if (!env.DB) return noDbPage();
+      return await currentUser(request, env) ? page(env, request, '/year') : redirect('/login?next=/year');
+    }
     if (path === '/openings' || path === '/learn') return Response.redirect(new URL(path + '/', request.url).toString(), 301);
     if (/^\/g\/[A-Za-z0-9_-]{8,20}\.jpg$/.test(path) && request.method === 'GET') return env.DB ? shareImage(env, path.slice(3, -4)) : noDbPage();
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === 'GET') return env.DB ? sharePageWithPreview(await page(env, request, '/share'), env, path.slice(3), url.origin) : noDbPage();
