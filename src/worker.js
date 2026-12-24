@@ -1997,7 +1997,18 @@ async function onlineView(env, g, user) {
     white: g.white_id ? nm[g.white_id] : null, black: g.black_id ? nm[g.black_id] : null, you, creator: g.creator_id === user.id,
     guest: !!user.guest, guests: { white: isGuestId(g.white_id), black: isGuestId(g.black_id) },
     base: g.base_ms, inc: g.inc_ms, clock: { white: Math.max(0, c.white), black: Math.max(0, c.black), running: !!(g.status === 'active' && g.turn_since && g.base_ms) },
-    drawOffer: g.draw_offer, rematch: g.rematch_id, ver: g.ver, now: t, tournament: await gameTournament(env, g.id), room, chat: await chatOf(env, g, user), chatN: g.chat_n || 0 };
+    drawOffer: you ? g.draw_offer : null, rematch: g.rematch_id, ver: g.ver, now: t, tournament: await gameTournament(env, g.id), room, chat: you ? await chatOf(env, g, user) : [], chatN: you ? g.chat_n || 0 : 0 };
+}
+// Someone who isn't playing can only look at a game of a room, club or tournament they are in, and not if they blocked, or were
+// blocked by, one of the players. They don't get the chat or the draw offers.
+async function mayLook(env, g, user) {
+  await ensureSocialTables(env); await ensureRoomTables(env); await ensureTourTables(env);
+  const r = await env.DB.prepare(`SELECT EXISTS (SELECT 1 FROM room_games x JOIN room_members m ON m.room_id = x.room_id AND m.user_id = ?1 AND m.removed = 0 WHERE x.game_id = ?4) AS room,
+    EXISTS (SELECT 1 FROM tournament_games x JOIN tournaments t ON t.id = x.t_id LEFT JOIN team_battles b ON b.t_id = t.id WHERE x.game_id = ?4 AND (
+      EXISTS (SELECT 1 FROM tournament_players p WHERE p.t_id = t.id AND p.user_id = ?1)
+      OR EXISTS (SELECT 1 FROM room_members m WHERE m.room_id IN (t.room_id, b.room_b) AND m.user_id = ?1 AND m.removed = 0))) AS tour,
+    EXISTS (SELECT 1 FROM blocks WHERE (user_id = ?1 AND blocked_id IN (?2, ?3)) OR (blocked_id = ?1 AND user_id IN (?2, ?3))) AS apart`).bind(user.id, g.white_id || 0, g.black_id || 0, g.id).first();
+  return !r.apart && !!(r.room || r.tour);
 }
 // A new game waiting for a second player: its id and the statement that adds it.
 function newOnlineGame(env, user, b) {
@@ -2061,9 +2072,11 @@ async function onlineAction(request, env, user, id, action) {
   let g = await onlineLoad(env, id);
   if (!g) return err('Game not found.', 404);
   if (action === 'view') {
+    const playing = user.id === g.white_id || user.id === g.black_id;
+    if (!playing && g.status !== 'waiting' && !(await mayLook(env, g, user))) return json({ error: g.status === 'active' ? 'Two people are already playing this game.' : 'This game is over.', gone: true }, 403);
     if (arenaNoShow(g, now()) && await cancelNoShow(env, id)) g = await onlineLoad(env, id);
     const sp = new URL(request.url).searchParams, v = parseInt(sp.get('ver') || '-1', 10), cn = parseInt(sp.get('chat') || '0', 10);
-    if (v === g.ver && cn === (g.chat_n || 0) && !(g.status === 'active' && g.base_ms && g.turn_since)) return json({ same: true });
+    if (v === g.ver && cn === (playing ? g.chat_n || 0 : 0) && !(g.status === 'active' && g.base_ms && g.turn_since)) return json({ same: true });
     return json(await onlineView(env, g, user));
   }
   if (action === 'saved') { // this player's own saved copy of a finished game, to open its review

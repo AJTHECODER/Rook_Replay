@@ -1,4 +1,4 @@
-// node_modules/@badrap/result/dist/mjs/index.mjs
+// ../../rook_replay/tools/node_modules/@badrap/result/dist/mjs/index.mjs
 var _Result = class {
   unwrap(ok, err2) {
     const r = this._chain((value) => Result.ok(ok ? ok(value) : value), (error) => err2 ? Result.ok(err2(error)) : Result.err(error));
@@ -72,7 +72,7 @@ var Result;
   Result2.all = all;
 })(Result || (Result = {}));
 
-// node_modules/chessops/dist/squareSet.js
+// ../../rook_replay/tools/node_modules/chessops/dist/squareSet.js
 var popcnt32 = (n) => {
   n = n - (n >>> 1 & 1431655765);
   n = (n & 858993459) + (n >>> 2 & 858993459);
@@ -264,7 +264,7 @@ var SquareSet = class _SquareSet {
   }
 };
 
-// node_modules/chessops/dist/types.js
+// ../../rook_replay/tools/node_modules/chessops/dist/types.js
 var FILE_NAMES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 var RANK_NAMES = ["1", "2", "3", "4", "5", "6", "7", "8"];
 var COLORS = ["white", "black"];
@@ -272,7 +272,7 @@ var ROLES = ["pawn", "knight", "bishop", "rook", "queen", "king"];
 var CASTLING_SIDES = ["a", "h"];
 var isDrop = (v) => "role" in v;
 
-// node_modules/chessops/dist/util.js
+// ../../rook_replay/tools/node_modules/chessops/dist/util.js
 var defined = (v) => v !== void 0;
 var opposite = (color) => color === "white" ? "black" : "white";
 var squareRank = (square) => square >> 3;
@@ -342,7 +342,7 @@ var makeUci = (move) => isDrop(move) ? `${roleToChar(move.role).toUpperCase()}@$
 var kingCastlesTo = (color, side) => color === "white" ? side === "a" ? 2 : 6 : side === "a" ? 58 : 62;
 var rookCastlesTo = (color, side) => color === "white" ? side === "a" ? 3 : 5 : side === "a" ? 59 : 61;
 
-// node_modules/chessops/dist/attacks.js
+// ../../rook_replay/tools/node_modules/chessops/dist/attacks.js
 var computeRange = (square, deltas) => {
   let range = SquareSet.empty();
   for (const delta of deltas) {
@@ -428,7 +428,7 @@ var ray = (a, b) => {
 };
 var between = (a, b) => ray(a, b).intersect(SquareSet.full().shl64(a).xor(SquareSet.full().shl64(b))).withoutFirst();
 
-// node_modules/chessops/dist/board.js
+// ../../rook_replay/tools/node_modules/chessops/dist/board.js
 var Board = class _Board {
   constructor() {
   }
@@ -555,7 +555,7 @@ var Board = class _Board {
   }
 };
 
-// node_modules/chessops/dist/chess.js
+// ../../rook_replay/tools/node_modules/chessops/dist/chess.js
 var IllegalSetup;
 (function(IllegalSetup2) {
   IllegalSetup2["Empty"] = "ERR_EMPTY";
@@ -1124,7 +1124,7 @@ var REPORT_THEMES = {
   defensiveMove: ["Defending", null]
 };
 
-// node_modules/chessops/dist/setup.js
+// ../../rook_replay/tools/node_modules/chessops/dist/setup.js
 var MaterialSide = class _MaterialSide {
   constructor() {
   }
@@ -1235,7 +1235,7 @@ var RemainingChecks = class _RemainingChecks {
   }
 };
 
-// node_modules/chessops/dist/fen.js
+// ../../rook_replay/tools/node_modules/chessops/dist/fen.js
 var INITIAL_BOARD_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 var INITIAL_EPD = INITIAL_BOARD_FEN + " w KQkq -";
 var INITIAL_FEN = INITIAL_EPD + " 0 1";
@@ -1501,7 +1501,7 @@ var makeFen = (setup, opts) => [
   ...(opts === null || opts === void 0 ? void 0 : opts.epd) ? [] : [Math.max(0, Math.min(setup.halfmoves, 9999)), Math.max(1, Math.min(setup.fullmoves, 9999))]
 ].join(" ");
 
-// node_modules/chessops/dist/san.js
+// ../../rook_replay/tools/node_modules/chessops/dist/san.js
 var makeSanWithoutSuffix = (pos, move) => {
   let san = "";
   if (isDrop(move)) {
@@ -1631,7 +1631,7 @@ var parseSan = (pos, san) => {
   };
 };
 
-// node_modules/chessops/dist/variant.js
+// ../../rook_replay/tools/node_modules/chessops/dist/variant.js
 var Crazyhouse = class extends Position {
   constructor() {
     super("crazyhouse");
@@ -2255,7 +2255,7 @@ var setupPosition = (rules, setup) => {
   }
 };
 
-// node_modules/chessops/dist/pgn.js
+// ../../rook_replay/tools/node_modules/chessops/dist/pgn.js
 var defaultGame = (initHeaders = defaultHeaders) => ({
   headers: initHeaders(),
   moves: new Node()
@@ -5451,15 +5451,26 @@ async function onlineView(env, g, user) {
     base: g.base_ms,
     inc: g.inc_ms,
     clock: { white: Math.max(0, c.white), black: Math.max(0, c.black), running: !!(g.status === "active" && g.turn_since && g.base_ms) },
-    drawOffer: g.draw_offer,
+    drawOffer: you ? g.draw_offer : null,
     rematch: g.rematch_id,
     ver: g.ver,
     now: t,
     tournament: await gameTournament(env, g.id),
     room,
-    chat: await chatOf(env, g, user),
-    chatN: g.chat_n || 0
+    chat: you ? await chatOf(env, g, user) : [],
+    chatN: you ? g.chat_n || 0 : 0
   };
+}
+async function mayLook(env, g, user) {
+  await ensureSocialTables(env);
+  await ensureRoomTables(env);
+  await ensureTourTables(env);
+  const r = await env.DB.prepare(`SELECT EXISTS (SELECT 1 FROM room_games x JOIN room_members m ON m.room_id = x.room_id AND m.user_id = ?1 AND m.removed = 0 WHERE x.game_id = ?4) AS room,
+    EXISTS (SELECT 1 FROM tournament_games x JOIN tournaments t ON t.id = x.t_id LEFT JOIN team_battles b ON b.t_id = t.id WHERE x.game_id = ?4 AND (
+      EXISTS (SELECT 1 FROM tournament_players p WHERE p.t_id = t.id AND p.user_id = ?1)
+      OR EXISTS (SELECT 1 FROM room_members m WHERE m.room_id IN (t.room_id, b.room_b) AND m.user_id = ?1 AND m.removed = 0))) AS tour,
+    EXISTS (SELECT 1 FROM blocks WHERE (user_id = ?1 AND blocked_id IN (?2, ?3)) OR (blocked_id = ?1 AND user_id IN (?2, ?3))) AS apart`).bind(user.id, g.white_id || 0, g.black_id || 0, g.id).first();
+  return !r.apart && !!(r.room || r.tour);
 }
 function newOnlineGame(env, user, b) {
   const base = Math.round(Math.max(0, Math.min(180, Number(b.minutes) || 0)) * 6e4), inc = Math.round(Math.max(0, Math.min(60, Number(b.increment) || 0)) * 1e3);
@@ -5522,9 +5533,11 @@ async function onlineAction(request, env, user, id, action) {
   let g = await onlineLoad(env, id);
   if (!g) return err("Game not found.", 404);
   if (action === "view") {
+    const playing = user.id === g.white_id || user.id === g.black_id;
+    if (!playing && g.status !== "waiting" && !await mayLook(env, g, user)) return json({ error: g.status === "active" ? "Two people are already playing this game." : "This game is over.", gone: true }, 403);
     if (arenaNoShow(g, now()) && await cancelNoShow(env, id)) g = await onlineLoad(env, id);
     const sp = new URL(request.url).searchParams, v = parseInt(sp.get("ver") || "-1", 10), cn = parseInt(sp.get("chat") || "0", 10);
-    if (v === g.ver && cn === (g.chat_n || 0) && !(g.status === "active" && g.base_ms && g.turn_since)) return json({ same: true });
+    if (v === g.ver && cn === (playing ? g.chat_n || 0 : 0) && !(g.status === "active" && g.base_ms && g.turn_since)) return json({ same: true });
     return json(await onlineView(env, g, user));
   }
   if (action === "saved") {
