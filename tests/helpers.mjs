@@ -55,7 +55,9 @@ let count = 0;
 // free: without the week of Pro that new accounts get.
 export async function newAccount(page, { admin = false, free = false } = {}) {
   const username = `${free ? 'free' : 't'}${Date.now().toString(36)}${process.pid.toString(36)}${count++}`.slice(0, 20);
-  await post(page, '/api/signup', { username, password: PASSWORD, code: admin ? 'TESTADMN' : 'TESTPLAY' });
+  const { user } = await post(page, '/api/signup', { username, password: PASSWORD, code: admin ? 'TESTADMN' : 'TESTPLAY' });
+  // As the log-in page does: from here on this browser holds this player's progress (src/pwa-head.html).
+  if (page.url().startsWith('http')) await page.evaluate(id => window.cbPlayer && window.cbPlayer(id), user.id);
   return username;
 }
 export const PASSWORD = 'a-test-password';
