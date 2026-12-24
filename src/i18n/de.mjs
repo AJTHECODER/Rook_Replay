@@ -145,6 +145,7 @@ export default {
   'Clubs': 'Clubs',
   'Rooms': 'Räume',
   'Friend tournaments': 'Turniere mit Freunden',
+  'Two players, one device': 'Zwei Spieler, ein Gerät',
   'Holiday tournament': 'Feiertagsturnier',
   'Chess clock': 'Schachuhr',
   'Rated puzzles': 'Gewertete Aufgaben',

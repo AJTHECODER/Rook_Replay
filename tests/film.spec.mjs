@@ -22,8 +22,9 @@ test('a game becomes a video that plays, in both shapes', async ({ page }) => {
     await page.click('#make-video');
     await finished(page);
     await expect.poll(() => page.locator('#video').evaluate(v => [v.videoWidth, v.videoHeight, v.error])).toEqual([1080, h, null]);
+    // Safari's engine can know the size of a video a moment before its length.
+    await expect.poll(() => page.locator('#video').evaluate(v => v.duration)).toBeGreaterThan(10);
     const [length, said] = await page.evaluate(() => [document.getElementById('video').duration, document.getElementById('facts').textContent]);
-    expect(length).toBeGreaterThan(10);
     expect(said).toContain(`0:${Math.round(length)} long`);
     await expect(page.locator('#dl')).toHaveAttribute('download', 'Anna-vs-Ben.mp4');
     await page.click('#again');
