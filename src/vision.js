@@ -27,12 +27,12 @@ const ROLE = { pawn: 'pawn', knight: 'knight', bishop: 'bishop', rook: 'rook', q
 const bands = [600, 800, 1000, 1200, 1400, 1600];
 const files = new Map();
 function band(b) {
-  if (!files.has(b)) files.set(b, fetch(`/data/puzzles/r${String(b).padStart(4, '0')}.json`).then(r => r.json()).catch(() => []));
+  if (!files.has(b)) files.set(b, fetch(`/data/puzzles/r${String(b).padStart(4, '0')}.json`).then(r => r.json()).catch(() => { files.delete(b); return []; })); // not loaded: try again next time
   return files.get(b);
 }
 async function randomPos() {
   const list = await band(bands[Math.floor(Math.random() * bands.length)]);
-  const p = list[Math.floor(Math.random() * list.length)];
+  const p = list[Math.floor(Math.random() * list.length)]; if (!p) return null;
   return Chess.fromSetup(parseFen(p[1]).unwrap()).unwrap(); // side to move = "you" (the puzzle's first move hasn't happened)
 }
 // What can the side to move win? (opponent pieces that hangingMap says lose material)
@@ -54,7 +54,7 @@ function checkers(pos) {
 }
 async function newRound() {
   for (let tries = 0; tries < 40; tries++) {
-    const pos = await randomPos(); if (pos.isCheck()) continue;
+    const pos = await randomPos(); if (!pos) return null; if (pos.isCheck()) continue;
     const me = pos.turn;
     if (drill === 'hanging') {
       const a = winnable(pos);
@@ -140,9 +140,9 @@ async function next() {
 }
 function hud() {
   if (!run) return;
-  const left = Math.max(0, run.ends - Date.now());
+  const left = Math.max(0, run.ends - Date.now()), s = Math.ceil(left / 1000);
   $('h-score').textContent = run.score;
-  $('h-clock').textContent = `${Math.floor(left / 60000)}:${String(Math.ceil(left / 1000) % 60).padStart(2, '0')}`.replace(/^0:60$/, '1:00');
+  $('h-clock').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   $('h-streak').textContent = run.streak >= 2 ? `🔥 ${run.streak}` : '';
   if (left <= 0 && R && !R.done) finish();
 }

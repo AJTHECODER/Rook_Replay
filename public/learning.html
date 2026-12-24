@@ -702,7 +702,7 @@ html:is([lang="hi"], [lang="ta"]) .btn { white-space:normal; text-align:center; 
       el.textContent = '🔥 ' + p.streak; el.classList.toggle('cold', !p.todayDone);
       el.title = p.streak + '-day streak' + (p.todayDone ? '' : ', play today to keep it going');
     }).catch(function () {});
-  }).catch(function () { document.getElementById('nv-login').hidden = false; });
+  }).catch(function (status) { if (status === 401) document.getElementById('nv-login').hidden = false; }); // not when the internet is away: they may be logged in
 })();
 </script>
 

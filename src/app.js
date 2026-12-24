@@ -622,12 +622,15 @@ let thinking = false;
 let analysis = null;     // { forPly, eval, lines, best }
 let hintMove = null, hintStage = 0; // hint coach: 1 = which piece + idea, 2 = the whole move
 let review = null;       // game review in progress (see startReview)
+// The words on a button that is drawn again and again. Only when they change: Safari drops a click if the words are replaced during it.
+const setLabel = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 let me = null;           // logged-in user
+let meUnknown = false;   // the page was opened without internet, so it can't tell a player from a visitor
 
 function save() {
   try {
-    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveFailed, ratings } = state;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveFailed, ratings }));
+    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveFailed, endedAs, ratings } = state;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveFailed, endedAs, ratings }));
   } catch (e) { /* storage unavailable */ }
 }
 function load() {
@@ -649,7 +652,7 @@ function load() {
       resigned: s.resigned === 'white' || s.resigned === 'black' ? s.resigned : null,
       opening: openingById(s.opening) ? s.opening : null,
       bookMistakes: s.bookMistakes | 0,
-      saved: !!s.saved, savedId: Number.isInteger(s.savedId) ? s.savedId : null, saveFailed: !!s.saveFailed, bookOff: !!s.bookOff,
+      saved: !!s.saved, savedId: Number.isInteger(s.savedId) ? s.savedId : null, saveFailed: !!s.saveFailed, endedAs: s.endedAs || null, bookOff: !!s.bookOff,
       mode: s.mode === 'human' ? 'human' : s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? 'explore' : 'engine',
       customOpening: s.customOpening || null,
       explore: s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? s.explore : null,
@@ -707,7 +710,8 @@ function afterChange() {
     coachEndLine();
     ladderOnEnd(); storyOnEnd(); findOnEnd();
     save();
-    if (!human()) saveGameToServer(); // two-player games aren't added to stats
+    const o = derived.outcome, better = !state.endedAs || o.winner === state.player || (!o.winner && state.endedAs === 'loss');
+    if (!human() && better) saveGameToServer(); // two-player games aren't added to stats
     bfRecord();
   }
 }
@@ -1060,6 +1064,7 @@ function tryPlayerMove(move) {
 // ---------------------------------------------------------------- coach mode
 // Against the bots, the coach looks at your move before it is played. If it throws away a lot (a piece, a
 // mate, or a winning position), it says why and lets you take it back. Coach games don't count for rating.
+let endNo = 0; // goes up when a finished game is played on with a take-back: the ending being saved isn't this game's any more
 let gameNo = 0; // which game is on the board (coachCheck must not finish a move in another game)
 let coachBusy = false, coachPending = null;
 const coachActive = () => !state.find && (!!settings.coach || coachGame()) && !human() && !review && !inPractice() && !state.bf && !derived.outcome;
@@ -1569,7 +1574,7 @@ function startGame(variant, id, color, opts = {}) {
   Object.assign(state, {
     variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
-    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveFailed: false, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) && !opts.find || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, legend: LEGENDS[opts.legend] ? opts.legend : null, find: opts.find || null, evalUsed: false,
+    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveFailed: false, endedAs: null, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) && !opts.find || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, legend: LEGENDS[opts.legend] ? opts.legend : null, find: opts.find || null, evalUsed: false,
     showEval: opts.mode === 'human' ? state.showEval : false, // hidden at the start of every game against the bots
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds, bot: opts.bot || null,
     bf: opts.bf ? { level: opts.bf, peeks: BF_LEVELS[opts.bf].peeks, recorded: false } : null,
@@ -1630,6 +1635,12 @@ function undo() {
   if (!state.moves.length || clockOn() || state.resigned || state.flag || state.find) return;
   stopEngines();
   thinking = false;
+  // Going on after a loss or a draw: if it ends better now, that is saved as a game of its own (not rated, a move was taken back).
+  if (derived.outcome && derived.outcome.winner !== state.player && !human()) {
+    endNo++; $('flash').hidden = true;
+    state.endedAs = state.saveFailed ? null : derived.outcome.winner ? 'loss' : 'draw';
+    state.saved = state.saveFailed = false; state.savedId = null;
+  }
   if (human()) { state.moves.pop(); recompute(); }
   else { state.takebacks = (state.takebacks || 0) + 1; do { state.moves.pop(); recompute(); } while (state.moves.length && derived.pos.turn !== state.player); }
   for (const ply of Object.keys(state.ratings || {})) if (+ply >= state.moves.length) delete state.ratings[ply];
@@ -1868,16 +1879,22 @@ function guestMode() {
   const l = document.getElementById('nv-login'); if (l) l.hidden = false;
 }
 async function saveGameToServer() {
-  if (!me) { countUse('guest-game'); if (state.find) return; flash('Nice game! Make a free account to save your games and get a rating.'); return; }
-  const o = derived.outcome, no = gameNo;
-  const op = openingById(state.opening);
+  const o = derived.outcome, no = gameNo, end = endNo, here = () => gameNo === no && endNo === end;
   // Not saved: say so and offer another try. A game still on the board is also tried again when the page opens.
   const failed = why => {
-    if (gameNo !== no) { flash(`Your last game was not saved. ${why}`, false, 6000); return; }
+    if (!here()) { flash(`Your last game was not saved. ${why}`, false, 6000); return; }
     state.saveFailed = true; save();
     flash(`This game is not saved yet. ${why} <button id="save-again" style="margin-left:6px">Try again</button>`, true, 20000);
-    $('save-again').onclick = () => { $('flash').hidden = true; if (gameNo === no) saveGameToServer(); };
+    $('save-again').onclick = () => { $('flash').hidden = true; if (here()) saveGameToServer(); };
   };
+  if (meUnknown) {
+    const again = state.saveFailed;
+    await setupUserBar(); // this also saves a game that could not be saved before
+    if (meUnknown || !here()) { failed('Check your internet connection.'); return; }
+    if (me && again) return;
+  }
+  if (!me) { countUse('guest-game'); if (state.find) return; flash('Nice game! Make a free account to save your games and get a rating.'); return; }
+  const op = openingById(state.opening);
   const body = {
     variant: state.variant, pos_id: state.variant === 'chess960' ? state.posId : null, start_fen: state.startFen,
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
@@ -1886,12 +1903,12 @@ async function saveGameToServer() {
     extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, find: state.find ? state.find.rec : undefined }),
   };
   try {
-    const r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const data = JSON.stringify(body), r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: data, keepalive: data.length < 60000 }); // keepalive: also when the page is closed right after the last move (browsers allow it up to 64 KB)
     if (r.ok) {
       const j = await r.json().catch(() => ({}));
-      if (gameNo === no) { state.savedId = j.id || null; state.saveFailed = false; save(); }
-      if (j.id && gameNo === no && ladderCleanWin()) ladderReport(j.id);
-      if (gameNo === no && (state.school || STORY[state.story])) render();
+      if (here()) { state.savedId = j.id || null; state.saveFailed = false; save(); }
+      if (j.id && here() && ladderCleanWin()) ladderReport(j.id);
+      if (here() && (state.school || STORY[state.story])) render();
       if (j.id && settings.autoReview !== false && !state.find && derived.outcome && !review && !STORY[state.story]) setTimeout(() => { if (!review && state.savedId === j.id) { autoReviewing = true; $('review-btn').click(); } }, 1600);
       if (j.variantRating && !['standard', 'chess960'].includes(j.variantRating.variant)) {
         const v = j.variantRating, d = v.after - v.before;
@@ -1953,7 +1970,7 @@ function openExplorer(g) {
   stopEngines(); thinking = false;
   Object.assign(state, {
     variant: g.variant, posId: g.variant === 'chess960' ? -1 : 518, startFen: g.startFen, moves: [], player: 'white', flipped: false,
-    tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: true, savedId: null, saveFailed: false, mode: 'explore', customOpening: null,
+    tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: true, savedId: null, saveFailed: false, endedAs: null, mode: 'explore', customOpening: null,
     bf: null, odds: 'none', bot: null, ladder: null, school: false, story: null, legend: null, find: null,
     explore: { names: g.names, event: g.event || '', result: g.result || null, game: g.moves.slice(), notes: (g.notes || []).slice(), intro: g.intro || '', line: g.moves.slice(), idx: 0 },
   });
@@ -2202,7 +2219,7 @@ function renderReviewName(rv) {
   $('rv-name').hidden = !can;
   if (!can) return;
   $('rv-name-text').textContent = rv.name || '';
-  $('rv-rename').textContent = rv.name ? '✏️ Rename' : '✏️ Name this game';
+  setLabel($('rv-rename'), rv.name ? '✏️ Rename' : '✏️ Name this game');
   $('rv-rename').onclick = () => renameGame(rv.gameId, rv.name, name => { rv.name = name; if (review === rv) renderReviewName(rv); });
 }
 // Share link and the player's notes on moves (for games saved to the account).
@@ -2888,7 +2905,7 @@ async function saveMistakes(rv) {
   renderReviewPanel();
   if (!items.length) return;
   try {
-    const r = await fetch('/api/mistakes', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items }) });
+    const r = await fetch('/api/mistakes', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items, game: reviewRef(rv) }) });
     const j = await r.json();
     rv.learn = r.ok ? { state: 'saved', count: items.length, added: j.added, repeated: j.repeated } : { state: 'error', count: items.length };
   } catch (e) { rv.learn = { state: 'error', count: items.length }; }
@@ -3300,7 +3317,7 @@ function render() {
     $('ex-prev').disabled = $('ex-first').disabled = ex.idx === 0;
     $('ex-next').disabled = $('ex-last').disabled = ex.idx === ex.line.length;
     $('ex-back').hidden = split >= ex.line.length && ex.line.length === ex.game.length;
-    $('ex-review').textContent = split === ex.line.length && ex.line.length === ex.game.length ? 'Review game' : 'Review this line';
+    setLabel($('ex-review'), split === ex.line.length && ex.line.length === ex.game.length ? 'Review game' : 'Review this line');
     $('ex-review').disabled = !ex.line.length;
     let note = '';
     if (ex.idx === 0 && ex.intro) note = ex.intro;
@@ -3310,7 +3327,7 @@ function render() {
   }
   $('hint').disabled = !myTurn() || !!state.find || (!engineIsReady() && !inPractice());
   renderBlind();
-  $('hint').textContent = hintMove === 'pending' ? 'Thinking…' : hintMove && hintStage === 1 ? 'Show move' : 'Hint';
+  setLabel($('hint'), hintMove === 'pending' ? 'Thinking…' : hintMove && hintStage === 1 ? 'Show move' : 'Hint');
   showCoach();
   renderCoachTalk();
   renderLadderNote();
@@ -3401,9 +3418,9 @@ function setupBoardInput() {
 async function setupUserBar() {
   try {
     const r = await fetch('/api/me', { credentials: 'same-origin' });
-    if (!r.ok) { guestMode(); return; }
-    me = (await r.json()).user;
-  } catch (e) { return; }
+    if (!r.ok) { meUnknown = false; guestMode(); return; }
+    me = (await r.json()).user; meUnknown = false;
+  } catch (e) { meUnknown = true; return; }
   if (!me) return;
   // The menu bar at the top (src/nav.html) shows the account menu; the rating and streak chips are filled in here.
   if (window.cbNavReady) window.cbNavReady(me);
