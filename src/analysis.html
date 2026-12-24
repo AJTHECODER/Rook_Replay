@@ -103,7 +103,7 @@ button.on { border-color:var(--accent); color:var(--accent); }
         <h2>Set up a position</h2>
         <div class="muted small">Pick a piece, then tap squares to place it (tap again to remove). The eraser clears squares.</div>
         <div class="palette" id="palette"></div>
-        <div class="row"><label class="muted small">To move</label><select id="ed-turn"><option value="white">White</option><option value="black">Black</option></select>
+        <div class="row"><label class="muted small" for="ed-turn">To move</label><select id="ed-turn"><option value="white">White</option><option value="black">Black</option></select>
           <button id="ed-start">Start position</button><button id="ed-empty">Empty board</button></div>
         <div class="row"><button class="primary" id="ed-done">Done — analyse this position</button><button id="ed-cancel">Cancel</button></div>
         <div class="err" id="ed-err"></div>
@@ -112,8 +112,8 @@ button.on { border-color:var(--accent); color:var(--accent); }
     <div>
       <div class="card"><h2>Stockfish <label class="muted small" style="float:right;text-transform:none;letter-spacing:0"><input type="checkbox" id="eng-on" checked> on</label></h2><div id="eng-info" class="muted small"></div><div class="lines" id="lines"></div></div>
       <div class="card"><h2>Moves</h2><div class="mlist" id="moves"></div></div>
-      <div class="card"><h2>Notes on this position</h2><textarea id="note" rows="3" placeholder="Your thoughts on this position…"></textarea></div>
-      <div class="card"><h2>FEN</h2><input class="fen" id="fen" spellcheck="false"><div class="row"><button id="fen-load">Load FEN</button><button id="fen-copy">Copy FEN</button><button id="pgn-copy">Copy PGN</button></div><div class="row"><button class="primary" id="play-here" style="width:100%">▶ Play this position against the bot</button></div><div class="err" id="fen-err"></div></div>
+      <div class="card"><h2>Notes on this position</h2><textarea id="note" aria-label="Notes on this position" rows="3" placeholder="Your thoughts on this position…"></textarea></div>
+      <div class="card"><h2>FEN</h2><input class="fen" id="fen" aria-label="FEN" spellcheck="false"><div class="row"><button id="fen-load">Load FEN</button><button id="fen-copy">Copy FEN</button><button id="pgn-copy">Copy PGN</button></div><div class="row"><button class="primary" id="play-here" style="width:100%">▶ Play this position against the bot</button></div><div class="err" id="fen-err"></div></div>
     </div>
   </div>
 </div>

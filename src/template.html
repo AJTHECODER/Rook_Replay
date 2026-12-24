@@ -248,7 +248,7 @@ details.fold[open] > summary { margin-bottom:10px; }
     <div class="coach" id="coach" hidden></div>
     <div class="blind-bar" id="blind-bar" hidden>
       <span class="muted" id="blind-label">🙈 Blindfold</span>
-      <input id="san-input" placeholder="Type a move, e.g. Nf3" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input id="san-input" aria-label="Type a move" placeholder="Type a move, e.g. Nf3" autocomplete="off" autocapitalize="off" spellcheck="false">
       <button id="san-go">Move</button>
       <button id="peek" title="Hold to see the pieces">👁 Peek</button>
     </div>
@@ -273,7 +273,7 @@ details.fold[open] > summary { margin-bottom:10px; }
       <button id="rv-analyse" title="Open this position on the analysis board">🔬 Analyse</button>
       <button id="rv-exit" class="primary">Exit review</button>
     </div>
-    <textarea id="pgn-box" hidden readonly></textarea>
+    <textarea id="pgn-box" aria-label="PGN" hidden readonly></textarea>
   </main>
   <aside>
     <section class="card" id="review-wrap" hidden>
@@ -286,7 +286,7 @@ details.fold[open] > summary { margin-bottom:10px; }
         <svg id="rv-graph" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
         <div id="rv-note"></div>
         <div id="rv-explain" hidden></div>
-        <div class="rv-notes-wrap"><textarea id="rv-notes" rows="2" hidden></textarea><span class="muted" id="rv-notes-status"></span></div>
+        <div class="rv-notes-wrap"><textarea id="rv-notes" aria-label="Notes" rows="2" hidden></textarea><span class="muted" id="rv-notes-status"></span></div>
         <div class="rv-gif"><button id="rv-gif" type="button">🎞️ Make a GIF of this game</button></div>
         <div id="rv-tools" hidden><button id="rv-share">🔗 Share this game</button><span id="rv-share-out"></span></div>
         <div id="rv-learn" hidden></div>
@@ -304,7 +304,7 @@ details.fold[open] > summary { margin-bottom:10px; }
       <div class="row" id="pos-row"><label for="pos-id">Position #</label><input id="pos-id" type="number" min="0" max="959" inputmode="numeric" placeholder="random (0–959)"><button id="random-id" title="Pick a random number">🎲</button></div>
       <div class="row" id="color-row"><label for="color">Play as</label><select id="color"><option value="white">White</option><option value="black">Black</option><option value="random">Random</option></select></div>
       <div class="row" id="tc-row"><label for="tc">Clock</label><select id="tc"></select></div>
-      <div class="row" id="tc-custom-row" hidden><label for="tc-min">Custom</label><input id="tc-min" type="number" min="0.5" max="180" step="0.5" style="width:80px" inputmode="decimal"> <span class="muted">min +</span> <input id="tc-inc" type="number" min="0" max="60" step="1" style="width:70px" inputmode="numeric"> <span class="muted">sec</span></div>
+      <div class="row" id="tc-custom-row" hidden><label for="tc-min">Custom</label><input id="tc-min" aria-label="Custom clock: minutes" type="number" min="0.5" max="180" step="0.5" style="width:80px" inputmode="decimal"> <span class="muted">min +</span> <input id="tc-inc" aria-label="Custom clock: seconds added each move" type="number" min="0" max="60" step="1" style="width:70px" inputmode="numeric"> <span class="muted">sec</span></div>
       <details class="more" id="more-opts">
         <summary>More options: opening practice, odds, start position</summary>
       <div class="row" id="opening-row"><label for="opening">Practise</label><select id="opening"></select></div>
@@ -356,10 +356,10 @@ details.fold[open] > summary { margin-bottom:10px; }
 </div>
 <div id="promo" hidden><div class="promo-card"><div>Promote to</div><div id="promo-row"></div><button id="promo-cancel">Cancel</button></div></div>
 <div id="flash" hidden></div>
-<div id="ex-dialog" hidden><div class="ex-card">
-  <h2>Open Explorer</h2>
+<div id="ex-dialog" hidden><div class="ex-card" role="dialog" aria-modal="true" aria-labelledby="ex-title">
+  <h2 id="ex-title">Open Explorer</h2>
   <div class="muted" style="font-size:13px;margin-bottom:8px">Paste a PGN or choose a .pgn file. You can step through the game, play your own moves from any position, see Stockfish's evaluation and review it.</div>
-  <textarea id="ex-text" rows="7" placeholder='[White "Carlsen"]&#10;[Black "Nepomniachtchi"]&#10;&#10;1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 …'></textarea>
+  <textarea id="ex-text" aria-label="PGN" rows="7" placeholder='[White "Carlsen"]&#10;[Black "Nepomniachtchi"]&#10;&#10;1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 …'></textarea>
   <div class="ex-row">
     <label class="filebtn">Choose .pgn file<input type="file" id="ex-file" accept=".pgn,.txt,text/plain,application/x-chess-pgn" hidden></label>
     <button id="ex-open" class="primary">Open</button>

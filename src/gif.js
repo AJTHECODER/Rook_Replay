@@ -57,7 +57,8 @@ async function loadPlain(id) {
   const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
   if (!r.ok) throw new Error('Could not open that game.');
   const g = (await r.json()).game;
-  const rules = /^(standard|chess960)$/.test(g.variant) ? 'chess' : g.variant.replace(/960$/, '').replace('threecheck', '3check');
+  const kind = g.variant.replace(/960$/, '').replace('threecheck', '3check'); // the others, such as "No castling", are normal chess from another start
+  const rules = ['crazyhouse', 'kingofthehill', '3check', 'atomic', 'antichess', 'horde', 'racingkings'].includes(kind) ? kind : 'chess';
   const st = parseFen(g.start_fen); if (st.isErr) throw new Error('This game starts from a position I can’t read.');
   const p0 = setupPosition(rules, st.value); if (p0.isErr) throw new Error('This game starts from a position I can’t read.');
   const pos = p0.value, frames = [{ pos: pos.clone(), last: null, label: '' }];

@@ -5,7 +5,7 @@ import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
 import { SquareSet } from 'chessops/squareSet';
 import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop } from './style.js';
-import { destsFor } from './moves.js';
+import { destsFor, tooManyPieces } from './moves.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -54,9 +54,9 @@ const eng = {
     this.w.onmessage = e => this.onLine(String(e.data));
     this.w.postMessage('uci'); this.w.postMessage('setoption name MultiPV value 3'); this.w.postMessage('isready');
   },
-  request(fen) { this.start(); if (!this.w) return; this.pending = fen; if (this.busy) this.w.postMessage('stop'); else this.next(); },
+  request(fen) { this.start(); if (!this.w) return; this.pending = fen; this.lines = []; if (this.busy) this.w.postMessage('stop'); else this.next(); },
   // Forget the position too: what the engine still sends after a stop is about the old one, not the board now.
-  stop() { this.pending = null; this.cur = null; if (this.busy && this.w) this.w.postMessage('stop'); },
+  stop() { this.pending = null; this.cur = null; this.lines = []; if (this.busy && this.w) this.w.postMessage('stop'); },
   next() {
     const f = this.pending; if (!f) return;
     this.pending = null; this.cur = f; this.busy = true; this.lines = [];
@@ -84,6 +84,7 @@ function analyse() {
     return;
   }
   $('eng-info').textContent = 'Thinking…'; $('lines').innerHTML = ''; $('evnum').textContent = '';
+  if (tooManyPieces(pos.board)) { eng.stop(); $('evbar').querySelector('i').style.height = '50%'; $('eng-info').textContent = 'Stockfish can’t look at this position: a side has more pieces than its pawns could have become.'; return; }
   eng.request(makeFen(pos.toSetup()));
 }
 const whiteCp = (sc, turn) => { const v = sc.type === 'mate' ? (sc.value > 0 ? 10000 : -10000) : sc.value; return turn === 'white' ? v : -v; };
@@ -177,7 +178,7 @@ function render() {
 function askPromotion(c) {
   return new Promise(res => {
     const row = $('promo-row');
-    row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(c, r)}')"></button>`).join('');
+    row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" aria-label="${r}" style="background-image:url('${pieceImg(c, r)}')"></button>`).join('');
     $('promo').hidden = false;
     const fin = r => { $('promo').hidden = true; res(r); };
     for (const b of row.querySelectorAll('button')) b.onclick = () => fin(b.dataset.r);
@@ -198,10 +199,11 @@ function openEditor() {
   const setup = cur().toSetup();
   editing = { pos: Chess.fromSetup(setup).unwrap() };
   editing.board = setup.board.clone ? setup.board.clone() : setup.board;
+  editing.was = setup;
   $('editor').hidden = false; $('ed-turn').value = cur().turn; $('ed-err').textContent = '';
   renderPalette(); render();
 }
-function edSetup() { return { board: editing.board, pockets: undefined, turn: $('ed-turn').value, castlingRights: castlingFor(editing.board), epSquare: undefined, remainingChecks: undefined, halfmoves: 0, fullmoves: 1 }; }
+function edSetup() { return { board: editing.board, pockets: undefined, turn: $('ed-turn').value, castlingRights: rightsNow(), epSquare: undefined, remainingChecks: undefined, halfmoves: 0, fullmoves: 1 }; }
 function castlingFor(board) {
   let set = [];
   const has = (sq, c, r) => { const p = board.get(sq); return p && p.color === c && p.role === r; };
@@ -209,10 +211,22 @@ function castlingFor(board) {
   if (has(60, 'black', 'king')) { if (has(63, 'black', 'rook')) set.push(63); if (has(56, 'black', 'rook')) set.push(56); }
   return set.reduce((s, sq) => s.with(sq), SquareSet.empty());
 }
+// Kings and rooks that were not touched keep the right they had, or stay without it. Pieces put on their first squares get it.
+function rightsNow() {
+  let rights = castlingFor(editing.board);
+  const was = editing.was; if (!was) return rights;
+  const had = was.castlingRights;
+  for (const color of ['white', 'black']) {
+    const king = was.board.kingOf(color), still = sq => { const p = editing.board.get(sq), q = was.board.get(sq); return p && q && p.color === color && q.color === color && p.role === q.role; };
+    if (king === undefined || !still(king)) continue;
+    for (const rook of was.board.pieces(color, 'rook')) if (still(rook)) rights = had.has(rook) ? rights.with(rook) : rights.without(rook);
+  }
+  return rights;
+}
 function edRefresh() { editing.pos = { board: editing.board, turn: $('ed-turn').value, isCheck: () => false }; render(); }
 function renderPalette() {
   $('palette').innerHTML = PAL.map(k => k === '' ? '<span></span>' : k === 'x' ? `<button data-k="x" class="${edPiece === 'x' ? 'on' : ''}" title="Eraser">🗑</button>`
-    : `<button data-k="${k}" class="${edPiece === k ? 'on' : ''}" style="background-image:url('${pieceImg(k[0] === 'w' ? 'white' : 'black', ROLE[k[1]])}')"></button>`).join('');
+    : `<button data-k="${k}" aria-label="${k[0] === 'w' ? 'white' : 'black'} ${ROLE[k[1]]}" class="${edPiece === k ? 'on' : ''}" style="background-image:url('${pieceImg(k[0] === 'w' ? 'white' : 'black', ROLE[k[1]])}')"></button>`).join('');
   for (const b of $('palette').querySelectorAll('button')) b.onclick = () => { edPiece = b.dataset.k; renderPalette(); };
 }
 function edTap(sq) {
@@ -284,15 +298,15 @@ function boot() {
   $('colors').innerHTML = Object.entries(COLORS).map(([k, c]) => `<button data-c="${k}" class="${k === color ? 'on' : ''}" style="background:${c}" title="${k}"></button>`).join('');
   for (const b of $('colors').querySelectorAll('button')) b.onclick = () => { color = b.dataset.c; for (const o of $('colors').querySelectorAll('button')) o.classList.toggle('on', o === b); };
   $('b-first').onclick = () => go(0); $('b-prev').onclick = () => go(A.idx - 1); $('b-next').onclick = () => go(A.idx + 1); $('b-last').onclick = () => go(mvs.length);
-  $('b-flip').onclick = () => { A.flipped = !A.flipped; save(); render(); renderLines(); };
+  $('b-flip').onclick = () => { A.flipped = !A.flipped; save(); render(); $('evbar').classList.toggle('flip', A.flipped); renderLines(); };
   $('b-drawmode').onclick = () => { drawMode = !drawMode; selected = null; targets = new Map(); render(); };
   $('b-clear').onclick = () => { delete A.marks[posKey(cur())]; save(); renderDraw(); };
   $('b-reset').onclick = () => { A.start = INITIAL_FEN; A.moves = []; A.idx = 0; rebuild(); save(); render(); analyse(); };
   $('b-edit').onclick = openEditor;
   $('ed-done').onclick = edDone;
   $('ed-cancel').onclick = () => { editing = null; $('editor').hidden = true; render(); };
-  $('ed-start').onclick = () => { editing.board = Chess.default().board.clone(); $('ed-turn').value = 'white'; edRefresh(); };
-  $('ed-empty').onclick = () => { editing.board = Chess.default().board.clone(); for (const sq of [...editing.board.occupied]) editing.board.take(sq); edRefresh(); };
+  $('ed-start').onclick = () => { editing.was = null; editing.board = Chess.default().board.clone(); $('ed-turn').value = 'white'; edRefresh(); };
+  $('ed-empty').onclick = () => { editing.was = null; editing.board = Chess.default().board.clone(); for (const sq of [...editing.board.occupied]) editing.board.take(sq); edRefresh(); };
   $('ed-turn').onchange = edRefresh;
   $('eng-on').onchange = analyse;
   $('note').oninput = () => { const k = posKey(cur()), t = $('note').value; if (t.trim()) A.notes[k] = t; else delete A.notes[k]; save(); };

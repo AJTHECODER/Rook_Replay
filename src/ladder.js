@@ -3,6 +3,7 @@
 import { RUNGS, localLadder } from './ladder-data.js';
 import { BOTS } from './bots.js';
 import { carryOver } from './visitor.js';
+import { sendUnsaved } from './unsaved.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,6 +28,7 @@ async function boot() {
   $('ladder').addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b) location.href = '/board?ladder=' + b.dataset.play; });
   render(localLadder(), true);
   try {
+    await sendUnsaved(); // a win that could not be saved at the time
     let r = await fetch('/api/ladder', { credentials: 'same-origin' });
     if (r.ok && await carryOver()) r = await fetch('/api/ladder', { credentials: 'same-origin' });
     if (r.ok) { const j = await r.json(); render(j.beaten, false); window.__ladder = j.beaten; }

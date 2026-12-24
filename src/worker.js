@@ -782,6 +782,8 @@ async function saveGame(request, env, user) {
   ).bind(user.id, b.variant, Number.isInteger(b.pos_id) ? b.pos_id : null, startFen, b.moves.join(' '), b.player_color,
     PRESET_IDS.includes(b.preset) || /^e[1-9]\d{2,3}$/.test(b.preset || '') ? b.preset : null, str(b.variety, 20), b.result, str(b.termination == null ? null : String(b.termination).replace(/[<>&"]/g, ''), 60),
     str(b.time_control, 12), str(b.opening, 60), str(b.pgn, 30000), b.moves.length, now(), str(extra, 60000), mark, now() - SAVE_AGAIN).run();
+  const blind = res.meta.changes && /"bf":([1-5])[,}]/.exec(b.extra || ''); // a blindfold training game, counted once: when it is first saved
+  if (blind) await addBlindfold(env, user, +blind[1], b.result);
   const id = res.meta.changes ? res.meta.last_row_id : (await env.DB.prepare('SELECT id FROM games WHERE user_id = ? AND created_at > ? AND instr(extra, ?) ORDER BY id LIMIT 1').bind(user.id, now() - SAVE_AGAIN - 60000, mark).first()).id;
   await invitedFriendPlayed(env, user.id);
   let rating = null, variantRating = null;
@@ -4150,15 +4152,19 @@ async function blindfoldGet(env, user) {
   const { results } = await env.DB.prepare('SELECT level, wins, draws, losses FROM blindfold_stats WHERE user_id = ?').bind(user.id).all();
   return json({ levels: Object.fromEntries(results.map(r => [r.level, { wins: r.wins, draws: r.draws, losses: r.losses }])) });
 }
+// Pages from before the result came along with the game (extra.bf) still send it on its own.
 async function blindfoldResult(request, env, user) {
-  await ensureBlindfold(env);
   const b = await readJson(request);
   const level = parseInt(b.level, 10);
-  const col = { win: 'wins', draw: 'draws', loss: 'losses' }[b.result];
-  if (!(level >= 1 && level <= 5) || !col) return err('Bad result.');
+  if (!(level >= 1 && level <= 5) || !['win', 'draw', 'loss'].includes(b.result)) return err('Bad result.');
+  await addBlindfold(env, user, level, b.result);
+  return json({ ok: true });
+}
+async function addBlindfold(env, user, level, result) {
+  await ensureBlindfold(env);
+  const col = { win: 'wins', draw: 'draws', loss: 'losses' }[result];
   await env.DB.prepare(`INSERT INTO blindfold_stats (user_id, level, ${col}, updated_at) VALUES (?, ?, 1, ?)
     ON CONFLICT(user_id, level) DO UPDATE SET ${col} = ${col} + 1, updated_at = excluded.updated_at`).bind(user.id, level, now()).run();
-  return json({ ok: true });
 }
 
 // ------------------------------------------------------------ router
