@@ -119,13 +119,13 @@ body { margin:0; }
 #school div.sq { cursor:default; }
 #school .sq.last, #school .sq.last:hover { background:#ffe98a; }
 #school .sq.d.last, #school .sq.d.last:hover { background:#e3c545; }
-#school .sq.sel { box-shadow:inset 0 0 0 4px var(--navy); }
-#school .sq.hint { box-shadow:inset 0 0 0 5px #1d6fe0; }
+#school .sq.sel { box-shadow:inset 0 0 0 4px var(--mark); }
+#school .sq.hint { box-shadow:inset 0 0 0 5px #0c3f96, inset 0 0 0 7px #fff; }
 #school .sq.wrong { box-shadow:inset 0 0 0 5px #e5432e; }
 #school .sq img { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 #school .sq.drag { z-index:5; }
-#school .sq.to::after { content:""; position:absolute; left:35%; top:35%; width:30%; height:30%; border-radius:50%; background:#123a5c80; }
-#school .sq.to.cap::after { inset:4%; width:auto; height:auto; background:none; border:5px solid #123a5c80; }
+#school .sq.to::after { content:""; position:absolute; left:35%; top:35%; width:30%; height:30%; border-radius:50%; background:var(--mark); }
+#school .sq.to.cap::after { inset:4%; width:auto; height:auto; background:none; border:5px solid var(--mark); }
 #school .sq:focus-visible { outline-offset:-3px; }
 #school .sq i { position:absolute; font:800 11px/1 Nunito,sans-serif; color:#3a7a58; pointer-events:none; }
 #school .sq.d i { color:#fff; }

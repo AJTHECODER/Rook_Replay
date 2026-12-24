@@ -266,6 +266,7 @@ export const PHRASES = {
     ['Auto', 'अपने-आप', 'தானாக'],
     ['Install as an app', 'ऐप की तरह इंस्टॉल करें', 'ஆப்பாக நிறுவு'],
     ['Log out', 'लॉग आउट करें', 'வெளியேறு'],
+    ['That didn’t work: you are still logged in. Check your internet and try again.', 'लॉग आउट नहीं हो पाया: आप अभी भी लॉग इन हैं। अपना इंटरनेट जाँचें और फिर कोशिश करें।', 'வெளியேற முடியவில்லை: நீங்கள் இன்னும் உள்நுழைந்தே இருக்கிறீர்கள். உங்கள் இணையத்தைச் சரிபார்த்து மீண்டும் முயலவும்.'],
     ['Your CheckBlitz rating against the bots', 'कंप्यूटर के ख़िलाफ़ आपकी CheckBlitz रेटिंग', 'கணினிக்கு எதிரான உங்கள் CheckBlitz ரேட்டிங்'],
     ['Play a rated game against Stockfish to get a rating', 'रेटिंग पाने के लिए Stockfish के साथ एक रेटेड गेम खेलें', 'ரேட்டிங் பெற Stockfish உடன் ஒரு ரேட்டிங் ஆட்டம் விளையாடுங்கள்'],
     ['{1=}-day streak', 'लगातार {1=} दिन', 'தொடர்ந்து {1=} நாட்கள்'],

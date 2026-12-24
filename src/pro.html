@@ -52,17 +52,20 @@ button { background:var(--go); color:var(--on-go); border:0; border-radius:99px;
         <tr><td>Play all the bots</td><td class="c yes">✓</td><td class="c yes">Unlimited</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Play your friends</td><td class="c">Join by link</td><td class="c yes">Unlimited</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Game review</td><td class="c no">Sign up</td><td class="c">5 a day</td><td class="c pro yes">Unlimited</td></tr>
+        <tr><td>The tactic behind a mistake, explained in the review</td><td class="c no">—</td><td class="c no">—</td><td class="c pro yes">✓</td></tr>
         <tr><td>Rated puzzles</td><td class="c">3 a day</td><td class="c">15 a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Puzzle Sprint</td><td class="c">3 runs a day</td><td class="c">5 runs a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Puzzle Survival</td><td class="c">3 runs a day</td><td class="c">5 runs a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Weak-tactic training (forks, pins…)</td><td class="c no">—</td><td class="c">1 tactic a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Your own mistakes as puzzles</td><td class="c no">—</td><td class="c no">—</td><td class="c pro yes">✓</td></tr>
         <tr><td>Lessons</td><td class="c">First of each section</td><td class="c">Basics + first tactics and mates</td><td class="c pro yes">All lessons</td></tr>
+        <tr><td>Chess school</td><td class="c">Level test + first 2 topics</td><td class="c">Beginner + half of Improver</td><td class="c pro yes">The whole school</td></tr>
         <tr><td>Opening traps</td><td class="c">10 of 20</td><td class="c">10 of 20</td><td class="c pro yes">All 20</td></tr>
         <tr><td>Checkmate patterns</td><td class="c">8 of 12</td><td class="c">8 of 12</td><td class="c pro yes">All 12</td></tr>
         <tr><td>Famous games database and opening explorer</td><td class="c no">Sign up</td><td class="c yes">✓</td><td class="c pro yes">✓</td></tr>
         <tr><td>Opening repertoire trainer</td><td class="c no">—</td><td class="c">3 lines per colour</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Progress and stats</td><td class="c no">—</td><td class="c">Basic</td><td class="c pro yes">Full (moves, variants, levels)</td></tr>
+        <tr><td>Weekly challenge</td><td class="c no">Sign up</td><td class="c">Your own place</td><td class="c pro yes">Full leaderboard</td></tr>
         <tr><td>Bughouse and blindfold</td><td class="c no">—</td><td class="c yes">✓</td><td class="c pro yes">✓</td></tr>
         <tr><td>Endgames, tablebase, coordinates, clock, analysis board, daily puzzle</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c pro yes">✓</td></tr>
         <tr><td>⭐ Pro badge next to your name</td><td class="c no">—</td><td class="c no">—</td><td class="c pro yes">✓</td></tr>
@@ -82,7 +85,7 @@ button { background:var(--go); color:var(--on-go); border:0; border-radius:99px;
 
   <div class="card" id="redeem-card">
     <h2>Have a Pro code?</h2>
-    <form id="redeem"><input id="code" placeholder="PRO-XXXX-XXXX" autocomplete="off" spellcheck="false"><button>Activate</button></form>
+    <form id="redeem"><input id="code" aria-label="Your Pro code" placeholder="PRO-XXXX-XXXX" autocomplete="off" spellcheck="false"><button>Activate</button></form>
     <div class="msg" id="msg"></div>
     <p class="muted small" style="margin:10px 0 0" id="how">Online payment is coming soon. For now, Pro is given with codes, and you get 7 days once 5 <a href="/profile#invite">friends you invited</a> have joined and finished a game, and 7 more after another 10 friends.</p>
   </div>
