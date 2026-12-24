@@ -158,6 +158,8 @@ copyFileSync('../src/openings-data.json', '../public/data/openings.json');
   writeFileSync('../public/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.map(u => `  <url><loc>https://checkblitz.com${u}</loc></url>`).join('\n') + '\n</urlset>\n');
 }
+mkdirSync('../public/data/music', { recursive: true });
+copyFileSync('../src/music/home.mp3', '../public/data/music/home.mp3');
 copyFileSync('../src/famous-games.json', '../public/data/famous.json');
 copyFileSync('../src/human-book.json', '../public/data/human-book.json');
 copyFileSync('../src/legend-openings.json', '../public/data/legend-openings.json');

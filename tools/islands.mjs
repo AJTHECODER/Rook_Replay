@@ -1,6 +1,7 @@
 // Draws the choice between School and Just play, an island for each: on the home page for visitors (src/welcome.html)
 // and for players (src/home.html). The board shows the end of Morphy's Opera game (Paris, 1858). The colours of the sky
 // and the sea come from src/look.css, so the picture turns to night with the site.
+import { createHash } from 'crypto';
 import { readFileSync } from 'fs';
 
 const FEN = '1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5';
@@ -40,8 +41,16 @@ const choice = (id, drawing, name, text, href, button, more = '') => `<div class
   <div class="say"><h2>${name}</h2><p>${text}</p><a class="btn primary" href="${href}">${button}</a>${more}</div></div>`;
 const picture = (box, inside) => `<svg viewBox="${box}" aria-hidden="true">${inside}</svg>`;
 
+// The music button in the corner. The number in the address changes with the tune, so nobody keeps an old one.
+const read = f => readFileSync(new URL('../src/' + f, import.meta.url));
+const MUSIC = '/data/music/home.mp3?v=' + createHash('sha256').update(read('music/home.mp3')).digest('hex').slice(0, 10);
+const music = () => `<button id="music" type="button" aria-label="Music" title="Music" aria-pressed="false" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path class="off" d="M3 3l18 18"/></svg></button>
+<script>
+${read('home-music.js').toString().replace('__MUSIC__', MUSIC)}</script>`;
+
 export const choices = () => `${defs}<svg class="sky" viewBox="0 0 1280 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><circle class="sun" cx="1010" cy="66" r="32" fill="var(--sun-moon)"/><path d="M0 190q90-60 220-20 60-30 130 20zM900 190q120-60 380-14v14z" fill="var(--far-land)"/>${cloud(150, 70, .8)}${cloud(890, 116, .5)}</svg>
 <div class="choices">
 ${choice('school', picture('-165 -138 330 236', schoolIsland(0, 0)), 'School', 'Lessons, practice, and help with your mistakes.', '/learning', 'Go to school')}
 ${choice('play', picture('-165 -34 330 236', playIsland(0, 0, 14)), 'Just play', 'Games against bots and friends, and puzzles for fun.', '/playing', 'Start playing', '<a id="last-game" href="/board" hidden>Back to your last game</a>')}
+${music()}
 </div>`;
