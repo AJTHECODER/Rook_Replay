@@ -60,6 +60,37 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
 .badge { background:var(--bad); color:var(--panel); border-radius:999px; padding:1px 8px; font-size:12px; letter-spacing:0; }
 </style>
 <script>
+// Whose progress this browser holds. Pages keep a copy of lessons, openings, the board and more in the browser, and send
+// it to whoever is logged in, so on a shared phone or computer it must not reach the next player. cb-owner is the
+// account it belongs to ('' for a visitor: their progress goes along when they log in or sign up). When someone else
+// comes, it is put away under cb-kept-<account>, and it is back when that player returns.
+(function () {
+  var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best']; // only kept in the browser: the player's own copy comes back over a visitor's
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+    'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles', 'rook-replay-analysis', 'chess960-vs-stockfish-v1']);
+  // Returns true if another player's progress was put away.
+  window.cbPlayer = function (id) {
+    try {
+      var L = localStorage, was = L.getItem('cb-owner') || '', kept = {}, i, k, v;
+      id = String(id || '');
+      if (was === id) return false;
+      if (was) {
+        for (i = 0; i < ALL.length; i++) { v = L.getItem(ALL[i]); if (v !== null) kept[ALL[i]] = v; }
+        L.setItem('cb-kept-' + was, JSON.stringify(kept));
+        for (i = 0; i < ALL.length; i++) L.removeItem(ALL[i]);
+      }
+      L.setItem('cb-owner', id);
+      if (id && (v = L.getItem('cb-kept-' + id))) {
+        kept = JSON.parse(v);
+        for (k in kept) if (FIRST.indexOf(k) >= 0 || L.getItem(k) === null) L.setItem(k, kept[k]);
+        L.removeItem('cb-kept-' + id);
+      }
+      return !!was;
+    } catch (e) { return false; }
+  };
+  // Just logged out (src/nav.html): done here, before anything on this page has read or written its copy.
+  try { if (localStorage.getItem('cb-logged-out')) { localStorage.removeItem('cb-logged-out'); window.cbPlayer(''); } } catch (e) {}
+})();
 // Site colours: day (default), night, or follow the device. Set from the 🎨 menu; saved in this browser.
 (function () {
   var t = 'light'; try { t = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}
@@ -347,7 +378,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on neither side, such as the profile, keep the side the player was on last.
-  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/find-my-elo","/story","/quests","/legends","/ladder","/challenge","/bughouse","/play","/clubs","/rooms","/tournaments","/holiday","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/find-my-elo","/story","/quests","/legends","/ladder","/challenge","/bughouse","/play","/clubs","/rooms","/tournaments","/holiday","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/puzzle-maker","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
   // The board also opens games that belong to School: a coach, a stop on the school map, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
@@ -369,6 +400,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   // Account: on the main page the app fills these in itself; elsewhere the menu does it.
   function api(u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }); }
   function setup(me) {
+    if (window.cbPlayer && window.cbPlayer(me.id)) { location.reload(); return; } // this page has read another player's progress (src/pwa-head.html)
     document.getElementById('nv-member').hidden = document.getElementById('ub-logout').hidden = false;
     document.getElementById('ub-name').textContent = me.username;
     var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
@@ -434,7 +466,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   }
   window.cbNavReady = function (me) { setup(me); };
   document.getElementById('ub-logout').addEventListener('click', function () {
-    fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin' }).catch(function () {}).then(function () { location.href = '/login'; });
+    fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin' }).then(function (r) { if (r.ok) try { localStorage.setItem('cb-logged-out', '1'); } catch (e) {} }).catch(function () {}).then(function () { location.href = '/login'; });
   });
   function showRecovery(code) {
     var ov = document.createElement('div');
@@ -594,6 +626,12 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   </section>
 
   <section class="card">
+    <h2>🧩 Puzzles made by players</h2>
+    <p class="muted" style="margin:0 0 10px">Made with the <a href="/puzzle-maker">puzzle maker</a>. Only people with the link see a puzzle. If you take one off, its link stops working.</p>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Puzzle</th><th>Made by</th><th>Tried</th><th>Solved</th><th></th></tr></thead><tbody id="pp-list"></tbody></table></div>
+  </section>
+
+  <section class="card">
     <h2>⭐ Pro codes</h2>
     <p class="muted" style="margin:0 0 10px">Each code gives one person Pro for the number of days you choose. They enter it on the <a href="/pro">Pro page</a>.</p>
     <form id="f-pro">
@@ -724,6 +762,11 @@ $('f-vp').onsubmit = async e => {
     loadVideoPuzzles();
   } catch (err) { box.innerHTML = `<span style="color:var(--bad)">${esc(err.message || 'Could not make that puzzle.')}</span>`; }
 };
+function showPlayerPuzzles({ puzzles }) {
+  $('pp-list').innerHTML = puzzles.map(p => `<tr${p.hidden ? ' style="opacity:.5"' : ''}><td>${p.hidden ? esc(p.title) : `<a href="/p/${esc(p.id)}" target="_blank">${esc(p.title)}</a>`}</td><td><a href="/profile?u=${encodeURIComponent(p.maker)}">${esc(p.maker)}</a></td><td>${p.tries}</td><td>${p.solves}</td><td><button class="small" type="button" data-pphide="${esc(p.id)}" data-h="${p.hidden ? 0 : 1}">${p.hidden ? 'Put it back' : 'Take it off'}</button></td></tr>`).join('')
+    || '<tr><td colspan="5" class="muted">No puzzles yet.</td></tr>';
+}
+$('pp-list').addEventListener('click', async e => { const b = e.target.closest('[data-pphide]'); if (b) showPlayerPuzzles(await api('/api/admin/player-puzzles', 'POST', { id: b.dataset.pphide, hidden: b.dataset.h === '1' })); });
 async function loadProCodes() {
   const { codes } = await api('/api/admin/pro-codes');
   $('pro-codes').innerHTML = codes.map(c => `<tr><td><code>${esc(c.code)}</code></td><td>${c.days}</td><td>${c.used_by ? esc(c.used_by) + ' <span class="muted">' + new Date(c.used_at).toLocaleDateString() + '</span>' : '<span class="muted">not used</span>'}</td><td>${esc(c.note || '')}</td><td>${new Date(c.created_at).toLocaleDateString()}</td></tr>`).join('')
@@ -834,6 +877,7 @@ const REASON = { cheating: 'Cheating', username: 'Rude or unsafe username', beha
 function roomContext(r) {
   if (!r.context) return '';
   const c = JSON.parse(r.context);
+  if (c.puzzle) return `<div class="muted" style="font-size:13px">About the puzzle ${r.puzzle_open ? `<a href="/p/${esc(c.puzzle)}" target="_blank">“${esc(c.title)}”</a>` : `“${esc(c.title)}” · the puzzle is gone`}</div>`;
   if (c.club) return `<div class="muted" style="font-size:13px">About the club “${esc(c.room)}”, led by ${esc(c.creator)}${r.club_open ? '' : ' · the club is gone'}${c.about ? `<br>It says: ${esc(c.about)}` : ''}</div>`;
   return `<div class="muted" style="font-size:13px">In the room “${esc(c.room)}”, made by ${esc(c.creator)}${r.msg ? r.msg_removed ? ' · message deleted from the room' : '' : ' · the room is gone'}</div><div style="border-left:3px solid var(--line);padding-left:10px;margin:6px 0;overflow-wrap:anywhere">${c.lines.map(l => `<div${l.it ? ' style="background:var(--bad-bg);border-radius:6px;padding:3px 6px"' : ' class="muted"'}><b>${esc(l.who)}</b> <small>${esc(new Date(l.t).toLocaleString())}</small><br>${esc(l.text)}</div>`).join('')}</div>`;
 }
@@ -841,7 +885,7 @@ function showReports(d) {
   alertCounts.reps = d.open; alertBadge();
   $('rep-list').innerHTML = d.reports.length ? d.reports.map(r => `<div class="msg ${r.done ? 'done' : ''}"><div class="meta">${ago(r.t)} · reported by ${esc(r.reporter || 'a deleted account')}</div>
     <a href="/profile?u=${encodeURIComponent(r.target || r.target_name)}"><b>${esc(r.target || r.target_name)}</b></a>${r.target && r.target !== r.target_name ? ` <span class="muted">(was ${esc(r.target_name)})</span>` : ''}${r.disabled ? ' <span class="tag off">Disabled</span>' : ''} · ${esc(REASON[r.reason] || r.reason)}${r.reporters > 1 ? ` · <b>${r.reporters} players</b> have reported them` : ''}
-    <p>${esc(r.note || '')}</p>${roomContext(r)}<div class="actions">${r.msg && !r.msg_removed ? `<button class="small" data-runsend="${r.id}">Delete the message from the room</button>` : ''}${r.club_open ? `<button class="small danger" data-rclose="${r.id}">Delete the club</button>` : ''}${r.done ? '' : `<button class="small" data-rdone="${r.id}">Mark as done</button>`}<button class="small danger" data-rdel="${r.id}">Delete</button></div></div>`).join('') + '<div style="font-size:12px">To stop someone using the site, press Disable next to their name under Accounts.</div>' : 'No reports.';
+    <p>${esc(r.note || '')}</p>${roomContext(r)}<div class="actions">${r.msg && !r.msg_removed ? `<button class="small" data-runsend="${r.id}">Delete the message from the room</button>` : ''}${r.club_open ? `<button class="small danger" data-rclose="${r.id}">Delete the club</button>` : ''}${r.puzzle_open ? `<button class="small danger" data-rpuzzle="${r.id}">Take the puzzle off the site</button>` : ''}${r.done ? '' : `<button class="small" data-rdone="${r.id}">Mark as done</button>`}<button class="small danger" data-rdel="${r.id}">Delete</button></div></div>`).join('') + '<div style="font-size:12px">To stop someone using the site, press Disable next to their name under Accounts.</div>' : 'No reports.';
 }
 function showErrors(d) {
   alertCounts.errs = d.unseen; alertBadge();
@@ -862,6 +906,7 @@ $('rep-list').addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.rdone) showReports(await api('/api/admin/player-reports', 'POST', { action: 'done', id: +b.dataset.rdone }));
   if (b.dataset.rclose && confirm('Delete this club and its chat for everyone in it? This can’t be undone.')) showReports(await api('/api/admin/player-reports', 'POST', { action: 'close', id: +b.dataset.rclose }));
+  if (b.dataset.rpuzzle) { showReports(await api('/api/admin/player-reports', 'POST', { action: 'puzzle', id: +b.dataset.rpuzzle })); showPlayerPuzzles(await api('/api/admin/player-puzzles')); }
   if (b.dataset.runsend) showReports(await api('/api/admin/player-reports', 'POST', { action: 'unsend', id: +b.dataset.runsend }));
   if (b.dataset.rdel && confirm('Delete this report?')) showReports(await api('/api/admin/player-reports', 'POST', { action: 'delete', id: +b.dataset.rdel }));
 });
@@ -915,7 +960,7 @@ $('gotw-weeks').addEventListener('click', async e => {
   const { user } = await api('/api/me');
   window.ME = user.username;
   $('me').textContent = 'Signed in as ' + user.username;
-  await Promise.all([loadCodes(), loadProCodes(), loadVideoPuzzles(), loadUsers(), loadDash(), loadAlerts().catch(() => {}), loadBackups().catch(() => {}), loadGotw().catch(() => {})]);
+  await Promise.all([loadCodes(), loadProCodes(), loadVideoPuzzles(), api('/api/admin/player-puzzles').then(showPlayerPuzzles), loadUsers(), loadDash(), loadAlerts().catch(() => {}), loadBackups().catch(() => {}), loadGotw().catch(() => {})]);
 })();
 </script>
 </body>

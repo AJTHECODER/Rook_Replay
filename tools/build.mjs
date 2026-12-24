@@ -28,6 +28,7 @@ const SEO = {
   'lessons.html': ['/lessons', 'Chess lessons · CheckBlitz', 'Free interactive chess lessons: checkmate patterns, tactics like forks and pins, zugzwang, zwischenzug and more. Learn by playing the moves.'],
   'school.html': ['/school', 'Chess school: learn chess step by step · CheckBlitz', 'Learn chess on your own: short lessons, exercises that explain why a move is good, a daily grade and a report card. Free to start, no account needed.'],
   'guess.html': ['/games/guess', 'Guess the move: play famous chess games as the winner · CheckBlitz', 'Sit in the winner’s chair in 10 famous chess games by Morphy, Fischer, Kasparov, Anand, Carlsen and more. Guess the big moves and learn why they work.'],
+  'mates.html': ['/mates', 'Checkmate patterns: learn 12 and find them yourself · CheckBlitz', '12 famous chess checkmate patterns, from the ladder and the back rank to the smothered mate: see why each one works, then find it in positions from real games. No account needed.'],
   'traps.html': ['/traps', 'Chess opening traps: learn 20 and try them on a bot · CheckBlitz', '20 chess opening traps, 10 with White and 10 with Black: why each move works, what to do when it doesn’t, and a bot to try them on. No account needed.'],
   'story.html': ['/story', 'Chess story mode: beat six pirate bosses · CheckBlitz', 'Sail from island to island, beat a chess boss on each one and win your crew back from the Storm King. Free, no account needed.'],
   'legends.html': ['/legends', 'Play a legend: chess bots that play like Tal, Capablanca and Morphy · CheckBlitz', 'Play chess against bots in the style of Mikhail Tal, José Raúl Capablanca and Paul Morphy, at a level you can beat. Free, no account needed.'],
@@ -118,6 +119,9 @@ await page('year.js', 'year.html', 'year.html');
 await page('school.js', 'school.html', 'school.html');
 await page('guess.js', 'guess.html', 'guess.html');
 await page('traps.js', 'traps.html', 'traps.html');
+await page('mates.js', 'mates.html', 'mates.html');
+await page('puzzle-maker.js', 'puzzle-maker.html', 'puzzle-maker.html');
+await page('player-puzzle.js', 'player-puzzle.html', 'player-puzzle.html'); // /p/<id>
 await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');
 await page('post.js', 'post.html', 'post.html'); // /admin/puzzle

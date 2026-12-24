@@ -625,7 +625,7 @@ let review = null;       // game review in progress (see startReview)
 // The words on a button that is drawn again and again. Only when they change: Safari drops a click if the words are replaced during it.
 const setLabel = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 let me = null;           // logged-in user
-let meUnknown = false;   // the page was opened without internet, so it can't tell a player from a visitor
+let meUnknown = true;    // not known yet: still loading, or the page was opened without internet, so it can't tell a player from a visitor
 
 function save() {
   try {
@@ -1646,6 +1646,10 @@ function startGame(variant, id, color, opts = {}) {
   kick();
 }
 
+// On a phone the board is far above the New game form: go to it, so the new game is seen (its clock may be running).
+function showBoard() {
+  if ($('status').getBoundingClientRect().top < $('cb-nav').getBoundingClientRect().bottom) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 function newGame() {
   const mode = $('mode').value === 'human' ? 'human' : 'engine';
   const own = pickedOwn(), legend = pickedLegend();
@@ -1963,21 +1967,23 @@ async function saveGameToServer() {
     flash(`This game is not saved yet. ${why} <button id="save-again" style="margin-left:6px">Try again</button>`, true, 20000);
     $('save-again').onclick = () => { $('flash').hidden = true; if (here()) saveGameToServer(); };
   };
-  if (meUnknown) {
-    const again = state.saveFailed;
-    await setupUserBar(); // this also saves a game that could not be saved before
-    if (meUnknown || !here()) { failed('Check your internet connection.'); return; }
-    if (me && again) return;
-  }
-  if (!me) { countUse('guest-game'); if (state.find) return; flash('Nice game! Make a free account to save your games and get a rating.'); return; }
-  const op = openingById(state.opening);
-  const body = {
+  // Read now: by the time we know who is playing, another game may be on the board.
+  const op = openingById(state.opening), gameNow = () => ({
     variant: state.variant, pos_id: state.variant === 'chess960' ? state.posId : null, start_fen: state.startFen,
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op ? op.name : null, pgn: pgnText(),
     extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, find: state.find ? state.find.rec : undefined }),
-  };
+  });
+  let body = gameNow();
+  if (meUnknown) {
+    const again = state.saveFailed;
+    await setupUserBar(); // this also saves a game that could not be saved before
+    if (meUnknown) { failed('Check your internet connection.'); return; }
+    if (me && again) return;
+    if (here()) body = gameNow(); // now with the player's name
+  }
+  if (!me) { countUse('guest-game'); if (state.find) return; flash('Nice game! Make a free account to save your games and get a rating.'); return; }
   try {
     const data = JSON.stringify(body), r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: data, keepalive: data.length < 60000 }); // keepalive: also when the page is closed right after the last move (browsers allow it up to 64 KB)
     if (r.ok) {
@@ -3488,9 +3494,12 @@ function setupBoardInput() {
 }
 
 // ---------------------------------------------------------------- account bar (only when served by the CheckBlitz server)
-async function setupUserBar() {
+let askingMe = null;
+const setupUserBar = () => askingMe || (askingMe = askWhoPlays().finally(() => { askingMe = null; }));
+async function askWhoPlays() {
   try {
     const r = await fetch('/api/me', { credentials: 'same-origin' });
+    if (!r.ok && r.status !== 401) { meUnknown = true; return; } // a server error says nothing about who this is
     if (!r.ok) { meUnknown = false; guestMode(); return; }
     me = (await r.json()).user; meUnknown = false;
   } catch (e) { meUnknown = true; return; }
@@ -3577,8 +3586,12 @@ function boot() {
   $('human-openings').checked = state.humanOpenings;
   $('human-openings').onchange = e => { state.humanOpenings = e.target.checked; save(); };
   $('variant').onchange = syncNew; $('opening').onchange = syncNew; $('mode').onchange = syncNew; $('tc').onchange = syncNew;
-  // Straight away in a game against the ordinary bot; for the others it is the level of the next game.
-  $('difficulty').onchange = e => { if (!currentBot()) { state.preset = e.target.value; save(); } };
+  // Straight away against the ordinary bot if you haven't moved yet. Otherwise it is the level of the next game: this one is saved, and rated, at the level it was played at.
+  $('difficulty').onchange = e => {
+    if (currentBot() || human()) return;
+    if (!derived.outcome && !state.takebacks && derived.history.every(h => h.color !== state.player)) { state.preset = e.target.value; save(); render(); }
+    else if (e.target.value !== state.preset) flash('This is the strength of your next game.');
+  };
   fillBots(opponentNow());
   $('bot').onchange = () => { fillStrengths($('difficulty').value); syncNew(); };
   fillStrengths(state.preset); syncNew();
@@ -3593,7 +3606,7 @@ function boot() {
     if (state.showEval && !human() && !review && !derived.outcome) state.evalUsed = true;
     save(); render(); if (state.showEval) runAnalysis();
   };
-  $('new-game').onclick = newGame;
+  $('new-game').onclick = () => { const no = gameNo; newGame(); if (gameNo !== no) showBoard(); };
   $('random-id').onclick = () => { $('pos-id').value = Math.floor(Math.random() * 960); };
   $('undo').onclick = undo;
   $('resign').onclick = resign;
