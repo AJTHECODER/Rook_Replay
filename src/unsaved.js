@@ -10,7 +10,7 @@ const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-orig
 // g: { key, data: what /api/games gets, ladder: true for a win that counts for the bot ladder, win: its id once it is saved }.
 export function keepGame(g) {
   const list = read(), old = list.find(x => x.key === g.key);
-  write([...list.filter(x => x !== old), { who: owner(), ...old, ...g }]);
+  write([...list.filter(x => x !== old), { who: owner(), t: Date.now(), ...old, ...g }]);
 }
 export const dropGame = key => write(read().filter(x => x.key !== key));
 export const sending = new Set(); // the keys of games this page is sending now
@@ -25,21 +25,23 @@ export async function countLadderWin(key, id) {
   return j;
 }
 
-// Sends what is still here for the player who is logged in. id: their account; left out, the server is asked.
+// Sends what is still here for the player who is logged in. me: their account; left out, the server is asked.
 // Returns the games that are saved now: [{ key, id, refused: the ladder didn't count it }].
 let busy = null;
-export const sendUnsaved = id => busy || (busy = send(id).catch(() => []).finally(() => { busy = null; }));
-async function send(id) {
+export const sendUnsaved = me => busy || (busy = send(me).catch(() => []).finally(() => { busy = null; }));
+async function send(me) {
   const done = [];
   if (!read().length) return done;
-  if (id === undefined) {
+  if (!me) {
     const r = await fetch('/api/me', { credentials: 'same-origin' });
     if (!r.ok) return done;
-    id = (await r.json()).user.id;
+    me = (await r.json()).user;
   }
+  const id = me.id;
   if (owner() && owner() !== String(id)) return done; // someone else has logged in since
   for (const g of read()) {
     if ((g.who && g.who !== String(id)) || sending.has(g.key)) continue;
+    if (!g.who && g.t && me.joined < g.t && !g.win) { dropGame(g.key); continue; } // played by a visitor: only an account made after it gets it
     try {
       if (!g.win) {
         const r = await post('/api/games', g.data);

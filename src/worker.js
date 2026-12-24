@@ -112,14 +112,14 @@ async function currentUser(request, env) {
   if (!token) return null;
   const th = await sha256(token);
   const row = await env.DB.prepare(
-    `SELECT u.id, u.username, u.role, u.disabled, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`
+    `SELECT u.id, u.username, u.role, u.disabled, u.created_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`
   ).bind(th).first();
   if (!row) return null;
   if (row.disabled || row.expires_at < now()) {
     await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(th).run();
     return null;
   }
-  return { id: row.id, username: row.username, role: row.role };
+  return { id: row.id, username: row.username, role: row.role, joined: row.created_at };
 }
 async function startSession(env, userId) {
   const token = b64(randomBytes(32)).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
@@ -236,7 +236,11 @@ async function login(request, env) {
   const t = now(), net = await shortHash('login:' + networkOf(request)), name = await shortHash('name:' + username.toLowerCase());
   const here = `l:${net}:${name}`, all = [`l:${net}`, `n:${name}`];
   const [tries, netTries, nameTries] = await countTry(env, [here, ...all], t, LOCK_MINUTES * 60000);
-  if (tries > (nameTries > 60 ? 3 : MAX_FAILED) || netTries > 60) return err('Too many attempts. Try again in a few minutes.', 429);
+  if (tries > (nameTries > 60 ? 3 : MAX_FAILED) || netTries > 60) {
+    // A try that is turned away doesn't count: the wait ends however often its owner tries, and one name can't use up the whole network's 60.
+    await env.DB.prepare('DELETE FROM recover_log WHERE t = ?1 AND k IN (?2, ?3, ?4)').bind(t, here, ...all).run();
+    return err('Too many attempts. Try again in a few minutes.', 429);
+  }
   const u = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
   if (!u) { await hashPassword(password); return err(generic, 401); }
   if (!(await checkPassword(password, u.password_hash, u.password_salt))) return err(generic, 401);
@@ -739,7 +743,7 @@ const PRESET_IDS = ['beginner', 'casual', 'intermediate', 'club', 'master', 'gra
 const str = (v, max) => (v == null ? null : String(v).slice(0, max));
 
 // Can this result be real? Checked for normal chess and Chess960, by playing the moves again: a win needs a won position or
-// a clock. A game that fails is still saved, but it doesn't count for a rating, the weekly boards or the game of the week.
+// a clock that can have run out. A game that fails is still saved, but it doesn't count for a rating, the weekly boards or the game of the week.
 function realResult(b) {
   if (b.variant !== 'standard' && b.variant !== 'chess960') return b.result !== 'win' || b.moves.length > 1;
   try {
@@ -747,7 +751,7 @@ function realResult(b) {
     for (const u of b.moves) { const m = normalizeMove(pos, parseUci(u)); if (!pos.isLegal(m)) return false; pos.play(m); }
     const out = pos.outcome();
     if (out) return b.result === (!out.winner ? 'draw' : out.winner === b.player_color ? 'win' : 'loss');
-    return b.result !== 'win' || !!b.time_control;
+    return b.result !== 'win' || (/^\d{1,3}(\.\d+)?\+\d{1,3}$/.test(b.time_control || '') && b.moves.length >= 10);
   } catch (e) { return false; }
 }
 // Rated games start from the normal position (the page never sends a rated game from another one).
@@ -957,7 +961,7 @@ async function progressData(env, user, url) {
 // calendar date (YYYY-MM-DD), so the streak follows their time zone; the server only accepts today ±1 day.
 const DAILY_TABLE = 'CREATE TABLE IF NOT EXISTS daily_puzzle (user_id INTEGER NOT NULL, day TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, day))';
 const dayNum = key => Math.floor(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10)) / DAY);
-const validDay = key => /^\d{4}-\d{2}-\d{2}$/.test(key || '') && Math.abs(dayNum(key) - Math.floor(now() / DAY)) <= 1;
+const validDay = (key, back = 1) => /^\d{4}-\d{2}-\d{2}$/.test(key || '') && dayNum(key) - Math.floor(now() / DAY) <= 1 && Math.floor(now() / DAY) - dayNum(key) <= back;
 async function dailyStreak(env, userId, today) {
   await env.DB.prepare(DAILY_TABLE).run();
   const { results } = await env.DB.prepare('SELECT day FROM daily_puzzle WHERE user_id = ? ORDER BY day').bind(userId).all();
@@ -977,7 +981,7 @@ async function dailyPuzzleApi(request, env, user) {
     return json(await dailyStreak(env, user.id, today));
   }
   const b = await readJson(request);
-  if (!validDay(b.today)) return err('Bad date.');
+  if (!validDay(b.today, 7)) return err('Bad date.'); // up to a week back: solved without internet and sent once it was there
   await env.DB.prepare(DAILY_TABLE).run();
   if (b.solved) await env.DB.prepare('INSERT OR IGNORE INTO daily_puzzle (user_id, day, t) VALUES (?, ?, ?)').bind(user.id, b.today, now()).run();
   return json(await dailyStreak(env, user.id, b.today));
@@ -1836,7 +1840,7 @@ async function saveNote(request, env, user, id) {
   if (!text) await env.DB.prepare('DELETE FROM game_notes WHERE game_id = ? AND ply = ?').bind(g.id, ply).run();
   else await env.DB.prepare('INSERT INTO game_notes (game_id, ply, text, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (game_id, ply) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at')
     .bind(g.id, ply, text, now()).run();
-  return json({ ok: true });
+  return json({ ok: true, hidden: !!text && !publicWords(text) }); // hidden: left out for people with the link (sharedGame)
 }
 // A player's own name for one of their saved games; an empty name brings back the normal one. Both players of an online
 // game have their own saved copy, so each has their own name for it. It can be seen on a shared link, so it follows the
@@ -1938,18 +1942,22 @@ async function putRepertoire(request, env, user) {
   await ensureExtraTables(env);
   const text = await request.text();
   if (text.length > 300000) return err('Your repertoire is too big to save (300 KB limit).', 413);
-  let data; try { data = JSON.parse(text).data; } catch (e) { return err('Expected JSON.'); }
+  let data, base; try { ({ data, base } = JSON.parse(text)); } catch (e) { return err('Expected JSON.'); }
   if (!data || typeof data !== 'object') return err('Bad repertoire.');
   // Free plan: at most 3 lines per colour. Lines saved before the limit existed are kept (only adding more is blocked).
   const lines = (d, side) => d && Array.isArray(d[side]) ? d[side].length : 0;
-  const old = await env.DB.prepare('SELECT data FROM repertoire WHERE user_id = ?').bind(user.id).first();
+  const old = await env.DB.prepare('SELECT data, updated_at FROM repertoire WHERE user_id = ?').bind(user.id).first();
+  // base: the version the page changed. If another tab or device has saved since, its lines would be lost: the page loads them first.
+  const stale = () => json({ error: 'Your repertoire was changed somewhere else.', stale: true }, 409);
+  if (Number.isInteger(base) && base !== (old ? old.updated_at : 0)) return stale();
   let had = null; try { had = old ? JSON.parse(old.data) : null; } catch (e) {}
   const over = side => lines(data, side) > Math.max(FREE_REPERTOIRE_LINES, lines(had, side));
   if ((over('white') || over('black')) && !(await planOf(env, user)).pro)
     return json({ error: `Free accounts can save ${FREE_REPERTOIRE_LINES} lines for each colour. Get Pro for unlimited lines.`, limit: true, kind: 'repertoire' }, 402);
-  await env.DB.prepare('INSERT INTO repertoire (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
-    .bind(user.id, JSON.stringify(data), now()).run();
-  return json({ ok: true });
+  const updated = Math.max(now(), old ? old.updated_at + 1 : 0);
+  const r = await env.DB.prepare('INSERT INTO repertoire (user_id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at WHERE ?4 IS NULL OR updated_at = ?4')
+    .bind(user.id, JSON.stringify(data), updated, Number.isInteger(base) ? base : null).run();
+  return r.meta.changes ? json({ ok: true, updated }) : stale();
 }
 // ------------------------------------------------------------ play friends online (invite link, polling)
 // Moves are checked here with chessops. Clocks start once both players have made their first move.
@@ -4501,7 +4509,7 @@ async function extraStats(env, userId) {
       for (const r of results) {
         const [pl, gm] = await Promise.all([
           env.DB.prepare('SELECT p.user_id, u.username FROM tournament_players p JOIN users u ON u.id = p.user_id WHERE p.t_id = ?').bind(r.id).all(),
-          env.DB.prepare('SELECT tg.white_id, tg.black_id, o.status, o.result FROM tournament_games tg LEFT JOIN online_games o ON o.id = tg.game_id WHERE tg.t_id = ?').bind(r.id).all(),
+          env.DB.prepare(`SELECT tg.white_id, tg.black_id, o.status, o.result, ${LATE_SQL} FROM tournament_games tg JOIN tournaments t ON t.id = tg.t_id LEFT JOIN online_games o ON o.id = tg.game_id WHERE tg.t_id = ?`).bind(r.id).all(),
         ]);
         const S = tourStandings(pl.results, gm.results);
         if (S.length && S[0].played && S.some(p => p.rank === 1 && p.id === userId)) won++;
@@ -4936,7 +4944,7 @@ async function contactSend(request, env) {
   const ipHash = (await sha256('contact:' + (request.headers.get('cf-connecting-ip') || 'unknown'))).slice(0, 32), t = now();
   const topic = ['help', 'payment', 'refund', 'bug', 'idea', 'other'].includes(b.topic) ? b.topic : 'other';
   // The same message again is a re-send after a lost answer (its Turnstile token is used up by then): it's already here.
-  const same = 'SELECT 1 FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ?', sameIs = [ipHash, t - 86400000, topic, message];
+  const same = 'SELECT 1 FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ?', sameIs = [ipHash, t - 86400000, topic, message, replyTo || null];
   if (await env.DB.prepare(same).bind(...sameIs).first()) return json({ ok: true });
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM contact_messages WHERE ip_hash = ? AND t > ?').bind(ipHash, t - 86400000).first();
   if (n.n >= 5) return err('You’ve sent a lot of messages today. Please try again tomorrow.', 429);

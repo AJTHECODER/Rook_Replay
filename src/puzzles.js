@@ -116,6 +116,7 @@ async function sendWaiting() {
   let some = stale;
   try { for (const item of waiting()) if (!onTheWay.has(item.id)) { if (!await sendItem(item)) break; some = true; } } finally { sending = false; }
   showWaiting();
+  if (some && $('my-delta').textContent === 'not saved yet') $('my-delta').textContent = '';
   if (some) try { await loadMe(); renderStats(); survivalTop(); loadDailyStreak(); } catch (e) { if (stale) { clearTimeout(waitTimer); waitTimer = setTimeout(sendWaiting, 10000); } }
 }
 window.addEventListener('online', () => { if (stats && !guest) sendWaiting(); });

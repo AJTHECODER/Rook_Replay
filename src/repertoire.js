@@ -27,8 +27,9 @@ let selected = null, targets = new Map(), hintSq = null;
 // Saving replaces everything the account has, so nothing is sent before the account's own lines have been loaded: after a
 // failed load this page may know none of them. Each change also waits in `todo` until it is saved, here and in the
 // browser's copy, and is made again on what the account has when that is loaded.
+// base: the account's version these lines come from. If another tab or device saved since, they are loaded again first.
 //   { add: [colour, line] }, { del: [colour, moves] }, { card: [key, card] }
-let todo = [], loaded = false, sending = false, saveTimer = null;
+let todo = [], loaded = false, base = 0, sending = false, saveTimer = null;
 const lineKey = l => l.moves.join(' ');
 function apply(c) {
   if (c.add) { const [color, line] = c.add; if (!R[color].some(l => lineKey(l) === lineKey(line))) R[color].push(line); }
@@ -54,7 +55,7 @@ async function loadAccount() {
     if (r.ok) {
       const j = await r.json();
       if (j.data) R = Object.assign({ white: [], black: [], cards: {} }, j.data);
-      todo.forEach(apply); loaded = true; keep(); note('');
+      base = j.updated || 0; todo.forEach(apply); loaded = true; keep(); note('');
       if (todo.length) saveSoon(0);
       return true;
     }
@@ -71,8 +72,9 @@ async function save() {
     if (!todo.length) return;
     const n = todo.length;
     let r = null, j = {};
-    try { r = await fetch('/api/repertoire', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: R }) }); j = await r.json().catch(() => ({})); } catch (e) {}
-    if (r && r.ok) { todo = todo.slice(n); keep(); note(''); if (todo.length) saveSoon(500); }
+    try { r = await fetch('/api/repertoire', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: R, base }) }); j = await r.json().catch(() => ({})); } catch (e) {}
+    if (r && r.ok) { base = j.updated; todo = todo.slice(n); keep(); note(''); if (todo.length) saveSoon(500); }
+    else if (r && r.status === 409) { loaded = false; if (await loadAccount() && !D) { render(); renderSide(); } }
     else if (r && r.status === 401) note('Not saved yet: you are logged out. Log in again and it will be saved.');
     else if (r && r.status < 500) { // the account can't take it, for example over the Free plan's number of lines: back to what it has
       todo = []; loaded = false;
