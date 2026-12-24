@@ -3441,6 +3441,15 @@ async function reviewedList(env, user) {
   const { results: full } = await env.DB.prepare('SELECT game_id FROM review_counts WHERE user_id = ? AND counts IS NOT NULL').bind(user.id).all();
   return json({ ids: results.map(r => r.game_id), full: full.map(r => r.game_id) });
 }
+// The player's own games with brilliant moves, newest first (the total on Stats and Profile, game by game).
+async function brilliantGames(env, user) {
+  await ensureReviewed(env); await ensureExtraTables(env);
+  const { results } = await env.DB.prepare(
+    `SELECT g.id, g.variant, g.preset, g.result, g.opening, g.created_at, g.extra, n.name, rc.brilliant
+     FROM review_counts rc JOIN games g ON g.id = rc.game_id AND g.user_id = rc.user_id LEFT JOIN game_names n ON n.game_id = g.id
+     WHERE rc.user_id = ? AND rc.brilliant > 0 ORDER BY g.created_at DESC, g.id DESC`).bind(user.id).all();
+  return json({ games: results.map(({ extra, ...g }) => ({ ...g, opponent: opponentOf(extra) })) });
+}
 async function reviewedMark(request, env, user) {
   await ensureReviewed(env);
   const b = await readJson(request);
@@ -3653,6 +3662,7 @@ async function handleApi(request, env, path) {
   if (path === '/api/blindfold/result' && method === 'POST') return blindfoldResult(request, env, user);
   if (path === '/api/reviewed' && method === 'GET') return reviewedList(env, user);
   if (path === '/api/reviewed' && method === 'POST') return reviewedMark(request, env, user);
+  if (path === '/api/brilliant-games' && method === 'GET') return brilliantGames(env, user);
   if (path === '/api/games' && method === 'GET') return listGames(env, user);
   const gm = path.match(/^\/api\/games\/(\d+)$/);
   if (gm && method === 'GET') return getGame(env, user, gm[1]);
