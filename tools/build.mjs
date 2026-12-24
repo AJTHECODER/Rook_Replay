@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, stat
 import { createHash } from 'crypto';
 import { choices } from './islands.mjs';
 import { SIDES, sidePage, sidePages, sideSwitch } from './sides.mjs';
+import { LANGUAGE_PAGES, buildLanguages, withLanguages } from './languages.mjs';
 
 // Install-as-app tags (manifest, icons, service worker, Install button), added to every page.
 const PWA_HEAD = readFileSync('../src/pwa-head.html', 'utf8');
@@ -130,6 +131,9 @@ await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',
   target: ['es2022'], nodePaths: [new URL('./node_modules', import.meta.url).pathname], logLevel: 'error',
 });
+// Hindi and Tamil for the pages that come in them (src/i18n).
+buildLanguages();
+for (const f of LANGUAGE_PAGES) writeFileSync('../public/' + f, withLanguages(readFileSync('../public/' + f, 'utf8')));
 mkdirSync('../public/engine', { recursive: true });
 for (const f of ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm']) copyFileSync('node_modules/stockfish/bin/' + f, '../public/engine/' + f);
 mkdirSync('../public/engine/fairy', { recursive: true });
