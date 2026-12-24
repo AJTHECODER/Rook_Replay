@@ -42,7 +42,7 @@ const paramsFor = elo => {
 };
 const PARAMS = GRID.map(paramsFor);
 // Winning chances (0 to 1) for the side to move. A mate counts like being ten pawns up.
-const chance = s => 1 / (1 + Math.exp(-0.00368208 * (s.type === 'mate' ? (s.value > 0 ? 1000 : -1000) : Math.max(-1000, Math.min(1000, s.value)))));
+export const chance = s => 1 / (1 + Math.exp(-0.00368208 * (s.type === 'mate' ? (s.value > 0 ? 1000 : -1000) : Math.max(-1000, Math.min(1000, s.value)))));
 
 const losses = seen => { const w = seen.map(l => chance(l.score)), best = Math.max(...w); return w.map(x => best - x); };
 // How much a player is drawn to each of Stockfish's moves, and to all the other legal moves together (rest).
