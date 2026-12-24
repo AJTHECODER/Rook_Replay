@@ -96,6 +96,15 @@ html:is([data-board="deck"], [data-board="storm"], [data-board="night"], [data-b
 .choice .btn.primary::after { content:""; position:absolute; inset:-30vh 0 0; } #last-game { position:relative; z-index:1; display:inline-block; margin-top:10px; padding:4px 8px; font-weight:800; } #last-game[hidden] { display:none; }
 .choice > svg { transition:translate .15s; } .choice:hover > svg { translate:0 -5px; }
 @media (prefers-reduced-motion:reduce) { .choice > svg { transition:none; } }
+/* The speaker button and the music's volume (tools/music.mjs). */
+header.top { position:relative; }
+#cb-music[hidden], #music-panel[hidden] { display:none !important; }
+#music-btn { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:none; color:var(--text); cursor:pointer; } #music-btn:hover { background:var(--panel); }
+#music-btn .on, #music-btn[aria-pressed="true"] .off { display:none; } #music-btn[aria-pressed="true"] .on { display:inline; }
+#music-panel { position:absolute; z-index:60; right:0; max-width:100%; top:calc(100% + 4px); width:270px; padding:12px 14px; border:1px solid var(--line); border-radius:16px; background:var(--panel); color:var(--text); box-shadow:0 12px 32px rgba(0,0,0,.25); text-align:left; font:600 15px/1.35 var(--body); } #cb-nav #music-panel { right:8px; }
+#music-panel .vol { display:flex; align-items:center; gap:8px; } #music-panel .vol button { flex:none; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:var(--panel2); color:var(--text); font:800 24px/1 var(--body); cursor:pointer; }
+#music-panel input { accent-color:var(--accent); margin:0; } #music-vol { flex:1; min-width:0; width:100%; height:44px; padding:0; }
+#music-panel label { display:flex; align-items:center; gap:10px; min-height:44px; margin:4px 0 0; color:var(--text); font:inherit; cursor:pointer; } #music-all { flex:none; width:22px; height:22px; } #music-panel p { margin:-6px 0 2px 32px; color:var(--muted); font-size:13px; }
 @media (max-width:640px) {
   .choose { padding:8px 14px 14px; } .choose > h1 { margin:0; font-size:min(27px, 7.4vw, 4.4vh); } .choose > .note { margin-top:min(2vh, 16px) !important; font-size:14px !important; } .sun { display:none; }
   .choices { flex-direction:column; align-items:center; gap:min(1.6vh, 14px); } .choice { flex:none; width:100%; max-width:360px; } .choice > svg { height:18vh; }

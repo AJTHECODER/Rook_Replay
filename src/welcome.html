@@ -65,6 +65,7 @@ footer a { color:var(--muted); }
     .grid { grid-template-columns:1fr 1fr; }
   .yt { flex-direction:column; text-align:center; }
 }
+@media (max-width:400px) { header.top { margin:0 -10px; gap:4px; } header.top nav { gap:2px !important; } .brand { font-size:21px; gap:6px; } .brand svg { width:30px !important; height:30px !important; } .top .btn { padding:9px 11px; font-size:14px; } }
 @media (max-width:520px) { .grid { grid-template-columns:1fr; } .top .login-only { display:none; } }
 .choose > .note { position:relative; margin:min(3vh, 24px) 0 0; font-size:15px; font-weight:700; color:var(--note); } .note a { color:inherit; }
 .game { display:grid; grid-template-columns:minmax(0, 460px) minmax(0, 1fr); gap:52px; align-items:center; }
@@ -93,6 +94,7 @@ footer a { color:var(--muted); }
 <header class="top">
   <a class="brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg>CheckBlitz</a>
   <nav style="display:flex;gap:10px">
+    <!--MUSIC-->
     <a class="btn" href="/login">Log in</a>
   </nav>
 </header>
