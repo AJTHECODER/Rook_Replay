@@ -19,7 +19,7 @@ const BASICS = ['hangingPiece', 'mateIn1', 'fork', 'backRankMate', 'pin', 'mateI
 
 const today = todayKey(), dayNo = Math.floor(Date.parse(today) / 86400000);
 let D = null;              // what the server knows about this player (see trainingData in worker.js)
-let plan = null, results = {}, rep = null, ctl = null;
+let plan = null, results = {}, rep = null, repBase = 0, ctl = null;
 
 document.head.insertAdjacentHTML('beforeend', `<style>${MINI_CSS}</style>`);
 
@@ -85,7 +85,7 @@ async function choose() {
 }
 
 async function loadRepertoire() {
-  try { rep = (await api('/api/repertoire')).data; } catch (e) { rep = null; }
+  try { const j = await api('/api/repertoire'); rep = j.data; repBase = j.updated || 0; } catch (e) { rep = null; }
   if (rep && !rep.cards) rep.cards = {};
 }
 const openings = () => rep ? new Map([...answersIn(rep, 'white'), ...answersIn(rep, 'black')]) : new Map();
@@ -170,7 +170,7 @@ async function load(item) {
     return {
       pz: { fen: makeFen(positions[positions.length - 1].toSetup()), moves: [a.answer] }, opts: { solverFirst: true },
       title: a.name || 'Your opening', why: line || 'The first move', prompt: 'Which move is in your repertoire?', after: () => '',
-      save: async ok => { await loadRepertoire(); if (!rep) return; rep.cards[item.id] = nextCardState(rep.cards[item.id], ok); await api('/api/repertoire', { data: rep }, 'PUT'); },
+      save: async ok => { await loadRepertoire(); if (!rep) return; rep.cards[item.id] = nextCardState(rep.cards[item.id], ok); await api('/api/repertoire', { data: rep, base: repBase }, 'PUT'); },
     };
   }
   const p = (await loadBand(item.n)).find(x => x.id === item.id); if (!p) return null;

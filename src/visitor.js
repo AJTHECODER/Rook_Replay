@@ -9,15 +9,22 @@ export async function carryOver() {
   if (localLadder() >= 0) send.ladder = localLadder();
   if (Array.isArray(days) && days.length) send.days = days.slice(-10);
   if (puzzles.rating) { send.rating = puzzles.rating; send.survival = puzzles.survival_best || 0; }
-  if (!Object.keys(send).length) return false;
+  const sprints = ['3', '5'].filter(m => puzzles[`rush${m}_best`] > 0);
+  if (!Object.keys(send).length && !sprints.length) return false;
   try {
     // owner: whose progress this browser holds (src/pwa-head.html). Another player's must not go to this one.
     send.owner = localStorage.getItem('cb-owner') || '';
     const r = await fetch('/api/visitor', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(send) });
     if (!r.ok || !(await r.json()).ok) return false;
     // Their best Sprint scores go the way any Sprint score goes.
-    for (const mode of ['3', '5']) if (puzzles[`rush${mode}_best`] > 0) await fetch('/api/puzzles/rush', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, score: puzzles[`rush${mode}_best`] }) }).catch(() => {});
+    // One that doesn't arrive stays here for the next time.
+    const left = {};
+    for (const mode of sprints) {
+      const score = puzzles[`rush${mode}_best`], a = await fetch('/api/puzzles/rush', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, score }) }).catch(() => null);
+      if (!a || a.status >= 500 || a.status === 429) left[`rush${mode}_best`] = score;
+    }
     for (const k of [LADDER_KEY, 'cb-guest-daily', 'cb-guest-puzzles']) localStorage.removeItem(k);
+    if (Object.keys(left).length) localStorage.setItem('cb-guest-puzzles', JSON.stringify(left));
     return true;
   } catch (e) { return false; }
 }

@@ -2060,13 +2060,13 @@ async function saveGameToServer() {
         renderMyRating();
       } else if (!state.find) flash('Game saved to your stats.');
       loadProgress(); questNews();
-    } else failed(r.status === 401 ? 'You are logged out: <a href="/login">log in</a> and it will be saved.' : r.status === 429 ? 'You’ve saved a lot of games today. Please try again tomorrow.' : 'Something went wrong on the server.');
+    } else failed(r.status === 401 ? `You are logged out: <a href="/login?login=1&next=${encodeURIComponent(location.pathname + location.search)}">log in</a> and it will be saved.` : r.status === 429 ? 'You’ve saved a lot of games today. Please try again tomorrow.' : 'Something went wrong on the server.');
   } catch (e) { failed('Check your internet connection.'); }
 }
 
 // Games that couldn't be saved before, from this page or an earlier one.
 async function sendKept() {
-  const done = await sendUnsaved(me.id);
+  const done = await sendUnsaved(me);
   if (!done.length) return;
   const mine = done.find(g => g.key === state.saveKey);
   if (mine && derived.outcome) {
@@ -2550,11 +2550,13 @@ function noteInput() {
   if (notePending && (notePending.rv !== rv || notePending.ply !== ply)) notePending.save(); // a note on another move is still waiting: save it first
   const send = async () => {
     notePending = null;
+    let hidden = false;
     try {
       const r = await fetch(`/api/games/${rv.gameId}/notes`, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ply, text }) });
-      $('rv-notes-status').textContent = r.ok ? 'Saved' : 'Could not save';
+      hidden = r.ok && (await r.json()).hidden;
+      $('rv-notes-status').textContent = hidden ? 'Saved for you. If you share this game, others won’t see this note: it looks like it has a rude word, a link or a phone number in it.' : r.ok ? 'Saved' : 'Could not save';
     } catch (e) { $('rv-notes-status').textContent = 'Offline — not saved'; }
-    setTimeout(() => { $('rv-notes-status').textContent = ''; }, 1500);
+    setTimeout(() => { $('rv-notes-status').textContent = ''; }, hidden ? 8000 : 1500);
   };
   notePending = { rv, ply, save: send };
   noteTimer = setTimeout(send, 600);
