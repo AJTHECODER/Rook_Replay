@@ -33,6 +33,7 @@ export const SIDES = {
         ['/analysis', '🔬', 'Analysis board'],
         ['/board?explorer=1', '📂', 'Import a game'],
         ['/games', '🏛️', 'Famous games'],
+        ['/games/guess', '🤔', 'Guess the move'],
         ['/database', '🗄', 'Database'],
         ['/report', '📊', 'Weekly report'],
       ]],
@@ -45,6 +46,7 @@ export const SIDES = {
         ['/board', '🤖', 'Play a bot'],
         ['/find-my-elo', '🪞', 'Find my Elo'],
         ['/story', '⛵', 'Story mode'],
+        ['/legends', '🎩', 'Play a legend'],
         ['/ladder', '🪜', 'Bot ladder'],
         ['/challenge', '🏁', 'Weekly challenge'],
         ['/bughouse', '♞', 'Bughouse'],
@@ -54,6 +56,7 @@ export const SIDES = {
         ['/clubs', '🛡️', 'Clubs'],
         ['/rooms', '💬', 'Rooms'],
         ['/tournaments', '🏆', 'Friend tournaments'],
+        ['/holiday', '⛄', 'Holiday tournament'],
         ['/clock', '⏱', 'Chess clock'],
       ]],
       ['Puzzles', [
@@ -76,7 +79,8 @@ const link = ([href, icon, name]) => `<a href="${href}"><span class="ic">${icon}
 
 // For src/nav.html: the School / Just play switch, and which side each page is on.
 export const sideSwitch = () => `<div class="nv-switch">${Object.entries(SIDES).map(([id, s]) => `<a href="${s.path}" data-to="${id}">${s.name}</a>`).join('')}</div>`;
-export const sidePages = () => JSON.stringify(Object.fromEntries(Object.entries(SIDES).map(([id, s]) => [id, [s.path, ...s.groups.flatMap(g => g[1].map(i => i[0]))]])));
+// A page below /games/ is on the side of /games already, so it isn't listed again (this list is in every page of the site).
+export const sidePages = () => JSON.stringify(Object.fromEntries(Object.entries(SIDES).map(([id, s]) => [id, [s.path, ...s.groups.flatMap(g => g[1].map(i => i[0])).filter(p => !p.startsWith('/games/'))]])));
 // For src/side.html: everything on one side.
 export const sidePage = id => {
   const { name, text, groups: [[first, [big, ...rest]], ...more] } = SIDES[id];
