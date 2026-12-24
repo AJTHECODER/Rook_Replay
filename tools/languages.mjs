@@ -1,0 +1,60 @@
+// Hindi and Tamil: turns src/i18n/phrases.mjs into one file of words for each language, and adds the language choice to the
+// pages listed here. Every other page is untouched.
+import { createHash } from 'crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { LANGUAGES, PHRASES } from '../src/i18n/phrases.mjs';
+
+// index.html is the board. A page belongs here only when all of it is translated.
+export const LANGUAGE_PAGES = ['home.html', 'welcome.html', 'learning.html', 'playing.html', 'login.html', 'index.html'];
+const NOTES = { '/learning': '(note on the School list)', '/playing': '(note on the Just play list)', part: '(note on parts that are still English)' };
+
+const OPEN = '\u0001', SHUT = '\u0002';
+const literal = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// "Free. [Log in] now" -> the English as lang.js reads it from the page: the bracket marks, without numbers.
+const key = s => s.replace(/\[([^\]]*)\]/g, (_, w) => OPEN + w + SHUT);
+// ... and the translation, where every bracket carries its number.
+const marked = s => { let n = 0; return s.replace(/\[(?:(\d):)?([^\]]*)\]/g, (_, i, w) => { n++; return OPEN + (i || n) + w + SHUT; }); };
+const slots = s => [...s.matchAll(/\{\d=?\}/g)].map(m => m[0]).sort().join();
+
+export const phrases = Object.entries(PHRASES).flatMap(([group, list]) => list.map(([en, ...rest]) => ({ group, en, ...Object.fromEntries(Object.keys(LANGUAGES).map((l, i) => [l, rest[i]])) })));
+export function wordsFor(lang) {
+  const exact = new Map(), patterns = [], notes = {};
+  for (const p of phrases) {
+    const t = p[lang], say = why => { throw new Error(`src/i18n/phrases.mjs, "${p.en}" (${lang}): ${why}`); };
+    if (!t || !t.trim()) say('no translation');
+    if (slots(t) !== slots(p.en)) say('the {1} parts differ from the English');
+    if ((t.match(/\[/g) || []).length !== (p.en.match(/\[/g) || []).length) say('the [ ] parts differ from the English');
+    const place = Object.keys(NOTES).find(k => NOTES[k] === p.en);
+    if (place) { notes[place] = t; continue; }
+    const k = key(p.en);
+    if (/\{\d/.test(k)) {
+      const parts = k.split(/\{(\d)(=?)\}/), raw = [];
+      let re = '^';
+      for (let i = 0; i < parts.length; i += 3) { re += literal(parts[i]); if (i + 1 < parts.length) { if (+parts[i + 1] !== i / 3 + 1) say('number the {1} parts in order'); re += '(.+?)'; raw.push(!!parts[i + 2]); } }
+      patterns.push([re + '$', raw, marked(t), parts.filter((_, i) => i % 3 === 0).join('').length]);
+    } else {
+      if (exact.has(k)) say('listed twice');
+      exact.set(k, marked(t));
+    }
+  }
+  patterns.sort((a, b) => b[3] - a[3]); // the most exact pattern first
+  return { exact: [...exact], patterns: patterns.map(p => p.slice(0, 3)), notes };
+}
+
+const LATIN = { head: '"Baloo 2",', body: 'Nunito,' }, REST = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+const RANGE = { hi: 'U+0900-097F,U+200C-200D,U+25CC', ta: 'U+0B80-0BFF,U+0964-0965,U+200C-200D,U+25CC' };
+let HEAD = '';
+export function buildLanguages() {
+  mkdirSync('../public/data/lang', { recursive: true });
+  const langs = {};
+  for (const [id, l] of Object.entries(LANGUAGES)) {
+    const js = `window.CB_WORDS=${JSON.stringify(wordsFor(id))};\n`;
+    writeFileSync(`../public/data/lang/${id}.js`, js);
+    // The number in the address changes with the words, so nobody keeps old ones.
+    langs[id] = { name: l.name, words: `/data/lang/${id}.js?v=${createHash('sha256').update(js).digest('hex').slice(0, 10)}` };
+  }
+  const fonts = Object.entries(LANGUAGES).map(([id, l]) => `@font-face { font-family:"${l.family}"; src:url(/data/fonts/${l.font}) format("woff2"); font-weight:400 800; font-display:swap; unicode-range:${RANGE[id]}; }
+[lang="${id}"]:not(button) { --head:${LATIN.head}"${l.family}",${REST}; --body:${LATIN.body}"${l.family}",${REST}; }`).join('\n');
+  HEAD = `<style>\n${readFileSync('../src/i18n/lang.css', 'utf8').replace('__FONTS__', () => fonts)}</style>\n<script>\n${readFileSync('../src/i18n/lang.js', 'utf8').replace('__LANGS__', () => JSON.stringify(langs))}</script>\n`;
+}
+export const withLanguages = html => html.replace('</head>', () => HEAD + '</head>');

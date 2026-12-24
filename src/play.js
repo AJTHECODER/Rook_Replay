@@ -172,7 +172,8 @@ function render() {
   const over = S.status === 'finished' || S.status === 'aborted';
   $('over').hidden = !over;
   $('tour-link').hidden = !S.tournament;
-  if (S.tournament) $('tour-link').innerHTML = `${S.tournament.battle ? '⚔️ Team battle' : '🏆 Tournament'} game: <a href="/tournaments/${esc(S.tournament.id)}">${esc(S.tournament.name)}</a>${over ? ` · <b>see the ${S.tournament.battle ? 'score' : 'standings'}</b>` : ''}`;
+  if (S.tournament && S.tournament.arena) $('tour-link').innerHTML = `⛄ <a href="/holiday">${esc(S.tournament.name)}</a>`;
+  else if (S.tournament) $('tour-link').innerHTML = `${S.tournament.battle ? '⚔️ Team battle' : '🏆 Tournament'} game: <a href="/tournaments/${esc(S.tournament.id)}">${esc(S.tournament.name)}</a>${over ? ` · <b>see the ${S.tournament.battle ? 'score' : 'standings'}</b>` : ''}`;
   // A room challenge is answered in the room, so its link isn't for sending to others.
   if (S.room) {
     $('invite').hidden = true;
@@ -185,10 +186,10 @@ function render() {
     $('over-text').textContent = S.status === 'aborted' ? 'Game aborted.' :
       `${r === '1/2-1/2' ? 'Draw' : (r === '1-0') === (me === 'white') && me ? 'You won! 🎉' : me ? 'You lost.' : (r === '1-0' ? 'White won' : 'Black won')} — ${S.termination}${S.status === 'finished' && S.you && !S.guest ? ' · saved to your Stats' : ''}`;
     // One quiet offer of an account, only once a game has been played.
-    $('b-new').hidden = S.guest;
     $('keep').hidden = !(S.guest && S.status === 'finished' && S.moves.length > 1);
     $('keep-a').href = loginLink(`signup=1&${/^[A-Za-z0-9_-]{3,20}$/.test(S[them()] || '') ? `ref=${S[them()]}&` : ''}`);
     $('b-win').hidden = !won();
+    $('b-next').hidden = !(S.you && S.tournament && S.tournament.arena); $('b-new').hidden = S.guest || !$('b-next').hidden;
     $('b-rematch').hidden = !S.you || !!S.tournament; $('b-rematch').textContent = S.rematch ? 'Join the rematch' : 'Rematch';
   }
   $('g-btns').hidden = !(S.status === 'active' && S.you);

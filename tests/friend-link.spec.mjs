@@ -56,6 +56,7 @@ test('a rematch works, and logging in during a game keeps the seat', async ({ pa
   await foolsMate(page, friend);
   await friend.locator('#b-rematch').click();
   await friend.waitForURL(u => u.pathname !== url);
+  await expect(page.locator('#b-rematch')).toHaveText('Join the rematch');
   await expect(friend.locator('#status-text')).toHaveText('Your move');
   await post(friend, '/api/login', { username: member, password: PASSWORD });
   await friend.reload();
@@ -106,6 +107,10 @@ test('the player who sent the link hears that the friend is waiting', async ({ p
   await friend.locator('#b-join').click();
   await expect(friend.locator('#name-bot')).toHaveText('You');
   expect(await (await page.request.get('/api/friends/news')).json()).toMatchObject({ ready: { id, name: 'Your friend' } });
+  // A rematch starts with both players in it, so nobody is waiting to be told.
+  await post(page, `/api/online/${id}/resign`);
+  await post(page, `/api/online/${id}/rematch`);
+  expect(await (await page.request.get('/api/friends/news')).json()).toMatchObject({ ready: null });
 });
 
 test.describe('losing the connection', () => {
