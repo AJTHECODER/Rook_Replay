@@ -10,6 +10,7 @@ import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './o
 import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
 import { useQuota, limitHtml } from './plan.js';
+import { showExplain } from './explain.js';
 import { describeTactic } from './tactics.js';
 import { hangingMap, hanging, pieceValue, see } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
@@ -3156,7 +3157,17 @@ function renderReviewPanel() {
     if (m.cls === 'brilliant') note += `<button class="card-btn" data-card="${rv.idx - 1}">📸 Share this brilliant move as a picture</button>`;
   } else note = 'Start position. Use ▶ or tap a move.';
   $('rv-note').innerHTML = note;
+  renderExplain(rv);
   $('rv-note').onclick = e => { const b = e.target.closest('[data-card]'); if (b) shareBrilliantCard(rv, +b.dataset.card).catch(() => flash('Could not make the picture.')); };
+}
+
+// The questions under a move of normal chess ("Why was my move bad?"), see explain.js.
+function renderExplain(rv) {
+  const i = rv.idx - 1, on = i >= 0 && rv.rules === 'chess', you = rv.mine || reviewIsMine(rv) ? rv.player : null;
+  showExplain($('rv-explain'), on ? [rv.gen, i, rv.flipped, !!(me && me.pro)].join() : '', on ? { ...rv, i, you, pro: !!(me && me.pro) } : null, async pos => {
+    const res = await ensureEngine(rv.variant).search({ variant: VARIANTS[rv.variant].uci, c960: !!VARIANTS[rv.variant].c960, position: 'fen ' + makeFen(pos.toSetup()), skill: 20, limit: false, multipv: 1, ms: 700, depth: null });
+    return res && readSearch(pos, res);
+  });
 }
 
 // ---------------------------------------------------------------- rendering
