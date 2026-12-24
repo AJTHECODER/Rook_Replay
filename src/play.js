@@ -10,6 +10,8 @@ import { openWinCard } from './win-card.js';
 import { boardAfter, premoveTargets, makePremove, promotes, playable, markPremoves, premoveNote } from './premoves.js';
 
 const $ = id => document.getElementById(id);
+// Only when the words change: Safari drops a click if the words on a button are replaced during it.
+const setLabel = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 applyBoardTheme(readSettings().theme);
 const TCS = [['0+0', 'No clock'], ['1+0', '1 min'], ['3+0', '3 min'], ['3+2', '3 + 2'], ['5+0', '5 min'], ['5+3', '5 + 3'], ['10+0', '10 min'], ['10+5', '10 + 5'], ['15+10', '15 + 10'], ['30+0', '30 min']];
@@ -190,12 +192,12 @@ function render() {
     $('keep-a').href = loginLink(`signup=1&${/^[A-Za-z0-9_-]{3,20}$/.test(S[them()] || '') ? `ref=${S[them()]}&` : ''}`);
     $('b-win').hidden = !won();
     $('b-next').hidden = !(S.you && S.tournament && S.tournament.arena); $('b-new').hidden = S.guest || !$('b-next').hidden;
-    $('b-rematch').hidden = !S.you || !!S.tournament; $('b-rematch').textContent = S.rematch ? 'Join the rematch' : 'Rematch';
+    $('b-rematch').hidden = !S.you || !!S.tournament; setLabel($('b-rematch'), S.rematch ? 'Join the rematch' : 'Rematch');
   }
   $('g-btns').hidden = !(S.status === 'active' && S.you);
-  $('b-resign').textContent = S.moves.length < 2 ? 'Abort' : 'Resign';
+  setLabel($('b-resign'), S.moves.length < 2 ? 'Abort' : 'Resign');
   $('b-draw').disabled = S.moves.length < 2 || S.drawOffer === S.you;
-  $('b-draw').textContent = S.drawOffer === S.you ? '½ Draw offered' : '½ Offer draw';
+  setLabel($('b-draw'), S.drawOffer === S.you ? '½ Draw offered' : '½ Offer draw');
   let st;
   if (S.status === 'waiting') st = S.challenge && S.challenge.to ? `Waiting for ${S.challenge.to}…` : S.challenge && !S.challenge.forYou ? 'This challenge is for someone else' : S.creator ? 'Waiting for your friend to join…' : S.room && !S.room.id ? `This challenge is for people in a ${S.room.club ? 'club' : 'room'}` : 'You have been invited';
   else if (S.status === 'active') st = !S.you ? 'Watching' : myTurn() ? (p.isCheck() ? 'Your move — you are in check!' : 'Your move') : `Waiting for ${S[S.you === 'white' ? 'black' : 'white']}…${premoveNote(premoves)}`;
@@ -219,7 +221,7 @@ function chatUpdate() {
   const name = S[them()] || '';
   $('chat-who').hidden = S.guest || S.guests[them()]; // guests have no profile
   $('chat-who').textContent = `Add, block or report ${name}`; $('chat-who').href = '/profile?u=' + encodeURIComponent(name);
-  $('chat-mute').textContent = chatMuted ? '🔈 Show chat' : '🔇 Hide chat';
+  setLabel($('chat-mute'), chatMuted ? '🔈 Show chat' : '🔇 Hide chat');
   $('chat-log').hidden = $('chat-btns').hidden = chatMuted;
   if (chatMuted) return;
   const names = { white: S.white, black: S.black };
@@ -252,10 +254,12 @@ async function poll() {
   // How often to check for the other player's move. Each check is one request to the server, and the free
   // plan allows 100,000 a day, so: quick while waiting for their move (slowing down from 1.2 s to 3 s while
   // nothing changes), every second while pre-moves are waiting, every 4 s on your own move, every 3 s in the lobby and every 10 s in a hidden tab.
+  // After the game only a rematch can still come: less and less often, up to every 10 minutes.
   if (S && S.ver + ':' + S.chatN === lastVer) quiet++; else quiet = 0;
   lastVer = S ? S.ver + ':' + S.chatN : null;
   const theirMove = S && S.status === 'active' && !myTurn();
-  const wait = document.hidden ? 10000 : theirMove && premoves.length ? 1000 : theirMove ? Math.min(3000, 1200 * Math.pow(1.15, quiet)) : S && S.status === 'active' ? 4000 : 3000;
+  const over = S && S.status !== 'active' && S.status !== 'waiting';
+  const wait = over ? Math.min(600000, 3000 * Math.pow(1.1, quiet)) : document.hidden ? 10000 : theirMove && premoves.length ? 1000 : theirMove ? Math.min(3000, 1200 * Math.pow(1.15, quiet)) : S && S.status === 'active' ? 4000 : 3000;
   if (!S || S.status === 'waiting' || S.status === 'active' || (S.status !== 'active' && !S.rematch)) pollT = setTimeout(poll, wait);
 }
 // The link was already used, or the game was cancelled.
@@ -370,7 +374,7 @@ function game() {
   $('b-rematch').onclick = async () => { try { const j = S.rematch ? { id: S.rematch } : await api(`/api/online/${S.id}/rematch`, {}); location.href = '/play/' + j.id; } catch (e) { alert(e.message); } };
   setInterval(renderClocks, 100);
   const title = document.title;
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { document.title = title; poll(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { document.title = title; quiet = 0; poll(); } });
   poll();
   window.__play = { get S() { return S; }, moveUci: u => { const m = parseUci(u); return moveTo(m.from, m.to); }, poll };
 }

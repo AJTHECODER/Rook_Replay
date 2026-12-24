@@ -637,6 +637,8 @@ async function adminDeleteUser(env, admin, id) {
   await ensureSurvival(env);
   await cancelChallenges(env, 'from_id = ?2 OR to_id = ?2', uid);
   await env.DB.batch([
+    // Their games still going are called off, so nobody waits for a move and tournaments can finish.
+    env.DB.prepare("UPDATE online_games SET status = 'aborted', termination = 'Cancelled', updated_at = ?1, ver = ver + 1 WHERE status IN ('waiting', 'active') AND (white_id = ?2 OR black_id = ?2)").bind(now(), uid),
     ...INVITE_REWARDS.map(w => env.DB.prepare(`DELETE FROM ${w.table} WHERE user_id = ?`).bind(uid)),
     env.DB.prepare('UPDATE rooms SET ver = ver + 1, redo = redo + 1 WHERE id IN (SELECT room_id FROM room_members WHERE user_id = ?)').bind(uid),
     // A club goes on with its longest-serving helper, if it has one.
@@ -965,7 +967,7 @@ async function report(env, user, url) {
   const todo = [];
   if (weakest[0] && overall !== null && weakest[0].pct < overall) todo.push({ icon: '🧩', text: `${weakest[0].name} are your weakest tactic (${weakest[0].pct}% solved, against ${overall}% overall). Do the lesson, then 10 puzzles on it.`, link: weakest[0].lesson ? '/lessons?l=' + weakest[0].lesson : '/puzzles?mode=themes&theme=' + weakest[0].theme, label: weakest[0].lesson ? 'Open the lesson' : 'Practise' });
   if (P.week.games && !rv.n) todo.push({ icon: '🔍', text: `You played ${P.week.games} game${P.week.games === 1 ? '' : 's'} this week but reviewed none. Reviewing shows your mistakes and turns them into puzzles.`, link: '/stats', label: 'Your games' });
-  if (mk.n) todo.push({ icon: '🧠', text: `${mk.n} mistake${mk.n === 1 ? '' : 's'} from your games this week ${mk.n === 1 ? 'is' : 'are'} waiting as puzzles.`, link: '/puzzles?mode=mistakes', label: 'My mistakes' });
+  if (mk.n && (await planOf(env, user)).pro) todo.push({ icon: '🧠', text: `${mk.n} mistake${mk.n === 1 ? '' : 's'} from your games this week ${mk.n === 1 ? 'is' : 'are'} waiting as puzzles.`, link: '/puzzles?mode=mistakes', label: 'My mistakes' });
   if (puzzles.tried < 20) todo.push({ icon: '⚡', text: `Only ${puzzles.tried} puzzle${puzzles.tried === 1 ? '' : 's'} this week. Five a day is a great habit for spotting tactics.`, link: '/puzzles', label: 'Puzzles' });
   if (F.lessons < 59) todo.push({ icon: '🎓', text: `You've finished ${F.lessons} of the lessons. The next one only takes a few minutes.`, link: '/lessons', label: 'Lessons' });
   return json({
@@ -1137,7 +1139,7 @@ function challengeWeek(t = Date.now()) {
 }
 async function challengeApi(env, user) {
   const w = challengeWeek();
-  const { results } = await env.DB.prepare(`SELECT g.id, g.user_id, u.username, g.ply_count, g.created_at FROM games g JOIN users u ON u.id = g.user_id
+  const { results } = await env.DB.prepare(`SELECT g.id, g.user_id, u.username, u.role, g.ply_count, g.created_at FROM games g JOIN users u ON u.id = g.user_id
     WHERE g.preset = ? AND g.variant = 'standard' AND g.result = 'win' AND g.created_at >= ? AND g.created_at < ? AND g.extra LIKE '%"rated":true%' AND u.disabled = 0
     ORDER BY g.ply_count, g.created_at`).bind(w.target, w.start, w.end).all();
   const best = new Map();
@@ -1148,7 +1150,7 @@ async function challengeApi(env, user) {
   const { n: games } = user ? await env.DB.prepare(`SELECT COUNT(*) AS n FROM games WHERE user_id = ? AND preset = ? AND variant = 'standard' AND created_at >= ? AND created_at < ? AND extra LIKE '%"rated":true%'`)
     .bind(user.id, w.target, w.start, w.end).first() : { n: 0 };
   return json({
-    week: w.n, start: w.start, end: w.end, target: w.target, elo: parseInt(w.target.slice(1), 10), players: board.length,
+    week: w.n, start: w.start, end: w.end, target: w.target, elo: parseInt(w.target.slice(1), 10), players: board.length, others: [...best.values()].filter(g => g.role !== 'admin').length,
     guest: !user, pro: !!plan.pro, mine, tries: games,
     leaderboard: plan.pro ? board.slice(0, 25) : null,
   });
@@ -1258,7 +1260,7 @@ async function leaderboardsApi(env, user) {
     const { results } = await env.DB.prepare(`SELECT u.username, MIN(g.ply_count) AS ply FROM games g JOIN users u ON u.id = g.user_id
       WHERE g.preset = ? AND g.variant = 'standard' AND g.result = 'win' AND g.created_at >= ? AND g.created_at < ? AND g.extra LIKE '%"rated":true%' AND u.disabled = 0 AND u.role != 'admin'
       GROUP BY u.id ORDER BY ply, MIN(g.created_at) LIMIT 3`).bind(w.target, w.start, w.end).all();
-    challenge = { elo: ch.elo, players: ch.players, top: mark(results.map(r => ({ username: r.username, moves: Math.ceil(r.ply / 2) }))) };
+    challenge = { elo: ch.elo, players: ch.others, top: mark(results.map(r => ({ username: r.username, moves: Math.ceil(r.ply / 2) }))) };
   }
   return json({
     pro: pros.results.map(r => r.username),
@@ -2932,10 +2934,10 @@ function battlePairs(A, B, rounds, apart) {
 async function tourCleanup(env) {
   const t = now(), over = await env.DB.prepare(`${ARENA_SQL} WHERE t.status != 'finished' AND a.ends_at < ? LIMIT 1`).bind(t).first();
   if (over) await arenaState(env, over);
-  // Tournaments of rooms that have ended, and team battles nobody answered or started.
+  // Tournaments of rooms that have ended, and team battles nobody answered or started. A tournament whose room was deleted while it was on has a month to finish.
   const { results } = await env.DB.prepare(`SELECT t.id, t.status, b.t_id AS battle FROM tournaments t LEFT JOIN team_battles b ON b.t_id = t.id LEFT JOIN rooms ra ON ra.id = t.room_id LEFT JOIN rooms rb ON rb.id = b.room_b
     WHERE t.room_id IS NOT NULL AND ((t.status = 'joining' AND (ra.expires_at < ?1 OR rb.expires_at < ?1 OR (b.t_id IS NOT NULL AND t.created_at < ?2)))
-      OR (t.status = 'playing' AND ((b.t_id IS NULL AND ra.expires_at < ?1) OR b.ends_at < ?1))) LIMIT 5`).bind(t, t - BATTLE_WAIT_DAYS * DAY).all();
+      OR (t.status = 'playing' AND ((b.t_id IS NULL AND (ra.expires_at < ?1 OR (ra.id IS NULL AND t.started_at < ?3))) OR b.ends_at < ?1))) LIMIT 5`).bind(t, t - BATTLE_WAIT_DAYS * DAY, t - ROOM_DAYS * DAY).all();
   for (const x of results) {
     const full = await loadTour(env, x.id);
     if (x.status === 'joining') { await deleteTour(env, x.id); await touchTour(env, full); }
@@ -3445,7 +3447,7 @@ async function ensureMistakes(env) {
 }
 const MUCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/;
 const FEN_RE = /^[1-8pnbrqkPNBRQK\/]{15,90} [wb] [-A-Ha-hKQkq]{1,6} (-|[a-h][36])( \d+ \d+)?$/;
-function cleanMistake(m) {
+function cleanMistake(m, game) {
   if (!m || typeof m !== 'object') return null;
   const fen = String(m.fen || '').trim();
   if (!FEN_RE.test(fen)) return null;
@@ -3463,19 +3465,21 @@ function cleanMistake(m) {
     played: txt(m.played, 6), playedSan: txt(m.playedSan, 12), bestSan: txt(m.bestSan, 12),
     cls: m.cls === 'blunder' ? 'blunder' : 'mistake', loss: Math.max(0, Math.min(100, Math.round(+m.loss || 0))),
     moveNo: Math.max(1, Math.min(999, parseInt(m.moveNo, 10) || 1)), color: m.color === 'black' ? 'black' : 'white',
-    label: txt(m.label, 120), date: Math.max(0, parseInt(m.date, 10) || now()), variant: txt(m.variant, 24),
+    label: txt(m.label, 120), game, date: Math.max(0, parseInt(m.date, 10) || now()), variant: txt(m.variant, 24),
   };
   return { posKey: posKey.split(' ').slice(0, 4).join(' '), data: JSON.stringify(data) };
 }
 async function mistakesSave(request, env, user) {
   await ensureMistakes(env);
   const b = await readJson(request);
-  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 40).map(cleanMistake).filter(Boolean);
+  const game = typeof b.game === 'string' ? b.game.slice(0, 24) : undefined; // which game was reviewed
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 40).map(m => cleanMistake(m, game)).filter(Boolean);
   if (!items.length) return json({ added: 0, repeated: 0, total: await mistakesCount(env, user) });
   const total0 = await mistakesCount(env, user);
   let added = 0, repeated = 0;
   for (const it of items) {
-    const ex = await env.DB.prepare('SELECT id FROM mistakes WHERE user_id = ? AND pos_key = ?').bind(user.id, it.posKey).first();
+    const ex = await env.DB.prepare('SELECT id, data FROM mistakes WHERE user_id = ? AND pos_key = ?').bind(user.id, it.posKey).first();
+    if (ex && game && JSON.parse(ex.data).game === game) continue; // the same game reviewed again: what was practised stays
     if (ex) {
       // The same mistake again in a new game: back to the start of the queue.
       await env.DB.prepare('UPDATE mistakes SET data = ?, box = 0, due_at = ?, repeats = repeats + 1 WHERE id = ?').bind(it.data, now(), ex.id).run();
@@ -4450,7 +4454,7 @@ async function logError(env, kind, path, message, detail, ua, userId) {
   try {
     if (!env.DB) return;
     message = String(message || 'Unknown error').slice(0, 300); detail = detail ? String(detail).slice(0, 1500) : null;
-    path = String(path || '').replace(/\?.*$/, '').replace(/^\/(play|g|games|tournaments|rooms?|clubs?|api\/rooms)\/[^/]+/, '/$1/…').slice(0, 120);
+    path = String(path || '').replace(/\?.*$/, '').replace(/^\/(play|g|games|tournaments|rooms?|clubs?|api\/(?:rooms|online|games|tournaments|battles|mistakes))\/[^/]+/, '/$1/…').slice(0, 120);
     const sig = (await sha256([kind, path, message].join('|'))).slice(0, 24), t = now();
     await env.DB.prepare(ERRORS_TABLE).run();
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM errors').first();

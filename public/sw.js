@@ -1,7 +1,7 @@
 // CheckBlitz service worker: lets the site install as an app and keeps working without internet.
 // Pages: network first (so logins and updates always win), saved copy when offline.
 // Engines and puzzle data: kept after the first download. API calls: never cached.
-const VERSION = 'f33f54c06362';
+const VERSION = '8ad9c819d5b9';
 const PAGES = 'rr-pages-v1';
 const ASSETS = 'rr-assets-' + VERSION;
 const PRECACHE = [
@@ -22,7 +22,7 @@ self.addEventListener('activate', e => {
 const OFFLINE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CheckBlitz · offline</title><body style="font-family:system-ui;background:#fff6e2;color:#123a5c;padding:32px;max-width:520px;margin:auto">
 <h2>♜ You're offline</h2><p>This page hasn't been opened on this device yet, so there's no saved copy.
-Open it once while you're online and it will work offline next time.</p><p><a href="/" style="color:#0e6f82">Go to the main page</a></p></body>`;
+Open it once while you're online and it will work offline next time.</p><p><a href="/board" style="color:#0e6f82">Go to the board</a></p></body>`;
 
 async function pageFirst(request) {
   const url = new URL(request.url);
@@ -37,6 +37,7 @@ async function pageFirst(request) {
     return res;
   } catch (e) {
     const c = await caches.open(PAGES);
+    if (url.pathname === '/' && await c.match(url.origin + '/board')) return Response.redirect('/board'); // the opening screen isn't kept, but the board works offline
     return (await c.match(key)) ||
       new Response(OFFLINE, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } });
   }

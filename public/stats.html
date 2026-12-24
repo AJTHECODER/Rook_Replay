@@ -527,7 +527,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
       el.textContent = '🔥 ' + p.streak; el.classList.toggle('cold', !p.todayDone);
       el.title = p.streak + '-day streak' + (p.todayDone ? '' : ', play today to keep it going');
     }).catch(function () {});
-  }).catch(function () { document.getElementById('nv-login').hidden = false; });
+  }).catch(function (status) { if (status === 401) document.getElementById('nv-login').hidden = false; }); // not when the internet is away: they may be logged in
 })();
 </script>
 
@@ -768,7 +768,11 @@ async function api(url) {
     const left = Math.max(0, W.end - Date.now()), d = Math.floor(left / 86400000), h = Math.floor(left / 3600000) % 24;
     $('wnote').textContent = `Points = wins + ½ × draws against the bots since Monday. Starts again in ${d ? d + ' day' + (d === 1 ? '' : 's') + ' ' : ''}${h} hour${h === 1 ? '' : 's'}.`;
   } catch (e) { lbTab(false); }
-})();
+})().catch(e => {
+  if (!(e instanceof TypeError) || navigator.onLine) throw e;
+  const p = document.createElement('p'); p.setAttribute('role', 'status'); p.textContent = 'No internet connection. Check it and open this page again.';
+  document.querySelector('h1').after(p);
+});
 </script>
 </body>
 </html>

@@ -13,7 +13,7 @@ export const puzzleBand = r => Math.min(2900, Math.max(400, Math.floor(r / 100) 
 export function loadBand(b) {
   b = puzzleBand(b);
   if (!bandFiles.has(b)) bandFiles.set(b, fetch(`/data/puzzles/r${String(b).padStart(4, '0')}.json`).then(r => r.json())
-    .then(list => list.map(p => ({ id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4] ? p[4].split(' ') : [], band: b }))).catch(() => []));
+    .then(list => list.map(p => ({ id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4] ? p[4].split(' ') : [], band: b }))).catch(() => { bandFiles.delete(b); return []; })); // not loaded: try again next time
   return bandFiles.get(b);
 }
 export async function pickNear(target, avoid = new Set()) {
