@@ -1,8 +1,8 @@
 // Chess rules and chess knowledge that were wrong once: Chess960 castling, impossible positions, hints, names of openings, PGN.
 import { test, expect, newAccount, asGuest, post, square, tap } from './helpers.mjs';
-import { loadSrc } from '../tools/load-src.mjs';
-import { Chess } from '../tools/node_modules/chessops/dist/chess.js';
-import { parseFen } from '../tools/node_modules/chessops/dist/fen.js';
+import { loadSrc } from './load-src.mjs';
+import { Chess } from 'chessops/chess';
+import { parseFen } from 'chessops/fen';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const TWO_QUEENS = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNQQKBNR w KQkq - 0 1'; // and all eight pawns
