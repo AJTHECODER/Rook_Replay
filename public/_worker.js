@@ -1,4 +1,4 @@
-// ../../rook_replay/tools/node_modules/@badrap/result/dist/mjs/index.mjs
+// node_modules/@badrap/result/dist/mjs/index.mjs
 var _Result = class {
   unwrap(ok, err2) {
     const r = this._chain((value) => Result.ok(ok ? ok(value) : value), (error) => err2 ? Result.ok(err2(error)) : Result.err(error));
@@ -72,7 +72,7 @@ var Result;
   Result2.all = all;
 })(Result || (Result = {}));
 
-// ../../rook_replay/tools/node_modules/chessops/dist/squareSet.js
+// node_modules/chessops/dist/squareSet.js
 var popcnt32 = (n) => {
   n = n - (n >>> 1 & 1431655765);
   n = (n & 858993459) + (n >>> 2 & 858993459);
@@ -264,7 +264,7 @@ var SquareSet = class _SquareSet {
   }
 };
 
-// ../../rook_replay/tools/node_modules/chessops/dist/types.js
+// node_modules/chessops/dist/types.js
 var FILE_NAMES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 var RANK_NAMES = ["1", "2", "3", "4", "5", "6", "7", "8"];
 var COLORS = ["white", "black"];
@@ -272,7 +272,7 @@ var ROLES = ["pawn", "knight", "bishop", "rook", "queen", "king"];
 var CASTLING_SIDES = ["a", "h"];
 var isDrop = (v) => "role" in v;
 
-// ../../rook_replay/tools/node_modules/chessops/dist/util.js
+// node_modules/chessops/dist/util.js
 var defined = (v) => v !== void 0;
 var opposite = (color) => color === "white" ? "black" : "white";
 var squareRank = (square) => square >> 3;
@@ -342,7 +342,7 @@ var makeUci = (move) => isDrop(move) ? `${roleToChar(move.role).toUpperCase()}@$
 var kingCastlesTo = (color, side) => color === "white" ? side === "a" ? 2 : 6 : side === "a" ? 58 : 62;
 var rookCastlesTo = (color, side) => color === "white" ? side === "a" ? 3 : 5 : side === "a" ? 59 : 61;
 
-// ../../rook_replay/tools/node_modules/chessops/dist/attacks.js
+// node_modules/chessops/dist/attacks.js
 var computeRange = (square, deltas) => {
   let range = SquareSet.empty();
   for (const delta of deltas) {
@@ -428,7 +428,7 @@ var ray = (a, b) => {
 };
 var between = (a, b) => ray(a, b).intersect(SquareSet.full().shl64(a).xor(SquareSet.full().shl64(b))).withoutFirst();
 
-// ../../rook_replay/tools/node_modules/chessops/dist/board.js
+// node_modules/chessops/dist/board.js
 var Board = class _Board {
   constructor() {
   }
@@ -555,7 +555,7 @@ var Board = class _Board {
   }
 };
 
-// ../../rook_replay/tools/node_modules/chessops/dist/chess.js
+// node_modules/chessops/dist/chess.js
 var IllegalSetup;
 (function(IllegalSetup2) {
   IllegalSetup2["Empty"] = "ERR_EMPTY";
@@ -1124,7 +1124,7 @@ var REPORT_THEMES = {
   defensiveMove: ["Defending", null]
 };
 
-// ../../rook_replay/tools/node_modules/chessops/dist/setup.js
+// node_modules/chessops/dist/setup.js
 var MaterialSide = class _MaterialSide {
   constructor() {
   }
@@ -1235,7 +1235,7 @@ var RemainingChecks = class _RemainingChecks {
   }
 };
 
-// ../../rook_replay/tools/node_modules/chessops/dist/fen.js
+// node_modules/chessops/dist/fen.js
 var INITIAL_BOARD_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 var INITIAL_EPD = INITIAL_BOARD_FEN + " w KQkq -";
 var INITIAL_FEN = INITIAL_EPD + " 0 1";
@@ -1501,7 +1501,7 @@ var makeFen = (setup, opts) => [
   ...(opts === null || opts === void 0 ? void 0 : opts.epd) ? [] : [Math.max(0, Math.min(setup.halfmoves, 9999)), Math.max(1, Math.min(setup.fullmoves, 9999))]
 ].join(" ");
 
-// ../../rook_replay/tools/node_modules/chessops/dist/san.js
+// node_modules/chessops/dist/san.js
 var makeSanWithoutSuffix = (pos, move) => {
   let san = "";
   if (isDrop(move)) {
@@ -1631,7 +1631,7 @@ var parseSan = (pos, san) => {
   };
 };
 
-// ../../rook_replay/tools/node_modules/chessops/dist/variant.js
+// node_modules/chessops/dist/variant.js
 var Crazyhouse = class extends Position {
   constructor() {
     super("crazyhouse");
@@ -2255,7 +2255,7 @@ var setupPosition = (rules, setup) => {
   }
 };
 
-// ../../rook_replay/tools/node_modules/chessops/dist/pgn.js
+// node_modules/chessops/dist/pgn.js
 var defaultGame = (initHeaders = defaultHeaders) => ({
   headers: initHeaders(),
   moves: new Node()
