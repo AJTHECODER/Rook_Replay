@@ -3745,7 +3745,7 @@ function boot() {
     try { text = localStorage.getItem('rook-replay-import-pgn') || ''; localStorage.removeItem('rook-replay-import-pgn'); } catch (e) {}
     history.replaceState(null, '', '/board');
     const list = gamesFromPgn(text).filter(g => !g.error);
-    if (list.length) openExplorer(list[0]); else { flash('Nothing to open.'); ensureEngine(); }
+    if (list.length) { openExplorer(list[0]); if (q.get('import') === 'review') $('ex-review').click(); } else { flash('Nothing to open.'); ensureEngine(); }
   }
   else if (q.get('practice') !== null && q.get('practice') !== '') startPracticeFromDb(parseInt(q.get('practice'), 10), q.get('side'));
   else if (q.get('fen')) {

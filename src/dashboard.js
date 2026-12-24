@@ -6,7 +6,7 @@ export const indiaDay = t => new Date(t + IST).toISOString().slice(0, 10);
 // ------------------------------------------------------------ things the other tables don't record
 // How many times a day something was done, by everyone together: no name, account or visitor code is kept.
 const COUNTS_TABLE = 'CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))';
-const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'guest-friend', 'sprint', 'survival', 'gif', 'win-picture', 'year-picture', 'first-puzzle-open', 'first-puzzle']; // sent by countUse() in src/count-use.js, except guest-friend, which src/worker.js counts itself
+const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'guest-friend', 'sprint', 'survival', 'gif', 'two-players', 'win-picture', 'year-picture', 'first-puzzle-open', 'first-puzzle']; // sent by countUse() in src/count-use.js, except guest-friend, which src/worker.js counts itself
 export async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -44,6 +44,7 @@ const FEATURES = [
   { name: 'Season leagues', pages: ['/leagues'] },
   { name: 'Bughouse', pages: ['/bughouse'], ...games("variant = 'bughouse'") },
   { name: 'Blindfold training', pages: ['/blindfold'] },
+  { name: 'Two players, one device', pages: ['/two-players'], everyone: 'two-players', done: 'game' },
   { name: 'Chess clock', pages: ['/clock'] },
   { name: 'First puzzle for new visitors', pages: [], tried: 'first-puzzle-open', everyone: 'first-puzzle', done: 'solved', plural: 'solved' },
   { name: 'Puzzles', pages: ['/puzzles'], table: 'puzzle_attempts', t: 'created_at', done: 'puzzle', guests: 'guest-puzzle' },

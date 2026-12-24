@@ -10,8 +10,9 @@ export const sameMove = (pos, a, b) => makeUci(normalizeMove(pos, parseUci(a))) 
 const isLast = s => s >> 3 === 0 || s >> 3 === 7;
 
 export function Board(el, { onMove } = {}) {
+  // upside: the colour whose pieces stand the other way up, for a player on the far side (two-players.js).
   // sel, hint and wrong are square names; last is a list of them. live: the player may move.
-  const S = { pos: null, flip: false, sel: null, last: [], hint: null, wrong: null, live: false };
+  const S = { pos: null, flip: false, upside: null, sel: null, last: [], hint: null, wrong: null, live: false };
   el.className = 'board' + (onMove ? ' live' : '');
   el.innerHTML = Array.from({ length: 64 }, () => onMove ? '<button type="button" class="sq"></button>' : '<div class="sq"></div>').join('');
   const cells = [...el.children];
@@ -28,7 +29,7 @@ export function Board(el, { onMove } = {}) {
       c.className = 'sq' + ((f + r) % 2 ? ' d' : '') + (S.last.includes(s) ? ' last' : '') + (S.sel === s ? ' sel' : '') + (S.hint === s ? ' hint' : '') + (S.wrong === s ? ' wrong' : '') + (to.has(n) ? ' to' + (p ? ' cap' : '') : '');
       c.dataset.sq = s;
       if (onMove) c.setAttribute('aria-label', s + (p ? `, ${p.color} ${p.role}` : ''));
-      c.innerHTML = (p ? `<img alt="" draggable="false" src="${pieceImg(p.color, p.role)}">` : '') + (f === 0 ? `<i class="r">${s[1]}</i>` : '') + (r === 7 ? `<i class="f">${s[0]}</i>` : '');
+      c.innerHTML = (p ? `<img alt=""${p.color === S.upside ? ' class="upside"' : ''} draggable="false" src="${pieceImg(p.color, p.role)}">` : '') + (f === 0 ? `<i class="r">${s[1]}</i>` : '') + (r === 7 ? `<i class="f">${s[0]}</i>` : '');
     });
   }
   const mine = s => { const p = S.pos.board.get(parseSquare(s)); return !!p && p.color === S.pos.turn; };
@@ -50,7 +51,7 @@ export function Board(el, { onMove } = {}) {
     el.onpointermove = e => {
       if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y;
       if (!down.moved && Math.hypot(dx, dy) < 6) return; down.moved = true;
-      down.c.classList.add('drag'); const im = down.c.querySelector('img'); if (im) im.style.transform = `translate(${dx}px,${dy}px)`;
+      down.c.classList.add('drag'); const im = down.c.querySelector('img'); if (im) im.style.transform = `translate(${dx}px,${dy}px)${im.className ? ' rotate(180deg)' : ''}`;
     };
     el.onpointerup = el.onpointercancel = e => {
       if (!down) return; const d = down; down = null;
