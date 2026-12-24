@@ -150,11 +150,11 @@ CREATE INDEX IF NOT EXISTS idx_player_reports_by ON player_reports(reporter_id, 
 CREATE TABLE IF NOT EXISTS referral_rewards (user_id INTEGER PRIMARY KEY, days INTEGER NOT NULL, claim TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS ambassador_rewards (user_id INTEGER PRIMARY KEY, days INTEGER NOT NULL, claim TEXT NOT NULL, created_at INTEGER NOT NULL);
 
--- Rooms for groups of friends: people, chat and games (also created automatically by the Worker).
-CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, creator_id INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, ver INTEGER NOT NULL DEFAULT 1, redo INTEGER NOT NULL DEFAULT 0);
+-- Rooms for groups of friends, and clubs: people, chat and games (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, creator_id INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, ver INTEGER NOT NULL DEFAULT 1, redo INTEGER NOT NULL DEFAULT 0, club TEXT); -- club: a club's badge and settings (JSON), or null for a room
 CREATE INDEX IF NOT EXISTS idx_rooms_creator ON rooms(creator_id);
 CREATE INDEX IF NOT EXISTS idx_rooms_expires ON rooms(expires_at);
-CREATE TABLE IF NOT EXISTS room_members (room_id TEXT NOT NULL, user_id INTEGER NOT NULL, joined_at INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room_id, user_id));
+CREATE TABLE IF NOT EXISTS room_members (room_id TEXT NOT NULL, user_id INTEGER NOT NULL, joined_at INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0, helper INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room_id, user_id));
 CREATE INDEX IF NOT EXISTS idx_room_members_user ON room_members(user_id);
 CREATE TABLE IF NOT EXISTS room_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, room_id TEXT NOT NULL, user_id INTEGER NOT NULL, t INTEGER NOT NULL, text TEXT NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS idx_room_messages_room ON room_messages(room_id, id);

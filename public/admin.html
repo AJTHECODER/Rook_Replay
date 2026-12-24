@@ -347,7 +347,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on neither side, such as the profile, keep the side the player was on last.
-  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/find-my-elo","/story","/legends","/ladder","/challenge","/bughouse","/play","/rooms","/tournaments","/holiday","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/room\//, '/rooms/'), side = null, best = 0;
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/find-my-elo","/story","/legends","/ladder","/challenge","/bughouse","/play","/clubs","/rooms","/tournaments","/holiday","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
   // The board also opens games that belong to School: a coach, a stop on the school map, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
@@ -834,13 +834,14 @@ const REASON = { cheating: 'Cheating', username: 'Rude or unsafe username', beha
 function roomContext(r) {
   if (!r.context) return '';
   const c = JSON.parse(r.context);
+  if (c.club) return `<div class="muted" style="font-size:13px">About the club “${esc(c.room)}”, led by ${esc(c.creator)}${r.club_open ? '' : ' · the club is gone'}${c.about ? `<br>It says: ${esc(c.about)}` : ''}</div>`;
   return `<div class="muted" style="font-size:13px">In the room “${esc(c.room)}”, made by ${esc(c.creator)}${r.msg ? r.msg_removed ? ' · message deleted from the room' : '' : ' · the room is gone'}</div><div style="border-left:3px solid var(--line);padding-left:10px;margin:6px 0;overflow-wrap:anywhere">${c.lines.map(l => `<div${l.it ? ' style="background:var(--bad-bg);border-radius:6px;padding:3px 6px"' : ' class="muted"'}><b>${esc(l.who)}</b> <small>${esc(new Date(l.t).toLocaleString())}</small><br>${esc(l.text)}</div>`).join('')}</div>`;
 }
 function showReports(d) {
   alertCounts.reps = d.open; alertBadge();
   $('rep-list').innerHTML = d.reports.length ? d.reports.map(r => `<div class="msg ${r.done ? 'done' : ''}"><div class="meta">${ago(r.t)} · reported by ${esc(r.reporter || 'a deleted account')}</div>
     <a href="/profile?u=${encodeURIComponent(r.target || r.target_name)}"><b>${esc(r.target || r.target_name)}</b></a>${r.target && r.target !== r.target_name ? ` <span class="muted">(was ${esc(r.target_name)})</span>` : ''}${r.disabled ? ' <span class="tag off">Disabled</span>' : ''} · ${esc(REASON[r.reason] || r.reason)}${r.reporters > 1 ? ` · <b>${r.reporters} players</b> have reported them` : ''}
-    <p>${esc(r.note || '')}</p>${roomContext(r)}<div class="actions">${r.msg && !r.msg_removed ? `<button class="small" data-runsend="${r.id}">Delete the message from the room</button>` : ''}${r.done ? '' : `<button class="small" data-rdone="${r.id}">Mark as done</button>`}<button class="small danger" data-rdel="${r.id}">Delete</button></div></div>`).join('') + '<div style="font-size:12px">To stop someone using the site, press Disable next to their name under Accounts.</div>' : 'No reports.';
+    <p>${esc(r.note || '')}</p>${roomContext(r)}<div class="actions">${r.msg && !r.msg_removed ? `<button class="small" data-runsend="${r.id}">Delete the message from the room</button>` : ''}${r.club_open ? `<button class="small danger" data-rclose="${r.id}">Delete the club</button>` : ''}${r.done ? '' : `<button class="small" data-rdone="${r.id}">Mark as done</button>`}<button class="small danger" data-rdel="${r.id}">Delete</button></div></div>`).join('') + '<div style="font-size:12px">To stop someone using the site, press Disable next to their name under Accounts.</div>' : 'No reports.';
 }
 function showErrors(d) {
   alertCounts.errs = d.unseen; alertBadge();
@@ -860,6 +861,7 @@ $('msg-list').addEventListener('click', async ev => {
 $('rep-list').addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.rdone) showReports(await api('/api/admin/player-reports', 'POST', { action: 'done', id: +b.dataset.rdone }));
+  if (b.dataset.rclose && confirm('Delete this club and its chat for everyone in it? This can’t be undone.')) showReports(await api('/api/admin/player-reports', 'POST', { action: 'close', id: +b.dataset.rclose }));
   if (b.dataset.runsend) showReports(await api('/api/admin/player-reports', 'POST', { action: 'unsend', id: +b.dataset.runsend }));
   if (b.dataset.rdel && confirm('Delete this report?')) showReports(await api('/api/admin/player-reports', 'POST', { action: 'delete', id: +b.dataset.rdel }));
 });

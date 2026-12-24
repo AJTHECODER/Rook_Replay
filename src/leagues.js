@@ -136,3 +136,11 @@ export async function leaguePage(env, user, t) {
     players: ranked.length, table, last: top.length ? { name: season(before.season).name, top } : null,
   };
 }
+
+// A club's points this month: what its members earned for their leagues, added up. Nothing is saved for it.
+export async function clubPoints(env, clubId, user, t) {
+  const s = seasonAt(t);
+  const [rows, { results }] = await Promise.all([standings(env, s), env.DB.prepare('SELECT user_id FROM room_members WHERE room_id = ? AND removed = 0').bind(clubId).all()]);
+  const inClub = new Set(results.map(m => m.user_id)), list = rows.filter(r => r.place && inClub.has(r.id));
+  return { month: s.name.split(' ')[0], total: list.reduce((n, r) => n + r.points, 0), top: list.slice(0, 5).map(r => ({ name: r.username, points: r.points, me: r.id === user.id })) };
+}
