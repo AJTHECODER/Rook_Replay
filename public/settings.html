@@ -534,6 +534,14 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
     <button class="go" type="button" id="looks">Change pieces and colours</button>
   </div>
 
+  <div class="card" id="watching">
+    <h2>Watching your games</h2>
+    <p>When you play a friend, your other friends can watch, and so can the people in the same room, club or tournament. They see the moves 15 seconds late and never see your chat.</p>
+    <p id="w-now" role="status"></p>
+    <button class="go" type="button" id="w-go" disabled>Turn off</button>
+    <div class="msg" role="status"></div>
+  </div>
+
   <form class="card" id="f-name">
     <h2>Username</h2>
     <p>You are <b id="me">…</b>. Your games, ratings and badges stay with you, and you log in with the new name.</p>
@@ -584,6 +592,21 @@ function onSend(id, url, body, done) {
   };
 }
 $('looks').onclick = e => { e.stopPropagation(); scrollTo(0, 0); window.cbPickPieces(); };
+// Whether friends can watch this player's games. Called without a choice, it only asks.
+async function watching(on) {
+  $('w-go').disabled = true; say($('watching'), '');
+  try {
+    const r = await fetch('/api/watching', on === undefined ? { credentials: 'same-origin' } : { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ on }) });
+    if (r.status === 401) { location.href = '/login?next=/settings'; return; }
+    if (!r.ok) throw 0;
+    const j = await r.json();
+    $('w-now').innerHTML = j.on ? '<b>On.</b> You can also turn it off for one game, next to the board.' : '<b>Off.</b> Nobody can watch your games.';
+    $('w-go').textContent = j.on ? 'Turn off' : 'Turn on';
+    $('w-go').onclick = () => watching(!j.on);
+  } catch (e) { say($('watching'), 'Network problem. Please try again.'); if (!$('w-go').onclick) $('w-go').onclick = () => watching(); }
+  $('w-go').disabled = false;
+}
+watching();
 onSend('f-name', '/api/username', () => ({ username: $('n-name').value, password: $('n-pass').value }),
   (j, form) => { showName(j.username); say(form, `Done. You are now ${j.username}.`, true); });
 onSend('f-pass', '/api/password', () => {

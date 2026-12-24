@@ -15,13 +15,13 @@ test('someone who isn’t playing can’t open the game or read its chat from th
   await expect(dan.locator('#join-text')).toHaveText(`${ann.name} wants to play chess with you`);
   await post(bob, `/api/online/${id}/join`);
   await talk(ann, bob, id);
-  await expect(dan.locator('#gone-text')).toHaveText('Two people are already playing this game.');
-  expect(await ask(dan, id)).toEqual([403, { error: 'Two people are already playing this game.', gone: true }]);
+  await expect(dan.locator('#gone-text')).toHaveText('You can’t open this game');
+  expect(await ask(dan, id)).toEqual([403, { error: 'You can’t open this game', gone: true, why: expect.stringContaining('Two people are already playing it') }]);
   await post(ann, '/api/friends', { action: 'block', name: dan.name });
   expect((await ask(dan, id))[0]).toBe(403);
   for (const p of [ann, bob]) expect((await get(p, '/api/online/' + id)).chat.map(c => c.m)).toEqual([0, 1]);
   await post(ann, `/api/online/${id}/resign`);
-  expect(await ask(dan, id)).toEqual([403, { error: 'This game is over.', gone: true }]);
+  expect(await ask(dan, id)).toEqual([403, { error: 'You can’t open this game', gone: true, why: expect.stringContaining('It is over') }]);
   expect((await ask(bob, id))[1]).toMatchObject({ you: 'black', status: 'aborted' });
 });
 
@@ -37,7 +37,7 @@ test('people in the room can look on without the chat, unless they are blocked',
   await post(ann, `/api/online/${id}/draw`, { action: 'offer' });
   expect(await ask(eve, id)).toMatchObject([200, { ...LOOKING, room: { name: 'Chess club' } }]);
   await eve.goto('/play/' + id);
-  await expect(eve.locator('#status-text')).toHaveText('Watching');
+  await expect(eve.locator('#status-text')).toContainText('Watching live');
   expect((await ask(dan, id))[0]).toBe(403);
   await post(bob, '/api/friends', { action: 'block', name: eve.name });
   await expect(eve.locator('#gone-text')).toBeVisible();
