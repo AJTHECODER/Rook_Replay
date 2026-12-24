@@ -35,7 +35,7 @@ const FEATURES = [
   { name: 'Find my Elo', pages: ['/find-my-elo'], ...games(`extra LIKE '%"find":{%'`) },
   { name: 'Play a friend', pages: ['/play', '/play/*'], ...games(ONLINE) },
   { name: 'Rooms', pages: ['/rooms', '/rooms/*', '/room/*'] },
-  { name: 'Tournaments and team battles', pages: ['/tournaments', '/tournaments/*'], table: 'tournaments', t: 'created_at', user: 'creator_id', done: 'tournament or battle started', plural: 'tournaments and battles started' },
+  { name: 'Tournaments and team battles', pages: ['/tournaments', '/tournaments/*', '/holiday'], table: 'tournaments', t: 'created_at', user: 'creator_id', done: 'tournament or battle started', plural: 'tournaments and battles started' },
   { name: 'Weekly challenge', pages: ['/challenge'] },
   { name: 'Leaderboards', pages: ['/leaderboard'] },
   { name: 'Season leagues', pages: ['/leagues'] },

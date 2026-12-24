@@ -53,6 +53,7 @@ export const SIDES = {
         ['/play', '👥', 'Play a friend online'],
         ['/rooms', '💬', 'Rooms'],
         ['/tournaments', '🏆', 'Friend tournaments'],
+        ['/holiday', '⛄', 'Holiday tournament'],
         ['/clock', '⏱', 'Chess clock'],
       ]],
       ['Puzzles', [
