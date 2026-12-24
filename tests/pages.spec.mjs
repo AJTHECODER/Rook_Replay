@@ -31,6 +31,10 @@ test('pages for players ask visitors to log in, and /admin is only for admins', 
   expect((await page.request.get('/api/admin/users')).status()).toBe(403);
 });
 
+test('search engines may read the page about finding your Elo', async ({ page }) => {
+  expect(await (await page.request.get('/robots.txt')).text()).toContain('Allow: /find-my-elo$');
+});
+
 test('every lesson exercise has an answer that can be played', async ({ page }) => {
   await newAccount(page);
   await page.goto('/lessons');

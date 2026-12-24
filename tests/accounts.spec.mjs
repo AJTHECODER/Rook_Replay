@@ -1,5 +1,5 @@
 // Signing up, logging in, and finished games being saved.
-import { test, expect, newAccount, tap, PASSWORD } from './helpers.mjs';
+import { test, expect, newAccount, post, tap, PASSWORD } from './helpers.mjs';
 import { onlineGame } from './boards.mjs';
 
 const loggedInAs = async page => (await (await page.request.get('/api/me')).json()).user?.username;
@@ -53,4 +53,19 @@ test('two friends play to checkmate, and both see it and have it saved', async (
   for (const [who, result] of [[page, 'loss'], [friend, 'win']]) {
     expect((await (await who.request.get('/api/games')).json()).games.map(g => g.result)).toEqual([result]);
   }
+});
+
+test('the same game sent twice is saved and rated once', async ({ page }) => {
+  await newAccount(page);
+  const game = { variant: 'standard', start_fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', moves: ['e2e4', 'e7e5'], player_color: 'white', preset: 'e1000', result: 'win', extra: JSON.stringify({ rated: true }) };
+  const send = key => post(page, '/api/games', { ...game, key });
+  const [a, b] = await Promise.all([send('one-finished-game'), send('one-finished-game')]), again = await send('one-finished-game');
+  expect([b.id, again.id, again.rating]).toEqual([a.id, a.id, a.rating]);
+  expect(a.rating.games).toBe(1);
+  const next = await send('another-finished-game');
+  expect(next.id).not.toBe(a.id);
+  expect(next.rating.games).toBe(2);
+  // Without a key every game is a new one, as before.
+  expect((await send()).id).not.toBe((await send()).id);
+  expect((await (await page.request.get('/api/games')).json()).games).toHaveLength(4);
 });

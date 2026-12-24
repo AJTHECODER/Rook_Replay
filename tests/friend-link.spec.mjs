@@ -113,7 +113,81 @@ test('the player who sent the link hears that the friend is waiting', async ({ p
   expect(await (await page.request.get('/api/friends/news')).json()).toMatchObject({ ready: null });
 });
 
+test('a link nobody has used can be cancelled, and games being played come first', async ({ page, friend }) => {
+  const { url, id } = await link(page), other = await post(page, '/api/online', { minutes: 5, increment: 0, variant: 'standard', color: 'white' });
+  await newAccount(friend);
+  await post(friend, `/api/online/${other.id}/join`);
+  const last = await post(page, '/api/online', { minutes: 5, increment: 0, variant: 'standard', color: 'white' });
+  expect((await friend.request.post(`/api/online/${last.id}/cancel`, { data: {} })).status(), 'only by its maker').toBe(403);
+  expect((await page.request.post(`/api/online/${other.id}/cancel`, { data: {} })).status(), 'not once it is being played').toBe(409);
+  page.on('dialog', d => d.accept());
+  await page.locator('#b-cancel').click();
+  await page.waitForURL('**/play');
+  await expect(page.locator('#mygames .g')).toHaveCount(2);
+  await expect(page.locator('#mygames .g').first()).toContainText(' vs ');
+  await page.locator('#mygames').getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('#mygames .g')).toHaveCount(1);
+  await friend.goto(url);
+  await expect(friend.locator('#over-text')).toHaveText('This game was cancelled.');
+  expect((await friend.request.post(`/api/online/${id}/join`, { data: {} })).status()).toBe(409);
+});
+
+test('two at the same moment: one rematch, and a resignation is not lost', async ({ page, friend }) => {
+  const { id } = await link(page), at = i => (i % 2 ? friend : page), get = async p => (await p.request.get('/api/online/' + id)).json();
+  await newAccount(friend);
+  await post(friend, `/api/online/${id}/join`);
+  for (const [i, uci] of ['e2e4', 'e7e5'].entries()) await post(at(i), `/api/online/${id}/move`, { uci, ver: (await get(at(i))).ver });
+  const { ver } = await get(page);
+  await Promise.all([page.request.post(`/api/online/${id}/move`, { data: { uci: 'd2d4', ver, ply: 2 } }), post(friend, `/api/online/${id}/resign`)]);
+  expect(await get(page)).toMatchObject({ status: 'finished', result: '1-0', termination: 'Resignation' });
+  const [a, b] = await Promise.all([page, friend].map(p => post(p, `/api/online/${id}/rematch`)));
+  expect(a.id).toBe(b.id);
+});
+
+test('a draw offer that was declined can be made again only after another move', async ({ page, friend }) => {
+  const { id, url } = await link(page), at = i => (i % 2 ? friend : page), get = async p => (await p.request.get('/api/online/' + id)).json();
+  await newAccount(friend);
+  await post(friend, `/api/online/${id}/join`);
+  const move = async (i, uci) => post(at(i), `/api/online/${id}/move`, { uci, ver: (await get(at(i))).ver }), draw = (p, action) => post(p, `/api/online/${id}/draw`, { action });
+  await move(0, 'e2e4'); await move(1, 'e7e5');
+  await page.goto(url);
+  await page.locator('#b-draw').click();
+  await expect(page.locator('#b-draw')).toHaveText('½ Draw offered');
+  expect((await draw(friend, 'decline')).drawOffer).toBeNull();
+  await expect(page.locator('#b-draw')).toHaveText('½ Offer draw');
+  await expect(page.locator('#b-draw')).toBeDisabled();
+  expect((await page.request.post(`/api/online/${id}/draw`, { data: { action: 'offer' } })).status()).toBe(409);
+  expect((await draw(friend, 'accept')).status, 'a declined offer can’t be accepted').toBe('active');
+  await tap(page, 'd2', 'd4');
+  await expect(page.locator('#b-draw')).toBeEnabled();
+  await page.locator('#b-draw').click();
+  await expect.poll(async () => (await get(friend)).drawOffer).toBe('white');
+  expect((await draw(friend, 'accept')).termination).toBe('Draw agreed');
+});
+
 test.describe('losing the connection', () => {
+  test('a move made without internet is kept and sent when it is back', async ({ page, friend }) => {
+    const { url, id } = await link(page, { minutes: 0, increment: 0 });
+    await friend.goto(url);
+    await friend.locator('#b-join').click();
+    await expect(page.locator('#status-text')).toHaveText('Your move');
+    const moves = async () => (await (await friend.request.get('/api/online/' + id)).json()).moves;
+    await page.context().setOffline(true);
+    await tap(page, 'e2', 'e4');
+    await expect(page.locator('#status-text')).toContainText('No connection');
+    await expect(page.locator('#board .sq[data-sq="e4"] .pc')).toBeVisible();
+    await page.context().setOffline(false);
+    await expect.poll(moves).toEqual(['e2e4']);
+    await expect(page.locator('#status-text')).toContainText('Waiting for');
+    // One that did arrive, though its answer was lost, is not played twice.
+    await tap(friend, 'e7', 'e5');
+    await expect(page.locator('#status-text')).toHaveText('Your move');
+    let lost = false;
+    await page.route('**/move', async r => { if (lost) return r.continue(); lost = true; await r.fetch(); await r.abort(); });
+    await tap(page, 'g1', 'f3');
+    await expect.poll(moves).toEqual(['e2e4', 'e7e5', 'g1f3']);
+    await expect(page.locator('#status-text')).toContainText('Waiting for');
+  });
   test('the page says so, and carries on when it is back', async ({ page, friend }) => {
     const { url } = await link(page, { minutes: 0, increment: 0 });
     await friend.goto(url);
