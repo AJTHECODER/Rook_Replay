@@ -118,6 +118,7 @@ test.describe('losing the connection', () => {
     await expect(friend.locator('#status-text')).toContainText('No connection');
     await friend.context().setOffline(false);
     await expect(friend.locator('#status-text')).toContainText('Waiting for');
+    await expect(page.locator('#status-text')).toHaveText('Your move'); // the first player's page looks every few seconds
     await tap(page, 'e2', 'e4');
     await expect(friend.locator('#status-text')).toHaveText('Your move');
   });
