@@ -14,7 +14,7 @@ import { describeTactic } from './tactics.js';
 import { hangingMap, hanging, pieceValue, see } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
 import { loadFairy, loadSimpleVariantEngine } from './fairy-loader.js';
-import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
+import { weakParams, pickWeakMove, pickHumanMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
 import { BOTS, bookMove, pickStyled } from './bots.js';
 import { STORY, bossElo, easierBy, localStory, setLocalStory } from './story-data.js';
 import { boss } from './story-bosses.js';
@@ -43,6 +43,8 @@ function strengthFor(key, engineKind) {
   if (key === 'max' || !DIFFICULTY[key]) return { limit: false, elo: 3190, skill: 20, ms: 1100, depth: null, blunder: 0, temp: 0 };
   const e = DIFFICULTY[key].elo;
   const weak = e < WEAK_LIMIT;
+  // Normal chess looks a fixed depth deep, so a bot is as strong on a phone as on a fast computer.
+  if (weak && engineKind === 'sf') return { limit: false, elo: e, skill: 20, ms: 1200, depth: SCAN.depth, human: true, blunder: 0, temp: 0 };
   if (weak) return { limit: false, elo: e, skill: 20, ms: WEAK_MS, depth: null, weak: weakParams(e), blunder: 0, temp: 0 };
   if (engineKind === 'sf') return { limit: true, elo: Math.min(3190, e), skill: 20, ms: Math.round(Math.min(1000, 250 + (e - 1320) * 0.4)), depth: null, blunder: 0, temp: 0 };
   const skill = engineKind === 'sf' ? 0 : Math.max(0, Math.min(20, Math.round((e - 1100) / 90)));
@@ -869,7 +871,7 @@ async function maybeEngineMove() {
   if (!engineIsReady()) return;
   thinking = true; render();
   const preset = state.find ? { limit: false, elo: DIFFICULTY[state.preset].elo, skill: 20, ms: SCAN.ms, depth: SCAN.depth } : strengthFor(state.preset, VARIANTS[state.variant].engine);
-  if (legend) Object.assign(preset, { limit: false, ms: WEAK_MS, weak: weakParams(preset.elo) }); // also at 2000
+  if (legend) Object.assign(preset, { limit: false, ms: 1200, depth: SCAN.depth, human: true }); // also at 2000
   const variety = VARIETY[state.variety];
   const plyAtStart = state.moves.length;
   const variantAtStart = state.variant;
@@ -881,11 +883,12 @@ async function maybeEngineMove() {
   // Against a lone king, a bot that can mate searches at full strength (a bit longer when there's no clock).
   const finish = finishMode(pos, preset.elo);
   if (finish === 'finish' && !clockOn()) ms = Math.max(ms, 800);
+  if (finish === 'finish' && preset.human) { ms = Math.min(ms, 800); preset.depth = null; }
   const t0 = Date.now();
   const res = await engine.search({
     variant: VARIANTS[state.variant].uci, c960: !!VARIANTS[state.variant].c960, position: enginePositionFor(state.variant, state.startFen, derived.history),
     skill: finish === 'finish' ? 20 : preset.skill, limit: finish === 'finish' ? false : preset.limit, elo: preset.elo,
-    multipv: Math.max(preset.weak ? WEAK_MULTIPV : state.find ? SCAN.multipv : 1, variety.multipv, bot && bot.style !== 'none' ? 6 : 1), ms, depth: preset.depth,
+    multipv: Math.max(preset.weak ? WEAK_MULTIPV : preset.human || state.find ? SCAN.multipv : 1, variety.multipv, bot && bot.style !== 'none' ? 6 : 1), ms, depth: preset.depth,
   });
   thinking = false;
   if (!res || review || derived.outcome || state.moves.length !== plyAtStart || state.variant !== variantAtStart) { render(); return; }
@@ -898,6 +901,7 @@ async function maybeEngineMove() {
     }
     return all;
   };
+  const hangs = u => { const after = derived.pos.clone(); after.play(engineMove(derived.pos, u)); return hanging(after, derived.pos.turn) >= 2; };
   if (finish === 'finish') {
     // Finishing off a lone king: play Stockfish's best move (the quickest mate) instead of wandering around.
     choice = res.bestmove;
@@ -905,15 +909,17 @@ async function maybeEngineMove() {
     choice = nonMatingMove(derived.pos) || res.bestmove;
   } else if (state.find) {
     // Echo: goes wrong like real people of its level (see elo-find.js).
-    choice = pickMove(res.lines, legalAll(), preset.elo, obviousMoves(derived.pos, derived.history),
-      u => { const after = derived.pos.clone(); after.play(engineMove(derived.pos, u)); return hanging(after, derived.pos.turn) >= 2; }) || res.bestmove;
-  } else if (bot && bot.style !== 'none' && !preset.weak) {
+    choice = pickMove(res.lines, legalAll(), preset.elo, obviousMoves(derived.pos, derived.history), hangs) || res.bestmove;
+  } else if (bot && bot.style !== 'none' && !preset.weak && !preset.human) {
     // Bot personality: among the good moves, the one that suits its style.
     choice = pickStyled(res.lines, derived.pos, bot.style, derived.pos.turn, u => engineMove(derived.pos, u)) || res.bestmove;
   } else if (legend) {
-    choice = pickLegendMove(legend, res.lines, legalAll, preset.elo, derived.pos, u => engineMove(derived.pos, u), isEndgame(derived.pos), obviousMoves(derived.pos, derived.history)) || res.bestmove;
+    choice = pickLegendMove(legend, res.lines, legalAll(), preset.elo, derived.pos, u => engineMove(derived.pos, u), obviousMoves(derived.pos, derived.history), hangs) || res.bestmove;
+  } else if (preset.human) {
+    // Below 2000: goes wrong like real people of that rating (see weak-play.js).
+    choice = pickHumanMove(res.lines, legalAll(), preset.elo, obviousMoves(derived.pos, derived.history), hangs) || res.bestmove;
   } else if (preset.weak) {
-    // Below 2000: choose among Stockfish's top moves like a real player of that rating (see weak-play.js).
+    // The same in variants, in the older way.
     choice = pickWeakMove(res.lines, legalAll, preset.weak, Math.random, derived.pos.fullmoves, isEndgame(derived.pos), obviousMoves(derived.pos, derived.history)) || res.bestmove;
   } else if (preset.blunder && Math.random() < preset.blunder) {
     // A human-style mistake: any legal move.

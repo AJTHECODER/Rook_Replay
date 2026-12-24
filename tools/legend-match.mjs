@@ -12,12 +12,12 @@ import { makeUci, parseUci } from 'chessops/util';
 import { loadSrc } from './load-src.mjs';
 
 const [WHO = 'normal,tal,capablanca,morphy', LEVELS = '1000', N = '20', OUT] = process.argv.slice(2), DEPTH = 8;
-const L = await loadSrc('legends.js'), W = await loadSrc('weak-play.js');
+const L = await loadSrc('legends.js'), W = await loadSrc('weak-play.js'), { hanging } = await loadSrc('sacrifice.js');
 const json = f => JSON.parse(readFileSync(new URL('../src/' + f, import.meta.url), 'utf8'));
 const human = json('human-book.json'), book = json('legend-openings.json');
-// These two live in the board page's script: take them from there, so this always tests what players get.
+// This one lives in the board page's script: take it from there, so this always tests what players get.
 const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8'), fn = name => app.match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n}\\n`))[0];
-const { obviousMoves, isEndgame } = new Function('VALUES', 'makeUci', 'parseUci', fn('obviousMoves') + fn('isEndgame') + 'return { obviousMoves, isEndgame };')({ pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 }, makeUci, parseUci);
+const { obviousMoves } = new Function('VALUES', 'makeUci', 'parseUci', fn('obviousMoves') + 'return { obviousMoves };')({ pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 }, makeUci, parseUci);
 
 class Engine {
   constructor() {
@@ -72,8 +72,8 @@ async function game(engine, who, elo, white) {
     if (!move) {
       lines = await engine.lines(makeFen(pos.toSetup()));
       const legal = () => [...pos.allDests()].flatMap(([from, ds]) => [...ds].map(to => makeUci({ from, to, promotion: pos.board.get(from).role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0) ? 'queen' : undefined })));
-      const parse = u => normalizeMove(pos, parseUci(u)), ob = obviousMoves(pos, hist), end = isEndgame(pos);
-      const uci = style ? L.pickLegendMove(style, lines, legal, elo, pos, parse, end, ob) : W.pickWeakMove(lines, legal, W.weakParams(elo), Math.random, pos.fullmoves, end, ob);
+      const parse = u => normalizeMove(pos, parseUci(u)), ob = obviousMoves(pos, hist), hangs = u => { const after = pos.clone(); after.play(parse(u)); return hanging(after, pos.turn) >= 2; };
+      const uci = style ? L.pickLegendMove(style, lines, legal(), elo, pos, parse, ob, hangs) : W.pickHumanMove(lines, legal(), elo, ob, hangs);
       move = parse(uci);
       if (mine) {
         const hit = lines.find(l => makeUci(parse(l.pv[0])) === makeUci(move)), loss = hit ? cp(lines[0].score) - cp(hit.score) : null;
