@@ -102,6 +102,7 @@ async function post(url, body, form) {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) { $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.'); return; }
+    if (data.user && window.cbPlayer) window.cbPlayer(data.user.id);
     const code = data.recoveryCode || data.code;
     if (code) { showCode(code, !!data.recoveryCode); return; }
     goOn();
