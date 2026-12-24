@@ -1365,21 +1365,21 @@
    {
     "fen": "2k1r3/1pp5/p5Qp/5Np1/1Pb2b2/P1P4P/6P1/4R2K b - - 0 29",
     "goal": "mate",
-    "prompt": "Black to move. Find the Pillsbury's mate.",
+    "prompt": "Black to move. Find Pillsbury's mate.",
     "hint": "Your rook gives check; your bishop covers the escape square.",
     "after": "Pillsbury's mate! 29...Rxe1#."
    },
    {
     "fen": "1b3r1k/6p1/p5p1/8/1PP3Q1/P6P/6P1/5R1K b - - 0 38",
     "goal": "mate",
-    "prompt": "Black to move. Find the Pillsbury's mate.",
+    "prompt": "Black to move. Find Pillsbury's mate.",
     "hint": "Your rook gives check; your bishop covers the escape square.",
     "after": "Pillsbury's mate! 38...Rxf1#."
    },
    {
     "fen": "r1k2b1r/6pp/1nP5/1P1pR3/p3bB2/2P2N2/P4PPP/R5K1 w - - 3 23",
     "goal": "mate",
-    "prompt": "White to move. Find the Pillsbury's mate.",
+    "prompt": "White to move. Find Pillsbury's mate.",
     "hint": "Your rook gives check; your bishop covers the escape square.",
     "after": "Pillsbury's mate! 23.Re8#."
    }
@@ -1397,21 +1397,21 @@
    {
     "fen": "r4rk1/ppp2Rpp/8/4n3/2B5/2P2R1P/P1P3P1/6K1 w - - 0 19",
     "goal": "mate",
-    "prompt": "White to move. Find the Morphy's mate.",
+    "prompt": "White to move. Find Morphy's mate.",
     "hint": "The bishop gives check; the rook takes away the escape squares.",
     "after": "Morphy's mate! 19.Rxf8#."
    },
    {
     "fen": "r3kbr1/pbp2p2/5n1p/4p3/8/2N2Q2/PPPP1N1P/R1B2R1K b q - 0 15",
     "goal": "mate",
-    "prompt": "Black to move. Find the Morphy's mate.",
+    "prompt": "Black to move. Find Morphy's mate.",
     "hint": "The bishop gives check; the rook takes away the escape squares.",
     "after": "Morphy's mate! 15...Bxf3#."
    },
    {
     "fen": "3r3k/pp5p/2p2q2/8/2P5/4P3/PBB4P/4K1R1 w - - 0 29",
     "goal": "mate",
-    "prompt": "White to move. Find the Morphy's mate.",
+    "prompt": "White to move. Find Morphy's mate.",
     "hint": "The bishop gives check; the rook takes away the escape squares.",
     "after": "Morphy's mate! 29.Bxf6#."
    }
@@ -1792,14 +1792,14 @@
    {
     "fen": "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2",
     "goal": "mate",
-    "prompt": "Black to move. Find the Fool's mate.",
+    "prompt": "Black to move. Find Fool's mate.",
     "hint": "The diagonal from d8 to e1 is open.",
     "after": "Fool's mate! 2...Qh4#."
    },
    {
     "fen": "rnbqkbnr/pppp1ppp/4p3/8/5PP1/8/PPPPP2P/RNBQKBNR b KQkq - 0 2",
     "goal": "mate",
-    "prompt": "Black to move. Find the Fool's mate.",
+    "prompt": "Black to move. Find Fool's mate.",
     "hint": "The diagonal from d8 to e1 is open.",
     "after": "Fool's mate! 2...Qh4#."
    }
@@ -1842,7 +1842,7 @@
    {
     "fen": "5rk1/5p2/6P1/7Q/8/8/5PPP/6K1 w - - 0 1",
     "goal": "mate",
-    "prompt": "White to move. Find the Damiano's mate.",
+    "prompt": "White to move. Find Damiano's mate.",
     "hint": "Your g6 pawn protects h7.",
     "after": "Damiano's mate! 1.Qh7#."
    }
@@ -1860,7 +1860,7 @@
    {
     "fen": "5rk1/5p1p/5PpQ/8/8/8/5PPP/6K1 w - - 0 1",
     "goal": "mate",
-    "prompt": "White to move. Find the Lolli's mate.",
+    "prompt": "White to move. Find Lolli's mate.",
     "hint": "Your f6 pawn guards g7.",
     "after": "Lolli's mate! 1.Qg7#."
    }
@@ -1878,7 +1878,7 @@
    {
     "fen": "7k/6p1/8/8/2B5/8/5PPP/3Q2K1 w - - 0 1",
     "goal": "mate",
-    "prompt": "White to move. Find the Greco's mate.",
+    "prompt": "White to move. Find Greco's mate.",
     "hint": "Your bishop covers g8. Check along the h-file!",
     "after": "Greco's mate! 1.Qh5#."
    }
@@ -1895,7 +1895,7 @@
    {
     "fen": "5rk1/5p2/8/6N1/8/3B4/1B3PPP/6K1 w - - 0 1",
     "goal": "mate",
-    "prompt": "White to move. Find the Blackburne's mate.",
+    "prompt": "White to move. Find Blackburne's mate.",
     "hint": "The knight on g5 protects h7.",
     "after": "Blackburne's mate! 1.Bh7#."
    }
@@ -1906,7 +1906,7 @@
   "group": "Checkmate patterns",
   "title": "Réti's mate",
   "text": [
-   "From Réti vs Tartakower, Vienna 1910: White sacrifices the queen on d8, and the two bishops and a rook mate the king.",
+   "From Réti vs Tartakower, Vienna 1910: White sacrifices the queen on d8, and then a bishop, guarded by the rook, mates the king.",
    "The king is boxed in by its own pieces."
   ],
   "exercises": [
@@ -1920,7 +1920,7 @@
      "d8c7"
     ],
     "then": "mate",
-    "prompt": "White to move. Find the Réti's mate in 3 moves.",
+    "prompt": "White to move. Find Réti's mate in 3 moves.",
     "hint": "A queen sacrifice: Qd8+!",
     "after": "Réti's mate! The whole line: 9.Qd8+ Kxd8 10.Bg5+ Kc7 11.Bd8#."
    }
