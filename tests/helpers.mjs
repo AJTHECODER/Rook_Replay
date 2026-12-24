@@ -21,6 +21,20 @@ export const test = base.extend({
     expect(problems, 'problems on the second player’s page').toEqual([]);
   },
 });
+// More players, each in their own browser window. They only talk to the site; `page` is the one that is looked at.
+export const crowdTest = test.extend({
+  crowd: async ({ browser, baseURL }, use) => {
+    const contexts = [];
+    await use(async n => Promise.all(Array.from({ length: n }, async () => {
+      const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+      contexts.push(context);
+      const p = await context.newPage();
+      p.name = await newAccount(p);
+      return p;
+    })));
+    for (const c of contexts) await c.close();
+  },
+});
 export { expect };
 
 async function watch(context, baseURL, problems) {

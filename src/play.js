@@ -177,7 +177,7 @@ function render() {
   // A room challenge is answered in the room, so its link isn't for sending to others.
   if (S.room) {
     $('invite').hidden = true;
-    if (S.room.id) { $('tour-link').hidden = false; $('tour-link').innerHTML = `💬 Room game: <a href="/rooms/${esc(S.room.id)}">${esc(S.room.name)}</a>`; } else $('join').hidden = true;
+    if (S.room.id) { $('tour-link').hidden = false; $('tour-link').innerHTML = `${S.room.club ? '🛡️ Club' : '💬 Room'} game: <a href="/${S.room.club ? 'clubs' : 'rooms'}/${esc(S.room.id)}">${esc(S.room.name)}</a>`; } else $('join').hidden = true;
   }
   // A challenge sent from the friends list is only for that friend.
   if (S.challenge) { $('invite').hidden = true; if (!S.challenge.forYou) $('join').hidden = true; }
@@ -197,7 +197,7 @@ function render() {
   $('b-draw').disabled = S.moves.length < 2 || S.drawOffer === S.you;
   $('b-draw').textContent = S.drawOffer === S.you ? '½ Draw offered' : '½ Offer draw';
   let st;
-  if (S.status === 'waiting') st = S.challenge && S.challenge.to ? `Waiting for ${S.challenge.to}…` : S.challenge && !S.challenge.forYou ? 'This challenge is for someone else' : S.creator ? 'Waiting for your friend to join…' : S.room && !S.room.id ? 'This challenge is for people in a room' : 'You have been invited';
+  if (S.status === 'waiting') st = S.challenge && S.challenge.to ? `Waiting for ${S.challenge.to}…` : S.challenge && !S.challenge.forYou ? 'This challenge is for someone else' : S.creator ? 'Waiting for your friend to join…' : S.room && !S.room.id ? `This challenge is for people in a ${S.room.club ? 'club' : 'room'}` : 'You have been invited';
   else if (S.status === 'active') st = !S.you ? 'Watching' : myTurn() ? (p.isCheck() ? 'Your move — you are in check!' : 'Your move') : `Waiting for ${S[S.you === 'white' ? 'black' : 'white']}…${premoveNote(premoves)}`;
   else st = 'Game over';
   $('status-text').textContent = st;

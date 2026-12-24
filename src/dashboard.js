@@ -35,6 +35,7 @@ const FEATURES = [
   { name: 'Play a legend', pages: ['/legends'] },
   { name: 'Find my Elo', pages: ['/find-my-elo'], ...games(`extra LIKE '%"find":{%'`) },
   { name: 'Play a friend', pages: ['/play', '/play/*'], ...games(ONLINE) },
+  { name: 'Clubs', pages: ['/clubs', '/clubs/*', '/club/*'] },
   { name: 'Friends who played without an account', pages: [], everyone: 'guest-friend', done: 'game' },
   { name: 'Rooms', pages: ['/rooms', '/rooms/*', '/room/*'] },
   { name: 'Tournaments and team battles', pages: ['/tournaments', '/tournaments/*', '/holiday'], table: 'tournaments', t: 'created_at', user: 'creator_id', done: 'tournament or battle started', plural: 'tournaments and battles started' },
