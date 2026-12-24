@@ -239,3 +239,72 @@ test.describe('on a phone', () => {
     await expect(page.locator('#st')).toContainText('Capture the black pawn');
   });
 });
+
+test('Coordinates: the question, the board and the answers fit phones and low windows', async ({ page }) => {
+  await asGuest(page);
+  for (const [width, height] of [[390, 664], [320, 480], [664, 390], [844, 340], [1366, 500], [1366, 540], [800, 600]]) for (const mode of ['find', 'name']) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/coords');
+    await page.locator('#mode').selectOption(mode);
+    await page.locator('#start').click();
+    for (const p of ['#target', '#time', '#board', ...(mode === 'name' ? ['#choices'] : [])]) {
+      const b = await box(page, p), what = `${width}x${height} ${mode} ${p}`;
+      expect(b.top, what).toBeGreaterThanOrEqual(50); expect(b.bottom, what).toBeLessThanOrEqual(height);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'wider than the window').toBeLessThanOrEqual(0);
+  }
+});
+
+test('on a phone the Sprint puts the board on the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await asGuest(page);
+  await page.goto('/puzzles?mode=rush');
+  await expect(page.locator('#status-text')).toContainText('Press Start');
+  await page.locator('#rush-start').click();
+  await ready(page);
+  for (const p of ['#status', '#rush-top', '#board']) { const b = await box(page, p); expect(b.top, p).toBeGreaterThanOrEqual(50); expect(b.bottom, p).toBeLessThanOrEqual(b.h); }
+});
+
+test('the level test in School: the second tap of a double tap doesn’t skip its result', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/school#level');
+  const button = a => page.locator(`#btns [data-a="${a}"]`);
+  for (let i = 0; i < 5; i++) {
+    await page.waitForFunction(() => window.__school && window.__school.ctl && window.__school.ctl.now.live);
+    await button('pass').click();
+    if (i < 4) { await page.waitForTimeout(450); await button('next').click(); }
+  }
+  await page.waitForTimeout(450);
+  // The result's own button comes to where "Finish" was.
+  await page.evaluate(() => {
+    const at = { bubbles: true, detail: 1, clientX: 100, clientY: 100 };
+    document.querySelector('#btns [data-a="next"]').dispatchEvent(new MouseEvent('click', at));
+    setTimeout(() => document.querySelector('#school [data-go="home"].primary').dispatchEvent(new MouseEvent('click', at)), 150);
+  });
+  await page.waitForTimeout(600);
+  await expect(page).toHaveURL(/#placed$/);
+});
+
+test('lessons: a visitor is told which lessons need Pro', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/lessons?l=reti');
+  await expect(page.locator('#l-text')).toContainText('This lesson is a Pro feature');
+  await expect(page.locator('#l-text')).not.toContainText('Create a free account');
+  await page.goto('/lessons?l=pin');
+  await expect(page.locator('#l-text')).toContainText('Create a free account');
+});
+
+test('the Saavedra study: the computer plays the famous line', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/endgames?l=saavedra');
+  await page.waitForFunction(() => window.__eg && !window.__eg.busy); // Stockfish is ready
+  const mine = ['c6c7', 'b6b5', 'b5b4', 'b4b3', 'b3c2'], theirs = ['d5d6', 'd6d5', 'd5d4', 'd4d3', 'd3d4'];
+  for (const [i, m] of mine.entries()) {
+    await tap(page, m.slice(0, 2), m.slice(2));
+    await expect.poll(() => page.evaluate(() => __eg.G.history.length)).toBe(2 * i + 2);
+    expect(await page.evaluate(() => { const m = __eg.G.history.at(-1).move, s = n => 'abcdefgh'[n & 7] + ((n >> 3) + 1); return s(m.from) + s(m.to); })).toBe(theirs[i]);
+  }
+  await tap(page, 'c7', 'c8');
+  await page.locator('#promo-row [data-r="rook"]').click();
+  await expect(page.locator('#status-text')).toContainText('Lesson complete');
+});
