@@ -229,7 +229,7 @@ html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:is(
 @supports (height:1dvh) { .choose { --h:calc(100dvh - 52px); } }
 .choose > h1 { position:relative; z-index:1; margin:0 0 min(3vh, 26px); font-size:clamp(28px, 5vh, 44px); }
 .choose > .sky { position:absolute; left:0; top:0; width:100%; height:30%; }
-.choices { position:relative; display:flex; justify-content:center; gap:clamp(16px, 6vw, 80px); }
+.choices { display:flex; justify-content:center; gap:clamp(16px, 6vw, 80px); }
 .choice { position:relative; flex:0 1 340px; min-width:0; display:flex; flex-direction:column; } .choice > svg { display:block; width:100%; height:min(32vh, 250px); }
 .choice .say { position:relative; flex:1; margin-top:-22px; padding:12px 22px 20px; border-radius:24px; background:var(--panel); color:var(--text); box-shadow:0 6px 0 rgba(12,47,77,.27); }
 .choice h2 { margin:0; font-size:30px; line-height:1.15; } .choice p { margin:2px auto 12px; font-size:16px; line-height:1.35; font-weight:600; text-wrap:balance; }
@@ -239,6 +239,10 @@ html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:is(
 .choice .btn.primary::after { content:""; position:absolute; inset:-30vh 0 0; } #last-game { position:relative; z-index:1; display:inline-block; margin-top:10px; padding:4px 8px; font-weight:800; } #last-game[hidden] { display:none; }
 .choice > svg { transition:translate .15s; } .choice:hover > svg { translate:0 -5px; }
 @media (prefers-reduced-motion:reduce) { .choice > svg { transition:none; } }
+/* The music button (src/home-music.js). */
+#music { position:absolute; z-index:2; right:16px; top:14px; display:flex; align-items:center; justify-content:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:var(--panel); color:var(--text); box-shadow:0 4px 0 rgba(12,47,77,.27); cursor:pointer; } #music[hidden] { display:none; }
+#music[aria-pressed="true"] { background:var(--sun); color:var(--on-sun); } #music[aria-pressed="true"] .off { display:none; }
+@media (max-width:640px) { .choices { position:relative; } #music { right:0; top:14px; } } /* beside the school island */
 @media (max-width:640px) {
   .choose { padding:8px 14px 14px; } .choose > h1 { margin:0; font-size:min(27px, 7.4vw, 4.4vh); } .choose > .note { margin-top:min(2vh, 16px) !important; font-size:14px !important; } .sun { display:none; }
   .choices { flex-direction:column; align-items:center; gap:min(1.6vh, 14px); } .choice { flex:none; width:100%; max-width:360px; } .choice > svg { height:18vh; }
