@@ -114,6 +114,7 @@ await page('school.js', 'school.html', 'school.html');
 await page('traps.js', 'traps.html', 'traps.html');
 await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');
+await page('post.js', 'post.html', 'post.html'); // /admin/puzzle
 await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
 await page('first-puzzle.js', 'welcome.html', 'welcome.html');
 // The "Name this game" window, for the pages with lists of saved games that have plain scripts.
