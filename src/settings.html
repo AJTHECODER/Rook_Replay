@@ -31,6 +31,12 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
   <h1>Settings</h1>
   <a class="card yt" href="https://www.youtube.com/channel/UC8LLf-b_cUt2OSJEafgGvLg" target="_blank" rel="noopener"><i aria-hidden="true">▶</i><span><b>Watch my videos on CheckBlitz</b><small>Opens YouTube</small></span></a>
 
+  <div class="card">
+    <h2>Pieces and colours</h2>
+    <p>Change how the pieces and the board look, and choose day or night. You can also do this from the account button at the top of every page.</p>
+    <button class="go" type="button" id="looks">Change pieces and colours</button>
+  </div>
+
   <form class="card" id="f-name">
     <h2>Username</h2>
     <p>You are <b id="me">…</b>. Your games, ratings and badges stay with you, and you log in with the new name.</p>
@@ -80,6 +86,7 @@ function onSend(id, url, body, done) {
     finally { btn.disabled = false; }
   };
 }
+$('looks').onclick = e => { e.stopPropagation(); scrollTo(0, 0); window.cbPickPieces(); };
 onSend('f-name', '/api/username', () => ({ username: $('n-name').value, password: $('n-pass').value }),
   (j, form) => { showName(j.username); say(form, `Done. You are now ${j.username}.`, true); });
 onSend('f-pass', '/api/password', () => {

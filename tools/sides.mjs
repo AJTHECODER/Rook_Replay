@@ -43,6 +43,7 @@ export const SIDES = {
     groups: [
       ['Play', [
         ['/board', '🤖', 'Play a bot'],
+        ['/find-my-elo', '🪞', 'Find my Elo'],
         ['/story', '⛵', 'Story mode'],
         ['/ladder', '🪜', 'Bot ladder'],
         ['/challenge', '🏁', 'Weekly challenge'],

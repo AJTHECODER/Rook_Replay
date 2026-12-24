@@ -5,8 +5,8 @@ import { parseUci } from 'chessops/util';
 import { countUse } from './count-use.js';
 import { pieceImg, pieceSource, readSettings, BOARD_THEMES } from './style.js';
 
-const SITE = 'checkblitz.com';
-const W = 1080, H = 1350, X = 90, B = 900, Y = 236, SQ = B / 8;
+export const SITE = 'checkblitz.com', W = 1080, H = 1350; // the year picture (src/year-card.js) uses these too
+const X = 90, B = 900, Y = 236, SQ = B / 8;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 export const loadImage = async src => {

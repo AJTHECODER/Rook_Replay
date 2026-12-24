@@ -1,0 +1,142 @@
+// "Find my Elo": works out a player's rating from how they play against Echo, a bot that follows their level.
+//
+// Two kinds of evidence, both turned into "how likely is this if the player were rated R?" for every R in GRID:
+//   1. Every move from the 6th on. Before you move, Stockfish scores its 10 best moves (depth 11, the same look
+//      the weak bots use). Strong players pick moves that lose little winning chance, weaker ones lose more, more
+//      often. MODEL says how often players of each rating choose a move that loses that much. It was fitted on
+//      real rapid games by people of known rating (tools/elo/README.md says which, and how close it gets).
+//   2. The result, against the average level Echo played at.
+// Moves in one game are alike (a good day, an easy opening), so each game counts for less than its number of
+// moves suggests (GAME_WEIGHT), and some players' style reads a bit high or low however long they play (STYLE_SD).
+// Both were measured on the same kind of games. For players it had not seen, the range held the rating about 9 times
+// in 10 between 500 and 1900, and less often at the far ends (tools/elo/README.md).
+//
+// Ratings are on the scale of the site's bots: about Chess.com rapid. The fitted games come from Lichess, whose
+// numbers run higher, so they are converted with SCALE.
+
+export const GRID = Array.from({ length: 28 }, (_, i) => 100 + 100 * i); // 100 to 2800
+export const SKIP_MOVES = 5;      // your first moves are mostly opening knowledge: not judged
+export const MIN_MOVES = 8;       // judged moves a game needs to count, unless it ends in checkmate
+export const LAST_GAMES = 12;     // older games no longer count: people get better
+export const SCAN = { multipv: 10, depth: 11, ms: 2500 };
+export const START_LEVELS = [400, 800, 1200, 1700];
+
+// [Chess.com rapid, Lichess rapid]
+const SCALE = [[100, 755], [400, 980], [815, 1290], [995, 1425], [1170, 1555], [1340, 1680], [1500, 1795], [1655, 1905], [1800, 2015], [1995, 2165], [2215, 2355], [2375, 2530], [2800, 2990]];
+export function toLichess(elo) {
+  let k = 1; while (k < SCALE.length - 1 && elo > SCALE[k][0]) k++;
+  const [a, b] = SCALE[k - 1], [c, d] = SCALE[k];
+  return b + (d - b) * (elo - a) / (c - a);
+}
+
+const MODEL = [-3.648, -0.369, -0.463, -0.777, 0.124, 0.049, -0.349, -3.729, -2.64, 2.374, -0.535];
+const GAME_WEIGHT = 0.6, STYLE_SD = 200;
+const PRIOR = { mean: 1100, sd: 1000 };   // before the first game: nearly anything is possible
+// Echo's mistakes come at random, so upsets are common: levels 400 apart score 71 to 29 against each other, not the
+// 91 to 9 of real ratings (spread 1000 instead of Elo's 400). A person is steadier than that, so somewhere between.
+const RESULT_SPREAD = 800;
+
+const paramsFor = elo => {
+  const x = (toLichess(elo) - 1500) / 1000, p = MODEL;
+  return { s: Math.exp(p[0] + p[1] * x + p[2] * x * x), c: Math.exp(p[3] + p[4] * x), other: p[5] + p[6] * x, clear: Math.exp(p[9] + p[10] * x), slip: 1 / (1 + Math.exp(-(p[7] + p[8] * x))) };
+};
+const PARAMS = GRID.map(paramsFor);
+// Winning chances (0 to 1) for the side to move. A mate counts like being ten pawns up.
+const chance = s => 1 / (1 + Math.exp(-0.00368208 * (s.type === 'mate' ? (s.value > 0 ? 1000 : -1000) : Math.max(-1000, Math.min(1000, s.value)))));
+
+const losses = seen => { const w = seen.map(l => chance(l.score)), best = Math.max(...w); return w.map(x => best - x); };
+// How much a player is drawn to each of Stockfish's moves, and to all the other legal moves together (rest).
+// plain: which moves anyone sees, like taking back.
+function weights({ s, c, other, clear }, loss, plain, others) {
+  return { say: loss.map((d, i) => (plain[i] ? clear : 1) * Math.exp(-Math.pow((d + 1e-9) / s, c))), rest: others ? Math.exp(other - Math.pow(Math.max(...loss) / s, c)) * Math.sqrt(others) : 0 };
+}
+
+// Echo's own move: drawn at random with the same chances, so it goes wrong as often and as badly as people of that
+// rating do. legal: every legal move; obvious: the moves anyone sees (see obviousMoves in app.js); hangs: says if a move
+// leaves a piece to be taken. Off Stockfish's list people pick such moves less often than chance would (28% of the time
+// around 100, 14% around 1100, 7% around 2100, against 37% for any move): KEEP is how often Echo sticks to one.
+const KEEP = elo => 0.68 * Math.exp(-elo / 1250);
+export function pickMove(lines, legal, elo, obvious = [], hangs = () => false, rnd = Math.random) {
+  const seen = (lines || []).filter(l => l && l.score && l.pv && l.pv.length);
+  if (!seen.length) return null;
+  const loss = losses(seen), params = paramsFor(elo), known = seen.map(l => l.pv[0]), rest = legal.filter(u => !known.includes(u));
+  const offList = () => { let u; for (let i = 0; i < 12; i++) { u = rest[Math.floor(rnd() * rest.length)]; if (!hangs(u) || rnd() < KEEP(elo)) break; } return u; };
+  if (rnd() < params.slip) { const i = Math.floor(rnd() * (known.length + rest.length)); return i < known.length ? known[i] : offList(); }
+  const w = weights(params, loss, known.map(u => obvious.includes(u)), rest.length);
+  let r = rnd() * (w.say.reduce((a, b) => a + b, 0) + w.rest);
+  for (let i = 0; i < known.length; i++) { r -= w.say[i]; if (r <= 0) return known[i]; }
+  return rest.length ? offList() : known[0];
+}
+
+// One move. lines: Stockfish's lines before it; uci: the move played; legal: how many legal moves there were
+// (promotions to different pieces count as one); obvious: as above. Returns a log-likelihood for each rating in GRID, or null.
+export function judgeMove(lines, uci, legal, obvious = []) {
+  const seen = (lines || []).filter(l => l && l.score && l.pv && l.pv.length);
+  if (seen.length < 2 || legal < 2) return null; // nothing to choose from
+  const loss = losses(seen), plain = seen.map(l => obvious.includes(l.pv[0])), i = seen.findIndex(l => l.pv[0] === uci), others = Math.max(0, legal - seen.length);
+  if (i < 0 && !others) return null;
+  return PARAMS.map(params => {
+    const { say, rest } = weights(params, loss, plain, others), slip = params.slip;
+    const p = (i < 0 ? rest : say[i]) / (say.reduce((a, b) => a + b, 0) + rest);
+    return Math.log((1 - slip) * p + slip * (i < 0 ? others : 1) / (seen.length + others));
+  });
+}
+
+// What a game remembers. ll: the moves' evidence so far (a number for each rating in GRID), n: moves judged,
+// lv and k: the levels Echo made its moves at, added up, and how many there were; start: the level the player picked
+// before their first game.
+export const newRecord = start => ({ v: 1, start, ll: GRID.map(() => 0), n: 0, lv: 0, k: 0 });
+export const averageLevel = r => (r.k ? r.lv / r.k : null);
+export function addMove(record, ll) {
+  const sum = record.ll.map((x, i) => x + ll[i]), top = Math.max(...sum);
+  return { ...record, n: record.n + 1, ll: sum.map(x => Math.round((x - top) * 100) / 100) };
+}
+export const validRecord = r => !!r && r.v === 1 && Array.isArray(r.ll) && r.ll.length === GRID.length && r.ll.every(Number.isFinite) && [r.n, r.lv, r.k].every(Number.isFinite);
+export const counts = (record, termination) => validRecord(record) && record.k > 0 && (record.n >= MIN_MOVES || termination === 'Checkmate');
+
+// games: [{ find: record, result: 'win' | 'draw' | 'loss' | null (still going) }]
+// -> { elo, lo, hi, sd, games }: the best guess, and the range that should hold the real number 8 times in 10.
+export function estimate(games, prior = PRIOR) {
+  const list = games.filter(g => validRecord(g.find)).slice(-LAST_GAMES);
+  let log = GRID.map(r => -0.5 * ((r - prior.mean) / prior.sd) ** 2);
+  for (const g of list) {
+    const level = averageLevel(g.find), score = { win: 1, draw: 0.5, loss: 0 }[g.result];
+    log = log.map((x, i) => {
+      const e = level === null ? 0.5 : 1 / (1 + Math.pow(10, (level - GRID[i]) / RESULT_SPREAD));
+      return x + GAME_WEIGHT * g.find.ll[i] + (score === undefined || level === null ? 0 : score * Math.log(e) + (1 - score) * Math.log(1 - e));
+    });
+  }
+  const top = Math.max(...log), raw = log.map(x => Math.exp(x - top));
+  // Blur it by how much style alone can mislead.
+  const p = GRID.map(r => GRID.reduce((a, q, j) => a + raw[j] * Math.exp(-0.5 * ((r - q) / STYLE_SD) ** 2), 0));
+  const all = p.reduce((a, b) => a + b, 0);
+  const elo = GRID.reduce((a, r, i) => a + r * p[i], 0) / all, sd = Math.sqrt(GRID.reduce((a, r, i) => a + (r - elo) ** 2 * p[i], 0) / all);
+  // The point below which a share q of the probability lies, between the grid's points.
+  const point = q => { let c = 0; for (let i = 0; i < p.length; i++) { const s = p[i] / all; if (c + s >= q) return GRID[i] - 50 + 100 * (q - c) / s; c += s; } return GRID[GRID.length - 1]; };
+  const tidy = (x, step) => Math.max(GRID[0], Math.min(GRID[GRID.length - 1], Math.round(x / step) * step));
+  return { elo: tidy(elo, 10), lo: tidy(point(0.1), 50), hi: tidy(point(0.9), 50), sd, games: list.filter(g => g.result).length };
+}
+// Where Echo should play: the estimate, leaning on the start the player picked while there is little else to go on
+// (one game alone says so little that Echo would jump about). The number shown to the player never leans on it.
+export function aim(games) {
+  const start = games.length && games[games.length - 1].find.start;
+  return estimate(games, start ? { mean: start, sd: 400 } : PRIOR).elo;
+}
+// Echo's next level: towards that, at most 200 at a time, in steps of 100.
+export function nextLevel(now, elo) {
+  const want = Math.max(GRID[0], Math.min(GRID[GRID.length - 1], Math.round(elo / 100) * 100));
+  return now + Math.max(-200, Math.min(200, want - now));
+}
+
+// Without an account the games are kept on this device.
+const KEY = 'cb-elo-find';
+export function localGames() { try { const g = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(g) ? g.filter(x => x && validRecord(x.find)) : []; } catch (e) { return []; } }
+export function addLocalGame(g) { try { localStorage.setItem(KEY, JSON.stringify([...localGames(), g].slice(-LAST_GAMES))); } catch (e) {} }
+// The counted games, oldest first: from the account, or from this device for visitors.
+export async function loadGames() {
+  const r = await fetch('/api/find-elo', { credentials: 'same-origin' });
+  if (r.status === 401) return { member: false, games: localGames() };
+  if (!r.ok) throw new Error('Something went wrong on the server.');
+  const j = await r.json();
+  return { member: true, games: j.games, rating: j.rating };
+}
