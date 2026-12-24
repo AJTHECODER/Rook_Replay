@@ -41,6 +41,7 @@ const SEO = {
   'gif.html': ['/gif', 'Chess video and GIF maker: turn a game into a video · CheckBlitz', 'Turn any chess game into a sharp video for Shorts and Reels, or into an animated GIF. Paste a PGN, watch the preview and download. Free, no account needed.'],
   'gotw.html': ['/game-of-the-week', 'Game of the week · CheckBlitz', 'The best chess game played on CheckBlitz each week: a win against a strong Stockfish bot, move by move.'],
   'vision.html': ['/vision', 'Chess vision trainer · CheckBlitz', 'Train your chess vision: spot free pieces, find every check, and tell safe pieces from pieces in danger. Free 60-second drills.'],
+  'two-players.html': ['/two-players', 'Two-player chess on one device: phone, tablet or computer · CheckBlitz', 'Play chess with someone next to you on one phone, tablet or computer, with a clock for each player. Free, no account needed, and works without internet.'],
   'quiz.html': ['/opening-quiz', 'Chess opening quiz · CheckBlitz', 'Can you name the chess opening from the position? A free 60-second quiz with hundreds of openings and variations.'],
   'analysis.html': ['/analysis', 'Analysis board · CheckBlitz', 'Free chess analysis board with Stockfish: set up a position, paste a PGN and see the best moves.'],
 };
@@ -86,6 +87,7 @@ await page('tablebase.js', 'tablebase.html', 'tablebase.html');
 await page('endgames.js', 'endgames.html', 'endgames.html');
 await page('lessons.js', 'lessons.html', 'lessons.html');
 await page('clock.js', 'clock.html', 'clock.html');
+await page('two-players.js', 'two-players.html', 'two-players.html');
 await page('share.js', 'share.html', 'share.html');
 await page('coords.js', 'coords.html', 'coords.html');
 await page('analysis.js', 'analysis.html', 'analysis.html');
