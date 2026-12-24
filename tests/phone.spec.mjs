@@ -66,3 +66,12 @@ for (const url of ['/board', '/analysis', '/lessons', '/puzzles', '/endgames', '
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'page wider than the phone').toBeLessThanOrEqual(0);
   });
 }
+
+test('starting a new game from the form brings the board back on the screen', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/board');
+  await page.locator('#color').selectOption('black');
+  await page.locator('#new-game').tap();
+  await expect(page.locator('#board')).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator('#status')).toBeInViewport({ ratio: 0.99 });
+});
