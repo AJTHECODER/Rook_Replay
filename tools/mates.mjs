@@ -1,6 +1,7 @@
 // The checkmate patterns on /mates. After a change, run: node check-mates.mjs
 // show: a clean example, and the move that is checkmate. find: the exercises, easy ones first. mix: more of them, kept
 // for the mixed round. The exercises are from real games on Lichess: the puzzle's id, the position and the moves.
+// The order matters: the first 8 are free and the rest are Pro (src/mates-core.js).
 // Every exercise has one right answer. What the pattern has to look like on the board is in mate-shapes.mjs.
 export default [
   {
@@ -72,23 +73,6 @@ export default [
     ],
   },
   {
-    id: 'hook', name: 'The hook',
-    idea: 'Everyone holds on to the next one: the pawn protects the knight, the knight protects the rook, and the rook gives checkmate.',
-    spot: 'Your pawn protects your knight. Where can a rook check next to the king with the knight’s help?',
-    show: ['4R3/5pk1/5Npp/6P1/8/8/5PP1/6K1 w - - 0 1', 'e8g8'],
-    find: [
-      ['B9nyj', '5r2/2R5/1n1pk3/3Np2p/p1P1P1b1/3P2P1/3K4/8 w - - 0 40', 'c7e7'],
-      ['HMQlz', '2R5/p4pk1/5Npp/4p1P1/1P4KP/r2r1P2/8/8 w - - 0 39', 'c8g8'],
-      ['FjnUQ', '8/7p/p5p1/3Q1p2/2P3nP/1k4PK/2r5/4B3 b - - 6 46', 'c2h2'],
-      ['0yGXr', '8/4k1N1/R7/p3n3/P5p1/6Pr/5P2/5RK1 b - - 0 41', 'e5f3 g1g2 h3h2'],
-      ['TNwvX', '8/1pp3pk/p7/5PB1/7p/P2P3P/P4QP1/4rn1K b - - 0 34', 'f1g3 h1h2 e1h1'],
-    ],
-    mix: [
-      ['9UiCi', '5r2/ppp2p2/7k/4R3/5pP1/1BP3n1/PP3KP1/R1B4r b - - 2 22', 'h1f1'],
-      ['APmTc', 'r7/2R2ppp/4pk2/p2pN3/3Pn1PP/4P3/P4PK1/1b6 w - - 1 30', 'c7f7'],
-    ],
-  },
-  {
     id: 'anastasia', name: 'Anastasia’s mate',
     idea: 'The king is on the side of the board. A knight takes two squares, the king’s own piece blocks the third, and a rook or queen checks along the side. The name comes from a novel from 1803.',
     spot: 'The king is on the side of the board and your knight guards two squares. Who can check along that side?',
@@ -106,23 +90,6 @@ export default [
     ],
   },
   {
-    id: 'blind-swine', name: 'Two rooks on the seventh',
-    idea: 'Two rooks on the king’s second row protect each other and take almost everything near the king. Players also call them the blind swine.',
-    spot: 'Your rooks work together on the king’s second row. Which one can check right next to the king?',
-    show: ['5rk1/1R5R/8/8/8/8/5PPP/6K1 w - - 0 1', 'b7g7'],
-    find: [
-      ['4ydqG', '8/1Q4pk/4p2p/5p2/2B5/1P5P/2r2r2/6RK b - - 0 50', 'f2h2'],
-      ['4tm3v', 'r6k/pp1RR3/2p4p/5rqn/1P5N/P7/B4PP1/6K1 w - - 0 33', 'e7h7'],
-      ['DlYqS', 'krr5/5RR1/p7/3p3p/P7/7P/1qP3P1/7K w - - 0 31', 'f7a7'],
-      ['H4kFI', 'r3r1k1/1bpR1Rpp/p7/1pq5/8/1B5P/PPP2PP1/2K5 w - - 1 24', 'f7g7 g8h8 g7h7'],
-      ['AqTG8', '1q4rk/2R1R1p1/p5Qp/8/8/7P/P5PK/5r2 w - - 10 39', 'g6h6 g7h6 e7h7'],
-    ],
-    mix: [
-      ['5lWwp', '8/4Q2p/5ppk/1p2p3/8/7P/P1rr4/6RK b - - 0 48', 'd2h2'],
-      ['0CJhN', 'k7/1p4Q1/p7/7P/8/P5P1/2rr4/KR5R b - - 0 34', 'c2a2'],
-    ],
-  },
-  {
     id: 'kiss', name: 'The queen’s kiss',
     idea: 'The queen stands right in front of the king, and a helper protects her. She does the rest by herself. Any piece can be the helper, even a pawn.',
     spot: 'Which square right in front of the king does one of your pieces protect?',
@@ -137,39 +104,6 @@ export default [
     mix: [
       ['35JDE', 'r3rk2/pp3p1Q/1qp3B1/8/3P4/2P4P/PP3PP1/6K1 w - - 7 28', 'h7f7'],
       ['GkTj4', '6k1/1p6/p1b2b1Q/2p2P2/3Pq2p/P1P4P/1P4RK/8 b - - 0 43', 'e4g2'],
-    ],
-  },
-  {
-    id: 'epaulette', name: 'The epaulettes',
-    idea: 'The king has its own pieces on both shoulders, like the epaulettes on a uniform. The queen checks from two squares in front.',
-    spot: 'The king has a piece on each side. Can your queen check from two squares in front of it?',
-    show: ['3rkr2/8/8/8/8/1Q6/5PPP/6K1 w - - 0 1', 'b3e6'],
-    find: [
-      ['y3h1u', '2k1r3/pp4pp/3p4/8/8/3Q1P1P/Pq3B1K/7R b - - 1 31', 'b2f2'],
-      ['2hgpk', '5k2/nq5p/6p1/1P2Pp2/3p3R/3QbB1K/1R5P/6r1 b - - 3 38', 'b7f3'],
-      ['Y2eCd', '7Q/pp5N/3k1p2/4p3/3p4/P1P5/K4PPP/R2q4 b - - 0 30', 'd1c2'],
-      ['4anm2', '4k3/p4ppp/3p4/2b5/4P3/7P/PP1N1qPK/R1B4R b - - 1 21', 'f2f4 g2g3 f4f2'],
-    ],
-    mix: [
-      ['3P1g5', '6k1/1p3rp1/p2pQ3/8/4Pq1P/7K/PP3P1R/8 b - - 4 35', 'f4f3'],
-      ['4Z83Z', '8/2p4p/3p3k/3P1Q1p/4P3/8/2q3PK/1q6 w - - 4 55', 'f5f6'],
-    ],
-  },
-  {
-    id: 'dovetail', name: 'The dovetail',
-    idea: 'The queen touches a corner of the king. She can’t reach two of the squares behind it, but the king’s own pieces are standing there.',
-    spot: 'Find a safe square where your queen touches a corner of the king.',
-    show: ['8/5p2/4pk2/8/7P/8/3Q1PP1/6K1 w - - 0 1', 'd2g5'],
-    find: [
-      ['HDhzK', '8/6kp/p7/1p4p1/1Pb5/P3QBP1/6KP/q7 b - - 7 38', 'a1f1'],
-      ['EjBLA', '7Q/3K1kp1/3p1p2/2pP4/2q4p/p7/P4P2/8 w - - 2 53', 'h8e8'],
-      ['4Itjn', '3b3Q/p3kp2/1pq1r1p1/2pRp3/2P4P/6P1/PP3P2/6K1 w - - 13 39', 'h8d8'],
-      ['r0uj4', 'r2qkb1r/p1p2ppp/1pn2n2/8/P1B5/1Qp1PP1P/1P3P2/R1B1K2R w KQkq - 0 11', 'c4f7 e8d7 b3e6'],
-      ['D81hh', 'r3r1k1/p1p2ppp/8/8/3Q1P2/1P4Pq/P4K2/BN3R2 b - - 4 22', 'h3h2 f2f3 h2e2'],
-    ],
-    mix: [
-      ['2zq66', '8/8/7Q/3p2p1/3P1qk1/8/P5K1/8 w - - 2 45', 'h6h3'],
-      ['5trmQ', '8/3P4/p7/2p2Qpk/2q5/5PK1/6P1/8 b - - 0 57', 'c4h4'],
     ],
   },
   {
@@ -204,6 +138,73 @@ export default [
     mix: [
       ['qleia', 'r1b2rk1/1pP2ppp/p7/4n3/1b2N3/1B6/PPP3PP/R1BK3R b - - 3 15', 'c8g4'],
       ['WKOhC', '2kr3r/p2bn3/1pn1pp2/5qp1/3P3p/PQP1P1BP/5PP1/1R2KB1R w K - 0 19', 'f1a6'],
+    ],
+  },
+  {
+    id: 'bishop-knight', name: 'Bishop and knight',
+    idea: 'A bishop and a knight finish the king on the side of the board: one gives check, the other takes the squares it can’t reach. When only these two are left with the king, it is the hardest of the basic checkmates.',
+    spot: 'Your bishop and your knight work together here. One of them already takes squares near the king. Can the other one check?',
+    show: ['k7/8/NK6/8/8/1B6/8/8 w - - 0 1', 'b3d5'],
+    find: [
+      ['jLh0K', 'br4k1/5pp1/1p5p/p1p5/P1P5/5BP1/4n2P/1Q2R2K b - - 0 31', 'a8f3'],
+      ['2clfb', '5Q2/1b3Nbp/6p1/3p3k/r1n2P2/6P1/1q4BP/2R4K w - - 5 33', 'g2f3'],
+      ['KbfUX', 'r2r4/8/p3B2p/5P1k/8/2n2N1P/3p1K2/2B5 w - - 2 40', 'e6f7'],
+      ['8hJpd', '1k6/1b6/p3B3/1p2bP2/5B2/P6P/1PP2n1K/R4R2 b - - 2 33', 'e5f4 h2g1 f2h3'],
+      ['7TXM2', '2r1r1k1/pb2q1pn/1p2p3/3nN1N1/3B4/1P6/P5PP/1BR1b1K1 w - - 0 24', 'b1h7 g8h8 e5g6'],
+    ],
+    mix: [
+      ['5YmMM', '8/1b1r1k2/p4p1p/1pB2Np1/3P1n2/P7/2B1nPPP/5R1K b - - 5 35', 'b7g2'],
+      ['Fjk1d', 'r4k1r/p1p3p1/3bQ2p/1p1P1p2/6b1/1B1PB2P/PPP1nP2/RN3R1K b - - 0 17', 'g4f3'],
+    ],
+  },
+  {
+    id: 'blind-swine', name: 'Two rooks on the seventh',
+    idea: 'Two rooks on the king’s second row protect each other and take almost everything near the king. Players also call them the blind swine.',
+    spot: 'Your rooks work together on the king’s second row. Which one can check right next to the king?',
+    show: ['5rk1/1R5R/8/8/8/8/5PPP/6K1 w - - 0 1', 'b7g7'],
+    find: [
+      ['4ydqG', '8/1Q4pk/4p2p/5p2/2B5/1P5P/2r2r2/6RK b - - 0 50', 'f2h2'],
+      ['4tm3v', 'r6k/pp1RR3/2p4p/5rqn/1P5N/P7/B4PP1/6K1 w - - 0 33', 'e7h7'],
+      ['DlYqS', 'krr5/5RR1/p7/3p3p/P7/7P/1qP3P1/7K w - - 0 31', 'f7a7'],
+      ['H4kFI', 'r3r1k1/1bpR1Rpp/p7/1pq5/8/1B5P/PPP2PP1/2K5 w - - 1 24', 'f7g7 g8h8 g7h7'],
+      ['AqTG8', '1q4rk/2R1R1p1/p5Qp/8/8/7P/P5PK/5r2 w - - 10 39', 'g6h6 g7h6 e7h7'],
+    ],
+    mix: [
+      ['5lWwp', '8/4Q2p/5ppk/1p2p3/8/7P/P1rr4/6RK b - - 0 48', 'd2h2'],
+      ['0CJhN', 'k7/1p4Q1/p7/7P/8/P5P1/2rr4/KR5R b - - 0 34', 'c2a2'],
+    ],
+  },
+  {
+    id: 'epaulette', name: 'The epaulettes',
+    idea: 'The king has its own pieces on both shoulders, like the epaulettes on a uniform. The queen checks from two squares in front.',
+    spot: 'The king has a piece on each side. Can your queen check from two squares in front of it?',
+    show: ['3rkr2/8/8/8/8/1Q6/5PPP/6K1 w - - 0 1', 'b3e6'],
+    find: [
+      ['y3h1u', '2k1r3/pp4pp/3p4/8/8/3Q1P1P/Pq3B1K/7R b - - 1 31', 'b2f2'],
+      ['2hgpk', '5k2/nq5p/6p1/1P2Pp2/3p3R/3QbB1K/1R5P/6r1 b - - 3 38', 'b7f3'],
+      ['Y2eCd', '7Q/pp5N/3k1p2/4p3/3p4/P1P5/K4PPP/R2q4 b - - 0 30', 'd1c2'],
+      ['4anm2', '4k3/p4ppp/3p4/2b5/4P3/7P/PP1N1qPK/R1B4R b - - 1 21', 'f2f4 g2g3 f4f2'],
+    ],
+    mix: [
+      ['3P1g5', '6k1/1p3rp1/p2pQ3/8/4Pq1P/7K/PP3P1R/8 b - - 4 35', 'f4f3'],
+      ['4Z83Z', '8/2p4p/3p3k/3P1Q1p/4P3/8/2q3PK/1q6 w - - 4 55', 'f5f6'],
+    ],
+  },
+  {
+    id: 'dovetail', name: 'The dovetail',
+    idea: 'The queen touches a corner of the king. She can’t reach two of the squares behind it, but the king’s own pieces are standing there.',
+    spot: 'Find a safe square where your queen touches a corner of the king.',
+    show: ['8/5p2/4pk2/8/7P/8/3Q1PP1/6K1 w - - 0 1', 'd2g5'],
+    find: [
+      ['HDhzK', '8/6kp/p7/1p4p1/1Pb5/P3QBP1/6KP/q7 b - - 7 38', 'a1f1'],
+      ['EjBLA', '7Q/3K1kp1/3p1p2/2pP4/2q4p/p7/P4P2/8 w - - 2 53', 'h8e8'],
+      ['4Itjn', '3b3Q/p3kp2/1pq1r1p1/2pRp3/2P4P/6P1/PP3P2/6K1 w - - 13 39', 'h8d8'],
+      ['r0uj4', 'r2qkb1r/p1p2ppp/1pn2n2/8/P1B5/1Qp1PP1P/1P3P2/R1B1K2R w KQkq - 0 11', 'c4f7 e8d7 b3e6'],
+      ['D81hh', 'r3r1k1/p1p2ppp/8/8/3Q1P2/1P4Pq/P4K2/BN3R2 b - - 4 22', 'h3h2 f2f3 h2e2'],
+    ],
+    mix: [
+      ['2zq66', '8/8/7Q/3p2p1/3P1qk1/8/P5K1/8 w - - 2 45', 'h6h3'],
+      ['5trmQ', '8/3P4/p7/2p2Qpk/2q5/5PK1/6P1/8 b - - 0 57', 'c4h4'],
     ],
   },
 ];

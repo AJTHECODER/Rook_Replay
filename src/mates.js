@@ -5,10 +5,10 @@ import { makeSan } from 'chessops/san';
 import { parseUci, makeUci } from 'chessops/util';
 import { Board, sameMove } from './school-board.js';
 import { esc, setup } from './school-drill.js';
-import { pax } from './school-art.js';
+import { lockIcon, pax } from './school-art.js';
 import { legal, mates } from './mate-search.js';
 import { why } from './mate-why.js';
-import { MATES, mateById } from './mates-core.js';
+import { MATES, mateById, mateOpen } from './mates-core.js';
 
 const $ = id => document.getElementById(id), main = $('main');
 const MIX_FROM = 3, MIX_LENGTH = 8; // patterns to learn before the mixed round opens, and how long it is
@@ -16,7 +16,7 @@ const Side = pos => pos.turn === 'white' ? 'White' : 'Black';
 
 // ---------------------------------------------------------------- progress: the patterns a player has finished
 const LOCAL = 'cb-mates';
-let guest = true, done = new Set(), saving = null;
+let guest = true, pro = false, done = new Set(), saving = null;
 const localDone = () => { try { const x = JSON.parse(localStorage.getItem(LOCAL) || '[]'); return Array.isArray(x) ? x.filter(mateById) : []; } catch (e) { return []; } };
 const keep = () => { try { localStorage.setItem(LOCAL, JSON.stringify([...done])); } catch (e) {} };
 async function api(ids) {
@@ -31,8 +31,8 @@ async function start() {
   done = new Set(localDone());
   try {
     let j = await api(); if (!j) return;
-    const more = [...done].filter(id => !j.done.includes(id)); if (more.length) j = await api(more) || j;
-    guest = false; done = new Set(j.done);
+    const more = [...done].filter(id => !j.done.includes(id) && mateOpen(mateById(id), j.pro)); if (more.length) j = await api(more) || j;
+    guest = false; pro = j.pro; done = new Set(j.done);
     try { localStorage.removeItem(LOCAL); } catch (e) {}
   } catch (e) { /* no internet: go on with what the browser knows */ }
 }
@@ -43,17 +43,18 @@ function finished(m) {
 }
 
 // ---------------------------------------------------------------- the list
-const next = () => MATES.find(m => !done.has(m.id));
-const known = () => MATES.filter(m => done.has(m.id));
+const open = m => mateOpen(m, pro);
+const next = () => MATES.find(m => open(m) && !done.has(m.id));
+const known = () => MATES.filter(m => open(m) && done.has(m.id));
 function mated(m) { const pos = setup(m.show[0]); pos.play(parseUci(m.show[1])); return pos; }
 let picked = null;
 function list() {
   const m = picked || next() || MATES[0], phone = window.innerWidth <= 760, n = known().length;
-  const go = `<div class="row"><button class="primary" data-go="${m.id}">${done.has(m.id) ? 'See it again' : 'Learn this one'}</button></div>`;
+  const go = `<div class="row">${open(m) ? `<button class="primary" data-go="${m.id}">${done.has(m.id) ? 'See it again' : 'Learn this one'}</button>` : '<a class="btn primary" href="/pro">See what Pro opens</a><span class="muted">This pattern is part of Pro.</span>'}</div>`;
   main.innerHTML = `<div class="top"><div><h1>Checkmate patterns</h1><p class="muted">Learn a pattern, then find it yourself.</p></div>
     ${n >= MIX_FROM ? '<button data-go="mix">Mix them up</button>' : ''}</div>
     <section class="panel next"><div id="peek" aria-hidden="true"></div><div><h2>${esc(m.name)}</h2><p>${esc(m.idea)}</p>${phone ? '' : go}</div>${phone ? go : ''}</section>
-    <section class="panel list">${MATES.map((x, i) => `<button data-pick="${x.id}" class="${x === m ? 'on' : ''}"><span class="n ${done.has(x.id) ? 'ok' : ''}">${done.has(x.id) ? '✓' : i + 1}</span>${esc(x.name)}${done.has(x.id) ? '<span class="muted small">done</span>' : ''}</button>`).join('')}</section>`;
+    <section class="panel list">${MATES.map((x, i) => `<button data-pick="${x.id}" class="${x === m ? 'on' : ''}"><span class="n ${done.has(x.id) ? 'ok' : ''}">${done.has(x.id) ? '✓' : open(x) ? i + 1 : lockIcon}</span>${esc(x.name)}${done.has(x.id) ? '<span class="muted small">done</span>' : open(x) ? '' : '<span class="muted small">Pro</span>'}</button>`).join('')}</section>`;
   const b = Board($('peek')); b.set(mated(m), false); b.S.last = [m.show[1].slice(0, 2), m.show[1].slice(2, 4)]; b.draw();
 }
 
@@ -177,7 +178,8 @@ function back() { picked = null; history.pushState(null, '', '/mates'); route();
 function route() {
   turn++; T = null; const id = location.hash.slice(1);
   M = mateById(id) || null;
-  if (M) { picked = M; frame(M.name); look(); } else if (id === 'mix' && known().length >= MIX_FROM) { frame('Mixed round'); mixed(); } else { list(); window.scrollTo(0, 0); }
+  if (M) picked = M;
+  if (M && open(M)) { frame(M.name); look(); } else if (id === 'mix' && known().length >= MIX_FROM) { frame('Mixed round'); mixed(); } else { list(); window.scrollTo(0, 0); }
 }
 main.onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;

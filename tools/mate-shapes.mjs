@@ -42,11 +42,6 @@ export const SHAPES = {
     if (A.checks.length !== 1 || !A.corner) return false; const c = A.checks[0];
     return A.role(c) === 'rook' && beside(c, A.k) && A.by(c).some(n => A.role(n) === 'knight' && A.around.some(a => a.s !== c && beside(a.s, A.k) && a.by.includes(n)));
   },
-  // A rook next to the king, protected by a knight, which is protected by a pawn; one of the king's pieces is in its way.
-  hook(A) {
-    if (A.checks.length !== 1 || A.corner) return false; const c = A.checks[0];
-    return A.role(c) === 'rook' && beside(c, A.k) && A.around.some(a => a.own) && A.by(c).some(n => A.role(n) === 'knight' && A.by(n).some(p => A.role(p) === 'pawn'));
-  },
   // King on the side of the board, a heavy piece checks along it, a knight holds two squares and a king's own piece fills the third.
   anastasia(A) {
     if (A.checks.length !== 1) return false; const c = A.checks[0];
@@ -82,6 +77,13 @@ export const SHAPES = {
   },
   // A knight, and a king with its own pieces on every square around it.
   smothered: A => A.checks.length === 1 && A.role(A.checks[0]) === 'knight' && A.around.every(a => a.own),
+  // A bishop and a knight do it together: one gives check, the other holds a square that nothing else holds, and rooks and queens aren't needed. The king is on the edge.
+  'bishop-knight'(A) {
+    if (A.checks.length !== 1 || !edges(A.k).length) return false; const c = A.checks[0], open = A.around.filter(a => !a.own), minor = r => r === 'bishop' || r === 'knight';
+    const other = A.role(c) === 'bishop' ? 'knight' : 'bishop', only = open.map(a => a.by.map(A.role));
+    return minor(A.role(c)) && open.length >= 2 && only.every(l => l.some(r => minor(r) || r === 'king' || r === 'pawn')) &&
+      only.some(l => l.every(r => r === other));
+  },
   // Two bishops on crossing diagonals.
   boden(A) {
     if (A.checks.length !== 1) return false; const c = A.checks[0];

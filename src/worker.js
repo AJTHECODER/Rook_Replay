@@ -8,7 +8,7 @@ import { cleanCoach } from './coach-avatar.js';
 import { RUNGS } from './ladder-data.js';
 import { LAST_GAMES, counts as findCounts } from './elo-find.js';
 import { trapById, trapOpen } from './traps-core.js';
-import { mateById } from './mates-core.js';
+import { mateById, mateOpen } from './mates-core.js';
 import { COURSE, applyEvent, cleanState, landFor, newState, placeOfLesson, topicLock } from './school-core.js';
 import { BOTS } from './bots.js';
 import { STORY, islandsWon } from './story-data.js';
@@ -3793,7 +3793,7 @@ async function trapsDone(request, env, user) {
 }
 
 // ------------------------------------------------------------ API: checkmate patterns (/mates)
-// Which patterns a player has learned. All of them are free.
+// Which patterns a player has learned. What each player may open is in mates-core.js.
 let matesTable = false;
 async function ensureMates(env) {
   if (matesTable) return;
@@ -3802,12 +3802,13 @@ async function ensureMates(env) {
 }
 async function matesData(env, user) {
   await ensureMates(env);
-  const { results } = await env.DB.prepare('SELECT mate FROM mates_done WHERE user_id = ?').bind(user.id).all();
-  return { done: results.map(r => r.mate).filter(mateById) };
+  const [{ pro }, { results }] = await Promise.all([planOf(env, user), env.DB.prepare('SELECT mate FROM mates_done WHERE user_id = ?').bind(user.id).all()]);
+  return { pro, done: results.map(r => r.mate).filter(mateById) };
 }
 async function matesDone(request, env, user) {
-  const { ids } = await readJson(request), list = (Array.isArray(ids) ? ids.slice(0, 50) : []).filter(mateById);
-  if (!list.length) return err('That pattern does not exist.');
+  const { ids } = await readJson(request), { pro } = await planOf(env, user);
+  const list = (Array.isArray(ids) ? ids.slice(0, 50) : []).filter(id => mateById(id) && mateOpen(mateById(id), pro));
+  if (!list.length) return err('That pattern is not open.');
   await ensureMates(env);
   await env.DB.batch(list.map(id => env.DB.prepare('INSERT OR IGNORE INTO mates_done (user_id, mate, t) VALUES (?, ?, ?)').bind(user.id, id, now())));
   return json(await matesData(env, user));
