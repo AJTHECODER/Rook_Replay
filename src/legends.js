@@ -127,7 +127,7 @@ export function taste(id, pos, move, score = 0) {
 }
 // A taste costs points: with nothing extra these bots score well under half against the normal bot of their level. They go
 // wrong a little less often to make up for it (measured at level 1000 with tools/elo/bots.mjs).
-const EXTRA = { tal: 300, capablanca: 60, morphy: 130 };
+const EXTRA = { tal: 260, capablanca: 40, morphy: 130 };
 // The bot's move among Stockfish's lines (see pickHumanMove). parse: uci -> move.
 export function pickLegendMove(id, lines, legal, elo, pos, parse, obvious, hangs, rnd = Math.random) {
   const top = lines[0] && lines[0].score ? (lines[0].score.type === 'mate' ? (lines[0].score.value > 0 ? 2000 : -2000) : lines[0].score.value) : 0;
