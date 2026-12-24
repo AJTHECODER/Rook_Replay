@@ -68,23 +68,34 @@ export function cleanCoach(c) {
 export function loadCoach() {
   try { return cleanCoach(JSON.parse(localStorage.getItem(COACH_KEY) || 'null')); } catch (e) { return null; }
 }
-export function saveCoachLocal(c) {
-  try { localStorage.setItem(COACH_KEY, JSON.stringify(cleanCoach(c))); } catch (e) {}
+// waits: this change is not in the player's account yet, so the account's older coach must not replace it. It says whose
+// account it waits for; a visitor's coach waits for nobody.
+const owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } }; // see src/pwa-head.html
+export function saveCoachLocal(c, waits = false) {
+  try { localStorage.setItem(COACH_KEY, JSON.stringify({ ...cleanCoach(c), ...(waits && owner() ? { waits: owner() } : {}) })); } catch (e) {}
 }
-// Logged-in players keep their coach on the server, so it follows them to other devices.
+export function waitingCoach() {
+  try { const c = JSON.parse(localStorage.getItem(COACH_KEY) || 'null'); return c && c.waits && c.waits === owner() ? cleanCoach(c) : null; } catch (e) { return null; }
+}
+// Logged-in players keep their coach on the server, so it follows them to other devices. Returns undefined when the
+// server could not be asked, and null when it has no coach for this player.
 export async function syncCoachFromServer() {
+  const mine = waitingCoach();
+  if (mine) return await saveCoachToServer(mine) === 'guest' ? null : mine;
   try {
     const r = await fetch('/api/coach', { credentials: 'same-origin' });
-    if (!r.ok) return null;
+    if (!r.ok) return r.status === 401 ? null : undefined;
     const j = await r.json();
     const c = cleanCoach(j.coach);
+    if (waitingCoach()) return waitingCoach(); // changed while we waited
     if (c) saveCoachLocal(c);
     return c;
-  } catch (e) { return null; }
+  } catch (e) { return undefined; }
 }
 export async function saveCoachToServer(c) {
   try {
     const r = await fetch('/api/coach', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ coach: cleanCoach(c) }) });
+    if (r.ok && JSON.stringify(waitingCoach()) === JSON.stringify(cleanCoach(c))) saveCoachLocal(c);
     return r.ok ? 'saved' : r.status === 401 ? 'guest' : 'error';
   } catch (e) { return 'error'; }
 }

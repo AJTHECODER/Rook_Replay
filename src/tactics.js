@@ -46,7 +46,7 @@ export function describeTactic(before, move) {
       for (const b of xr) {
         if (!between(move.to, b).has(h.sq)) continue;
         const back = board.get(b);
-        if (back.role === 'king' && h.pc.role !== 'pawn') return { kind: 'pin', text: `a pin: ${pName(h.pc, h.sq)} can’t move, because the king is behind it` };
+        if (back.role === 'king' && h.pc.role !== 'pawn') return { kind: 'pin', text: `a pin: ${pName(h.pc, h.sq)} can’t ${after.dests(h.sq).isEmpty() ? 'move' : 'leave the line'}, because the king is behind it` }; // it may still go along the line, or take the attacker
         if (h.pc.role !== 'king' && val(back.role) > val(h.pc.role) && h.pc.role !== 'pawn') return { kind: 'pin', text: `a pin: ${pName(h.pc, h.sq)} is stuck in front of ${pName(back, b)}` };
         if ((h.pc.role === 'king' || val(h.pc.role) > val(back.role)) && back.role !== 'pawn') return { kind: 'skewer', text: `a skewer: ${pName(h.pc, h.sq)} has to move, and then ${pName(back, b)} behind it is lost` };
       }

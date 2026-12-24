@@ -2,6 +2,7 @@
 // counts the islands won from the saved games. What the islands and bosses are is in story-data.js.
 import { STORY, localStory, setLocalStory } from './story-data.js';
 import { island, ship } from './story-art.js';
+import { sendUnsaved } from './unsaved.js';
 
 const inText = s => s.name.replace(/^The /, 'the ');
 const root = document.getElementById('story'), $ = id => document.getElementById(id), LAST = STORY.length - 1;
@@ -19,6 +20,7 @@ async function progress(body) {
   return (await r.json()).won;
 }
 async function load() {
+  await sendUnsaved(); // a win that could not be saved at the time
   const mine = localStory(), n = await progress();
   if (n == null) { won = mine; return; }
   // Someone who played without an account first keeps the islands they won.

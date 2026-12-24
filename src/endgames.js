@@ -150,6 +150,14 @@ function judge(end) {
   else finish(false, `Draw by ${end.why} — the goal was to win. Take back a move or Restart.`);
   return true;
 }
+// The famous studies are about one line. As long as the player follows it, the other side does too: Stockfish finds other
+// moves just as good, and then the point of the study never comes.
+function studyMove() {
+  if (L.group !== 'Famous studies' || !L.demo) return null;
+  const pos = Chess.fromSetup(parseFen(L.fen).unwrap()).unwrap(), demo = L.demo.split(' '), n = G.history.length;
+  for (let i = 0; i < n && i < demo.length; i++) pos.play(normalizeMove(pos, parseUci(demo[i])));
+  return n < demo.length && repKey(pos) === repKey(G.pos) ? demo[n] : null;
+}
 async function afterMyMove(move) {
   const piece = G.pos.board.get(move.from);
   const promo = piece && piece.role === 'pawn' && move.promotion;
@@ -164,7 +172,8 @@ async function afterMyMove(move) {
   const res = await engine.search(makeFen(G.pos.toSetup()), 900);
   if (!G || G.gen !== gen || G.history.length !== ply) return;
   const myEval = cpFor(res.score, false); // engine is to move, so its score is from its side
-  let m = res.best ? parseUci(res.best) : null;
+  const reply = studyMove() || res.best;
+  let m = reply ? parseUci(reply) : null;
   if (m && m.from !== undefined) m = normalizeMove(G.pos, m);
   if (!m || !G.pos.isLegal(m)) { busy = false; render(); return; }
   play(m); busy = false;

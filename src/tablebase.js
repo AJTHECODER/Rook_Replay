@@ -89,6 +89,9 @@ function play(uci, byComputer) {
   const was = shown && !shown.error ? outcomeOf(shown.category) : null;
   const best = shown && !shown.error && shown.moves && shown.moves[0] ? shown.moves[0].uci : null;
   const info = shown && !shown.error && shown.moves ? shown.moves.find(x => x.uci === makeUci(m) || x.uci === uci) : null;
+  // Another move can win just as fast. Without the number of moves to mate, nobody knows which is the fastest.
+  const top = shown && !shown.error && shown.moves && shown.moves[0], known = !!(top && info && top.dtm != null && info.dtm != null);
+  const asFast = known && Math.abs(info.dtm) === Math.abs(top.dtm) && outcomeOf(info.category) === outcomeOf(top.category);
   pos.play(m);
   line.push({ uci: makeUci(m), san, before });
   selected = null; targets = new Map();
@@ -96,8 +99,8 @@ function play(uci, byComputer) {
     const now = flip(outcomeOf(info.category));
     if (was === 'win' && now !== 'win') judge = `<span style="color:var(--bad-ink)">✗ ${esc(san)} throws away the win: ${now === 'draw' ? 'it is a draw now' : 'you are now losing'}.</span>`;
     else if (was === 'draw' && now === 'loss') judge = `<span style="color:var(--bad-ink)">✗ ${esc(san)} loses: the position was a draw.</span>`;
-    else if (best && (info.uci === best)) judge = `<span style="color:var(--good-ink)">✓ ${esc(san)} is a perfect move.</span>`;
-    else judge = `<span style="color:var(--good-ink)">✓ ${esc(san)} keeps the ${was === 'win' ? 'win' : was === 'draw' ? 'draw' : 'result'}</span>${was === 'win' ? ' <span class="muted">(but not the fastest way)</span>' : ''}.`;
+    else if (best && (info.uci === best || asFast)) judge = `<span style="color:var(--good-ink)">✓ ${esc(san)} is a perfect move.</span>`;
+    else judge = `<span style="color:var(--good-ink)">✓ ${esc(san)} keeps the ${was === 'win' ? 'win' : was === 'draw' ? 'draw' : 'result'}</span>${was === 'win' && known ? ' <span class="muted">(but not the fastest way)</span>' : ''}.`;
   }
   refresh();
   return true;

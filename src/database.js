@@ -128,6 +128,15 @@ function eloTag(name, elo) {
   const tip = p.x ? `${p.name}'s highest-ever FIDE rating: ${p.r} (${when})` : `${p.name}'s best FIDE rating on the lists since 1971: ${p.r} (${when}). Earlier years had no FIDE ratings.`;
   return ` <span class="elo peak" title="${esc(tip)}">★${p.r}</span>`;
 }
+// A row of a list is chosen by a tap anywhere on it. The keyboard and screen readers use this button in it, which looks like
+// the text it holds; its click goes on to the row.
+const rowButton = html => `<button type="button" class="rowgo">${html}</button>`;
+// Fills a list again. Someone who chose a row with the keyboard stays in the list.
+function fill(list, html) {
+  const held = list.contains(document.activeElement);
+  list.innerHTML = html;
+  if (held) (list.querySelector('.rowgo') || $('ex-back')).focus({ preventScroll: true });
+}
 function playerCell(name, elo) { return esc(name || '?') + eloTag(name, elo); }
 
 // ---------------------------------------------------------------- board
@@ -262,11 +271,11 @@ function renderExplorer() {
     if (g.r === '1-0') s.w++; else if (g.r === '0-1') s.b++; else if (g.r === '1/2-1/2') s.d++;
   }
   const rows = [...stats.values()].sort((a, b) => b.games - a.games);
-  $('ex-moves').innerHTML = rows.map(s => {
+  fill($('ex-moves'), rows.map(s => {
     const t = s.w + s.d + s.b || 1;
-    return `<tr data-san="${esc(s.san)}"><td><b>${esc(s.san)}</b></td><td>${s.games.toLocaleString()}</td>
+    return `<tr data-san="${esc(s.san)}"><td>${rowButton(`<b>${esc(s.san)}</b>`)}</td><td>${s.games.toLocaleString()}</td>
       <td><div class="wdl"><i class="w" style="width:${100 * s.w / t}%">${s.w / t > .14 ? Math.round(100 * s.w / t) + '%' : ''}</i><i class="d" style="width:${100 * s.d / t}%">${s.d / t > .14 ? Math.round(100 * s.d / t) + '%' : ''}</i><i class="b" style="width:${100 * s.b / t}%">${s.b / t > .14 ? Math.round(100 * s.b / t) + '%' : ''}</i></div></td></tr>`;
-  }).join('') || `<tr><td colspan="3" class="muted">${games.length ? 'No database games continue from here.' : 'The database is empty — an admin can import games in the Import tab.'}</td></tr>`;
+  }).join('') || `<tr><td colspan="3" class="muted">${games.length ? 'No database games continue from here.' : 'The database is empty — an admin can import games in the Import tab.'}</td></tr>`);
   for (const tr of $('ex-moves').querySelectorAll('tr[data-san]')) tr.onclick = () => { line = line.concat(tr.dataset.san); renderExplorer(); };
   const top = here.slice().sort((a, b) => ((b.we || 0) + (b.be || 0)) - ((a.we || 0) + (a.be || 0)) || (b.y || 0) - (a.y || 0)).slice(0, 50);
   $('ex-games-title').textContent = `Games from this position (${here.length.toLocaleString()})`;
@@ -275,7 +284,7 @@ function renderExplorer() {
   $('ex-back').disabled = !line.length;
 }
 function gameRows(list) {
-  return list.map(g => `<tr data-id="${g.id}"><td>${playerCell(g.w, g.we)}</td><td>${playerCell(g.b, g.be)}</td>
+  return list.map(g => `<tr data-id="${g.id}"><td>${rowButton(playerCell(g.w, g.we))}</td><td>${playerCell(g.b, g.be)}</td>
     <td class="res">${esc(g.r === '1/2-1/2' ? '½–½' : g.r || '*')}</td><td>${g.y || ''}</td><td class="muted">${esc(g.ev || '')}</td><td class="muted">${esc(g.eco || '')}</td></tr>`).join('')
     || '<tr><td colspan="6" class="muted">No games.</td></tr>';
 }
@@ -334,14 +343,14 @@ async function renderRemote() {
   }
   const total = (data.white || 0) + (data.draws || 0) + (data.black || 0);
   $('ex-remote-note').innerHTML = `<span class="muted small">${esc(label)} · <b>${total.toLocaleString()}</b> games reached this position</span>`;
-  $('ex-moves').innerHTML = (data.moves || []).map(m => {
+  fill($('ex-moves'), (data.moves || []).map(m => {
     const n = m.white + m.draws + m.black;
-    return `<tr data-san="${esc(m.san)}"><td><b>${esc(m.san)}</b>${m.averageRating ? ` <span class="muted small">${m.averageRating}</span>` : ''}</td><td>${n.toLocaleString()}</td><td>${wdlBar(m.white, m.draws, m.black)}</td></tr>`;
-  }).join('') || '<tr><td colspan="3" class="muted">No games continue from here.</td></tr>';
+    return `<tr data-san="${esc(m.san)}"><td>${rowButton(`<b>${esc(m.san)}</b>`)}${m.averageRating ? ` <span class="muted small">${m.averageRating}</span>` : ''}</td><td>${n.toLocaleString()}</td><td>${wdlBar(m.white, m.draws, m.black)}</td></tr>`;
+  }).join('') || '<tr><td colspan="3" class="muted">No games continue from here.</td></tr>');
   for (const tr of $('ex-moves').querySelectorAll('tr[data-san]')) tr.onclick = () => { line = line.concat(tr.dataset.san); renderExplorer(); };
   const list = [...(data.topGames || []).map(g => ({ ...g, kind: 'Top' })), ...(data.recentGames || []).map(g => ({ ...g, kind: 'Recent' }))];
   $('ex-games-title').textContent = `Games from this position (${list.length} shown — tap one to open it in the Explorer)`;
-  $('ex-games').innerHTML = list.map(g => `<tr data-lid="${esc(g.id)}"><td>${esc(g.white && g.white.name || '?')} <span class="muted">${g.white && g.white.rating || ''}</span></td><td>${esc(g.black && g.black.name || '?')} <span class="muted">${g.black && g.black.rating || ''}</span></td>
+  $('ex-games').innerHTML = list.map(g => `<tr data-lid="${esc(g.id)}"><td>${rowButton(`${esc(g.white && g.white.name || '?')} <span class="muted">${g.white && g.white.rating || ''}</span>`)}</td><td>${esc(g.black && g.black.name || '?')} <span class="muted">${g.black && g.black.rating || ''}</span></td>
     <td class="res">${g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '½–½'}</td><td>${g.year || ''}</td><td class="muted">${db === 'lichess' ? g.kind + ' · ' + esc(g.speed || '') : 'Masters'}</td><td></td></tr>`).join('')
     || '<tr><td colspan="6" class="muted">No games listed.</td></tr>';
   for (const tr of $('ex-games').querySelectorAll('tr[data-lid]')) { tr.style.cursor = 'pointer'; tr.onclick = () => { location.href = `/board?lichess=${encodeURIComponent(tr.dataset.lid)}&db=${db}`; }; }
@@ -365,7 +374,7 @@ function renderFamous() {
     const parts = (g.ev || '').split(' · ');
     const nick = NICKS.has(parts[0]) ? parts[0] : g.src === 'broadcast' ? '🏆 New' : '';
     const rest = nick && g.src !== 'broadcast' ? parts.slice(1).join(' · ') : (g.ev || '');
-    return `<tr data-id="${g.id}"><td>${g.y || ''}</td><td>${nick ? `<span class="nick">${g.src === 'broadcast' ? '' : '⭐ '}${esc(nick)}</span> ` : ''}<span class="muted">${esc(rest)}</span></td><td>${playerCell(g.w, g.we)}</td><td>${playerCell(g.b, g.be)}</td><td class="res">${esc(g.r === '1/2-1/2' ? '½–½' : g.r || '*')}</td></tr>`;
+    return `<tr data-id="${g.id}"><td>${g.y || ''}</td><td>${nick ? `<span class="nick">${g.src === 'broadcast' ? '' : '⭐ '}${esc(nick)}</span> ` : ''}<span class="muted">${esc(rest)}</span></td><td>${rowButton(playerCell(g.w, g.we))}</td><td>${playerCell(g.b, g.be)}</td><td class="res">${esc(g.r === '1/2-1/2' ? '½–½' : g.r || '*')}</td></tr>`;
   }).join('') || '<tr><td colspan="5" class="muted">No games.</td></tr>';
   bindGameRows($('f-games'));
 }
@@ -492,13 +501,13 @@ function renderNamed(more) {
   hits.sort((a, b) => list[a][2].split(' ').length - list[b][2].split(' ').length || list[a][1].localeCompare(list[b][1]));
   namedShown = more ? namedShown + 100 : 40;
   $('ex-named-count').textContent = hits.length ? `${hits.length.toLocaleString()} named ${hits.length === 1 ? 'variation continues' : 'variations continue'} from this position` : 'No named variation goes further from here.';
-  $('ex-named').innerHTML = hits.slice(0, namedShown).map(i => {
+  fill($('ex-named'), hits.slice(0, namedShown).map(i => {
     const [eco, name, mv] = list[i];
     const rest = mv.split(' ').slice(n);
     const startNo = n;
     const restTxt = rest.map((s, k) => { const ply = startNo + k; return (ply % 2 === 0 ? `${ply / 2 + 1}.` : k === 0 ? `${(ply + 1) / 2}…` : '') + s; }).join(' ');
-    return `<tr data-i="${i}" style="cursor:pointer"><td class="mono small">${eco}</td><td><b>${esc(name)}</b><div class="muted small">${esc(restTxt)}</div></td></tr>`;
-  }).join('');
+    return `<tr data-i="${i}" style="cursor:pointer"><td class="mono small">${eco}</td><td>${rowButton(`<b>${esc(name)}</b>`)}<div class="muted small">${esc(restTxt)}</div></td></tr>`;
+  }).join(''));
   for (const tr of $('ex-named').querySelectorAll('tr[data-i]')) tr.onclick = () => { line = list[+tr.dataset.i][2].split(' '); renderExplorer(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   $('ex-named-more').hidden = hits.length <= namedShown;
   $('ex-named-more').textContent = `Show more (${(hits.length - namedShown).toLocaleString()} left)`;
@@ -534,18 +543,20 @@ async function renderHuman() {
   const bandSum = []; for (const arr of byBand.values()) arr.forEach((c, i) => { bandSum[i] = (bandSum[i] || 0) + (c || 0); });
   $('ex-remote-note').innerHTML = `<span class="muted small">The moves real players chose in about 2.5 million rated games (blitz, rapid and classical), for the first 8 moves of each side${sum ? ` · <b>${sum.toLocaleString()}</b> games counted here` : ''}. “Favourite of” shows the rating group that plays the move most often.</span>`;
   const rows = [...tot.entries()].sort((a, b) => b[1] - a[1]);
-  $('ex-moves').innerHTML = rows.map(([san, c]) => {
+  fill($('ex-moves'), rows.map(([san, c]) => {
     const share = (bi) => bandSum[bi] ? (byBand.get(san)[bi] || 0) / bandSum[bi] : 0;
     let fav = 0; for (let i = 1; i < HUMAN_BANDS.length; i++) if (share(i) > share(fav)) fav = i;
     const nm = openingFor(line.concat(san));
     const named = nm && nm.plies === line.length + 1 ? `<div class="muted small">${esc(nm.name)}</div>` : '';
-    return `<tr data-san="${esc(san)}"><td><b>${esc(san)}</b>${named}</td><td>${c.toLocaleString()}</td><td><div class="wdl"><i class="w" style="width:${(100 * c / sum).toFixed(1)}%">${Math.round(100 * c / sum)}%</i></div><div class="muted small">Favourite of ${HUMAN_BANDS[fav]}</div></td></tr>`;
-  }).join('') || `<tr><td colspan="3" class="muted">${line.length >= humanBook.maxPly ? 'The human games book covers the first 8 moves of each side.' : 'Real players almost never reach this position.'}</td></tr>`;
+    return `<tr data-san="${esc(san)}"><td>${rowButton(`<b>${esc(san)}</b>`)}${named}</td><td>${c.toLocaleString()}</td><td><div class="wdl"><i class="w" style="width:${(100 * c / sum).toFixed(1)}%">${Math.round(100 * c / sum)}%</i></div><div class="muted small">Favourite of ${HUMAN_BANDS[fav]}</div></td></tr>`;
+  }).join('') || `<tr><td colspan="3" class="muted">${line.length >= humanBook.maxPly ? 'The human games book covers the first 8 moves of each side.' : 'Real players almost never reach this position.'}</td></tr>`);
   for (const tr of $('ex-moves').querySelectorAll('tr[data-san]')) tr.onclick = () => { line = line.concat(tr.dataset.san); renderExplorer(); };
 }
 
 // ---------------------------------------------------------------- viewer
+let opener = 0; // the game whose row it was opened from with the keyboard, to go back to
 async function openViewer(id) {
+  const from = document.activeElement;
   const r = await api('/api/db/games/' + id);
   if (!r.ok) return;
   const g = (await r.json()).game;
@@ -558,6 +569,8 @@ async function openViewer(id) {
   $('v-source').hidden = !(g.site && /^https:\/\/(lichess\.org|www\.chess\.com)\//.test(g.site));
   if (!$('v-source').hidden) $('v-source').href = g.site;
   renderViewer();
+  opener = from && from.classList.contains('rowgo') ? id : 0;
+  if (opener) $('v-prev').focus({ preventScroll: true });
   $('viewer').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function renderViewer() {
@@ -720,7 +733,8 @@ async function boot() {
   $('v-prev').onclick = () => { viewer.idx = Math.max(0, viewer.idx - 1); renderViewer(); };
   $('v-next').onclick = () => { viewer.idx = Math.min(viewer.sans.length, viewer.idx + 1); renderViewer(); };
   $('v-last').onclick = () => { viewer.idx = viewer.sans.length; renderViewer(); };
-  $('v-close').onclick = () => { $('viewer').hidden = true; viewer = null; renderExplorer(); };
+  $('v-close').onclick = () => { $('viewer').hidden = true; viewer = null; renderExplorer();
+    const row = opener && [...document.querySelectorAll(`tr[data-id="${opener}"] .rowgo`)].find(b => b.offsetParent); if (row) row.focus(); };
   $('v-explore').onclick = () => { line = viewer.sans.slice(0, viewer.idx); tab('explorer'); renderExplorer(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   document.addEventListener('keydown', e => {
     if (!viewer || /input|select|textarea/i.test(e.target.tagName)) return;

@@ -95,9 +95,9 @@ a.big { background:var(--go); color:var(--on-go); font-weight:700; }
       <div class="card">
         <h2>Invite a friend</h2>
         <div class="muted small" style="margin-bottom:8px">Create a game and send the link. Your friend opens it and plays you. <b>They don’t need an account.</b> The game is saved to your Stats when it ends.</div>
-        <div class="row"><label>Clock</label><select id="c-tc"></select></div>
-        <div class="row"><label>Variant</label><select id="c-variant"><option value="standard">Normal chess</option><option value="chess960">Chess960</option></select></div>
-        <div class="row"><label>You play</label><select id="c-color"><option value="random">Random</option><option value="white">White</option><option value="black">Black</option></select></div>
+        <div class="row"><label for="c-tc">Clock</label><select id="c-tc"></select></div>
+        <div class="row"><label for="c-variant">Variant</label><select id="c-variant"><option value="standard">Normal chess</option><option value="chess960">Chess960</option></select></div>
+        <div class="row"><label for="c-color">You play</label><select id="c-color"><option value="random">Random</option><option value="white">White</option><option value="black">Black</option></select></div>
         <div class="row"><button class="primary" id="c-go" style="width:100%">Create invite link</button></div>
       </div>
       <div class="card"><h2>👥 Friends</h2><div class="small" style="margin-bottom:8px">Challenge someone from your friends list with one tap. No link needed.</div><a class="btn" href="/friends" style="text-decoration:none;color:var(--accent)">Your friends →</a></div>
@@ -124,7 +124,7 @@ a.big { background:var(--go); color:var(--on-go); font-weight:700; }
       <div>
         <div class="banner" id="tour-link" hidden></div>
         <div class="status" id="status"><span id="status-text">Loading…</span></div>
-        <div class="banner invite" id="invite" hidden><b>Send this link to your friend</b><input id="invite-url" readonly aria-label="Link to the game"><a class="big" id="b-whatsapp" target="_blank" rel="noopener">Send on WhatsApp</a><div class="row"><button id="b-copy">Copy link</button><button id="b-share">Share…</button></div><div class="muted small" style="margin-top:8px">They don’t need an account. The game starts as soon as they join, so come back to this page after you send it.</div></div>
+        <div class="banner invite" id="invite" hidden><b>Send this link to your friend</b><input id="invite-url" readonly aria-label="Link to the game"><a class="big" id="b-whatsapp" target="_blank" rel="noopener">Send on WhatsApp</a><div class="row"><button id="b-copy">Copy link</button><button id="b-share">Share…</button><button id="b-cancel">Cancel game</button></div><div class="muted small" style="margin-top:8px">They don’t need an account. The game starts as soon as they join, so come back to this page after you send it.</div></div>
         <div class="banner ask" id="join" hidden><b id="join-text"></b><div class="muted" id="join-how"></div><button class="primary big" id="b-join">Play</button><div class="small muted" id="join-login" hidden>You don’t need an account. Already have one? <a id="join-login-a">Log in</a></div></div>
         <div class="banner" id="nudge" hidden></div>
         <div class="banner" id="offer" hidden><b>Your friend offers a draw.</b><div class="row"><button class="primary" id="b-accept">Accept</button><button id="b-decline">Decline</button></div></div>

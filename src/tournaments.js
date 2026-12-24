@@ -78,7 +78,7 @@ function render() {
     ad.innerHTML = t.status === 'joining'
       ? `<h2>Start</h2><div class="small">When everyone has joined, start the tournament. It needs at least 3 players.${t.players.length >= 3 ? ` There will be ${games(t.players.length, t.double)} games.` : ''}</div>
          <div class="row"><button class="primary" id="b-start"${t.players.length < 3 ? ' disabled' : ''}>Start the tournament</button><button class="danger" id="b-cancel">Cancel tournament</button></div>`
-      : `<h2>Finish early</h2><div class="small">The tournament finishes by itself when all games are over. You can also end it now: games that haven't started are cancelled.</div><div class="row"><button class="danger" id="b-finish">End the tournament now</button></div>`;
+      : `<h2>Finish early</h2><div class="small">The tournament finishes by itself when all games are over. You can also end it now: games that haven't started are cancelled, and games still being played no longer count.</div><div class="row"><button class="danger" id="b-finish">End the tournament now</button></div>`;
     if ($('b-start')) $('b-start').onclick = () => act('start');
     if ($('b-cancel')) $('b-cancel').onclick = async () => { if (!confirm('Cancel this tournament? Everyone who joined is removed.')) return; act('finish'); };
     if ($('b-finish')) $('b-finish').onclick = () => { if (confirm('End the tournament now?')) act('finish'); };
@@ -98,6 +98,7 @@ function gamesHtml(t) {
     + rounds.map(r => `<div class="round">Round ${r}</div>` + t.games.filter(g => g.round === r).map(g => {
       const res = g.status === 'finished' ? (g.result === '1/2-1/2' ? '½–½' : g.result.replace('-', '–')) : g.status === 'aborted' ? '—' : g.plies >= 2 ? '…' : 'vs';
       const link = g.status === 'active' ? (g.mine ? `<a class="btn${g.plies < 2 ? ' primary' : ''}" href="/play/${g.id}">${g.plies < 2 ? 'Play' : 'Continue'}</a>` : g.plies >= 2 ? `<a class="btn" href="/play/${g.id}">Watch</a>` : '<span class="muted small">Not started</span>')
+        : g.late ? `<span class="muted small">Finished after the end: doesn’t count</span> <a class="btn" href="/play/${g.id}">View</a>`
         : g.status === 'aborted' ? '<span class="muted small">Not played</span>' : `<a class="btn" href="/play/${g.id}">View</a>`;
       return `<div class="g ${g.mine ? 'mine' : ''}"><span>⚪ ${esc(g.white)}</span><span class="res">${res}</span><span>⚫ ${esc(g.black)}</span><span style="margin-left:auto">${link}</span></div>`;
     }).join('')).join('');
