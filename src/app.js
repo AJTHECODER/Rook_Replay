@@ -2033,7 +2033,7 @@ async function saveGameToServer() {
         renderMyRating();
       } else if (!state.find) flash('Game saved to your stats.');
       loadProgress(); questNews();
-    } else failed(r.status === 401 ? 'You are logged out: <a href="/login">log in</a> and it will be saved.' : 'Something went wrong on the server.');
+    } else failed(r.status === 401 ? 'You are logged out: <a href="/login">log in</a> and it will be saved.' : r.status === 429 ? 'You’ve saved a lot of games today. Please try again tomorrow.' : 'Something went wrong on the server.');
   } catch (e) { failed('Check your internet connection.'); }
 }
 
@@ -2459,7 +2459,8 @@ async function uploadShareImage(rv) {
   g.fillStyle = '#eaf6f5'; g.font = '700 46px "Baloo 2", Nunito, system-ui, sans-serif';
   const bot = rv.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(rv.preset || '') ? `Stockfish ${rv.preset.slice(1)}` : 'Stockfish';
   const you = rv.you || (me ? me.username : 'You');
-  const names = rv.names ? [rv.names.white, rv.names.black] : rv.player === 'black' ? [bot, you] : [you, bot];
+  // A friend isn't named: the picture is for anyone with the link.
+  const names = rv.names ? (rv.player === 'black' ? ['Friend', rv.names.black] : [rv.names.white, 'Friend']) : rv.player === 'black' ? [bot, you] : [you, bot];
   g.fillText(String(names[0]).slice(0, 18), tx, 190); g.font = '400 28px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillStyle = '#a6c3d1'; g.fillText('vs', tx, 240);
   g.fillStyle = '#eaf6f5'; g.font = '700 46px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText(String(names[1]).slice(0, 18), tx, 300);
   g.font = '600 34px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText(result + (o && o.termination ? ' · ' + o.termination : ''), tx, 380);

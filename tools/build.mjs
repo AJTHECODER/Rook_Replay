@@ -75,7 +75,7 @@ mkdirSync('../public', { recursive: true });
 // cross-origin isolation headers the Worker adds to pages, so the engines keep working, plus caching:
 // a day for files (the offline cache in sw.js takes care of updates), an hour for the opening pages.
 writeFileSync('../public/_headers', ['/pieces/*', '/engine/*', '/data/*', '/icons/*', '/landing/*', '/openings/*', '/learn/*'].map(p =>
-  `${p}\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  Cross-Origin-Resource-Policy: same-origin\n` +
+  `${p}\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  Cross-Origin-Resource-Policy: same-origin\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: SAMEORIGIN\n  Referrer-Policy: strict-origin-when-cross-origin\n` +
   (p === '/openings/*' || p === '/learn/*' ? '  Cache-Control: public, max-age=3600\n' : '  Cache-Control: public, max-age=86400\n')).join('\n'));
 await page('app.js', 'template.html', 'index.html');
 await page('database.js', 'database.html', 'database.html');
@@ -129,8 +129,8 @@ await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
 await page('first-puzzle.js', 'welcome.html', 'welcome.html');
 // Windows for the pages with plain scripts: "Name this game", and the games with brilliant moves.
 const windowScript = async (file, globalName) => (await build({ entryPoints: ['../src/' + file], bundle: true, format: 'iife', globalName, minify: true, write: false, target: ['es2020'] })).outputFiles[0].text;
-const RENAME = await windowScript('rename-game.js', 'RenameGame'), BRILLIANT = await windowScript('brilliant-games.js', 'BrilliantGames');
-for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME).replace('/*__BRILLIANT__*/', () => BRILLIANT))), f)));
+const RENAME = await windowScript('rename-game.js', 'RenameGame'), BRILLIANT = await windowScript('brilliant-games.js', 'BrilliantGames'), VISITOR = await windowScript('visitor.js', 'Visitor');
+for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME).replace('/*__BRILLIANT__*/', () => BRILLIANT).replace('/*__VISITOR__*/', () => VISITOR))), f)));
 for (const [id, s] of Object.entries(SIDES)) { const f = s.path.slice(1) + '.html'; writeFileSync('../public/' + f, withSeo(withNav(withLook(withPwa(readFileSync('../src/side.html', 'utf8').replace('<!--SIDE-->', () => sidePage(id)))), f), f)); }
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({

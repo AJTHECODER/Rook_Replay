@@ -50,6 +50,31 @@ function render() {
 }
 function go(i) { idx = Math.max(0, Math.min(sans.length, i)); render(); }
 
+// Reports go to the admin page. Someone without an account writes to us instead.
+function reportDialog(token) {
+  const d = document.createElement('dialog'); d.setAttribute('aria-label', 'Report this game');
+  d.innerHTML = `<form><h2>Report this game</h2>
+    <label for="d-why">What’s wrong?</label><select id="d-why"><option value="behaviour">It’s rude or unkind</option><option value="username">The player’s username isn’t OK</option><option value="other">Something else</option></select>
+    <label for="d-note">Anything else we should know? (optional)</label><textarea id="d-note" rows="2" maxlength="500"></textarea>
+    <label class="check"><input type="checkbox" id="d-block"> Also block ${esc(G.username)}</label>
+    <p class="small muted" style="margin:8px 0 0">The people who run CheckBlitz will look at it. ${esc(G.username)} isn’t told.</p>
+    <div class="row"><button class="primary" type="submit">Send report</button><button type="button" data-close>Cancel</button></div><div class="msg" role="alert"></div></form>`;
+  const close = () => d.close();
+  d.querySelector('[data-close]').onclick = close; d.addEventListener('close', () => d.remove());
+  d.querySelector('form').onsubmit = async e => {
+    e.preventDefault(); const b = d.querySelector('[type=submit]'); b.disabled = true;
+    try {
+      const r = await fetch(`/api/shared/${token}/report`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason: $('d-why').value, note: $('d-note').value, block: $('d-block').checked }) })
+        .catch(() => { throw new Error('No internet connection. Please check it and try again.'); });
+      if (r.status === 401) { location.href = '/contact?topic=other'; return; }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+      d.innerHTML = `<h2>Thank you</h2><p>Your report was sent.${j.blocked ? ` You also blocked ${esc(G.username)}.` : ''}</p><button class="primary" type="button">OK</button>`; d.querySelector('button').onclick = close;
+    } catch (er) { d.querySelector('.msg').textContent = er.message; b.disabled = false; }
+  };
+  document.body.appendChild(d); d.showModal();
+}
+
 async function boot() {
   const token = location.pathname.split('/').pop();
   let j = null;
@@ -73,6 +98,11 @@ async function boot() {
   $('sub').textContent = [G.name ? `${white} vs ${black}  ${res}` : '', NAMES[G.variant] || G.variant, G.opening, G.time_control, G.termination, new Date(Number(G.created_at)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · ');
   document.title = `${G.name ? G.name + ' · ' : ''}${white} vs ${black} · CheckBlitz`;
   flipped = G.player_color === 'black';
+  $('foot').hidden = false;
+  $('b-report').onclick = async () => {
+    const me = await fetch('/api/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (me && me.user) reportDialog(token); else location.href = '/contact?topic=other';
+  };
   idx = notes[0] ? 0 : 0;
   render();
   $('b-first').onclick = () => go(0); $('b-prev').onclick = () => go(idx - 1); $('b-next').onclick = () => go(idx + 1); $('b-last').onclick = () => go(sans.length);
