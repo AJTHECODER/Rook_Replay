@@ -57,3 +57,10 @@ test('only admins get the numbers', async ({ page }) => {
   await newAccount(page);
   expect((await page.request.get('/api/admin/dashboard')).status()).toBe(403);
 });
+
+test('someone who only practises, without a game or a puzzle, is an active player', async ({ page, friend }) => {
+  await newAccount(page, { admin: true }); await newAccount(friend);
+  const before = await numbers(page);
+  await post(friend, '/api/traps', { ids: ['damiano'] });
+  expect((await numbers(page)).d.activePlayers).toBeGreaterThan(before.d.activePlayers);
+});

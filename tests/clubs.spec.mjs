@@ -126,6 +126,11 @@ test('clubs are safe: kind names, limits, and reports reach the admin', async ({
   await newAccount(page, { admin: true });
   const [ann, bob] = await crowd(2);
   for (const bad of [{ name: 'fuck club' }, { name: 'Good club', club: { about: 'call 98765 43210' } }, { name: 'Good club', club: { about: 'see badsite.com' } }]) expect(await refused(ann, '/api/rooms', { club: {}, ...bad })).toBe(400);
+  // Ratings and dates are ordinary chess talk, not rude words or phone numbers.
+  const { id: chat } = await post(ann, '/api/rooms', { name: 'Chat' }), say = text => refused(ann, `/api/rooms/${chat}/say`, { text });
+  for (const fine of ['My rating is 455', 'We play on 24.12.2026 at 18:30', '1200 1350']) expect(await say(fine), fine).toBe(0);
+  for (const bad of ['98765 43210', '212 555 1234', 'you a55', 'ring 24122026']) expect(await say(bad), bad).toBe(400);
+  await post(ann, `/api/rooms/${chat}/delete`);
   const c = await club(ann, 'Odd club', { icon: '<script>', colour: 'constructor', about: 'Something odd', ask: false });
   expect((await get(ann, c.url)).club).toEqual({ icon: 'knight', colour: 'sea', about: 'Something odd', ask: false, quiet: false });
   for (const n of ['Two', 'Three']) await club(ann, n);

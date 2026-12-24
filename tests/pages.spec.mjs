@@ -1,5 +1,5 @@
 // Every page opens, without script errors or missing files (helpers.mjs watches for those).
-import { test, expect, newAccount, asGuest } from './helpers.mjs';
+import { test, expect, newAccount, asGuest, post, PASSWORD } from './helpers.mjs';
 
 const EVERYONE = ['/', '/learning', '/playing', '/login', '/privacy', '/credits', '/terms', '/refunds', '/contact', '/game-of-the-week', '/gif', '/games', '/embed', '/embed/daily', '/openings/', '/learn/'];
 const GUEST = ['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/find-my-elo', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/puzzle-maker', '/lessons', '/school', '/traps', '/mates', '/games/guess', '/story', '/quests', '/legends', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/two-players', '/analysis'];
@@ -31,6 +31,10 @@ test('pages for players ask visitors to log in, and /admin is only for admins', 
   expect((await page.request.get('/api/admin/users')).status()).toBe(403);
 });
 
+test('search engines may read the page about finding your Elo', async ({ page }) => {
+  expect(await (await page.request.get('/robots.txt')).text()).toContain('Allow: /find-my-elo$');
+});
+
 test('every lesson exercise has an answer that can be played', async ({ page }) => {
   await newAccount(page);
   await page.goto('/lessons');
@@ -41,4 +45,50 @@ test('every lesson exercise has an answer that can be played', async ({ page }) 
     return bad;
   });
   expect(broken).toEqual([]);
+});
+
+test('famous games: no games without names in the lists, and Philidor is spelled right', async ({ page }) => {
+  await page.goto('/games');
+  await expect(page.locator('.list a')).toHaveCount(2);
+  await expect(page.locator('.list')).toContainText('Smith vs François Andre Philidor');
+  await expect(page.locator('.sub')).toContainText('2 games');
+  expect((await (await page.request.get('/sitemap-games.xml')).text()).match(/games\/\d+-[^<]*/g)).toEqual(['games/160-smith-vs-francois-andre-philidor-1790', 'games/161-gioachino-greco-vs-1620']);
+  await page.goto('/games/160-smith-vs-fran-ois-andre-philidor-1790'); // the old address goes to the new one
+  await expect(page).toHaveURL('/games/160-smith-vs-francois-andre-philidor-1790');
+  await expect(page.locator('h1')).toHaveText('Smith vs François Andre Philidor');
+});
+
+test('long names stay on a phone’s screen', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  const username = 'W'.repeat(20 - Date.now().toString(36).length) + Date.now().toString(36).toUpperCase();
+  await post(page, '/api/signup', { username, password: PASSWORD, code: 'TESTPLAY' });
+  const { id } = await post(page, '/api/games', { variant: 'standard', start_fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', moves: ['e2e4', 'e7e5'], player_color: 'white', preset: 'e800', result: 'win', termination: 'Checkmate' });
+  await page.request.put(`/api/games/${id}/name`, { data: { name: 'my_best_game_ever_against_stockfish_800_yesss' } });
+  const { token } = await post(page, `/api/games/${id}/share`);
+  for (const [path, box, text] of [['/profile', '#pf-name', username], ['/g/' + token, '#title', 'my_best_game'], ['/gif', '#my-games', 'my_best_game']]) {
+    await page.goto(path);
+    await expect(page.locator(box)).toContainText(text);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(360);
+  }
+});
+
+test('small things that were wrong: Pro labels can be read, one name for Puzzle Sprint, the logo has a name', async ({ page }) => {
+  await asGuest(page);
+  await page.setViewportSize({ width: 360, height: 700 });
+  for (const path of ['/pro', '/leaderboard']) {
+    await page.goto(path);
+    await expect(page.locator('body')).toContainText('Puzzle Sprint');
+    await expect(page.locator('body')).not.toContainText('Puzzle Rush');
+    await expect(page.getByRole('link', { name: 'CheckBlitz', exact: true })).toHaveAttribute('href', '/');
+  }
+  const rows = page.getByRole('row');
+  await page.goto('/pro');
+  await expect(rows.filter({ hasText: 'Play your friends' })).toContainText('Join by link');
+  await page.goto('/challenge');
+  const { gold, sun } = await page.evaluate(() => { const at = c => { const b = document.createElement('a'); b.className = 'go gold'; if (c) b.style.background = c; document.body.append(b); return getComputedStyle(b).backgroundColor; }; return { gold: at(''), sun: at('var(--sun)') }; });
+  expect(gold).toBe(sun);
+  await page.setViewportSize({ width: 900, height: 700 });
+  await page.goto('/openings/italian-game/');
+  const gap = await page.evaluate(() => document.querySelector('.hero .board').getBoundingClientRect().top - document.querySelector('.top .btn').getBoundingClientRect().bottom);
+  expect(gap).toBeGreaterThanOrEqual(16);
 });

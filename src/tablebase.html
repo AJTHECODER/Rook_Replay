@@ -84,11 +84,11 @@ button.on { border-color:var(--accent); color:var(--accent); font-weight:700; }
         <div class="muted small">Pick a piece, then tap squares to place it. Tap a piece on the board again to remove it. Up to 7 pieces, one king each.</div>
         <div class="palette" id="palette"></div>
         <div class="row">
-          <select id="e-turn"><option value="white">White to move</option><option value="black">Black to move</option></select>
+          <select id="e-turn" aria-label="Side to move"><option value="white">White to move</option><option value="black">Black to move</option></select>
           <button id="e-clear">Clear board</button>
           <button class="primary" id="e-done">Done</button>
         </div>
-        <div class="row"><input id="e-fen" placeholder="…or paste a FEN" style="flex:1;min-width:200px"><button id="e-fen-go">Load</button></div>
+        <div class="row"><input id="e-fen" aria-label="FEN" placeholder="…or paste a FEN" style="flex:1;min-width:200px"><button id="e-fen-go">Load</button></div>
         <div class="small" id="e-msg" style="margin-top:8px;color:var(--bad-ink)"></div>
       </div>
     </div>
@@ -97,14 +97,14 @@ button.on { border-color:var(--accent); color:var(--accent); font-weight:700; }
       <section class="card">
         <h2>Play against perfect play</h2>
         <div class="row" style="margin-top:0">
-          <select id="vs"><option value="none">Just analyse (move both sides)</option><option value="white">I play White</option><option value="black">I play Black</option></select>
+          <select id="vs" aria-label="Your side"><option value="none">Just analyse (move both sides)</option><option value="white">I play White</option><option value="black">I play Black</option></select>
         </div>
         <div class="muted small" style="margin-top:8px">The computer always plays the best move from the tablebase. If you are winning, it defends as long as possible; if it is winning, it mates as fast as possible.</div>
         <div class="small" id="judge" style="margin-top:8px"></div>
       </section>
       <section class="card">
         <h2>Famous endgames</h2>
-        <select id="examples" style="width:100%"></select>
+        <select id="examples" aria-label="Example positions" style="width:100%"></select>
       </section>
       <section class="card">
         <h2>Every move, ranked</h2>

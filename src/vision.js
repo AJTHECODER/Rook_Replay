@@ -7,7 +7,8 @@ import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSquare, opposite } from 'chessops/util';
 import { pieceImg, readSettings, applyBoardTheme } from './style.js';
-import { hangingMap } from './sacrifice.js';
+import { attacks } from 'chessops/attacks';
+import { pieceValue } from './sacrifice.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,12 +36,24 @@ async function randomPos() {
   const p = list[Math.floor(Math.random() * list.length)]; if (!p) return null;
   return Chess.fromSetup(parseFen(p[1]).unwrap()).unwrap(); // side to move = "you" (the puzzle's first move hasn't happened)
 }
-// What can the side to move win? (opponent pieces that hangingMap says lose material)
+// The material the side to move wins by capturing on this square, when both sides capture as well as they can and only
+// with legal moves, so a pinned piece doesn't count as a defender. Either side may stop.
+function wins(pos, sq) {
+  let best = 0;
+  for (const from of pos.board[pos.turn]) {
+    const p = pos.board.get(from), m = { from, to: sq };
+    if (!attacks(p, from, pos.board.occupied).has(sq)) continue;
+    if (p.role === 'pawn' && (sq >> 3 === 7 || sq >> 3 === 0)) m.promotion = 'queen';
+    if (!pos.isLegal(m)) continue;
+    const after = pos.clone(), won = pieceValue(pos.board.get(sq).role) + (m.promotion ? 8 : 0); after.play(m);
+    best = Math.max(best, won - wins(after, sq));
+  }
+  return best;
+}
+// The enemy pieces that the side to move can win.
 function winnable(pos) {
-  const me = pos.turn, set = new Set();
-  // hangingMap(pos, color) lists color's pieces that the other side can win; ask it about the opponent with
-  // the opponent "to move" position reversed: we only need attackers = me, so build a copy with me to move.
-  for (const [sq, h] of hangingMap(pos, opposite(me))) if (h.gain >= 1 && pos.board.get(sq).role !== 'king') set.add(sq);
+  const set = new Set();
+  for (const sq of pos.board[opposite(pos.turn)]) if (pos.board.get(sq).role !== 'king' && wins(pos, sq) > 0) set.add(sq);
   return set;
 }
 function checkers(pos) {
@@ -67,10 +80,10 @@ async function newRound() {
       return { pos, me, answer: a, picked: new Set() };
     }
     // safe: pick one of my non-king, non-pawn pieces; about half the time a piece that's in danger
-    const danger = hangingMap(pos, me), mine = [];
+    const theirs = pos.clone(), mine = []; theirs.turn = opposite(me); theirs.epSquare = undefined; // if it were their move
     for (const sq of pos.board[me]) { const p = pos.board.get(sq); if (p.role !== 'king' && p.role !== 'pawn') mine.push(sq); }
     if (!mine.length) continue;
-    const bad = mine.filter(s => danger.has(s) && danger.get(s).gain >= 1), good = mine.filter(s => !danger.has(s));
+    const danger = winnable(theirs), bad = mine.filter(s => danger.has(s)), good = mine.filter(s => !danger.has(s));
     const pickBad = bad.length && (Math.random() < 0.5 || !good.length);
     const pool = pickBad ? bad : good; if (!pool.length) continue;
     const ask = pool[Math.floor(Math.random() * pool.length)];
@@ -164,6 +177,8 @@ function start() {
   $('end').hidden = true; $('hud').hidden = false; $('b-start').disabled = true;
   run = { score: 0, ends: Date.now() + 60000, streak: 0, timer: setInterval(hud, 200) };
   setStatus('', 'Go! A wrong answer costs 5 seconds.');
+  // On a phone the Start button is far below the board: bring the clock and the question on the screen first.
+  if (window.innerWidth < 860) $('hud').scrollIntoView({ block: 'start' });
   hud(); next();
 }
 function renderDrills() {
@@ -190,6 +205,6 @@ function boot() {
     for (const [k, v] of Object.entries(j.best || {})) best[k] = Math.max(best[k] || 0, v);
     renderDrills();
   }).catch(() => {});
-  window.__vision = { get R() { return R; }, get run() { return run; }, submit, winnable, checkers, setDrill: d => { drill = d; renderDrills(); } };
+  window.__vision = { get R() { return R; }, get run() { return run; }, submit, winnable, checkers, at: fen => Chess.fromSetup(parseFen(fen).unwrap()).unwrap(), setDrill: d => { drill = d; renderDrills(); } };
 }
 document.addEventListener('DOMContentLoaded', boot);
