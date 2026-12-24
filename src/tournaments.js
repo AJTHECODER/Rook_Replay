@@ -7,7 +7,7 @@ const tcText = (base, inc) => base ? `${base / 60000}+${inc / 1000}` : 'no clock
 const half = x => (Math.floor(x) || (x % 1 ? '' : '0')) + (x % 1 ? '½' : '');
 
 async function api(url, body) {
-  const r = await fetch(url, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' });
+  const r = await fetch(url, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' }).catch(() => { throw new Error('No internet connection. Please check it and try again.'); });
   if (r.status === 401) { location.href = '/login?signup=1&next=' + encodeURIComponent(location.pathname); throw new Error('login'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Something went wrong.');

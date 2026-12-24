@@ -266,7 +266,11 @@ async function showInvite() {
     const same = [...P.bestWins, ...P.recent].filter(g => g.id === +b.dataset.name); // a game can be in both lists
     RenameGame.renameGame(same[0].id, same[0].name, name => { for (const g of same) g.name = name; drawGames(); });
   };
-})();
+})().catch(e => {
+  if (!(e instanceof TypeError) || navigator.onLine) throw e;
+  const p = document.createElement('p'); p.setAttribute('role', 'status'); p.textContent = 'No internet connection. Check it and open this page again.';
+  document.querySelector('h1').after(p);
+});
 </script>
 </body>
 </html>

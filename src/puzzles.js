@@ -66,7 +66,7 @@ const bandFiles = new Map();
 const puzzleBand = r => Math.min(2900, Math.max(400, Math.floor(r / 100) * 100));
 function loadBand(b) {
   b = puzzleBand(b);
-  if (!bandFiles.has(b)) bandFiles.set(b, fetch(`/data/puzzles/r${String(b).padStart(4, '0')}.json`).then(r => r.json()).then(list => list.map(p => ({ id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4] ? p[4].split(' ') : [], game: p[5], band: b }))).catch(() => []));
+  if (!bandFiles.has(b)) bandFiles.set(b, fetch(`/data/puzzles/r${String(b).padStart(4, '0')}.json`).then(r => r.json()).then(list => list.map(p => ({ id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4] ? p[4].split(' ') : [], game: p[5], band: b }))).catch(() => { bandFiles.delete(b); return []; })); // not loaded: try again next time
   return bandFiles.get(b);
 }
 async function api(url, opt) {
@@ -106,10 +106,17 @@ async function pickPuzzle(target, opts = {}) {
 // ---------------------------------------------------------------- puzzle flow
 // Daily limits (Free and Pro): returns false and shows a message when today's allowance is used up.
 async function gate(kind, ref) {
-  const q = await useQuota(kind, ref);
+  const m = mode, q = await useQuota(kind, ref);
   if (q.ok) return true;
-  showLimit(limitHtml(kind, q));
+  if (mode === m) showLimit(limitHtml(kind, q));
   return false;
+}
+// Goes up whenever another puzzle or tab is asked for, so a puzzle that loads slowly isn't put over it.
+let asked = 0;
+function noPuzzle() {
+  P = null; render();
+  setStatus('bad', 'The puzzle could not be loaded. Check your internet and try again.');
+  $('b-next').hidden = false; $('b-next').textContent = 'Try again';
 }
 function showLimit(html) {
   P = null; render();
@@ -156,7 +163,8 @@ async function tryMove(move) {
   if (!P || P.done || busy || P.pos.turn !== P.color || P.idx >= P.moves.length) return;
   const piece = P.pos.board.get(move.from);
   if (piece && piece.role === 'pawn' && (squareRank(move.to) === 7 || squareRank(move.to) === 0) && !move.promotion) {
-    const role = await askPromotion(piece.color);
+    const pz = P, role = await askPromotion(piece.color);
+    if (P !== pz || P.done || busy) return; // the time ran out while choosing
     if (!role) { selected = null; targets = new Map(); render(); return; }
     move = { ...move, promotion: role };
   }
@@ -293,7 +301,9 @@ function whenText(ms) {
 let mkLocked = false; // Free plan: your mistakes as puzzles is a Pro feature
 async function mistakeNext() {
   if (guest) { showLimit(limitHtml('mistakes', { signup: true })); return; }
+  const n = ++asked;
   if (!mkQueue.length) await loadMistakes();
+  if (n !== asked) return;
   if (mkLocked) { showLimit(proLockHtml('Your mistakes as puzzles', 'After each game, the mistakes you made come back as puzzles until you’ve learned them. Your mistakes are still being saved, so they’ll be waiting for you.')); setStatus('neutral', 'A Pro feature.'); return; }
   const it = mkQueue.shift();
   if (!it) {
@@ -334,14 +344,19 @@ async function mistakeDelete() {
 
 async function nextPuzzle() {
   $('limit-box').innerHTML = '';
+  const n = ++asked;
   if (mode === 'rated') {
     const pz = await pickPuzzle(stats.rating + (Math.random() * 160 - 70));
-    if (mode === 'rated' && await gate('puzzle', pz.id)) startPuzzle(pz, 'rated');
+    if (n !== asked) return;
+    if (!pz) return noPuzzle();
+    if (await gate('puzzle', pz.id) && n === asked) startPuzzle(pz, 'rated');
   } else if (mode === 'themes') {
     // Training a weak tactic: Free accounts get one tactic a day; each puzzle also counts as a rated puzzle.
-    if (!await gate('weak', theme)) return;
+    if (!await gate('weak', theme) || n !== asked) return;
     const pz = await pickPuzzle(stats.rating + (Math.random() * 160 - 70), { theme });
-    if (mode === 'themes' && await gate('puzzle', pz.id)) startPuzzle(pz, 'theme');
+    if (n !== asked) return;
+    if (!pz) return noPuzzle();
+    if (await gate('puzzle', pz.id) && n === asked) startPuzzle(pz, 'theme');
   }
   else if (mode === 'daily') startDaily();
   else if (mode === 'rush') rushStart();
@@ -350,23 +365,32 @@ async function nextPuzzle() {
 }
 
 // ---------------------------------------------------------------- Puzzle Sprint
+let rushBusy = false;
 async function rushStart() {
-  if (rush && rush.timer) clearInterval(rush.timer);
-  if (!await gate('rush', Date.now().toString(36) + Math.random().toString(36).slice(2, 6))) { rush = null; $('rush-top').hidden = true; return; }
+  if (rushBusy) return; // a second tap would use another of today's goes
+  rushBusy = true;
+  if (rush) { clearInterval(rush.timer); rush.over = true; }
+  try {
+    if (!await gate('rush', Date.now().toString(36) + Math.random().toString(36).slice(2, 6))) { rush = null; $('rush-top').hidden = true; return; }
+  } finally { rushBusy = false; }
+  if (mode !== 'rush') return;
   $('limit-box').innerHTML = '';
   const mins = $('rush-mode').value === '5' ? 5 : 3;
   rush = { mode: String(mins), end: Date.now() + mins * 60000, score: 0, strikes: 0, used: new Set(), over: false, timer: null };
   rush.timer = setInterval(rushTick, 100);
   $('rush-marks').innerHTML = '';
   rushTick();
-  rushNext();
+  rushNext(rush);
 }
-async function rushNext() {
-  if (!rush || rush.over) return;
-  const target = Math.min(2900, 600 + rush.score * 75);
-  const pz = await pickPuzzle(target, { avoid: rush.used });
-  rush.used.add(pz.id);
-  if (rush && !rush.over) startPuzzle(pz, 'rush');
+// run: the Sprint this puzzle is for. It may have been restarted since.
+async function rushNext(run) {
+  if (rush !== run || run.over) return;
+  const target = Math.min(2900, 600 + run.score * 75);
+  const pz = await pickPuzzle(target, { avoid: run.used });
+  if (rush !== run || run.over) return;
+  if (!pz) { setStatus('bad', 'The next puzzle could not be loaded. Trying again…'); setTimeout(() => rushNext(run), 1500); return; }
+  run.used.add(pz.id);
+  startPuzzle(pz, 'rush');
 }
 function rushTick() {
   if (!rush) return;
@@ -384,7 +408,7 @@ function rushHit() {
   $('rush-marks').insertAdjacentHTML('beforeend', '<i class="ok">✓</i>');
   rushTick();
   setStatus('good', 'Correct!');
-  setTimeout(rushNext, 350);
+  const run = rush; setTimeout(() => rushNext(run), 350);
 }
 function rushMiss() {
   rush.strikes++;
@@ -393,7 +417,7 @@ function rushMiss() {
   rushTick();
   if (rush.strikes >= 3) return rushEnd('Three mistakes!');
   setStatus('bad', 'Wrong — next puzzle…');
-  setTimeout(rushNext, 700);
+  const run = rush; setTimeout(() => rushNext(run), 700);
 }
 async function rushEnd(why) {
   rush.over = true; clearInterval(rush.timer); rush.timer = null;
@@ -516,8 +540,11 @@ const todayKey = () => dayKey();
 let dailyKey = todayKey();   // the day whose puzzle is shown
 let linkedDay = null;        // another day, from a link like /puzzles?day=2026-12-24: it doesn't count for the streak
 async function startDaily() {
-  const key = dailyKey = linkedDay || todayKey();
-  daily = await puzzleOf(key, loadBand);
+  const n = ++asked, key = dailyKey = linkedDay || todayKey();
+  const pz = await puzzleOf(key, loadBand);
+  if (n !== asked) return;
+  if (!pz) return noPuzzle();
+  daily = pz;
   $('daily-date').textContent = dayName(key, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   $('daily-share').textContent = linkedDay ? '📤 Share this puzzle' : "📤 Share today's puzzle";
   startPuzzle(daily, 'daily');
@@ -574,15 +601,18 @@ async function dailySolved() {
 let battle = null; // { id, view, idx, score, misses, out, seq: [], poll, tick }
 function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 async function battlePuzzle(i) {
-  while (battle.seq.length <= i) {
+  const B = battle;
+  while (battle === B && battle.seq.length <= i) {
     const n = battle.seq.length, target = Math.min(2600, 600 + n * 70);
     const list = (await loadBand(target)).filter(p => p.moves.length >= 2);
+    if (!list.length) return null;
+    if (battle !== B || battle.seq.length !== n) continue;
     const rnd = battle.rng();
     let pz = list[Math.floor(rnd * list.length)];
     for (let k = 0; k < 5 && battle.seq.some(x => x.id === pz.id); k++) pz = list[Math.floor(battle.rng() * list.length)];
     battle.seq.push(pz);
   }
-  return battle.seq[i];
+  return B.seq[i];
 }
 async function battleApi(path, body) {
   const r = await (body ? post(path, body) : api(path));
@@ -656,8 +686,10 @@ function battleClock() {
 }
 async function battleNext() {
   if (!battle || battle.out || battle.ended || mode !== 'battle') return;
-  const pz = await battlePuzzle(battle.idx);
-  if (battle && !battle.ended && mode === 'battle') startPuzzle(pz, 'battle');
+  const B = battle, pz = await battlePuzzle(B.idx);
+  if (battle !== B || B.ended || mode !== 'battle') return;
+  if (!pz) { setStatus('bad', 'The next puzzle could not be loaded. Trying again…'); setTimeout(() => { if (battle === B) battleNext(); }, 1500); return; }
+  startPuzzle(pz, 'battle');
 }
 async function battleSend(done) {
   try { battleSet(await battleApi(`/api/battles/${battle.id}/score`, { score: battle.score, misses: battle.misses, done: !!done })); } catch (e) {}
@@ -681,7 +713,9 @@ async function battleOpen(id) {
   try { battleSet(await battleApi('/api/battles/' + id)); }
   catch (e) { setStatus('bad', e.message === 'login' ? 'Log in to battle a friend.' : e.message); return; }
   const v = battle.view;
-  if (v.status === 'playing' && v.you) { battle.started = true; battleNext(); }
+  // Coming back after a refresh: go on with the next puzzle, not from the first one again.
+  battle.idx = battle.score + battle.misses; battle.out = battle.misses >= v.strikes;
+  if (v.status === 'playing' && v.you) { battle.started = true; if (battle.out) { battleSide(); setStatus('neutral', 'You’re out of hearts. Waiting for the battle to end…'); } else battleNext(); }
   else if (v.status === 'waiting') setStatus('neutral', v.you === 'c' ? 'Waiting for your friend to join…' : 'Join the battle when you’re ready!');
   else if (v.status === 'countdown') setStatus('neutral', 'Get ready…');
   battle.tick = setInterval(battleClock, 200);
@@ -917,7 +951,7 @@ function setupInput() {
 
 // ---------------------------------------------------------------- tabs & boot
 function setMode(m) {
-  mode = m;
+  mode = m; asked++;
   $('limit-box').innerHTML = '';
   for (const t of ['rated', 'rush', 'survival', 'daily', 'themes', 'mistakes', 'battle']) {
     $('t-' + t).classList.toggle('on', t === m);
@@ -939,10 +973,10 @@ async function boot() {
     const j = await (await api('/api/puzzles/me')).json();
     stats = j.stats; recent = new Set((j.recent || []).map(r => r.id));
   } catch (e) {
-    guest = true;
+    guest = true; // or no internet: then nothing is said about logging in
     stats = { rating: 1200, played: 0, solved: 0, streak: 0, best_streak: 0, rush3_best: 0, rush5_best: 0, survival_best: 0 };
     try { Object.assign(stats, JSON.parse(localStorage.getItem('cb-guest-puzzles') || '{}')); } catch (e2) {}
-    const l = document.getElementById('nv-login'); if (l) l.hidden = false;
+    const l = document.getElementById('nv-login'); if (l && e.message === 'login') l.hidden = false;
   }
   renderStats();
   loadLeaderboard();
@@ -963,7 +997,7 @@ async function boot() {
   loadMistakes();
   $('b-hint').onclick = hint;
   $('b-solution').onclick = showSolution;
-  $('b-next').onclick = () => { if (mode === 'daily' && !linkedDay) setMode('rated'); else { linkedDay = null; nextPuzzle(); } };
+  $('b-next').onclick = () => { if (!P && mode === 'daily') startDaily(); else if (mode === 'daily' && !linkedDay) setMode('rated'); else { linkedDay = null; nextPuzzle(); } };
   $('b-flip').onclick = () => { flipped = !flipped; render(); };
   $('b-analyse').onclick = analyse;
   $('rush-start').onclick = rushStart;

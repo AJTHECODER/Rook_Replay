@@ -49,14 +49,14 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
     <div class="msg" id="msg" role="status"></div>
   </form>
   <section class="card" id="c-out" hidden><h2>Requests you sent</h2><div id="l-out"></div></section>
-  <section class="card" id="c-bl" hidden><h2>Blocked players</h2><p>They can’t send you requests or messages, or join your games, and you don’t see what they write in rooms and clubs. They aren’t told.</p><div id="l-bl"></div></section>
+  <section class="card" id="c-bl" hidden><h2>Blocked players</h2><p>They can’t send you requests or messages, or join or watch your games, and you don’t see what they write in rooms and clubs. They aren’t told.</p><div id="l-bl"></div></section>
 </div>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 function say(text, ok) { $('msg').textContent = text; $('msg').classList.toggle('ok', !!ok); }
 async function api(data, url = '/api/friends') {
-  const r = await fetch(url, data ? { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(data) } : { credentials: 'same-origin' });
+  const r = await fetch(url, data ? { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(data) } : { credentials: 'same-origin' }).catch(() => { throw new Error('No internet connection. Please check it and try again.'); });
   if (r.status === 401) { location.href = '/login?next=/friends'; throw new Error(''); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
@@ -66,10 +66,12 @@ const row = (name, buttons) => `<div class="who"><a href="/profile?u=${encodeURI
 const gameText = g => (g.base ? (g.inc ? `${g.base / 60000} + ${g.inc / 1000}` : `${g.base / 60000} min`) : 'no clock') + (g.variant === 'chess960' ? ' · Chess960' : '');
 const person = (name, note) => `<span class="t"><a href="/profile?u=${encodeURIComponent(name)}">${esc(name)}</a><small>${esc(note)}</small></span>`;
 function friendRow(name, d) {
-  const on = d.playing.find(g => g.name === name), c = d.challenges.find(g => g.name === name);
+  const on = d.playing.find(g => g.name === name), c = d.challenges.find(g => g.name === name), live = d.live.find(g => g.name === name);
+  const see = live ? `<a class="link" href="/play/${live.id}">Watch</a>` : '';
   if (on) return `<div class="who">${person(name, 'Your game is on')}<a class="link" href="/play/${on.id}">Open game</a></div>`;
-  if (c && c.mine) return `<div class="who">${person(name, `Waiting for an answer · ${gameText(c)}`)}<button type="button" data-act="end" data-game="${c.id}">Cancel</button></div>`;
+  if (c && c.mine) return `<div class="who">${person(name, `Waiting for an answer · ${gameText(c)}`)}${see}<button type="button" data-act="end" data-game="${c.id}">Cancel</button></div>`;
   if (c) return `<div class="who">${person(name, 'Wants to play')}</div>`;
+  if (live) return `<div class="who">${person(name, 'Playing now')}${see}<button type="button" class="yes" data-act="challenge" data-name="${esc(name)}">Challenge</button></div>`;
   return row(name, [['challenge', 'Challenge', 'yes'], ['remove', 'Remove']]);
 }
 const title = document.title;

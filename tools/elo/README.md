@@ -32,5 +32,29 @@ What to keep in mind:
   (https://chessiro.com/chess-rating-converter). Below about 800 it is stretched on from there, so low numbers are the
   least certain.
 - The people in the test played other people with a clock. Nobody of known rating has played Echo yet.
-- The site's other bots are not on this scale. Judged the same way, the 400 and 1000 bots play like people rated about
-  1900 or more, and the 1600 bot like 2300: they nearly always see a free piece and rarely choose a slightly worse move.
+- Echo goes wrong a little more than people do from about 1000 up (see below), so the level it says it plays at is too high
+  there. The estimate of the player rests on their own moves and is not touched by that, but results count too.
+
+# The other bots below 2000
+
+They pick their moves the same way (`pickHumanMove` in `src/weak-play.js`), with `AIM` turning a bot's rating into the Echo level
+that loses as much per move as people of that rating. Variants and Bughouse still use the older `pickWeakMove`.
+
+1. `python3 people.py <a file of the dataset> 32 > people.jsonl` takes 32 games each by people of about 400, 1000 and 1600.
+2. `node look.mjs 0 4 people.jsonl > look-0.jsonl`, and the same for 1, 2 and 3: Stockfish looks at every second move (3 minutes).
+3. `node calibrate.mjs look-*.jsonl` prints how much people, the older bots, the bots and Echo lose in those positions.
+4. `node bots.mjs 12 old:400 new:600 > games.jsonl` lets bots play each other (about 20 seconds a game).
+
+Winning chances lost per move, in the same 1,104 positions:
+
+| Rating | People | Older bot | Bot now |
+|---|---|---|---|
+| 400 | 8.1% | 5.7% | 8.1% |
+| 1000 | 5.8% | 5.5% | 5.8% |
+| 1600 | 3.3% | 3.5% | 3.3% |
+
+Against each other the older 400, 600, 800 and 1000 bots all played like the new 1000 (59%, 55%, 58% and 56%, 16 to 38 games each):
+they nearly never missed a chance to punish a mistake. The new 600 scores 57% against the new 400 and scored 17% against the
+older one (54 and 57 games). The new 1900 scored 50% against the 2000 bot, which is Stockfish's own limit (13 games).
+
+`AIM` was measured at three ratings. Below 400 and between them it's a straight line.

@@ -10,11 +10,12 @@ import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './o
 import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
 import { useQuota, limitHtml } from './plan.js';
+import { showExplain } from './explain.js';
 import { describeTactic } from './tactics.js';
 import { hangingMap, hanging, pieceValue, see } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
 import { loadFairy, loadSimpleVariantEngine } from './fairy-loader.js';
-import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
+import { weakParams, pickWeakMove, pickHumanMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
 import { BOTS, bookMove, pickStyled } from './bots.js';
 import { STORY, bossElo, easierBy, localStory, setLocalStory } from './story-data.js';
 import { boss } from './story-bosses.js';
@@ -43,6 +44,8 @@ function strengthFor(key, engineKind) {
   if (key === 'max' || !DIFFICULTY[key]) return { limit: false, elo: 3190, skill: 20, ms: 1100, depth: null, blunder: 0, temp: 0 };
   const e = DIFFICULTY[key].elo;
   const weak = e < WEAK_LIMIT;
+  // Normal chess looks a fixed depth deep, so a bot is as strong on a phone as on a fast computer.
+  if (weak && engineKind === 'sf') return { limit: false, elo: e, skill: 20, ms: 1200, depth: SCAN.depth, human: true, blunder: 0, temp: 0 };
   if (weak) return { limit: false, elo: e, skill: 20, ms: WEAK_MS, depth: null, weak: weakParams(e), blunder: 0, temp: 0 };
   if (engineKind === 'sf') return { limit: true, elo: Math.min(3190, e), skill: 20, ms: Math.round(Math.min(1000, 250 + (e - 1320) * 0.4)), depth: null, blunder: 0, temp: 0 };
   const skill = engineKind === 'sf' ? 0 : Math.max(0, Math.min(20, Math.round((e - 1100) / 90)));
@@ -620,12 +623,15 @@ let thinking = false;
 let analysis = null;     // { forPly, eval, lines, best }
 let hintMove = null, hintStage = 0; // hint coach: 1 = which piece + idea, 2 = the whole move
 let review = null;       // game review in progress (see startReview)
+// The words on a button that is drawn again and again. Only when they change: Safari drops a click if the words are replaced during it.
+const setLabel = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 let me = null;           // logged-in user
+let meUnknown = true;    // not known yet: still loading, or the page was opened without internet, so it can't tell a player from a visitor
 
 function save() {
   try {
-    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveFailed, ratings } = state;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveFailed, ratings }));
+    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveFailed, endedAs, ratings } = state;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveFailed, endedAs, ratings }));
   } catch (e) { /* storage unavailable */ }
 }
 function load() {
@@ -647,7 +653,7 @@ function load() {
       resigned: s.resigned === 'white' || s.resigned === 'black' ? s.resigned : null,
       opening: openingById(s.opening) ? s.opening : null,
       bookMistakes: s.bookMistakes | 0,
-      saved: !!s.saved, savedId: Number.isInteger(s.savedId) ? s.savedId : null, saveFailed: !!s.saveFailed, bookOff: !!s.bookOff,
+      saved: !!s.saved, savedId: Number.isInteger(s.savedId) ? s.savedId : null, saveFailed: !!s.saveFailed, endedAs: s.endedAs || null, bookOff: !!s.bookOff,
       mode: s.mode === 'human' ? 'human' : s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? 'explore' : 'engine',
       customOpening: s.customOpening || null,
       explore: s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? s.explore : null,
@@ -705,7 +711,8 @@ function afterChange() {
     coachEndLine();
     ladderOnEnd(); storyOnEnd(); findOnEnd();
     save();
-    if (!human()) saveGameToServer(); // two-player games aren't added to stats
+    const o = derived.outcome, better = !state.endedAs || o.winner === state.player || (!o.winner && state.endedAs === 'loss');
+    if (!human() && better) saveGameToServer(); // two-player games aren't added to stats
     bfRecord();
   }
 }
@@ -869,7 +876,7 @@ async function maybeEngineMove() {
   if (!engineIsReady()) return;
   thinking = true; render();
   const preset = state.find ? { limit: false, elo: DIFFICULTY[state.preset].elo, skill: 20, ms: SCAN.ms, depth: SCAN.depth } : strengthFor(state.preset, VARIANTS[state.variant].engine);
-  if (legend) Object.assign(preset, { limit: false, ms: WEAK_MS, weak: weakParams(preset.elo) }); // also at 2000
+  if (legend) Object.assign(preset, { limit: false, ms: 1200, depth: SCAN.depth, human: true }); // also at 2000
   const variety = VARIETY[state.variety];
   const plyAtStart = state.moves.length;
   const variantAtStart = state.variant;
@@ -881,11 +888,12 @@ async function maybeEngineMove() {
   // Against a lone king, a bot that can mate searches at full strength (a bit longer when there's no clock).
   const finish = finishMode(pos, preset.elo);
   if (finish === 'finish' && !clockOn()) ms = Math.max(ms, 800);
+  if (finish === 'finish' && preset.human) { ms = Math.min(ms, 800); preset.depth = null; }
   const t0 = Date.now();
   const res = await engine.search({
     variant: VARIANTS[state.variant].uci, c960: !!VARIANTS[state.variant].c960, position: enginePositionFor(state.variant, state.startFen, derived.history),
     skill: finish === 'finish' ? 20 : preset.skill, limit: finish === 'finish' ? false : preset.limit, elo: preset.elo,
-    multipv: Math.max(preset.weak ? WEAK_MULTIPV : state.find ? SCAN.multipv : 1, variety.multipv, bot && bot.style !== 'none' ? 6 : 1), ms, depth: preset.depth,
+    multipv: Math.max(preset.weak ? WEAK_MULTIPV : preset.human || state.find ? SCAN.multipv : 1, variety.multipv, bot && bot.style !== 'none' ? 6 : 1), ms, depth: preset.depth,
   });
   thinking = false;
   if (!res || review || derived.outcome || state.moves.length !== plyAtStart || state.variant !== variantAtStart) { render(); return; }
@@ -898,6 +906,7 @@ async function maybeEngineMove() {
     }
     return all;
   };
+  const hangs = u => { const after = derived.pos.clone(); after.play(engineMove(derived.pos, u)); return hanging(after, derived.pos.turn) >= 2; };
   if (finish === 'finish') {
     // Finishing off a lone king: play Stockfish's best move (the quickest mate) instead of wandering around.
     choice = res.bestmove;
@@ -905,15 +914,17 @@ async function maybeEngineMove() {
     choice = nonMatingMove(derived.pos) || res.bestmove;
   } else if (state.find) {
     // Echo: goes wrong like real people of its level (see elo-find.js).
-    choice = pickMove(res.lines, legalAll(), preset.elo, obviousMoves(derived.pos, derived.history),
-      u => { const after = derived.pos.clone(); after.play(engineMove(derived.pos, u)); return hanging(after, derived.pos.turn) >= 2; }) || res.bestmove;
-  } else if (bot && bot.style !== 'none' && !preset.weak) {
+    choice = pickMove(res.lines, legalAll(), preset.elo, obviousMoves(derived.pos, derived.history), hangs) || res.bestmove;
+  } else if (bot && bot.style !== 'none' && !preset.weak && !preset.human) {
     // Bot personality: among the good moves, the one that suits its style.
     choice = pickStyled(res.lines, derived.pos, bot.style, derived.pos.turn, u => engineMove(derived.pos, u)) || res.bestmove;
   } else if (legend) {
-    choice = pickLegendMove(legend, res.lines, legalAll, preset.elo, derived.pos, u => engineMove(derived.pos, u), isEndgame(derived.pos), obviousMoves(derived.pos, derived.history)) || res.bestmove;
+    choice = pickLegendMove(legend, res.lines, legalAll(), preset.elo, derived.pos, u => engineMove(derived.pos, u), obviousMoves(derived.pos, derived.history), hangs) || res.bestmove;
+  } else if (preset.human) {
+    // Below 2000: goes wrong like real people of that rating (see weak-play.js).
+    choice = pickHumanMove(res.lines, legalAll(), preset.elo, obviousMoves(derived.pos, derived.history), hangs) || res.bestmove;
   } else if (preset.weak) {
-    // Below 2000: choose among Stockfish's top moves like a real player of that rating (see weak-play.js).
+    // The same in variants, in the older way.
     choice = pickWeakMove(res.lines, legalAll, preset.weak, Math.random, derived.pos.fullmoves, isEndgame(derived.pos), obviousMoves(derived.pos, derived.history)) || res.bestmove;
   } else if (preset.blunder && Math.random() < preset.blunder) {
     // A human-style mistake: any legal move.
@@ -1054,6 +1065,7 @@ function tryPlayerMove(move) {
 // ---------------------------------------------------------------- coach mode
 // Against the bots, the coach looks at your move before it is played. If it throws away a lot (a piece, a
 // mate, or a winning position), it says why and lets you take it back. Coach games don't count for rating.
+let endNo = 0; // goes up when a finished game is played on with a take-back: the ending being saved isn't this game's any more
 let gameNo = 0; // which game is on the board (coachCheck must not finish a move in another game)
 let coachBusy = false, coachPending = null;
 const coachActive = () => !state.find && (!!settings.coach || coachGame()) && !human() && !review && !inPractice() && !state.bf && !derived.outcome;
@@ -1342,8 +1354,64 @@ const legendOn = () => (!human() && LEGENDS[state.legend] && state.variant === '
 const legendBot = () => { const id = legendOn(), l = LEGENDS[id]; return l ? { name: l.bot, icon: `<span class="mini-av boss">${legendPicture(id, 24)}</span>`, elo: DIFFICULTY[state.preset].elo, style: 'none', desc: l.style } : null; };
 const coachOption = () => `<option value="coach">🧑‍🏫 Your coach${myCoach ? ': ' + escHtml(myCoach.name) + ' (' + myCoach.elo + ')' : ' (build one)'}</option>`;
 const botThink = () => { const b = currentBot(); return b && b.think ? b.think : state.think; };
+// ---- the choice of opponent in "New game"
+// A game that belongs to a page of its own (story mode, the ladder, the school, find my Elo): the same opponent again is a choice too.
+const OWN = 'same';
+const ownGame = () => (human() ? null : STORY[state.story] ? 'Story mode' : Number.isInteger(state.ladder) ? 'Bot ladder' : state.school && BOTS[state.bot] ? 'Chess school' : state.find ? 'Find my Elo' : null);
+const pickedLegend = () => { const id = $('bot').value.replace('legend:', ''); return $('mode').value === 'engine' && $('bot').value === 'legend:' + id && LEGENDS[id] ? id : null; };
+const pickedOwn = () => ($('mode').value === 'engine' && $('bot').value === OWN ? ownGame() : null);
+const opponentNow = () => (ownGame() ? OWN : legendOn() ? 'legend:' + legendOn() : state.bot && (BOTS[state.bot] || state.bot === 'coach') ? state.bot : '');
+function fillBots(value) {
+  const own = ownGame();
+  $('bot').innerHTML = (own ? `<option value="${OWN}">${escHtml(currentBot().name)} · ${own}</option>` : '') + '<option value="">— Any level (choose Strength below) —</option>' + coachOption() +
+    Object.entries(BOTS).map(([k, b]) => `<option value="${k}">${b.icon} ${b.name} (${b.elo})</option>`).join('') +
+    `<optgroup label="Legends">${Object.entries(LEGENDS).map(([k, l]) => `<option value="legend:${k}">${l.bot}</option>`).join('')}</optgroup>`;
+  $('bot').value = value;
+  if ($('bot').selectedIndex < 0) $('bot').value = '';
+}
+// The opponent of the game that just started stays picked, so "Start new game" plays them again.
+function showOpponent() {
+  $('mode').value = 'engine';
+  fillBots(opponentNow());
+  fillStrengths(state.preset); syncNew();
+}
+// Legends play at ten levels, the ordinary bot at any.
+function fillStrengths(value) {
+  const legend = pickedLegend();
+  if (legend && !LEVELS.includes(+value.slice(1))) value = 'e' + Math.max(LEVELS[0], Math.min(LEVELS[LEVELS.length - 1], Math.round(DIFFICULTY[value].elo / 200) * 200));
+  fillSelect($('difficulty'), legend ? Object.fromEntries(LEVELS.map(l => ['e' + l, DIFFICULTY['e' + l]])) : DIFFICULTY, value);
+}
+// Shows only the choices that go with the picked opponent and variant.
+function syncNew() {
+  const two = $('mode').value === 'human', own = pickedOwn(), legend = pickedLegend();
+  $('bot-row').hidden = two;
+  if (two) { $('bot-card').hidden = true; $('difficulty').disabled = false; } else renderBotCard();
+  const op = two || own || legend ? null : openingById($('opening').value);
+  if (op) { $('variant').value = 'standard'; $('color').value = op.side; }
+  if (own || legend) $('variant').value = 'standard'; // they only play normal chess
+  $('variant').disabled = !!(op || own || legend); $('color').disabled = !!op;
+  $('pos-row').hidden = !($('variant').value === 'chess960' || (VARIANTS[$('variant').value] || {}).c960);
+  $('odds-row').hidden = two || !!op || $('variant').value !== 'standard';
+  $('tc-row').hidden = own === 'Find my Elo'; // Echo needs its time to judge your moves
+  $('tc-custom-row').hidden = $('tc-row').hidden || $('tc').value !== 'custom';
+  $('color-row').hidden = two;
+  $('opening-row').hidden = two || !!legend;
+  $('more-opts').hidden = !!own;
+  $('autoflip-row').hidden = !two;
+}
 function renderBotCard() {
-  const id = $('bot').value, b = BOTS[id];
+  const id = $('bot').value, b = BOTS[id], legend = pickedLegend();
+  if (pickedOwn()) {
+    const o = currentBot();
+    $('bot-card').hidden = false; $('difficulty').value = state.preset; $('difficulty').disabled = true;
+    $('bot-card').innerHTML = `<span class="bot-ic">${o.icon}</span><div><b>${escHtml(o.name)}</b> <span class="muted">· ${o.elo}</span><div class="muted small">${escHtml(o.desc)}</div></div>`;
+    return;
+  }
+  if (legend) {
+    $('bot-card').hidden = false; $('difficulty').disabled = false;
+    $('bot-card').innerHTML = `<span class="bot-av">${legendPicture(legend, 44)}</span><div><b>${LEGENDS[legend].bot}</b><div class="muted small">${LEGENDS[legend].style}. <a href="/legends">All legends</a></div></div>`;
+    return;
+  }
   if (id === 'coach') {
     $('bot-card').hidden = false; $('difficulty').disabled = !!myCoach;
     $('bot-card').innerHTML = myCoach
@@ -1563,7 +1631,7 @@ function startGame(variant, id, color, opts = {}) {
   Object.assign(state, {
     variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
-    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveFailed: false, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) && !opts.find || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, legend: LEGENDS[opts.legend] ? opts.legend : null, find: opts.find || null, evalUsed: false,
+    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveFailed: false, endedAs: null, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) && !opts.find || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, legend: LEGENDS[opts.legend] ? opts.legend : null, find: opts.find || null, evalUsed: false,
     showEval: opts.mode === 'human' ? state.showEval : false, // hidden at the start of every game against the bots
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds, bot: opts.bot || null,
     bf: opts.bf ? { level: opts.bf, peeks: BF_LEVELS[opts.bf].peeks, recorded: false } : null,
@@ -1573,14 +1641,20 @@ function startGame(variant, id, color, opts = {}) {
   if (state.mode === 'human') { state.player = 'white'; state.flipped = false; state.opening = null; }
   analysis = null; hintMove = null; clearSelection();
   if (state.bot === 'coach') coachHello();
+  if (state.mode === 'engine') showOpponent(); else fillBots($('bot').value);
   recompute(); save(); render();
   ensureEngine(variant);
   kick();
 }
 
+// On a phone the board is far above the New game form: go to it, so the new game is seen (its clock may be running).
+function showBoard() {
+  if ($('status').getBoundingClientRect().top < $('cb-nav').getBoundingClientRect().bottom) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 function newGame() {
   const mode = $('mode').value === 'human' ? 'human' : 'engine';
-  const opening = mode === 'engine' ? openingById($('opening').value) : null;
+  const own = pickedOwn(), legend = pickedLegend();
+  const opening = mode === 'engine' && !own && !legend ? openingById($('opening').value) : null;
   let variant = VARIANTS[$('variant').value] ? $('variant').value : 'standard';
   let color = mode === 'human' ? 'white' : $('color').value;
   if (opening) { variant = 'standard'; color = opening.side; }
@@ -1605,17 +1679,28 @@ function newGame() {
     TIME_CONTROLS.custom.base = Math.round(min * 60); TIME_CONTROLS.custom.inc = inc;
   }
   $('pos-id').value = '';
+  if (own) {
+    const opts = { color, tc: $('tc').value };
+    if (STORY[state.story]) startStory(state.story, easierBy(state.story, DIFFICULTY[state.preset].elo), opts);
+    else if (Number.isInteger(state.ladder)) startLadder(state.ladder, opts);
+    else if (state.school) startSchool(COURSE.findIndex(k => k.bot === state.bot), opts);
+    else startFind(state.find.rec.start, { color });
+    return;
+  }
   if (mode === 'engine' && !opening && $('bot').value === 'coach' && !myCoach) { location.href = '/coach'; return; }
   const botId = mode === 'engine' && !opening && (BOTS[$('bot').value] || $('bot').value === 'coach') ? $('bot').value : null;
   if (botId) { state.preset = 'e' + (botId === 'coach' ? myCoach.elo : BOTS[botId].elo); $('difficulty').value = state.preset; }
+  else state.preset = $('difficulty').value;
   const fenText = $('start-fen') ? $('start-fen').value.trim() : '';
   if (fenText && !opening) {
     const c = customFen(fenText);
     if (c.error) { flash(c.error); return; }
     if ($('color').value === 'random' || mode === 'human') color = c.turn; // play the side to move unless a colour was picked
-    startGame('standard', 518, color, { tc: $('tc').value, mode, odds: 'none', bot: botId, fen: c.fen });
+    if (legend) startLegend(legend, DIFFICULTY[state.preset].elo, { color, tc: $('tc').value, fen: c.fen });
+    else startGame('standard', 518, color, { tc: $('tc').value, mode, odds: 'none', bot: botId, fen: c.fen });
     return;
   }
+  if (legend) { startLegend(legend, DIFFICULTY[state.preset].elo, { color, tc: $('tc').value, odds: $('odds').value }); return; }
   startGame(variant, id, color, { tc: $('tc').value, opening: opening ? opening.id : null, mode, odds: opening ? 'none' : $('odds').value, bot: botId });
 }
 
@@ -1624,6 +1709,12 @@ function undo() {
   if (!state.moves.length || clockOn() || state.resigned || state.flag || state.find) return;
   stopEngines();
   thinking = false;
+  // Going on after a loss or a draw: if it ends better now, that is saved as a game of its own (not rated, a move was taken back).
+  if (derived.outcome && derived.outcome.winner !== state.player && !human()) {
+    endNo++; $('flash').hidden = true;
+    state.endedAs = state.saveFailed ? null : derived.outcome.winner ? 'loss' : 'draw';
+    state.saved = state.saveFailed = false; state.savedId = null;
+  }
   if (human()) { state.moves.pop(); recompute(); }
   else { state.takebacks = (state.takebacks || 0) + 1; do { state.moves.pop(); recompute(); } while (state.moves.length && derived.pos.turn !== state.player); }
   for (const ply of Object.keys(state.ratings || {})) if (+ply >= state.moves.length) delete state.ratings[ply];
@@ -1790,6 +1881,13 @@ async function loadProgress() {
     }
   } catch (e) {}
 }
+// Says so when the game that was just saved did one of today's quests (/quests), after the messages about rating and goals.
+async function questNews() {
+  try {
+    const r = await fetch('/api/quests?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' });
+    if (r.ok && ((await r.json()).fresh || []).length) setTimeout(() => flash('🧰 Quest done! <a href="/quests">See your quests</a>', true, 5000), 6000);
+  } catch (e) {}
+}
 let myRating = null;
 async function loadMyRating() {
   try { const r = await fetch('/api/rating', { credentials: 'same-origin' }); if (r.ok) { myRating = await r.json(); renderMyRating(); render(); } } catch (e) {}
@@ -1862,30 +1960,38 @@ function guestMode() {
   const l = document.getElementById('nv-login'); if (l) l.hidden = false;
 }
 async function saveGameToServer() {
-  if (!me) { countUse('guest-game'); if (state.find) return; flash('Nice game! Make a free account to save your games and get a rating.'); return; }
-  const o = derived.outcome, no = gameNo;
-  const op = openingById(state.opening);
+  const o = derived.outcome, no = gameNo, end = endNo, here = () => gameNo === no && endNo === end;
   // Not saved: say so and offer another try. A game still on the board is also tried again when the page opens.
   const failed = why => {
-    if (gameNo !== no) { flash(`Your last game was not saved. ${why}`, false, 6000); return; }
+    if (!here()) { flash(`Your last game was not saved. ${why}`, false, 6000); return; }
     state.saveFailed = true; save();
     flash(`This game is not saved yet. ${why} <button id="save-again" style="margin-left:6px">Try again</button>`, true, 20000);
-    $('save-again').onclick = () => { $('flash').hidden = true; if (gameNo === no) saveGameToServer(); };
+    $('save-again').onclick = () => { $('flash').hidden = true; if (here()) saveGameToServer(); };
   };
-  const body = {
+  // Read now: by the time we know who is playing, another game may be on the board.
+  const op = openingById(state.opening), gameNow = () => ({
     variant: state.variant, pos_id: state.variant === 'chess960' ? state.posId : null, start_fen: state.startFen,
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op ? op.name : null, pgn: pgnText(),
     extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, find: state.find ? state.find.rec : undefined }),
-  };
+  });
+  let body = gameNow();
+  if (meUnknown) {
+    const again = state.saveFailed;
+    await setupUserBar(); // this also saves a game that could not be saved before
+    if (meUnknown) { failed('Check your internet connection.'); return; }
+    if (me && again) return;
+    if (here()) body = gameNow(); // now with the player's name
+  }
+  if (!me) { countUse('guest-game'); if (state.find) return; flash('Nice game! Make a free account to save your games and get a rating.'); return; }
   try {
-    const r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const data = JSON.stringify(body), r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: data, keepalive: data.length < 60000 }); // keepalive: also when the page is closed right after the last move (browsers allow it up to 64 KB)
     if (r.ok) {
       const j = await r.json().catch(() => ({}));
-      if (gameNo === no) { state.savedId = j.id || null; state.saveFailed = false; save(); }
-      if (j.id && gameNo === no && ladderCleanWin()) ladderReport(j.id);
-      if (gameNo === no && (state.school || STORY[state.story])) render();
+      if (here()) { state.savedId = j.id || null; state.saveFailed = false; save(); }
+      if (j.id && here() && ladderCleanWin()) ladderReport(j.id);
+      if (here() && (state.school || STORY[state.story])) render();
       if (j.id && settings.autoReview !== false && !state.find && derived.outcome && !review && !STORY[state.story]) setTimeout(() => { if (!review && state.savedId === j.id) { autoReviewing = true; $('review-btn').click(); } }, 1600);
       if (j.variantRating && !['standard', 'chess960'].includes(j.variantRating.variant)) {
         const v = j.variantRating, d = v.after - v.before;
@@ -1896,7 +2002,7 @@ async function saveGameToServer() {
         myRating = Object.assign(myRating || {}, { rating: j.rating.after, games: j.rating.games, provisional: j.rating.provisional });
         renderMyRating();
       } else if (!state.find) flash('Game saved to your stats.');
-      loadProgress();
+      loadProgress(); questNews();
     } else failed(r.status === 401 ? 'You are logged out: <a href="/login">log in</a> and it will be saved.' : 'Something went wrong on the server.');
   } catch (e) { failed('Check your internet connection.'); }
 }
@@ -1947,11 +2053,12 @@ function openExplorer(g) {
   stopEngines(); thinking = false;
   Object.assign(state, {
     variant: g.variant, posId: g.variant === 'chess960' ? -1 : 518, startFen: g.startFen, moves: [], player: 'white', flipped: false,
-    tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: true, savedId: null, saveFailed: false, mode: 'explore', customOpening: null,
+    tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: true, savedId: null, saveFailed: false, endedAs: null, mode: 'explore', customOpening: null,
     bf: null, odds: 'none', bot: null, ladder: null, school: false, story: null, legend: null, find: null,
     explore: { names: g.names, event: g.event || '', result: g.result || null, game: g.moves.slice(), notes: (g.notes || []).slice(), intro: g.intro || '', line: g.moves.slice(), idx: 0 },
   });
   gameNo++; coachPending = null; $('coach').hidden = true;
+  fillBots($('bot').value); syncNew(); // the game that was on is gone, and with it the choice to play the same boss again
   analysis = null; hintMove = null; clearSelection();
   recompute(); save();
   closeExplorerDialog();
@@ -2196,7 +2303,7 @@ function renderReviewName(rv) {
   $('rv-name').hidden = !can;
   if (!can) return;
   $('rv-name-text').textContent = rv.name || '';
-  $('rv-rename').textContent = rv.name ? '✏️ Rename' : '✏️ Name this game';
+  setLabel($('rv-rename'), rv.name ? '✏️ Rename' : '✏️ Name this game');
   $('rv-rename').onclick = () => renameGame(rv.gameId, rv.name, name => { rv.name = name; if (review === rv) renderReviewName(rv); });
 }
 // Share link and the player's notes on moves (for games saved to the account).
@@ -2695,11 +2802,12 @@ function renderSchoolNote(el) {
   el.classList.toggle('win', !!won && !state.hintsUsed);
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
-function startSchool(c) {
+// opts of these: color, tc and so on, when "Start new game" asks for them. Otherwise a random colour and no clock.
+const randomSide = () => (Math.random() < 0.5 ? 'white' : 'black');
+function startSchool(c, { color = randomSide(), ...opts } = {}) {
   const id = COURSE[c].bot;
-  $('mode').value = 'engine'; if ($('bot')) $('bot').value = id; renderBotCard();
-  state.preset = 'e' + BOTS[id].elo; $('difficulty').value = state.preset;
-  startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine', bot: id, school: true });
+  state.preset = 'e' + BOTS[id].elo;
+  startGame('standard', 518, color, { tc: 'none', ...opts, mode: 'engine', bot: id, school: true });
 }
 // And for a game of story mode: the boss, and what it says. Any win counts, also with take-backs and hints.
 function renderStoryNote(el) {
@@ -2712,10 +2820,9 @@ function renderStoryNote(el) {
   el.classList.toggle('win', won); el.classList.add('story');
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
-function startStory(i, easier) {
-  $('mode').value = 'engine'; if ($('bot')) $('bot').value = ''; renderBotCard();
-  state.preset = 'e' + bossElo(i, easier); $('difficulty').value = state.preset;
-  startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine', story: i });
+function startStory(i, easier, { color = randomSide(), ...opts } = {}) {
+  state.preset = 'e' + bossElo(i, easier);
+  startGame('standard', 518, color, { tc: 'none', ...opts, mode: 'engine', story: i });
 }
 // And for a game against a legend: who it is, and after the game an easier or harder one.
 function renderLegendNote(el) {
@@ -2727,11 +2834,10 @@ function renderLegendNote(el) {
   el.classList.toggle('win', won); el.classList.add('story');
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
-function startLegend(id, level) {
-  $('mode').value = 'engine'; if ($('bot')) $('bot').value = ''; renderBotCard();
-  state.preset = 'e' + level; $('difficulty').value = state.preset;
+function startLegend(id, level, { color = randomSide(), ...opts } = {}) {
+  state.preset = 'e' + level;
   saveLegend(id, level); loadLegendBook();
-  startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine', legend: id });
+  startGame('standard', 518, color, { tc: 'none', ...opts, mode: 'engine', legend: id });
 }
 // Without an account the browser counts the islands; with one, the server does, from the saved games.
 function storyOnEnd() {
@@ -2756,13 +2862,11 @@ async function ladderReport(id) {
     else { ladderResult = { ply: state.moves.length, kind: 'unclean' }; render(); if (j.error) flash('🪜 ' + j.error); }
   } catch (e) {}
 }
-function startLadder(i) {
+function startLadder(i, { color = randomSide(), ...opts } = {}) {
   const r = RUNGS[i];
-  const color = Math.random() < 0.5 ? 'white' : 'black';
-  $('mode').value = 'engine'; if ($('bot')) $('bot').value = r.bot || ''; renderBotCard();
-  state.preset = 'e' + r.elo; $('difficulty').value = state.preset;
+  state.preset = 'e' + r.elo;
   ladderResult = null;
-  startGame('standard', 518, color, { tc: 'none', mode: 'engine', bot: r.bot || null, ladder: i });
+  startGame('standard', 518, color, { tc: 'none', ...opts, mode: 'engine', bot: r.bot || null, ladder: i });
 }
 
 // ---------------------------------------------------------------- find my Elo (/find-my-elo)
@@ -2813,14 +2917,13 @@ async function findJudge() {
   save();
   return true;
 }
-function setEcho(elo) { state.preset = 'e' + elo; $('difficulty').value = state.preset; }
-async function startFind(level) {
-  $('mode').value = 'engine'; if ($('bot')) $('bot').value = ''; renderBotCard();
+function setEcho(elo) { state.preset = 'e' + elo; if (pickedOwn()) renderBotCard(); }
+async function startFind(level, { color = randomSide() } = {}) {
   findResult = null;
   await findLoad();
   const past = findPast(), start = past.length ? past[past.length - 1].find.start : level || START_LEVELS[1];
   setEcho(past.length ? Math.round(aim(past) / 100) * 100 : start);
-  startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine', find: { rec: newRecord(start), seen: 0 } });
+  startGame('standard', 518, color, { tc: 'none', mode: 'engine', find: { rec: newRecord(start), seen: 0 } });
 }
 function findOnEnd() {
   if (!state.find) return;
@@ -2882,7 +2985,7 @@ async function saveMistakes(rv) {
   renderReviewPanel();
   if (!items.length) return;
   try {
-    const r = await fetch('/api/mistakes', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items }) });
+    const r = await fetch('/api/mistakes', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items, game: reviewRef(rv) }) });
     const j = await r.json();
     rv.learn = r.ok ? { state: 'saved', count: items.length, added: j.added, repeated: j.repeated } : { state: 'error', count: items.length };
   } catch (e) { rv.learn = { state: 'error', count: items.length }; }
@@ -3067,7 +3170,17 @@ function renderReviewPanel() {
     if (m.cls === 'brilliant') note += `<button class="card-btn" data-card="${rv.idx - 1}">📸 Share this brilliant move as a picture</button>`;
   } else note = 'Start position. Use ▶ or tap a move.';
   $('rv-note').innerHTML = note;
+  renderExplain(rv);
   $('rv-note').onclick = e => { const b = e.target.closest('[data-card]'); if (b) shareBrilliantCard(rv, +b.dataset.card).catch(() => flash('Could not make the picture.')); };
+}
+
+// The questions under a move of normal chess ("Why was my move bad?"), see explain.js.
+function renderExplain(rv) {
+  const i = rv.idx - 1, on = i >= 0 && rv.rules === 'chess', you = rv.mine || reviewIsMine(rv) ? rv.player : null;
+  showExplain($('rv-explain'), on ? [rv.gen, i, rv.flipped, !!(me && me.pro)].join() : '', on ? { ...rv, i, you, pro: !!(me && me.pro) } : null, async pos => {
+    const res = await ensureEngine(rv.variant).search({ variant: VARIANTS[rv.variant].uci, c960: !!VARIANTS[rv.variant].c960, position: 'fen ' + makeFen(pos.toSetup()), skill: 20, limit: false, multipv: 1, ms: 700, depth: null });
+    return res && readSearch(pos, res);
+  });
 }
 
 // ---------------------------------------------------------------- rendering
@@ -3294,7 +3407,7 @@ function render() {
     $('ex-prev').disabled = $('ex-first').disabled = ex.idx === 0;
     $('ex-next').disabled = $('ex-last').disabled = ex.idx === ex.line.length;
     $('ex-back').hidden = split >= ex.line.length && ex.line.length === ex.game.length;
-    $('ex-review').textContent = split === ex.line.length && ex.line.length === ex.game.length ? 'Review game' : 'Review this line';
+    setLabel($('ex-review'), split === ex.line.length && ex.line.length === ex.game.length ? 'Review game' : 'Review this line');
     $('ex-review').disabled = !ex.line.length;
     let note = '';
     if (ex.idx === 0 && ex.intro) note = ex.intro;
@@ -3304,7 +3417,7 @@ function render() {
   }
   $('hint').disabled = !myTurn() || !!state.find || (!engineIsReady() && !inPractice());
   renderBlind();
-  $('hint').textContent = hintMove === 'pending' ? 'Thinking…' : hintMove && hintStage === 1 ? 'Show move' : 'Hint';
+  setLabel($('hint'), hintMove === 'pending' ? 'Thinking…' : hintMove && hintStage === 1 ? 'Show move' : 'Hint');
   showCoach();
   renderCoachTalk();
   renderLadderNote();
@@ -3392,12 +3505,15 @@ function setupBoardInput() {
 }
 
 // ---------------------------------------------------------------- account bar (only when served by the CheckBlitz server)
-async function setupUserBar() {
+let askingMe = null;
+const setupUserBar = () => askingMe || (askingMe = askWhoPlays().finally(() => { askingMe = null; }));
+async function askWhoPlays() {
   try {
     const r = await fetch('/api/me', { credentials: 'same-origin' });
-    if (!r.ok) { guestMode(); return; }
-    me = (await r.json()).user;
-  } catch (e) { return; }
+    if (!r.ok && r.status !== 401) { meUnknown = true; return; } // a server error says nothing about who this is
+    if (!r.ok) { meUnknown = false; guestMode(); return; }
+    me = (await r.json()).user; meUnknown = false;
+  } catch (e) { meUnknown = true; return; }
   if (!me) return;
   // The menu bar at the top (src/nav.html) shows the account menu; the rating and streak chips are filled in here.
   if (window.cbNavReady) window.cbNavReady(me);
@@ -3473,18 +3589,6 @@ function boot() {
   $('opening').value = state.opening || '';
   $('show-eval').checked = state.showEval;
   $('color').value = state.player;
-  const syncNew = () => {
-    const hb = $('mode').value === 'human'; $('bot-row').hidden = hb; if (hb) { $('bot-card').hidden = true; $('difficulty').disabled = false; } else renderBotCard();
-    const two = $('mode').value === 'human';
-    const op = two ? null : openingById($('opening').value);
-    if (op) { $('variant').value = 'standard'; $('color').value = op.side; }
-    $('variant').disabled = $('color').disabled = !!op;
-    $('pos-row').hidden = !($('variant').value === 'chess960' || (VARIANTS[$('variant').value] || {}).c960);
-    $('odds-row').hidden = two || !!op || $('variant').value !== 'standard';
-    $('tc-custom-row').hidden = $('tc').value !== 'custom';
-    $('color-row').hidden = $('opening-row').hidden = two;
-    $('autoflip-row').hidden = !two;
-  };
   fillSelect($('odds'), ODDS, state.odds);
   $('tc-min').value = state.customTc.min; $('tc-inc').value = state.customTc.inc;
   $('think').value = state.think;
@@ -3492,12 +3596,16 @@ function boot() {
   $('think').onchange = e => { state.think = e.target.value === 'instant' ? 'instant' : 'human'; save(); };
   $('human-openings').checked = state.humanOpenings;
   $('human-openings').onchange = e => { state.humanOpenings = e.target.checked; save(); };
-  $('variant').onchange = syncNew; $('opening').onchange = syncNew; $('mode').onchange = syncNew; $('tc').onchange = syncNew; syncNew();
-  $('difficulty').onchange = e => { state.preset = e.target.value; save(); };
-  $('bot').innerHTML = '<option value="">— Any level (choose Strength below) —</option>' + coachOption() + Object.entries(BOTS).map(([k, b]) => `<option value="${k}">${b.icon} ${b.name} (${b.elo})</option>`).join('');
-  $('bot').value = state.bot && (BOTS[state.bot] || state.bot === 'coach') ? state.bot : '';
-  $('bot').onchange = renderBotCard;
-  renderBotCard();
+  $('variant').onchange = syncNew; $('opening').onchange = syncNew; $('mode').onchange = syncNew; $('tc').onchange = syncNew;
+  // Straight away against the ordinary bot if you haven't moved yet. Otherwise it is the level of the next game: this one is saved, and rated, at the level it was played at.
+  $('difficulty').onchange = e => {
+    if (currentBot() || human()) return;
+    if (!derived.outcome && !state.takebacks && derived.history.every(h => h.color !== state.player)) { state.preset = e.target.value; save(); render(); }
+    else if (e.target.value !== state.preset) flash('This is the strength of your next game.');
+  };
+  fillBots(opponentNow());
+  $('bot').onchange = () => { fillStrengths($('difficulty').value); syncNew(); };
+  fillStrengths(state.preset); syncNew();
   $('variety').onchange = e => { state.variety = e.target.value; save(); };
   $('show-eval').onchange = e => {
     if (e.target.checked && state.find && !derived.outcome) { e.target.checked = false; flash('No evaluation while Echo is finding your Elo: it would give you help.'); return; }
@@ -3509,7 +3617,7 @@ function boot() {
     if (state.showEval && !human() && !review && !derived.outcome) state.evalUsed = true;
     save(); render(); if (state.showEval) runAnalysis();
   };
-  $('new-game').onclick = newGame;
+  $('new-game').onclick = () => { const no = gameNo; newGame(); if (gameNo !== no) showBoard(); };
   $('random-id').onclick = () => { $('pos-id').value = Math.floor(Math.random() * 960); };
   $('undo').onclick = undo;
   $('resign').onclick = resign;
@@ -3545,7 +3653,7 @@ function boot() {
   }
   // ?practice=<opening id> (from an opening page): pick that opening for the next game.
   { const pr = new URLSearchParams(location.search).get('practice');
-    if (pr && openingById(pr)) { $('mode').value = 'engine'; $('opening').value = pr; syncNew(); history.replaceState(null, '', '/board'); flash(`Press New game to practise the ${openingById(pr).name}.`); } }
+    if (pr && openingById(pr)) { $('mode').value = 'engine'; $('bot').value = ''; $('opening').value = pr; fillStrengths(state.preset); syncNew(); history.replaceState(null, '', '/board'); flash(`Press New game to practise the ${openingById(pr).name}.`); } }
   if ($('more-opts') && ($('opening').selectedIndex > 0 || $('odds').selectedIndex > 0)) $('more-opts').open = true;
   if (new URLSearchParams(location.search).get('explorer')) { history.replaceState(null, '', '/board'); setTimeout(showExplorerDialog, 300); }
   $('ex-cancel').onclick = closeExplorerDialog;
@@ -3605,22 +3713,19 @@ function boot() {
   syncCoachFromServer().then(c => {
     if (!c || JSON.stringify(c) === JSON.stringify(myCoach)) return;
     myCoach = c; const v = $('bot').value;
-    $('bot').innerHTML = '<option value="">— Any level (choose Strength below) —</option>' + coachOption() + Object.entries(BOTS).map(([k, b]) => `<option value="${k}">${b.icon} ${b.name} (${b.elo})</option>`).join('');
-    $('bot').value = v; renderBotCard(); render();
+    fillBots(v); syncNew(); render();
   });
   const q = new URLSearchParams(location.search);
   if (q.get('bf')) {
     const level = Math.max(1, Math.min(5, parseInt(q.get('bf'), 10) || 1));
     let color = q.get('color'); if (color !== 'white' && color !== 'black') color = Math.random() < 0.5 ? 'white' : 'black';
     if (DIFFICULTY[q.get('strength')]) { state.preset = q.get('strength'); $('difficulty').value = state.preset; }
-    if ($('bot')) $('bot').value = '';
     history.replaceState(null, '', '/board');
     startGame('standard', 518, color, { tc: 'none', mode: 'engine', bf: level });
   }
   else if (q.get('challenge') && DIFFICULTY[q.get('challenge')]) {
     // The weekly challenge: a rated game of normal chess against this week's bot, random colour.
     state.preset = q.get('challenge'); $('difficulty').value = state.preset;
-    if ($('bot')) $('bot').value = '';
     history.replaceState(null, '', '/board');
     startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine' });
     flash(`🏁 Weekly challenge: beat the ${DIFFICULTY[state.preset].elo} bot in as few moves as you can. No takebacks or hints, or it won’t count.`, false, 7000);
@@ -3628,7 +3733,6 @@ function boot() {
   else if (q.get('strength') && DIFFICULTY[q.get('strength')]) {
     // From the level test: set the suggested bot and start a game against it.
     state.preset = q.get('strength'); $('difficulty').value = state.preset;
-    if ($('bot')) $('bot').value = '';
     history.replaceState(null, '', '/board');
     startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine' });
     flash(`🎯 Playing the ${DIFFICULTY[state.preset].elo} bot, the level the test suggested. Good luck!`, false, 6000);
@@ -3659,7 +3763,6 @@ function boot() {
     if (!myCoach) location.href = '/coach';
     else {
       let color = q.get('coach'); if (color !== 'white' && color !== 'black') color = Math.random() < 0.5 ? 'white' : 'black';
-      $('mode').value = 'engine'; $('bot').value = 'coach'; renderBotCard();
       state.preset = 'e' + myCoach.elo; $('difficulty').value = state.preset;
       startGame('standard', 518, color, { tc: 'none', mode: 'engine', bot: 'coach' });
     }

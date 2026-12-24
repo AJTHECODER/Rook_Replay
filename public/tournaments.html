@@ -42,6 +42,53 @@ label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
 [hidden] { display:none !important; }
 </style>
 <script>
+// Whose progress this browser holds. Pages keep a copy of lessons, openings, the board and more in the browser, and send
+// it to whoever is logged in, so on a shared phone or computer it must not reach the next player. cb-owner is the
+// account it belongs to ('' for a visitor: their progress goes along when they log in or sign up). When someone else
+// comes, it is put away under cb-kept-<account>, and it is back when that player returns.
+(function () {
+  var owner = '', asked = 0;
+  var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1']; // only kept in the browser: the player's own copy comes back over a visitor's
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+    'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
+  // Returns true if another player's progress was put away.
+  window.cbPlayer = function (id) {
+    try {
+      var L = localStorage, was = L.getItem('cb-owner') || '', kept = {}, i, k, v;
+      id = String(id || '');
+      owner = id; // whose page this is now, see below
+      if (was === id) return false;
+      if (was) {
+        for (i = 0; i < ALL.length; i++) { v = L.getItem(ALL[i]); if (v !== null) kept[ALL[i]] = v; }
+        L.setItem('cb-kept-' + was, JSON.stringify(kept));
+        for (i = 0; i < ALL.length; i++) L.removeItem(ALL[i]);
+      }
+      L.setItem('cb-owner', id);
+      if (id && (v = L.getItem('cb-kept-' + id))) {
+        kept = JSON.parse(v);
+        if (/"moves":\[\]/.test(kept['chess960-vs-stockfish-v1'] || '') && L.getItem('chess960-vs-stockfish-v1')) delete kept['chess960-vs-stockfish-v1']; // no game to go back to
+        for (k in kept) if (FIRST.indexOf(k) >= 0 || L.getItem(k) === null) L.setItem(k, kept[k]);
+        L.removeItem('cb-kept-' + id);
+      }
+      return !!was;
+    } catch (e) { return false; }
+  };
+  // Just logged out (src/nav.html): done here, before anything on this page has read or written its copy.
+  try { if (localStorage.getItem('cb-logged-out')) { localStorage.removeItem('cb-logged-out'); window.cbPlayer(''); } } catch (e) {}
+  // A page still open from the last player (another tab, or the Back button) has their progress in memory and would send it
+  // to whoever is logged in now: open it afresh. A visitor's page that becomes a player's is fine as it is.
+  var mine = function () { try { return localStorage.getItem('cb-logged-out') ? '' : localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
+  owner = mine();
+  function check() {
+    if (!owner) { owner = mine(); return; }
+    if (mine() !== owner && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
+  }
+  addEventListener('storage', function (e) { if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
+  addEventListener('pageshow', check);
+  document.addEventListener('visibilitychange', check);
+  addEventListener('focus', check);
+  setInterval(check, 5000);
+})();
 // Site colours: day (default), night, or follow the device. Set from the 🎨 menu; saved in this browser.
 (function () {
   var t = 'light'; try { t = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}
@@ -223,7 +270,7 @@ html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:is(
 @supports (height:1dvh) { .choose { --h:calc(100dvh - 52px); } }
 .choose > h1 { position:relative; z-index:1; margin:0 0 min(3vh, 26px); font-size:clamp(28px, 5vh, 44px); }
 .choose > .sky { position:absolute; left:0; top:0; width:100%; height:30%; }
-.choices { display:flex; justify-content:center; gap:clamp(16px, 6vw, 80px); }
+.choices { position:relative; display:flex; justify-content:center; gap:clamp(16px, 6vw, 80px); }
 .choice { position:relative; flex:0 1 340px; min-width:0; display:flex; flex-direction:column; } .choice > svg { display:block; width:100%; height:min(32vh, 250px); }
 .choice .say { position:relative; flex:1; margin-top:-22px; padding:12px 22px 20px; border-radius:24px; background:var(--panel); color:var(--text); box-shadow:0 6px 0 rgba(12,47,77,.27); }
 .choice h2 { margin:0; font-size:30px; line-height:1.15; } .choice p { margin:2px auto 12px; font-size:16px; line-height:1.35; font-weight:600; text-wrap:balance; }
@@ -233,10 +280,15 @@ html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:is(
 .choice .btn.primary::after { content:""; position:absolute; inset:-30vh 0 0; } #last-game { position:relative; z-index:1; display:inline-block; margin-top:10px; padding:4px 8px; font-weight:800; } #last-game[hidden] { display:none; }
 .choice > svg { transition:translate .15s; } .choice:hover > svg { translate:0 -5px; }
 @media (prefers-reduced-motion:reduce) { .choice > svg { transition:none; } }
-/* The music button (src/home-music.js). */
-#music { position:absolute; z-index:2; right:16px; top:14px; display:flex; align-items:center; justify-content:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:var(--panel); color:var(--text); box-shadow:0 4px 0 rgba(12,47,77,.27); cursor:pointer; } #music[hidden] { display:none; }
-#music[aria-pressed="true"] { background:var(--sun); color:var(--on-sun); } #music[aria-pressed="true"] .off { display:none; }
-@media (max-width:640px) { .choices { position:relative; } #music { right:0; top:14px; } } /* beside the school island */
+/* The speaker button and the music's volume (tools/music.mjs). */
+header.top { position:relative; }
+#cb-music[hidden], #music-panel[hidden] { display:none !important; }
+#music-btn { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:none; color:var(--text); cursor:pointer; } #music-btn:hover { background:var(--panel); }
+#music-btn .on, #music-btn[aria-pressed="true"] .off { display:none; } #music-btn[aria-pressed="true"] .on { display:inline; }
+#music-panel { position:absolute; z-index:60; right:0; max-width:100%; top:calc(100% + 4px); width:270px; padding:12px 14px; border:1px solid var(--line); border-radius:16px; background:var(--panel); color:var(--text); box-shadow:0 12px 32px rgba(0,0,0,.25); text-align:left; font:600 15px/1.35 var(--body); } #cb-nav #music-panel { right:8px; }
+#music-panel .vol { display:flex; align-items:center; gap:8px; } #music-panel .vol button { flex:none; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:var(--panel2); color:var(--text); font:800 24px/1 var(--body); cursor:pointer; }
+#music-panel input { accent-color:var(--accent); margin:0; } #music-vol { flex:1; min-width:0; width:100%; height:44px; padding:0; }
+#music-panel label { display:flex; align-items:center; gap:10px; min-height:44px; margin:4px 0 0; color:var(--text); font:inherit; cursor:pointer; } #music-all { flex:none; width:22px; height:22px; } #music-panel p { margin:-6px 0 2px 32px; color:var(--muted); font-size:13px; }
 @media (max-width:640px) {
   .choose { padding:8px 14px 14px; } .choose > h1 { margin:0; font-size:min(27px, 7.4vw, 4.4vh); } .choose > .note { margin-top:min(2vh, 16px) !important; font-size:14px !important; } .sun { display:none; }
   .choices { flex-direction:column; align-items:center; gap:min(1.6vh, 14px); } .choice { flex:none; width:100%; max-width:360px; } .choice > svg { height:18vh; }
@@ -297,7 +349,12 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   #cb-nav .nv-user .nm, #cb-nav .nv-user .nv-pro, #cb-nav .nv-user .nv-caret { display:none; }
   #cb-nav .nv-user { min-width:44px; min-height:44px; justify-content:center; }
 }
-@media (max-width: 420px) { #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) span { display:none; } }
+@media (max-width: 420px) {
+  #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) span { display:none; }
+  #cb-nav .nv-in { padding:0 6px; gap:2px; } #cb-nav .nv-right { gap:0; } #cb-nav .nv-brand { padding:6px 4px; margin-right:0; } #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) svg { margin-right:0; }
+  #cb-nav .nv-switch { margin-left:2px; } #cb-nav .nv-switch a { padding:6px 10px; } #cb-nav .nv-user { padding:6px 4px; }
+}
+@media (max-width: 350px) { #cb-nav .nv-switch a { padding:6px 7px; font-size:13px; } }
 .nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
@@ -305,6 +362,105 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
     <a class="nv-brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg><span>CheckBlitz</span></a>
     <div class="nv-switch"><a href="/learning" data-to="school">School</a><a href="/playing" data-to="play">Just play</a></div>
     <div class="nv-right">
+      <div id="cb-music" hidden>
+<button id="music-btn" type="button" aria-label="Music" title="Music" aria-pressed="false" aria-expanded="false" aria-controls="music-panel"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8.2 8.2 0 0 1 0 11.6"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+<div id="music-panel" hidden><div class="vol"><button id="music-less" type="button" aria-label="Quieter" title="Quieter">−</button><input id="music-vol" type="range" min="0" max="100" step="5" aria-label="Music volume"><button id="music-more" type="button" aria-label="Louder" title="Louder">+</button></div>
+<label><input id="music-all" type="checkbox"><span>Play music all the time</span></label><p>Also during games and puzzles</p></div>
+</div>
+<script>
+// The music of the site and the speaker button at the top of every page (tools/music.mjs puts both in).
+// It is on from the start and goes round without an end. Browsers keep a page silent until the first tap, so that is when
+// it begins, and only then the file is fetched. The button turns it off and on again and opens the volume.
+// It is quiet by itself on the pages for games and puzzles (QUIET), unless the player presses the button there or
+// chooses "Play music all the time". The choices are kept in this browser.
+// The tune is made by tools/music/make_music.py. Its file starts LEAD seconds before the loop and ends LEAD seconds after
+// it, because browsers add a little silence at the edges of an mp3. For another tune, change the file and SECONDS.
+(function () {
+  var FILE = '/data/music/home.mp3?v=bb6c1f2c6d', LEAD = 0.25, SECONDS = 1440 / 26; // 96 beats, 104 a minute
+  var QUIET = /^\/(board|two-players|play\/.+|p\/.+|puzzles|bughouse|find-my-elo|blindfold|vision|coords|opening-quiz|level|training|lessons|mates|school|traps|repertoire|endgames|games\/guess|clock)(\/|$)/;
+  var box = document.getElementById('cb-music'), Audio = window.AudioContext || window.webkitAudioContext;
+  if (!box || !Audio) return;
+  var button = document.getElementById('music-btn'), panel = document.getElementById('music-panel'), slider = document.getElementById('music-vol'), all = document.getElementById('music-all');
+  function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function keep(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var on = read('cb-music') !== 'off', always = read('cb-music-always') === '1', volume = read('cb-music-volume') === null ? 60 : Math.max(0, Math.min(100, +read('cb-music-volume') || 0));
+  var quiet = QUIET.test(location.pathname), pressed = false, film = null, first = null;
+  var ctx, tune, source, gain, from = 0, since = 0;
+  box.hidden = false;
+
+  function wanted() { return on && !film && (always || pressed || !(quiet || (first && first.open))); }
+  function level() { var v = volume / 100; return v * v * 1.6; } // steps that sound even; 1 is the file as it is, at about 80
+  function show() { button.setAttribute('aria-pressed', String(!!source)); slider.value = volume; all.checked = always; }
+  function load() {
+    if (!tune) {
+      tune = fetch(FILE, { priority: 'low' }).then(function (r) { if (!r.ok) throw new Error('music ' + r.status); return r.arrayBuffer(); })
+        .then(function (data) { return new Promise(function (yes, no) { ctx.decodeAudioData(data, yes, no); }); });
+      tune.catch(function () { tune = null; });
+    }
+    return tune;
+  }
+  function place() { return source ? (from + ctx.currentTime - since) % SECONDS : from; }
+  function start() {
+    if (source) return;
+    if (!ctx) ctx = new Audio();
+    // Before the first tap resume() doesn't finish; the tap tries again.
+    ctx.resume().then(function () { if (wanted()) return load(); }).then(function (sound) {
+      if (!sound || source || !wanted()) return;
+      gain = ctx.createGain(); gain.gain.setValueAtTime(0, ctx.currentTime); gain.gain.linearRampToValueAtTime(level(), ctx.currentTime + 0.8);
+      source = ctx.createBufferSource(); source.buffer = sound; source.loop = true; source.loopStart = LEAD; source.loopEnd = LEAD + SECONDS;
+      source.connect(gain); gain.connect(ctx.destination); since = ctx.currentTime; source.start(0, LEAD + from); show();
+      if (document.hidden) ctx.suspend();
+    }).catch(function () {});
+  }
+  function stop() {
+    if (!source) return;
+    from = place(); gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setTargetAtTime(0, ctx.currentTime, 0.08); source.stop(ctx.currentTime + 0.5);
+    source = null; show();
+  }
+  function update() { if (wanted()) start(); else stop(); show(); }
+
+  function open(yes) { panel.hidden = !yes; button.setAttribute('aria-expanded', String(yes)); }
+  button.addEventListener('click', function () {
+    on = !source; if (on) pressed = true;
+    keep('cb-music', on ? 'on' : 'off'); update(); open(true);
+  });
+  function setVolume(v) {
+    volume = Math.max(0, Math.min(100, v)); keep('cb-music-volume', volume); slider.value = volume;
+    if (source) { gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setTargetAtTime(level(), ctx.currentTime, 0.05); }
+  }
+  slider.addEventListener('input', function () { setVolume(+slider.value); });
+  document.getElementById('music-less').addEventListener('click', function () { setVolume(volume - 10); });
+  document.getElementById('music-more').addEventListener('click', function () { setVolume(volume + 10); });
+  function setAlways(yes) { always = yes; keep('cb-music-always', yes ? '1' : '0'); if (!yes) pressed = false; update(); }
+  all.addEventListener('change', function () { setAlways(all.checked); });
+  window.cbMusic = { always: function (yes) { if (yes !== undefined) setAlways(yes); return always; } }; // for the Settings page
+  addEventListener('click', function (e) { if (!box.contains(e.target)) open(false); }, true);
+  addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { open(false); button.focus(); } });
+
+  // The first tap on the page starts it, unless that tap opens another page.
+  ['click', 'keydown'].forEach(function (ev) {
+    addEventListener(ev, function (e) {
+      if (e.target.closest && e.target.closest('a, #cb-music')) return;
+      if (source) { if (ctx.state !== 'running' && !document.hidden) ctx.resume(); } // stopped by a phone call
+      else if (wanted()) start();
+    }, true);
+  });
+  // Silent while the page is out of sight, and while a video with sound plays.
+  document.addEventListener('visibilitychange', function () { if (ctx && source) { if (document.hidden) ctx.suspend(); else ctx.resume(); } });
+  addEventListener('play', function (e) { if (e.target.tagName === 'VIDEO' && !e.target.muted) { film = e.target; update(); } }, true);
+  ['pause', 'ended'].forEach(function (ev) { addEventListener(ev, function (e) { if (film && e.target === film) { film = null; update(); } }, true); });
+  // The first puzzle of new visitors is in a box further down the page (src/welcome.html).
+  document.addEventListener('DOMContentLoaded', function () {
+    first = document.getElementById('first-puzzle');
+    if (first && window.MutationObserver) new MutationObserver(update).observe(first, { attributes: true, attributeFilter: ['open'] });
+  });
+  // The next page goes on where this one stopped.
+  try { from = (+sessionStorage.getItem('cb-music-at') || 0) % SECONDS; } catch (e) {}
+  addEventListener('pagehide', function () { try { sessionStorage.setItem('cb-music-at', place().toFixed(2)); } catch (e) {} });
+  show();
+  if (wanted()) start();
+})();
+</script>
       <div class="nv-grp" id="nv-account">
         <button class="nv-top nv-user" id="nv-user" aria-label="Account"><span class="nv-face">👤<i class="nv-dot" id="nv-dot" hidden></i></span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
         <div class="nv-dd">
@@ -333,7 +489,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on neither side, such as the profile, keep the side the player was on last.
-  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/find-my-elo","/story","/legends","/ladder","/challenge","/bughouse","/play","/clubs","/rooms","/tournaments","/holiday","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/find-my-elo","/story","/quests","/legends","/ladder","/challenge","/bughouse","/play","/clubs","/rooms","/tournaments","/holiday","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/puzzle-maker","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
   // The board also opens games that belong to School: a coach, a stop on the school map, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
@@ -355,6 +511,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   // Account: on the main page the app fills these in itself; elsewhere the menu does it.
   function api(u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }); }
   function setup(me) {
+    if (window.cbPlayer && window.cbPlayer(me.id)) { location.reload(); return; } // this page has read another player's progress (src/pwa-head.html)
     document.getElementById('nv-member').hidden = document.getElementById('ub-logout').hidden = false;
     document.getElementById('ub-name').textContent = me.username;
     var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
@@ -420,7 +577,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   }
   window.cbNavReady = function (me) { setup(me); };
   document.getElementById('ub-logout').addEventListener('click', function () {
-    fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin' }).catch(function () {}).then(function () { location.href = '/login'; });
+    fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin' }).then(function (r) { if (r.ok) try { localStorage.setItem('cb-logged-out', '1'); } catch (e) {} }).catch(function () {}).then(function () { location.href = '/login'; });
   });
   function showRecovery(code) {
     var ov = document.createElement('div');
@@ -508,7 +665,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
       el.textContent = '🔥 ' + p.streak; el.classList.toggle('cold', !p.todayDone);
       el.title = p.streak + '-day streak' + (p.todayDone ? '' : ', play today to keep it going');
     }).catch(function () {});
-  }).catch(function () { document.getElementById('nv-login').hidden = false; });
+  }).catch(function (status) { if (status === 401) document.getElementById('nv-login').hidden = false; }); // not when the internet is away: they may be logged in
 })();
 </script>
 
@@ -561,7 +718,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
     </div>
   </div>
 </div>
-<script>(()=>{var t=e=>document.getElementById(e),l=e=>String(e??"").replace(/[&<>"']/g,s=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[s]),x=[["3+2","3 + 2"],["5+0","5 min"],["5+3","5 + 3"],["10+0","10 min"],["10+5","10 + 5"],["15+10","15 + 10"],["30+0","30 min"],["0+0","No clock"]],w=(e,s)=>e?`${e/6e4}+${s/1e3}`:"no clock",h=e=>(Math.floor(e)||(e%1?"":"0"))+(e%1?"\xBD":"");async function f(e,s){let a=await fetch(e,s?{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(s)}:{credentials:"same-origin"});if(a.status===401)throw location.href="/login?signup=1&next="+encodeURIComponent(location.pathname),new Error("login");let o=await a.json().catch(()=>({}));if(!a.ok)throw new Error(o.error||"Something went wrong.");return o}async function M(){t("home").hidden=!1,t("n-tc").innerHTML=x.map(([e,s])=>`<option value="${e}"${e==="5+3"?" selected":""}>${s}</option>`).join(""),t("n-max").innerHTML=[3,4,5,6,7,8,9,10].map(e=>`<option${e===8?" selected":""}>${e}</option>`).join(""),t("n-go").onclick=async()=>{let[e,s]=t("n-tc").value.split("+").map(Number);t("n-go").disabled=!0;try{let a=await f("/api/tournaments",{name:t("n-name").value,minutes:e,increment:s,maxPlayers:+t("n-max").value,variant:t("n-variant").value,double:t("n-double").checked});location.href="/tournaments/"+a.id}catch(a){alert(a.message),t("n-go").disabled=!1}};try{let e=await f("/api/tournaments"),s={joining:"Waiting for players",playing:"In progress",finished:"Finished"};t("mine").innerHTML=e.tournaments.map(a=>`<div class="t"><span><b>${a.battle?"\u2694\uFE0F ":""}${l(a.name)}</b><br><span class="muted small">${a.battle?"Team battle \xB7 ":""}${a.players} players \xB7 ${w(a.base,a.inc)}${a.variant==="chess960"?" \xB7 960":""}</span></span>
+<script>(()=>{var t=e=>document.getElementById(e),l=e=>String(e??"").replace(/[&<>"']/g,s=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[s]),x=[["3+2","3 + 2"],["5+0","5 min"],["5+3","5 + 3"],["10+0","10 min"],["10+5","10 + 5"],["15+10","15 + 10"],["30+0","30 min"],["0+0","No clock"]],w=(e,s)=>e?`${e/6e4}+${s/1e3}`:"no clock",h=e=>(Math.floor(e)||(e%1?"":"0"))+(e%1?"\xBD":"");async function f(e,s){let a=await fetch(e,s?{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(s)}:{credentials:"same-origin"}).catch(()=>{throw new Error("No internet connection. Please check it and try again.")});if(a.status===401)throw location.href="/login?signup=1&next="+encodeURIComponent(location.pathname),new Error("login");let o=await a.json().catch(()=>({}));if(!a.ok)throw new Error(o.error||"Something went wrong.");return o}async function M(){t("home").hidden=!1,t("n-tc").innerHTML=x.map(([e,s])=>`<option value="${e}"${e==="5+3"?" selected":""}>${s}</option>`).join(""),t("n-max").innerHTML=[3,4,5,6,7,8,9,10].map(e=>`<option${e===8?" selected":""}>${e}</option>`).join(""),t("n-go").onclick=async()=>{let[e,s]=t("n-tc").value.split("+").map(Number);t("n-go").disabled=!0;try{let a=await f("/api/tournaments",{name:t("n-name").value,minutes:e,increment:s,maxPlayers:+t("n-max").value,variant:t("n-variant").value,double:t("n-double").checked});location.href="/tournaments/"+a.id}catch(a){alert(a.message),t("n-go").disabled=!1}};try{let e=await f("/api/tournaments"),s={joining:"Waiting for players",playing:"In progress",finished:"Finished"};t("mine").innerHTML=e.tournaments.map(a=>`<div class="t"><span><b>${a.battle?"\u2694\uFE0F ":""}${l(a.name)}</b><br><span class="muted small">${a.battle?"Team battle \xB7 ":""}${a.players} players \xB7 ${w(a.base,a.inc)}${a.variant==="chess960"?" \xB7 960":""}</span></span>
       <span class="row" style="margin:0"><span class="tag ${a.status}">${s[a.status]}</span><a class="btn" href="/tournaments/${a.id}">Open</a></span></div>`).join("")||'<span class="muted small">No tournaments yet. Make one above, or ask a friend for their tournament link.</span>'}catch(e){t("mine").textContent=e.message}}var d=null,g=null,j=e=>(e.club?"/clubs/":"/rooms/")+e.id,v=()=>location.pathname.split("/")[2];function T(){let e=d;if(t("tour").hidden=!!e.battle,t("battle").hidden=!e.battle,e.battle)return H();e.room&&(t("t-back").innerHTML=`<a href="${j(e.room)}">\u2190 ${l(e.room.name)}</a>`),document.title=e.name+" \xB7 CheckBlitz",t("t-name").textContent="\u{1F3C6} "+e.name;let s={joining:"Waiting for players to join",playing:"In progress",finished:"Finished"}[e.status];t("t-sub").textContent=`${s} \xB7 ${e.players.length} of ${e.maxPlayers} players \xB7 ${w(e.base,e.inc)}${e.variant==="chess960"?" \xB7 Chess960":""}${e.double?" \xB7 everyone twice":""} \xB7 made by ${e.creator}`;let a=e.standings[0];t("t-winner").hidden=!(e.status==="finished"&&a&&a.played),a&&(t("t-winner").textContent=`\u{1F947} Winner: ${e.standings.filter(i=>i.rank===1).map(i=>i.name).join(" and ")} with ${h(a.pts)} points`);let o=t("t-joinbox");if(e.status==="joining"&&!e.joined){o.hidden=!1,o.innerHTML=e.players.length>=e.maxPlayers?"<b>This tournament is full.</b>":`<b>${l(e.creator)} invited you to this tournament.</b><div class="row"><button class="primary" id="b-join">Join the tournament</button></div>`;let i=t("b-join");i&&(i.onclick=()=>b("join"))}else e.status==="joining"&&e.joined&&!e.isCreator?(o.hidden=!1,o.innerHTML=`<b>You're in! \u2705</b><div class="small muted">The games start when ${l(e.creator)} starts the tournament. Keep this page open or come back later.</div><div class="row"><button class="danger" id="b-leave">Leave</button></div>`,t("b-leave").onclick=()=>b("leave")):o.hidden=!0;t("t-invite").hidden=e.status!=="joining"||e.inRoom,t("t-url").value=location.origin+"/tournaments/"+e.id,t("t-table").innerHTML=e.standings.map(i=>`<tr class="${i.name===e.you?"me":""}"><td>${i.rank}</td><td><a href="/profile?u=${encodeURIComponent(i.name)}">${l(i.name)}</a>${i.rank===1&&e.status==="finished"&&i.played?" \u{1F947}":""}</td><td class="n">${i.played}</td><td class="n">${i.w}</td><td class="n">${i.d}</td><td class="n">${i.l}</td><td class="n pts">${h(i.pts)}</td><td class="n">${h(i.sb)}</td></tr>`).join("");let n=t("t-admin");e.canRun&&e.status!=="finished"?(n.hidden=!1,n.innerHTML=e.status==="joining"?`<h2>Start</h2><div class="small">When everyone has joined, start the tournament. It needs at least 3 players.${e.players.length>=3?` There will be ${L(e.players.length,e.double)} games.`:""}</div>
          <div class="row"><button class="primary" id="b-start"${e.players.length<3?" disabled":""}>Start the tournament</button><button class="danger" id="b-cancel">Cancel tournament</button></div>`:`<h2>Finish early</h2><div class="small">The tournament finishes by itself when all games are over. You can also end it now: games that haven't started are cancelled.</div><div class="row"><button class="danger" id="b-finish">End the tournament now</button></div>`,t("b-start")&&(t("b-start").onclick=()=>b("start")),t("b-cancel")&&(t("b-cancel").onclick=async()=>{confirm("Cancel this tournament? Everyone who joined is removed.")&&b("finish")}),t("b-finish")&&(t("b-finish").onclick=()=>{confirm("End the tournament now?")&&b("finish")})):n.hidden=!0,e.games.length?t("t-games").innerHTML=C(e):t("t-games").innerHTML=`<span class="muted small">${e.status==="joining"?"The games appear here when the tournament starts. Players: "+e.players.map(l).join(", "):"No games."}</span>`}function C(e){let s=[...new Set(e.games.map(o=>o.round))].sort((o,n)=>o-n),a=e.games.find(o=>o.mine&&o.status==="active");return(a?`<div class="row" style="margin:0 0 6px"><a class="btn primary" href="/play/${a.id}">\u25B6 Play your next game: ${l(a.white===e.you?a.black:a.white)}</a></div>`:"")+s.map(o=>`<div class="round">Round ${o}</div>`+e.games.filter(n=>n.round===o).map(n=>{let i=n.status==="finished"?n.result==="1/2-1/2"?"\xBD\u2013\xBD":n.result.replace("-","\u2013"):n.status==="aborted"?"\u2014":n.plies>=2?"\u2026":"vs",y=n.status==="active"?n.mine?`<a class="btn${n.plies<2?" primary":""}" href="/play/${n.id}">${n.plies<2?"Play":"Continue"}</a>`:n.plies>=2?`<a class="btn" href="/play/${n.id}">Watch</a>`:'<span class="muted small">Not started</span>':n.status==="aborted"?'<span class="muted small">Not played</span>':`<a class="btn" href="/play/${n.id}">View</a>`;return`<div class="g ${n.mine?"mine":""}"><span>\u26AA ${l(n.white)}</span><span class="res">${i}</span><span>\u26AB ${l(n.black)}</span><span style="margin-left:auto">${y}</span></div>`}).join("")).join("")}var L=(e,s)=>e*(e-1)/2*(s?2:1);function H(){let e=d,[s,a]=e.teams,o=e.status!=="joining",n=e.club?"club":"room";document.title=e.name+" \xB7 CheckBlitz",t("b-back").innerHTML=e.room?`<a href="${j(e.room)}">\u2190 ${l(e.room.name)}</a>`:'<a href="/tournaments">\u2190 All tournaments</a>',t("b-a").textContent=s.name,t("b-b").textContent=a.name||`Your ${n}?`,t("b-score").textContent=o?`${h(s.score)} \u2013 ${h(a.score)}`:"vs",t("b-sub").textContent=`Team battle \xB7 ${w(e.base,e.inc)}${e.variant==="chess960"?" \xB7 Chess960":""} \xB7 ${e.perPlayer===1?"1 game":e.perPlayer+" games"} each`+(e.status==="playing"?` \xB7 until ${new Date(e.ends).toLocaleString(void 0,{weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}`:""),t("b-winner").hidden=e.status!=="finished",t("b-winner").textContent=s.score===a.score?"It\u2019s a draw!":`\u{1F3C6} ${(s.score>a.score?s:a).name} won!`;let i=t("b-box"),y=t("b-room")&&t("b-room").value;if(i.hidden=o,!o){let c=e.teams.filter(r=>r.yours),m=c.some(r=>r.players.length<e.teamMin),p="";e.waiting&&e.choices.length?p+=`<h2>Do you want to play?</h2><div>Choose your ${n} to play against <b>${l(s.name)}</b>${s.owner?` (${e.club?"led":"made"} by ${l(s.owner)})`:""}. Then people in your ${n} can join your team. The two teams see each other\u2019s usernames, but not each other\u2019s chat.</div>
       <div class="row"><select id="b-room" aria-label="Your ${n}" style="width:auto;max-width:100%">${e.choices.map(r=>`<option value="${l(r.id)}">${l(r.name)}</option>`).join("")}</select><button class="primary" data-b="accept">Play with this ${n}</button></div>`:e.waiting&&e.outside?p+=`<h2>A team battle</h2><div><b>${l(s.name)}</b> is looking for another ${n} to play against. Only someone who has made a ${n} can say yes: send them this link, or make a ${n} and then open this link again.</div><div class="row"><a class="btn primary" href="/${n}s">Make a ${n}</a></div>`:e.waiting?p+=`<h2>Waiting for another ${n}</h2><div>Send the link to this page to someone who has made another ${n}.</div>`:p+=`<h2>Getting ready</h2><div>${e.teams.some(r=>r.ready)?e.teams.filter(r=>r.ready).map(r=>l(r.name)).join(" and ")+" is ready. ":""}The games begin when both teams are ready. Each team needs at least ${e.teamMin} players.</div>`;let u=[];if(!e.joined)for(let[r,k]of e.teams.entries())k.member&&u.push(`<button class="primary" data-b="join" data-team="${r}">Play for ${l(k.name)}</button>`);!e.waiting&&c.some(r=>!r.ready)&&u.push(`<button class="primary" data-b="ready"${m?" disabled":""}>Our team is ready</button>`),e.joined&&u.push('<button data-b="leave">Step out</button>'),c.length&&u.push('<button class="danger" data-b="finish">Cancel the battle</button>'),i.innerHTML=p+(u.length?`<div class="row">${u.join("")}</div>`:""),y&&t("b-room")&&(t("b-room").value=y),i.querySelectorAll("[data-b]").forEach(r=>r.onclick=()=>{r.dataset.b==="finish"&&!confirm("Cancel this team battle?")||b(r.dataset.b,{team:+r.dataset.team||0,room:t("b-room")?t("b-room").value:void 0})})}t("b-more").hidden=!!e.outside,t("b-teams").innerHTML=e.teams.filter(c=>c.name).map(c=>`<section class="card"><h2>${l(c.name)}${o?` \xB7 ${h(c.score)}`:c.ready?" \xB7 ready \u2713":""}</h2>${c.players.length?`<table class="tbl"><thead><tr><th>Player</th><th class="n">Played</th><th class="n">W</th><th class="n">D</th><th class="n">L</th><th class="n">Points</th></tr></thead><tbody>${c.players.map(m=>`<tr class="${m.name===e.you?"me":""}"><td><a href="/profile?u=${encodeURIComponent(m.name)}">${l(m.name)}</a></td><td class="n">${m.played}</td><td class="n">${m.w}</td><td class="n">${m.d}</td><td class="n">${m.l}</td><td class="n pts">${h(m.pts)}</td></tr>`).join("")}</tbody></table>`:'<span class="muted small">Nobody has joined yet.</span>'}</section>`).join(""),t("b-games").innerHTML=e.games.length?C(e):'<span class="muted small">The games appear here when both teams are ready.</span>'}async function b(e,s){try{let a=await f(`/api/tournaments/${v()}/${e}`,s||{});if(a.deleted){location.href=d.room?j(d.room):"/tournaments";return}d=a,T()}catch(a){alert(a.message)}}async function $(){try{if(d=await f(`/api/tournaments/${v()}`),d.arena){location.replace("/holiday?t="+v());return}T()}catch(e){e.message!=="login"&&(t("t-name").textContent=e.message)}clearTimeout(g),(!d||d.status!=="finished")&&(g=setTimeout(()=>{document.hidden?g=setTimeout($,15e3):$()},1e4))}async function P(){t("tour").hidden=!1,t("t-copy").onclick=async()=>{try{await navigator.clipboard.writeText(t("t-url").value),t("t-copy").textContent="Copied \u2713",setTimeout(()=>t("t-copy").textContent="Copy link",2e3)}catch{t("t-url").select()}},t("t-share").onclick=async()=>{try{await navigator.share({title:d?d.name:"Chess tournament",text:"Join my chess tournament on CheckBlitz!",url:t("t-url").value})}catch{}},navigator.share||(t("t-share").hidden=!0),document.addEventListener("visibilitychange",()=>{!document.hidden&&d&&d.status!=="finished"&&$()}),await $()}/^\/tournaments\/[A-Za-z0-9_-]+$/.test(location.pathname)?P():M();})();

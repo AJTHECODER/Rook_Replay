@@ -18,6 +18,53 @@ h2 { font-size:20px; margin:30px 0 6px; }
 li { margin:5px 0; }
 </style>
 <script>
+// Whose progress this browser holds. Pages keep a copy of lessons, openings, the board and more in the browser, and send
+// it to whoever is logged in, so on a shared phone or computer it must not reach the next player. cb-owner is the
+// account it belongs to ('' for a visitor: their progress goes along when they log in or sign up). When someone else
+// comes, it is put away under cb-kept-<account>, and it is back when that player returns.
+(function () {
+  var owner = '', asked = 0;
+  var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1']; // only kept in the browser: the player's own copy comes back over a visitor's
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+    'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
+  // Returns true if another player's progress was put away.
+  window.cbPlayer = function (id) {
+    try {
+      var L = localStorage, was = L.getItem('cb-owner') || '', kept = {}, i, k, v;
+      id = String(id || '');
+      owner = id; // whose page this is now, see below
+      if (was === id) return false;
+      if (was) {
+        for (i = 0; i < ALL.length; i++) { v = L.getItem(ALL[i]); if (v !== null) kept[ALL[i]] = v; }
+        L.setItem('cb-kept-' + was, JSON.stringify(kept));
+        for (i = 0; i < ALL.length; i++) L.removeItem(ALL[i]);
+      }
+      L.setItem('cb-owner', id);
+      if (id && (v = L.getItem('cb-kept-' + id))) {
+        kept = JSON.parse(v);
+        if (/"moves":\[\]/.test(kept['chess960-vs-stockfish-v1'] || '') && L.getItem('chess960-vs-stockfish-v1')) delete kept['chess960-vs-stockfish-v1']; // no game to go back to
+        for (k in kept) if (FIRST.indexOf(k) >= 0 || L.getItem(k) === null) L.setItem(k, kept[k]);
+        L.removeItem('cb-kept-' + id);
+      }
+      return !!was;
+    } catch (e) { return false; }
+  };
+  // Just logged out (src/nav.html): done here, before anything on this page has read or written its copy.
+  try { if (localStorage.getItem('cb-logged-out')) { localStorage.removeItem('cb-logged-out'); window.cbPlayer(''); } } catch (e) {}
+  // A page still open from the last player (another tab, or the Back button) has their progress in memory and would send it
+  // to whoever is logged in now: open it afresh. A visitor's page that becomes a player's is fine as it is.
+  var mine = function () { try { return localStorage.getItem('cb-logged-out') ? '' : localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
+  owner = mine();
+  function check() {
+    if (!owner) { owner = mine(); return; }
+    if (mine() !== owner && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
+  }
+  addEventListener('storage', function (e) { if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
+  addEventListener('pageshow', check);
+  document.addEventListener('visibilitychange', check);
+  addEventListener('focus', check);
+  setInterval(check, 5000);
+})();
 // Site colours: day (default), night, or follow the device. Set from the 🎨 menu; saved in this browser.
 (function () {
   var t = 'light'; try { t = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}
@@ -199,7 +246,7 @@ html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:is(
 @supports (height:1dvh) { .choose { --h:calc(100dvh - 52px); } }
 .choose > h1 { position:relative; z-index:1; margin:0 0 min(3vh, 26px); font-size:clamp(28px, 5vh, 44px); }
 .choose > .sky { position:absolute; left:0; top:0; width:100%; height:30%; }
-.choices { display:flex; justify-content:center; gap:clamp(16px, 6vw, 80px); }
+.choices { position:relative; display:flex; justify-content:center; gap:clamp(16px, 6vw, 80px); }
 .choice { position:relative; flex:0 1 340px; min-width:0; display:flex; flex-direction:column; } .choice > svg { display:block; width:100%; height:min(32vh, 250px); }
 .choice .say { position:relative; flex:1; margin-top:-22px; padding:12px 22px 20px; border-radius:24px; background:var(--panel); color:var(--text); box-shadow:0 6px 0 rgba(12,47,77,.27); }
 .choice h2 { margin:0; font-size:30px; line-height:1.15; } .choice p { margin:2px auto 12px; font-size:16px; line-height:1.35; font-weight:600; text-wrap:balance; }
@@ -209,10 +256,15 @@ html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:is(
 .choice .btn.primary::after { content:""; position:absolute; inset:-30vh 0 0; } #last-game { position:relative; z-index:1; display:inline-block; margin-top:10px; padding:4px 8px; font-weight:800; } #last-game[hidden] { display:none; }
 .choice > svg { transition:translate .15s; } .choice:hover > svg { translate:0 -5px; }
 @media (prefers-reduced-motion:reduce) { .choice > svg { transition:none; } }
-/* The music button (src/home-music.js). */
-#music { position:absolute; z-index:2; right:16px; top:14px; display:flex; align-items:center; justify-content:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:var(--panel); color:var(--text); box-shadow:0 4px 0 rgba(12,47,77,.27); cursor:pointer; } #music[hidden] { display:none; }
-#music[aria-pressed="true"] { background:var(--sun); color:var(--on-sun); } #music[aria-pressed="true"] .off { display:none; }
-@media (max-width:640px) { .choices { position:relative; } #music { right:0; top:14px; } } /* beside the school island */
+/* The speaker button and the music's volume (tools/music.mjs). */
+header.top { position:relative; }
+#cb-music[hidden], #music-panel[hidden] { display:none !important; }
+#music-btn { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:none; color:var(--text); cursor:pointer; } #music-btn:hover { background:var(--panel); }
+#music-btn .on, #music-btn[aria-pressed="true"] .off { display:none; } #music-btn[aria-pressed="true"] .on { display:inline; }
+#music-panel { position:absolute; z-index:60; right:0; max-width:100%; top:calc(100% + 4px); width:270px; padding:12px 14px; border:1px solid var(--line); border-radius:16px; background:var(--panel); color:var(--text); box-shadow:0 12px 32px rgba(0,0,0,.25); text-align:left; font:600 15px/1.35 var(--body); } #cb-nav #music-panel { right:8px; }
+#music-panel .vol { display:flex; align-items:center; gap:8px; } #music-panel .vol button { flex:none; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:var(--panel2); color:var(--text); font:800 24px/1 var(--body); cursor:pointer; }
+#music-panel input { accent-color:var(--accent); margin:0; } #music-vol { flex:1; min-width:0; width:100%; height:44px; padding:0; }
+#music-panel label { display:flex; align-items:center; gap:10px; min-height:44px; margin:4px 0 0; color:var(--text); font:inherit; cursor:pointer; } #music-all { flex:none; width:22px; height:22px; } #music-panel p { margin:-6px 0 2px 32px; color:var(--muted); font-size:13px; }
 @media (max-width:640px) {
   .choose { padding:8px 14px 14px; } .choose > h1 { margin:0; font-size:min(27px, 7.4vw, 4.4vh); } .choose > .note { margin-top:min(2vh, 16px) !important; font-size:14px !important; } .sun { display:none; }
   .choices { flex-direction:column; align-items:center; gap:min(1.6vh, 14px); } .choice { flex:none; width:100%; max-width:360px; } .choice > svg { height:18vh; }
@@ -243,10 +295,12 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   <li><b>Totals:</b> we count how many times a day some things are done on the site by everyone together, such as games and puzzles finished without an account, Puzzle Sprint and Survival runs, and GIFs and pictures made to share. These are only totals: nothing about who did it is kept with them.</li>
   <li><b>Messages you send us:</b> if you use the <a href="/contact">contact page</a>, we keep your message and, only if you give them, your name and email address, so we can answer. If you were logged in, we also keep which account it came from, so we can tell you on the site when it's sorted out. To stop spam, a one-way code of your network address is kept with it, and the page may use Cloudflare Turnstile, a check that you're a person. For that check, Cloudflare gets your network address and technical details about your browser.</li>
   <li><b>Friends and blocks:</b> your friends list, the friend requests you send and get, the players you block, and the challenges you send and get (kept for 7 days). Other players can't see your lists. We don't tell a player when you block, decline or remove them, or say “not now” to their challenge.</li>
+  <li><b>Watching games:</b> when you play a friend, friends of both players can watch, and so can the people in the same room, club or tournament. They see your usernames, the moves and the clocks 15 seconds late, but not your chat. The players see how many people are watching, not who. We keep who is watching for about a day. You can turn watching off for one game or for all your games, and players you block can't watch.</li>
   <li><b>Invites:</b> if you join with a friend's invite link, we keep which player invited you. That player sees how many friends joined and how many have finished a game, but not who.</li>
   <li><b>Reports about players:</b> if you report a player, we keep who you reported, the reason, anything you write, and that it came from you. Only the people who run the site see it, and the player isn't told.</li>
   <li><b>Rooms:</b> the rooms you make or join, who is in them, and what you write in their group chat. Everyone in a room can see its chat. A room and its chat are deleted 7 days after the room ends, or straight away if the person who made it deletes it. The chat isn't part of our backups. Results of room tournaments and team battles are kept after the room is gone, for the players who took part. In a team battle, the people in both rooms can see the usernames of both teams. If someone reports a message, the people who run the site get a copy of it and the few messages before it, and the copy is kept with the report.</li>
   <li><b>Clubs:</b> clubs work like rooms, but they don't end. We keep the clubs you make, join or ask to join, and what you write in their chat. Everyone in a club sees who is in it, its chat, and the league points its best players made this month. Someone with a club's link sees its name, badge, what it's about, who leads it and how many people are in it, but not who they are. The people who lead a club see who asks to join. Club messages are deleted after 90 days, and straight away if the club is deleted. If someone reports a club, the people who run the site get its name and what it says about itself.</li>
+  <li><b>Puzzles you make:</b> the puzzles you make with the puzzle maker, their names, and how many times each one was tried and solved, but not by whom. Anyone who has a puzzle's link can see it and your username. You can delete your puzzles at any time. If someone reports a puzzle, the people who run the site get its name and can take it off.</li>
   <li><b>Error reports:</b> if part of the site goes wrong in your browser, the error message, the page and your browser's name are sent to us so we can fix it. These reports are deleted after 30 days.</li>
   <li><b>Backups:</b> copies of the database are kept for up to about 6 months, so nothing is lost if something breaks.</li>
   <li><b>Sign-up limit:</b> to stop spam accounts, we keep a one-way code of the network address used to create an account, for two days.</li>

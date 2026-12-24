@@ -278,7 +278,11 @@ async function api(url) {
     const left = Math.max(0, W.end - Date.now()), d = Math.floor(left / 86400000), h = Math.floor(left / 3600000) % 24;
     $('wnote').textContent = `Points = wins + ½ × draws against the bots since Monday. Starts again in ${d ? d + ' day' + (d === 1 ? '' : 's') + ' ' : ''}${h} hour${h === 1 ? '' : 's'}.`;
   } catch (e) { lbTab(false); }
-})();
+})().catch(e => {
+  if (!(e instanceof TypeError) || navigator.onLine) throw e;
+  const p = document.createElement('p'); p.setAttribute('role', 'status'); p.textContent = 'No internet connection. Check it and open this page again.';
+  document.querySelector('h1').after(p);
+});
 </script>
 </body>
 </html>

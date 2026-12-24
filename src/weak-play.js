@@ -1,4 +1,10 @@
+import { pickMove, chance } from './elo-find.js';
+
 // How the bots play below 2000 Elo. (From 2000 up, Stockfish's own strength limit is used.)
+//
+// Games by the normal rules use pickHumanMove, at the end of this file. Variants and Bughouse still use the older way,
+// pickWeakMove, which is described from here on. In normal chess the easy ones were too strong (tools/elo/README.md):
+// the 400 to 1000 bots all played like 1000, because they nearly never missed a chance to punish a mistake.
 //
 // Stockfish looks at its 10 best moves, and each move is sorted by how much it loses compared with the
 // best one (in centipawns, 100 = one pawn):
@@ -127,3 +133,23 @@ export function pickWeakMove(lines, legal, p, rnd = Math.random, fullmove = 99, 
   const ok = scored.filter(s => s.loss < 150);
   return choose(ok, s => Math.exp((like ? like(s.uci) / 25 : 0) - s.loss / p.temp));
 }
+
+// Normal chess: the move is drawn from chances fitted on real people's games, the same as Echo's (elo-find.js).
+// hangs: says if a move leaves a piece to be taken. like: as above. It swaps the move only for one that loses about as much
+// winning chance, so a bot with a taste goes wrong as often as one without.
+// AIM: [the bot's rating, Echo's level that loses as much per move as people of that rating do]. Measured at 400, 1000 and
+// 1600 on 1,104 positions from 96 rapid games (tools/elo/calibrate.mjs); the ends are carried on from there.
+const AIM = [[100, 100], [400, 420], [1000, 1220], [1600, 2070], [2200, 2700]];
+const aimFor = elo => { let k = 1; while (k < AIM.length - 1 && elo > AIM[k][0]) k++; const [a, b] = AIM[k - 1], [c, d] = AIM[k]; return b + (d - b) * (elo - a) / (c - a); };
+export function pickHumanMove(lines, legal, elo, obvious = [], hangs = () => false, like = null, rnd = Math.random) {
+  const uci = pickMove(lines, legal, aimFor(elo), obvious, hangs, rnd);
+  const seen = like && uci ? lines.filter(l => l && l.score && l.pv && l.pv.length) : [], mine = seen.find(l => l.pv[0] === uci);
+  if (!mine) return uci;
+  const top = Math.max(...seen.map(l => chance(l.score))), band = l => { const d = top - chance(l.score); return SAME.findIndex(x => d < x); };
+  const list = seen.filter(l => band(l) === band(mine)), w = list.map(l => Math.exp(like(l.pv[0]) / 25 - 20 * (top - chance(l.score))));
+  let r = rnd() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) return list[i].pv[0]; }
+  return uci;
+}
+// Moves of the same kind lose about as much winning chance: up to 0.03 is hardly a loss, from 0.3 on it's a disaster.
+const SAME = [0.03, 0.08, 0.16, 0.3, Infinity];
