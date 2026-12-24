@@ -7,6 +7,7 @@ import { normalizeMove } from 'chessops/chess';
 import { setupPosition } from 'chessops/variant';
 import { CLASSES } from './review.js';
 import { countUse } from './count-use.js';
+import { pgnLetters } from './pgn-letters.js';
 import { loadArt, makeFilm } from './film.js';
 import { filmToGif } from './film-gif.js';
 import { canMakeVideo, filmToVideo } from './film-video.js';
@@ -15,7 +16,7 @@ const $ = id => document.getElementById(id);
 
 // ---------------------------------------------------------------- reading the game
 function readGame(text) {
-  const games = parsePgn(text);
+  const games = parsePgn(pgnLetters(text));
   if (!games.length) return { error: 'No game found. Paste a PGN with moves like 1. e4 e5 2. Nf3.' };
   const g = games[0], h = g.headers;
   const start = startingPosition(h);
@@ -33,7 +34,7 @@ function readGame(text) {
   }
   if (frames.length < 2) return { error: bad ? `I couldn’t read the move “${bad}”.` : 'That game has no moves.' };
   const name = k => { const v = (h.get(k) || '').trim(); return v && v !== '?' ? v : ''; };
-  return { frames, white: name('White') || 'White', black: name('Black') || 'Black', result: name('Result'), event: name('Event'), year: (name('Date').match(/^\d{4}/) || [''])[0], bad };
+  return { frames, white: name('White') || 'White', black: name('Black') || 'Black', result: name('Result'), event: name('Event'), year: (/^\d{4}/.exec(name('Date')) || [''])[0], bad };
 }
 
 // A game handed over from a game review: positions plus each move's label and the evaluation.
@@ -56,7 +57,8 @@ async function loadPlain(id) {
   const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
   if (!r.ok) throw new Error('Could not open that game.');
   const g = (await r.json()).game;
-  const rules = /^(standard|chess960)$/.test(g.variant) ? 'chess' : g.variant.replace(/960$/, '').replace('threecheck', '3check');
+  const kind = g.variant.replace(/960$/, '').replace('threecheck', '3check'); // the others, such as "No castling", are normal chess from another start
+  const rules = ['crazyhouse', 'kingofthehill', '3check', 'atomic', 'antichess', 'horde', 'racingkings'].includes(kind) ? kind : 'chess';
   const st = parseFen(g.start_fen); if (st.isErr) throw new Error('This game starts from a position I can’t read.');
   const p0 = setupPosition(rules, st.value); if (p0.isErr) throw new Error('This game starts from a position I can’t read.');
   const pos = p0.value, frames = [{ pos: pos.clone(), last: null, label: '' }];
@@ -196,7 +198,7 @@ async function loadMyGames() {
   const box = $('my-games');
   let r;
   try { r = await fetch('/api/games', { credentials: 'same-origin' }); } catch (e) { box.innerHTML = '<p class="muted small">Could not load your games.</p>'; return; }
-  if (r.status === 401) { box.innerHTML = '<p class="muted small"><a href="/login?next=/gif">Log in</a> to use your own games, with move labels and the evaluation bar.</p>'; return; }
+  if (r.status === 401) { box.innerHTML = '<p class="muted small"><a href="/login?login=1&next=/gif">Log in</a> to use your own games, with move labels and the evaluation bar.</p>'; return; }
   if (!r.ok) { box.innerHTML = '<p class="muted small">Could not load your games.</p>'; return; }
   const games = ((await r.json()).games || []).filter(g => g.variant !== 'bughouse' && g.ply_count >= 2).slice(0, 20);
   if (!games.length) { box.innerHTML = '<p class="muted small">You have no saved games yet. <a href="/board">Play a game</a> and it will show up here.</p>'; return; }

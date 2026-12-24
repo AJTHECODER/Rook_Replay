@@ -6,7 +6,7 @@
 (function () {
   var owner = '', asked = 0;
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1']; // only kept in the browser: the player's own copy comes back over a visitor's
-  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-guess-open', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
   // Returns true if another player's progress was put away.
   window.cbPlayer = function (id) {
@@ -97,6 +97,7 @@
 }
 /* A phone on its side: the whole board has to fit under the menu bar. */
 @media (orientation: landscape) and (max-height: 500px) {
+  :where(.board, #board) { width:100%; } /* with automatic margins and no width of its own, a board has no size at all */
   .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
   .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
 }
@@ -108,8 +109,8 @@
 <meta name="apple-mobile-web-app-title" content="CheckBlitz">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <style>
-#install-sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px; }
-#install-sheet[hidden] { display:none; }
+#install-sheet { box-sizing:border-box; width:100%; max-width:none; height:100%; max-height:none; border:0; background:rgba(0,0,0,.6); padding:16px; }
+#install-sheet[open] { display:flex; align-items:center; justify-content:center; }
 #install-sheet .box { background:var(--panel); color:var(--text); border-radius:18px; padding:18px; max-width:420px; width:100%; font:15px/1.45 var(--body); box-shadow:0 10px 40px rgba(0,0,0,.5); }
 #install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
 #install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
@@ -138,14 +139,14 @@
   function sheet() {
     var el = document.getElementById('install-sheet');
     if (!el) {
-      el = document.createElement('div'); el.id = 'install-sheet';
-      el.innerHTML = '<div class="box" role="dialog" aria-label="Install CheckBlitz"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+      el = document.createElement('dialog'); el.id = 'install-sheet'; el.setAttribute('aria-label', 'Install CheckBlitz'); // a dialog closes with Escape and keeps the keyboard inside it
+      el.innerHTML = '<div class="box"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
         '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
         steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
-      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.hidden = true; });
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.close(); });
       document.body.appendChild(el);
     }
-    el.hidden = false;
+    el.showModal();
   }
   window.rrInstall = function () {
     if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }

@@ -29,7 +29,7 @@ h1 { font-size:22px; margin:4px 0 2px; } a { color:var(--accent); }
 .rung button { font:inherit; font-weight:800; border-radius:9px; padding:8px 14px; cursor:pointer; border:1px solid var(--line); background:var(--panel2); color:var(--text); }
 .rung.now { border-color:var(--accent); box-shadow:0 0 0 3px rgba(43,169,191,.18); } .rung.now button { background:var(--go); border-color:var(--go); color:var(--on-go); }
 .rung.done .ic::after { content:"✅"; position:absolute; left:34px; top:6px; font-size:16px; }
-.rung.locked { opacity:.5; } .rung.locked .ic { filter:grayscale(1); }
+.rung.locked { background:transparent; border:2px dashed var(--line); } .rung.locked .ic { filter:grayscale(1); opacity:.5; }
 .lock { font-size:20px; }
 .note { font-size:13px; color:var(--muted); background:var(--panel); border-radius:10px; padding:10px 12px; margin-top:14px; }
 .top { text-align:center; font-size:13px; color:var(--muted); margin:6px 0 -4px; }

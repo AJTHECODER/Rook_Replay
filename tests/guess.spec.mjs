@@ -69,9 +69,11 @@ test('another good move counts, a hint marks the piece, and a move can be shown'
   await until(page, 'guess');
   await button(page, 'Hint').click();
   await expect(page.locator('.sq.hint')).toHaveAttribute('data-sq', 'h5');
+  await page.waitForTimeout(450); // a quicker click on the same place is taken for a double tap
   await button(page, 'Show me').click();
   await expect(page.locator('#say')).toContainText('The queen pulls the king out');
   await expect(page.locator('.dots .p0')).toHaveCount(1);
+  await page.waitForTimeout(450);
   for (let i = 0; i < 2; i++) { await button(page, 'Go on').click(); await until(page, 'guess'); await guess(page, (await now(page)).want); await until(page, 'why'); }
   await button(page, 'Go on').click(); await until(page, 'guess');
   await guess(page, 'f2f4'); // mates just as quickly as h4
@@ -103,4 +105,31 @@ for (const width of [360, 1280]) test(`the pages fit a ${width} px wide screen`,
     await open(page, id);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
+});
+
+test('leaving a game keeps the place, and playing again starts from the beginning', async ({ page }) => {
+  await asGuest(page);
+  await open(page, 'opera');
+  await until(page, 'guess');
+  await guess(page, (await now(page)).want);
+  await until(page, 'why');
+  await button(page, 'Go on').click();
+  await until(page, 'guess');
+  await button(page, 'Hint').click();
+  await page.locator('[data-back]').click();
+  await expect(page.locator('[data-pick="opera"]')).toContainText('Move 2 of 7');
+  await page.reload();
+  await page.waitForFunction(() => window.__guess && document.querySelector('.tiles'));
+  await button(page, 'Go on').click();
+  await until(page, 'guess');
+  expect((await now(page)).n).toBe(1);
+  await expect(page.locator('.dots .p3')).toHaveCount(1);
+  await expect(button(page, 'Hint'), 'it was used before').toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem('cb-guess-open', JSON.stringify({ opera: { got: [3, 3, 3, 3, 3, 3, 3], helped: false } })));
+  await page.reload(); // left just before the result
+  await until(page, 'end');
+  await expect(page.locator('#st')).toHaveText('You got 21 of 21 points.');
+  await button(page, 'Play again').click();
+  await until(page, 'guess');
+  expect((await now(page)).n).toBe(0);
 });

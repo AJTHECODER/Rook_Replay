@@ -1,0 +1,56 @@
+// Finished games against the bots, kept in the browser until the server has them: a game is put here before it is sent
+// and goes only when the answer has come. So a lost connection, or the next game, loses nothing. Each has its own key
+// (save-key.js), so the server keeps a game once however often it is sent.
+const KEY = 'cb-unsaved-games';
+const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } };
+const write = list => { try { if (list.length) localStorage.setItem(KEY, JSON.stringify(list.slice(-20))); else localStorage.removeItem(KEY); } catch (e) {} };
+const owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } }; // whose browser this is (src/pwa-head.html)
+const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body });
+
+// g: { key, data: what /api/games gets, ladder: true for a win that counts for the bot ladder, win: its id once it is saved }.
+export function keepGame(g) {
+  const list = read(), old = list.find(x => x.key === g.key);
+  write([...list.filter(x => x !== old), { who: owner(), ...old, ...g }]);
+}
+export const dropGame = key => write(read().filter(x => x.key !== key));
+export const sending = new Set(); // the keys of games this page is sending now
+
+// Tells the server about a saved ladder win. Returns its answer; throws when there is none, and the win stays here.
+export async function countLadderWin(key, id) {
+  keepGame({ key, win: id });
+  const r = await post('/api/ladder/win', JSON.stringify({ id }));
+  if (!r.ok && r.status !== 400 && r.status !== 404) throw new Error('ladder ' + r.status);
+  const j = await r.json();
+  dropGame(key);
+  return j;
+}
+
+// Sends what is still here for the player who is logged in. id: their account; left out, the server is asked.
+// Returns the games that are saved now: [{ key, id, refused: the ladder didn't count it }].
+let busy = null;
+export const sendUnsaved = id => busy || (busy = send(id).catch(() => []).finally(() => { busy = null; }));
+async function send(id) {
+  const done = [];
+  if (!read().length) return done;
+  if (id === undefined) {
+    const r = await fetch('/api/me', { credentials: 'same-origin' });
+    if (!r.ok) return done;
+    id = (await r.json()).user.id;
+  }
+  if (owner() && owner() !== String(id)) return done; // someone else has logged in since
+  for (const g of read()) {
+    if ((g.who && g.who !== String(id)) || sending.has(g.key)) continue;
+    try {
+      if (!g.win) {
+        const r = await post('/api/games', g.data);
+        if (r.status === 400) { dropGame(g.key); continue; } // the server will never take this one
+        if (!r.ok) continue;
+        g.win = (await r.json()).id;
+        if (!g.ladder) dropGame(g.key);
+      }
+      const answer = g.ladder ? await countLadderWin(g.key, g.win) : null;
+      done.push({ key: g.key, id: g.win, refused: !!answer && !answer.ok });
+    } catch (e) { break; } // no connection: the rest later
+  }
+  return done;
+}

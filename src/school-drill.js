@@ -9,6 +9,15 @@ import { Board, sameMove } from './school-board.js';
 import { REPORT_THEMES } from './tactic-names.js';
 
 export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// The second tap of a double tap, which lands on the button that has just appeared under the finger. The keyboard has no taps.
+let lastTap = { t: -1e4 };
+export function secondTap(e) {
+  if (!e.detail) return false;
+  const t = performance.now();
+  if (t - lastTap.t < 400 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) return true;
+  lastTap = { t, x: e.clientX, y: e.clientY };
+  return false;
+}
 const $ = id => document.getElementById(id);
 export const setup = fen => Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
 const side = c => c === 'white' ? 'White' : 'Black', other = c => c === 'white' ? 'Black' : 'White';
@@ -73,6 +82,9 @@ export function drill(o) {
   const sanOf = (at, u) => { const keep = pos; pos = at; const s = makeSan(at, sameKind(parseUci(u))); pos = keep; return s; };
   const askText = () => esc(it.q || 'Find the best move. Tap a piece, then a square, or drag it.');
 
+  // On a phone the card with the task is below the board, so the bar above the board says it.
+  const task = () => window.innerWidth < 820 && it.q;
+
   function dots() {
     $('prog').innerHTML = `<b>${o.word || 'Puzzle'} ${Math.min(p + 1, count)} of ${count}</b><div class="dots">${Array.from({ length: count }, (_, i) => `<i class="${marks[i] === 1 || i < (o.from || 0) ? 'ok' : marks[i] === 0 ? 'no' : i === p ? 'now' : ''}"></i>`).join('')}</div>`;
   }
@@ -82,7 +94,7 @@ export function drill(o) {
     bd.set(pos, me === 'black');
     $('say').innerHTML = `<p style="margin:0">${askText()}</p>`;
     buttons(o.strict ? [['pass', 'I don’t know']] : HELP);
-    const turn = () => { bd.S.live = true; status(`Your move. You are ${side(me)}.`); };
+    const turn = () => { bd.S.live = true; status(task() || `Your move. You are ${side(me)}.`); };
     bd.S.live = false;
     if (it.opp) { status('Watch the other side move…'); later(() => { play(it.moves[step++]); turn(); }, 700); } else turn();
   }
@@ -130,7 +142,7 @@ export function drill(o) {
     if (after.isCheckmate() || list.some(a => sameMove(before, makeUci(m), a))) { play(u); bd.arrows([]); return right(); }
     if (o.strict) return fail('Not that one');
     if (it.why && !step) return wrong(u, before);
-    missed = true; bd.S.wrong = u.slice(2, 4); status('Not that one. Try again.', 'bad');
+    missed = true; bd.S.wrong = u.slice(2, 4); status(`Not that one. ${task() || 'Try again.'}`, 'bad');
     later(() => { bd.S.wrong = null; bd.draw(); }, 700);
   }
   function wrong(u, before) { // show what the other side answers, and why the move is not the one

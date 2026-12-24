@@ -11,7 +11,7 @@ export function loadPlan() {
 }
 export async function isPro() { return !!(await loadPlan()).pro; }
 
-function guestUse(kind, ref) {
+function guestUse(kind, ref, look) {
   const limit = GUEST_LIMITS[kind];
   if (!limit) return { ok: false, guest: true, signup: true };
   let s = {}; try { s = JSON.parse(localStorage.getItem('cb-guest-use') || '{}'); } catch (e) {}
@@ -20,18 +20,20 @@ function guestUse(kind, ref) {
   ref = String(ref);
   if (list.includes(ref)) return { ok: true, used: list.length, limit };
   if (list.length >= limit) return { ok: false, guest: true, used: list.length, limit };
+  if (look) return { ok: true, used: list.length, limit };
   list.push(ref);
   try { localStorage.setItem('cb-guest-use', JSON.stringify(s)); } catch (e) {}
   return { ok: true, used: list.length, limit };
 }
 
 // Use one of today's allowance for `kind` (review, puzzle, rush, survival, weak). Opening the same `ref` again is free.
-export async function useQuota(kind, ref) {
+// look: only ask whether there is room for it, without using any.
+export async function useQuota(kind, ref, look = false) {
   const p = await loadPlan();
   if (p.pro) return { ok: true, pro: true };
-  if (p.guest) return guestUse(kind, ref);
+  if (p.guest) return guestUse(kind, ref, look);
   try {
-    const r = await fetch('/api/quota', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind, ref: String(ref) }) });
+    const r = await fetch('/api/quota', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind, ref: String(ref), look }) });
     const j = await r.json().catch(() => ({}));
     if (r.ok) { if (p.used) p.used[kind] = j.used; return { ok: true, ...j }; }
     if (r.status === 402) return { ok: false, used: j.used, limit: j.max };
@@ -42,7 +44,7 @@ export async function useQuota(kind, ref) {
 const WHAT = {
   review: ['game reviews', 'Review unlimited games'],
   puzzle: ['rated puzzles', 'Solve unlimited puzzles'],
-  rush: ['Puzzle Rush runs', 'Play unlimited Puzzle Rush'],
+  rush: ['Puzzle Sprint runs', 'Play unlimited Puzzle Sprint'],
   survival: ['Puzzle Survival runs', 'Play unlimited Puzzle Survival'],
   weak: ['tactic training', 'Train every tactic, every day'],
   mistakes: ['your mistakes as puzzles', 'Turn your mistakes into puzzles'],

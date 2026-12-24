@@ -58,7 +58,7 @@ export const testLock = who => who.guest ? 'signup' : null;
 // ---------------------------------------------------------------- progress
 // open: the highest open land; cur: the land shown; placed: where the player started; lvl: the level the first test
 // found; hw[topic]: one mark per exercise (1 = right first time, 0 = with help, null = not done); test[land];
-// miss: exercises to repeat; days[day]: [right first time, with help]; warm: today's warm-up.
+// miss: exercises to repeat; days[day]: [right first time, with help]; warm: today's warm-up; key: the last thing that was counted (applyEvent).
 export const newState = (land = 0, lvl = null) => ({ open: land, cur: land, placed: land, lvl, hw: {}, test: {}, miss: [], days: {}, warm: null });
 // The land for a puzzle level (null: has never played).
 export const landFor = lvl => COURSE.filter(k => (lvl || 0) >= k.from).length - 1;
@@ -78,6 +78,8 @@ function mark(S, today, ok) {
   const d = S.days[today] || (S.days[today] = [0, 0]); d[ok ? 0 : 1]++;
   for (const old of Object.keys(S.days).sort().slice(0, -KEEP_DAYS)) delete S.days[old];
 }
+// ev.key: a different one for each thing. The same one again is the same thing, sent again because the answer to it got
+// lost on the way: it must not count twice.
 // Changes S for one thing the player did. Returns a message when it isn't allowed, otherwise null.
 //   { kind: 'go', land }              show another open land
 //   { kind: 'lower' }                 start one land lower than the level test said
@@ -86,6 +88,7 @@ function mark(S, today, ok) {
 //   { kind: 'test', land, marks }     a land's test is finished
 export function applyEvent(S, ev, who, today) {
   const ok = ev.ok ? 1 : 0;
+  if (typeof ev.key === 'string' && ev.key) { if (S.key === ev.key) return null; S.key = ev.key.slice(0, 20); }
   if (ev.kind === 'go') {
     if (int(ev.land, 0, S.open, null) === null) return 'That land is not open yet.';
     S.cur = ev.land;
