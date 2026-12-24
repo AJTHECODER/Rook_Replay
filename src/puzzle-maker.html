@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fffaf0">
+<title>CheckBlitz · Puzzle maker</title>
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; font:17px/1.5 var(--body); }
+main { max-width:1000px; margin:0 auto; padding:24px 20px; } [hidden] { display:none !important; }
+h1 { font-size:clamp(30px, 4.4vw, 44px); margin:0; } h2 { font-size:28px; line-height:1.1; margin:0; } p { margin:0 0 12px; }
+.muted { color:var(--muted); } .small { font-size:15px; }
+.top { display:flex; align-items:center; justify-content:space-between; gap:12px 24px; flex-wrap:wrap; margin-bottom:20px; } .top p { margin:2px 0 0; font-size:18px; }
+.panel { background:var(--panel); border-radius:22px; box-shadow:0 5px 0 var(--edge); padding:22px; }
+button, .btn { font:800 17px/1.2 var(--head); color:var(--text); background:var(--panel2); border:0; border-radius:99px; padding:12px 20px; min-height:46px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; }
+button.primary, .btn.primary { font-size:19px; padding:12px 26px; } button:disabled { opacity:.45; cursor:default; }
+button.link { background:none; padding:0; min-height:32px; color:var(--accent); }
+.row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+.board { position:relative; display:grid; grid-template-columns:repeat(8, 1fr); aspect-ratio:1; border-radius:14px; overflow:hidden; user-select:none; -webkit-user-select:none; box-shadow:0 5px 0 var(--edge); } .board.live { touch-action:none; }
+.sq, .sq:hover { position:relative; border-radius:0; padding:0; min-height:0; background:var(--light); display:block; } .sq.d, .sq.d:hover { background:var(--dark); } div.sq { cursor:default; }
+.sq.last, .sq.last:hover { background:var(--last-light); } .sq.d.last, .sq.d.last:hover { background:var(--last-dark); }
+.sq.sel { box-shadow:inset 0 0 0 4px #123a5c; } .sq.hint { box-shadow:inset 0 0 0 5px var(--hint); } .sq.wrong { box-shadow:inset 0 0 0 5px #e5432e; }
+.sq img { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; } .sq.drag { z-index:5; } .sq:focus-visible { outline-offset:-3px; }
+.sq.to::after { content:""; position:absolute; left:35%; top:35%; width:30%; height:30%; border-radius:50%; background:var(--mark); } .sq.to.cap::after { inset:4%; width:auto; height:auto; background:none; border:5px solid var(--mark); }
+.sq i { position:absolute; font:800 11px/1 var(--body); color:#17607a; pointer-events:none; } .sq.d i { color:#fff; } .sq i.r { left:3px; top:3px; } .sq i.f { right:3px; bottom:2px; }
+.arr { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.play { display:grid; grid-template-columns:minmax(0, 540px) minmax(0, 1fr); gap:24px; align-items:start; }
+.play > .board { width:100%; max-width:calc(100vh - 190px); min-width:min(100%, 280px); margin:0 auto; } .play > .fixed { touch-action:auto; } .fixed .sq { cursor:default; }
+.panel h2 { font-size:24px; line-height:1.15; margin:0 0 8px; } .panel p { margin:0 0 14px; }
+.ghost { position:fixed; z-index:60; pointer-events:none; }
+/* The pieces to put on the board. */
+.pal { display:grid; grid-template-columns:repeat(6, 1fr); gap:4px; margin-bottom:8px; }
+.pal button { padding:3px; min-height:0; aspect-ratio:1; border-radius:12px; touch-action:none; user-select:none; -webkit-user-select:none; border:3px solid transparent; } .pal img { width:100%; height:100%; display:block; pointer-events:none; } .pal .on { border-color:var(--accent); }
+.tools { display:flex; gap:8px; margin-bottom:16px; } .tools button { flex:1; font-size:15px; padding:8px; min-height:42px; border:3px solid transparent; } .tools .on { border-color:var(--accent); }
+.turn { display:flex; background:var(--panel2); border-radius:99px; padding:4px; margin-bottom:16px; } .turn button { flex:1; min-height:42px; padding:8px; background:none; } .turn .on { background:var(--panel); box-shadow:0 2px 0 var(--edge); }
+.say { min-height:24px; font-weight:800; } .say:empty { display:none; } .bad { color:var(--bad); font-weight:800; } .good { color:var(--good); }
+.answer { font-weight:800; overflow-wrap:anywhere; } .wide { width:100%; } label { display:block; font-weight:800; margin-bottom:4px; } input.wide { font-size:17px; margin-bottom:14px; }
+.wait { height:10px; border-radius:5px; background:var(--panel2); overflow:hidden; margin-bottom:16px; } .wait i { display:block; width:35%; height:100%; border-radius:5px; background:var(--accent); animation:go 1.4s ease-in-out infinite alternate; } @keyframes go { from { margin-left:0; } to { margin-left:65%; } }
+@media (prefers-reduced-motion:reduce) { .wait i { animation:none; width:100%; opacity:.5; } }
+.games { display:grid; gap:4px; max-height:360px; overflow:auto; margin-bottom:14px; } .games button { justify-content:space-between; gap:10px; font:700 16px/1.25 var(--body); text-align:left; background:none; border-radius:12px; padding:8px 10px; } .games button:hover { background:var(--panel2); } .games span { flex:none; color:var(--muted); font-size:14px; }
+.step { display:flex; gap:8px; align-items:center; margin-bottom:16px; } .step input { flex:1; min-width:0; } .step button { padding:8px 16px; }
+#mine { margin-top:24px; } #mine h2 { font-size:22px; margin:0 0 6px; } .mine { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; padding:10px 0; border-top:1px solid var(--line); } .mine > div { flex:1; min-width:200px; overflow-wrap:anywhere; } .mine button { font-size:15px; padding:8px 14px; min-height:42px; }
+@media (max-width:760px) { main { padding:14px 12px; } .top { margin-bottom:12px; } .top p { font-size:16px; } .play { grid-template-columns:minmax(0, 1fr); gap:12px; } .play > .board { max-width:none; } .panel { padding:14px; } }
+</style>
+</head>
+<body>
+<main>
+<div class="top"><div><h1>Puzzle maker</h1><p class="muted">Make a puzzle and send it to a friend.</p></div></div>
+<div class="play"><div id="board"></div><section class="panel" id="panel" aria-live="polite"></section></div>
+<section class="panel" id="mine" hidden></section>
+</main>
+<script>/*__APP__*/</script>
+</body>
+</html>
