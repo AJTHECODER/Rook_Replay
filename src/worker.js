@@ -708,7 +708,7 @@ async function saveGame(request, env, user) {
     `INSERT INTO games (user_id, variant, pos_id, start_fen, moves, player_color, preset, variety, result, termination, time_control, opening, pgn, ply_count, created_at, extra)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(user.id, b.variant, Number.isInteger(b.pos_id) ? b.pos_id : null, startFen, b.moves.join(' '), b.player_color,
-    PRESET_IDS.includes(b.preset) || /^e[1-9]\d{2,3}$/.test(b.preset || '') ? b.preset : null, str(b.variety, 20), b.result, str(b.termination, 60),
+    PRESET_IDS.includes(b.preset) || /^e[1-9]\d{2,3}$/.test(b.preset || '') ? b.preset : null, str(b.variety, 20), b.result, str(b.termination == null ? null : String(b.termination).replace(/[<>&"]/g, ''), 60),
     str(b.time_control, 12), str(b.opening, 60), str(b.pgn, 30000), b.moves.length, now(), str(b.extra, 60000)).run();
   await invitedFriendPlayed(env, user.id);
   let rating = null, variantRating = null;
@@ -1092,7 +1092,7 @@ async function gamePage(env, request, id) {
   <div>
     <div class="card"><div class="acts">
       <a class="main" href="/?dbgame=${g.id}">🔍 Review with Stockfish</a>
-      <a href="/gif?game=${g.id}">🎞️ Make a GIF</a>
+      <a href="/gif?game=${g.id}">🎞️ Make a video or GIF</a>
       <a href="/board">♟️ Play a bot</a>
     </div><p class="muted small" style="margin:8px 0 0">Reviewing needs a free account (new accounts get 7 days of Pro).</p></div>
     <div class="card"><h2>Moves</h2><div class="moves" id="moves">${mv || '<span class="muted">No moves recorded.</span>'}</div></div>

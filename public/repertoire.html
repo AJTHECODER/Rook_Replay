@@ -76,14 +76,16 @@ input.search { width:100%; background:var(--panel2); color:var(--text); border:1
 // account it belongs to ('' for a visitor: their progress goes along when they log in or sign up). When someone else
 // comes, it is put away under cb-kept-<account>, and it is back when that player returns.
 (function () {
-  var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best']; // only kept in the browser: the player's own copy comes back over a visitor's
+  var owner = '', asked = 0;
+  var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1']; // only kept in the browser: the player's own copy comes back over a visitor's
   var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
-    'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles', 'rook-replay-analysis', 'chess960-vs-stockfish-v1']);
+    'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
   // Returns true if another player's progress was put away.
   window.cbPlayer = function (id) {
     try {
       var L = localStorage, was = L.getItem('cb-owner') || '', kept = {}, i, k, v;
       id = String(id || '');
+      owner = id; // whose page this is now, see below
       if (was === id) return false;
       if (was) {
         for (i = 0; i < ALL.length; i++) { v = L.getItem(ALL[i]); if (v !== null) kept[ALL[i]] = v; }
@@ -93,6 +95,7 @@ input.search { width:100%; background:var(--panel2); color:var(--text); border:1
       L.setItem('cb-owner', id);
       if (id && (v = L.getItem('cb-kept-' + id))) {
         kept = JSON.parse(v);
+        if (/"moves":\[\]/.test(kept['chess960-vs-stockfish-v1'] || '') && L.getItem('chess960-vs-stockfish-v1')) delete kept['chess960-vs-stockfish-v1']; // no game to go back to
         for (k in kept) if (FIRST.indexOf(k) >= 0 || L.getItem(k) === null) L.setItem(k, kept[k]);
         L.removeItem('cb-kept-' + id);
       }
@@ -101,6 +104,19 @@ input.search { width:100%; background:var(--panel2); color:var(--text); border:1
   };
   // Just logged out (src/nav.html): done here, before anything on this page has read or written its copy.
   try { if (localStorage.getItem('cb-logged-out')) { localStorage.removeItem('cb-logged-out'); window.cbPlayer(''); } } catch (e) {}
+  // A page still open from the last player (another tab, or the Back button) has their progress in memory and would send it
+  // to whoever is logged in now: open it afresh. A visitor's page that becomes a player's is fine as it is.
+  var mine = function () { try { return localStorage.getItem('cb-logged-out') ? '' : localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
+  owner = mine();
+  function check() {
+    if (!owner) { owner = mine(); return; }
+    if (mine() !== owner && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
+  }
+  addEventListener('storage', function (e) { if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
+  addEventListener('pageshow', check);
+  document.addEventListener('visibilitychange', check);
+  addEventListener('focus', check);
+  setInterval(check, 5000);
 })();
 // Site colours: day (default), night, or follow the device. Set from the 🎨 menu; saved in this browser.
 (function () {

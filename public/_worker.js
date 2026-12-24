@@ -4370,7 +4370,7 @@ async function saveGame(request, env, user) {
     PRESET_IDS.includes(b.preset) || /^e[1-9]\d{2,3}$/.test(b.preset || "") ? b.preset : null,
     str(b.variety, 20),
     b.result,
-    str(b.termination, 60),
+    str(b.termination == null ? null : String(b.termination).replace(/[<>&"]/g, ""), 60),
     str(b.time_control, 12),
     str(b.opening, 60),
     str(b.pgn, 3e4),
@@ -4822,7 +4822,7 @@ async function gamePage(env, request, id) {
   <div>
     <div class="card"><div class="acts">
       <a class="main" href="/?dbgame=${g.id}">\u{1F50D} Review with Stockfish</a>
-      <a href="/gif?game=${g.id}">\u{1F39E}\uFE0F Make a GIF</a>
+      <a href="/gif?game=${g.id}">\u{1F39E}\uFE0F Make a video or GIF</a>
       <a href="/board">\u265F\uFE0F Play a bot</a>
     </div><p class="muted small" style="margin:8px 0 0">Reviewing needs a free account (new accounts get 7 days of Pro).</p></div>
     <div class="card"><h2>Moves</h2><div class="moves" id="moves">${mv || '<span class="muted">No moves recorded.</span>'}</div></div>

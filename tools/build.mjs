@@ -37,7 +37,7 @@ const SEO = {
   'coords.html': ['/coords', 'Coordinates trainer · CheckBlitz', 'Learn the chessboard squares fast: a free coordinates trainer for beginners.'],
   'level.html': ['/level', 'What’s your chess level? Free 2-minute test · CheckBlitz', 'Solve up to 8 puzzles that adapt to you and find your chess level in about 2 minutes. Get the right bot, puzzles and lessons for you. Free.'],
   'find-my-elo.html': ['/find-my-elo', 'Find my chess Elo: play a bot that adapts to you · CheckBlitz', 'What is your chess Elo? Play Echo, a bot that adjusts its level to yours as you play, and get an estimate with an honest range. Free, no account needed.'],
-  'gif.html': ['/gif', 'Chess game to GIF maker · CheckBlitz', 'Turn any chess game into an animated GIF in seconds. Paste a PGN, choose the size and speed, and download. Free, no account needed.'],
+  'gif.html': ['/gif', 'Chess video and GIF maker: turn a game into a video · CheckBlitz', 'Turn any chess game into a sharp video for Shorts and Reels, or into an animated GIF. Paste a PGN, watch the preview and download. Free, no account needed.'],
   'gotw.html': ['/game-of-the-week', 'Game of the week · CheckBlitz', 'The best chess game played on CheckBlitz each week: a win against a strong Stockfish bot, move by move.'],
   'vision.html': ['/vision', 'Chess vision trainer · CheckBlitz', 'Train your chess vision: spot free pieces, find every check, and tell safe pieces from pieces in danger. Free 60-second drills.'],
   'two-players.html': ['/two-players', 'Two-player chess on one device: phone, tablet or computer · CheckBlitz', 'Play chess with someone next to you on one phone, tablet or computer, with a clock for each player. Free, no account needed, and works without internet.'],
