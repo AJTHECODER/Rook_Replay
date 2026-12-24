@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, stat
 import { createHash } from 'crypto';
 import { choices } from './islands.mjs';
 import { SIDES, sidePage, sidePages, sideSwitch } from './sides.mjs';
+import { LANGUAGE_PAGES, buildLanguages, withLanguages } from './languages.mjs';
 
 // Install-as-app tags (manifest, icons, service worker, Install button), added to every page.
 const PWA_HEAD = readFileSync('../src/pwa-head.html', 'utf8');
@@ -26,8 +27,10 @@ const SEO = {
   'puzzles.html': ['/puzzles', 'Chess puzzles · CheckBlitz', 'Free chess puzzles rated to your level: forks, pins, skewers, mates and more, plus Puzzle Rush. No account needed.'],
   'lessons.html': ['/lessons', 'Chess lessons · CheckBlitz', 'Free interactive chess lessons: checkmate patterns, tactics like forks and pins, zugzwang, zwischenzug and more. Learn by playing the moves.'],
   'school.html': ['/school', 'Chess school: learn chess step by step · CheckBlitz', 'Learn chess on your own: short lessons, exercises that explain why a move is good, a daily grade and a report card. Free to start, no account needed.'],
+  'guess.html': ['/games/guess', 'Guess the move: play famous chess games as the winner · CheckBlitz', 'Sit in the winner’s chair in 10 famous chess games by Morphy, Fischer, Kasparov, Anand, Carlsen and more. Guess the big moves and learn why they work.'],
   'traps.html': ['/traps', 'Chess opening traps: learn 20 and try them on a bot · CheckBlitz', '20 chess opening traps, 10 with White and 10 with Black: why each move works, what to do when it doesn’t, and a bot to try them on. No account needed.'],
   'story.html': ['/story', 'Chess story mode: beat six pirate bosses · CheckBlitz', 'Sail from island to island, beat a chess boss on each one and win your crew back from the Storm King. Free, no account needed.'],
+  'legends.html': ['/legends', 'Play a legend: chess bots that play like Tal, Capablanca and Morphy · CheckBlitz', 'Play chess against bots in the style of Mikhail Tal, José Raúl Capablanca and Paul Morphy, at a level you can beat. Free, no account needed.'],
   'endgames.html': ['/endgames', 'Endgame studies · CheckBlitz', 'Practise key chess endgame positions against full-strength Stockfish, each with a goal to reach. Free, no account needed.'],
   'tablebase.html': ['/endgames/tablebase', 'Endgame tablebase · CheckBlitz', 'Set up any chess endgame with up to 7 pieces and see the perfect result and best moves from the tablebase.'],
   'coords.html': ['/coords', 'Coordinates trainer · CheckBlitz', 'Learn the chessboard squares fast: a free coordinates trainer for beginners.'],
@@ -87,12 +90,14 @@ await page('analysis.js', 'analysis.html', 'analysis.html');
 await page('repertoire.js', 'repertoire.html', 'repertoire.html');
 await page('play.js', 'play.html', 'play.html');
 await page('tournaments.js', 'tournaments.html', 'tournaments.html');
+await page('holiday.js', 'holiday.html', 'holiday.html');
 await page('rooms.js', 'rooms.html', 'rooms.html');
 await page('vision.js', 'vision.html', 'vision.html');
 await page('coach.js', 'coach.html', 'coach.html');
 await page('ladder.js', 'ladder.html', 'ladder.html');
 await page('story.js', 'story.html', 'story.html');
 await page('elo.js', 'elo.html', 'find-my-elo.html');
+await page('legends-page.js', 'legends.html', 'legends.html');
 await page('quiz.js', 'quiz.html', 'quiz.html');
 await page('gotw.js', 'gotw.html', 'gotw.html');
 await page('achievements.js', 'achievements.html', 'achievements.html');
@@ -110,9 +115,11 @@ await page('gif.js', 'gif.html', 'gif.html');
 await page('training.js', 'training.html', 'training.html');
 await page('year.js', 'year.html', 'year.html');
 await page('school.js', 'school.html', 'school.html');
+await page('guess.js', 'guess.html', 'guess.html');
 await page('traps.js', 'traps.html', 'traps.html');
 await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');
+await page('post.js', 'post.html', 'post.html'); // /admin/puzzle
 await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
 await page('first-puzzle.js', 'welcome.html', 'welcome.html');
 // Windows for the pages with plain scripts: "Name this game", and the games with brilliant moves.
@@ -125,6 +132,9 @@ await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',
   target: ['es2022'], nodePaths: [new URL('./node_modules', import.meta.url).pathname], logLevel: 'error',
 });
+// Hindi and Tamil for the pages that come in them (src/i18n).
+buildLanguages();
+for (const f of LANGUAGE_PAGES) writeFileSync('../public/' + f, withLanguages(readFileSync('../public/' + f, 'utf8')));
 mkdirSync('../public/engine', { recursive: true });
 for (const f of ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm']) copyFileSync('node_modules/stockfish/bin/' + f, '../public/engine/' + f);
 mkdirSync('../public/engine/fairy', { recursive: true });
@@ -150,6 +160,7 @@ copyFileSync('../src/openings-data.json', '../public/data/openings.json');
 }
 copyFileSync('../src/famous-games.json', '../public/data/famous.json');
 copyFileSync('../src/human-book.json', '../public/data/human-book.json');
+copyFileSync('../src/legend-openings.json', '../public/data/legend-openings.json');
 copyFileSync('../src/peak-ratings.json', '../public/data/peaks.json');
 // Piece sets (SVG files, each set credited on the main page).
 for (const set of readdirSync('../src/pieces')) {
