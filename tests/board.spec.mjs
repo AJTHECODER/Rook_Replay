@@ -21,6 +21,8 @@ const queenEnding = async (page, url = '/board?strength=e800', settings = { auto
   await board(page, url, { startFen: QUEEN, moves: [], player: 'white', saved: false, savedId: null }, settings);
   await expect(page.locator('#nv-member:not([hidden])')).toHaveCount(1);
 };
+// Leaving Bughouse while its engine is still loading counts as an error in Safari.
+const bughouseReady = page => expect(page.locator('#b-status')).not.toContainText('Loading');
 // The keys sent with the finished games.
 const watchKeys = page => { const keys = []; page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/games')) keys.push(r.postDataJSON().key); }); return keys; };
 
@@ -28,6 +30,7 @@ test('the running clock can be read in the Day and the Night look', async ({ pag
   await newAccount(page);
   for (const url of ['/board', '/bughouse']) for (const look of ['light', 'dark']) {
     await page.goto(url);
+    if (url === '/bughouse') await bughouseReady(page);
     const contrast = await page.evaluate(look => {
       document.documentElement.setAttribute('data-theme', look);
       const el = document.querySelector('.clock'); el.hidden = false; el.className = 'clock run';
@@ -64,7 +67,7 @@ test('the bot’s clock waits while the page is asleep', async ({ page }) => {
   await expect(page.locator('#clock-top')).toHaveClass(/run/);
   await page.clock.fastForward('10:00'); // the timers fire once, as after a phone wakes up
   await page.clock.runFor(1000);
-  await expect(page.locator('#status')).not.toContainText('Time out');
+  await expect(page.locator('#clock-top')).toHaveText(/^0:5\d|1:00$/);
 });
 
 test('a try again sends the same key, and a new ending another one', async ({ page }) => {
@@ -242,6 +245,8 @@ test('choosing a piece for a pawn with the keyboard, and hidden pieces are not n
   await expect(page.locator('#board [role=button][aria-label*="white"]')).toHaveCount(0);
 });
 
+test.describe('Bughouse', () => {
+test.use({ expectedProblems: [/Variant engine: Load failed/] }); // the page opens itself again for the next player, while the engine is loading
 test('a Bughouse game finished without internet is saved later, for the player who played it', async ({ page }) => {
   await newAccount(page);
   await page.goto('/bughouse');
@@ -257,9 +262,11 @@ test('a Bughouse game finished without internet is saved later, for the player w
   await expect(page.locator('#b-save')).toContainText('Your game is not saved yet');
   await page.locator('#b-save-again').click();
   await expect(page.locator('#b-save-again')).toBeVisible();
+  await bughouseReady(page);
   off = false;
   await newAccount(page); // someone else on the same computer
   await page.goto('/bughouse');
+  await bughouseReady(page);
   await page.waitForTimeout(1500);
   expect(await results(page)).toEqual([]);
   const mine = await page.evaluate(() => JSON.parse(localStorage.getItem('cb-bughouse-unsaved')));
@@ -270,6 +277,8 @@ test('a Bughouse game finished without internet is saved later, for the player w
   await page.reload();
   await expect.poll(() => results(page)).toEqual(['loss']);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('cb-bughouse-unsaved'))).toBe(null);
+  await bughouseReady(page);
   expect(keys.length).toBe(3);
   expect(new Set(keys).size).toBe(1);
+});
 });
