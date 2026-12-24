@@ -108,6 +108,8 @@ body { margin:0; }
 #school .crowd .bubble { position:static; width:auto; flex:1 1 220px; font-size:19px; align-self:center; }
 #school .play { display:grid; gap:20px; grid-template-columns:minmax(0,1fr); }
 @media (min-width:820px) { #school .play { grid-template-columns:minmax(0,560px) minmax(0,1fr); align-items:start; } }
+/* The first lesson on a phone: the reading comes before the board. */
+@media (max-width:819px) { #school .read-first .stack { display:contents; } #school .read-first .reading { order:-1; } }
 #school .board { position:relative; display:grid; grid-template-columns:repeat(8,1fr); aspect-ratio:1; border-radius:14px; overflow:hidden; user-select:none; -webkit-user-select:none; box-shadow:0 7px 0 #17324733; }
 #school .board.live { touch-action:none; }
 #school .q .board { border-radius:9px; }

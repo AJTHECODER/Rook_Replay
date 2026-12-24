@@ -4,7 +4,7 @@ import { Chess } from 'chessops/chess';
 import { parseUci } from 'chessops/util';
 import { makeSan } from 'chessops/san';
 import { Board, sameMove } from './school-board.js';
-import { esc } from './school-drill.js';
+import { esc, secondTap } from './school-drill.js';
 import { pax } from './school-art.js';
 import { FULL, GOOD, HELPED, cleanBest, maxPoints } from './guess-core.js';
 import GAMES from './guess-data.json';
@@ -173,7 +173,7 @@ main.onclick = e => {
   if (d.pick) { picked = byId(d.pick); list(); if (phone()) window.scrollTo(0, 0); else main.querySelector(`[data-pick="${d.pick}"]`).focus(); }
   else if (d.go) location.hash = d.go;
   else if ('back' in d) { picked = null; history.pushState(null, '', '/games/guess'); route(); }
-  else if (d.a && ACT[d.a]) ACT[d.a]();
+  else if (d.a && ACT[d.a] && !secondTap(e)) ACT[d.a]();
 };
 window.addEventListener('hashchange', route); window.addEventListener('popstate', () => { if (!location.hash) { picked = null; route(); } });
 start().then(route);

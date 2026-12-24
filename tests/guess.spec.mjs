@@ -69,9 +69,11 @@ test('another good move counts, a hint marks the piece, and a move can be shown'
   await until(page, 'guess');
   await button(page, 'Hint').click();
   await expect(page.locator('.sq.hint')).toHaveAttribute('data-sq', 'h5');
+  await page.waitForTimeout(450); // a quicker click on the same place is taken for a double tap
   await button(page, 'Show me').click();
   await expect(page.locator('#say')).toContainText('The queen pulls the king out');
   await expect(page.locator('.dots .p0')).toHaveCount(1);
+  await page.waitForTimeout(450);
   for (let i = 0; i < 2; i++) { await button(page, 'Go on').click(); await until(page, 'guess'); await guess(page, (await now(page)).want); await until(page, 'why'); }
   await button(page, 'Go on').click(); await until(page, 'guess');
   await guess(page, 'f2f4'); // mates just as quickly as h4

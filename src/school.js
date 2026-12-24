@@ -4,7 +4,7 @@
 import { COURSE, KINDS, LANDS, PER_TOPIC, TEST_NEED, TEST_SIZE, WARM_UP, applyEvent, botLock, cleanState, gpa, homeworkDone, landFor, lastDays, letter, newState, percent, placeOf, testLock, topicLock, topicOfExercise } from './school-core.js';
 import { SCENES, lockIcon, mapOf, medal, pax, scenery, tree } from './school-art.js';
 import { Board } from './school-board.js';
-import { drill, esc, fromLesson, fromPuzzle, setup, stopDrill } from './school-drill.js';
+import { drill, esc, fromLesson, fromPuzzle, secondTap, setup, stopDrill } from './school-drill.js';
 import { loadBand, pickNear, todayKey } from './minipuzzle.js';
 import { BOTS } from './bots.js';
 import LESSON_DATA from './lesson-data.json';
@@ -126,7 +126,7 @@ V.home = () => {
     return { name: t ? t.name : mine[0].name, done: mine.every(s => s.done), lock: mine[0].lock, gate: i === count - 1, to: t ? `topic-${c + 1}-${i + 1}` : mine[0].to };
   });
   const at = n ? n.stop : count - 1, screen = document.documentElement.clientWidth, M = mapOf(c, count, at, screen), [hx, hy] = M.pt[at], X = v => v / M.W * 100 + '%', Y = v => v / M.H * 100 + '%';
-  const hello = !n ? 'You did it! This land is finished.' : lock === 'pro' ? 'You finished the free half. The rest of the path is part of Pro.' : lock ? (c ? 'This is your land! Make a free account and we can start.' : 'Good start! Make a free account and we go on from here.')
+  const hello = !n ? 'You did it! This land is finished.' : lock === 'pro' && all[0].lock ? 'This is your land! It is part of Pro. Beginner and the first half of Improver are free.' : lock === 'pro' ? 'You finished the free half. The rest of the path is part of Pro.' : lock ? (c ? 'This is your land! Make a free account and we can start.' : 'Good start! Make a free account and we go on from here.')
     : done && !w ? 'Good work today. Your report card is ready.' : done ? 'Nice work. Now let’s learn something new.' : days.length ? `Welcome back! Next: ${lower(n.name)}.` : 'Welcome to school! Let’s start with your first lesson.';
   const bw = M.wide ? 240 : Math.min(220, Math.max(hx, M.W - hx) - 78), right = M.wide ? hx + 340 < M.W : hx < M.W / 2, bx = right ? hx + (M.wide ? 84 : 62) : hx - (M.wide ? 84 : 66) - bw * (M.wide ? M.W / screen : 1), by = hy - (M.wide ? 205 : 112);
   const topicNow = k.topics[n && n.stop < k.topics.length ? n.stop : 1], show = exerciseOf(`${topicNow.kind ? topicNow.key : k.topics[1].key}-1`), grade = letter(done ? percent(T) : days.length ? days[days.length - 1].pct : null);
@@ -178,8 +178,8 @@ V.game = a => {
   return head('home', 'Map', `Beat ${b.name}`) + landCard(c, `<div class="item flat"><span class="bot">${b.icon}</span><span class="t"><b>${b.name}</b><br><span class="muted">Plays at about ${b.elo}. ${esc(b.desc)}</span></span></div>
     <p class="mt">${bots[c] ? `You beat ${b.name}. You can play again any time.` : 'Win one game to finish this stop. Taking moves back is fine, but hints are not. There is no clock.'}</p><div class="row"><a class="btn primary" href="/board?school=${c + 1}">${bots[c] ? 'Play again' : 'Play'}</a>${bots[c] ? nextButton(c) : ''}</div>`, BIG_PAX);
 };
-const boardPage = (back, name, title, extra = '') => `${head(back, name, title)}<div class="play"><div><div class="status" id="st" role="status" aria-live="polite"></div><div id="board"></div></div><div class="stack"><section class="card"><div id="prog"></div><div id="say"></div><div class="row mt" id="btns"></div></section>${extra}</div></div>`;
-V.lesson = (a, b, n) => inside(a, b, (c, t) => { const l = lessonOf(t.lessons[n - 1]); return l ? boardPage(`topic-${a}-${b}`, t.name, l.title, `<section class="card"><h2>Read this first</h2>${l.text.map(p => `<p>${esc(p)}</p>`).join('')}</section>`) : missing(); });
+const boardPage = (back, name, title, extra = '', cls = '') => `${head(back, name, title)}<div class="play ${cls}"><div><div class="status" id="st" role="status" aria-live="polite"></div><div id="board"></div></div><div class="stack"><section class="card"><div id="prog"></div><div id="say"></div><div class="row mt" id="btns"></div></section>${extra}</div></div>`;
+V.lesson = (a, b, n) => inside(a, b, (c, t) => { const l = lessonOf(t.lessons[n - 1]); return l ? boardPage(`topic-${a}-${b}`, t.name, l.title, `<section class="card reading"><h2>Read this first</h2>${l.text.map(p => `<p>${esc(p)}</p>`).join('')}</section>`, a + b + n === 3 ? 'read-first' : '') : missing(); });
 V.homework = (a, b) => inside(a, b, (c, t) => t.kind ? boardPage(`topic-${a}-${b}`, t.name, `Homework: ${lower(t.name)}`) : missing());
 V.warmup = () => boardPage('home', 'Map', 'Warm-up');
 V.test = a => {
@@ -219,10 +219,11 @@ const run = {
     } });
   },
   warmup() {
+    const w = S.warm && S.warm.day === today() && S.warm.n < WARM_UP ? S.warm.n : 0; // started before the page was opened again: go on from there
     const again = S.miss.slice(0, WARM_UP).map(exerciseOf).filter(Boolean), level = (S.lvl || [600, 1000, 1500][S.cur]) - 100;
-    const pick = n => again[n] || themed(['hangingPiece', 'mateIn1', 'fork'][n], Math.max(500, Math.min(level, 1500)));
-    return drill({ count: WARM_UP, pick, onMark: (it, ok) => did({ kind: 'warm', ok, ...(it.id ? { id: it.id } : {}) }), onEnd(marks, status) {
-      status('Warm-up finished', 'good'); say(`<h2>${sum(marks)} of ${marks.length} right first time</h2>${teacher('You are warm. Now let’s learn something new.')}`); finish(nextButton(S.cur) + '<button data-go="home">Map</button>');
+    const pick = n => again[n - w] || themed(['hangingPiece', 'mateIn1', 'fork'][n], Math.max(500, Math.min(level, 1500)));
+    return drill({ count: WARM_UP, from: w, pick, onMark: (it, ok) => did({ kind: 'warm', ok, ...(it.id ? { id: it.id } : {}) }), onEnd(marks, status) {
+      status('Warm-up finished', 'good'); say(`<h2>${S.warm.right} of ${WARM_UP} right first time</h2>${teacher('You are warm. Now let’s learn something new.')}`); finish(nextButton(S.cur) + '<button data-go="home">Map</button>');
     } });
   },
   test(a) {
@@ -271,6 +272,7 @@ function render() {
 }
 $('school').addEventListener('click', e => {
   const b = e.target.closest('[data-a],[data-go]'); if (!b) return;
+  if (b.closest('#btns') && secondTap(e)) return;
   if (b.dataset.go) return go(b.dataset.go);
   if (ctl && ctl[b.dataset.a]) ctl[b.dataset.a](); else if (A[b.dataset.a]) A[b.dataset.a](b.dataset);
 });
