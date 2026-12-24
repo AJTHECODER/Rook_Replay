@@ -40,7 +40,8 @@ function readEnd(sel, date) {
 }
 
 // ---------------------------------------------------------------- list, make, join
-const seenKey = id => 'cb-room-' + id;
+// By account too (cb-owner, see src/pwa-head.html): on a shared computer everyone has their own "New messages".
+const seenKey = id => { let who = ''; try { who = localStorage.getItem('cb-owner') || ''; } catch (e) {} return `cb-room-${who}-${id}`; };
 const seen = id => { try { return +localStorage.getItem(seenKey(id)) || 0; } catch (e) { return 0; } };
 const setSeen = (id, n) => { try { if (n > seen(id)) localStorage.setItem(seenKey(id), String(n)); } catch (e) {} };
 async function home() {
@@ -118,6 +119,7 @@ function apply(j) {
   if (R && j.ver < R.ver) return false; // an older answer that arrived late
   if (j.fresh) log = j.messages; else { const last = log.length ? log[log.length - 1].id : 0; log = log.concat(j.messages.filter(m => m.id > last)).slice(-300); }
   R = j;
+  if (unsure && log.some(m => m.mine && m.id > unsure.after && m.text === unsure.text)) { if ($('say').value.trim() === unsure.text) $('say').value = ''; say('s-msg', ''); unsure = null; } // it did arrive
   if (!!j.club !== club) { club = !!j.club; word = club ? 'club' : 'room'; history.replaceState(null, '', homeOf(club, j.id)); $('r-back').innerHTML = `<a href="/${word}s">← Your ${word}s</a>`; }
   render(first, j.fresh || j.messages.length > 0);
   return true;
@@ -129,10 +131,11 @@ function failed(e) {
   if (e.status === 404) { gone = true; $('r-all').hidden = true; $('r-name').textContent = club ? 'Club' : 'Room'; $('r-sub').textContent = e.message; return; }
   if (!R) { $('r-name').textContent = club ? 'Club' : 'Room'; $('r-sub').textContent = e.message; }
 }
+let lost = false; // the last action got no answer, so it may have arrived or not
 async function act(action, body, msgId) {
-  busy++;
+  busy++; lost = false;
   try { apply(await api(`/api/rooms/${rid()}/${action}${state()}`, body || {})); quiet = 0; schedule(); return true; }
-  catch (e) { if (e.status === 404 && /isn’t there any more/.test(e.message)) failed(e); else if (msgId) say(msgId, e.message); else if (e.message !== 'login') alert(e.message); return false; }
+  catch (e) { lost = !e.status && e.message !== 'login'; if (e.status === 404 && /isn’t there any more/.test(e.message)) failed(e); else if (msgId) say(msgId, e.message); else if (e.message !== 'login') alert(e.message); return false; }
   finally { busy--; }
 }
 // How often to ask for news. Each time is one request, and the free plan allows 100,000 a day, so: every 3 s
@@ -145,6 +148,8 @@ async function poll() {
   schedule();
 }
 
+// No room left in a tournament, or in every one of your teams of a team battle.
+const isFull = t => t.teams ? !t.teams.some(x => x.member && x.players.length < t.teamMax) : t.players.length >= t.maxPlayers;
 function render(first, newMessages) {
   const r = R;
   document.title = r.name + ' · CheckBlitz';
@@ -171,7 +176,7 @@ function render(first, newMessages) {
     .concat(r.games.filter(g => g.mine && g.status === 'active').map(g => `<div class="item"><span class="t">Your game with <b>${esc(g.white === r.you ? g.black : g.white)}</b> <span class="small">(${gameText(g)})</span></span><a class="btn primary" href="/play/${g.id}">Open game</a></div>`));
   for (const [t, what] of [[r.tournament, 'tournament'], [r.battle, 'team battle']]) {
     if (t && t.next) calls.push(`<div class="item"><span class="t">Your ${what} game with <b>${esc(t.next.against)}</b></span><a class="btn primary" href="/play/${t.next.id}">Open game</a></div>`);
-    else if (r.open && t && t.status === 'joining' && !t.joined) calls.push(`<div class="item"><span class="t">${what === 'tournament' ? `Join the tournament <b>${esc(t.name)}</b>` : `Your ${word} has a <b>team battle</b>. Play for your team!`}</span><button class="primary" data-tour="join" data-id="${t.id}">Join</button></div>`);
+    else if (r.open && t && t.status === 'joining' && !t.joined && !isFull(t)) calls.push(`<div class="item"><span class="t">${what === 'tournament' ? `Join the tournament <b>${esc(t.name)}</b>` : `Your ${word} has a <b>team battle</b>. Play for your team!`}</span><button class="primary" data-tour="join" data-id="${t.id}">Join</button></div>`);
   }
   $('r-calls').hidden = !calls.length; $('r-calls').innerHTML = calls.join('');
 
@@ -239,7 +244,7 @@ function battleCard() {
     const b = [];
     if (t.status === 'joining') {
       const mine = t.teams.filter(x => x.yours), few = mine.some(x => x.players.length < t.teamMin);
-      if (!t.joined && r.open) b.push(tourBtn('join', t, 'Play for your team', 'primary'));
+      if (!t.joined && r.open) b.push(tourBtn('join', t, 'Play for your team', 'primary', isFull(t)));
       if (!t.waiting && mine.some(x => !x.ready)) b.push(tourBtn('ready', t, 'Our team is ready', 'primary', few));
       if (t.joined) b.push(tourBtn('leave', t, 'Step out'));
       if (mine.length) b.push(tourBtn('finish', t, 'Cancel it', 'danger'));
@@ -416,13 +421,17 @@ function reportDialog(m) {
     } catch (er) { say('d-msg', er.message); b.disabled = false; }
   };
 }
+let unsure = null; // a chat message whose answer got lost: { text, after: the last message seen before it }
 async function room() {
   $('room').hidden = false;
   $('f-say').onsubmit = async e => {
     e.preventDefault();
     const text = $('say').value.trim(), b = $('f-say').querySelector('button'); if (!text || b.disabled) return;
     say('s-msg', ''); b.disabled = true;
-    if (await act('say', { text }, 's-msg')) $('say').value = '';
+    // The same text again after a lost answer: the server checks if it already has it, so it isn't posted twice.
+    const again = unsure && unsure.text === text, after = again ? unsure.after : log.length ? log[log.length - 1].id : 0;
+    if (await act('say', again ? { text, again, after } : { text }, 's-msg')) { $('say').value = ''; unsure = null; }
+    else unsure = lost ? { text, after } : null;
     b.disabled = false; $('say').focus();
   };
   $('b-copy').onclick = async () => { try { await navigator.clipboard.writeText($('r-url').value); $('b-copy').textContent = 'Copied ✓'; setTimeout(() => { $('b-copy').textContent = 'Copy link'; }, 2000); } catch (e) { $('r-url').select(); } };
