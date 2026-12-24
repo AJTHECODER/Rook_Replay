@@ -1,6 +1,7 @@
 // The chess school (/school): a course for one player, drawn as a map of three lands. Lessons and homework that explain
 // why a move is good, a grade for the day, and a test that opens the next land. The rules are in school-core.js; the
 // server keeps a player's progress, the browser a visitor's.
+import { sendUnsaved } from './unsaved.js';
 import { COURSE, KINDS, LANDS, PER_TOPIC, TEST_NEED, TEST_SIZE, WARM_UP, applyEvent, botLock, cleanState, gpa, homeworkDone, landFor, lastDays, letter, newState, percent, placeOf, testLock, topicLock, topicOfExercise } from './school-core.js';
 import { SCENES, lockIcon, mapOf, medal, pax, scenery, tree } from './school-art.js';
 import { Board } from './school-board.js';
@@ -30,6 +31,7 @@ async function api(body) {
 }
 function take(j) { who = { guest: false, pro: j.pro }; S = j.state; lessons = new Set(j.lessons); bots = j.bots; }
 async function start() {
+  await sendUnsaved(); // a win against a School bot that could not be saved at the time
   try { take(await api()); }
   catch (e) {
     if (e.status !== 401) throw e;

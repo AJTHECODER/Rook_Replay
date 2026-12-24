@@ -197,7 +197,7 @@ async function sendGames(list, who = owner()) {
     try { r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: data, keepalive: data.length < 60000 }); } catch (e) {} // keepalive: see saveGameToServer in app.js
     const rest = unsaved().filter(g => g.data !== data);
     if (r && r.ok) { keepUnsaved(rest); continue; }
-    keepUnsaved([...rest, { who, data }]);
+    keepUnsaved([...rest, { who, data, t: (unsaved().find(g => g.data === data) || { t: Date.now() }).t }]);
     why = !r ? 'Check your internet connection.' : r.status === 401 ? 'You are logged out: <a href="/login?next=/bughouse">log in</a> and it will be saved.' : 'Something went wrong on the server.';
   }
   box.hidden = !why;
@@ -209,7 +209,8 @@ async function sendUnsaved() {
   if (!unsaved().length) return;
   try {
     const r = await fetch('/api/me', { credentials: 'same-origin' }), me = r.ok ? (await r.json()).user : null;
-    if (me) sendGames(unsaved().filter(g => !g.who || g.who === String(me.id)).map(g => g.data), String(me.id));
+    // A game a visitor played goes only to an account made after it.
+    if (me) sendGames(unsaved().filter(g => (g.who ? g.who === String(me.id) : !(me.joined < g.t))).map(g => g.data), String(me.id));
   } catch (e) {} // still no internet: next time
 }
 

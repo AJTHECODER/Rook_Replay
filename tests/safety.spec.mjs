@@ -37,7 +37,7 @@ test('made-up results are saved but don’t count, and real ones do', async ({ p
     'no mate': { moves: ['e2e4', 'e7e5'] }, 'moves that can’t be played': { moves: ['e2e5'] }, 'no moves': { moves: [] }, 'the other side won': { player_color: 'black' },
     'an easy start': { start_fen: '7k/8/8/8/8/8/8/RRQ1K3 w - - 0 1', moves: ['a1a8'] },
   })) { const j = await save(more); expect(j.id, why).toBeTruthy(); expect(j.rating, why).toBeNull(); }
-  expect((await save({ moves: ['e2e4', 'e7e5'], time_control: '3+2', termination: 'Time out' })).rating.games, 'won on time').toBe(2);
+  expect((await save({ moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'f8c5', 'c2c3', 'g8f6', 'd2d3', 'd7d6'], time_control: '3+2', termination: 'Time out' })).rating.games, 'won on time').toBe(2);
   const castled = { variant: 'chess960', start_fen: 'bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1', moves: ['g2g4', 'a7a6', 'h2h3'], result: 'loss', termination: 'Resignation' };
   expect((await save(castled)).rating.games).toBe(3);
 
