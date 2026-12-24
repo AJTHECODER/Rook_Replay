@@ -6,7 +6,7 @@ export const indiaDay = t => new Date(t + IST).toISOString().slice(0, 10);
 // ------------------------------------------------------------ things the other tables don't record
 // How many times a day something was done, by everyone together: no name, account or visitor code is kept.
 const COUNTS_TABLE = 'CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))';
-const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'sprint', 'survival', 'gif', 'win-picture', 'first-puzzle-open', 'first-puzzle']; // sent by countUse() in src/count-use.js
+const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'sprint', 'survival', 'gif', 'win-picture', 'year-picture', 'first-puzzle-open', 'first-puzzle']; // sent by countUse() in src/count-use.js
 export async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -50,6 +50,7 @@ const FEATURES = [
   { name: 'What’s my level?', pages: ['/level'] },
   { name: 'Today’s practice', pages: ['/training'], table: 'training', t: 't', done: 'practice started', plural: 'practices started' },
   { name: 'Chess school', pages: ['/school'], table: 'school', t: 'updated_at', done: 'player learning', plural: 'players learning' },
+  { name: 'Opening traps', pages: ['/traps'], table: 'traps_done', t: 't', done: 'trap learned', plural: 'traps learned' },
   { name: 'Lessons', pages: ['/lessons'], table: 'lesson_done', t: 'created_at', done: 'lesson finished', plural: 'lessons finished' },
   { name: 'Famous games', pages: ['/games', '/games/*'] },
   { name: 'Endgames', pages: ['/endgames'], table: 'endgame_stars', t: 't', done: 'challenge passed', plural: 'challenges passed' },
@@ -62,6 +63,7 @@ const FEATURES = [
   { name: 'Game review', pages: [], table: 'reviewed_games', t: 'reviewed_at', done: 'review' },
   { name: 'GIF maker', pages: ['/gif'], everyone: 'gif', done: 'GIF' },
   { name: 'Share a win', pages: [], everyone: 'win-picture', done: 'picture' },
+  { name: 'Year in chess', pages: ['/year'], everyone: 'year-picture', done: 'picture' },
   { name: 'Database', pages: ['/database'] },
   { name: 'Stats & badges', pages: ['/stats', '/achievements'] },
   { name: 'Weekly report', pages: ['/report'] },

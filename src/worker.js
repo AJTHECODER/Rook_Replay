@@ -6,9 +6,11 @@ import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { cleanCoach } from './coach-avatar.js';
 import { RUNGS } from './ladder-data.js';
+import { trapById, trapOpen } from './traps-core.js';
 import { COURSE, applyEvent, cleanState, landFor, newState, placeOfLesson, topicLock } from './school-core.js';
 import { BOTS } from './bots.js';
 import { STORY, islandsWon } from './story-data.js';
+import { FIRST_YEAR, yearData } from './year-data.js';
 import { closeSeasons, ensureLeagueTables, leagueOf, leaguePage } from './leagues.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
@@ -611,6 +613,7 @@ async function adminDeleteUser(env, admin, id) {
   await ensureLeagueTables(env);
   await ensureTraining(env);
   await ensureSchool(env);
+  await ensureTraps(env);
   await ensureStory(env);
   await ensureSurvival(env);
   await cancelChallenges(env, 'from_id = ?2 OR to_id = ?2', uid);
@@ -633,6 +636,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare('DELETE FROM league_results WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM training WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM school WHERE user_id = ?').bind(uid),
+    env.DB.prepare('DELETE FROM traps_done WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM story WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM games WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM puzzle_survival WHERE user_id = ?').bind(uid),
@@ -3356,6 +3360,28 @@ async function schoolStep(request, env, user) {
   return err('Please try again.', 503);
 }
 
+// ------------------------------------------------------------ API: opening traps (/traps)
+// Which traps a player has tried on the bot. What each player may open is in traps-core.js.
+let trapsTable = false;
+async function ensureTraps(env) {
+  if (trapsTable) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS traps_done (user_id INTEGER NOT NULL, trap TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, trap))').run();
+  trapsTable = true;
+}
+async function trapsData(env, user) {
+  await ensureTraps(env);
+  const [{ pro }, { results }] = await Promise.all([planOf(env, user), env.DB.prepare('SELECT trap FROM traps_done WHERE user_id = ?').bind(user.id).all()]);
+  return { pro, done: results.map(r => r.trap).filter(trapById) };
+}
+async function trapsDone(request, env, user) {
+  const { ids } = await readJson(request), { pro } = await planOf(env, user);
+  const list = (Array.isArray(ids) ? ids.slice(0, 50) : []).map(trapById).filter(t => t && trapOpen(t, pro));
+  if (!list.length) return err('That trap is not open.');
+  await ensureTraps(env);
+  await env.DB.batch(list.map(t => env.DB.prepare('INSERT OR IGNORE INTO traps_done (user_id, trap, t) VALUES (?, ?, ?)').bind(user.id, t.id, now())));
+  return json(await trapsData(env, user));
+}
+
 // ------------------------------------------------------------ API: blindfold training records (per level)
 let blindfoldTable = false;
 async function ensureBlindfold(env) {
@@ -3466,6 +3492,11 @@ async function handleApi(request, env, path) {
   if (path === '/api/lessons/done' && method === 'GET') return lessonsDone(env, user);
   if (path === '/api/lessons/done' && method === 'POST') return lessonDone(request, env, user);
   if (path === '/api/report' && method === 'GET') return report(env, user, new URL(request.url));
+  if (path === '/api/year' && method === 'GET') {
+    const q = new URL(request.url).searchParams, year = Number(q.get('year')), tz = parseInt(q.get('tz') || '0', 10);
+    if (!Number.isInteger(year) || year < FIRST_YEAR || year > new Date().getUTCFullYear() + 1) return err('Bad year.');
+    return json({ name: user.username, ...await yearData(env, user.id, year, tz >= -840 && tz <= 840 ? tz : 0) });
+  }
   if (path === '/api/rating' && method === 'GET') { const r = await userRating(env, user.id); delete r.history; return json(r); }
   if (path === '/api/leaderboard' && method === 'GET') return leaderboard(env, user.role === 'admin' && new URL(request.url).searchParams.get('all') === '1');
   if (path === '/api/db/meta' && method === 'GET') return dbMeta(env);
@@ -3502,6 +3533,8 @@ async function handleApi(request, env, path) {
   if (path === '/api/story' && method === 'POST') return storyAdopt(request, env, user);
   if (path === '/api/school' && method === 'GET') return json(await schoolData(env, user));
   if (path === '/api/school' && method === 'POST') return schoolStep(request, env, user);
+  if (path === '/api/traps' && method === 'GET') return json(await trapsData(env, user));
+  if (path === '/api/traps' && method === 'POST') return trapsDone(request, env, user);
   if (path === '/api/training' && method === 'GET') return json(await trainingData(env, user, new URL(request.url).searchParams.get('today')));
   if (path === '/api/training' && method === 'POST') return trainingStart(request, env, user);
   if (path === '/api/training/step' && method === 'POST') return trainingStep(request, env, user);
@@ -3606,7 +3639,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
 const BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|import|ladder|lichess|practice|review|school|story|strength)=/; // what src/app.js reads from the address
 const GUEST_COOKIE = 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure';
-const GUEST_PAGES = new Set(['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/story', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
+const GUEST_PAGES = new Set(['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/traps', '/story', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
 // ------------------------------------------------------------ visitor stats
 // One row per page view (pages only, not files or API calls), kept for 120 days, shown on the admin page.
 // No cookies and no IP addresses are stored: a visitor is a hash of address + browser + day, so the same
@@ -4246,11 +4279,16 @@ async function handle(request, env, ctx) {
     if (path === '/videos' || path === '/videos/') return Response.redirect(new URL('/puzzles', request.url).toString(), 302);
     { const vm = path.match(/^\/v\/(\d+)$/); if (vm && env.DB) return videoPuzzlePage(env, request, parseInt(vm[1], 10)); }
     { const gm = path.match(/^\/games\/(\d+)(?:-[a-z0-9-]*)?$/); if (gm && env.DB) return gamePage(env, request, parseInt(gm[1], 10)); }
-    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /learning$\nAllow: /playing$\nAllow: /school$\nAllow: /story$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /tour$\nAllow: /video/\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /learning$\nAllow: /playing$\nAllow: /school$\nAllow: /traps$\nAllow: /story$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /tour$\nAllow: /video/\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${url.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${url.origin}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
+    // A player's own year in chess: nobody else can open it.
+    if (clean === '/year' && request.method === 'GET') {
+      if (!env.DB) return noDbPage();
+      return await currentUser(request, env) ? page(env, request, '/year') : redirect('/login?next=/year');
+    }
     if (path === '/openings' || path === '/learn') return Response.redirect(new URL(path + '/', request.url).toString(), 301);
     if (/^\/g\/[A-Za-z0-9_-]{8,20}\.jpg$/.test(path) && request.method === 'GET') return env.DB ? shareImage(env, path.slice(3, -4)) : noDbPage();
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === 'GET') return env.DB ? sharePageWithPreview(await page(env, request, '/share'), env, path.slice(3), url.origin) : noDbPage();
@@ -4275,7 +4313,7 @@ async function handle(request, env, ctx) {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/story' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/traps' || clean === '/story' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -4333,6 +4371,7 @@ async function handle(request, env, ctx) {
     if (clean === '/report') return page(env, request, '/report');
     if (clean === '/training') return page(env, request, '/training');
     if (clean === '/school') return page(env, request, '/school');
+    if (clean === '/traps') return page(env, request, '/traps');
     if (clean === '/pro') {
       // When payments are switched on, the Pro page loads Razorpay's checkout from razorpay.com, which the
       // cross-origin isolation headers would block; the Pro page doesn't use the engine, so it goes without them.

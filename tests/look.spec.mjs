@@ -56,6 +56,60 @@ test('the night colours can be turned on, and stay on', async ({ page }) => {
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(day);
 });
 
+for (const [who, width] of [['guest', 390], ['guest', 1280], ['player', 390], ['player', 1280]]) test(`a ${who} changes the pieces from the menu at ${width} px, and they stay`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 800 });
+  await (who === 'guest' ? asGuest(page) : newAccount(page));
+  for (const [path, set, label] of [['/board', 'merida', 'Merida'], ['/analysis', 'celtic', 'Celtic'], ['/puzzles', 'cburnett', 'Classic']]) {
+    await page.goto(path);
+    const pieces = page.locator('#board .pc');
+    await expect(pieces.first()).toBeVisible();
+    await page.locator('#nv-user').click();
+    await page.locator('#nv-colors-btn').click();
+    await page.getByRole('button', { name: `${label} pieces` }).click();
+    const all = () => pieces.evaluateAll((l, set) => l.length > 0 && l.every(p => p.style.backgroundImage.includes(`/pieces/${set}/`)), set);
+    await expect.poll(all, `${path}: changed at once`).toBe(true);
+    await page.reload();
+    await expect.poll(all, `${path}: the same after a refresh`).toBe(true);
+  }
+});
+
+for (const [name, key] of [['Ship deck', 'deck'], ['Beach', 'beach'], ['Storm', 'storm']]) test(`the ${name} board shows its pattern, and keeps it`, async ({ page }) => {
+  await asGuest(page);
+  const pattern = () => page.locator('#board .sq').evaluateAll(l => l.length === 64 && l.every(s => getComputedStyle(s).backgroundImage.includes('svg')));
+  await page.goto('/board');
+  expect(await pattern()).toBe(false);
+  await page.locator('#nv-user').click();
+  await page.locator('#nv-colors-btn').click();
+  await page.getByRole('button', { name: `${name} board` }).click();
+  await expect.poll(pattern, 'changed at once').toBe(true);
+  for (const path of ['/board', '/analysis', '/puzzles']) {
+    await page.goto(path);
+    await expect(page.locator('html')).toHaveAttribute('data-board', key);
+    await expect.poll(pattern, `${path}: the same on a new page`).toBe(true);
+  }
+});
+
+test('the pieces drawn for CheckBlitz are all there', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/board');
+  for (const set of ['pirates', 'reef', 'origami']) {
+    await page.locator('#pieces').evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('change')); }, set);
+    const urls = await page.locator('#board .pc').evaluateAll(l => [...new Set(l.map(p => p.style.backgroundImage.slice(5, -2)))]);
+    expect(urls.filter(u => u.startsWith(`/pieces/${set}/`))).toHaveLength(12);
+    for (const u of urls) expect((await page.request.get(u)).headers()['content-type'], u).toContain('svg');
+  }
+});
+
+test('Settings opens the choice of pieces, which lists every set', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/board');
+  const sets = await page.locator('#pieces option').evaluateAll(l => l.map(o => [o.value, o.textContent]));
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Change pieces and colours' }).click();
+  await expect(page.locator('#cb-nav [data-pieces="merida"]')).toBeVisible();
+  expect(await page.locator('#cb-nav [data-pieces]').evaluateAll(l => l.map(b => [b.dataset.pieces, b.title]))).toEqual(sets);
+});
+
 for (const width of [360, 390, 905]) test(`the menu bar fits a ${width} px wide screen`, async ({ page }) => {
   await page.setViewportSize({ width, height: 700 });
   await newAccount(page);

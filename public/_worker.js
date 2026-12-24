@@ -2707,6 +2707,36 @@ var RUNGS = [
   { elo: 2800, icon: "\u{1F451}", name: "The Champion", desc: "The top of the ladder. Beat this and you\u2019ve climbed it all." }
 ];
 
+// ../src/traps-data.json
+var traps_data_default = [
+  { id: "damiano", name: "The f-pawn trap", opening: "Damiano Defence", side: "white", fell: 73, idea: "Black protects a pawn with the wrong pawn, and you chase the king.", moves: "e2e4 e7e5 g1f3 f7f6 f3e5 f6e5 d1h5 e8e7 h5e5 e7f7 f1c4 d7d5 c4d5 f7g6", mistake: 5, steps: [[3, "You attack the pawn on e5."], [4, "Black protects it with the f-pawn. That is a weak move. It opens a road to Black\u2019s own king."], [5, "You take anyway and offer your knight. You want the f-pawn to leave, so that your queen can use that road."], [6, "Black takes the knight. It looks free, but now the line from h5 to the king on e8 is wide open."], [8, "Check. If Black blocks with the g-pawn, you take on e5 with check, and then the rook on h8."], [10, "You take a pawn with check. The king has to run again."], [12, "Your bishop joins in with another check. Black gives up a pawn to slow you down."], [14, "Every check brings a piece closer. That is why the king never gets time to hide."]], won: "You have three pawns for your knight, and Black\u2019s king stands in the open with no pieces to help it. You are winning.", dodge: "d8e7 e5f3", dodgeText: "Black attacks your knight and leaves it alone. Just step back. If the queen takes on e4, play Be2 and castle. She came out too early, and you will win time by chasing her.", also: { "10": ["e5d5"], d1: ["e5c4", "e5g4"] } },
+  { id: "legal", name: "L\xE9gal\u2019s trap", opening: "Italian Game", side: "white", fell: 46, idea: "You let Black take your queen, and give checkmate with three small pieces.", moves: "e2e4 e7e5 g1f3 b8c6 f1c4 d7d6 b1c3 c8g4 h2h3 g4h5 f3e5 h5d1 c4f7 e8e7 c3d5", mistake: 9, steps: [[6, "Your knight and bishop are out. The bishop looks at f7, the weakest pawn near Black\u2019s king."], [8, "Black pins your knight. If it moves, the bishop can take your queen. So Black thinks it can\u2019t move."], [9, "You ask the bishop: do you take, or do you go?"], [10, "The bishop steps back to keep the pin. But on h5 nothing protects it."], [11, "You move the pinned knight! If Black takes it with the knight, your queen takes the bishop on h5. If that knight then takes on c4, Qb5 check wins it back."], [12, "Black takes your queen. Now look at the king on e8. Its own pieces stand in its way."], [14, "Check. Your knight on e5 protects the bishop, so the king has only one square."], [15, "Checkmate! Your two knights and your bishop cover every square around the king."]], won: "Checkmate, with your queen off the board. A pin to the queen is not a wall: the piece can move if the attack is worth more than a queen.", dodge: "g4f3 d1f3", dodgeText: "Black trades the bishop for your knight. Take back with the queen. She looks at f7 together with your bishop, and you still have both bishops.", also: {} },
+  { id: "vienna", name: "The Vienna trap", opening: "Vienna Gambit", side: "white", fell: 33, idea: "You give a pawn, and Black\u2019s knight has to go all the way home.", moves: "e2e4 e7e5 b1c3 g8f6 f2f4 e5f4 e4e5 d8e7 d1e2 f6g8 g1f3", mistake: 5, steps: [[4, "Your knight protects e4, so your f-pawn is free to move."], [5, "You offer a pawn. You want Black\u2019s e-pawn to leave the middle."], [6, "Black takes it. But the pawn on e5 was the only thing that held your own e-pawn back."], [7, "Your pawn attacks the knight. Every square is bad except g8, where it started. On g4 your queen would simply take it."], [8, "Black pins your pawn. If it takes the knight now, your king is in check."], [9, "You put your queen between your king and the pawn. The pin is gone, and you attack the knight again."], [10, "So the knight goes home after all. Its trip took two moves and led nowhere."], [11, "You bring out another piece. When you are ahead in the race, keep running."]], won: "You have two knights out and a strong pawn on e5. Black\u2019s queen blocks her own bishop. This trap wins time, not a piece. Next, play d4 and take back the pawn on f4 with your bishop.", dodge: "d7d5 f4e5 f6e4 g1f3", dodgeText: "Black hits back in the middle. That is the best answer. Take on e5 and bring out your other knight. The game is equal, and you know where your pieces go.", also: { "10": ["d2d4"], d1: ["e4d5", "g1f3", "d2d3"], d3: ["d1f3", "c3e4", "d2d3"] } },
+  { id: "petrov", name: "The copycat trap", opening: "Petrov Defence", side: "white", fell: 7, idea: "Black copies your moves once too often and loses the queen.", moves: "e2e4 e7e5 g1f3 g8f6 f3e5 f6e4 d1e2 e4f6 e5c6 d8e7 c6e7 f8e7", mistake: 7, steps: [[4, "You attack e5. Black does not protect it, but attacks your pawn in the same way."], [6, "You take a pawn, and Black copies you too soon. Both e-pawns are gone, so the e-file is open."], [7, "Your queen attacks the knight on e4."], [8, "The knight runs away. Now only your own knight stands between your queen and Black\u2019s king."], [9, "Your knight jumps away, and your queen gives check. The knight attacks Black\u2019s queen at the same time. Black can\u2019t stop both."], [10, "Black has to answer the check first. That is why this works."], [12, "You take the queen, and Black takes your knight."]], won: "You won a queen for a knight. When you move one piece and another one gives check, it is called a discovered check.", dodge: "d8e7 e2e4 d7d6 d2d4", dodgeText: "Black\u2019s queen uses the open file too. Take the knight. Black attacks yours with the d-pawn, and it can\u2019t run away, because your queen stands behind it. Protect it with d4, and you stay a pawn ahead.", also: { d3: ["f2f4"] } },
+  { id: "fried-liver", name: "The Fried Liver", opening: "Two Knights Defence", side: "white", fell: 35, idea: "You give a knight to pull Black\u2019s king into the middle of the board.", moves: "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 f3g5 d7d5 e4d5 f6d5 g5f7 e8f7 d1f3 f7e6 b1c3", mistake: 9, steps: [[6, "Your bishop looks at f7. Only Black\u2019s king protects that pawn."], [7, "Now your knight attacks f7 too. That is two attackers against one defender."], [9, "Black closes your bishop\u2019s road with a pawn, and you take it."], [10, "Taking back looks normal. But the knight has left f6, so your queen can come to f3."], [12, "You attack the queen and the rook, so the king has to take your knight."], [14, "Check, and you attack the knight on d5 as well. The king walks forward to protect it. If it goes back, you take that knight."], [15, "You attack the knight on d5 a third time. It can\u2019t move away, because your bishop would give check to the king behind it."]], won: "Black has an extra knight, but the king is stuck in the middle, in front of all your pieces. It is very hard to defend. Don\u2019t hurry: castle, and bring your rook to the e-file.", dodge: "c6a5 c4b5 c7c6 d5c6 b7c6 b5d3", dodgeText: "Black attacks your bishop instead. That is the best move. Give a check first, take on c6, and bring your bishop back. You are a pawn ahead, and Black\u2019s pieces come out fast, so be careful.", also: { "10": ["d2d4"], d5: ["b5e2", "d1f3"] } },
+  { id: "opera", name: "Morphy\u2019s opera trap", opening: "Philidor Defence", side: "white", fell: 55, idea: "Your queen attacks two pawns at once, and Black can protect only one.", moves: "e2e4 e7e5 g1f3 d7d6 d2d4 c8g4 d4e5 g4f3 d1f3 d6e5 f1c4 g8f6 f3b3 d8e7 b3b7 e7b4 b7b4 f8b4 c1d2", mistake: 11, steps: [[5, "You attack e5 a second time, and your pieces get open roads."], [6, "Black pins your knight, so that it can\u2019t take on e5."], [7, "You take with the pawn. If Black takes back at once, trade queens. Then the pin is gone, and your knight takes on e5 for free."], [10, "So Black has to give up the bishop first. Your queen comes out, and it costs you no time."], [11, "Now you want Qxf7 checkmate."], [12, "Black closes the queen\u2019s road to f7 and brings out a piece. It looks perfect."], [13, "But your queen has another road. She attacks f7 together with your bishop, and also the pawn on b7."], [15, "Black saves f7, so you take on b7. Now you attack the rook in the corner."], [19, "Black saves the rook with a trade of queens. That is fine for you."]], won: "You are a pawn ahead and have two bishops. Paul Morphy played this in a famous game at the opera in Paris in 1858. Instead of taking on b7, Morphy played Nc3 and went for the king.", dodge: "d8f6 f3b3", dodgeText: "Black\u2019s queen protects f7. Play Qb3 anyway: the pawn on b7 is still in danger. Black\u2019s queen also stands on the square the knight wanted.", also: { "18": ["c2c3", "e1e2"], d1: ["f3h3"] } },
+  { id: "french", name: "The French queen trap", opening: "French Defence", side: "white", fell: 9, idea: "You leave a pawn alone. The queen that takes it is lost.", moves: "e2e4 e7e6 d2d4 d7d5 e4e5 c7c5 c2c3 b8c6 g1f3 d8b6 f1d3 c5d4 c3d4 c6d4 f3d4 b6d4 d3b5 c8d7 b5d7 e8d7 d1d4", mistake: 13, steps: [[6, "You take space in the middle, and Black attacks your pawn on d4."], [10, "Black attacks d4 again and again. You protect it with a pawn, a knight and your queen."], [11, "Your bishop steps in front of your queen, so she doesn\u2019t protect d4 any more. It looks like a mistake, but it is bait."], [13, "Black trades one pair of pawns."], [14, "Black takes the pawn. Two black pieces attack it, and only your knight protects it."], [16, "You trade knights, and Black\u2019s queen lands on d4. She stands on the same file as your queen."], [17, "Your bishop moves away with check. Now your queen attacks hers, and Black has no time to save her."], [20, "Black blocks, and you trade bishops with another check. Black still has no time."], [21, "Now you take the queen."]], won: "You won a queen for a pawn. It worked because the bishop moved with check. Always ask what stands behind a piece.", dodge: "c8d7 d3e2", dodgeText: "Black blocks the check before it comes. Now d4 is really in danger. Move your bishop back to e2, and your queen protects the pawn again. The game is equal.", also: { "18": ["d1d4"], d1: ["e1g1", "d3c2", "b1d2", "d1e2", "a2a3"] } },
+  { id: "caro", name: "The six-move checkmate", opening: "Caro-Kann Defence", side: "white", fell: 10, idea: "Black makes the most natural move on the board, and it is checkmate.", moves: "e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 b8d7 d1e2 g8f6 e4d6", mistake: 9, steps: [[7, "Your knight stands well in the middle."], [8, "Black wants to bring the other knight to f6. If you take it there, this knight can take back."], [9, "A strange move: the queen blocks your own bishop. But she looks down the e-file at Black\u2019s king."], [10, "Black plays the plan. Now look at the king on e8: every square around it is full of its own pieces."], [11, "Checkmate! The pawn on e7 can\u2019t take your knight, because your queen would then attack the king. A pinned pawn protects nothing."]], won: "Checkmate on move six. When a king is locked in by its own pieces, a knight is enough. This is called smothered mate.", dodge: "d7f6 g1f3", dodgeText: "Black moves the knight that stood in the king\u2019s way, so there is no checkmate. Bring out your other knight. Your game is still good. Your queen moves again later, so that the bishop can come out.", also: { d1: ["c2c3", "e4f6", "e4g5", "e2d3", "e2e3"] } },
+  { id: "greedy-pawn", name: "The greedy pawn trap", opening: "Queen\u2019s Gambit Accepted", side: "white", fell: 95, idea: "Black tries to keep an extra pawn and loses a piece.", moves: "d2d4 d7d5 c2c4 d5c4 e2e3 b7b5 a2a4 c7c6 a4b5 c6b5 d1f3 b8c6 f3c6 c8d7 c6a6", mistake: 9, steps: [[3, "You offer a pawn on the side to win the middle."], [5, "Black takes it. You open the way for your bishop, which wants to take it back."], [6, "Black protects the pawn. It is greedy, and it opens the long line from f3 to the rook on a8."], [7, "You attack the pawn on b5 from the side."], [9, "Black protects it with another pawn, and you take."], [10, "Black takes back. The line to a8 has just lost its last pawn."], [11, "Your queen looks all the way to the rook in the corner. Black has no good way to close the line."], [13, "Black gives up a knight to save the rook, and you take it with check."], [15, "Black attacks your queen, and she steps away to a safe square."]], won: "You have a knight for one pawn. In the Queen\u2019s Gambit, trying to keep the extra pawn costs Black more than the pawn is worth.", dodge: "g8f6 f1c4", dodgeText: "Black sees the danger and leaves the pawn. Then take on c4 with your bishop. You are a pawn ahead, and your pieces come out easily.", also: { d1: ["b1c3", "b5c6", "c1d2"] } },
+  { id: "morra", name: "The open file trap", opening: "Sicilian, Smith-Morra Gambit", side: "white", idea: "You give a bishop to pull the king away from the queen.", moves: "e2e4 c7c5 d2d4 c5d4 c2c3 d4c3 b1c3 d7d6 f1c4 g8f6 e4e5 d6e5 c4f7 e8f7 d1d8", mistake: 11, steps: [[5, "You offer a pawn to get your pieces out fast."], [9, "Black takes it. You have a knight and a bishop out, and Black has nothing out yet."], [10, "Black brings out a knight. It looks natural, but it comes too early."], [11, "Your pawn attacks the knight. Behind it, your queen looks down the d-file."], [12, "Black takes the pawn. Now the d-file is open, and the two queens face each other."], [14, "Only the king protects Black\u2019s queen. Your check pulls it away from her."], [15, "Nobody protects the queen now, so you take her."]], won: "You won a queen for a bishop. When one piece protects something important, look for a way to pull that piece away.", dodge: "f6d7 g1f3", dodgeText: "The knight goes back to d7 and closes the d-file. Bring out your other knight and castle soon. You are a pawn behind, but you have more pieces out than Black.", also: { d1: ["e5e6", "e5d6", "c4f7"] } },
+  { id: "elephant", name: "The Elephant trap", opening: "Queen\u2019s Gambit Declined", side: "black", fell: 48, idea: "White thinks your knight can\u2019t move. You move it, and win a piece.", moves: "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 b8d7 c4d5 e6d5 c3d5 f6d5 g5d8 f8b4 d1d2 b4d2 e1d2 e8d8", mistake: 10, steps: [[7, "White\u2019s bishop pins your knight. If it moves, the bishop can take your queen."], [8, "You protect the knight with the other one. It is a good, normal move, and it hides a trap."], [10, "White trades pawns. Now it looks as if your d-pawn has no protection."], [11, "White takes it and trusts the pin."], [12, "You take the knight and let White have your queen! You can do this because you have a check ready."], [14, "The king has no square, and only the queen can block the check."], [17, "So you get your queen back."], [18, "Last, you take the bishop on d8."]], won: "You have a knight for a pawn. A knight that is pinned to a queen can still move. A knight that is pinned to a king can\u2019t.", dodge: "e2e3 f8e7", dodgeText: "White opens the way for the other bishop and leaves your pawn alone. Move your bishop to e7 and castle next. You have a solid, normal game, and you gave up nothing to try the trap.", also: { "15": ["e8d8"], d1: ["c7c6", "h7h6", "d7b6", "f8b4", "c7c5"] } },
+  { id: "noahs-ark", name: "Noah\u2019s Ark trap", opening: "Ruy Lopez", side: "black", fell: 64, idea: "Your pawns walk forward and lock in White\u2019s bishop.", moves: "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 d7d6 d2d4 b7b5 a4b3 c6d4 f3d4 e5d4 d1d4 c7c5 d4d5 c8e6 d5c6 e6d7 c6d5 c5c4", mistake: 14, steps: [[7, "You ask the bishop to go, and it steps back."], [9, "You protect e5, and White attacks it again."], [11, "You chase the bishop once more. On b3 it has only a few squares left."], [14, "You trade knights in the middle."], [15, "White takes the pawn back with the queen. Now your pawns can move forward and win time."], [16, "You attack the queen. She has to move, and your next pawn move is ready."], [18, "White wants checkmate on f7 and also attacks your rook. Your bishop stops both, and it attacks the queen."], [20, "White gives a check. You block it and attack the queen again."], [22, "The door shuts. Your pawn closes the road to f7, and the bishop on b3 has no way out."]], won: "You win the bishop for two pawns. White\u2019s queen made four moves, and your pawns used that time.", dodge: "c2c3 d4c3 b1c3 c8e6", dodgeText: "White gives a pawn to get pieces out fast. You can take it. Then offer to trade White\u2019s strong bishop, and get your king safe soon. The game is about equal.", also: { "21": ["d7e6"], d1: ["d4d3", "g8f6", "f8e7", "c8b7"], d3: ["g8f6", "c7c5"] } },
+  { id: "shilling", name: "The Shilling trap", opening: "Italian Game", side: "black", risky: true, fell: 22, idea: "You leave a pawn for White. Taking it ends in checkmate on move seven.", moves: "e2e4 e7e5 g1f3 b8c6 f1c4 c6d4 f3e5 d8g5 e5f7 g5g2 h1f1 g2e4 c4e2 d4f3", mistake: 6, steps: [[5, "White\u2019s knight attacks your pawn on e5, and your knight protects it."], [6, "You move your knight away and leave the pawn alone on purpose."], [7, "White takes the free pawn and also attacks f7."], [8, "Your queen attacks the knight on e5 and the pawn on g2 at the same time."], [10, "White attacks your queen and your rook. You don\u2019t care: you take on g2 and attack the rook on h1."], [12, "Check. White has to put something in the way."], [14, "Checkmate! The bishop can\u2019t take your knight, because your queen would then attack the king. All the other squares are full of White\u2019s own pieces."]], won: "Checkmate on move seven. The bishop on e2 was pinned, so it could not help.", dodge: "f3d4 e5d4", dodgeText: "White simply takes your knight, and you take back. Now White has the better game, because you moved the same piece twice. Play ...Nf6 and castle soon.", also: { "11": ["d7d5", "g8f6"] } },
+  { id: "lasker", name: "Lasker\u2019s trap", opening: "Albin Countergambit", side: "black", fell: 38, idea: "Your pawn reaches the last row and becomes a knight, not a queen.", moves: "d2d4 d7d5 c2c4 e7e5 d4e5 d5d4 e2e3 f8b4 c1d2 d4e3 d2b4 e3f2 e1e2 f2g1n e2e1 d8h4", mistake: 10, steps: [[4, "You answer White\u2019s gambit with one of your own."], [6, "White takes, and your pawn walks to d4. There it gets in the way of White\u2019s pieces."], [7, "White wants to trade off this strong pawn. It is natural, but it helps you."], [10, "First a check, then you take. White\u2019s bishop on d2 is now attacked twice."], [11, "White takes your bishop and forgets the small pawn."], [13, "Check. If the king takes the pawn, it leaves the queen, and your queen takes her."], [14, "Your pawn becomes a knight! That is check. If you make a queen, White has time to take your own queen first."], [16, "The king steps back, and your queen joins in with another check. If the rook takes your new knight earlier, ...Bg4 check wins White\u2019s queen."]], won: "White\u2019s king has to run into the middle, and your pieces are ready for it. You are winning.", dodge: "f2e3 d8h4 g2g3 h4e4", dodgeText: "White takes your pawn instead. Give a check, then attack the rook in the corner and the pawns on e3 and e5 at once. You get your pawn back with a good game.", also: { d1: ["b8c6", "b4d2"] } },
+  { id: "budapest", name: "The Budapest trap", opening: "Budapest Gambit", side: "black", fell: 19, idea: "You let White take your bishop, and a knight gives checkmate.", moves: "d2d4 g8f6 c2c4 e7e5 d4e5 f6g4 c1f4 b8c6 g1f3 f8b4 b1d2 d8e7 a2a3 g4e5 a3b4 e5d3", mistake: 14, steps: [[4, "You offer a pawn on move two."], [6, "White takes it, and your knight goes after the pawn on e5."], [10, "White protects the pawn twice. You attack it with a second knight and give a check."], [12, "Your queen is the third attacker of e5. She also looks down the e-file at White\u2019s king."], [14, "White attacks your bishop. You take the pawn back and leave the bishop there."], [15, "White takes the bishop. Now look at the king on e1: its own pieces are all around it."], [16, "Checkmate! The pawn on e2 can\u2019t take your knight, because your queen would then attack the king."]], won: "Checkmate on move eight. Before you take a free piece, look at every check the other side has.", dodge: "f3e5 c6e5 e2e3 b4d2 d1d2 d7d6", dodgeText: "White takes your knight first and then protects d3. Now your bishop is really in danger, so trade it for the knight. Then play ...d6 and castle. You have your pawn back, and the game is about equal.", also: { d1: ["b4d2"], d3: ["b4c5"], d5: ["f7f6", "h7h5", "e8g8", "a7a6"] } },
+  { id: "mortimer", name: "Mortimer\u2019s trap", opening: "Ruy Lopez", side: "black", fell: 34, idea: "You leave a pawn alone, and your queen wins the knight that takes it.", moves: "e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 d2d3 c6e7 f3e5 c7c6 b5a4 d8a5 b1c3 a5e5", mistake: 8, steps: [[7, "White protects e4. It is a quiet opening."], [8, "A strange move. Your knight leaves the pawn on e5 without protection. That is the bait."], [9, "White takes the pawn."], [10, "You attack the bishop, and it has to move. Careful: if White plays Nc4, answer ...d6. Don\u2019t take the bishop, because Nd6 would be checkmate."], [12, "Your queen gives check and also attacks the knight on e5. White can\u2019t stop both."], [14, "White stops the check, and you take the knight."]], won: "You have a knight for a pawn. A queen\u2019s check is strongest when it attacks something else too.", dodge: "e1g1 c7c6 b5a4 e7g6", dodgeText: "White castles and leaves your pawn alone. Chase the bishop, then bring your knight to g6, where it protects e5. Your game is fine.", also: { d1: ["e7g6"], d3: ["d7d6", "d8c7", "a7a5", "d8a5"] } },
+  { id: "siberian", name: "The Siberian trap", opening: "Sicilian, Smith-Morra Gambit", side: "black", idea: "Your knight attacks the queen, and behind it waits a checkmate.", moves: "e2e4 c7c5 d2d4 c5d4 c2c3 d4c3 b1c3 b8c6 g1f3 e7e6 f1c4 d8c7 e1g1 g8f6 d1e2 f6g4 h2h3 c6d4 h3g4 d4e2 c4e2", mistake: 16, steps: [[7, "White gives you a pawn to get pieces out fast."], [12, "You bring out your pieces. Your queen looks along the line to h2, next to where White\u2019s king will be."], [16, "Your knight also looks at h2. Only White\u2019s knight on f3 and the king protect that square."], [17, "White wants to chase your knight away."], [18, "You leave that knight and attack the queen with the other one. If White\u2019s knight takes it, nobody stops ...Qh2 checkmate."], [21, "So White has to give up the queen."]], won: "You won a queen for two knights, and you have an extra pawn. It worked because the knight on f3 had two jobs and could do only one.", dodge: "f1d1 f8c5", dodgeText: "White\u2019s rook now covers d4, so your knight can\u2019t go there. Bring your bishop to c5 and look at f2 instead. You still have your extra pawn.", also: { d1: ["f8e7", "a7a6", "h7h5", "c7b8", "f8b4"] } },
+  { id: "stafford", name: "The Stafford trap", opening: "Stafford Gambit", side: "black", risky: true, fell: 9, idea: "You give up your queen and checkmate with two bishops and a knight.", moves: "e2e4 e7e5 g1f3 g8f6 f3e5 b8c6 e5c6 d7c6 d2d3 f8c5 c1g5 f6e4 g5d8 c5f2 e1e2 c8g4", mistake: 10, steps: [[6, "You give White a pawn and offer to trade knights."], [8, "You take toward the d-file. Now your queen and both bishops have open roads."], [10, "White protects e4. Your bishop looks at f2, the weakest pawn near White\u2019s king."], [11, "White pins your knight to your queen and feels safe."], [12, "You move the pinned knight! If White takes it with the pawn, ...Bxf2 check pulls the king away and you win the queen."], [14, "White takes your queen. You give check, and your knight protects the bishop."], [16, "Checkmate! Your two bishops and your knight cover every square."]], won: "Checkmate on move eight. White had an extra queen, but no piece near the king.", dodge: "f1e2 f6g4 e2g4 d8h4", dodgeText: "White makes a calm move and is a pawn ahead. Attack f2 anyway. If the bishop takes your knight, your queen attacks that bishop and f2 at once, and you win the piece back. You are still a pawn behind.", also: {} },
+  { id: "englund", name: "The Englund trap", opening: "Englund Gambit", side: "black", risky: true, fell: 18, idea: "Your queen goes hunting alone and ends on c1 with checkmate.", moves: "d2d4 e7e5 d4e5 b8c6 g1f3 d8e7 c1f4 e7b4 f4d2 b4b2 d2c3 f8b4 d1d2 b4c3 d2c3 b2c1", mistake: 10, steps: [[6, "You give up a pawn on move one and attack it with two pieces."], [8, "White protects the pawn. Your queen gives check and also attacks the bishop and the pawn on b2."], [10, "White blocks the check, and you take on b2. Now you attack the rook."], [11, "White protects the rook and attacks your queen. It looks as if you are in trouble."], [12, "Your bishop pins White\u2019s bishop to the king, so it can\u2019t take your queen."], [14, "White protects the bishop, and you take it."], [16, "White takes back with the queen, and she leaves c1 alone. Checkmate! If the knight takes back instead, you win the rook on a1."]], won: "Checkmate on move eight. White\u2019s queen had to guard c1, and you made her leave.", dodge: "b1c3 f8b4 a1b1 b2a3", dodgeText: "White lets the knight protect everything. This is the right answer, and White is now much better. Pin the knight and bring your queen back to a3. That is the price of this opening.", also: {} },
+  { id: "fishing-pole", name: "The Fishing Pole", opening: "Ruy Lopez, Berlin", side: "black", risky: true, fell: 20, idea: "You leave a knight as bait, and your rook\u2019s file opens at White\u2019s king.", moves: "e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 e1g1 f6g4 h2h3 h7h5 h3g4 h5g4 f3e1 d8h4 f2f3 g4g3 d2d4 h4h2", mistake: 10, steps: [[7, "White castles early. Now you know where the king lives."], [8, "Your knight goes next to the king. White will want to chase it away."], [10, "You leave the knight there! If White takes it, your h-pawn takes back, and your rook gets an open file."], [11, "White takes the bait."], [12, "Now your rook on h8 looks straight down the h-file, and you attack the knight on f3."], [14, "Your queen joins the rook. You want checkmate on h1."], [16, "White makes a way out over f2. Your pawn closes it. Don\u2019t take on f3: closing the door is stronger."], [18, "Checkmate. Your pawn on g3 protects the queen and covers f2."]], won: "Checkmate. An open file next to the king is worth more than a knight.", dodge: "d2d3 f8c5", dodgeText: "White doesn\u2019t take and plays in the middle. Bring your bishop to c5 and look at f2. White is better now, because your knight and h-pawn have gone too far too early.", also: { "15": ["f8c5", "c6d4"], "17": ["h4h1", "e5d4", "a7a6", "g7g5", "f8c5"], d1: ["g4f6", "d7d6", "a7a6", "f8e7", "a8b8"] } }
+];
+
+// ../src/traps-core.js
+var FREE_PER_SIDE = 5;
+var trapById = (id) => traps_data_default.find((t) => t.id === id);
+var trapsOf = (side) => traps_data_default.filter((t) => t.side === side);
+var trapOpen = (t, pro) => pro || trapsOf(t.side).indexOf(t) < FREE_PER_SIDE;
+
 // ../src/school-core.js
 var T = "Tactics";
 var O = "Openings";
@@ -2943,6 +2973,33 @@ function islandsWon(wins, have = 0) {
   return n;
 }
 
+// ../src/year-data.js
+var FIRST_YEAR = 2026;
+var DAY2 = 864e5;
+var STANDARD = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+var EXTRA = (f) => `CASE WHEN json_valid(extra) THEN json_extract(extra, '$.${f}') END`;
+var GAME = `variant, preset, player_color, start_fen, moves, result, termination, ply_count, ${EXTRA("opponent")} AS friend, ${EXTRA("bot")} AS bot, ${EXTRA("story")} AS story`;
+var FAIR = `CASE WHEN extra LIKE '%rated":true%' THEN 2 WHEN extra LIKE '{"online":%' THEN 1 ELSE 0 END`;
+var BOT_ELO = `CASE WHEN preset = 'max' THEN 3200 WHEN preset LIKE 'e%' THEN CAST(substr(preset, 2) AS INTEGER) ELSE 0 END`;
+async function yearData(env, userId, year, tz) {
+  const from = Date.UTC(year, 0, 1) + tz * 6e4, to = Date.UTC(year + 1, 0, 1) + tz * 6e4;
+  const ask = (sql, table) => env.DB.prepare(sql.replace("$MINE", `FROM ${table} WHERE user_id = ?1 AND created_at >= ?2 AND created_at < ?3`)).bind(userId, from, to);
+  const [games2, puzzles, days, best, longest, starts] = await env.DB.batch([
+    ask(`SELECT COUNT(*) AS games, COALESCE(SUM(result = 'win'), 0) AS wins, COALESCE(SUM(result = 'win' AND termination LIKE '%checkmate%'), 0) AS mates,
+      COALESCE(SUM((ply_count + (player_color = 'white')) / 2), 0) AS moves $MINE`, "games"),
+    ask("SELECT COUNT(*) AS solved $MINE AND ok = 1", "puzzle_attempts"),
+    env.DB.prepare(`SELECT COUNT(*) AS days FROM (SELECT CAST((created_at - ?2) / ${DAY2} AS INTEGER) AS d FROM games WHERE user_id = ?1 AND created_at >= ?2 AND created_at < ?3
+      UNION SELECT CAST((created_at - ?2) / ${DAY2} AS INTEGER) FROM puzzle_attempts WHERE user_id = ?1 AND created_at >= ?2 AND created_at < ?3)`).bind(userId, from, to),
+    // Not from a position that was set up: mate in one from there is no win to remember.
+    ask(`SELECT ${GAME}, ${FAIR} AS fair $MINE AND result = 'win' AND variant != 'bughouse' AND (variant != 'standard' OR start_fen = '${STANDARD}')
+      ORDER BY fair DESC, ${BOT_ELO} DESC, COALESCE(termination LIKE '%checkmate%', 0) DESC, ply_count LIMIT 1`, "games"),
+    ask(`SELECT ${GAME} $MINE AND variant != 'bughouse' ORDER BY ply_count DESC, id DESC LIMIT 1`, "games"),
+    // The first 12 moves of each side: the page finds the names of the openings (games don't have them).
+    ask(`SELECT substr(moves, 1, 125) AS m, COUNT(*) AS n $MINE AND variant = 'standard' AND start_fen = '${STANDARD}' AND ply_count > 1 GROUP BY m ORDER BY MAX(id) DESC LIMIT 1000`, "games")
+  ]).then((rs) => rs.map((r) => r.results));
+  return { year, ...games2[0], solved: puzzles[0].solved, days: days[0].days, best: best[0] || null, longest: longest[0] || null, starts: starts.map((s) => [s.m, s.n]) };
+}
+
 // ../src/leagues.js
 var LEAGUES = [
   { name: "Bronze", id: "bronze", trophy: "bronze pawn", goal: 100 },
@@ -2955,7 +3012,7 @@ var POINTS = { win: 5, draw: 3, loss: 2, gamesADay: 5, minMoves: 5, puzzle: 1, p
 var FIRST_SEASON = "2026-12";
 var TABLE_ROWS = 50;
 var IST = 198e5;
-var DAY2 = 864e5;
+var DAY3 = 864e5;
 var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 function season(key) {
   const y = +key.slice(0, 4), m = +key.slice(5, 7) - 1;
@@ -2965,7 +3022,7 @@ function season(key) {
     name: `${MONTHS[m]} ${y}`,
     start: Date.UTC(y, m, 1) - IST,
     end: next.getTime() - IST,
-    lastDay: `${new Date(next.getTime() - DAY2).getUTCDate()} ${MONTHS[m]}`,
+    lastDay: `${new Date(next.getTime() - DAY3).getUTCDate()} ${MONTHS[m]}`,
     nextStart: `1 ${MONTHS[next.getUTCMonth()]}`,
     next: next.toISOString().slice(0, 7)
   };
@@ -2985,7 +3042,7 @@ async function ensureLeagueTables(env) {
   ]);
   ready = true;
 }
-var dayOf = (col) => `(${col} + ${IST}) / ${DAY2}`;
+var dayOf = (col) => `(${col} + ${IST}) / ${DAY3}`;
 var P = POINTS;
 var POINTS_SQL = `
   SELECT user_id, SUM(p) AS games, 0 AS puzzles, 0 AS daily FROM (
@@ -3094,11 +3151,11 @@ async function leaguePage(env, user, t) {
 }
 
 // ../src/dashboard.js
-var DAY3 = 864e5;
+var DAY4 = 864e5;
 var IST2 = 5.5 * 36e5;
 var indiaDay = (t) => new Date(t + IST2).toISOString().slice(0, 10);
 var COUNTS_TABLE = "CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))";
-var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "sprint", "survival", "gif", "win-picture", "first-puzzle-open", "first-puzzle"];
+var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "sprint", "survival", "gif", "win-picture", "year-picture", "first-puzzle-open", "first-puzzle"];
 async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -3106,10 +3163,10 @@ async function countUse(env, what) {
   return true;
 }
 var ONLINE = `extra LIKE '{"online":%'`;
-var GAME = `COUNT(DISTINCT CASE WHEN ${ONLINE} THEN substr(extra, 1, instr(extra, ',')) ELSE id END)`;
+var GAME2 = `COUNT(DISTINCT CASE WHEN ${ONLINE} THEN substr(extra, 1, instr(extra, ',')) ELSE id END)`;
 var COACH = `extra LIKE '%"bot":"coach"%'`;
 var BOT = `extra IS NOT NULL AND NOT (${ONLINE})`;
-var games = (where, done = "game") => ({ table: "games", where, count: GAME, done });
+var games = (where, done = "game") => ({ table: "games", where, count: GAME2, done });
 var FEATURES = [
   { name: "Play the bots", pages: ["/board"], ...games(`(extra IS NULL OR NOT (${ONLINE})) AND variant != 'bughouse' AND NOT COALESCE(${COACH}, 0)`), guests: "guest-game" },
   { name: "Chess variants", pages: [], ...games("variant NOT IN ('standard', 'bughouse')") },
@@ -3134,6 +3191,7 @@ var FEATURES = [
   { name: "What\u2019s my level?", pages: ["/level"] },
   { name: "Today\u2019s practice", pages: ["/training"], table: "training", t: "t", done: "practice started", plural: "practices started" },
   { name: "Chess school", pages: ["/school"], table: "school", t: "updated_at", done: "player learning", plural: "players learning" },
+  { name: "Opening traps", pages: ["/traps"], table: "traps_done", t: "t", done: "trap learned", plural: "traps learned" },
   { name: "Lessons", pages: ["/lessons"], table: "lesson_done", t: "created_at", done: "lesson finished", plural: "lessons finished" },
   { name: "Famous games", pages: ["/games", "/games/*"] },
   { name: "Endgames", pages: ["/endgames"], table: "endgame_stars", t: "t", done: "challenge passed", plural: "challenges passed" },
@@ -3146,6 +3204,7 @@ var FEATURES = [
   { name: "Game review", pages: [], table: "reviewed_games", t: "reviewed_at", done: "review" },
   { name: "GIF maker", pages: ["/gif"], everyone: "gif", done: "GIF" },
   { name: "Share a win", pages: [], everyone: "win-picture", done: "picture" },
+  { name: "Year in chess", pages: ["/year"], everyone: "year-picture", done: "picture" },
   { name: "Database", pages: ["/database"] },
   { name: "Stats & badges", pages: ["/stats", "/achievements"] },
   { name: "Weekly report", pages: ["/report"] },
@@ -3156,8 +3215,8 @@ var FEATURES = [
 ];
 var FEATURE_OF_VISIT = `CASE WHEN path = '/' AND member > 0 THEN 0 ${FEATURES.flatMap((f, i) => f.pages.map((p) => p.endsWith("*") ? `WHEN path LIKE '${p.slice(0, -1)}%' THEN ${i}` : `WHEN path = '${p}' THEN ${i}`)).join(" ")} END`;
 async function dashboardData(env, days, withAdmins) {
-  const midnight = Math.floor((Date.now() + IST2) / DAY3) * DAY3 - IST2;
-  const from = midnight - (days - 1) * DAY3, before = from - days * DAY3;
+  const midnight = Math.floor((Date.now() + IST2) / DAY4) * DAY4 - IST2;
+  const from = midnight - (days - 1) * DAY4, before = from - days * DAY4;
   const rows = async (sql, ...args) => {
     try {
       return (await env.DB.prepare(sql).bind(...args).all()).results;
@@ -3172,25 +3231,25 @@ async function dashboardData(env, days, withAdmins) {
   const ACTIVE = [["games", "created_at"], ["puzzle_attempts", "created_at"], ["daily_puzzle", "t"], ["lesson_done", "created_at"], ["reviewed_games", "reviewed_at"], ["endgame_stars", "t"], ["vision_best", "t"]];
   const [signups, gameDays, visitDays, before1, before2, total, firsts, byFeature, pages, refs, counts, adminGames, active, activity] = await Promise.all([
     rows(`SELECT ${dayOf2("created_at")} AS day, COUNT(*) AS n FROM users WHERE created_at >= ? AND ${players("id")} GROUP BY day`, from),
-    rows(`SELECT ${dayOf2("created_at")} AS day, ${GAME} AS n FROM games WHERE created_at >= ? AND ${players()} GROUP BY day`, from),
+    rows(`SELECT ${dayOf2("created_at")} AS day, ${GAME2} AS n FROM games WHERE created_at >= ? AND ${players()} GROUP BY day`, from),
     // Visitors are only told apart within one day, so over several days this adds up the days.
     rows(`SELECT day, COUNT(*) AS n, SUM(views > 1) AS more FROM (SELECT ${dayOf2("t")} AS day, vid, COUNT(DISTINCT path) AS views FROM visits WHERE t >= ? AND ${seen} GROUP BY 1, vid) GROUP BY day`, from),
     rows(`SELECT COUNT(*) AS n FROM users WHERE created_at >= ? AND created_at < ? AND ${players("id")}`, before, from),
-    rows(`SELECT ${GAME} AS n FROM games WHERE created_at >= ? AND created_at < ? AND ${players()}`, before, from),
+    rows(`SELECT ${GAME2} AS n FROM games WHERE created_at >= ? AND created_at < ? AND ${players()}`, before, from),
     rows(`SELECT COUNT(*) AS n FROM users WHERE ${players("id")}`),
     rows("SELECT (SELECT MIN(created_at) FROM users) AS users, (SELECT MIN(t) FROM visits) AS visits"),
     rows(`SELECT ${FEATURE_OF_VISIT} AS f, COUNT(DISTINCT vid || day) AS n FROM visits WHERE t >= ? AND ${seen} GROUP BY f`, from),
     rows(`SELECT CASE WHEN path LIKE '/games/%' THEN '/games/\u2026' ELSE path END AS page, COUNT(*) AS views, COUNT(DISTINCT vid || day) AS visitors FROM visits WHERE t >= ? AND ${seen} GROUP BY page ORDER BY visitors DESC, views DESC LIMIT 60`, from),
     rows(`SELECT ref, COUNT(DISTINCT vid || day) AS visitors FROM visits WHERE t >= ? AND ${seen} AND ref IS NOT NULL GROUP BY ref ORDER BY visitors DESC LIMIT 15`, from),
     rows("SELECT day, what, n FROM feature_counts WHERE day >= ?", indiaDay(from)),
-    withAdmins ? [] : rows(`SELECT ${GAME} AS n FROM games WHERE created_at >= ? AND NOT (${players()})`, from),
+    withAdmins ? [] : rows(`SELECT ${GAME2} AS n FROM games WHERE created_at >= ? AND NOT (${players()})`, from),
     Promise.all(ACTIVE.map(([table, t]) => rows(`SELECT DISTINCT user_id FROM ${table} WHERE ${t} >= ? AND ${players()}`, from))),
     Promise.all(FEATURES.map((f) => f.table ? rows(`SELECT ${f.count || "COUNT(*)"} AS n, COUNT(DISTINCT ${f.user || "user_id"}) AS players FROM ${f.table} WHERE ${f.t || "created_at"} >= ? AND ${players(f.user)}${f.where ? ` AND (${f.where})` : ""}`, from) : []))
   ]);
   const counted = (what) => counts.reduce((sum, c) => sum + (c.what === what ? c.n : 0), 0);
   const on = (list, day) => list.find((r) => r.day === day) || {};
   const series = Array.from({ length: days }, (_, i) => {
-    const day = indiaDay(from + i * DAY3), v = on(visitDays, day);
+    const day = indiaDay(from + i * DAY4), v = on(visitDays, day);
     const guest = counts.find((c) => c.day === day && c.what === "guest-game");
     return { day, players: on(signups, day).n || 0, games: on(gameDays, day).n || 0, guestGames: guest ? guest.n : 0, visitors: v.n || 0, more: v.more || 0 };
   });
@@ -3563,11 +3622,11 @@ async function sendFriendRequest(env, user, other) {
   if (rel === "friend" || rel === "sent") return null;
   if (rel === "received") return acceptFriend(env, user, other);
   const n = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM friend_requests WHERE from_id = ?1 AND t > ?2) AS today,
-    (SELECT COUNT(*) FROM friends WHERE a_id = ?1 OR b_id = ?1) AS friends`).bind(user.id, t - DAY4).first();
+    (SELECT COUNT(*) FROM friends WHERE a_id = ?1 OR b_id = ?1) AS friends`).bind(user.id, t - DAY5).first();
   if (n.friends >= FRIENDS_MAX) return err(`You can have up to ${FRIENDS_MAX} friends.`, 409);
   if (n.today >= REQUESTS_A_DAY) return err("You\u2019ve sent a lot of friend requests today. Please try again tomorrow.", 429);
   await env.DB.prepare(`INSERT INTO friend_requests (from_id, to_id, t) VALUES (?1, ?2, ?3) ON CONFLICT (from_id, to_id) DO UPDATE SET t = excluded.t, cancelled = 0,
-    declined_at = CASE WHEN declined_at < ?4 THEN NULL ELSE declined_at END`).bind(user.id, other.id, t, t - REQUEST_AGAIN_DAYS * DAY4).run();
+    declined_at = CASE WHEN declined_at < ?4 THEN NULL ELSE declined_at END`).bind(user.id, other.id, t, t - REQUEST_AGAIN_DAYS * DAY5).run();
   return null;
 }
 async function acceptFriend(env, user, other) {
@@ -3617,7 +3676,7 @@ async function friendGames(env, userId) {
   await ensureExtraTables(env);
   const { results } = await env.DB.prepare(`SELECT c.game_id, c.from_id, c.declined_at, u.username, o.status, o.variant, o.base_ms, o.inc_ms
     FROM friend_challenges c JOIN online_games o ON o.id = c.game_id JOIN users u ON u.id = CASE WHEN c.from_id = ?1 THEN c.to_id ELSE c.from_id END AND u.disabled = 0
-    WHERE (c.from_id = ?1 OR c.to_id = ?1) AND ${ARE_FRIENDS_SQL} AND ((o.status = 'waiting' AND c.t > ?2) OR (o.status = 'active' AND o.updated_at > ?2)) ORDER BY c.t DESC LIMIT 50`).bind(userId, now() - DAY4).all();
+    WHERE (c.from_id = ?1 OR c.to_id = ?1) AND ${ARE_FRIENDS_SQL} AND ((o.status = 'waiting' AND c.t > ?2) OR (o.status = 'active' AND o.updated_at > ?2)) ORDER BY c.t DESC LIMIT 50`).bind(userId, now() - DAY5).all();
   const game = (g) => ({ id: g.game_id, name: g.username, variant: g.variant, base: g.base_ms, inc: g.inc_ms });
   return {
     challenges: results.filter((g) => g.status === "waiting" && (g.from_id === userId || !g.declined_at)).map((g) => ({ ...game(g), mine: g.from_id === userId })),
@@ -3632,7 +3691,7 @@ async function friendNews(env, userId) {
     env.DB.prepare(`SELECT c.game_id, u.username, o.status FROM friend_challenges c JOIN online_games o ON o.id = c.game_id
       JOIN users u ON u.id = CASE WHEN c.from_id = ?1 THEN c.to_id ELSE c.from_id END AND u.disabled = 0
       WHERE ${ARE_FRIENDS_SQL} AND c.t > ?2 AND ((c.to_id = ?1 AND c.declined_at IS NULL AND o.status = 'waiting')
-        OR (c.from_id = ?1 AND o.status = 'active' AND instr(o.moves, ' ') = 0 AND o.updated_at > ?3)) ORDER BY c.t DESC LIMIT 20`).bind(userId, now() - DAY4, now() - 36e5).all()
+        OR (c.from_id = ?1 AND o.status = 'active' AND instr(o.moves, ' ') = 0 AND o.updated_at > ?3)) ORDER BY c.t DESC LIMIT 20`).bind(userId, now() - DAY5, now() - 36e5).all()
   ]);
   const ready2 = results.find((r) => r.status === "active");
   return { friends: !!any.n, waiting: results.filter((r) => r.status === "waiting").map((r) => r.username), ready: ready2 ? { id: ready2.game_id, name: ready2.username } : null };
@@ -3646,7 +3705,7 @@ async function friendChallenge(request, env, user) {
   const rel = await relationTo(env, user.id, other.id);
   if (rel !== "friend") return err(rel === "blocked" ? `You blocked ${other.username}. Unblock them first.` : `${other.username} isn\u2019t in your friends list.`, 403);
   const { results } = await env.DB.prepare(`SELECT c.*, o.status, o.ver FROM friend_challenges c JOIN online_games o ON o.id = c.game_id
-    WHERE (c.from_id = ?1 OR (c.from_id = ?2 AND c.to_id = ?1)) AND c.t > ?3 ORDER BY c.t DESC`).bind(user.id, other.id, t - DAY4).all();
+    WHERE (c.from_id = ?1 OR (c.from_id = ?2 AND c.to_id = ?1)) AND c.t > ?3 ORDER BY c.t DESC`).bind(user.id, other.id, t - DAY5).all();
   const theirs = results.find((c) => c.from_id === other.id && c.status === "waiting" && !c.declined_at);
   if (theirs) return onlineAction(new Request(request.url), env, user, theirs.game_id, "join");
   const mine = results.filter((c) => c.from_id === user.id), open = mine.filter((c) => c.status === "waiting"), hour = mine.filter((c) => c.t > t - 36e5);
@@ -3672,8 +3731,8 @@ async function challengeOf(env, gameId) {
 }
 async function challengeCleanup(env) {
   await ensureSocialTables(env);
-  await cancelChallenges(env, "t < ?2", now() - DAY4);
-  await env.DB.prepare("DELETE FROM friend_challenges WHERE t < ?").bind(now() - 7 * DAY4).run();
+  await cancelChallenges(env, "t < ?2", now() - DAY5);
+  await env.DB.prepare("DELETE FROM friend_challenges WHERE t < ?").bind(now() - 7 * DAY5).run();
 }
 async function reportPlayer(request, env, user) {
   const b = await readJson(request);
@@ -3685,7 +3744,7 @@ async function reportPlayer(request, env, user) {
   if (note.length > 500) return err("Please keep the details under 500 characters.");
   await ensureSocialTables(env);
   const t = now();
-  const n = await env.DB.prepare("SELECT COUNT(*) AS today, COALESCE(SUM(target_id = ?2 AND done = 0 AND reason = ?4), 0) AS same FROM player_reports WHERE reporter_id = ?1 AND (t > ?3 OR (target_id = ?2 AND done = 0 AND reason = ?4))").bind(user.id, other.id, t - DAY4, b.reason).first();
+  const n = await env.DB.prepare("SELECT COUNT(*) AS today, COALESCE(SUM(target_id = ?2 AND done = 0 AND reason = ?4), 0) AS same FROM player_reports WHERE reporter_id = ?1 AND (t > ?3 OR (target_id = ?2 AND done = 0 AND reason = ?4))").bind(user.id, other.id, t - DAY5, b.reason).first();
   if (n.same) return err("You already reported this player for that. It\u2019s waiting to be looked at.", 409);
   if (n.today >= REPORTS_A_DAY) return err("You\u2019ve sent a lot of reports today. Please try again tomorrow.", 429);
   await env.DB.prepare("INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note) VALUES (?, ?, ?, ?, ?, ?)").bind(t, user.id, other.id, other.username, b.reason, note || null).run();
@@ -3788,6 +3847,7 @@ async function adminDeleteUser(env, admin, id) {
   await ensureLeagueTables(env);
   await ensureTraining(env);
   await ensureSchool(env);
+  await ensureTraps(env);
   await ensureStory(env);
   await ensureSurvival(env);
   await cancelChallenges(env, "from_id = ?2 OR to_id = ?2", uid);
@@ -3810,6 +3870,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare("DELETE FROM league_results WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM training WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM school WHERE user_id = ?").bind(uid),
+    env.DB.prepare("DELETE FROM traps_done WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM story WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM games WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM puzzle_survival WHERE user_id = ?").bind(uid),
@@ -3921,7 +3982,7 @@ async function userRating(env, userId) {
   const { results } = await env.DB.prepare(RATED_SQL + " AND user_id = ? ORDER BY created_at, id").bind(userId).all();
   return ratingFrom(results);
 }
-var DAY4 = 864e5;
+var DAY5 = 864e5;
 var GOALS = [
   { id: "game", label: "Finish a game", need: 1 },
   { id: "puzzles", label: "Solve 5 puzzles", need: 5 },
@@ -3933,7 +3994,7 @@ async function progress(env, user, url) {
 async function progressData(env, user, url) {
   let tz = parseInt(url.searchParams.get("tz") || "0", 10);
   if (!(tz >= -840 && tz <= 840)) tz = 0;
-  const dayOf2 = (t2) => Math.floor((Number(t2) - tz * 6e4) / DAY4);
+  const dayOf2 = (t2) => Math.floor((Number(t2) - tz * 6e4) / DAY5);
   const [gm, pz, rated] = await Promise.all([
     env.DB.prepare("SELECT created_at, result, variant, preset FROM games WHERE user_id = ?").bind(user.id).all(),
     env.DB.prepare("SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?").bind(user.id).all(),
@@ -4057,12 +4118,12 @@ async function progressData(env, user, url) {
       perDay[d2 - weekStart2].puzzles++;
     } else if (d2 >= prevStart) wk.prevPuzzles++;
   }
-  const weekMs = weekStart2 * DAY4 + tz * 6e4;
+  const weekMs = weekStart2 * DAY5 + tz * 6e4;
   wk.ratingChange = R.history.filter((h) => Number(h.t) >= weekMs).reduce((a, h) => a + h.d, 0);
   wk.ratedGames = R.history.filter((h) => Number(h.t) >= weekMs).length;
   wk.activeDays = perDay.filter((x) => x.games || x.puzzles).length;
   wk.topVariant = Object.entries(wk.variants).sort((a, b) => b[1] - a[1])[0] || null;
-  wk.perDay = perDay.map((x) => ({ games: x.games, puzzles: x.puzzles, weekday: new Date(x.day * DAY4 + 12 * 36e5).getUTCDay() }));
+  wk.perDay = perDay.map((x) => ({ games: x.games, puzzles: x.puzzles, weekday: new Date(x.day * DAY5 + 12 * 36e5).getUTCDay() }));
   delete wk.variants;
   return {
     streak,
@@ -4077,8 +4138,8 @@ async function progressData(env, user, url) {
   };
 }
 var DAILY_TABLE = "CREATE TABLE IF NOT EXISTS daily_puzzle (user_id INTEGER NOT NULL, day TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, day))";
-var dayNum = (key) => Math.floor(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10)) / DAY4);
-var validDay = (key) => /^\d{4}-\d{2}-\d{2}$/.test(key || "") && Math.abs(dayNum(key) - Math.floor(now() / DAY4)) <= 1;
+var dayNum = (key) => Math.floor(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10)) / DAY5);
+var validDay = (key) => /^\d{4}-\d{2}-\d{2}$/.test(key || "") && Math.abs(dayNum(key) - Math.floor(now() / DAY5)) <= 1;
 async function dailyStreak(env, userId, today) {
   await env.DB.prepare(DAILY_TABLE).run();
   const { results } = await env.DB.prepare("SELECT day FROM daily_puzzle WHERE user_id = ? ORDER BY day").bind(userId).all();
@@ -4162,8 +4223,8 @@ async function report(env, user, url) {
   if (!(tz >= -840 && tz <= 840)) tz = 0;
   const P2 = await progressData(env, user, url);
   const F = await featureStats(env, user.id);
-  const dayOf2 = (t) => Math.floor((Number(t) - tz * 6e4) / DAY4);
-  const today = dayOf2(Date.now()), weekMs = (today - 6) * DAY4 + tz * 6e4;
+  const dayOf2 = (t) => Math.floor((Number(t) - tz * 6e4) / DAY5);
+  const today = dayOf2(Date.now()), weekMs = (today - 6) * DAY5 + tz * 6e4;
   const [pz, ls, rv, mk, rated] = await Promise.all([
     env.DB.prepare("SELECT ok, rating_after, created_at FROM puzzle_attempts WHERE user_id = ? ORDER BY id").bind(user.id).all(),
     env.DB.prepare("SELECT lesson_id FROM lesson_done WHERE user_id = ? AND created_at >= ?").bind(user.id, weekMs).all(),
@@ -4488,7 +4549,7 @@ async function leaderboardsApi(env, user) {
     (async () => {
       await env.DB.prepare(DAILY_TABLE).run();
       return env.DB.prepare(`SELECT u.username, d.day FROM daily_puzzle d JOIN users u ON u.id = d.user_id
-        WHERE u.role != 'admin' AND u.disabled = 0 AND d.day >= ? ORDER BY u.username, d.day`).bind(new Date(Date.now() - 400 * DAY4).toISOString().slice(0, 10)).all();
+        WHERE u.role != 'admin' AND u.disabled = 0 AND d.day >= ? ORDER BY u.username, d.day`).bind(new Date(Date.now() - 400 * DAY5).toISOString().slice(0, 10)).all();
     })(),
     leaderboard(env).then((r) => r.json()),
     challengeApi(env, null).then((r) => r.json()).catch(() => null),
@@ -5170,7 +5231,7 @@ async function onlineView(env, g, user) {
   let room = await gameRoom(env, g.id);
   if (room) room = await inRoom(env, room.id, user.id) ? { id: room.id, name: room.name } : { id: null };
   const ch = g.status === "waiting" ? await challengeOf(env, g.id) : null;
-  const challenge = ch ? { to: ch.from_id === user.id ? ch.to_name : null, forYou: ch.to_id === user.id && !!ch.friends && ch.t > t - DAY4 } : null;
+  const challenge = ch ? { to: ch.from_id === user.id ? ch.to_name : null, forYou: ch.to_id === user.id && !!ch.friends && ch.t > t - DAY5 } : null;
   return {
     id: g.id,
     challenge,
@@ -5275,7 +5336,7 @@ async function onlineAction(request, env, user, id, action) {
     if (apart) return apart;
     const ch = await challengeOf(env, id);
     if (ch && ch.to_id !== user.id) return err("This challenge is for someone else.", 403);
-    if (ch && (!ch.friends || ch.t < now() - DAY4)) return err("This challenge has ended.", 409);
+    if (ch && (!ch.friends || ch.t < now() - DAY5)) return err("This challenge has ended.", 409);
     const seat = g.white_id ? { black_id: user.id } : { white_id: user.id };
     if (!await onlineUpdate(env, g, Object.assign({ status: "active" }, seat))) return err(ch ? "This challenge has ended." : "Someone else joined first.", 409);
     if (ch) await cancelChallenges(env, "from_id IN (?2, ?3)", ch.from_id, ch.to_id);
@@ -5426,10 +5487,10 @@ function roomName(v) {
 }
 function roomEnd(v) {
   const t = now();
-  if (v == null || v === "") return { at: t + ROOM_DAYS * DAY4 };
+  if (v == null || v === "") return { at: t + ROOM_DAYS * DAY5 };
   const at = Math.round(Number(v));
   if (!Number.isFinite(at) || at < t + 5 * 6e4) return { bad: err("Please choose an end date in the future.") };
-  if (at > t + ROOM_DAYS_MAX * DAY4) return { bad: err("A room can stay open for up to a year.") };
+  if (at > t + ROOM_DAYS_MAX * DAY5) return { bad: err("A room can stay open for up to a year.") };
   return { at };
 }
 function newRoomCode() {
@@ -5453,9 +5514,9 @@ async function roomCleanup(env) {
   await ensureRoomTables(env);
   const t = now();
   await env.DB.batch([
-    ...deleteRooms(env, "expires_at < ?2", t - ROOM_KEEP_DAYS * DAY4),
-    cancelRoomGames(env, "t < ?2").bind(t, t - DAY4),
-    env.DB.prepare("DELETE FROM room_wrong_codes WHERE t < ?").bind(t - DAY4)
+    ...deleteRooms(env, "expires_at < ?2", t - ROOM_KEEP_DAYS * DAY5),
+    cancelRoomGames(env, "t < ?2").bind(t, t - DAY5),
+    env.DB.prepare("DELETE FROM room_wrong_codes WHERE t < ?").bind(t - DAY5)
   ]);
   await tourCleanup(env);
 }
@@ -5503,7 +5564,7 @@ async function roomCreate(request, env, user) {
   if (nm.bad) return nm.bad;
   const end = roomEnd(b.expires);
   if (end.bad) return end.bad;
-  const n = await env.DB.prepare("SELECT COALESCE(SUM(expires_at > ?2), 0) AS open, COALESCE(SUM(created_at > ?3), 0) AS today FROM rooms WHERE creator_id = ?1").bind(user.id, t, t - DAY4).first();
+  const n = await env.DB.prepare("SELECT COALESCE(SUM(expires_at > ?2), 0) AS open, COALESCE(SUM(created_at > ?3), 0) AS today FROM rooms WHERE creator_id = ?1").bind(user.id, t, t - DAY5).first();
   if (n.open >= ROOMS_OPEN_MAX) return err(`You already have ${ROOMS_OPEN_MAX} rooms open. Delete one first.`, 409);
   if (n.today >= ROOMS_A_DAY) return err("You\u2019ve made a lot of rooms today. Please try again tomorrow.", 429);
   const id = newToken();
@@ -5517,7 +5578,7 @@ async function roomList(env, user) {
   await ensureRoomTables(env);
   const { results } = await env.DB.prepare(ROOM_SQL.replace("SELECT r.*,", `SELECT r.*, (SELECT MAX(id) FROM room_messages x WHERE x.room_id = r.id AND x.removed = 0) AS last_msg,
       (SELECT COUNT(*) FROM room_games g JOIN online_games o ON o.id = g.game_id WHERE g.room_id = r.id AND g.to_id = ?1 AND g.t > ?2 AND o.status = 'waiting'
-        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ?1 AND b.blocked_id = g.from_id)) AS challenges,`) + " WHERE m.removed = 0 ORDER BY r.expires_at < ?3, r.created_at DESC LIMIT 60").bind(user.id, now() - DAY4, now()).all();
+        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ?1 AND b.blocked_id = g.from_id)) AS challenges,`) + " WHERE m.removed = 0 ORDER BY r.expires_at < ?3, r.created_at DESC LIMIT 60").bind(user.id, now() - DAY5, now()).all();
   return json({ rooms: results.map((r) => ({ id: r.id, name: r.name, creator: r.creator, mine: r.creator_id === user.id, members: r.members, expires: r.expires_at, open: roomOpen(r), last: r.last_msg || 0, challenges: roomOpen(r) ? r.challenges : 0 })) });
 }
 async function roomView(env, r, user, after, fresh) {
@@ -5545,7 +5606,7 @@ async function roomView(env, r, user, after, fresh) {
     you: user.username,
     expires: r.expires_at,
     open: roomOpen(r),
-    deleted: r.expires_at + ROOM_KEEP_DAYS * DAY4,
+    deleted: r.expires_at + ROOM_KEEP_DAYS * DAY5,
     ...tours,
     ver: r.ver,
     redo: r.redo,
@@ -5554,7 +5615,7 @@ async function roomView(env, r, user, after, fresh) {
     players: here.map((p) => ({ name: p.username, creator: p.id === r.creator_id, blocked: iBlocked.has(p.id) })),
     removed: isCreator ? ppl.results.filter((p) => p.removed).map((p) => p.username) : [],
     messages: msgs.results.reverse().map((m) => ({ id: m.id, t: m.t, who: m.username, text: m.text, mine: m.user_id === user.id })),
-    challenges: roomOpen(r) ? games2.results.filter((g) => g.status === "waiting" && g.t > t - DAY4 && !apart.has(g.from_id) && names[g.from_id] && (g.from_id === user.id || !g.to_id || g.to_id === user.id)).map((g) => ({ ...game(g), from: names[g.from_id], to: g.to_id ? names[g.to_id] || null : null, mine: g.from_id === user.id })) : [],
+    challenges: roomOpen(r) ? games2.results.filter((g) => g.status === "waiting" && g.t > t - DAY5 && !apart.has(g.from_id) && names[g.from_id] && (g.from_id === user.id || !g.to_id || g.to_id === user.id)).map((g) => ({ ...game(g), from: names[g.from_id], to: g.to_id ? names[g.to_id] || null : null, mine: g.from_id === user.id })) : [],
     games: games2.results.filter((g) => g.status === "active" || g.status === "finished").slice(0, 20).map((g) => ({ ...game(g), status: g.status, result: g.result, white: g.white || "?", black: g.black || "?", mine: g.white_id === user.id || g.black_id === user.id }))
   };
 }
@@ -5584,7 +5645,7 @@ async function roomChallenge(env, r, user, b) {
   }
   const t = now();
   const n = await env.DB.prepare(`SELECT COALESCE(SUM(o.status = 'waiting'), 0) AS open, COALESCE(SUM(o.status = 'waiting' AND g.to_id IS ?3), 0) AS same, COALESCE(SUM(g.t > ?4), 0) AS lately
-    FROM room_games g JOIN online_games o ON o.id = g.game_id WHERE g.from_id = ?1 AND g.room_id = ?2 AND g.t > ?5`).bind(user.id, r.id, to ? to.id : null, t - 6e5, t - DAY4).first();
+    FROM room_games g JOIN online_games o ON o.id = g.game_id WHERE g.from_id = ?1 AND g.room_id = ?2 AND g.t > ?5`).bind(user.id, r.id, to ? to.id : null, t - 6e5, t - DAY5).first();
   if (n.same) return err("You already have a challenge waiting there.", 409);
   if (n.open >= ROOM_CHALLENGES_OPEN) return err("Wait for an answer to your other challenges first, or cancel one.", 409);
   if (n.lately >= 10) return err("That\u2019s a lot of challenges. Please wait a few minutes.", 429);
@@ -5602,7 +5663,7 @@ async function inRoom(env, roomId, userId) {
 async function roomGameRefusal(env, g, user) {
   const room = await gameRoom(env, g.id);
   if (!room) return null;
-  if (room.expires_at <= now() || room.t < now() - DAY4) return err("This challenge has ended.", 409);
+  if (room.expires_at <= now() || room.t < now() - DAY5) return err("This challenge has ended.", 409);
   if (!await inRoom(env, room.id, user.id) || room.to_id && room.to_id !== user.id) return err("This challenge is for someone else.", 403);
   return null;
 }
@@ -5619,7 +5680,7 @@ async function roomReport(env, r, user, b) {
   if (!m) return err("That message is no longer there.", 404);
   if (m.user_id === user.id) return err("You can\u2019t report yourself.");
   const t = now();
-  const n = await env.DB.prepare("SELECT COALESCE(SUM(t > ?2), 0) AS today, COALESCE(SUM(msg_id = ?3), 0) AS same FROM player_reports WHERE reporter_id = ?1").bind(user.id, t - DAY4, id).first();
+  const n = await env.DB.prepare("SELECT COALESCE(SUM(t > ?2), 0) AS today, COALESCE(SUM(msg_id = ?3), 0) AS same FROM player_reports WHERE reporter_id = ?1").bind(user.id, t - DAY5, id).first();
   if (n.same) return err("You already reported this message. It\u2019s waiting to be looked at.", 409);
   if (n.today >= REPORTS_A_DAY) return err("You\u2019ve sent a lot of reports today. Please try again tomorrow.", 429);
   const { results } = await env.DB.prepare("SELECT m.id, m.t, m.text, u.username FROM room_messages m LEFT JOIN users u ON u.id = m.user_id WHERE m.room_id = ? AND m.id <= ? ORDER BY m.id DESC LIMIT 6").bind(r.id, id).all();
@@ -6132,7 +6193,7 @@ async function teamAction(env, t, user, action, b) {
       if (!pairs.length) return err("These players can\u2019t be paired with each other.", 409);
       const ok = await env.DB.prepare("UPDATE tournaments SET status = 'playing', started_at = ? WHERE id = ? AND status = 'joining'").bind(now(), t.id).run();
       if (ok.meta.changes === 1) {
-        await env.DB.prepare("UPDATE team_battles SET ends_at = ? WHERE t_id = ?").bind(now() + t.days * DAY4, t.id).run();
+        await env.DB.prepare("UPDATE team_battles SET ends_at = ? WHERE t_id = ?").bind(now() + t.days * DAY5, t.id).run();
         await addTourGames(env, t, pairs);
       }
     }
@@ -6170,7 +6231,7 @@ async function tourCleanup(env) {
   const t = now();
   const { results } = await env.DB.prepare(`SELECT t.id, t.status, b.t_id AS battle FROM tournaments t LEFT JOIN team_battles b ON b.t_id = t.id LEFT JOIN rooms ra ON ra.id = t.room_id LEFT JOIN rooms rb ON rb.id = b.room_b
     WHERE t.room_id IS NOT NULL AND ((t.status = 'joining' AND (ra.expires_at < ?1 OR rb.expires_at < ?1 OR (b.t_id IS NOT NULL AND t.created_at < ?2)))
-      OR (t.status = 'playing' AND ((b.t_id IS NULL AND ra.expires_at < ?1) OR b.ends_at < ?1))) LIMIT 5`).bind(t, t - BATTLE_WAIT_DAYS * DAY4).all();
+      OR (t.status = 'playing' AND ((b.t_id IS NULL AND ra.expires_at < ?1) OR b.ends_at < ?1))) LIMIT 5`).bind(t, t - BATTLE_WAIT_DAYS * DAY5).all();
   for (const x of results) {
     const full = await loadTour(env, x.id);
     if (x.status === "joining") {
@@ -6670,7 +6731,7 @@ async function mistakesDelete(env, user, id) {
 var TRAINING_KEEP = 60;
 var TRAINING_KINDS = ["mistake", "again", "lesson", "puzzle", "opening"];
 var TRAINING_PARTS = ["review", "tactic", "finish"];
-var TRAINING_REST = 3 * DAY4;
+var TRAINING_REST = 3 * DAY5;
 var trainingTable = false;
 async function ensureTraining(env) {
   if (trainingTable) return;
@@ -6690,7 +6751,7 @@ async function trainingData(env, user, today) {
   const [st, themes, wrong, before, saved, reviewed] = await Promise.all([
     puzzleStats(env, user),
     env.DB.prepare("SELECT theme, played, solved FROM puzzle_theme_stats WHERE user_id = ?").bind(user.id).all(),
-    env.DB.prepare("SELECT puzzle_id AS id, rating_after AS near FROM puzzle_attempts WHERE user_id = ? AND ok = 0 AND created_at < ? ORDER BY id DESC LIMIT 60").bind(user.id, t - DAY4 / 2).all(),
+    env.DB.prepare("SELECT puzzle_id AS id, rating_after AS near FROM puzzle_attempts WHERE user_id = ? AND ok = 0 AND created_at < ? ORDER BY id DESC LIMIT 60").bind(user.id, t - DAY5 / 2).all(),
     env.DB.prepare("SELECT plan, results, t FROM training WHERE user_id = ? ORDER BY day DESC LIMIT ?").bind(user.id, TRAINING_KEEP).all(),
     env.DB.prepare("SELECT COUNT(*) AS n FROM mistakes WHERE user_id = ? AND due_at <= ? AND box < 5").bind(user.id, t).first(),
     env.DB.prepare("SELECT 1 FROM reviewed_games WHERE user_id = ? LIMIT 1").bind(user.id).first()
@@ -6738,7 +6799,7 @@ async function trainingStart(request, env, user) {
   await ensureTraining(env);
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO training (user_id, day, plan, results, t) VALUES (?, ?, ?, ?, ?)").bind(user.id, b.today, JSON.stringify(plan), "{}", now()),
-    env.DB.prepare("DELETE FROM training WHERE user_id = ? AND t < ?").bind(user.id, now() - TRAINING_KEEP * DAY4)
+    env.DB.prepare("DELETE FROM training WHERE user_id = ? AND t < ?").bind(user.id, now() - TRAINING_KEEP * DAY5)
   ]);
   return json(await trainingData(env, user, b.today));
 }
@@ -6887,6 +6948,25 @@ async function schoolStep(request, env, user) {
   }
   return err("Please try again.", 503);
 }
+var trapsTable = false;
+async function ensureTraps(env) {
+  if (trapsTable) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS traps_done (user_id INTEGER NOT NULL, trap TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, trap))").run();
+  trapsTable = true;
+}
+async function trapsData(env, user) {
+  await ensureTraps(env);
+  const [{ pro }, { results }] = await Promise.all([planOf(env, user), env.DB.prepare("SELECT trap FROM traps_done WHERE user_id = ?").bind(user.id).all()]);
+  return { pro, done: results.map((r) => r.trap).filter(trapById) };
+}
+async function trapsDone(request, env, user) {
+  const { ids } = await readJson(request), { pro } = await planOf(env, user);
+  const list = (Array.isArray(ids) ? ids.slice(0, 50) : []).map(trapById).filter((t) => t && trapOpen(t, pro));
+  if (!list.length) return err("That trap is not open.");
+  await ensureTraps(env);
+  await env.DB.batch(list.map((t) => env.DB.prepare("INSERT OR IGNORE INTO traps_done (user_id, trap, t) VALUES (?, ?, ?)").bind(user.id, t.id, now())));
+  return json(await trapsData(env, user));
+}
 var blindfoldTable = false;
 async function ensureBlindfold(env) {
   if (blindfoldTable) return;
@@ -7002,6 +7082,11 @@ async function handleApi(request, env, path) {
   if (path === "/api/lessons/done" && method === "GET") return lessonsDone(env, user);
   if (path === "/api/lessons/done" && method === "POST") return lessonDone(request, env, user);
   if (path === "/api/report" && method === "GET") return report(env, user, new URL(request.url));
+  if (path === "/api/year" && method === "GET") {
+    const q = new URL(request.url).searchParams, year = Number(q.get("year")), tz = parseInt(q.get("tz") || "0", 10);
+    if (!Number.isInteger(year) || year < FIRST_YEAR || year > (/* @__PURE__ */ new Date()).getUTCFullYear() + 1) return err("Bad year.");
+    return json({ name: user.username, ...await yearData(env, user.id, year, tz >= -840 && tz <= 840 ? tz : 0) });
+  }
   if (path === "/api/rating" && method === "GET") {
     const r = await userRating(env, user.id);
     delete r.history;
@@ -7041,6 +7126,8 @@ async function handleApi(request, env, path) {
   if (path === "/api/story" && method === "POST") return storyAdopt(request, env, user);
   if (path === "/api/school" && method === "GET") return json(await schoolData(env, user));
   if (path === "/api/school" && method === "POST") return schoolStep(request, env, user);
+  if (path === "/api/traps" && method === "GET") return json(await trapsData(env, user));
+  if (path === "/api/traps" && method === "POST") return trapsDone(request, env, user);
   if (path === "/api/training" && method === "GET") return json(await trainingData(env, user, new URL(request.url).searchParams.get("today")));
   if (path === "/api/training" && method === "POST") return trainingStart(request, env, user);
   if (path === "/api/training/step" && method === "POST") return trainingStep(request, env, user);
@@ -7150,7 +7237,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|import|ladder|lichess|practice|review|school|story|strength)=/;
 var GUEST_COOKIE = "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure";
-var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/coach", "/ladder", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/lessons", "/school", "/story", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/analysis"]);
+var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/coach", "/ladder", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/lessons", "/school", "/traps", "/story", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/analysis"]);
 var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
 var VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path TEXT NOT NULL, ref TEXT, vid TEXT NOT NULL, member INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL)";
 async function logVisit(request, env, url) {
@@ -7295,11 +7382,11 @@ async function recover(request, env) {
 }
 var IST_MS = 5.5 * 36e5;
 function weekStart(t = now()) {
-  const day = Math.floor((t + IST_MS) / DAY4), dow = (day + 3) % 7;
-  return (day - dow) * DAY4 - IST_MS;
+  const day = Math.floor((t + IST_MS) / DAY5), dow = (day + 3) % 7;
+  return (day - dow) * DAY5 - IST_MS;
 }
 async function weeklyLeaderboard(env) {
-  const start = weekStart(), end = start + 7 * DAY4;
+  const start = weekStart(), end = start + 7 * DAY5;
   const [games2, rated, pz] = await Promise.all([
     env.DB.prepare(`SELECT u.username, g.user_id, COUNT(*) AS games, SUM(g.result = 'win') AS wins, SUM(g.result = 'draw') AS draws, SUM(g.result = 'loss') AS losses
       FROM games g JOIN users u ON u.id = g.user_id WHERE g.created_at >= ? AND u.role != 'admin' AND u.disabled = 0 AND g.preset IS NOT NULL GROUP BY g.user_id`).bind(start).all(),
@@ -7418,7 +7505,7 @@ async function gotwCandidates(env, start, limit = 5) {
   const { results } = await env.DB.prepare(`SELECT g.id, g.preset, g.ply_count, g.created_at, g.player_color, g.termination, u.username, COALESCE(rc.brilliant, 0) AS brilliant
     FROM games g JOIN users u ON u.id = g.user_id JOIN feature_optin f ON f.user_id = g.user_id
     LEFT JOIN review_counts rc ON rc.game_id = g.id AND rc.user_id = g.user_id
-    WHERE g.created_at >= ? AND g.created_at < ? AND g.result = 'win' AND g.ply_count >= 20 AND g.extra LIKE '%"rated":true%' AND u.disabled = 0`).bind(start, start + 7 * DAY4).all();
+    WHERE g.created_at >= ? AND g.created_at < ? AND g.result = 'win' AND g.ply_count >= 20 AND g.extra LIKE '%"rated":true%' AND u.disabled = 0`).bind(start, start + 7 * DAY5).all();
   return results.map((r) => ({ ...r, score: (botElo(r.preset) || 0) + 150 * r.brilliant - r.ply_count })).sort((a, b) => b.score - a.score).slice(0, limit);
 }
 async function gotwGame(env, id) {
@@ -7445,7 +7532,7 @@ async function gotwGame(env, id) {
 async function gotwPick(env, start) {
   const have = await env.DB.prepare("SELECT game_id FROM gotw WHERE week_start = ?").bind(start).first();
   if (have) return have.game_id;
-  if (start + 7 * DAY4 > now()) return null;
+  if (start + 7 * DAY5 > now()) return null;
   const [top] = await gotwCandidates(env, start, 1);
   if (!top) return null;
   await env.DB.prepare("INSERT OR IGNORE INTO gotw (week_start, game_id, picked_by, t) VALUES (?, ?, 'auto', ?)").bind(start, top.id, now()).run();
@@ -7453,7 +7540,7 @@ async function gotwPick(env, start) {
 }
 async function gotwApi(env) {
   await ensureGotw(env);
-  const last = weekStart() - 7 * DAY4;
+  const last = weekStart() - 7 * DAY5;
   await gotwPick(env, last);
   const { results } = await env.DB.prepare("SELECT week_start, game_id FROM gotw ORDER BY week_start DESC LIMIT 12").all();
   const weeks = [];
@@ -7461,7 +7548,7 @@ async function gotwApi(env) {
     const g = await gotwGame(env, w.game_id);
     if (g) weeks.push({ start: w.week_start, game: g });
   }
-  return json({ weeks, thisWeekEnds: weekStart() + 7 * DAY4 }, 200, { "cache-control": "public, max-age=60" });
+  return json({ weeks, thisWeekEnds: weekStart() + 7 * DAY5 }, 200, { "cache-control": "public, max-age=60" });
 }
 async function featureOptin(request, env, user) {
   await ensureGotw(env);
@@ -7475,7 +7562,7 @@ async function featureOptin(request, env, user) {
 }
 async function adminGotw(request, env) {
   await ensureGotw(env);
-  const last = weekStart() - 7 * DAY4;
+  const last = weekStart() - 7 * DAY5;
   if (request.method === "POST") {
     const b = await readJson(request), id = parseInt(b.gameId, 10), start = parseInt(b.week, 10);
     if (![last, weekStart()].includes(start)) return err("You can pick for last week or this week.");
@@ -7837,6 +7924,7 @@ Allow: /lessons$
 Allow: /learning$
 Allow: /playing$
 Allow: /school$
+Allow: /traps$
 Allow: /story$
 Allow: /endgames$
 Allow: /endgames/tablebase$
@@ -7865,6 +7953,10 @@ Sitemap: ${url.origin}/sitemap-games.xml
 </urlset>
 `, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
     const clean = path.replace(/\.html$/, "").replace(/\/index$/, "/") || "/";
+    if (clean === "/year" && request.method === "GET") {
+      if (!env.DB) return noDbPage();
+      return await currentUser(request, env) ? page(env, request, "/year") : redirect("/login?next=/year");
+    }
     if (path === "/openings" || path === "/learn") return Response.redirect(new URL(path + "/", request.url).toString(), 301);
     if (/^\/g\/[A-Za-z0-9_-]{8,20}\.jpg$/.test(path) && request.method === "GET") return env.DB ? shareImage(env, path.slice(3, -4)) : noDbPage();
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === "GET") return env.DB ? sharePageWithPreview(await page(env, request, "/share"), env, path.slice(3), url.origin) : noDbPage();
@@ -7888,7 +7980,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
       const u = await currentUser(request, env);
       return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
     }
-    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/story" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/traps" || clean === "/story" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -7942,6 +8034,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/report") return page(env, request, "/report");
     if (clean === "/training") return page(env, request, "/training");
     if (clean === "/school") return page(env, request, "/school");
+    if (clean === "/traps") return page(env, request, "/traps");
     if (clean === "/pro") {
       const r = await page(env, request, "/pro");
       if (paymentsOn(env)) for (const h of ["Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy"]) r.headers.delete(h);

@@ -5,17 +5,17 @@ import { parseUci } from 'chessops/util';
 import { countUse } from './count-use.js';
 import { pieceImg, pieceSource, readSettings, BOARD_THEMES } from './style.js';
 
-const SITE = 'checkblitz.com';
-const W = 1080, H = 1350, X = 90, B = 900, Y = 236, SQ = B / 8;
+export const SITE = 'checkblitz.com', W = 1080, H = 1350; // the year picture (src/year-card.js) uses these too
+const X = 90, B = 900, Y = 236, SQ = B / 8;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-const loadImage = async src => {
+export const loadImage = async src => {
   const im = new Image();
   im.src = src;
   try { await im.decode(); return im; } catch (e) { return null; }
 };
 // The largest font (up to `size`) that fits the text in `room`; very long text is cut short.
-function write(g, text, x, y, room, weight, size, min = 26) {
+export function write(g, text, x, y, room, weight, size, min = 26) {
   for (; ; size -= 2) {
     g.font = `${weight} ${size}px ${FONT}`;
     if (g.measureText(text).width <= room || size <= min) break;
