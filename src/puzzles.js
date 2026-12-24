@@ -10,6 +10,7 @@ import { audioContext } from './sound.js';
 import { countUse } from './count-use.js';
 import { addDays, dayKey, hasBegun, puzzleOf } from './daily.js';
 import { carryOver } from './visitor.js';
+import { boardKeys, squareName } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -76,6 +77,53 @@ async function api(url, opt) {
   return r;
 }
 const post = (url, body) => api(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+// Results wait in this browser until the server has them, so one failed save doesn't lose a puzzle or a best score. The
+// server counts each of them once, also when it gets one twice. Returns the answer, or null when it is still waiting.
+const waitKey = () => 'cb-puzzles-unsaved-' + stats.user_id;
+const waiting = () => { try { return JSON.parse(localStorage.getItem(waitKey()) || '[]') || []; } catch (e) { return []; } };
+function keepWaiting(list) {
+  try { if (list.length) localStorage.setItem(waitKey(), JSON.stringify(list.slice(-100))); else localStorage.removeItem(waitKey()); } catch (e) {}
+}
+let waitTimer = 0, sending = false, waitWhy = '';
+let stale = false; // the account could not be loaded: the numbers on the page are not the player's
+const onTheWay = new Set();
+function showWaiting() {
+  const n = guest ? 0 : waiting().filter(x => !onTheWay.has(x.id)).length;
+  $('unsaved').hidden = !n;
+  if (n) $('unsaved').textContent = `Your last ${n === 1 ? 'result is' : n + ' results are'} not saved yet. ${waitWhy}`;
+}
+async function save(url, body) {
+  const item = { url, body, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };
+  keepWaiting([...waiting(), item]);
+  const r = await sendItem(item);
+  if (r) sendWaiting(); // it works again: also the ones from before
+  showWaiting();
+  return r;
+}
+async function sendItem(item) {
+  let r = null;
+  onTheWay.add(item.id);
+  try { r = await post(item.url, item.body); } catch (e) { waitWhy = e.message === 'login' ? 'You are logged out: log in again and it will be saved.' : 'Check your internet connection. Trying again…'; }
+  onTheWay.delete(item.id);
+  if (r && r.status >= 500) { r = null; waitWhy = 'Something went wrong on the server. Trying again…'; }
+  if (r) keepWaiting(waiting().filter(x => x.id !== item.id));
+  else if (!waitWhy.startsWith('You are logged out')) { clearTimeout(waitTimer); waitTimer = setTimeout(sendWaiting, 10000); }
+  return r;
+}
+async function sendWaiting() {
+  if (sending || guest) return;
+  sending = true;
+  let some = stale;
+  try { for (const item of waiting()) if (!onTheWay.has(item.id)) { if (!await sendItem(item)) break; some = true; } } finally { sending = false; }
+  showWaiting();
+  if (some) try { await loadMe(); renderStats(); survivalTop(); loadDailyStreak(); } catch (e) { if (stale) { clearTimeout(waitTimer); waitTimer = setTimeout(sendWaiting, 10000); } }
+}
+window.addEventListener('online', () => { if (stats && !guest) sendWaiting(); });
+async function loadMe() {
+  const r = await api('/api/puzzles/me'); if (!r.ok) throw new Error('not loaded');
+  const j = await r.json();
+  stats = j.stats; stale = false; for (const r of j.recent || []) recent.add(r.id);
+}
 
 // ---------------------------------------------------------------- state
 let mode = 'rated';
@@ -176,6 +224,7 @@ function startPuzzle(pz, kind) {
 function playUci(u) {
   const m = normalizeMove(P.pos, parseUci(u));
   const cap = !!P.pos.board.get(m.to) && !isCastle(P.pos, m);
+  P.said = P.pos.turn === P.color ? '' : 'The other side played ' + makeSan(P.pos, m); // for screen readers
   P.pos.play(m); P.last = m;
   (cap ? sound.capture : sound.move)();
 }
@@ -266,7 +315,8 @@ async function report(ok) {
     return;
   }
   try {
-    const r = await post('/api/puzzles/result', { id: pz.id, band: pz.band, ok });
+    const r = await save('/api/puzzles/result', { id: pz.id, band: pz.band, ok });
+    if (!r) { const d = $('my-delta'); d.textContent = 'not saved yet'; d.className = 'delta muted small'; return; }
     const j = await r.json();
     if (r.status === 402) { $('limit-box').innerHTML = limitHtml('puzzle', { used: j.used, limit: j.max }); return; }
     if (!r.ok) return;
@@ -397,11 +447,13 @@ async function nextPuzzle() {
 }
 
 // ---------------------------------------------------------------- Puzzle Sprint
-let rushBusy = false;
+let rushBusy = false, rushAsk = 0, rushBegan = 0;
 async function rushStart() {
-  if (rushBusy) return; // a second tap would use another of today's goes
+  if (rushBusy || Date.now() - rushBegan < 700) return; // the second tap of a double tap would use another of today's goes
+  // "Restart" ends a run, so it asks for a second tap.
+  if (rush && !rush.over && !rushAsk) { rushAsk = setTimeout(() => { rushAsk = 0; render(); }, 4000); rushBegan = Date.now(); render(); return; }
   rushBusy = true;
-  if (rush) { clearInterval(rush.timer); rush.over = true; }
+  rushLeave();
   try {
     if (!await gate('rush', Date.now().toString(36) + Math.random().toString(36).slice(2, 6))) { rush = null; $('rush-top').hidden = true; return; }
   } finally { rushBusy = false; }
@@ -409,10 +461,33 @@ async function rushStart() {
   $('limit-box').innerHTML = '';
   const mins = $('rush-mode').value === '5' ? 5 : 3;
   rush = { mode: String(mins), end: Date.now() + mins * 60000, score: 0, strikes: 0, used: new Set(), over: false, timer: null };
+  rushBegan = Date.now();
   rush.timer = setInterval(rushTick, 100);
   $('rush-marks').innerHTML = '';
-  rushTick();
+  rushTick(); render();
+  // On a phone Start is far below the board.
+  const on = $('status').getBoundingClientRect(), low = $('board').getBoundingClientRect().bottom;
+  if (on.top < 50 || low > window.innerHeight) window.scrollTo(0, on.top + window.scrollY - 60);
   rushNext(rush);
+}
+// Stops a run that is still going (another tab, or Restart): what was reached still counts.
+function rushLeave() {
+  clearTimeout(rushAsk); rushAsk = 0;
+  if (!rush || rush.over) return;
+  clearInterval(rush.timer); rush.timer = null; rush.over = true;
+  if (P && P.kind === 'rush') P.done = true;
+  rushSave(rush);
+}
+// Saves the score of a run that ended. Returns true if it is the player's best one.
+async function rushSave(run) {
+  countUse('sprint');
+  const col = run.mode === '5' ? 'rush5_best' : 'rush3_best', best = !stale;
+  if (!(run.score > (stats[col] || 0))) return false; // nothing would change
+  stats[col] = run.score; renderStats();
+  if (guest) { try { localStorage.setItem('cb-guest-puzzles', JSON.stringify(stats)); } catch (e) {} return true; }
+  const r = await save('/api/puzzles/rush', { mode: run.mode, score: run.score });
+  if (r) loadLeaderboard();
+  return best;
 }
 // run: the Sprint this puzzle is for. It may have been restarted since.
 async function rushNext(run) {
@@ -452,19 +527,15 @@ function rushMiss() {
   const run = rush; setTimeout(() => rushNext(run), 700);
 }
 async function rushEnd(why) {
-  rush.over = true; clearInterval(rush.timer); rush.timer = null;
+  const run = rush;
+  rush.over = true; clearInterval(rush.timer); rush.timer = null; clearTimeout(rushAsk); rushAsk = 0;
   closePromotion();
-  countUse('sprint');
   if (P) P.done = true;
   busy = false;
   rushTick();
   setStatus('neutral', `${why} You scored ${rush.score}.`);
   render();
-  try {
-    const r = await post('/api/puzzles/rush', { mode: rush.mode, score: rush.score });
-    const j = await r.json();
-    if (r.ok) { stats.rush3_best = j.stats.rush3_best; stats.rush5_best = j.stats.rush5_best; renderStats(); loadLeaderboard(); if (j.best === rush.score && rush.score > 0) setStatus('good', `${why} You scored ${rush.score} — a new personal best! 🏆`); }
-  } catch (e) {}
+  if (await rushSave(run) && rush === run && mode === 'rush') setStatus('good', `${why} You scored ${run.score} — a new personal best! 🏆`);
 }
 
 // ---------------------------------------------------------------- Puzzle Survival
@@ -557,7 +628,7 @@ async function survivalFinish(s) {
   stats.survival_best = s.score;
   survivalTop();
   if (guest) { try { localStorage.setItem('cb-guest-puzzles', JSON.stringify(stats)); } catch (e) {} return; }
-  try { await post('/api/puzzles/survival', { score: s.score }); loadLeaderboard(); } catch (e) {}
+  if (await save('/api/puzzles/survival', { score: s.score })) loadLeaderboard();
 }
 // "Start over" ends a run, so it asks for a second tap.
 function survivalRestart() {
@@ -624,7 +695,7 @@ async function dailySolved(day) {
     try { localStorage.setItem(GUEST_DAILY, JSON.stringify(days.slice(-400))); } catch (e) {}
     dailyInfo = localStreak(days, today); renderDailyStreak(day === today); return;
   }
-  try { const r = await post('/api/puzzles/daily', { today: day, solved: true }); if (r.ok && day !== today) loadDailyStreak(); else if (r.ok) { dailyInfo = await r.json(); renderDailyStreak(true); } } catch (e) {}
+  try { const r = await save('/api/puzzles/daily', { today: day, solved: true }); if (r && r.ok && day !== today) loadDailyStreak(); else if (r && r.ok) { dailyInfo = await r.json(); renderDailyStreak(true); } } catch (e) {}
 }
 
 
@@ -856,7 +927,8 @@ function render() {
     if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
     frag.appendChild(d);
   }
-  board.replaceChildren(frag);
+  keys.draw(frag, flipped, sq => squareName(sq, pos && pos.board.get(sq)) + (sq === selected ? ' · picked up' : targets.has(sq) ? ' · can move here' : sq === hintSq ? ' · hint' : ''));
+  keys.say(P && P.said || '');
   if (P) maybeAnimate(board, P.last, flipped, (P.id || '') + ':' + (P.idx || 0) + ':' + (P.last ? P.last.from + '-' + P.last.to : ''));
   $('side-dot').style.background = P ? (P.color === 'white' ? '#f2f2f2' : '#222') : 'transparent';
   const live = P && !P.done;
@@ -872,7 +944,7 @@ function render() {
   }
   $('mk-delete').hidden = !P || P.kind !== 'mistake';
   $('b-analyse').hidden = !P || !P.done || (run && !(P.kind === 'survival' && P.failed));
-  $('rush-start').textContent = rush && !rush.over ? 'Restart' : 'Start';
+  $('rush-start').textContent = rushAsk ? 'Tap again to restart' : rush && !rush.over ? 'Restart' : 'Start';
   let info = '';
   if (P && P.kind === 'mistake') {
     const d = new Date(P.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -890,7 +962,7 @@ function render() {
 }
 function renderStats() {
   if (!stats) return;
-  $('my-rating').textContent = Math.round(stats.rating);
+  $('my-rating').textContent = stale ? '—' : Math.round(stats.rating);
   $('s-played').textContent = stats.played;
   $('s-solved').textContent = stats.played ? Math.round(100 * stats.solved / stats.played) + '%' : '—';
   $('s-streak').textContent = stats.streak;
@@ -916,7 +988,9 @@ async function loadLeaderboard() {
 function lbTab(w) { $('lb-week').classList.toggle('on', w); $('lb-all').classList.toggle('on', !w); $('lb-weekbox').hidden = !w; $('lb-allbox').hidden = w; }
 let closePromotion = () => {}; // when the time runs out while choosing
 function askPromotion(color) {
-  return new Promise(res => {
+  const byKeys = keys.active(); // chosen with the keyboard: go to the window with it, and back afterwards
+  return new Promise(fin => {
+    const res = r => { if (byKeys) keys.focus(); fin(r); };
     const row = $('promo-row');
     row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(color, r)}')" aria-label="${r}"></button>`).join('');
     $('promo').hidden = false;
@@ -924,6 +998,7 @@ function askPromotion(color) {
     closePromotion = () => done(null);
     for (const b of row.querySelectorAll('button')) b.onclick = () => done(b.dataset.r);
     $('promo-cancel').onclick = () => done(null);
+    if (byKeys) row.firstChild.focus();
   });
 }
 
@@ -945,18 +1020,25 @@ function squareAt(x, y) {
   return s ? parseSquare(s.dataset.sq) : undefined;
 }
 let press = null;
+let keys = null; // the board for the keyboard and screen readers (board-keys.js)
+// A square was tapped or chosen with the keyboard. Returns true if it picked a piece up.
+function choose(sq) {
+  if (selected !== null && targets.has(sq)) { tryMove(targets.get(sq)); return false; }
+  const p = P.pos.board.get(sq);
+  if (!p || p.color !== P.color) { selected = null; targets = new Map(); render(); return false; }
+  selected = sq; targets = computeTargets(sq); wrongSqs = null;
+  render();
+  return true;
+}
 function setupInput() {
   const board = $('board');
+  keys = boardKeys(board, sq => { if (canMove()) choose(sq); });
   board.addEventListener('pointerdown', e => {
     if (!canMove()) return;
     const sq = squareAt(e.clientX, e.clientY);
     if (sq === undefined) return;
-    if (selected !== null && targets.has(sq)) { e.preventDefault(); tryMove(targets.get(sq)); return; }
-    const p = P.pos.board.get(sq);
-    if (!p || p.color !== P.color) { selected = null; targets = new Map(); render(); return; }
-    e.preventDefault();
-    selected = sq; targets = computeTargets(sq); wrongSqs = null;
-    render();
+    if (targets.has(sq) || (P.pos.board.get(sq) || {}).color === P.color) e.preventDefault();
+    if (!choose(sq)) return;
     const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
     const size = board.getBoundingClientRect().width / 8;
     press = { sq, x: e.clientX, y: e.clientY, ghost: null, size, img: pcEl && pcEl.style.backgroundImage };
@@ -994,10 +1076,14 @@ function setMode(m) {
     $('t-' + t).classList.toggle('on', t === m);
     $('side-' + t).hidden = t !== m;
   }
-  if (m !== 'rush' && rush && rush.timer) { clearInterval(rush.timer); rush.over = true; }
+  const left = m !== 'rush' && rush && !rush.over ? rush : null;
+  if (left) { rushLeave(); left.left = true; }
   $('rush-top').hidden = m !== 'rush' || !rush;
   if (m !== 'survival') $('survival-top').hidden = true;
-  if (m === 'rush') { P = null; setStatus('neutral', 'Press Start when you are ready.'); render(); return; }
+  if (m === 'rush') {
+    if (rush && !rush.over) return; // its own tab again: the run goes on
+    P = null; setStatus('neutral', (rush && rush.left ? `You left your last Sprint with ${rush.score} solved. ` : '') + 'Press Start when you are ready.'); render(); return;
+  }
   if (m !== 'battle') { $('battle-top').hidden = true; if (battle) { clearTimeout(battle.poll); clearInterval(battle.tick); battle = null; } }
   if (m === 'battle') { if (!battle) { P = null; setStatus('neutral', guest ? 'Sign up free to battle a friend.' : 'Make a battle link and send it to a friend.'); render(); } return; }
   if (m === 'survival') { survivalOpen(); return; }
@@ -1007,13 +1093,17 @@ async function boot() {
   setupInput();
   render();
   try {
-    let j = await (await api('/api/puzzles/me')).json();
-    if (await carryOver()) j = await (await api('/api/puzzles/me')).json();
-    stats = j.stats; recent = new Set((j.recent || []).map(r => r.id));
+    await loadMe();
+    if (await carryOver()) await loadMe();
+    sendWaiting();
   } catch (e) {
-    guest = true; // or no internet: then nothing is said about logging in
+    // No internet or a server error: a player stays a player, so what they do now waits for their account and isn't
+    // mixed up with a visitor's.
+    let me = ''; try { me = localStorage.getItem('cb-owner') || ''; } catch (e2) {}
+    guest = e.message === 'login' || !me;
     stats = { rating: 1200, played: 0, solved: 0, streak: 0, best_streak: 0, rush3_best: 0, rush5_best: 0, survival_best: 0 };
-    try { Object.assign(stats, JSON.parse(localStorage.getItem('cb-guest-puzzles') || '{}')); } catch (e2) {}
+    if (!guest) { stats.user_id = +me; stale = true; waitTimer = setTimeout(sendWaiting, 10000); }
+    else try { Object.assign(stats, JSON.parse(localStorage.getItem('cb-guest-puzzles') || '{}')); } catch (e2) {}
     const l = document.getElementById('nv-login'); if (l && e.message === 'login') l.hidden = false;
   }
   renderStats();

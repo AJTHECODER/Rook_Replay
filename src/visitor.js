@@ -15,6 +15,8 @@ export async function carryOver() {
     send.owner = localStorage.getItem('cb-owner') || '';
     const r = await fetch('/api/visitor', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(send) });
     if (!r.ok || !(await r.json()).ok) return false;
+    // Their best Sprint scores go the way any Sprint score goes.
+    for (const mode of ['3', '5']) if (puzzles[`rush${mode}_best`] > 0) await fetch('/api/puzzles/rush', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, score: puzzles[`rush${mode}_best`] }) }).catch(() => {});
     for (const k of [LADDER_KEY, 'cb-guest-daily', 'cb-guest-puzzles']) localStorage.removeItem(k);
     return true;
   } catch (e) { return false; }
