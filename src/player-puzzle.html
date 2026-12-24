@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fffaf0">
+<title>CheckBlitz · Chess puzzle</title>
+<!--HEAD-->
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; font:17px/1.5 var(--body); }
+main { max-width:1000px; margin:0 auto; padding:24px 20px; } [hidden] { display:none !important; }
+h1 { font-size:clamp(30px, 4.4vw, 44px); margin:0; } h2 { font-size:28px; line-height:1.1; margin:0; } p { margin:0 0 12px; }
+.muted { color:var(--muted); } .small { font-size:15px; }
+.panel { background:var(--panel); border-radius:22px; box-shadow:0 5px 0 var(--edge); padding:22px; }
+button, .btn { font:800 17px/1.2 var(--head); color:var(--text); background:var(--panel2); border:0; border-radius:99px; padding:12px 20px; min-height:46px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; }
+button.primary, .btn.primary { font-size:19px; padding:12px 26px; } button:disabled { opacity:.45; cursor:default; }
+button.link { background:none; padding:0; min-height:32px; color:var(--accent); }
+.row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+.play { display:grid; grid-template-columns:minmax(0, 540px) minmax(0, 1fr); gap:24px; align-items:start; } #board { width:100%; max-width:calc(100vh - 150px); min-width:min(100%, 280px); margin:0 auto; }
+#board .mp-board { border-radius:14px; box-shadow:0 5px 0 var(--edge); } #board .mp-sq { border-radius:0; min-height:0; }
+.panel h1 { font-size:32px; overflow-wrap:anywhere; } .by { margin:0 0 4px; color:var(--muted); } .task { font-size:20px; font-weight:800; margin:4px 0 14px; }
+.status { min-height:52px; font-weight:700; } .status.good { color:var(--good); } .status.bad { color:var(--bad); }
+.foot { text-align:center; margin:18px 0 0; } .foot button { font-size:15px; } .foot a { font-size:15px; }
+.gone { text-align:center; padding:50px 0; }
+dialog { width:min(420px, calc(100vw - 24px)); border:0; border-radius:18px; padding:20px; background:var(--panel); color:var(--text); } dialog::backdrop { background:rgba(0,0,0,.55); } dialog h2 { font-size:22px; margin:0 0 10px; }
+dialog label { display:block; font-weight:800; margin:10px 0 4px; } dialog select, dialog textarea { width:100%; font-size:16px; } dialog .check { font-weight:500; } dialog .row { margin-top:14px; } .msg { color:var(--bad); font-weight:700; margin-top:8px; }
+@media (max-width:760px) { main { padding:12px; } .play { grid-template-columns:minmax(0, 1fr); gap:12px; } #board { max-width:none; } .panel { padding:16px; } .panel h1 { font-size:26px; } .task { margin-bottom:8px; } .status { min-height:26px; } }
+</style>
+</head>
+<body>
+<main id="root"><!--CONTENT--></main>
+<script>/*__APP__*/</script>
+</body>
+</html>
