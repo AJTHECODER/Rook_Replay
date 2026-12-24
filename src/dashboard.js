@@ -96,7 +96,8 @@ export async function dashboardData(env, days, withAdmins) {
   const players = (col = 'user_id') => withAdmins ? '1' : `${col} NOT IN (SELECT id FROM users WHERE role = 'admin')`;
   const seen = withAdmins ? '1' : 'member < 2';
   const dayOf = t => `date((${t} + ${IST}) / 1000, 'unixepoch')`;
-  const ACTIVE = [['games', 'created_at'], ['puzzle_attempts', 'created_at'], ['daily_puzzle', 't'], ['lesson_done', 'created_at'], ['reviewed_games', 'reviewed_at'], ['endgame_stars', 't'], ['vision_best', 't']];
+  const ACTIVE = [['games', 'created_at'], ['puzzle_attempts', 'created_at'], ['daily_puzzle', 't'], ['lesson_done', 'created_at'], ['reviewed_games', 'reviewed_at'], ['endgame_stars', 't'], ['vision_best', 't'],
+    ['school', 'updated_at'], ['traps_done', 't'], ['training', 't'], ['guess_games', 't'], ['story', 'updated_at'], ['player_puzzles', 'created_at']];
 
   const [signups, gameDays, visitDays, before1, before2, total, firsts, byFeature, pages, refs, counts, adminGames, active, activity] = await Promise.all([
     rows(`SELECT ${dayOf('created_at')} AS day, COUNT(*) AS n FROM users WHERE created_at >= ? AND ${players('id')} GROUP BY day`, from),
