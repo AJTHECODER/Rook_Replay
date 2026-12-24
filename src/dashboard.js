@@ -32,6 +32,7 @@ const FEATURES = [
   { name: 'Your coach', pages: ['/coach'], ...games(`${BOT} AND ${COACH}`) },
   { name: 'Bot ladder', pages: ['/ladder'] },
   { name: 'Story mode', pages: ['/story'], table: 'story', t: 'updated_at', done: 'player winning islands', plural: 'players winning islands' },
+  { name: 'Play a legend', pages: ['/legends'] },
   { name: 'Find my Elo', pages: ['/find-my-elo'], ...games(`extra LIKE '%"find":{%'`) },
   { name: 'Play a friend', pages: ['/play', '/play/*'], ...games(ONLINE) },
   { name: 'Rooms', pages: ['/rooms', '/rooms/*', '/room/*'] },

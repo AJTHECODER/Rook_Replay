@@ -46,6 +46,7 @@ export const SIDES = {
         ['/board', '🤖', 'Play a bot'],
         ['/find-my-elo', '🪞', 'Find my Elo'],
         ['/story', '⛵', 'Story mode'],
+        ['/legends', '🎩', 'Play a legend'],
         ['/ladder', '🪜', 'Bot ladder'],
         ['/challenge', '🏁', 'Weekly challenge'],
         ['/bughouse', '♞', 'Bughouse'],
