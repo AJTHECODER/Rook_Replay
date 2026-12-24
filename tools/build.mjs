@@ -117,6 +117,8 @@ await page('year.js', 'year.html', 'year.html');
 await page('school.js', 'school.html', 'school.html');
 await page('guess.js', 'guess.html', 'guess.html');
 await page('traps.js', 'traps.html', 'traps.html');
+await page('puzzle-maker.js', 'puzzle-maker.html', 'puzzle-maker.html');
+await page('player-puzzle.js', 'player-puzzle.html', 'player-puzzle.html'); // /p/<id>
 await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');
 await page('post.js', 'post.html', 'post.html'); // /admin/puzzle
