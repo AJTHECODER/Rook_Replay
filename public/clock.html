@@ -38,7 +38,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 // comes, it is put away under cb-kept-<account>, and it is back when that player returns.
 (function () {
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best']; // only kept in the browser: the player's own copy comes back over a visitor's
-  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles', 'rook-replay-analysis', 'chess960-vs-stockfish-v1']);
   // Returns true if another player's progress was put away.
   window.cbPlayer = function (id) {

@@ -34,7 +34,7 @@ section a:hover { background:var(--panel2); } section .ic { flex:none; width:26p
 // comes, it is put away under cb-kept-<account>, and it is back when that player returns.
 (function () {
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best']; // only kept in the browser: the player's own copy comes back over a visitor's
-  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles', 'rook-replay-analysis', 'chess960-vs-stockfish-v1']);
   // Returns true if another player's progress was put away.
   window.cbPlayer = function (id) {
@@ -287,7 +287,7 @@ html:is([lang="hi"], [lang="ta"]) .btn { white-space:normal; text-align:center; 
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=d5cb2adf11"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=af2cf0d171"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=3c0f9a5954"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=a2ebbf9244"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -558,7 +558,7 @@ html:is([lang="hi"], [lang="ta"]) .btn { white-space:normal; text-align:center; 
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on neither side, such as the profile, keep the side the player was on last.
-  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/find-my-elo","/story","/legends","/ladder","/challenge","/bughouse","/play","/clubs","/rooms","/tournaments","/holiday","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/puzzle-maker","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/find-my-elo","/story","/legends","/ladder","/challenge","/bughouse","/play","/clubs","/rooms","/tournaments","/holiday","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/puzzle-maker","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
   // The board also opens games that belong to School: a coach, a stop on the school map, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
@@ -740,7 +740,7 @@ html:is([lang="hi"], [lang="ta"]) .btn { white-space:normal; text-align:center; 
 
 <main>
 <header><div><h1>School</h1><p class="lead">Pick something to learn or practise.</p></div><a class="btn primary school" href="/school">🏫 School map</a></header>
-<div class="groups"><section><h2>Learn</h2><a href="/lessons"><span class="ic">🎓</span>Lessons</a><a href="/coach"><span class="ic">🧑‍🏫</span>Your coach</a><a href="/level"><span class="ic">📏</span>What’s my level?</a></section>
+<div class="groups"><section><h2>Learn</h2><a href="/lessons"><span class="ic">🎓</span>Lessons</a><a href="/mates"><span class="ic">♚</span>Checkmate patterns</a><a href="/coach"><span class="ic">🧑‍🏫</span>Your coach</a><a href="/level"><span class="ic">📏</span>What’s my level?</a></section>
 <section><h2>Practise</h2><a href="/training"><span class="ic">🗓️</span>Today’s practice</a><a href="/puzzles?mode=mistakes"><span class="ic">🧠</span>My mistakes</a><a href="/puzzles?mode=themes"><span class="ic">🎯</span>Puzzles by theme</a><a href="/blindfold"><span class="ic">🙈</span>Blindfold training</a><a href="/vision"><span class="ic">👀</span>Vision trainer</a><a href="/coords"><span class="ic">📍</span>Coordinates trainer</a></section>
 <section><h2>Openings and endgames</h2><a href="/traps"><span class="ic">🪤</span>Opening traps</a><a href="/repertoire"><span class="ic">📚</span>Opening repertoire</a><a href="/opening-quiz"><span class="ic">❓</span>Opening quiz</a><a href="/endgames"><span class="ic">♔</span>Endgames</a><a href="/endgames/tablebase"><span class="ic">📖</span>Perfect endgames</a></section>
 <section><h2>Study</h2><a href="/analysis"><span class="ic">🔬</span>Analysis board</a><a href="/board?explorer=1"><span class="ic">📂</span>Import a game</a><a href="/games"><span class="ic">🏛️</span>Famous games</a><a href="/games/guess"><span class="ic">🤔</span>Guess the move</a><a href="/database"><span class="ic">🗄</span>Database</a><a href="/report"><span class="ic">📊</span>Weekly report</a></section></div>
