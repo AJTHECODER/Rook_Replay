@@ -79,15 +79,16 @@ test('the pawn in Lasker’s trap can become a knight, and the game can go on ag
   await expect(page.locator('#board .sq[data-sq="h4"] .pc')).toBeVisible();
 });
 
-test('ten traps are free, and Pro opens the rest', async ({ page }) => {
+test('ten traps are free, and Pro opens the rest', async ({ page, friend }) => {
   await newAccount(page, { free: true });
   await open(page, 'opera');
   await expect(page.locator('.next')).toContainText('This trap is part of Pro');
   for (const name of ['With White', 'With Black']) { await button(page, name).click(); await expect(page.locator('.list button')).toHaveCount(10); await expect(page.locator('.list button', { hasText: 'Pro' })).toHaveCount(5); }
   expect((await page.request.post('/api/traps', { data: { ids: ['opera'] } })).ok()).toBe(false);
-  await newAccount(page);
-  await open(page, 'opera');
-  await expect(page.locator('h1')).toHaveText('Morphy’s opera trap');
+  // In a browser of its own: a page starts again when another player logs in on it.
+  await newAccount(friend);
+  await open(friend, 'opera');
+  await expect(friend.locator('h1')).toHaveText('Morphy’s opera trap');
 });
 
 test('every trap can be played to the end, both ways', async ({ page }) => {

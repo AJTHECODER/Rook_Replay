@@ -92,6 +92,7 @@ export default {
   'Credits': 'Crediti',
 
   // School list
+  'Checkmate patterns': 'Schemi di matto',
   'Opening traps': 'Trappole d’apertura',
   'Learn chess: lessons, practice, openings and endgames · CheckBlitz': 'Impara gli scacchi: lezioni, esercizi, aperture e finali · CheckBlitz',
   'Pick something to learn or practise.': 'Scegli che cosa imparare o ripassare.',
@@ -142,6 +143,7 @@ export default {
   'Puzzle Survival': 'Sopravvivenza',
   'Puzzle battle': 'Duello di problemi',
   'Daily puzzle': 'Problema del giorno',
+  'Make a puzzle': 'Crea un problema',
   'Winners': 'Vincitori',
   'Leaderboards': 'Classifiche',
   'Season leagues': 'Leghe stagionali',
@@ -548,6 +550,7 @@ export default {
   'King reached the 8th rank': 'Il re ha raggiunto l’ottava traversa',
   'Variant win': 'Vittoria secondo la variante',
   'Nice game! Make a free account to save your games and get a rating.': 'Bella partita! Crea un account gratis per salvare le tue partite e avere un punteggio.',
+  'This is the strength of your next game.': 'Questa è la forza per la tua prossima partita.',
   'Game saved to your stats.': 'Partita salvata nelle tue statistiche.',
   'Rating {1=} → {2=}': 'Punteggio {1=} → {2=}',
   '{1=} rating {2=} → {3=}': 'Punteggio {1=} {2=} → {3=}',

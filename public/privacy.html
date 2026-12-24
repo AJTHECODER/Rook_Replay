@@ -18,6 +18,37 @@ h2 { font-size:20px; margin:30px 0 6px; }
 li { margin:5px 0; }
 </style>
 <script>
+// Whose progress this browser holds. Pages keep a copy of lessons, openings, the board and more in the browser, and send
+// it to whoever is logged in, so on a shared phone or computer it must not reach the next player. cb-owner is the
+// account it belongs to ('' for a visitor: their progress goes along when they log in or sign up). When someone else
+// comes, it is put away under cb-kept-<account>, and it is back when that player returns.
+(function () {
+  var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best']; // only kept in the browser: the player's own copy comes back over a visitor's
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+    'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles', 'rook-replay-analysis', 'chess960-vs-stockfish-v1']);
+  // Returns true if another player's progress was put away.
+  window.cbPlayer = function (id) {
+    try {
+      var L = localStorage, was = L.getItem('cb-owner') || '', kept = {}, i, k, v;
+      id = String(id || '');
+      if (was === id) return false;
+      if (was) {
+        for (i = 0; i < ALL.length; i++) { v = L.getItem(ALL[i]); if (v !== null) kept[ALL[i]] = v; }
+        L.setItem('cb-kept-' + was, JSON.stringify(kept));
+        for (i = 0; i < ALL.length; i++) L.removeItem(ALL[i]);
+      }
+      L.setItem('cb-owner', id);
+      if (id && (v = L.getItem('cb-kept-' + id))) {
+        kept = JSON.parse(v);
+        for (k in kept) if (FIRST.indexOf(k) >= 0 || L.getItem(k) === null) L.setItem(k, kept[k]);
+        L.removeItem('cb-kept-' + id);
+      }
+      return !!was;
+    } catch (e) { return false; }
+  };
+  // Just logged out (src/nav.html): done here, before anything on this page has read or written its copy.
+  try { if (localStorage.getItem('cb-logged-out')) { localStorage.removeItem('cb-logged-out'); window.cbPlayer(''); } } catch (e) {}
+})();
 // Site colours: day (default), night, or follow the device. Set from the 🎨 menu; saved in this browser.
 (function () {
   var t = 'light'; try { t = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}
@@ -243,6 +274,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   <li><b>Reports about players:</b> if you report a player, we keep who you reported, the reason, anything you write, and that it came from you. Only the people who run the site see it, and the player isn't told.</li>
   <li><b>Rooms:</b> the rooms you make or join, who is in them, and what you write in their group chat. Everyone in a room can see its chat. A room and its chat are deleted 7 days after the room ends, or straight away if the person who made it deletes it. The chat isn't part of our backups. Results of room tournaments and team battles are kept after the room is gone, for the players who took part. In a team battle, the people in both rooms can see the usernames of both teams. If someone reports a message, the people who run the site get a copy of it and the few messages before it, and the copy is kept with the report.</li>
   <li><b>Clubs:</b> clubs work like rooms, but they don't end. We keep the clubs you make, join or ask to join, and what you write in their chat. Everyone in a club sees who is in it, its chat, and the league points its best players made this month. Someone with a club's link sees its name, badge, what it's about, who leads it and how many people are in it, but not who they are. The people who lead a club see who asks to join. Club messages are deleted after 90 days, and straight away if the club is deleted. If someone reports a club, the people who run the site get its name and what it says about itself.</li>
+  <li><b>Puzzles you make:</b> the puzzles you make with the puzzle maker, their names, and how many times each one was tried and solved, but not by whom. Anyone who has a puzzle's link can see it and your username. You can delete your puzzles at any time. If someone reports a puzzle, the people who run the site get its name and can take it off.</li>
   <li><b>Error reports:</b> if part of the site goes wrong in your browser, the error message, the page and your browser's name are sent to us so we can fix it. These reports are deleted after 30 days.</li>
   <li><b>Backups:</b> copies of the database are kept for up to about 6 months, so nothing is lost if something breaks.</li>
   <li><b>Sign-up limit:</b> to stop spam accounts, we keep a one-way code of the network address used to create an account, for two days.</li>

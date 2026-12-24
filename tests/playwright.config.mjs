@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const port = 8799;
+const port = Number(process.env.TEST_PORT) || 8799; // TEST_PORT: to run two copies side by side
 export default defineConfig({
   testDir: '.',
   timeout: 60_000,
