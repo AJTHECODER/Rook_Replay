@@ -142,7 +142,7 @@ test('clubs are safe: kind names, limits, and reports reach the admin', async ({
   expect(await refused(bob, c.url + '/report', { reason: 'other' })).toBe(409);
   await page.goto('/admin');
   await page.evaluate(() => { window.confirm = () => true; });
-  const report = page.locator('#rep-list .msg', { hasText: 'Odd club' });
+  const report = page.locator('#rep-list .msg', { hasText: ann.name });
   await expect(report).toContainText('Something odd');
   await report.getByRole('button', { name: 'Delete the club' }).dispatchEvent('click');
   await expect(report).toContainText('the club is gone');
