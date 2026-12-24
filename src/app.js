@@ -28,7 +28,9 @@ import { audioContext } from './sound.js';
 import { countUse } from './count-use.js';
 import { renameGame } from './rename-game.js';
 import { openWinCard } from './win-card.js';
+import { tooManyPieces } from './moves.js';
 import { newSaveKey } from './save-key.js';
+import { keepGame, dropGame, sending, countLadderWin, sendUnsaved } from './unsaved.js';
 import { boardKeys, squareName } from './board-keys.js';
 import { pgnLetters } from './pgn-letters.js';
 import { boardAfter, premoveTargets, makePremove, promotes, playable, markPremoves, premoveNote } from './premoves.js';
@@ -643,7 +645,7 @@ function load() {
     const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
     if (!s || typeof s.startFen !== 'string') return false;
     const variant = VARIANTS[s.variant] ? s.variant : (s.posId === 518 ? 'standard' : 'chess960');
-    positionFromFen(s.startFen, VARIANTS[variant].rules);
+    if (tooManyPieces(positionFromFen(s.startFen, VARIANTS[variant].rules).board) && VARIANTS[variant].engine === 'sf') return false; // Stockfish can't start from it
     if (s.customOpening && s.customOpening.id) addCustomOpening(s.customOpening);
     Object.assign(state, {
       variant, posId: s.posId, startFen: s.startFen, moves: Array.isArray(s.moves) ? s.moves : [],
@@ -1339,7 +1341,7 @@ function computeTargets(sq) {
     for (const [to, move] of [...map]) {
       if (isCastle(pos, move)) {
         const landing = (squareFile(to) > squareFile(sq) ? 6 : 2) + squareRank(sq) * 8;
-        if (!map.has(landing)) map.set(landing, move);
+        if (landing !== sq && !map.has(landing)) map.set(landing, move); // in Chess960 the king can already be there: then only the rook
       }
     }
   }
@@ -1504,11 +1506,11 @@ function bfPeek() {
   clearTimeout(peekTimer);
   peekTimer = setTimeout(() => { peek = false; render(); }, PEEK_MS);
 }
-async function bfRecord() {
+// The result is counted by the server when it saves the game (saveGame in worker.js), so it can't get lost or count twice.
+function bfRecord() {
   if (!state.bf || state.bf.recorded || !derived.outcome || human()) return;
   state.bf.recorded = true; save();
   const o = derived.outcome, result = !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss';
-  try { await fetch('/api/blindfold/result', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ level: state.bf.level, result }) }); } catch (e) {}
   flash(result === 'win' ? `⭐ You beat blindfold level ${state.bf.level}!` : `Blindfold level ${state.bf.level}: ${result === 'draw' ? 'draw' : 'lost'}. Here is the real board.`);
 }
 // The Blindfold button: one tap hides every piece and opens the move box; tap again to see the board.
@@ -1630,6 +1632,7 @@ function customFen(text) {
   try {
     const setup = parseFen(String(text || '').trim()).unwrap();
     const pos = setupPosition('chess', setup).unwrap();
+    if (tooManyPieces(pos.board)) return { error: 'That position has too many pieces: a side can only have more queens, rooks, bishops or knights than at the start by promoting pawns.' };
     if (pos.isEnd()) return { error: 'That position is already over (checkmate, stalemate or no pieces to mate with).' };
     return { fen: makeFen(pos.toSetup()), turn: pos.turn };
   } catch (e) { return { error: 'That FEN isn’t a legal chess position. Check it and try again.' }; }
@@ -1735,6 +1738,7 @@ function undo() {
     if (won && !state.saveFailed) state.endedAs = 'win';
     else if (state.saveFailed || state.endedAs !== 'win') {
       endNo++;
+      if (state.saveFailed && state.saveKey) dropGame(state.saveKey);
       state.endedAs = state.saveFailed ? null : derived.outcome.winner ? 'loss' : 'draw';
       state.saved = state.saveFailed = false; state.savedId = null;
       if (!won) state.saveKey = null; // a win that may have reached the server after all keeps its key, so it can't count twice
@@ -1766,9 +1770,18 @@ function coachIdea(uci) {
   const p = pos.board.get(m.from), target = pos.board.get(m.to);
   const after = pos.clone(); after.play(normalizeMove(pos, m));
   const piece = ROLE_WORD[p ? p.role : 'pawn'];
+  const rules = VARIANTS[state.variant].rules, end = after.outcome();
   if (after.isCheckmate()) return `There's a checkmate! Look at your ${piece}.`;
+  if (end && end.winner === pos.turn) return `You can win right now! Look at your ${piece}.`;
+  if (rules === 'antichess') return target || p && p.role === 'pawn' && squareFile(m.from) !== squareFile(m.to) ? `You have to take when you can. Look for a capture with your ${piece}.`
+    : `You win by losing all your pieces. Think about a move with your ${piece}.`;
   if (target && target.color !== pos.turn && p && !(p.role === 'king' && target.role === 'rook')) return `You can win material — look for a capture with your ${piece}.`;
   if (after.isCheck()) return `Look for a check with your ${piece}.`;
+  if (p && p.role === 'king' && !target) {
+    const far = sq => Math.max(Math.abs(squareFile(sq) - 3.5), Math.abs(squareRank(sq) - 3.5));
+    if (rules === 'racingkings' && squareRank(m.to) > squareRank(m.from)) return 'It is a race: bring your king closer to the 8th rank.';
+    if (rules === 'kingofthehill' && far(m.to) < far(m.from)) return 'Bring your king closer to the centre.';
+  }
   const hang = hangingMap(pos, pos.turn);
   if (hang.size) {
     let worst = null; for (const [sq, h] of hang) if (!worst || h.gain > worst.gain) worst = { sq, gain: h.gain };
@@ -1813,18 +1826,20 @@ async function hint() {
   render();
 }
 
+// g.date: when it was played, as a time or as a PGN date ('1992.??.??'). Left out: now.
 function pgnFor(g) {
-  const d = new Date();
-  const date = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+  const d = new Date(typeof g.date === 'number' ? g.date : Date.now());
+  const date = typeof g.date === 'string' ? g.date : `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
   const sf = `Stockfish (${DIFFICULTY[g.preset] ? DIFFICULTY[g.preset].label : 'Stockfish'})`;
   const res = resultString(g.outcome);
   const headers = [
-    ['Event', g.event || 'Casual Game vs Stockfish'], ['Site', 'CheckBlitz'], ['Date', date], ['Round', '?'],
+    ['Event', g.event || (g.names ? 'Casual game' : 'Casual Game vs Stockfish')], ['Site', 'CheckBlitz'], ['Date', date], ['Round', '?'],
     ['White', g.names ? g.names.white : g.player === 'white' ? g.you : sf], ['Black', g.names ? g.names.black : g.player === 'black' ? g.you : sf],
     ['Result', res],
   ];
-  const tcDef = TIME_CONTROLS[g.tc];
+  const tcDef = TIME_CONTROLS[g.tc], own = /^(\d+(?:\.\d+)?)\+(\d+)$/.exec(g.tc || ''); // own: a saved custom clock, such as 7.5+4
   if (tcDef && tcDef.base) headers.push(['TimeControl', `${tcDef.base}+${tcDef.inc}`]);
+  else if (own && +own[1]) headers.push(['TimeControl', `${Math.round(own[1] * 60)}+${own[2]}`]);
   if (g.outcome && g.outcome.termination) headers.push(['Termination', g.outcome.termination]);
   if (g.variant === 'chess960') headers.push(['Variant', 'Chess960']);
   else if (VARIANTS[g.variant].pgn) headers.push(['Variant', VARIANTS[g.variant].pgn]);
@@ -1846,7 +1861,7 @@ function pgnText() {
     const whole = exploreSplit() === ex.line.length && ex.line.length === ex.game.length;
     const outcome = whole && ex.result ? { winner: ex.result === '1-0' ? 'white' : ex.result === '0-1' ? 'black' : null } : null;
     return pgnFor({ variant: state.variant, startFen: state.startFen, player: 'white', preset: null, tc: 'none', outcome, history: lr.history,
-      opening: null, names: ex.names, event: ex.event || 'Explorer' });
+      opening: null, names: ex.names, event: ex.event || 'Explorer', date: ex.date || NO_DATE });
   }
   const op = openingById(state.opening);
   return pgnFor({ variant: state.variant, startFen: state.startFen, player: state.player, preset: state.preset, tc: state.tc,
@@ -1980,38 +1995,50 @@ function guestMode() {
 }
 async function saveGameToServer() {
   const o = derived.outcome, no = gameNo, end = endNo, here = () => gameNo === no && endNo === end;
-  // Not saved: say so and offer another try. A game still on the board is also tried again when the page opens.
+  if (!state.saveKey) { state.saveKey = newSaveKey(); save(); }
+  const key = state.saveKey, ladder = !!ladderCleanWin();
+  // Not saved: say so and offer another try. The game is kept (unsaved.js) and tried again when the page opens.
   const failed = why => {
-    if (gameNo === no && !derived.outcome) { state.saved = state.saveFailed = false; state.endedAs = null; save(); } // taken back meanwhile: the next ending is saved
-    if (!here() || !derived.outcome) { flash(`Your last game was not saved. ${why}`, false, 6000); return; }
-    state.saveFailed = true; save();
+    sending.delete(key);
+    if (gameNo === no && !derived.outcome) { // taken back meanwhile: the next ending is saved
+      dropGame(key); state.saved = state.saveFailed = false; state.endedAs = null; save();
+      flash(`Your last game was not saved. ${why}`, false, 6000); return;
+    }
+    if (!here()) { flash(`Your last game is not saved yet. ${why}`, false, 6000); return; }
+    state.saveFailed = true; save(); render();
     flash(`This game is not saved yet. ${why} <button id="save-again" style="margin-left:6px">Try again</button>`, true, 20000);
     $('save-again').onclick = () => { $('flash').hidden = true; if (here() && derived.outcome) saveGameToServer(); };
   };
-  if (!state.saveKey) { state.saveKey = newSaveKey(); save(); }
   // Read now: by the time we know who is playing, another game may be on the board.
   const op = openingById(state.opening), gameNow = () => ({
     key: state.saveKey, variant: state.variant, pos_id: state.variant === 'chess960' ? state.posId : null, start_fen: state.startFen,
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op ? op.name : null, pgn: pgnText(),
-    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, find: state.find ? state.find.rec : undefined }),
+    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, find: state.find ? state.find.rec : undefined, bf: state.bf ? state.bf.level : undefined }),
   });
   let body = gameNow();
+  sending.add(key);
+  if (me || meUnknown) keepGame({ key, ladder, data: JSON.stringify(body) });
   if (meUnknown) {
     const again = state.saveFailed;
     await setupUserBar(); // this also saves a game that could not be saved before
     if (meUnknown) { failed('Check your internet connection.'); return; }
     if (me && again) return;
+    if (!me) dropGame(key);
     if (here() && derived.outcome) body = gameNow(); // now with the player's name
   }
-  if (!me) { countUse('guest-game'); if (state.find) return; if (state.school) render(); flash('Nice game! Make a free account to save your games and get a rating.'); return; }
+  if (!me) { sending.delete(key); countUse('guest-game'); if (state.find) return; if (state.school) render(); flash('Nice game! Make a free account to save your games and get a rating.'); return; }
   try {
-    const data = JSON.stringify(body), r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: data, keepalive: data.length < 60000 }); // keepalive: also when the page is closed right after the last move (browsers allow it up to 64 KB)
+    const data = JSON.stringify(body);
+    keepGame({ key, data, who: String(me.id) });
+    const r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: data, keepalive: data.length < 60000 }); // keepalive: also when the page is closed right after the last move (browsers allow it up to 64 KB)
     if (r.ok) {
       const j = await r.json().catch(() => ({}));
+      sending.delete(key);
+      if (j.id && ladder) keepGame({ key, win: j.id }); else dropGame(key);
       if (here()) { state.savedId = j.id || null; state.saveFailed = false; save(); }
-      if (j.id && here() && ladderCleanWin()) ladderReport(j.id);
+      if (j.id && ladder) ladderReport(key, j.id, here);
       if (here() && (state.school || STORY[state.story])) render();
       if (j.id && settings.autoReview !== false && !state.find && derived.outcome && !review && !STORY[state.story]) setTimeout(() => { if (!review && state.savedId === j.id && derived.outcome === o) { // not if the last move was taken back
          autoReviewing = true; $('review-btn').click(); } }, 1600);
@@ -2029,6 +2056,19 @@ async function saveGameToServer() {
   } catch (e) { failed('Check your internet connection.'); }
 }
 
+// Games that couldn't be saved before, from this page or an earlier one.
+async function sendKept() {
+  const done = await sendUnsaved(me.id);
+  if (!done.length) return;
+  const mine = done.find(g => g.key === state.saveKey);
+  if (mine && derived.outcome) {
+    state.savedId = mine.id; state.saveFailed = false; save();
+    if (ladderCleanWin() && !mine.refused) ladderClimbed(state.ladder);
+  }
+  flash(done.length === 1 ? 'Your unsaved game is saved now.' : 'Your unsaved games are saved now.');
+  loadMyRating(); loadProgress(); render();
+}
+
 let flashTimer = null;
 function flash(msg, html = false, ms = 2800) {
   const el = $('flash'); if (html) el.innerHTML = msg; else el.textContent = msg; el.hidden = false;
@@ -2037,6 +2077,7 @@ function flash(msg, html = false, ms = 2800) {
 
 // ---------------------------------------------------------------- explorer (import a PGN and explore it)
 let pgnChoices = [];
+const NO_DATE = '????.??.??', yearDate = y => (y ? NO_DATE.replace('????', y) : NO_DATE);
 const cleanComment = c => c.replace(/\[%[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
 // PGN text -> [{ variant, startFen, moves, notes, names, event, result, error? }]
 function gamesFromPgn(text) {
@@ -2050,6 +2091,7 @@ function gamesFromPgn(text) {
     const start = startingPosition(h);
     if (start.isErr) { out.push({ names, event, error: 'this variant or starting position is not supported' }); continue; }
     const pos = start.value;
+    if (pos.rules === 'chess' && tooManyPieces(pos.board)) { out.push({ names, event, error: 'its starting position has too many pieces' }); continue; }
     const vh = (h.get('Variant') || '').toLowerCase();
     let variant = pos.rules === 'chess' ? (vh.includes('960') || vh.includes('fischer') ? 'chess960' : 'standard')
       : Object.keys(VARIANTS).find(k => VARIANTS[k].rules === pos.rules);
@@ -2066,7 +2108,8 @@ function gamesFromPgn(text) {
       pos.play(m);
     }
     if (!moves.length && !h.get('FEN')) { out.push({ names, event, error: bad ? `“${bad}” is not a legal move` : 'no moves found' }); continue; }
-    out.push({ variant, startFen, moves, notes, intro: pre, names, event, result, warning: bad ? `stopped at an illegal move (${bad})` : null });
+    const day = h.get('UTCDate') || h.get('Date');
+    out.push({ variant, startFen, moves, notes, intro: pre, names, event, date: /^[\d?]{4}\.[\d?]{2}\.[\d?]{2}$/.test(day || '') ? day : yearDate(parseInt(day, 10)), result, warning: bad ? `stopped at an illegal move (${bad})` : null });
   }
   return out;
 }
@@ -2077,7 +2120,7 @@ function openExplorer(g) {
     variant: g.variant, posId: g.variant === 'chess960' ? -1 : 518, startFen: g.startFen, moves: [], player: 'white', flipped: false,
     tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: true, savedId: null, saveKey: null, saveFailed: false, endedAs: null, mode: 'explore', customOpening: null,
     bf: null, odds: 'none', bot: null, ladder: null, school: false, story: null, legend: null, find: null,
-    explore: { names: g.names, event: g.event || '', result: g.result || null, game: g.moves.slice(), notes: (g.notes || []).slice(), intro: g.intro || '', line: g.moves.slice(), idx: 0 },
+    explore: { names: g.names, event: g.event || '', date: g.date || null, result: g.result || null, game: g.moves.slice(), notes: (g.notes || []).slice(), intro: g.intro || '', line: g.moves.slice(), idx: 0 },
   });
   gameNo++; coachPending = null; $('coach').hidden = true;
   fillBots($('bot').value); syncNew(); // the game that was on is gone, and with it the choice to play the same boss again
@@ -2121,12 +2164,27 @@ function closeExplorer() {
   if (review) exitReview(true);
   startGame(state.variant === 'chess960' || state.variant === 'standard' ? 'standard' : state.variant, 518, 'white', { mode: 'engine' });
 }
+let exFrom = null; // where the keyboard was before the import window opened
 function showExplorerDialog() {
+  exFrom = document.activeElement;
   $('ex-dialog').hidden = false;
   $('ex-games').hidden = true; $('ex-msg').textContent = '';
   $('ex-text').focus();
 }
-function closeExplorerDialog() { const d = document.getElementById('ex-dialog'); if (d) d.hidden = true; }
+function closeExplorerDialog() {
+  const d = document.getElementById('ex-dialog'); if (!d || d.hidden) return;
+  d.hidden = true;
+  if (exFrom && exFrom.isConnected) exFrom.focus({ preventScroll: true });
+}
+// The keyboard stays in the import window while it is open, and Escape closes it.
+function explorerKeys(e) {
+  if (e.key === 'Escape') { e.preventDefault(); closeExplorerDialog(); return; }
+  if (e.key !== 'Tab') return;
+  const stops = [...$('ex-dialog').querySelectorAll('textarea, input, button')].filter(x => x.getClientRects().length), last = stops[stops.length - 1];
+  if (!stops.includes(document.activeElement)) { e.preventDefault(); stops[0].focus(); }
+  else if (e.shiftKey && document.activeElement === stops[0]) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); stops[0].focus(); }
+}
 function loadPgnText(text) {
   const msg = $('ex-msg');
   let list;
@@ -2153,7 +2211,7 @@ async function exploreDbGame(id) {
     for (const san of g.moves.split(' ')) { const m = parseSan(pos, san); if (!m) break; ucis.push(makeUci(m)); pos.play(m); }
     history.replaceState(null, '', '/board');
     openExplorer({ variant: 'standard', startFen: STANDARD_FEN, moves: ucis, notes: [], names: { white: (g.white || 'White') + (g.white_elo ? ` (${g.white_elo})` : ''), black: (g.black || 'Black') + (g.black_elo ? ` (${g.black_elo})` : '') },
-      event: [g.event, g.year].filter(Boolean).join(' '), result: ['1-0', '0-1', '1/2-1/2'].includes(g.result) ? g.result : null });
+      event: [g.event, g.year].filter(Boolean).join(' '), date: yearDate(g.year), result: ['1-0', '0-1', '1/2-1/2'].includes(g.result) ? g.result : null });
   } catch (e) { flash('Could not open that game.'); }
 }
 
@@ -2711,7 +2769,7 @@ async function startReview(g, opts = {}) {
       });
       let bestSan = null;
       if (a.best && a.best !== h.uci) { const bm = engineMove(r.positions[i], a.best); if (bm) bestSan = sanOf(r.positions[i], bm); }
-      R.moves[i] = { cls, loss, acc: cls === 'forced' ? null : book ? 100 : moveAccuracy(loss), best: a.best, bestSan, sac, mateChance: !!(a.sc && a.sc.type === 'mate' && a.sc.value > 0) };
+      R.moves[i] = { cls, loss, acc: cls === 'forced' || cls === 'book' ? null : moveAccuracy(loss), best: a.best, bestSan, sac, mateChance: !!(a.sc && a.sc.type === 'mate' && a.sc.value > 0) };
       try { R.moves[i].why = explainMove({ i, h, a, b, cls, bestSan, mateChance: R.moves[i].mateChance, forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
         target: R.targets[i], captured: R.captured[i] || 0, lineSac: R.lineSac[i] || 0, positions: r.positions }); } catch (e) { R.moves[i].why = null; }
       // Pro: the tactic behind a weak move (what the opponent can now do, and what was missed).
@@ -2752,7 +2810,9 @@ async function startReview(g, opts = {}) {
   if (!alive()) return;
   if (R.unreal.size) classifyAll();
   const acc = color => {
-    const v = R.moves.filter((m, i) => r.history[i].color === color && m.acc != null).map(m => m.acc);
+    const mine = R.moves.filter((m, i) => r.history[i].color === color);
+    let v = mine.filter(m => m.acc != null).map(m => m.acc);
+    if (!v.length) v = mine.filter(m => m.cls === 'book').map(m => moveAccuracy(m.loss)); // a short game with book moves only
     return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
   };
   R.acc = { white: acc('white'), black: acc('black') };
@@ -2790,7 +2850,7 @@ const ladderName = i => { const r = RUNGS[i]; return r.bot && BOTS[r.bot] ? BOTS
 const ladderCleanWin = () => Number.isInteger(state.ladder) && derived.outcome && derived.outcome.winner === state.player &&
   !state.takebacks && !state.hintsUsed && !state.coached && !state.evalUsed && (state.odds || 'none') === 'none' && state.variant === 'standard';
 // The ladder note above the board: the goal during the game, the result after it (stays until the next game).
-let ladderResult = null; // { ply, kind: 'climbed' | 'top' | 'lost' | 'unclean' }
+let ladderResult = null; // { ply, kind: 'climbed' | 'top' | 'lost' | 'unclean' | 'refused' | 'waiting' }
 function renderLadderNote() {
   const el = $('ladder-note'); if (!el) return;
   el.classList.remove('story');
@@ -2807,19 +2867,22 @@ function renderLadderNote() {
   if (res === 'climbed') html = `🎉 <b>You beat ${escHtml(ladderName(i))}!</b> ${escHtml(ladderName(i + 1))} (${next.elo}) is unlocked. <a href="/board?ladder=${i + 1}">Play the next bot →</a>`;
   else if (res === 'top') html = `🏆 <b>You beat ${escHtml(ladderName(i))} and climbed the whole ladder!</b> <a href="/ladder">See the ladder →</a>`;
   else if (res === 'unclean') html = `🪜 You won, but take-backs, hints, the coach or the evaluation were used, so it doesn’t count for the ladder. <a href="/board?ladder=${i}">Try again →</a>`;
+  else if (res === 'refused') html = `🪜 You won, but this win doesn’t count for the ladder. <a href="/ladder">Ladder</a>`;
+  else if (derived.outcome && (res === 'waiting' || state.saveFailed && ladderCleanWin())) html = `🪜 <b>You beat ${escHtml(ladderName(i))}!</b> It is not saved yet: this device keeps it and sends it again later. <a href="/ladder">Ladder</a>`;
   else if (res === 'lost') html = `🪜 Not this time. <a href="/board?ladder=${i}">Try ${escHtml(ladderName(i))} again →</a> <a href="/ladder">Ladder</a>`;
   else if (derived.outcome) html = `🪜 Checking your win…`;
   else html = `🪜 <b>Ladder rung ${i + 1} of ${RUNGS.length}:</b> beat ${escHtml(ladderName(i))} (${r.elo})${next ? ` to unlock ${escHtml(ladderName(i + 1))}` : ''}. No take-backs, hints, coach or evaluation. <a href="/ladder">Ladder</a>`;
   el.classList.toggle('win', res === 'climbed' || res === 'top');
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
+const savingNow = () => (state.saveFailed ? 'It is not saved yet: this device keeps it and sends it again later.' : 'Saving your game…');
 // The same note for a game that belongs to the chess school (/school): beat the land's bot, without hints.
 function renderSchoolNote(el) {
   const name = escHtml(BOTS[state.bot].name), o = derived.outcome, won = o && o.winner === state.player, back = t => `<a href="/school">${t}</a>`;
   const html = !o ? `🏫 <b>Chess school:</b> beat ${name}. Taking moves back is fine, but hints are not. ${back('Map')}`
     : won && state.hintsUsed ? `🏫 You won, but with hints, so it doesn’t count for the school. <a href="/board?school=${1 + COURSE.findIndex(k => k.bot === state.bot)}">Play again →</a> ${back('Map')}`
     : won && !me && !meUnknown ? `🎉 <b>You beat ${name}!</b> <a href="/login?signup=1&next=/school">Make a free account</a> to save your wins. ${back('Map')}`
-    : won && !state.savedId ? '🏫 <b>You won!</b> Saving your game…'
+    : won && !state.savedId ? `🏫 <b>You won!</b> ${savingNow()}`
     : won ? `🎉 <b>You beat ${name}!</b> ${back('Back to the chess school →')}`
     : `🏫 ${o.winner ? 'Not this time.' : 'A draw. You need a win for this stop.'} <a href="/board?school=${1 + COURSE.findIndex(k => k.bot === state.bot)}">Play again →</a> ${back('Map')}`;
   el.classList.toggle('win', !!won && !state.hintsUsed);
@@ -2837,7 +2900,7 @@ function renderStoryNote(el) {
   const i = state.story, s = STORY[i], elo = DIFFICULTY[state.preset].elo, easier = easierBy(i, elo), o = derived.outcome, won = !!o && o.winner === state.player;
   const again = (n, t) => `<a href="/board?story=${i + 1}${n ? '&easier=' + n : ''}">${t}</a>`;
   const [says, then] = !o ? [s.hi, '']
-    : won ? [s.won, me && !state.savedId ? 'Saving your game…' : `<a href="/story">${i + 1 < STORY.length ? `Bring your ${s.piece} on board →` : 'Bring your king home →'}</a>`]
+    : won ? [s.won, me && !state.savedId ? savingNow() : `<a href="/story">${i + 1 < STORY.length ? `Bring your ${s.piece} on board →` : 'Bring your king home →'}</a>`]
     : [o.winner ? s.lost : 'A draw? Nobody sails away with a draw.', again(easier, 'Play again →') + (elo > 100 ? again(easier + 1, 'Play an easier game') : '')];
   const html = `${bossPicture(i, 52)}<div><b>${escHtml(s.name)}</b><br>${says}${then ? `<div class="then">${then}</div>` : ''}</div>`;
   el.classList.toggle('win', won); el.classList.add('story');
@@ -2876,14 +2939,16 @@ function ladderOnEnd() {
   if (!ladderCleanWin()) { ladderResult = { ply: state.moves.length, kind: derived.outcome.winner === state.player ? 'unclean' : 'lost' }; return; }
   if (!me) { if (i > localLadder()) setLocalLadder(i); ladderClimbed(i); }
 }
-async function ladderReport(id) {
-  const i = state.ladder;
+// here(): is that game still on the board?
+async function ladderReport(key, id, here) {
+  const i = state.ladder, say = kind => { if (here() && derived.outcome) { ladderResult = { ply: state.moves.length, kind }; render(); } };
+  sending.add(key);
   try {
-    const r = await fetch('/api/ladder/win', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
-    const j = await r.json().catch(() => ({}));
-    if (r.ok && j.ok) ladderClimbed(i);
-    else { ladderResult = { ply: state.moves.length, kind: 'unclean' }; render(); if (j.error) flash('🪜 ' + j.error); }
-  } catch (e) {}
+    const j = await countLadderWin(key, id);
+    if (j.ok) { if (here() && derived.outcome) ladderClimbed(i); }
+    else { say(j.error ? 'refused' : 'unclean'); if (j.error) flash('🪜 ' + j.error); }
+  } catch (e) { say('waiting'); }
+  sending.delete(key);
 }
 function startLadder(i, { color = randomSide(), ...opts } = {}) {
   const r = RUNGS[i];
@@ -3042,7 +3107,7 @@ async function openDbGame(id) {
     const winner = g.result === '1-0' ? 'white' : g.result === '0-1' ? 'black' : null;
     const ending = g.result && g.result !== '*' ? { winner, termination: [g.event, g.year].filter(Boolean).join(' ') || 'Result' } : null;
     startReview({ variant: 'standard', startFen: STANDARD_FEN, moves: ucis, player: 'white', preset: null, tc: 'none',
-      opening: g.opening, outcome: ending, names: { white: (g.white || 'White') + (g.white_elo ? ` (${g.white_elo})` : ''), black: (g.black || 'Black') + (g.black_elo ? ` (${g.black_elo})` : '') } });
+      opening: g.opening, outcome: ending, event: g.event || 'Game from the database', date: yearDate(g.year), names: { white: (g.white || 'White') + (g.white_elo ? ` (${g.white_elo})` : ''), black: (g.black || 'Black') + (g.black_elo ? ` (${g.black_elo})` : '') } });
   } catch (e) { flash('Could not open that game.'); }
 }
 async function startPracticeFromDb(index, side) {
@@ -3125,7 +3190,7 @@ async function openSavedGame(id, showBrilliant = false) {
     let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
     startReview({ variant: VARIANTS[g.variant] ? g.variant : 'standard', startFen: g.start_fen, moves: g.moves, player: g.player_color, names: ex.names || null,
       preset: g.preset, tc: g.time_control || 'none', opening: g.opening, outcome: ending, you: g.username,
-      gameId: g.id, mine: !!g.mine, notes: g.notes || [], share: g.share || null, name: g.name || null, extra: ex, showBrilliant: showBrilliant && !!g.mine });
+      gameId: g.id, date: Number(g.created_at), mine: !!g.mine, notes: g.notes || [], share: g.share || null, name: g.name || null, extra: ex, showBrilliant: showBrilliant && !!g.mine });
   } catch (e) { flash('Could not open that game.'); }
 }
 
@@ -3539,6 +3604,7 @@ async function askWhoPlays() {
   if (window.cbNavReady) window.cbNavReady(me);
   loadMyRating(); loadProgress();
   if (state.saveFailed && !human() && derived.outcome) saveGameToServer(); // a finished game that could not be saved last time
+  sendKept();
   scheduleBackgroundReview(20000);
   render();
 }
@@ -3678,6 +3744,7 @@ function boot() {
   if ($('more-opts') && ($('opening').selectedIndex > 0 || $('odds').selectedIndex > 0)) $('more-opts').open = true;
   if (new URLSearchParams(location.search).get('explorer')) { history.replaceState(null, '', '/board'); setTimeout(showExplorerDialog, 300); }
   $('ex-cancel').onclick = closeExplorerDialog;
+  document.addEventListener('keydown', e => { if (!$('ex-dialog').hidden) explorerKeys(e); });
   $('ex-open').onclick = () => loadPgnText($('ex-text').value);
   $('ex-blank').onclick = () => openExplorer({ variant: 'standard', startFen: STANDARD_FEN, moves: [], names: { white: 'White', black: 'Black' }, event: '' });
   $('ex-file').onchange = e => {
@@ -3703,7 +3770,7 @@ function boot() {
     const whole = exploreSplit() === ex.line.length && ex.line.length === ex.game.length;
     const res = whole && ex.result ? { winner: ex.result === '1-0' ? 'white' : ex.result === '0-1' ? 'black' : null, termination: ex.event || 'Result' } : null;
     startReview({ variant: state.variant, startFen: state.startFen, moves: ex.line.slice(), player: 'white', preset: null, tc: 'none',
-      opening: null, outcome: res, names: { ...ex.names } });
+      opening: null, outcome: res, event: ex.event || 'Explorer', date: ex.date || NO_DATE, names: { ...ex.names } });
   };
   $('rv-first').onclick = () => reviewGo(0);
   $('rv-prev').onclick = () => review && reviewGo(review.idx - 1);
@@ -3728,6 +3795,7 @@ function boot() {
     if (e.key === 'ArrowRight') reviewGo(review.idx + 1);
   });
   setInterval(tick, 200);
+  addEventListener('online', () => { if (meUnknown) setupUserBar(); else if (me) sendKept(); });
   render();
   setupUserBar();
   // A coach saved on another device: use it here too.
@@ -3737,6 +3805,12 @@ function boot() {
     fillBots(v); syncNew(); render();
   });
   const q = new URLSearchParams(location.search);
+  // The player went back in the middle of this same game and pressed Play again: go on with it. One that can't count any more starts afresh.
+  const goOn = same => same && !human() && !derived.outcome && derived.history.some(h => h.color === state.player);
+  const carryOn = () => {
+    ensureEngine(); if (engineIsReady()) kick();
+    flash('Here is your game again. To start over, press “Start new game”.', false, 5000);
+  };
   if (q.get('bf')) {
     const level = Math.max(1, Math.min(5, parseInt(q.get('bf'), 10) || 1));
     let color = q.get('color'); if (color !== 'white' && color !== 'black') color = Math.random() < 0.5 ? 'white' : 'black';
@@ -3760,15 +3834,17 @@ function boot() {
   }
   else if (q.get('ladder') !== null && /^\d+$/.test(q.get('ladder')) && RUNGS[+q.get('ladder')]) {
     history.replaceState(null, '', '/board');
-    startLadder(+q.get('ladder'));
+    if (goOn(state.ladder === +q.get('ladder') && !unratedReason())) carryOn(); else startLadder(+q.get('ladder'));
   }
   else if (STORY[q.get('story') - 1]) {
     history.replaceState(null, '', '/board');
-    startStory(q.get('story') - 1, +q.get('easier'));
+    const i = q.get('story') - 1;
+    if (goOn(state.story === i && (q.get('easier') === null || state.preset === 'e' + bossElo(i, +q.get('easier'))))) carryOn(); else startStory(i, +q.get('easier'));
   }
   else if (LEGENDS[q.get('legend')]) {
     history.replaceState(null, '', '/board');
-    startLegend(q.get('legend'), LEVELS.includes(+q.get('level')) ? +q.get('level') : 600);
+    const level = LEVELS.includes(+q.get('level')) ? +q.get('level') : 600;
+    if (goOn(state.legend === q.get('legend') && state.preset === 'e' + level)) carryOn(); else startLegend(q.get('legend'), level);
   }
   else if (START_LEVELS.includes(+q.get('findelo')) || q.get('findelo') === 'next') {
     history.replaceState(null, '', '/board');
@@ -3776,7 +3852,7 @@ function boot() {
   }
   else if (COURSE[q.get('school') - 1]) {
     history.replaceState(null, '', '/board');
-    startSchool(q.get('school') - 1);
+    if (goOn(state.school && state.bot === COURSE[q.get('school') - 1].bot && !state.hintsUsed)) carryOn(); else startSchool(q.get('school') - 1);
   }
   else if (q.get('coach') !== null) {
     // From the coach builder: play your coach.
