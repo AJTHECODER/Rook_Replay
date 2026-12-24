@@ -6,7 +6,7 @@ export const indiaDay = t => new Date(t + IST).toISOString().slice(0, 10);
 // ------------------------------------------------------------ things the other tables don't record
 // How many times a day something was done, by everyone together: no name, account or visitor code is kept.
 const COUNTS_TABLE = 'CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))';
-const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'sprint', 'survival', 'gif', 'win-picture', 'year-picture', 'first-puzzle-open', 'first-puzzle']; // sent by countUse() in src/count-use.js
+const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'guest-friend', 'watch', 'sprint', 'survival', 'gif', 'win-picture', 'year-picture', 'first-puzzle-open', 'first-puzzle']; // sent by countUse() in src/count-use.js, except guest-friend and watch, which src/worker.js counts itself
 export async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -32,9 +32,13 @@ const FEATURES = [
   { name: 'Your coach', pages: ['/coach'], ...games(`${BOT} AND ${COACH}`) },
   { name: 'Bot ladder', pages: ['/ladder'] },
   { name: 'Story mode', pages: ['/story'], table: 'story', t: 'updated_at', done: 'player winning islands', plural: 'players winning islands' },
+  { name: 'Daily quests', pages: ['/quests'], table: 'quest_days', t: 't', where: 'sticker IS NOT NULL', done: 'chest opened', plural: 'chests opened' },
   { name: 'Play a legend', pages: ['/legends'] },
   { name: 'Find my Elo', pages: ['/find-my-elo'], ...games(`extra LIKE '%"find":{%'`) },
   { name: 'Play a friend', pages: ['/play', '/play/*'], ...games(ONLINE) },
+  { name: 'Clubs', pages: ['/clubs', '/clubs/*', '/club/*'] },
+  { name: 'Friends who played without an account', pages: [], everyone: 'guest-friend', done: 'game' },
+  { name: 'Watching friends’ games', pages: [], everyone: 'watch', done: 'game watched', plural: 'games watched' },
   { name: 'Rooms', pages: ['/rooms', '/rooms/*', '/room/*'] },
   { name: 'Tournaments and team battles', pages: ['/tournaments', '/tournaments/*', '/holiday'], table: 'tournaments', t: 'created_at', user: 'creator_id', done: 'tournament or battle started', plural: 'tournaments and battles started' },
   { name: 'Weekly challenge', pages: ['/challenge'] },
@@ -49,10 +53,12 @@ const FEATURES = [
   { name: 'Puzzle Sprint', pages: [], everyone: 'sprint', done: 'run' },
   { name: 'Puzzle Survival', pages: [], everyone: 'survival', done: 'run' },
   { name: 'Puzzle battles', pages: [], table: 'puzzle_battles', t: 'created_at', user: 'creator_id', done: 'battle' },
+  { name: 'Puzzle maker', pages: ['/puzzle-maker', '/p/*'], table: 'player_puzzles', done: 'puzzle made', plural: 'puzzles made' },
   { name: 'What’s my level?', pages: ['/level'] },
   { name: 'Today’s practice', pages: ['/training'], table: 'training', t: 't', done: 'practice started', plural: 'practices started' },
   { name: 'Chess school', pages: ['/school'], table: 'school', t: 'updated_at', done: 'player learning', plural: 'players learning' },
   { name: 'Opening traps', pages: ['/traps'], table: 'traps_done', t: 't', done: 'trap learned', plural: 'traps learned' },
+  { name: 'Checkmate patterns', pages: ['/mates'], table: 'mates_done', t: 't', done: 'pattern learned', plural: 'patterns learned' },
   { name: 'Lessons', pages: ['/lessons'], table: 'lesson_done', t: 'created_at', done: 'lesson finished', plural: 'lessons finished' },
   { name: 'Guess the move', pages: ['/games/guess'], table: 'guess_games', t: 't', done: 'game finished', plural: 'games finished' }, // before Famous games, which takes everything below /games/
   { name: 'Famous games', pages: ['/games', '/games/*'] },

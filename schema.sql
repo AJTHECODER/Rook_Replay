@@ -150,11 +150,11 @@ CREATE INDEX IF NOT EXISTS idx_player_reports_by ON player_reports(reporter_id, 
 CREATE TABLE IF NOT EXISTS referral_rewards (user_id INTEGER PRIMARY KEY, days INTEGER NOT NULL, claim TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS ambassador_rewards (user_id INTEGER PRIMARY KEY, days INTEGER NOT NULL, claim TEXT NOT NULL, created_at INTEGER NOT NULL);
 
--- Rooms for groups of friends: people, chat and games (also created automatically by the Worker).
-CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, creator_id INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, ver INTEGER NOT NULL DEFAULT 1, redo INTEGER NOT NULL DEFAULT 0);
+-- Rooms for groups of friends, and clubs: people, chat and games (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, creator_id INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, ver INTEGER NOT NULL DEFAULT 1, redo INTEGER NOT NULL DEFAULT 0, club TEXT); -- club: a club's badge and settings (JSON), or null for a room
 CREATE INDEX IF NOT EXISTS idx_rooms_creator ON rooms(creator_id);
 CREATE INDEX IF NOT EXISTS idx_rooms_expires ON rooms(expires_at);
-CREATE TABLE IF NOT EXISTS room_members (room_id TEXT NOT NULL, user_id INTEGER NOT NULL, joined_at INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room_id, user_id));
+CREATE TABLE IF NOT EXISTS room_members (room_id TEXT NOT NULL, user_id INTEGER NOT NULL, joined_at INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0, helper INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room_id, user_id));
 CREATE INDEX IF NOT EXISTS idx_room_members_user ON room_members(user_id);
 CREATE TABLE IF NOT EXISTS room_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, room_id TEXT NOT NULL, user_id INTEGER NOT NULL, t INTEGER NOT NULL, text TEXT NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS idx_room_messages_room ON room_messages(room_id, id);
@@ -197,5 +197,10 @@ CREATE INDEX IF NOT EXISTS idx_team_battles_b ON team_battles(room_b);
 CREATE TABLE IF NOT EXISTS arenas (t_id TEXT PRIMARY KEY, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS arena_waiting (t_id TEXT NOT NULL, user_id INTEGER NOT NULL, since INTEGER NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (t_id, user_id));
 
+-- Daily quests: one row per player and day (src/quests-server.js).
+CREATE TABLE IF NOT EXISTS quest_days (user_id INTEGER NOT NULL, day INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, sticker INTEGER, t INTEGER NOT NULL, PRIMARY KEY (user_id, day));
 -- Opening traps a player has tried on the bot (also created automatically by the Worker).
 CREATE TABLE IF NOT EXISTS traps_done (user_id INTEGER NOT NULL, trap TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, trap));
+
+-- Checkmate patterns a player has learned (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS mates_done (user_id INTEGER NOT NULL, mate TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, mate));

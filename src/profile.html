@@ -65,6 +65,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 #pp-form select, #pp-form textarea { width:100%; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; } #pp-form .ck { display:flex; gap:8px; align-items:center; color:var(--text); } #pp-form .row { margin:12px 0 8px; }
 .inv-dots { display:flex; gap:6px; margin-bottom:6px; } .inv-dots i { width:26px; height:8px; border-radius:4px; background:var(--line); } .inv-dots i.on { background:var(--accent); }
 .inv-row { display:flex; gap:8px; } .inv-row input { flex:1; min-width:0; background:var(--panel2); border:1px solid var(--line); color:inherit; border-radius:8px; padding:8px 10px; font-size:14px; }
+button.tile, button.mv-cell { font:inherit; color:inherit; text-align:left; border:0; cursor:pointer; } button.tile:hover, button.mv-cell:hover { outline:2px solid var(--accent); } .tile .see { color:var(--accent); text-decoration:underline; }
 .gname { display:inline-block; vertical-align:middle; font-weight:800; max-width:230px; white-space:normal; overflow-wrap:anywhere; }
 .pen { font:inherit; font-size:14px; cursor:pointer; padding:8px; margin:-8px 0 -8px -8px; border:0; background:none; }
 </style>
@@ -108,15 +109,18 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
   <section class="card"><h2>Recent games</h2><div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>Variant</th><th>Result</th><th>vs</th><th>Moves</th><th></th></tr></thead><tbody id="pf-games"></tbody></table></div></section>
 </div>
 <script>/*__RENAME__*/</script>
+<script>/*__BRILLIANT__*/</script>
 <script>
 // Every move label, in review order, with the review's own symbols and colours.
 const MOVE_KINDS = [['brilliant', 'Brilliant', '!!', '#b79cff'], ['great', 'Great', '!', '#5fc9e8'], ['speculative', 'Speculative', '🎲', '#f29fc8'], ['best', 'Best', '★', '#45c49a'], ['excellent', 'Excellent', '✓', '#8ddcb4'],
   ['good', 'Good', '✓', '#c3e6c9'], ['book', 'Book', '📖', '#dcb98a'], ['forced', 'Forced', '→', '#bccad3'], ['inaccuracy', 'Inaccuracy', '?!', '#ffdd70'],
   ['mistake', 'Mistake', '?', '#ffad5c'], ['miss', 'Miss', '✕', '#ff9a94'], ['blunder', 'Blunder', '??', '#ff6b55']];
-function moveTotalsHtml(M) {
+// mine: on the player's own profile, Brilliant opens the list of games.
+function moveTotalsHtml(M, mine) {
   if (!M || !M.counts) return '<div class="muted">Review a game to start counting your moves.</div>';
   const n = M.counts, all = MOVE_KINDS.reduce((t, [k]) => t + (n[k] || 0), 0);
-  return `<div class="mv-grid">${MOVE_KINDS.map(([k, label, sym, col]) => `<div class="mv-cell"><span class="mvb" style="background:${col}">${sym}</span><div><b>${(n[k] || 0).toLocaleString()}</b><small>${label}</small></div></div>`).join('')}</div>
+  return `<div class="mv-grid">${MOVE_KINDS.map(([k, label, sym, col]) => { const tag = mine && k === 'brilliant' ? ['button type="button" data-brilliant title="See the games"', 'button'] : ['div', 'div'];
+    return `<${tag[0]} class="mv-cell"><span class="mvb" style="background:${col}">${sym}</span><span><b>${(n[k] || 0).toLocaleString()}</b><small>${label}</small></span></${tag[1]}>`; }).join('')}</div>
     <div class="muted" style="margin-top:8px;font-size:12px">${all.toLocaleString()} moves in ${M.counted} reviewed game${M.counted === 1 ? '' : 's'}${M.reviewed > M.counted ? ` · ${M.reviewed - M.counted} older review${M.reviewed - M.counted === 1 ? ' is' : 's are'} being recounted in the background` : ''}.</div>`;
 }
 
@@ -128,6 +132,7 @@ const VARIANTS = { standard: 'Normal chess', chess960: 'Chess960', crazyhouse: '
   pawnsonly: 'Pawns only', noqueens: 'No queens', rooksonly: 'Rooks and pawns', minorsonly: 'Minor pieces only', nocastling: 'No castling' };
 const bot = p => p === 'max' ? 'Stockfish Max' : /^e\d+$/.test(p || '') ? 'Stockfish ' + p.slice(1) : 'Stockfish';
 const day = t => new Date(Number(t)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+BrilliantGames.listen(VARIANTS);
 async function showFeature() {
   try {
     const r = await fetch('/api/feature-optin', { credentials: 'same-origin' }); if (!r.ok) return;
@@ -223,7 +228,7 @@ async function showInvite() {
   if (!r.ok) { $('pf-name').textContent = P.error || 'Not found'; return; }
   document.title = P.username + ' · CheckBlitz';
   if (P.relation) showPeople(P.username, P.relation);
-  $('pf-moves').innerHTML = moveTotalsHtml(P.moves);
+  $('pf-moves').innerHTML = moveTotalsHtml(P.moves, P.me);
   $('pf-av').textContent = P.username[0].toUpperCase();
   $('pf-name').textContent = P.username + (P.me ? ' (you)' : '');
   $('pf-sub').textContent = 'Playing on CheckBlitz since ' + day(P.joined);
@@ -235,7 +240,7 @@ async function showInvite() {
     <div class="tile"><b>📅 ${P.daily ? P.daily.streak : 0}</b><span>Daily puzzle streak (best ${P.daily ? P.daily.best : 0})</span></div>
     <div class="tile"><b><img src="/landing/trophy-${P.league.id}-small.webp" alt="" style="height:36px;display:block"></b><span><a href="/leagues">${P.league.name} league</a>${P.league.stars ? ' · ⭐ ' + P.league.stars : ''}</span></div>
     <div class="tile"><b>${T.games}</b><span>Games · ${T.wins}W ${T.draws}D ${T.losses}L</span></div>
-    <div class="tile" title="From reviewed games"><b><span class="bril" title="Brilliant">!!</span> ${P.moves ? P.moves.brilliant : 0}</b><span>Brilliant moves · ${P.moves ? P.moves.great : 0} great</span></div>`;
+    <${P.me ? 'button type="button" data-brilliant' : 'div'} class="tile" title="From reviewed games"><b><span class="bril" title="Brilliant">!!</span> ${P.moves ? P.moves.brilliant : 0}</b><span>Brilliant moves · ${P.moves ? P.moves.great : 0} great${P.me ? '<br><span class="see">See the games</span>' : ''}</span></${P.me ? 'button' : 'div'}>`;
   if (R.history.length > 1) {
     const g = $('pf-graph'); g.hidden = false;
     const pts = [1000].concat(R.history), W = Math.max(300, g.clientWidth || 600), H = 120;
@@ -261,7 +266,11 @@ async function showInvite() {
     const same = [...P.bestWins, ...P.recent].filter(g => g.id === +b.dataset.name); // a game can be in both lists
     RenameGame.renameGame(same[0].id, same[0].name, name => { for (const g of same) g.name = name; drawGames(); });
   };
-})();
+})().catch(e => {
+  if (!(e instanceof TypeError) || navigator.onLine) throw e;
+  const p = document.createElement('p'); p.setAttribute('role', 'status'); p.textContent = 'No internet connection. Check it and open this page again.';
+  document.querySelector('h1').after(p);
+});
 </script>
 </body>
 </html>

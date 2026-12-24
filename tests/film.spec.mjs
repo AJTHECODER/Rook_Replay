@@ -1,0 +1,81 @@
+// The video and GIF maker (/gif): both kinds of file are really made, opened and measured.
+import { test, expect } from './helpers.mjs';
+
+// Castling on both sides, en passant and a promotion with check.
+const GAME = '[White "Anna"]\n[Black "Ben"]\n[Result "1-0"]\n\n1. e4 Nf6 2. e5 d5 3. exd6 e6 4. Nf3 Bxd6 5. Be2 O-O 6. O-O b5 7. a4 bxa4 8. b3 axb3 9. cxb3 Bb7 10. d4 Qe7 11. d5 Rd8 12. dxe6 Bxh2+ 13. Nxh2 Rxd1 14. exf7+ Kh8 15. f8=Q+ Qxf8 16. Rxd1 1-0';
+
+async function open(page, pgn = GAME) {
+  await page.goto('/gif');
+  await page.waitForFunction(() => window.__gifReady);
+  if (pgn) { await page.fill('#pgn', pgn); await expect(page.locator('#info')).toContainText('Anna vs Ben'); await expect(page.locator('#example')).toBeHidden(); }
+}
+const finished = page => expect(page.locator('#result')).toBeVisible({ timeout: 45_000 });
+
+test('a game becomes a video that plays, in both shapes', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('#make-video')).toBeEnabled();
+  await page.fill('#from', '11');
+  await page.locator('#from').blur();
+  for (const [shape, h] of [['tall', 1920], ['post', 1350]]) {
+    await page.locator(`.shape:has([value=${shape}])`).click();
+    await expect.poll(() => page.locator('#stage').evaluate(c => Math.round(1080 * c.height / c.width / 10))).toBe(h / 10);
+    await page.click('#make-video');
+    await finished(page);
+    await expect.poll(() => page.locator('#video').evaluate(v => [v.videoWidth, v.videoHeight, v.error])).toEqual([1080, h, null]);
+    const [length, said] = await page.evaluate(() => [document.getElementById('video').duration, document.getElementById('facts').textContent]);
+    expect(length).toBeGreaterThan(10);
+    expect(said).toContain(`0:${Math.round(length)} long`);
+    await expect(page.locator('#dl')).toHaveAttribute('download', 'Anna-vs-Ben.mp4');
+    await page.click('#again');
+    await expect(page.locator('#preview')).toBeVisible();
+  }
+});
+
+test('a game becomes a GIF, and its pictures add up to the right time', async ({ page }) => {
+  await open(page);
+  await page.selectOption('#size', '480');
+  await page.click('#make');
+  await finished(page);
+  expect(await page.locator('#gif-img').evaluate(i => [i.naturalWidth, i.naturalHeight])).toEqual([480, 853]);
+  const gif = await page.evaluate(async () => {
+    const b = new Uint8Array(await (await fetch(document.getElementById('dl').href)).arrayBuffer());
+    let time = 0, pictures = 0; // every picture starts with 21 F9 04, flags, time in 1/100 s
+    for (let i = 0; i < b.length - 8; i++) if (b[i] === 0x21 && b[i + 1] === 0xf9 && b[i + 2] === 4 && b[i + 7] === 0 && b[i + 8] === 0x2c) { time += b[i + 4] | b[i + 5] << 8; pictures++; }
+    return { time, pictures, head: String.fromCharCode(...b.slice(0, 6)) };
+  });
+  expect(gif.head).toBe('GIF89a');
+  expect(gif.pictures).toBeGreaterThan(200);
+  // 1.2 seconds for the start and each of the 31 moves; the last one ends with the result and a rest.
+  expect(Math.abs(gif.time / 100 - (1.2 * 31 + 0.45 + 0.7 + 3))).toBeLessThan(0.5);
+});
+
+test('without a game there is an example, and making a file asks for a game', async ({ page }) => {
+  await open(page, null);
+  await expect(page.locator('#example')).toBeVisible();
+  await page.click('#make-video');
+  await expect(page.locator('#msg')).toContainText('Paste a game first');
+  await page.fill('#pgn', '1. e4 e5 2. Qh8');
+  await expect(page.locator('#info')).toContainText('stops at “Qh8”');
+});
+
+test('making a file can be stopped', async ({ page }) => {
+  await open(page);
+  await page.click('#make');
+  await page.click('#stop');
+  await expect(page.locator('#bar')).toBeHidden();
+  await expect(page.locator('#make')).toBeEnabled();
+  await expect(page.locator('#preview')).toBeVisible();
+});
+
+test.describe('in a browser without a video encoder', () => {
+  test('the page says so and still makes GIFs', async ({ page }) => {
+    await page.addInitScript(() => { delete window.VideoEncoder; });
+    await open(page);
+    await expect(page.locator('#no-video')).toBeVisible();
+    await expect(page.locator('#make-video')).toBeDisabled();
+    await page.selectOption('#size', '480'); await page.fill('#from', '15');
+    await page.click('#make');
+    await finished(page);
+    await expect(page.locator('#make-video')).toBeDisabled();
+  });
+});

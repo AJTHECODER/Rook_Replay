@@ -1,0 +1,58 @@
+// How strong the bots below 2000 really play. Each pair plays N games; every move from the 6th on is judged as in Find my Elo.
+//   node bots.mjs <games> old:400 new:600 ... > games.jsonl     (pairs; old: pickWeakMove, new: pickHumanMove in weak-play.js,
+//   tal, capablanca, morphy: src/legends.js, sf: Stockfish's own limit). Then: node facts.mjs games.jsonl
+import { readFileSync } from 'fs';
+import { Chess, normalizeMove } from 'chessops/chess';
+import { makeFen } from 'chessops/fen';
+import { parseUci, makeUci } from 'chessops/util';
+import { makeSan, parseSan } from 'chessops/san';
+import { Engine } from './engine.mjs';
+import { S, src } from './site.mjs';
+import { loadSrc } from '../load-src.mjs';
+
+const W = await loadSrc('weak-play.js'), L = await loadSrc('legends.js'), [N, ...pairs] = process.argv.slice(2);
+const legendBook = JSON.parse(readFileSync(src('legend-openings.json'), 'utf8'));
+const book = JSON.parse(readFileSync(src('human-book.json'), 'utf8'));
+const engine = new Engine(); await engine.init({ MultiPV: S.SCAN.multipv });
+const strong = pairs.some(p => p.startsWith('sf:')) ? new Engine() : null; if (strong) await strong.init({ UCI_LimitStrength: true });
+function bookMove(sans, elo) {
+  const entry = sans.length < Math.min(16, book.maxPly) && book.pos[sans.join(' ')];
+  if (!entry) return null;
+  const parts = entry.split('|'), band = book.bands.findLastIndex(lo => elo >= lo);
+  const part = [band, band - 1, band + 1, band - 2, band + 2].map(i => parts[i]).find(Boolean);
+  if (!part) return null;
+  const moves = part.split(' ').map(x => { const k = x.lastIndexOf(':'); return [x.slice(0, k), +x.slice(k + 1)]; });
+  let r = Math.random() * moves.reduce((a, m) => a + m[1], 0);
+  return (moves.find(m => (r -= m[1]) <= 0) || moves[0])[0];
+}
+const allMoves = pos => [...pos.allDests()].flatMap(([from, to]) => [...to].map(t => makeUci({ from, to: t, promotion: pos.board.get(from).role === 'pawn' && (t >> 3 === 7 || t >> 3 === 0) ? 'queen' : undefined })));
+const look = async g => g.look || (g.look = await engine.search(makeFen(g.pos.toSetup()), 'depth ' + S.SCAN.depth));
+async function choose(g, { kind, elo }) {
+  const pos = g.pos, legend = L.LEGENDS[kind], san = legend ? L.legendBookMove(legendBook, kind, pos, g.sans.length) : bookMove(g.sans, elo), m = san && parseSan(pos, san);
+  if (m) return makeUci(m);
+  if (kind === 'sf') { // as strengthFor in app.js has it from 2000 up
+    strong.send('setoption name UCI_Elo value ' + elo);
+    return (await strong.search(makeFen(pos.toSetup()), 'movetime ' + Math.round(Math.min(1000, 250 + (elo - 1320) * 0.4)))).bestmove;
+  }
+  const finish = S.finishMode(pos, elo);
+  if (finish === 'no-mate') { const u = S.nonMatingMove(pos); if (u) return u; }
+  const l = await look(g), obvious = S.obviousMoves(pos, g.history);
+  if (finish === 'finish') return l.bestmove;
+  if (kind === 'old') return W.pickWeakMove(l.lines, () => allMoves(pos), W.weakParams(elo), Math.random, pos.fullmoves, S.isEndgame(pos), obvious) || l.bestmove;
+  const parse = u => normalizeMove(pos, parseUci(u)), hangs = u => { const after = pos.clone(); after.play(normalizeMove(pos, parseUci(u))); return S.hanging(after, pos.turn) >= 2; };
+  return (legend ? L.pickLegendMove(kind, l.lines, allMoves(pos), elo, pos, parse, obvious, hangs) : W.pickHumanMove(l.lines, allMoves(pos), elo, obvious, hangs)) || l.bestmove;
+}
+async function play(a, b, aWhite) {
+  const g = { pos: Chess.default(), sans: [], history: [] }, seen = {};
+  for (;;) {
+    g.look = null;
+    const uci = await choose(g, (g.pos.turn === 'white') === aWhite ? a : b), move = normalizeMove(g.pos, parseUci(uci)), san = makeSan(g.pos, move);
+    g.sans.push(san); g.history.push({ san, uci }); g.pos.play(move);
+    const o = g.pos.outcome(), key = makeFen(g.pos.toSetup()).split(' ').slice(0, 4).join(' ');
+    seen[key] = (seen[key] || 0) + 1;
+    if (o || seen[key] === 3 || g.pos.halfmoves >= 100 || g.sans.length > 300) return { aWhite, score: !o || !o.winner ? 0.5 : (o.winner === 'white') === aWhite ? 1 : 0, sans: g.sans };
+  }
+}
+const parse = s => { const [kind, elo] = s.split(':'); return { kind, elo: +elo }; };
+for (let i = 0; i < +N; i++) for (let k = 0; k < pairs.length; k += 2) console.log(JSON.stringify({ a: pairs[k], b: pairs[k + 1], ...await play(parse(pairs[k]), parse(pairs[k + 1]), i % 2 === 0) }));
+engine.quit(); if (strong) strong.quit();

@@ -174,12 +174,13 @@ async function saveToStats() {
   const pgn = `[Event "Bughouse vs Stockfish"]\n[Site "CheckBlitz"]\n[Variant "Bughouse"]\n[Result "${res}"]\n[Termination "${G.over.reason}"]\n\n` +
     `{Board A — you (${G.you})} ${num(A.sans)}\n\n{Board B — ${G.partnerHuman ? 'you, partner seat' : 'Stockfish partner'} (${opposite(G.you)})} ${num(Bb.sans)}\n`;
   try {
-    await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+    const data = JSON.stringify({
       variant: 'bughouse', start_fen: makeFen(startPos().toSetup()), moves: A.ucis, player_color: G.you, preset: null,
       variety: $('b-level').value, result: res, termination: G.over.reason.slice(0, 60),
       time_control: G.base ? `${G.base / 60000}+0` : null, opening: G.partnerHuman ? 'Both boards' : null, pgn,
       extra: JSON.stringify({ timeline: G.timeline, you: G.you, partnerHuman: G.partnerHuman, result: G.over }),
-    }) });
+    });
+    await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: data, keepalive: data.length < 60000 }); // see saveGameToServer in app.js
   } catch (e) { /* offline */ }
 }
 

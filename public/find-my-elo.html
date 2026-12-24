@@ -33,6 +33,53 @@ table { width:100%; border-collapse:collapse; } td, th { text-align:left; paddin
 @media (max-width:460px) { .starts { grid-template-columns:1fr; } }
 </style>
 <script>
+// Whose progress this browser holds. Pages keep a copy of lessons, openings, the board and more in the browser, and send
+// it to whoever is logged in, so on a shared phone or computer it must not reach the next player. cb-owner is the
+// account it belongs to ('' for a visitor: their progress goes along when they log in or sign up). When someone else
+// comes, it is put away under cb-kept-<account>, and it is back when that player returns.
+(function () {
+  var owner = '', asked = 0;
+  var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1']; // only kept in the browser: the player's own copy comes back over a visitor's
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+    'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
+  // Returns true if another player's progress was put away.
+  window.cbPlayer = function (id) {
+    try {
+      var L = localStorage, was = L.getItem('cb-owner') || '', kept = {}, i, k, v;
+      id = String(id || '');
+      owner = id; // whose page this is now, see below
+      if (was === id) return false;
+      if (was) {
+        for (i = 0; i < ALL.length; i++) { v = L.getItem(ALL[i]); if (v !== null) kept[ALL[i]] = v; }
+        L.setItem('cb-kept-' + was, JSON.stringify(kept));
+        for (i = 0; i < ALL.length; i++) L.removeItem(ALL[i]);
+      }
+      L.setItem('cb-owner', id);
+      if (id && (v = L.getItem('cb-kept-' + id))) {
+        kept = JSON.parse(v);
+        if (/"moves":\[\]/.test(kept['chess960-vs-stockfish-v1'] || '') && L.getItem('chess960-vs-stockfish-v1')) delete kept['chess960-vs-stockfish-v1']; // no game to go back to
+        for (k in kept) if (FIRST.indexOf(k) >= 0 || L.getItem(k) === null) L.setItem(k, kept[k]);
+        L.removeItem('cb-kept-' + id);
+      }
+      return !!was;
+    } catch (e) { return false; }
+  };
+  // Just logged out (src/nav.html): done here, before anything on this page has read or written its copy.
+  try { if (localStorage.getItem('cb-logged-out')) { localStorage.removeItem('cb-logged-out'); window.cbPlayer(''); } } catch (e) {}
+  // A page still open from the last player (another tab, or the Back button) has their progress in memory and would send it
+  // to whoever is logged in now: open it afresh. A visitor's page that becomes a player's is fine as it is.
+  var mine = function () { try { return localStorage.getItem('cb-logged-out') ? '' : localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
+  owner = mine();
+  function check() {
+    if (!owner) { owner = mine(); return; }
+    if (mine() !== owner && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
+  }
+  addEventListener('storage', function (e) { if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
+  addEventListener('pageshow', check);
+  document.addEventListener('visibilitychange', check);
+  addEventListener('focus', check);
+  setInterval(check, 5000);
+})();
 // Site colours: day (default), night, or follow the device. Set from the 🎨 menu; saved in this browser.
 (function () {
   var t = 'light'; try { t = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}
@@ -320,7 +367,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on neither side, such as the profile, keep the side the player was on last.
-  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/find-my-elo","/story","/legends","/ladder","/challenge","/bughouse","/play","/rooms","/tournaments","/holiday","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/room\//, '/rooms/'), side = null, best = 0;
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/find-my-elo","/story","/quests","/legends","/ladder","/challenge","/bughouse","/play","/clubs","/rooms","/tournaments","/holiday","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/puzzle-maker","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
   // The board also opens games that belong to School: a coach, a stop on the school map, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
@@ -342,6 +389,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   // Account: on the main page the app fills these in itself; elsewhere the menu does it.
   function api(u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }); }
   function setup(me) {
+    if (window.cbPlayer && window.cbPlayer(me.id)) { location.reload(); return; } // this page has read another player's progress (src/pwa-head.html)
     document.getElementById('nv-member').hidden = document.getElementById('ub-logout').hidden = false;
     document.getElementById('ub-name').textContent = me.username;
     var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
@@ -407,7 +455,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   }
   window.cbNavReady = function (me) { setup(me); };
   document.getElementById('ub-logout').addEventListener('click', function () {
-    fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin' }).catch(function () {}).then(function () { location.href = '/login'; });
+    fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin' }).then(function (r) { if (r.ok) try { localStorage.setItem('cb-logged-out', '1'); } catch (e) {} }).catch(function () {}).then(function () { location.href = '/login'; });
   });
   function showRecovery(code) {
     var ov = document.createElement('div');
@@ -495,7 +543,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
       el.textContent = '🔥 ' + p.streak; el.classList.toggle('cold', !p.todayDone);
       el.title = p.streak + '-day streak' + (p.todayDone ? '' : ', play today to keep it going');
     }).catch(function () {});
-  }).catch(function () { document.getElementById('nv-login').hidden = false; });
+  }).catch(function (status) { if (status === 401) document.getElementById('nv-login').hidden = false; }); // not when the internet is away: they may be logged in
 })();
 </script>
 
@@ -539,7 +587,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
     <p class="muted small" id="guest" hidden>Your games with Echo are kept on this device. <a href="/login?signup=1">Make a free account</a> to have your next ones on all your devices.</p>
   </div>
 </div>
-<script>(()=>{var r=Array.from({length:28},(t,e)=>100+100*e);var A=12;var g=[[100,755],[400,980],[815,1290],[995,1425],[1170,1555],[1340,1680],[1500,1795],[1655,1905],[1800,2015],[1995,2165],[2215,2355],[2375,2530],[2800,2990]];function w(t){let e=1;for(;e<g.length-1&&t>g[e][0];)e++;let[o,s]=g[e-1],[c,m]=g[e];return s+(m-s)*(t-o)/(c-o)}var T=[-3.648,-.369,-.463,-.777,.124,.049,-.349,-3.729,-2.64,2.374,-.535],C=.6,I=200,R={mean:1100,sd:1e3},$=800,G=t=>{let e=(w(t)-1500)/1e3,o=T;return{s:Math.exp(o[0]+o[1]*e+o[2]*e*e),c:Math.exp(o[3]+o[4]*e),other:o[5]+o[6]*e,clear:Math.exp(o[9]+o[10]*e),slip:1/(1+Math.exp(-(o[7]+o[8]*e)))}},F=r.map(G);var y=t=>t.k?t.lv/t.k:null;var S=t=>!!t&&t.v===1&&Array.isArray(t.ll)&&t.ll.length===r.length&&t.ll.every(Number.isFinite)&&[t.n,t.lv,t.k].every(Number.isFinite);function b(t,e=R){let o=t.filter(n=>S(n.find)).slice(-A),s=r.map(n=>-.5*((n-e.mean)/e.sd)**2);for(let n of o){let a=y(n.find),i={win:1,draw:.5,loss:0}[n.result];s=s.map((u,E)=>{let L=a===null?.5:1/(1+Math.pow(10,(a-r[E])/$));return u+C*n.find.ll[E]+(i===void 0||a===null?0:i*Math.log(L)+(1-i)*Math.log(1-L))})}let c=Math.max(...s),m=s.map(n=>Math.exp(n-c)),h=r.map(n=>r.reduce((a,i,u)=>a+m[u]*Math.exp(-.5*((n-i)/I)**2),0)),d=h.reduce((n,a)=>n+a,0),p=r.reduce((n,a,i)=>n+a*h[i],0)/d,x=Math.sqrt(r.reduce((n,a,i)=>n+(a-p)**2*h[i],0)/d),f=n=>{let a=0;for(let i=0;i<h.length;i++){let u=h[i]/d;if(a+u>=n)return r[i]-50+100*(n-a)/u;a+=u}return r[r.length-1]},v=(n,a)=>Math.max(r[0],Math.min(r[r.length-1],Math.round(n/a)*a));return{elo:v(p,10),lo:v(f(.1),50),hi:v(f(.9),50),sd:x,games:o.filter(n=>n.result).length}}var _="cb-elo-find";function D(){try{let t=JSON.parse(localStorage.getItem(_)||"[]");return Array.isArray(t)?t.filter(e=>e&&S(e.find)):[]}catch{return[]}}async function k(){let t=await fetch("/api/find-elo",{credentials:"same-origin"});if(t.status===401)return{member:!1,games:D()};if(!t.ok)throw new Error("Something went wrong on the server.");let e=await t.json();return{member:!0,games:e.games,rating:e.rating}}var l=t=>document.getElementById(t),O={win:"Won",draw:"Draw",loss:"Lost"},M=t=>100*(t-r[0])/(r[r.length-1]-r[0]);function N({member:t,games:e,rating:o}){if(l("guest").hidden=t,l("start").hidden=e.length>0,l("result").hidden=l("games-card").hidden=!e.length,o&&(l("rating").hidden=!1,l("rating").innerHTML=`Your <b>CheckBlitz rating</b> (${o.rating}${o.provisional?"?":""}) is a different number. It starts at 1000 and moves only when you win or lose rated games against the bots, so it can take many games to catch up. Games with Echo don\u2019t change it.`),!e.length)return;let s=b(e),c=e.length;l("elo").textContent=s.elo,l("range").innerHTML=`Most likely between <b>${s.lo}</b> and <b>${s.hi}</b>`,l("bar").style.left=M(s.lo)+"%",l("bar").style.width=M(s.hi)-M(s.lo)+"%",l("dot").style.left=M(s.elo)+"%",l("sure").textContent=c===1?"This is a first guess from one game. Play a few more to make it surer.":c<5?`From ${c} games. The next few will make it surer.`:`From ${c} games. More games keep it up to date as you improve.`,l("other").textContent=`on Lichess, about ${Math.round(w(s.elo)/50)*50} would be the same strength.`,l("games").replaceChildren(...e.map((m,h)=>{let d=document.createElement("tr"),p=b(e.slice(0,h+1));for(let x of[O[m.result],Math.round(y(m.find)/50)*50,`${p.elo} (${p.lo}\u2013${p.hi})`]){let f=document.createElement("td");f.textContent=x,d.append(f)}return d}).reverse())}async function P(){try{N(await k())}catch{l("failed").hidden=!1,l("failed").innerHTML='Your games could not be loaded. Check your internet connection and <a href="/find-my-elo">try again</a>.'}}document.addEventListener("DOMContentLoaded",P);})();
+<script>(()=>{var r=Array.from({length:28},(t,e)=>100+100*e);var A=12;var g=[[100,755],[400,980],[815,1290],[995,1425],[1170,1555],[1340,1680],[1500,1795],[1655,1905],[1800,2015],[1995,2165],[2215,2355],[2375,2530],[2800,2990]];function w(t){let e=1;for(;e<g.length-1&&t>g[e][0];)e++;let[o,s]=g[e-1],[c,m]=g[e];return s+(m-s)*(t-o)/(c-o)}var T=[-3.648,-.369,-.463,-.777,.124,.049,-.349,-3.729,-2.64,2.374,-.535],C=.6,I=200,R={mean:1100,sd:1e3},$=800,G=t=>{let e=(w(t)-1500)/1e3,o=T;return{s:Math.exp(o[0]+o[1]*e+o[2]*e*e),c:Math.exp(o[3]+o[4]*e),other:o[5]+o[6]*e,clear:Math.exp(o[9]+o[10]*e),slip:1/(1+Math.exp(-(o[7]+o[8]*e)))}},F=r.map(G);var y=t=>t.k?t.lv/t.k:null;var S=t=>!!t&&t.v===1&&Array.isArray(t.ll)&&t.ll.length===r.length&&t.ll.every(Number.isFinite)&&[t.n,t.lv,t.k].every(Number.isFinite);function b(t,e=R){let o=t.filter(n=>S(n.find)).slice(-A),s=r.map(n=>-.5*((n-e.mean)/e.sd)**2);for(let n of o){let a=y(n.find),i={win:1,draw:.5,loss:0}[n.result];s=s.map((u,E)=>{let L=a===null?.5:1/(1+Math.pow(10,(a-r[E])/$));return u+C*n.find.ll[E]+(i===void 0||a===null?0:i*Math.log(L)+(1-i)*Math.log(1-L))})}let c=Math.max(...s),m=s.map(n=>Math.exp(n-c)),h=r.map(n=>r.reduce((a,i,u)=>a+m[u]*Math.exp(-.5*((n-i)/I)**2),0)),p=h.reduce((n,a)=>n+a,0),d=r.reduce((n,a,i)=>n+a*h[i],0)/p,x=Math.sqrt(r.reduce((n,a,i)=>n+(a-d)**2*h[i],0)/p),f=n=>{let a=0;for(let i=0;i<h.length;i++){let u=h[i]/p;if(a+u>=n)return r[i]-50+100*(n-a)/u;a+=u}return r[r.length-1]},v=(n,a)=>Math.max(r[0],Math.min(r[r.length-1],Math.round(n/a)*a));return{elo:v(d,10),lo:v(f(.1),50),hi:v(f(.9),50),sd:x,games:o.filter(n=>n.result).length}}var _="cb-elo-find";function D(){try{let t=JSON.parse(localStorage.getItem(_)||"[]");return Array.isArray(t)?t.filter(e=>e&&S(e.find)):[]}catch{return[]}}async function k(){let t=await fetch("/api/find-elo",{credentials:"same-origin"});if(t.status===401)return{member:!1,games:D()};if(!t.ok)throw new Error("Something went wrong on the server.");let e=await t.json();return{member:!0,games:e.games,rating:e.rating}}var l=t=>document.getElementById(t),O={win:"Won",draw:"Draw",loss:"Lost"},M=t=>100*(t-r[0])/(r[r.length-1]-r[0]);function N({member:t,games:e,rating:o}){if(l("guest").hidden=t,l("start").hidden=e.length>0,l("result").hidden=l("games-card").hidden=!e.length,o&&(l("rating").hidden=!1,l("rating").innerHTML=`Your <b>CheckBlitz rating</b> (${o.rating}${o.provisional?"?":""}) is a different number. It starts at 1000 and moves only when you win or lose rated games against the bots, so it can take many games to catch up. Games with Echo don\u2019t change it.`),!e.length)return;let s=b(e),c=e.length;l("elo").textContent=s.elo,l("range").innerHTML=`Most likely between <b>${s.lo}</b> and <b>${s.hi}</b>`,l("bar").style.left=M(s.lo)+"%",l("bar").style.width=M(s.hi)-M(s.lo)+"%",l("dot").style.left=M(s.elo)+"%",l("sure").textContent=c===1?"This is a first guess from one game. Play a few more to make it surer.":c<5?`From ${c} games. The next few will make it surer.`:`From ${c} games. More games keep it up to date as you improve.`,l("other").textContent=`on Lichess, about ${Math.round(w(s.elo)/50)*50} would be the same strength.`,l("games").replaceChildren(...e.map((m,h)=>{let p=document.createElement("tr"),d=b(e.slice(0,h+1));for(let x of[O[m.result],Math.round(y(m.find)/50)*50,`${d.elo} (${d.lo}\u2013${d.hi})`]){let f=document.createElement("td");f.textContent=x,p.append(f)}return p}).reverse())}async function P(){try{N(await k())}catch{l("failed").hidden=!1,l("failed").innerHTML='Your games could not be loaded. Check your internet connection and <a href="/find-my-elo">try again</a>.'}}document.addEventListener("DOMContentLoaded",P);})();
 </script>
 </body>
 </html>

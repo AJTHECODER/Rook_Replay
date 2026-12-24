@@ -11,6 +11,7 @@ export const SIDES = {
       ['Learn', [
         ['/school', '🏫', 'School map'],
         ['/lessons', '🎓', 'Lessons'],
+        ['/mates', '♚', 'Checkmate patterns'],
         ['/coach', '🧑‍🏫', 'Your coach'],
         ['/level', '📏', 'What’s my level?'],
       ]],
@@ -46,6 +47,7 @@ export const SIDES = {
         ['/board', '🤖', 'Play a bot'],
         ['/find-my-elo', '🪞', 'Find my Elo'],
         ['/story', '⛵', 'Story mode'],
+        ['/quests', '🧰', 'Daily quests'],
         ['/legends', '🎩', 'Play a legend'],
         ['/ladder', '🪜', 'Bot ladder'],
         ['/challenge', '🏁', 'Weekly challenge'],
@@ -53,6 +55,7 @@ export const SIDES = {
       ]],
       ['Friends', [
         ['/play', '👥', 'Play a friend online'],
+        ['/clubs', '🛡️', 'Clubs'],
         ['/rooms', '💬', 'Rooms'],
         ['/tournaments', '🏆', 'Friend tournaments'],
         ['/holiday', '⛄', 'Holiday tournament'],
@@ -64,6 +67,7 @@ export const SIDES = {
         ['/puzzles?mode=survival', '♥', 'Puzzle Survival'],
         ['/puzzles?mode=battle', '⚔️', 'Puzzle battle'],
         ['/puzzles?mode=daily', '📅', 'Daily puzzle'],
+        ['/puzzle-maker', '✏️', 'Make a puzzle'],
       ]],
       ['Winners', [
         ['/leaderboard', '🥇', 'Leaderboards'],

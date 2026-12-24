@@ -10,16 +10,19 @@ import { openWinCard } from './win-card.js';
 import { boardAfter, premoveTargets, makePremove, promotes, playable, markPremoves, premoveNote } from './premoves.js';
 
 const $ = id => document.getElementById(id);
+// Only when the words change: Safari drops a click if the words on a button are replaced during it.
+const setLabel = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 applyBoardTheme(readSettings().theme);
 const TCS = [['0+0', 'No clock'], ['1+0', '1 min'], ['3+0', '3 min'], ['3+2', '3 + 2'], ['5+0', '5 min'], ['5+3', '5 + 3'], ['10+0', '10 min'], ['10+5', '10 + 5'], ['15+10', '15 + 10'], ['30+0', '30 min']];
 let S = null, got = 0, positions = [], sans = [], mvs = [], flipped = false, selected = null, targets = new Map(), pollT = null, sending = false;
 
 async function api(url, body) {
-  const r = await fetch(url, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' });
+  let r;
+  try { r = await fetch(url, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' }); } catch (e) { throw Object.assign(new Error('No connection. Trying again…'), { offline: true }); }
   if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); throw new Error('login'); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong.'), { gone: !!j.gone, why: j.why });
   return j;
 }
 function beep(f, d, g = 0.1) {
@@ -84,18 +87,25 @@ function rebuild() {
   positions = [pos.clone()]; sans = []; mvs = [];
   for (const u of S.moves) { const n = normalizeMove(pos, parseUci(u)); if (!pos.isLegal(n)) break; sans.push(makeSan(pos, n)); mvs.push(n); pos.play(n); positions.push(pos.clone()); }
 }
+// trouble: the status line says there is no connection.
+let trouble = false, startedAt = 0;
+const them = () => (S.you === 'white' ? 'black' : 'white');
+const seat = c => (S.you !== c ? S[c] || 'Waiting…' : S.guest ? 'You' : S[c] + ' (you)');
+const loginLink = extra => '/login?' + extra + 'next=' + encodeURIComponent(location.pathname);
 const pos = () => positions[positions.length - 1];
 const myTurn = () => S && S.status === 'active' && S.you && pos().turn === S.you;
 function apply(j) {
-  if (j.same) return;
+  if (j.watch) { watch = j.watch; watchAt = performance.now(); if (j.same) drawWatch(); }
+  if (j.same) { if (trouble) { trouble = false; render(); } return; } // the connection is back
+  trouble = false;
   const prevMoves = S ? S.moves.length : 0, prevStatus = S ? S.status : null, prevYou = S ? S.you : null, prevChat = S ? (S.chat || []).length : null;
   S = j; got = performance.now();
   rebuild();
-  if (prevStatus !== null && S.moves.length > prevMoves && pos().turn === S.you) beep(330, 0.07);
+  if (prevStatus !== null && S.moves.length > prevMoves && (!S.you || pos().turn === S.you)) beep(330, 0.07);
   if (prevStatus === 'active' && S.status !== 'active') beep(523, 0.35);
-  if (prevStatus === 'waiting' && S.status === 'active') beep(660, 0.2);
+  if (prevStatus === 'waiting' && S.status === 'active') { beep(660, 0.2); startedAt = performance.now(); if (document.hidden) document.title = '♟ Your friend is here!'; }
   if (prevChat !== null && (S.chat || []).length > prevChat && S.chat[S.chat.length - 1].who !== S.you && !chatMuted) beep(880, 0.08);
-  if (prevStatus === null || (!prevYou && S.you)) flipped = S.you === 'black';
+  if (prevStatus === null || (!prevYou && S.you)) flipped = S.you ? S.you === 'black' : S.watching ? S.watching.side === 'black' : S.status === 'waiting' && !!S.white; // an invited friend sees the side they will play
   chatUpdate();
   if (S.status !== 'active') premoves = [];
   pick(selected);
@@ -148,14 +158,19 @@ function render() {
   $('board').replaceChildren(frag);
   maybeAnimate($('board'), last, flipped, S.id + ':' + S.moves.length);
   const top = flipped ? 'white' : 'black', bot = flipped ? 'black' : 'white';
-  $('name-top').textContent = (S[top] || 'Waiting…') + (S.you === top ? ' (you)' : '');
-  $('name-bot').textContent = (S[bot] || 'Waiting…') + (S.you === bot ? ' (you)' : '');
+  $('name-top').textContent = seat(top);
+  $('name-bot').textContent = seat(bot);
+  $('g-layout').classList.toggle('waiting', S.status === 'waiting');
+  $('moves-card').hidden = S.status === 'waiting';
   $('dot-top').style.background = top === 'white' ? '#f2f2f2' : '#222'; $('dot-bot').style.background = bot === 'white' ? '#f2f2f2' : '#222';
   renderClocks();
   const url = location.origin + '/play/' + S.id;
   $('invite').hidden = !(S.status === 'waiting' && S.creator); $('invite-url').value = url;
   $('join').hidden = !(S.status === 'waiting' && !S.creator);
-  $('join-text').textContent = `${S.white || S.black} invites you to a game${S.base ? ` (${S.base / 60000}+${S.inc / 1000})` : ''}${S.variant === 'chess960' ? ' of Chess960' : ''}.`;
+  $('b-whatsapp').href = 'https://wa.me/?text=' + encodeURIComponent(`Play chess with me! You don’t need an account: ${url}`);
+  $('join-text').textContent = `${S.white || S.black || 'A friend'} wants to play chess with you`;
+  $('join-how').textContent = [S.variant === 'chess960' ? 'Chess960' : '', `You play ${S.white ? 'black' : 'white'}`, S.base ? `${S.base / 60000} min each${S.inc ? ` + ${S.inc / 1000} sec a move` : ''}` : 'No clock'].filter(Boolean).join(' · ');
+  $('join-login').hidden = !S.guest; $('join-login-a').href = loginLink('');
   $('offer').hidden = !(S.status === 'active' && S.drawOffer && S.you && S.drawOffer !== S.you);
   const over = S.status === 'finished' || S.status === 'aborted';
   $('over').hidden = !over;
@@ -165,25 +180,30 @@ function render() {
   // A room challenge is answered in the room, so its link isn't for sending to others.
   if (S.room) {
     $('invite').hidden = true;
-    if (S.room.id) { $('tour-link').hidden = false; $('tour-link').innerHTML = `💬 Room game: <a href="/rooms/${esc(S.room.id)}">${esc(S.room.name)}</a>`; } else $('join').hidden = true;
+    if (S.room.id) { $('tour-link').hidden = false; $('tour-link').innerHTML = `${S.room.club ? '🛡️ Club' : '💬 Room'} game: <a href="/${S.room.club ? 'clubs' : 'rooms'}/${esc(S.room.id)}">${esc(S.room.name)}</a>`; } else $('join').hidden = true;
   }
   // A challenge sent from the friends list is only for that friend.
   if (S.challenge) { $('invite').hidden = true; if (!S.challenge.forYou) $('join').hidden = true; }
   if (over) {
     const r = S.result, me = S.you;
     $('over-text').textContent = S.status === 'aborted' ? 'Game aborted.' :
-      `${r === '1/2-1/2' ? 'Draw' : (r === '1-0') === (me === 'white') && me ? 'You won! 🎉' : me ? 'You lost.' : (r === '1-0' ? 'White won' : 'Black won')} — ${S.termination}${S.status === 'finished' ? ' · saved to your Stats' : ''}`;
+      `${r === '1/2-1/2' ? 'Draw' : (r === '1-0') === (me === 'white') && me ? 'You won! 🎉' : me ? 'You lost.' : `${(r === '1-0' ? S.white : S.black) || (r === '1-0' ? 'White' : 'Black')} won`} — ${S.termination}${S.status === 'finished' && S.you && !S.guest ? ' · saved to your Stats' : ''}`;
+    // One quiet offer of an account, only once a game has been played.
+    $('keep').hidden = !(S.guest && S.status === 'finished' && S.moves.length > 1);
+    $('keep-a').href = loginLink(`signup=1&${/^[A-Za-z0-9_-]{3,20}$/.test(S[them()] || '') ? `ref=${S[them()]}&` : ''}`);
     $('b-win').hidden = !won();
-    $('b-next').hidden = !(S.you && S.tournament && S.tournament.arena); $('b-new').hidden = !$('b-next').hidden;
-    $('b-rematch').hidden = !S.you || !!S.tournament; $('b-rematch').textContent = S.rematch ? 'Join the rematch' : 'Rematch';
+    $('b-next').hidden = !(S.you && S.tournament && S.tournament.arena); $('b-new').hidden = S.guest || !$('b-next').hidden;
+    $('b-rematch').hidden = !(S.you || S.rematch) || !!S.tournament; setLabel($('b-rematch'), !S.you ? 'Watch the rematch' : S.rematch ? 'Join the rematch' : 'Rematch');
   }
-  $('g-btns').hidden = !(S.status === 'active' && S.you);
-  $('b-resign').textContent = S.moves.length < 2 ? 'Abort' : 'Resign';
+  $('g-btns').hidden = !(S.watching || (S.status === 'active' && S.you));
+  $('b-resign').hidden = $('b-draw').hidden = !S.you;
+  drawWatch();
+  setLabel($('b-resign'), S.moves.length < 2 ? 'Abort' : 'Resign');
   $('b-draw').disabled = S.moves.length < 2 || S.drawOffer === S.you;
-  $('b-draw').textContent = S.drawOffer === S.you ? '½ Draw offered' : '½ Offer draw';
+  setLabel($('b-draw'), S.drawOffer === S.you ? '½ Draw offered' : '½ Offer draw');
   let st;
-  if (S.status === 'waiting') st = S.challenge && S.challenge.to ? `Waiting for ${S.challenge.to}…` : S.challenge && !S.challenge.forYou ? 'This challenge is for someone else' : S.creator ? 'Waiting for your friend to join…' : S.room && !S.room.id ? 'This challenge is for people in a room' : 'You have been invited';
-  else if (S.status === 'active') st = !S.you ? 'Watching' : myTurn() ? (p.isCheck() ? 'Your move — you are in check!' : 'Your move') : `Waiting for ${S[S.you === 'white' ? 'black' : 'white']}…${premoveNote(premoves)}`;
+  if (S.status === 'waiting') st = S.challenge && S.challenge.to ? `Waiting for ${S.challenge.to}…` : S.challenge && !S.challenge.forYou ? 'This challenge is for someone else' : S.creator ? 'Waiting for your friend to join…' : S.room && !S.room.id ? `This challenge is for people in a ${S.room.club ? 'club' : 'room'}` : 'You have been invited';
+  else if (S.status === 'active') st = !S.you ? `👁 Watching live, ${S.watching.delay} seconds behind` : myTurn() ? (p.isCheck() ? 'Your move — you are in check!' : 'Your move') : `Waiting for ${S[S.you === 'white' ? 'black' : 'white']}…${premoveNote(premoves)}`;
   else st = 'Game over';
   $('status-text').textContent = st;
   let html = '', num = 1;
@@ -201,9 +221,10 @@ function chatUpdate() {
   const playing = !!S.you && S.status !== 'waiting';
   box.hidden = !playing;
   if (!playing) return;
-  const them = S[S.you === 'white' ? 'black' : 'white'] || '';
-  $('chat-who').textContent = `Add, block or report ${them}`; $('chat-who').href = '/profile?u=' + encodeURIComponent(them);
-  $('chat-mute').textContent = chatMuted ? '🔈 Show chat' : '🔇 Hide chat';
+  const name = S[them()] || '';
+  $('chat-who').hidden = S.guest || S.guests[them()]; // guests have no profile
+  $('chat-who').textContent = `Add, block or report ${name}`; $('chat-who').href = '/profile?u=' + encodeURIComponent(name);
+  setLabel($('chat-mute'), chatMuted ? '🔈 Show chat' : '🔇 Hide chat');
   $('chat-log').hidden = $('chat-btns').hidden = chatMuted;
   if (chatMuted) return;
   const names = { white: S.white, black: S.black };
@@ -222,32 +243,68 @@ function chatSetup() {
   });
   $('chat-mute').onclick = () => { chatMuted = !chatMuted; try { localStorage.setItem('cb-chat-muted', chatMuted ? '1' : '0'); } catch (e) {} chatUpdate(); };
 }
+// ---------------------------------------------------------------- friends watching (the rules are in worker.js, "watching a friend's game")
+let watch = null, watchAt = -1e9; // what the server last said about people watching this player's game, and when
+function drawWatch() {
+  const w = watch, show = !!w && !!S.you && S.status === 'active' && (w.open || w.mine);
+  $('watch').hidden = !show;
+  if (!show) return;
+  const who = S.tournament ? 'Friends and the other players in this tournament' : S.room && S.room.id ? `Friends and people in this ${S.room.club ? 'club' : 'room'}` : 'Friends';
+  $('watch-text').textContent = !w.open ? 'Nobody can watch this game.' : w.n ? `👁 ${w.n} ${w.n === 1 ? 'person is' : 'people are'} watching, a few seconds behind.` : `👁 ${who} can watch this game.`;
+  setLabel($('b-watch'), w.mine ? 'Let friends watch' : 'Turn off');
+}
+async function watchToggle() {
+  $('b-watch').disabled = true;
+  try { apply({ same: true, ...await api(`/api/online/${S.id}/watch`, { on: watch.mine }) }); } catch (e) { $('status-text').textContent = e.message; }
+  $('b-watch').disabled = false;
+}
 let quiet = 0, lastVer = null; // polls in a row with no change
 async function poll() {
   clearTimeout(pollT);
   const before = sends;
   try {
-    if (!sending) { const j = await api(`/api/online/${S ? S.id : gameId()}?ver=${S ? S.ver : -1}&chat=${S ? S.chatN || 0 : 0}`); if (before === sends) apply(j); } // an answer from before your move is out of date
-  } catch (e) { if (e.message !== 'login') $('status-text').textContent = e.message; }
+    if (!sending) { const j = await api(`/api/online/${S ? S.id : gameId()}?ver=${S ? S.ver : -1}&chat=${S ? S.chatN || 0 : 0}${(!S || S.you) && performance.now() - watchAt > 10000 ? '&w=1' : ''}`); if (before === sends) apply(j); } // an answer from before your move is out of date
+  } catch (e) {
+    if (e.gone && !(S && S.you)) { showGone(e.message, e.why); return; }
+    if (e.message !== 'login') { trouble = !!e.offline; $('status-text').textContent = e.message; }
+  }
+  nudge();
   // How often to check for the other player's move. Each check is one request to the server, and the free
   // plan allows 100,000 a day, so: quick while waiting for their move (slowing down from 1.2 s to 3 s while
   // nothing changes), every second while pre-moves are waiting, every 4 s on your own move, every 3 s in the lobby and every 10 s in a hidden tab.
+  // After the game only a rematch can still come: less and less often, up to every 10 minutes.
   if (S && S.ver + ':' + S.chatN === lastVer) quiet++; else quiet = 0;
   lastVer = S ? S.ver + ':' + S.chatN : null;
   const theirMove = S && S.status === 'active' && !myTurn();
-  const wait = document.hidden ? 10000 : theirMove && premoves.length ? 1000 : theirMove ? Math.min(3000, 1200 * Math.pow(1.15, quiet)) : S && S.status === 'active' ? 4000 : 3000;
+  const over = S && S.status !== 'active' && S.status !== 'waiting';
+  // Someone watching stops asking while they look at something else, and asks less often once nothing has moved for some minutes.
+  if (S && S.watching && document.hidden) return;
+  const wait = S && S.watching && !over ? Math.min(30000, 3000 * Math.pow(1.05, Math.max(0, quiet - 100))) : over ? Math.min(600000, 3000 * Math.pow(1.1, quiet)) : document.hidden ? 10000 : theirMove && premoves.length ? 1000 : theirMove ? Math.min(3000, 1200 * Math.pow(1.15, quiet)) : S && S.status === 'active' ? 4000 : 3000;
   if (!S || S.status === 'waiting' || S.status === 'active' || (S.status !== 'active' && !S.rematch)) pollT = setTimeout(poll, wait);
+}
+// The link was already used, or the game was cancelled.
+function showGone(text, why) {
+  $('game').hidden = true; $('gone').hidden = false;
+  if (why) $('gone-why').textContent = why;
+  $('gone-mine').hidden = !!why; // they are logged in already
+  $('gone-text').textContent = text; $('gone-login').href = loginLink('');
+}
+// The player who sent the link may have closed the page: say what to do instead of waiting in silence.
+function nudge() {
+  const away = !!S && S.guest && S.status === 'active' && !myTurn() && S.moves.length < 2 && performance.now() - startedAt > 20000;
+  $('nudge').hidden = !away;
+  if (away) $('nudge').textContent = `${S[them()] || 'Your friend'} may not be looking at the game. Send them a message to say you’re here.`;
 }
 const gameId = () => location.pathname.split('/')[2];
 async function send(action, body = {}) {
   sending = true; sends++;
-  try { apply(await api(`/api/online/${S.id}/${action}`, body)); } catch (e) { try { apply(await api(`/api/online/${S.id}`)); } catch (e2) { S.ver = -1; premoves = []; sent = null; } $('status-text').textContent = e.message; }
+  try { apply(await api(`/api/online/${S.id}/${action}`, body)); } catch (e) { try { apply(await api(`/api/online/${S.id}`)); } catch (e2) { if (e2.gone) { sending = false; showGone(e2.message); return; } S.ver = -1; premoves = []; sent = null; } trouble = !!e.offline; $('status-text').textContent = e.message; }
   sending = false;
   if (action === 'move') moveAnswered();
   playPremove();
   poll();
 }
-// The server can turn a move down, for example because a draw offer arrived at the same moment: try a pre-move
+// The server can turn a move down, for example when the connection drops: try a pre-move
 // again a few times. Pre-moves lined up after a move that wasn't played no longer make sense.
 function moveAnswered() {
   const m = sent; sent = null;
@@ -266,10 +323,10 @@ async function moveTo(from, to) {
 }
 function commit(n, premove) {
   // Show the move straight away, then confirm with the server.
-  const u = makeUci(n), ver = S.ver;
+  const u = makeUci(n), ver = S.ver, ply = S.moves.length;
   S.moves = S.moves.concat([u]); rebuild(); pick(selected); render(); beep(330, 0.06);
   sent = { plies: S.moves.length, premove, tries: premove && premove.tries || 0 };
-  send('move', { uci: u, ver });
+  send('move', { uci: u, ver, ply });
 }
 function askPromotion(c) {
   return new Promise(res => {
@@ -317,9 +374,9 @@ function setupInput() {
 // Share a win as a picture (win-card.js). It can go anywhere, so it doesn't name the friend who lost.
 const won = () => S.status === 'finished' && !!S.you && S.result === (S.you === 'white' ? '1-0' : '0-1') && mvs.length > 0;
 function shareWin() {
-  openWinCard({ pos: pos(), player: S.you, last: S.moves[S.moves.length - 1], you: S[S.you], opponent: 'a friend', note: '', moves: mvs.filter((_, i) => positions[i].turn === S.you).length,
+  openWinCard({ pos: pos(), player: S.you, last: S.moves[S.moves.length - 1], you: S.guest ? 'I' : S[S.you], opponent: 'a friend', note: '', moves: mvs.filter((_, i) => positions[i].turn === S.you).length,
     termination: S.termination, variant: S.variant === 'chess960' ? 'Chess960' : '', accuracy: null },
-  { addAccuracy: S.moves.length < 2 ? null : async () => { // the accuracy comes from a game review, on the main page
+  { addAccuracy: S.moves.length < 2 || S.guest ? null : async () => { // the accuracy comes from a game review, on the main page
     try { location.href = `/board?review=${(await api(`/api/online/${S.id}/saved`)).id}&win=1`; } catch (e) { $('status-text').textContent = e.message; }
   } });
 }
@@ -332,13 +389,15 @@ function game() {
   $('b-draw').onclick = () => send('draw', { action: 'offer' });
   $('b-accept').onclick = () => send('draw', { action: 'accept' });
   $('b-decline').onclick = () => send('draw', { action: 'decline' });
-  $('b-join').onclick = () => send('join');
+  $('b-join').onclick = async () => { $('b-join').disabled = true; await send('join'); $('b-join').disabled = false; };
   $('b-copy').onclick = async () => { try { await navigator.clipboard.writeText($('invite-url').value); $('b-copy').textContent = 'Copied!'; } catch (e) { $('invite-url').select(); } };
   $('b-share').onclick = () => { if (navigator.share) navigator.share({ title: 'Play chess with me on CheckBlitz', url: $('invite-url').value }).catch(() => {}); else $('b-copy').click(); };
   $('b-win').onclick = shareWin;
+  $('b-watch').onclick = watchToggle;
   $('b-rematch').onclick = async () => { try { const j = S.rematch ? { id: S.rematch } : await api(`/api/online/${S.id}/rematch`, {}); location.href = '/play/' + j.id; } catch (e) { alert(e.message); } };
   setInterval(renderClocks, 100);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  const title = document.title;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { document.title = title; quiet = 0; poll(); } });
   poll();
   window.__play = { get S() { return S; }, moveUci: u => { const m = parseUci(u); return moveTo(m.from, m.to); }, poll };
 }

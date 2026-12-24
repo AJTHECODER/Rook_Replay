@@ -60,6 +60,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .lockbox a { display:inline-block; margin-top:8px; background:var(--sun); color:var(--on-sun); font-weight:800; text-decoration:none; padding:7px 14px; border-radius:9px; }
 .lbtabs { display:flex; gap:6px; margin:0 0 10px; } .lbtabs button { font:inherit; font-size:13px; padding:6px 12px; border-radius:999px; border:1px solid var(--line); background:transparent; color:var(--muted); cursor:pointer; }
 .lbtabs button.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:700; }
+button.tile, button.mv-cell { font:inherit; color:inherit; text-align:left; border:0; cursor:pointer; } button.tile:hover, button.mv-cell:hover { outline:2px solid var(--accent); } .tile .see { color:var(--accent); text-decoration:underline; }
 .gname { display:inline-block; vertical-align:middle; font-weight:800; max-width:230px; white-space:normal; overflow-wrap:anywhere; }
 .pen { font:inherit; font-size:14px; cursor:pointer; padding:8px; margin:-8px 0 -8px -8px; border:0; background:none; }
 </style>
@@ -140,6 +141,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
   </section>
 </div>
 <script>/*__RENAME__*/</script>
+<script>/*__BRILLIANT__*/</script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -188,11 +190,13 @@ const MOVE_KINDS = [['brilliant', 'Brilliant', '!!', '#b79cff'], ['great', 'Grea
 function moveTotalsHtml(M) {
   if (!M || !M.counts) return '<div class="muted">Review a game to start counting your moves.</div>';
   const n = M.counts, all = MOVE_KINDS.reduce((t, [k]) => t + (n[k] || 0), 0);
-  return `<div class="mv-grid">${MOVE_KINDS.map(([k, label, sym, col]) => `<div class="mv-cell"><span class="mvb" style="background:${col}">${sym}</span><div><b>${(n[k] || 0).toLocaleString()}</b><small>${label}</small></div></div>`).join('')}</div>
+  return `<div class="mv-grid">${MOVE_KINDS.map(([k, label, sym, col]) => { const tag = k === 'brilliant' ? ['button type="button" data-brilliant title="See the games"', 'button'] : ['div', 'div'];
+    return `<${tag[0]} class="mv-cell"><span class="mvb" style="background:${col}">${sym}</span><span><b>${(n[k] || 0).toLocaleString()}</b><small>${label}</small></span></${tag[1]}>`; }).join('')}</div>
     <div class="muted" style="margin-top:8px;font-size:12px">${all.toLocaleString()} moves in ${M.counted} reviewed game${M.counted === 1 ? '' : 's'}${M.reviewed > M.counted ? ` · ${M.reviewed - M.counted} older review${M.reviewed - M.counted === 1 ? ' is' : 's are'} being recounted in the background` : ''}.</div>`;
 }
+BrilliantGames.listen(VARIANTS);
 let MOVES = null;
-const brillTile = () => MOVES ? `<div class="tile" title="Counted from the games you have reviewed (${MOVES.reviewed})"><b><span class="bril" title="Brilliant">!!</span> ${MOVES.brilliant}</b><span>Brilliant moves · ${MOVES.great} great</span></div>` : '';
+const brillTile = () => MOVES ? `<button type="button" class="tile" data-brilliant title="Counted from the games you have reviewed (${MOVES.reviewed})"><b><span class="bril" title="Brilliant">!!</span> ${MOVES.brilliant}</b><span>Brilliant moves · ${MOVES.great} great<br><span class="see">See the games</span></span></button>` : '';
 function renderRating(R) {
   if (!R || !R.games) {
     $('rt-big').textContent = '—';
@@ -274,7 +278,11 @@ async function api(url) {
     const left = Math.max(0, W.end - Date.now()), d = Math.floor(left / 86400000), h = Math.floor(left / 3600000) % 24;
     $('wnote').textContent = `Points = wins + ½ × draws against the bots since Monday. Starts again in ${d ? d + ' day' + (d === 1 ? '' : 's') + ' ' : ''}${h} hour${h === 1 ? '' : 's'}.`;
   } catch (e) { lbTab(false); }
-})();
+})().catch(e => {
+  if (!(e instanceof TypeError) || navigator.onLine) throw e;
+  const p = document.createElement('p'); p.setAttribute('role', 'status'); p.textContent = 'No internet connection. Check it and open this page again.';
+  document.querySelector('h1').after(p);
+});
 </script>
 </body>
 </html>

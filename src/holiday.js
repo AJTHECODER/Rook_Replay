@@ -19,7 +19,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>${MINI_CSS}</style>`);
 $('snow').innerHTML = Array.from({ length: 34 }, (_, i) => { const s = 3 + i * 7 % 6, d = 14 + i * 5 % 13; return `<i style="left:${(i * 37 + 5) % 100}%;width:${s}px;height:${s}px;animation-duration:${d}s;animation-delay:-${i * 11 % d}s;--y:${i * 29 % 100}%"></i>`; }).join('');
 
 async function api(what, body) {
-  const r = await fetch('/api/holiday' + what, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' });
+  const r = await fetch('/api/holiday' + what, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' }).catch(() => { throw new Error('No internet connection. Please check it and try again.'); });
   if (r.status === 401) { location.href = '/login?signup=1&next=/holiday'; throw new Error(''); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');

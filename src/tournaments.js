@@ -1,5 +1,5 @@
 // CheckBlitz: friend tournaments (round robin). /tournaments lists yours and makes new ones;
-// /tournaments/<id> shows the players, standings and games, or a team battle between two rooms. Games are ordinary online games (/play/<id>).
+// /tournaments/<id> shows the players, standings and games, or a team battle between two rooms or two clubs. Games are ordinary online games (/play/<id>).
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TCS = [['3+2', '3 + 2'], ['5+0', '5 min'], ['5+3', '5 + 3'], ['10+0', '10 min'], ['10+5', '10 + 5'], ['15+10', '15 + 10'], ['30+0', '30 min'], ['0+0', 'No clock']];
@@ -7,7 +7,7 @@ const tcText = (base, inc) => base ? `${base / 60000}+${inc / 1000}` : 'no clock
 const half = x => (Math.floor(x) || (x % 1 ? '' : '0')) + (x % 1 ? '½' : '');
 
 async function api(url, body) {
-  const r = await fetch(url, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' });
+  const r = await fetch(url, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' }).catch(() => { throw new Error('No internet connection. Please check it and try again.'); });
   if (r.status === 401) { location.href = '/login?signup=1&next=' + encodeURIComponent(location.pathname); throw new Error('login'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Something went wrong.');
@@ -38,12 +38,13 @@ async function home() {
 
 // ---------------------------------------------------------------- one tournament
 let T = null, pollT = null;
+const homeOf = r => (r.club ? '/clubs/' : '/rooms/') + r.id;
 const tid = () => location.pathname.split('/')[2];
 function render() {
   const t = T;
   $('tour').hidden = !!t.battle; $('battle').hidden = !t.battle;
   if (t.battle) return renderBattle();
-  if (t.room) $('t-back').innerHTML = `<a href="/rooms/${t.room.id}">← ${esc(t.room.name)}</a>`;
+  if (t.room) $('t-back').innerHTML = `<a href="${homeOf(t.room)}">← ${esc(t.room.name)}</a>`;
   document.title = t.name + ' · CheckBlitz';
   $('t-name').textContent = '🏆 ' + t.name;
   const label = { joining: 'Waiting for players to join', playing: 'In progress', finished: 'Finished' }[t.status];
@@ -102,12 +103,12 @@ function gamesHtml(t) {
     }).join('')).join('');
 }
 const games = (n, dbl) => n * (n - 1) / 2 * (dbl ? 2 : 1);
-// ---------------------------------------------------------------- a team battle between two rooms
+// ---------------------------------------------------------------- a team battle between two rooms or two clubs
 function renderBattle() {
-  const t = T, [a, b] = t.teams, going = t.status !== 'joining';
+  const t = T, [a, b] = t.teams, going = t.status !== 'joining', w = t.club ? 'club' : 'room';
   document.title = t.name + ' · CheckBlitz';
-  $('b-back').innerHTML = t.room ? `<a href="/rooms/${t.room.id}">← ${esc(t.room.name)}</a>` : '<a href="/tournaments">← All tournaments</a>';
-  $('b-a').textContent = a.name; $('b-b').textContent = b.name || 'Your room?';
+  $('b-back').innerHTML = t.room ? `<a href="${homeOf(t.room)}">← ${esc(t.room.name)}</a>` : '<a href="/tournaments">← All tournaments</a>';
+  $('b-a').textContent = a.name; $('b-b').textContent = b.name || `Your ${w}?`;
   $('b-score').textContent = going ? `${half(a.score)} – ${half(b.score)}` : 'vs';
   $('b-sub').textContent = `Team battle · ${tcText(t.base, t.inc)}${t.variant === 'chess960' ? ' · Chess960' : ''} · ${t.perPlayer === 1 ? '1 game' : t.perPlayer + ' games'} each`
     + (t.status === 'playing' ? ` · until ${new Date(t.ends).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : '');
@@ -119,10 +120,10 @@ function renderBattle() {
   if (!going) {
     const mine = t.teams.filter(x => x.yours), few = mine.some(x => x.players.length < t.teamMin);
     let h = '';
-    if (t.waiting && t.choices.length) h += `<h2>Do you want to play?</h2><div>Choose your room to play against <b>${esc(a.name)}</b>${a.owner ? ` (made by ${esc(a.owner)})` : ''}. Then people in your room can join your team. The two teams see each other’s usernames, but not each other’s chat.</div>
-      <div class="row"><select id="b-room" aria-label="Your room" style="width:auto;max-width:100%">${t.choices.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select><button class="primary" data-b="accept">Play with this room</button></div>`;
-    else if (t.waiting && t.outside) h += `<h2>A team battle</h2><div><b>${esc(a.name)}</b> is looking for another room to play against. Only someone who has made a room can say yes: send them this link, or make a room and then open this link again.</div><div class="row"><a class="btn primary" href="/rooms">Make a room</a></div>`;
-    else if (t.waiting) h += '<h2>Waiting for another room</h2><div>Send the link to this page to someone who has made another room.</div>';
+    if (t.waiting && t.choices.length) h += `<h2>Do you want to play?</h2><div>Choose your ${w} to play against <b>${esc(a.name)}</b>${a.owner ? ` (${t.club ? 'led' : 'made'} by ${esc(a.owner)})` : ''}. Then people in your ${w} can join your team. The two teams see each other’s usernames, but not each other’s chat.</div>
+      <div class="row"><select id="b-room" aria-label="Your ${w}" style="width:auto;max-width:100%">${t.choices.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select><button class="primary" data-b="accept">Play with this ${w}</button></div>`;
+    else if (t.waiting && t.outside) h += `<h2>A team battle</h2><div><b>${esc(a.name)}</b> is looking for another ${w} to play against. Only someone who has made a ${w} can say yes: send them this link, or make a ${w} and then open this link again.</div><div class="row"><a class="btn primary" href="/${w}s">Make a ${w}</a></div>`;
+    else if (t.waiting) h += `<h2>Waiting for another ${w}</h2><div>Send the link to this page to someone who has made another ${w}.</div>`;
     else h += `<h2>Getting ready</h2><div>${t.teams.some(x => x.ready) ? t.teams.filter(x => x.ready).map(x => esc(x.name)).join(' and ') + ' is ready. ' : ''}The games begin when both teams are ready. Each team needs at least ${t.teamMin} players.</div>`;
     const btn = [];
     if (!t.joined) for (const [i, x] of t.teams.entries()) if (x.member) btn.push(`<button class="primary" data-b="join" data-team="${i}">Play for ${esc(x.name)}</button>`);
@@ -143,7 +144,7 @@ function renderBattle() {
 async function act(action, body) {
   try {
     const j = await api(`/api/tournaments/${tid()}/${action}`, body || {});
-    if (j.deleted) { location.href = T.room ? '/rooms/' + T.room.id : '/tournaments'; return; }
+    if (j.deleted) { location.href = T.room ? homeOf(T.room) : '/tournaments'; return; }
     T = j; render();
   } catch (e) { alert(e.message); }
 }
