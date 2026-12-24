@@ -1,1 +1,1 @@
-{"name":"rook-replay","private":true,"type":"module","scripts":{"build":"node build.mjs"},"devDependencies":{"chessops":"0.15.2","esbuild":"^0.24.0","fairy-stockfish-nnue.wasm":"1.1.12","stockfish":"19.0.2","stockfish.js":"10.0.2"},"dependencies":{"gifenc":"^1.0.3"}}
+{"name":"rook-replay","private":true,"type":"module","scripts":{"build":"node build.mjs","pieces":"node draw-pieces.mjs"},"devDependencies":{"chessops":"0.15.2","esbuild":"^0.24.0","fairy-stockfish-nnue.wasm":"1.1.12","stockfish":"19.0.2","stockfish.js":"10.0.2"},"dependencies":{"gifenc":"^1.0.3"}}

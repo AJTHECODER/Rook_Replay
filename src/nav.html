@@ -195,11 +195,11 @@
   window.cbShowRecovery = showRecovery; // the Settings page makes codes too
 
   // ---- 🎨 colours: site theme + board colours (the board list matches BOARD_THEMES in src/style.js)
-  var BOARDS = [['islands','#e3f5f1','#4fb0bf','Islands'],['green','#eeeed2','#769656','Green'],['brown','#f0d9b5','#b58863','Brown'],['blue','#dee3e6','#8ca2ad','Blue'],['grey','#e3e3e3','#a3a3a3','Grey'],
+  var BOARDS = [['islands','#e3f5f1','#4fb0bf','Islands'],['deck','#f2d6a2','#8a4f2d','Ship deck'],['beach','#fdf1d6','#35a3b3','Beach'],['storm','#d5dcee','#6674a8','Storm'],['green','#eeeed2','#769656','Green'],['brown','#f0d9b5','#b58863','Brown'],['blue','#dee3e6','#8ca2ad','Blue'],['grey','#e3e3e3','#a3a3a3','Grey'],
     ['purple','#ece4f7','#9f87c4','Purple'],['coral','#f6e4d8','#d58a6e','Coral'],['night','#a5adb8','#4f5966','Night'],['sand','#f3e6c4','#c9a46b','Sand'],
     ['wood','#e9cc9e','#a5703f','Wood'],['ocean','#d8eaf4','#4f8db8','Ocean'],['mint','#e4f4ea','#6fae8f','Mint'],['rose','#f6dfe5','#c47a8e','Rose'],['contrast','#ffffff','#5e5e5e','High contrast']];
   // The piece sets, as in PIECE_SETS in src/style.js.
-  var PIECES = [['islands','Islands'],['cburnett','Classic'],['merida','Merida'],['chessnut','Chessnut'],['fantasy','Fantasy'],['spatial','Spatial'],['celtic','Celtic'],['shapes','Shapes'],
+  var PIECES = [['islands','Islands'],['pirates','Pirates'],['reef','Reef'],['origami','Origami'],['cburnett','Classic'],['merida','Merida'],['chessnut','Chessnut'],['fantasy','Fantasy'],['spatial','Spatial'],['celtic','Celtic'],['shapes','Shapes'],
     ['papercut','Papercut'],['totoy','Totoy'],['firi','Firi'],['rhosgfx','Pixel art'],['kiwen-suwi','Kiwen Suwi']];
   function readSet() { try { return JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}; } catch (e) { return {}; } }
   function drawColors() {
