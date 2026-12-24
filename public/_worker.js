@@ -2707,6 +2707,26 @@ var RUNGS = [
   { elo: 2800, icon: "\u{1F451}", name: "The Champion", desc: "The top of the ladder. Beat this and you\u2019ve climbed it all." }
 ];
 
+// ../src/elo-find.js
+var GRID = Array.from({ length: 28 }, (_, i) => 100 + 100 * i);
+var MIN_MOVES = 8;
+var LAST_GAMES = 12;
+var SCALE = [[100, 755], [400, 980], [815, 1290], [995, 1425], [1170, 1555], [1340, 1680], [1500, 1795], [1655, 1905], [1800, 2015], [1995, 2165], [2215, 2355], [2375, 2530], [2800, 2990]];
+function toLichess(elo) {
+  let k = 1;
+  while (k < SCALE.length - 1 && elo > SCALE[k][0]) k++;
+  const [a, b] = SCALE[k - 1], [c, d] = SCALE[k];
+  return b + (d - b) * (elo - a) / (c - a);
+}
+var MODEL = [-3.648, -0.369, -0.463, -0.777, 0.124, 0.049, -0.349, -3.729, -2.64, 2.374, -0.535];
+var paramsFor = (elo) => {
+  const x = (toLichess(elo) - 1500) / 1e3, p = MODEL;
+  return { s: Math.exp(p[0] + p[1] * x + p[2] * x * x), c: Math.exp(p[3] + p[4] * x), other: p[5] + p[6] * x, clear: Math.exp(p[9] + p[10] * x), slip: 1 / (1 + Math.exp(-(p[7] + p[8] * x))) };
+};
+var PARAMS = GRID.map(paramsFor);
+var validRecord = (r) => !!r && r.v === 1 && Array.isArray(r.ll) && r.ll.length === GRID.length && r.ll.every(Number.isFinite) && [r.n, r.lv, r.k].every(Number.isFinite);
+var counts = (record, termination) => validRecord(record) && record.k > 0 && (record.n >= MIN_MOVES || termination === "Checkmate");
+
 // ../src/traps-data.json
 var traps_data_default = [
   { id: "damiano", name: "The f-pawn trap", opening: "Damiano Defence", side: "white", fell: 73, idea: "Black protects a pawn with the wrong pawn, and you chase the king.", moves: "e2e4 e7e5 g1f3 f7f6 f3e5 f6e5 d1h5 e8e7 h5e5 e7f7 f1c4 d7d5 c4d5 f7g6", mistake: 5, steps: [[3, "You attack the pawn on e5."], [4, "Black protects it with the f-pawn. That is a weak move. It opens a road to Black\u2019s own king."], [5, "You take anyway and offer your knight. You want the f-pawn to leave, so that your queen can use that road."], [6, "Black takes the knight. It looks free, but now the line from h5 to the king on e8 is wide open."], [8, "Check. If Black blocks with the g-pawn, you take on e5 with check, and then the rook on h8."], [10, "You take a pawn with check. The king has to run again."], [12, "Your bishop joins in with another check. Black gives up a pawn to slow you down."], [14, "Every check brings a piece closer. That is why the king never gets time to hide."]], won: "You have three pawns for your knight, and Black\u2019s king stands in the open with no pieces to help it. You are winning.", dodge: "d8e7 e5f3", dodgeText: "Black attacks your knight and leaves it alone. Just step back. If the queen takes on e4, play Be2 and castle. She came out too early, and you will win time by chasing her.", also: { "10": ["e5d5"], d1: ["e5c4", "e5g4"] } },
@@ -2973,6 +2993,33 @@ function islandsWon(wins, have = 0) {
   return n;
 }
 
+// ../src/year-data.js
+var FIRST_YEAR = 2026;
+var DAY2 = 864e5;
+var STANDARD = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+var EXTRA = (f) => `CASE WHEN json_valid(extra) THEN json_extract(extra, '$.${f}') END`;
+var GAME = `variant, preset, player_color, start_fen, moves, result, termination, ply_count, ${EXTRA("opponent")} AS friend, ${EXTRA("bot")} AS bot, ${EXTRA("story")} AS story`;
+var FAIR = `CASE WHEN extra LIKE '%rated":true%' THEN 2 WHEN extra LIKE '{"online":%' THEN 1 ELSE 0 END`;
+var BOT_ELO = `CASE WHEN preset = 'max' THEN 3200 WHEN preset LIKE 'e%' THEN CAST(substr(preset, 2) AS INTEGER) ELSE 0 END`;
+async function yearData(env, userId, year, tz) {
+  const from = Date.UTC(year, 0, 1) + tz * 6e4, to = Date.UTC(year + 1, 0, 1) + tz * 6e4;
+  const ask = (sql, table) => env.DB.prepare(sql.replace("$MINE", `FROM ${table} WHERE user_id = ?1 AND created_at >= ?2 AND created_at < ?3`)).bind(userId, from, to);
+  const [games2, puzzles, days, best, longest, starts] = await env.DB.batch([
+    ask(`SELECT COUNT(*) AS games, COALESCE(SUM(result = 'win'), 0) AS wins, COALESCE(SUM(result = 'win' AND termination LIKE '%checkmate%'), 0) AS mates,
+      COALESCE(SUM((ply_count + (player_color = 'white')) / 2), 0) AS moves $MINE`, "games"),
+    ask("SELECT COUNT(*) AS solved $MINE AND ok = 1", "puzzle_attempts"),
+    env.DB.prepare(`SELECT COUNT(*) AS days FROM (SELECT CAST((created_at - ?2) / ${DAY2} AS INTEGER) AS d FROM games WHERE user_id = ?1 AND created_at >= ?2 AND created_at < ?3
+      UNION SELECT CAST((created_at - ?2) / ${DAY2} AS INTEGER) FROM puzzle_attempts WHERE user_id = ?1 AND created_at >= ?2 AND created_at < ?3)`).bind(userId, from, to),
+    // Not from a position that was set up: mate in one from there is no win to remember.
+    ask(`SELECT ${GAME}, ${FAIR} AS fair $MINE AND result = 'win' AND variant != 'bughouse' AND (variant != 'standard' OR start_fen = '${STANDARD}')
+      ORDER BY fair DESC, ${BOT_ELO} DESC, COALESCE(termination LIKE '%checkmate%', 0) DESC, ply_count LIMIT 1`, "games"),
+    ask(`SELECT ${GAME} $MINE AND variant != 'bughouse' ORDER BY ply_count DESC, id DESC LIMIT 1`, "games"),
+    // The first 12 moves of each side: the page finds the names of the openings (games don't have them).
+    ask(`SELECT substr(moves, 1, 125) AS m, COUNT(*) AS n $MINE AND variant = 'standard' AND start_fen = '${STANDARD}' AND ply_count > 1 GROUP BY m ORDER BY MAX(id) DESC LIMIT 1000`, "games")
+  ]).then((rs) => rs.map((r) => r.results));
+  return { year, ...games2[0], solved: puzzles[0].solved, days: days[0].days, best: best[0] || null, longest: longest[0] || null, starts: starts.map((s) => [s.m, s.n]) };
+}
+
 // ../src/leagues.js
 var LEAGUES = [
   { name: "Bronze", id: "bronze", trophy: "bronze pawn", goal: 100 },
@@ -2985,7 +3032,7 @@ var POINTS = { win: 5, draw: 3, loss: 2, gamesADay: 5, minMoves: 5, puzzle: 1, p
 var FIRST_SEASON = "2026-12";
 var TABLE_ROWS = 50;
 var IST = 198e5;
-var DAY2 = 864e5;
+var DAY3 = 864e5;
 var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 function season(key) {
   const y = +key.slice(0, 4), m = +key.slice(5, 7) - 1;
@@ -2995,7 +3042,7 @@ function season(key) {
     name: `${MONTHS[m]} ${y}`,
     start: Date.UTC(y, m, 1) - IST,
     end: next.getTime() - IST,
-    lastDay: `${new Date(next.getTime() - DAY2).getUTCDate()} ${MONTHS[m]}`,
+    lastDay: `${new Date(next.getTime() - DAY3).getUTCDate()} ${MONTHS[m]}`,
     nextStart: `1 ${MONTHS[next.getUTCMonth()]}`,
     next: next.toISOString().slice(0, 7)
   };
@@ -3015,7 +3062,7 @@ async function ensureLeagueTables(env) {
   ]);
   ready = true;
 }
-var dayOf = (col) => `(${col} + ${IST}) / ${DAY2}`;
+var dayOf = (col) => `(${col} + ${IST}) / ${DAY3}`;
 var P = POINTS;
 var POINTS_SQL = `
   SELECT user_id, SUM(p) AS games, 0 AS puzzles, 0 AS daily FROM (
@@ -3124,11 +3171,11 @@ async function leaguePage(env, user, t) {
 }
 
 // ../src/dashboard.js
-var DAY3 = 864e5;
+var DAY4 = 864e5;
 var IST2 = 5.5 * 36e5;
 var indiaDay = (t) => new Date(t + IST2).toISOString().slice(0, 10);
 var COUNTS_TABLE = "CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))";
-var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "sprint", "survival", "gif", "win-picture"];
+var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "sprint", "survival", "gif", "win-picture", "year-picture", "first-puzzle-open", "first-puzzle"];
 async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -3136,25 +3183,27 @@ async function countUse(env, what) {
   return true;
 }
 var ONLINE = `extra LIKE '{"online":%'`;
-var GAME = `COUNT(DISTINCT CASE WHEN ${ONLINE} THEN substr(extra, 1, instr(extra, ',')) ELSE id END)`;
+var GAME2 = `COUNT(DISTINCT CASE WHEN ${ONLINE} THEN substr(extra, 1, instr(extra, ',')) ELSE id END)`;
 var COACH = `extra LIKE '%"bot":"coach"%'`;
 var BOT = `extra IS NOT NULL AND NOT (${ONLINE})`;
-var games = (where, done = "game") => ({ table: "games", where, count: GAME, done });
+var games = (where, done = "game") => ({ table: "games", where, count: GAME2, done });
 var FEATURES = [
   { name: "Play the bots", pages: ["/board"], ...games(`(extra IS NULL OR NOT (${ONLINE})) AND variant != 'bughouse' AND NOT COALESCE(${COACH}, 0)`), guests: "guest-game" },
   { name: "Chess variants", pages: [], ...games("variant NOT IN ('standard', 'bughouse')") },
   { name: "Your coach", pages: ["/coach"], ...games(`${BOT} AND ${COACH}`) },
   { name: "Bot ladder", pages: ["/ladder"] },
   { name: "Story mode", pages: ["/story"], table: "story", t: "updated_at", done: "player winning islands", plural: "players winning islands" },
+  { name: "Find my Elo", pages: ["/find-my-elo"], ...games(`extra LIKE '%"find":{%'`) },
   { name: "Play a friend", pages: ["/play", "/play/*"], ...games(ONLINE) },
   { name: "Rooms", pages: ["/rooms", "/rooms/*", "/room/*"] },
-  { name: "Tournaments and team battles", pages: ["/tournaments", "/tournaments/*"], table: "tournaments", t: "created_at", user: "creator_id", done: "tournament or battle started", plural: "tournaments and battles started" },
+  { name: "Tournaments and team battles", pages: ["/tournaments", "/tournaments/*", "/holiday"], table: "tournaments", t: "created_at", user: "creator_id", done: "tournament or battle started", plural: "tournaments and battles started" },
   { name: "Weekly challenge", pages: ["/challenge"] },
   { name: "Leaderboards", pages: ["/leaderboard"] },
   { name: "Season leagues", pages: ["/leagues"] },
   { name: "Bughouse", pages: ["/bughouse"], ...games("variant = 'bughouse'") },
   { name: "Blindfold training", pages: ["/blindfold"] },
   { name: "Chess clock", pages: ["/clock"] },
+  { name: "First puzzle for new visitors", pages: [], tried: "first-puzzle-open", everyone: "first-puzzle", done: "solved", plural: "solved" },
   { name: "Puzzles", pages: ["/puzzles"], table: "puzzle_attempts", t: "created_at", done: "puzzle", guests: "guest-puzzle" },
   { name: "Daily puzzle", pages: [], table: "daily_puzzle", t: "t", done: "solved", plural: "solved", guests: "guest-daily" },
   { name: "Puzzle Sprint", pages: [], everyone: "sprint", done: "run" },
@@ -3176,6 +3225,7 @@ var FEATURES = [
   { name: "Game review", pages: [], table: "reviewed_games", t: "reviewed_at", done: "review" },
   { name: "GIF maker", pages: ["/gif"], everyone: "gif", done: "GIF" },
   { name: "Share a win", pages: [], everyone: "win-picture", done: "picture" },
+  { name: "Year in chess", pages: ["/year"], everyone: "year-picture", done: "picture" },
   { name: "Database", pages: ["/database"] },
   { name: "Stats & badges", pages: ["/stats", "/achievements"] },
   { name: "Weekly report", pages: ["/report"] },
@@ -3186,8 +3236,8 @@ var FEATURES = [
 ];
 var FEATURE_OF_VISIT = `CASE WHEN path = '/' AND member > 0 THEN 0 ${FEATURES.flatMap((f, i) => f.pages.map((p) => p.endsWith("*") ? `WHEN path LIKE '${p.slice(0, -1)}%' THEN ${i}` : `WHEN path = '${p}' THEN ${i}`)).join(" ")} END`;
 async function dashboardData(env, days, withAdmins) {
-  const midnight = Math.floor((Date.now() + IST2) / DAY3) * DAY3 - IST2;
-  const from = midnight - (days - 1) * DAY3, before = from - days * DAY3;
+  const midnight = Math.floor((Date.now() + IST2) / DAY4) * DAY4 - IST2;
+  const from = midnight - (days - 1) * DAY4, before = from - days * DAY4;
   const rows = async (sql, ...args) => {
     try {
       return (await env.DB.prepare(sql).bind(...args).all()).results;
@@ -3200,28 +3250,28 @@ async function dashboardData(env, days, withAdmins) {
   const seen = withAdmins ? "1" : "member < 2";
   const dayOf2 = (t) => `date((${t} + ${IST2}) / 1000, 'unixepoch')`;
   const ACTIVE = [["games", "created_at"], ["puzzle_attempts", "created_at"], ["daily_puzzle", "t"], ["lesson_done", "created_at"], ["reviewed_games", "reviewed_at"], ["endgame_stars", "t"], ["vision_best", "t"]];
-  const [signups, gameDays, visitDays, before1, before2, total, firsts, byFeature, pages, refs, counts, adminGames, active, activity] = await Promise.all([
+  const [signups, gameDays, visitDays, before1, before2, total, firsts, byFeature, pages, refs, counts2, adminGames, active, activity] = await Promise.all([
     rows(`SELECT ${dayOf2("created_at")} AS day, COUNT(*) AS n FROM users WHERE created_at >= ? AND ${players("id")} GROUP BY day`, from),
-    rows(`SELECT ${dayOf2("created_at")} AS day, ${GAME} AS n FROM games WHERE created_at >= ? AND ${players()} GROUP BY day`, from),
+    rows(`SELECT ${dayOf2("created_at")} AS day, ${GAME2} AS n FROM games WHERE created_at >= ? AND ${players()} GROUP BY day`, from),
     // Visitors are only told apart within one day, so over several days this adds up the days.
     rows(`SELECT day, COUNT(*) AS n, SUM(views > 1) AS more FROM (SELECT ${dayOf2("t")} AS day, vid, COUNT(DISTINCT path) AS views FROM visits WHERE t >= ? AND ${seen} GROUP BY 1, vid) GROUP BY day`, from),
     rows(`SELECT COUNT(*) AS n FROM users WHERE created_at >= ? AND created_at < ? AND ${players("id")}`, before, from),
-    rows(`SELECT ${GAME} AS n FROM games WHERE created_at >= ? AND created_at < ? AND ${players()}`, before, from),
+    rows(`SELECT ${GAME2} AS n FROM games WHERE created_at >= ? AND created_at < ? AND ${players()}`, before, from),
     rows(`SELECT COUNT(*) AS n FROM users WHERE ${players("id")}`),
     rows("SELECT (SELECT MIN(created_at) FROM users) AS users, (SELECT MIN(t) FROM visits) AS visits"),
     rows(`SELECT ${FEATURE_OF_VISIT} AS f, COUNT(DISTINCT vid || day) AS n FROM visits WHERE t >= ? AND ${seen} GROUP BY f`, from),
     rows(`SELECT CASE WHEN path LIKE '/games/%' THEN '/games/\u2026' ELSE path END AS page, COUNT(*) AS views, COUNT(DISTINCT vid || day) AS visitors FROM visits WHERE t >= ? AND ${seen} GROUP BY page ORDER BY visitors DESC, views DESC LIMIT 60`, from),
     rows(`SELECT ref, COUNT(DISTINCT vid || day) AS visitors FROM visits WHERE t >= ? AND ${seen} AND ref IS NOT NULL GROUP BY ref ORDER BY visitors DESC LIMIT 15`, from),
     rows("SELECT day, what, n FROM feature_counts WHERE day >= ?", indiaDay(from)),
-    withAdmins ? [] : rows(`SELECT ${GAME} AS n FROM games WHERE created_at >= ? AND NOT (${players()})`, from),
+    withAdmins ? [] : rows(`SELECT ${GAME2} AS n FROM games WHERE created_at >= ? AND NOT (${players()})`, from),
     Promise.all(ACTIVE.map(([table, t]) => rows(`SELECT DISTINCT user_id FROM ${table} WHERE ${t} >= ? AND ${players()}`, from))),
     Promise.all(FEATURES.map((f) => f.table ? rows(`SELECT ${f.count || "COUNT(*)"} AS n, COUNT(DISTINCT ${f.user || "user_id"}) AS players FROM ${f.table} WHERE ${f.t || "created_at"} >= ? AND ${players(f.user)}${f.where ? ` AND (${f.where})` : ""}`, from) : []))
   ]);
-  const counted = (what) => counts.reduce((sum, c) => sum + (c.what === what ? c.n : 0), 0);
+  const counted = (what) => counts2.reduce((sum, c) => sum + (c.what === what ? c.n : 0), 0);
   const on = (list, day) => list.find((r) => r.day === day) || {};
   const series = Array.from({ length: days }, (_, i) => {
-    const day = indiaDay(from + i * DAY3), v = on(visitDays, day);
-    const guest = counts.find((c) => c.day === day && c.what === "guest-game");
+    const day = indiaDay(from + i * DAY4), v = on(visitDays, day);
+    const guest = counts2.find((c) => c.day === day && c.what === "guest-game");
     return { day, players: on(signups, day).n || 0, games: on(gameDays, day).n || 0, guestGames: guest ? guest.n : 0, visitors: v.n || 0, more: v.more || 0 };
   });
   const first = firsts[0] || {};
@@ -3238,7 +3288,7 @@ async function dashboardData(env, days, withAdmins) {
       const a = activity[i][0] || { n: 0, players: 0 }, opened = byFeature.find((r) => r.f === i);
       return {
         name: f.name,
-        opened: f.pages.length ? opened ? opened.n : 0 : null,
+        opened: f.tried ? counted(f.tried) : f.pages.length ? opened ? opened.n : 0 : null,
         done: f.everyone ? counted(f.everyone) : a.n,
         players: a.players,
         guests: f.guests ? counted(f.guests) : 0,
@@ -3593,11 +3643,11 @@ async function sendFriendRequest(env, user, other) {
   if (rel === "friend" || rel === "sent") return null;
   if (rel === "received") return acceptFriend(env, user, other);
   const n = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM friend_requests WHERE from_id = ?1 AND t > ?2) AS today,
-    (SELECT COUNT(*) FROM friends WHERE a_id = ?1 OR b_id = ?1) AS friends`).bind(user.id, t - DAY4).first();
+    (SELECT COUNT(*) FROM friends WHERE a_id = ?1 OR b_id = ?1) AS friends`).bind(user.id, t - DAY5).first();
   if (n.friends >= FRIENDS_MAX) return err(`You can have up to ${FRIENDS_MAX} friends.`, 409);
   if (n.today >= REQUESTS_A_DAY) return err("You\u2019ve sent a lot of friend requests today. Please try again tomorrow.", 429);
   await env.DB.prepare(`INSERT INTO friend_requests (from_id, to_id, t) VALUES (?1, ?2, ?3) ON CONFLICT (from_id, to_id) DO UPDATE SET t = excluded.t, cancelled = 0,
-    declined_at = CASE WHEN declined_at < ?4 THEN NULL ELSE declined_at END`).bind(user.id, other.id, t, t - REQUEST_AGAIN_DAYS * DAY4).run();
+    declined_at = CASE WHEN declined_at < ?4 THEN NULL ELSE declined_at END`).bind(user.id, other.id, t, t - REQUEST_AGAIN_DAYS * DAY5).run();
   return null;
 }
 async function acceptFriend(env, user, other) {
@@ -3647,7 +3697,7 @@ async function friendGames(env, userId) {
   await ensureExtraTables(env);
   const { results } = await env.DB.prepare(`SELECT c.game_id, c.from_id, c.declined_at, u.username, o.status, o.variant, o.base_ms, o.inc_ms
     FROM friend_challenges c JOIN online_games o ON o.id = c.game_id JOIN users u ON u.id = CASE WHEN c.from_id = ?1 THEN c.to_id ELSE c.from_id END AND u.disabled = 0
-    WHERE (c.from_id = ?1 OR c.to_id = ?1) AND ${ARE_FRIENDS_SQL} AND ((o.status = 'waiting' AND c.t > ?2) OR (o.status = 'active' AND o.updated_at > ?2)) ORDER BY c.t DESC LIMIT 50`).bind(userId, now() - DAY4).all();
+    WHERE (c.from_id = ?1 OR c.to_id = ?1) AND ${ARE_FRIENDS_SQL} AND ((o.status = 'waiting' AND c.t > ?2) OR (o.status = 'active' AND o.updated_at > ?2)) ORDER BY c.t DESC LIMIT 50`).bind(userId, now() - DAY5).all();
   const game = (g) => ({ id: g.game_id, name: g.username, variant: g.variant, base: g.base_ms, inc: g.inc_ms });
   return {
     challenges: results.filter((g) => g.status === "waiting" && (g.from_id === userId || !g.declined_at)).map((g) => ({ ...game(g), mine: g.from_id === userId })),
@@ -3662,7 +3712,7 @@ async function friendNews(env, userId) {
     env.DB.prepare(`SELECT c.game_id, u.username, o.status FROM friend_challenges c JOIN online_games o ON o.id = c.game_id
       JOIN users u ON u.id = CASE WHEN c.from_id = ?1 THEN c.to_id ELSE c.from_id END AND u.disabled = 0
       WHERE ${ARE_FRIENDS_SQL} AND c.t > ?2 AND ((c.to_id = ?1 AND c.declined_at IS NULL AND o.status = 'waiting')
-        OR (c.from_id = ?1 AND o.status = 'active' AND instr(o.moves, ' ') = 0 AND o.updated_at > ?3)) ORDER BY c.t DESC LIMIT 20`).bind(userId, now() - DAY4, now() - 36e5).all()
+        OR (c.from_id = ?1 AND o.status = 'active' AND instr(o.moves, ' ') = 0 AND o.updated_at > ?3)) ORDER BY c.t DESC LIMIT 20`).bind(userId, now() - DAY5, now() - 36e5).all()
   ]);
   const ready2 = results.find((r) => r.status === "active");
   return { friends: !!any.n, waiting: results.filter((r) => r.status === "waiting").map((r) => r.username), ready: ready2 ? { id: ready2.game_id, name: ready2.username } : null };
@@ -3676,7 +3726,7 @@ async function friendChallenge(request, env, user) {
   const rel = await relationTo(env, user.id, other.id);
   if (rel !== "friend") return err(rel === "blocked" ? `You blocked ${other.username}. Unblock them first.` : `${other.username} isn\u2019t in your friends list.`, 403);
   const { results } = await env.DB.prepare(`SELECT c.*, o.status, o.ver FROM friend_challenges c JOIN online_games o ON o.id = c.game_id
-    WHERE (c.from_id = ?1 OR (c.from_id = ?2 AND c.to_id = ?1)) AND c.t > ?3 ORDER BY c.t DESC`).bind(user.id, other.id, t - DAY4).all();
+    WHERE (c.from_id = ?1 OR (c.from_id = ?2 AND c.to_id = ?1)) AND c.t > ?3 ORDER BY c.t DESC`).bind(user.id, other.id, t - DAY5).all();
   const theirs = results.find((c) => c.from_id === other.id && c.status === "waiting" && !c.declined_at);
   if (theirs) return onlineAction(new Request(request.url), env, user, theirs.game_id, "join");
   const mine = results.filter((c) => c.from_id === user.id), open = mine.filter((c) => c.status === "waiting"), hour = mine.filter((c) => c.t > t - 36e5);
@@ -3702,8 +3752,8 @@ async function challengeOf(env, gameId) {
 }
 async function challengeCleanup(env) {
   await ensureSocialTables(env);
-  await cancelChallenges(env, "t < ?2", now() - DAY4);
-  await env.DB.prepare("DELETE FROM friend_challenges WHERE t < ?").bind(now() - 7 * DAY4).run();
+  await cancelChallenges(env, "t < ?2", now() - DAY5);
+  await env.DB.prepare("DELETE FROM friend_challenges WHERE t < ?").bind(now() - 7 * DAY5).run();
 }
 async function reportPlayer(request, env, user) {
   const b = await readJson(request);
@@ -3715,7 +3765,7 @@ async function reportPlayer(request, env, user) {
   if (note.length > 500) return err("Please keep the details under 500 characters.");
   await ensureSocialTables(env);
   const t = now();
-  const n = await env.DB.prepare("SELECT COUNT(*) AS today, COALESCE(SUM(target_id = ?2 AND done = 0 AND reason = ?4), 0) AS same FROM player_reports WHERE reporter_id = ?1 AND (t > ?3 OR (target_id = ?2 AND done = 0 AND reason = ?4))").bind(user.id, other.id, t - DAY4, b.reason).first();
+  const n = await env.DB.prepare("SELECT COUNT(*) AS today, COALESCE(SUM(target_id = ?2 AND done = 0 AND reason = ?4), 0) AS same FROM player_reports WHERE reporter_id = ?1 AND (t > ?3 OR (target_id = ?2 AND done = 0 AND reason = ?4))").bind(user.id, other.id, t - DAY5, b.reason).first();
   if (n.same) return err("You already reported this player for that. It\u2019s waiting to be looked at.", 409);
   if (n.today >= REPORTS_A_DAY) return err("You\u2019ve sent a lot of reports today. Please try again tomorrow.", 429);
   await env.DB.prepare("INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note) VALUES (?, ?, ?, ?, ?, ?)").bind(t, user.id, other.id, other.username, b.reason, note || null).run();
@@ -3830,6 +3880,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare("DELETE FROM room_messages WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM room_members WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM tournament_players WHERE user_id = ?").bind(uid),
+    env.DB.prepare("DELETE FROM arena_waiting WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM friends WHERE a_id = ?1 OR b_id = ?1").bind(uid),
     env.DB.prepare("DELETE FROM friend_challenges WHERE from_id = ?1 OR to_id = ?1").bind(uid),
     env.DB.prepare("DELETE FROM friend_requests WHERE from_id = ?1 OR to_id = ?1").bind(uid),
@@ -3843,6 +3894,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare("DELETE FROM school WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM traps_done WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM story WHERE user_id = ?").bind(uid),
+    env.DB.prepare("DELETE FROM game_names WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM games WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM puzzle_survival WHERE user_id = ?").bind(uid),
     env.DB.prepare("DELETE FROM username_changes WHERE user_id = ?").bind(uid),
@@ -3953,7 +4005,7 @@ async function userRating(env, userId) {
   const { results } = await env.DB.prepare(RATED_SQL + " AND user_id = ? ORDER BY created_at, id").bind(userId).all();
   return ratingFrom(results);
 }
-var DAY4 = 864e5;
+var DAY5 = 864e5;
 var GOALS = [
   { id: "game", label: "Finish a game", need: 1 },
   { id: "puzzles", label: "Solve 5 puzzles", need: 5 },
@@ -3965,7 +4017,7 @@ async function progress(env, user, url) {
 async function progressData(env, user, url) {
   let tz = parseInt(url.searchParams.get("tz") || "0", 10);
   if (!(tz >= -840 && tz <= 840)) tz = 0;
-  const dayOf2 = (t2) => Math.floor((Number(t2) - tz * 6e4) / DAY4);
+  const dayOf2 = (t2) => Math.floor((Number(t2) - tz * 6e4) / DAY5);
   const [gm, pz, rated] = await Promise.all([
     env.DB.prepare("SELECT created_at, result, variant, preset FROM games WHERE user_id = ?").bind(user.id).all(),
     env.DB.prepare("SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?").bind(user.id).all(),
@@ -4089,12 +4141,12 @@ async function progressData(env, user, url) {
       perDay[d2 - weekStart2].puzzles++;
     } else if (d2 >= prevStart) wk.prevPuzzles++;
   }
-  const weekMs = weekStart2 * DAY4 + tz * 6e4;
+  const weekMs = weekStart2 * DAY5 + tz * 6e4;
   wk.ratingChange = R.history.filter((h) => Number(h.t) >= weekMs).reduce((a, h) => a + h.d, 0);
   wk.ratedGames = R.history.filter((h) => Number(h.t) >= weekMs).length;
   wk.activeDays = perDay.filter((x) => x.games || x.puzzles).length;
   wk.topVariant = Object.entries(wk.variants).sort((a, b) => b[1] - a[1])[0] || null;
-  wk.perDay = perDay.map((x) => ({ games: x.games, puzzles: x.puzzles, weekday: new Date(x.day * DAY4 + 12 * 36e5).getUTCDay() }));
+  wk.perDay = perDay.map((x) => ({ games: x.games, puzzles: x.puzzles, weekday: new Date(x.day * DAY5 + 12 * 36e5).getUTCDay() }));
   delete wk.variants;
   return {
     streak,
@@ -4109,8 +4161,8 @@ async function progressData(env, user, url) {
   };
 }
 var DAILY_TABLE = "CREATE TABLE IF NOT EXISTS daily_puzzle (user_id INTEGER NOT NULL, day TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, day))";
-var dayNum = (key) => Math.floor(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10)) / DAY4);
-var validDay = (key) => /^\d{4}-\d{2}-\d{2}$/.test(key || "") && Math.abs(dayNum(key) - Math.floor(now() / DAY4)) <= 1;
+var dayNum = (key) => Math.floor(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10)) / DAY5);
+var validDay = (key) => /^\d{4}-\d{2}-\d{2}$/.test(key || "") && Math.abs(dayNum(key) - Math.floor(now() / DAY5)) <= 1;
 async function dailyStreak(env, userId, today) {
   await env.DB.prepare(DAILY_TABLE).run();
   const { results } = await env.DB.prepare("SELECT day FROM daily_puzzle WHERE user_id = ? ORDER BY day").bind(userId).all();
@@ -4194,8 +4246,8 @@ async function report(env, user, url) {
   if (!(tz >= -840 && tz <= 840)) tz = 0;
   const P2 = await progressData(env, user, url);
   const F = await featureStats(env, user.id);
-  const dayOf2 = (t) => Math.floor((Number(t) - tz * 6e4) / DAY4);
-  const today = dayOf2(Date.now()), weekMs = (today - 6) * DAY4 + tz * 6e4;
+  const dayOf2 = (t) => Math.floor((Number(t) - tz * 6e4) / DAY5);
+  const today = dayOf2(Date.now()), weekMs = (today - 6) * DAY5 + tz * 6e4;
   const [pz, ls, rv, mk, rated] = await Promise.all([
     env.DB.prepare("SELECT ok, rating_after, created_at FROM puzzle_attempts WHERE user_id = ? ORDER BY id").bind(user.id).all(),
     env.DB.prepare("SELECT lesson_id FROM lesson_done WHERE user_id = ? AND created_at >= ?").bind(user.id, weekMs).all(),
@@ -4249,6 +4301,8 @@ async function profile(env, viewer, name, url) {
   const shares = await env.DB.prepare("SELECT game_id, token FROM game_shares WHERE user_id = ?").bind(u.id).all();
   const shareOf = Object.fromEntries(shares.results.map((x) => [x.game_id, x.token]));
   const isMe = viewer.id === u.id;
+  const names = isMe ? (await env.DB.prepare("SELECT game_id, name FROM game_names WHERE user_id = ?").bind(u.id).all()).results : [];
+  const nameOf = Object.fromEntries(names.map((x) => [x.game_id, x.name]));
   return json({
     username: u.username,
     joined: u.created_at,
@@ -4265,8 +4319,8 @@ async function profile(env, viewer, name, url) {
     badgeTotal: P2.badges.length,
     moves: await brilliantTotals(env, u.id),
     league: await leagueOf(env, u.id),
-    bestWins,
-    recent: recent.results.map(({ extra, ...g }) => ({ ...g, opponent: opponentOf(extra) && (isMe ? opponentOf(extra) : "a friend"), share: shareOf[g.id] || null, id: isMe || viewer.role === "admin" ? g.id : null }))
+    bestWins: bestWins.map((w) => ({ ...w, name: nameOf[w.id] || null })),
+    recent: recent.results.map(({ extra, ...g }) => ({ ...g, name: nameOf[g.id] || null, opponent: opponentOf(extra) && (isMe ? opponentOf(extra) : "a friend"), share: shareOf[g.id] || null, id: isMe || viewer.role === "admin" ? g.id : null }))
   });
 }
 function opponentOf(extra) {
@@ -4277,9 +4331,10 @@ function opponentOf(extra) {
   }
 }
 async function listGames(env, user) {
+  await ensureExtraTables(env);
   const { results } = await env.DB.prepare(
-    `SELECT id, variant, pos_id, player_color, preset, result, termination, time_control, opening, ply_count, created_at, extra
-     FROM games WHERE user_id = ? ORDER BY created_at DESC LIMIT 100`
+    `SELECT g.id, g.variant, g.pos_id, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.ply_count, g.created_at, g.extra, n.name
+     FROM games g LEFT JOIN game_names n ON n.game_id = g.id WHERE g.user_id = ? ORDER BY g.created_at DESC LIMIT 100`
   ).bind(user.id).all();
   for (const g of results) {
     g.opponent = opponentOf(g.extra);
@@ -4520,7 +4575,7 @@ async function leaderboardsApi(env, user) {
     (async () => {
       await env.DB.prepare(DAILY_TABLE).run();
       return env.DB.prepare(`SELECT u.username, d.day FROM daily_puzzle d JOIN users u ON u.id = d.user_id
-        WHERE u.role != 'admin' AND u.disabled = 0 AND d.day >= ? ORDER BY u.username, d.day`).bind(new Date(Date.now() - 400 * DAY4).toISOString().slice(0, 10)).all();
+        WHERE u.role != 'admin' AND u.disabled = 0 AND d.day >= ? ORDER BY u.username, d.day`).bind(new Date(Date.now() - 400 * DAY5).toISOString().slice(0, 10)).all();
     })(),
     leaderboard(env).then((r) => r.json()),
     challengeApi(env, null).then((r) => r.json()).catch(() => null),
@@ -4886,6 +4941,8 @@ async function ensureExtraTables(env) {
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS game_shares (token TEXT PRIMARY KEY, game_id INTEGER NOT NULL UNIQUE, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS game_notes (game_id INTEGER NOT NULL, ply INTEGER NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (game_id, ply))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS game_names (game_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_game_names_user ON game_names(user_id)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS repertoire (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS online_games (id TEXT PRIMARY KEY, variant TEXT NOT NULL, start_fen TEXT NOT NULL, white_id INTEGER, black_id INTEGER,
       creator_id INTEGER NOT NULL, moves TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, result TEXT, termination TEXT, base_ms INTEGER NOT NULL, inc_ms INTEGER NOT NULL,
@@ -4948,8 +5005,8 @@ async function sharePageWithPreview(res, env, token, origin) {
   try {
     await ensureExtraTables(env);
     const g = await env.DB.prepare(
-      `SELECT g.id, g.user_id, g.player_color, g.preset, g.result, g.termination, g.opening, g.ply_count, g.extra, u.username
-       FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id WHERE s.token = ?`
+      `SELECT g.id, g.user_id, g.player_color, g.preset, g.result, g.termination, g.opening, g.ply_count, g.extra, u.username, n.name
+       FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.game_id = g.id WHERE s.token = ?`
     ).bind(token).first();
     if (g) {
       let extra = {};
@@ -4967,7 +5024,7 @@ async function sharePageWithPreview(res, env, token, origin) {
         brilliant = rc ? rc.brilliant : 0;
       } catch (e) {
       }
-      const title = `${white} vs ${black} \xB7 ${res2}${g.termination ? " (" + g.termination.toLowerCase() + ")" : ""}`;
+      const title = `${g.name ? g.name + " \xB7 " : ""}${white} vs ${black} \xB7 ${res2}${g.termination ? " (" + g.termination.toLowerCase() + ")" : ""}`;
       const desc = [brilliant ? `!! ${brilliant} brilliant move${brilliant === 1 ? "" : "s"} by ${g.username}` : "", g.opening || "", `${Math.ceil((g.ply_count || 0) / 2)} moves`, "Replay it move by move on CheckBlitz"].filter(Boolean).join(" \xB7 ");
       await ensureShareImages(env);
       const hasImg = await env.DB.prepare("SELECT 1 FROM share_images WHERE token = ?").bind(token).first();
@@ -5001,6 +5058,21 @@ async function saveNote(request, env, user, id) {
   else await env.DB.prepare("INSERT INTO game_notes (game_id, ply, text, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (game_id, ply) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at").bind(g.id, ply, text, now()).run();
   return json({ ok: true });
 }
+var GAME_NAME_MAX = 50;
+async function nameGame(request, env, user, id) {
+  await ensureExtraTables(env);
+  const g = await env.DB.prepare("SELECT id FROM games WHERE id = ? AND user_id = ?").bind(parseInt(id, 10), user.id).first();
+  if (!g) return err("Game not found.", 404);
+  const name = cleanLine((await readJson(request)).name, GAME_NAME_MAX);
+  if (!name) {
+    await env.DB.prepare("DELETE FROM game_names WHERE game_id = ?").bind(g.id).run();
+    return json({ ok: true, name: null });
+  }
+  const bad = roomTextProblem(name);
+  if (bad) return err(bad);
+  await env.DB.prepare("INSERT INTO game_names (game_id, user_id, name, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (game_id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at").bind(g.id, user.id, name, now()).run();
+  return json({ ok: true, name });
+}
 var LADDER_TABLE = "CREATE TABLE IF NOT EXISTS ladder_progress (user_id INTEGER PRIMARY KEY, beaten INTEGER NOT NULL, updated_at INTEGER NOT NULL)";
 async function ladderBeaten(env, userId) {
   await env.DB.prepare(LADDER_TABLE).run();
@@ -5031,6 +5103,20 @@ async function ladderWin(request, env, user) {
   const nb = Math.max(beaten, rung);
   await env.DB.prepare("INSERT INTO ladder_progress (user_id, beaten, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET beaten = excluded.beaten, updated_at = excluded.updated_at").bind(user.id, nb, now()).run();
   return json({ ok: true, beaten: nb, climbed: nb > beaten });
+}
+async function findElo(env, user) {
+  const { results } = await env.DB.prepare(`SELECT id, result, termination, preset, created_at AS t, extra FROM games WHERE user_id = ? AND extra LIKE '%"find":{%' ORDER BY id DESC LIMIT ?`).bind(user.id, LAST_GAMES * 2).all();
+  const games2 = [];
+  for (const { extra, termination, ...g } of results) {
+    let find = null;
+    try {
+      find = JSON.parse(extra).find;
+    } catch (e) {
+    }
+    if (counts(find, termination) && games2.length < LAST_GAMES) games2.push({ ...g, find });
+  }
+  const r = await userRating(env, user.id);
+  return json({ games: games2.reverse(), rating: r.games ? { rating: r.rating, games: r.games, provisional: r.provisional } : null });
 }
 var COACH_TABLE = "CREATE TABLE IF NOT EXISTS coaches (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)";
 async function getCoach(env, user) {
@@ -5179,8 +5265,8 @@ async function onlineFinish(env, g, result, termination, extra = {}) {
 async function gameTournament(env, gameId) {
   try {
     await ensureTourTables(env);
-    const r = await env.DB.prepare("SELECT t.id, t.name, b.t_id AS battle FROM tournament_games tg JOIN tournaments t ON t.id = tg.t_id LEFT JOIN team_battles b ON b.t_id = t.id WHERE tg.game_id = ?").bind(gameId).first();
-    return r ? { id: r.id, name: r.name, battle: !!r.battle } : null;
+    const r = await env.DB.prepare("SELECT t.id, t.name, b.t_id AS battle, a.t_id AS arena FROM tournament_games tg JOIN tournaments t ON t.id = tg.t_id LEFT JOIN team_battles b ON b.t_id = t.id LEFT JOIN arenas a ON a.t_id = t.id WHERE tg.game_id = ?").bind(gameId).first();
+    return r ? { id: r.id, name: r.name, battle: !!r.battle, arena: !!r.arena } : null;
   } catch (e) {
     return null;
   }
@@ -5202,7 +5288,7 @@ async function onlineView(env, g, user) {
   let room = await gameRoom(env, g.id);
   if (room) room = await inRoom(env, room.id, user.id) ? { id: room.id, name: room.name } : { id: null };
   const ch = g.status === "waiting" ? await challengeOf(env, g.id) : null;
-  const challenge = ch ? { to: ch.from_id === user.id ? ch.to_name : null, forYou: ch.to_id === user.id && !!ch.friends && ch.t > t - DAY4 } : null;
+  const challenge = ch ? { to: ch.from_id === user.id ? ch.to_name : null, forYou: ch.to_id === user.id && !!ch.friends && ch.t > t - DAY5 } : null;
   return {
     id: g.id,
     challenge,
@@ -5290,6 +5376,7 @@ async function onlineAction(request, env, user, id, action) {
   let g = await onlineLoad(env, id);
   if (!g) return err("Game not found.", 404);
   if (action === "view") {
+    if (arenaNoShow(g, now()) && await cancelNoShow(env, id)) g = await onlineLoad(env, id);
     const sp = new URL(request.url).searchParams, v = parseInt(sp.get("ver") || "-1", 10), cn = parseInt(sp.get("chat") || "0", 10);
     if (v === g.ver && cn === (g.chat_n || 0) && !(g.status === "active" && g.base_ms && g.turn_since)) return json({ same: true });
     return json(await onlineView(env, g, user));
@@ -5307,7 +5394,7 @@ async function onlineAction(request, env, user, id, action) {
     if (apart) return apart;
     const ch = await challengeOf(env, id);
     if (ch && ch.to_id !== user.id) return err("This challenge is for someone else.", 403);
-    if (ch && (!ch.friends || ch.t < now() - DAY4)) return err("This challenge has ended.", 409);
+    if (ch && (!ch.friends || ch.t < now() - DAY5)) return err("This challenge has ended.", 409);
     const seat = g.white_id ? { black_id: user.id } : { white_id: user.id };
     if (!await onlineUpdate(env, g, Object.assign({ status: "active" }, seat))) return err(ch ? "This challenge has ended." : "Someone else joined first.", 409);
     if (ch) await cancelChallenges(env, "from_id IN (?2, ?3)", ch.from_id, ch.to_id);
@@ -5458,10 +5545,10 @@ function roomName(v) {
 }
 function roomEnd(v) {
   const t = now();
-  if (v == null || v === "") return { at: t + ROOM_DAYS * DAY4 };
+  if (v == null || v === "") return { at: t + ROOM_DAYS * DAY5 };
   const at = Math.round(Number(v));
   if (!Number.isFinite(at) || at < t + 5 * 6e4) return { bad: err("Please choose an end date in the future.") };
-  if (at > t + ROOM_DAYS_MAX * DAY4) return { bad: err("A room can stay open for up to a year.") };
+  if (at > t + ROOM_DAYS_MAX * DAY5) return { bad: err("A room can stay open for up to a year.") };
   return { at };
 }
 function newRoomCode() {
@@ -5485,9 +5572,9 @@ async function roomCleanup(env) {
   await ensureRoomTables(env);
   const t = now();
   await env.DB.batch([
-    ...deleteRooms(env, "expires_at < ?2", t - ROOM_KEEP_DAYS * DAY4),
-    cancelRoomGames(env, "t < ?2").bind(t, t - DAY4),
-    env.DB.prepare("DELETE FROM room_wrong_codes WHERE t < ?").bind(t - DAY4)
+    ...deleteRooms(env, "expires_at < ?2", t - ROOM_KEEP_DAYS * DAY5),
+    cancelRoomGames(env, "t < ?2").bind(t, t - DAY5),
+    env.DB.prepare("DELETE FROM room_wrong_codes WHERE t < ?").bind(t - DAY5)
   ]);
   await tourCleanup(env);
 }
@@ -5535,7 +5622,7 @@ async function roomCreate(request, env, user) {
   if (nm.bad) return nm.bad;
   const end = roomEnd(b.expires);
   if (end.bad) return end.bad;
-  const n = await env.DB.prepare("SELECT COALESCE(SUM(expires_at > ?2), 0) AS open, COALESCE(SUM(created_at > ?3), 0) AS today FROM rooms WHERE creator_id = ?1").bind(user.id, t, t - DAY4).first();
+  const n = await env.DB.prepare("SELECT COALESCE(SUM(expires_at > ?2), 0) AS open, COALESCE(SUM(created_at > ?3), 0) AS today FROM rooms WHERE creator_id = ?1").bind(user.id, t, t - DAY5).first();
   if (n.open >= ROOMS_OPEN_MAX) return err(`You already have ${ROOMS_OPEN_MAX} rooms open. Delete one first.`, 409);
   if (n.today >= ROOMS_A_DAY) return err("You\u2019ve made a lot of rooms today. Please try again tomorrow.", 429);
   const id = newToken();
@@ -5549,7 +5636,7 @@ async function roomList(env, user) {
   await ensureRoomTables(env);
   const { results } = await env.DB.prepare(ROOM_SQL.replace("SELECT r.*,", `SELECT r.*, (SELECT MAX(id) FROM room_messages x WHERE x.room_id = r.id AND x.removed = 0) AS last_msg,
       (SELECT COUNT(*) FROM room_games g JOIN online_games o ON o.id = g.game_id WHERE g.room_id = r.id AND g.to_id = ?1 AND g.t > ?2 AND o.status = 'waiting'
-        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ?1 AND b.blocked_id = g.from_id)) AS challenges,`) + " WHERE m.removed = 0 ORDER BY r.expires_at < ?3, r.created_at DESC LIMIT 60").bind(user.id, now() - DAY4, now()).all();
+        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ?1 AND b.blocked_id = g.from_id)) AS challenges,`) + " WHERE m.removed = 0 ORDER BY r.expires_at < ?3, r.created_at DESC LIMIT 60").bind(user.id, now() - DAY5, now()).all();
   return json({ rooms: results.map((r) => ({ id: r.id, name: r.name, creator: r.creator, mine: r.creator_id === user.id, members: r.members, expires: r.expires_at, open: roomOpen(r), last: r.last_msg || 0, challenges: roomOpen(r) ? r.challenges : 0 })) });
 }
 async function roomView(env, r, user, after, fresh) {
@@ -5577,7 +5664,7 @@ async function roomView(env, r, user, after, fresh) {
     you: user.username,
     expires: r.expires_at,
     open: roomOpen(r),
-    deleted: r.expires_at + ROOM_KEEP_DAYS * DAY4,
+    deleted: r.expires_at + ROOM_KEEP_DAYS * DAY5,
     ...tours,
     ver: r.ver,
     redo: r.redo,
@@ -5586,7 +5673,7 @@ async function roomView(env, r, user, after, fresh) {
     players: here.map((p) => ({ name: p.username, creator: p.id === r.creator_id, blocked: iBlocked.has(p.id) })),
     removed: isCreator ? ppl.results.filter((p) => p.removed).map((p) => p.username) : [],
     messages: msgs.results.reverse().map((m) => ({ id: m.id, t: m.t, who: m.username, text: m.text, mine: m.user_id === user.id })),
-    challenges: roomOpen(r) ? games2.results.filter((g) => g.status === "waiting" && g.t > t - DAY4 && !apart.has(g.from_id) && names[g.from_id] && (g.from_id === user.id || !g.to_id || g.to_id === user.id)).map((g) => ({ ...game(g), from: names[g.from_id], to: g.to_id ? names[g.to_id] || null : null, mine: g.from_id === user.id })) : [],
+    challenges: roomOpen(r) ? games2.results.filter((g) => g.status === "waiting" && g.t > t - DAY5 && !apart.has(g.from_id) && names[g.from_id] && (g.from_id === user.id || !g.to_id || g.to_id === user.id)).map((g) => ({ ...game(g), from: names[g.from_id], to: g.to_id ? names[g.to_id] || null : null, mine: g.from_id === user.id })) : [],
     games: games2.results.filter((g) => g.status === "active" || g.status === "finished").slice(0, 20).map((g) => ({ ...game(g), status: g.status, result: g.result, white: g.white || "?", black: g.black || "?", mine: g.white_id === user.id || g.black_id === user.id }))
   };
 }
@@ -5616,7 +5703,7 @@ async function roomChallenge(env, r, user, b) {
   }
   const t = now();
   const n = await env.DB.prepare(`SELECT COALESCE(SUM(o.status = 'waiting'), 0) AS open, COALESCE(SUM(o.status = 'waiting' AND g.to_id IS ?3), 0) AS same, COALESCE(SUM(g.t > ?4), 0) AS lately
-    FROM room_games g JOIN online_games o ON o.id = g.game_id WHERE g.from_id = ?1 AND g.room_id = ?2 AND g.t > ?5`).bind(user.id, r.id, to ? to.id : null, t - 6e5, t - DAY4).first();
+    FROM room_games g JOIN online_games o ON o.id = g.game_id WHERE g.from_id = ?1 AND g.room_id = ?2 AND g.t > ?5`).bind(user.id, r.id, to ? to.id : null, t - 6e5, t - DAY5).first();
   if (n.same) return err("You already have a challenge waiting there.", 409);
   if (n.open >= ROOM_CHALLENGES_OPEN) return err("Wait for an answer to your other challenges first, or cancel one.", 409);
   if (n.lately >= 10) return err("That\u2019s a lot of challenges. Please wait a few minutes.", 429);
@@ -5634,7 +5721,7 @@ async function inRoom(env, roomId, userId) {
 async function roomGameRefusal(env, g, user) {
   const room = await gameRoom(env, g.id);
   if (!room) return null;
-  if (room.expires_at <= now() || room.t < now() - DAY4) return err("This challenge has ended.", 409);
+  if (room.expires_at <= now() || room.t < now() - DAY5) return err("This challenge has ended.", 409);
   if (!await inRoom(env, room.id, user.id) || room.to_id && room.to_id !== user.id) return err("This challenge is for someone else.", 403);
   return null;
 }
@@ -5651,7 +5738,7 @@ async function roomReport(env, r, user, b) {
   if (!m) return err("That message is no longer there.", 404);
   if (m.user_id === user.id) return err("You can\u2019t report yourself.");
   const t = now();
-  const n = await env.DB.prepare("SELECT COALESCE(SUM(t > ?2), 0) AS today, COALESCE(SUM(msg_id = ?3), 0) AS same FROM player_reports WHERE reporter_id = ?1").bind(user.id, t - DAY4, id).first();
+  const n = await env.DB.prepare("SELECT COALESCE(SUM(t > ?2), 0) AS today, COALESCE(SUM(msg_id = ?3), 0) AS same FROM player_reports WHERE reporter_id = ?1").bind(user.id, t - DAY5, id).first();
   if (n.same) return err("You already reported this message. It\u2019s waiting to be looked at.", 409);
   if (n.today >= REPORTS_A_DAY) return err("You\u2019ve sent a lot of reports today. Please try again tomorrow.", 429);
   const { results } = await env.DB.prepare("SELECT m.id, m.t, m.text, u.username FROM room_messages m LEFT JOIN users u ON u.id = m.user_id WHERE m.room_id = ? AND m.id <= ? ORDER BY m.id DESC LIMIT 6").bind(r.id, id).all();
@@ -5732,7 +5819,10 @@ async function ensureTourTables(env) {
     // Team battles: a tournament row whose players are in two teams. The names are kept for after a room is deleted.
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS team_battles (t_id TEXT PRIMARY KEY, room_b TEXT, name_a TEXT NOT NULL, name_b TEXT, games INTEGER NOT NULL, days INTEGER NOT NULL,
       ready_a INTEGER NOT NULL DEFAULT 0, ready_b INTEGER NOT NULL DEFAULT 0, ends_at INTEGER)`),
-    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_team_battles_b ON team_battles(room_b)")
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_team_battles_b ON team_battles(room_b)"),
+    // The holiday tournament: a tournament row with a start and an end, and the players looking for their next game.
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS arenas (t_id TEXT PRIMARY KEY, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS arena_waiting (t_id TEXT NOT NULL, user_id INTEGER NOT NULL, since INTEGER NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (t_id, user_id))")
   ]);
   for (const q of ["ALTER TABLE tournaments ADD COLUMN room_id TEXT", "ALTER TABLE tournament_players ADD COLUMN team INTEGER"]) try {
     await env.DB.prepare(q).run();
@@ -5797,7 +5887,7 @@ function tourStandings(players, games2) {
   });
   return list;
 }
-var loadTour = (env, id) => env.DB.prepare(`SELECT t.*, b.t_id AS battle, b.room_b, COALESCE(ra.name, b.name_a) AS name_a, COALESCE(rb.name, b.name_b) AS name_b, b.games, b.days, b.ready_a, b.ready_b, b.ends_at,
+var loadTour = (env, id) => env.DB.prepare(`SELECT t.*, b.t_id AS battle, EXISTS (SELECT 1 FROM arenas a WHERE a.t_id = t.id) AS arena, b.room_b, COALESCE(ra.name, b.name_a) AS name_a, COALESCE(rb.name, b.name_b) AS name_b, b.games, b.days, b.ready_a, b.ready_b, b.ends_at,
   ra.name AS room_name, ra.creator_id AS owner_a, ra.expires_at AS expires_a, rb.creator_id AS owner_b, rb.expires_at AS expires_b
   FROM tournaments t LEFT JOIN team_battles b ON b.t_id = t.id LEFT JOIN rooms ra ON ra.id = t.room_id LEFT JOIN rooms rb ON rb.id = b.room_b WHERE t.id = ?`).bind(id).first();
 var touchTour = (env, t) => env.DB.prepare("UPDATE rooms SET ver = ver + 1 WHERE id = ?1 OR id = ?2").bind(t.room_id || "", t.room_b || "").run();
@@ -5907,6 +5997,7 @@ async function tourAction(request, env, user, id, action) {
   await ensureRoomTables(env);
   const t = await loadTour(env, id);
   if (!t) return err("Tournament not found.", 404);
+  if (t.arena) return action === "view" ? json({ arena: true }) : err("The holiday tournament has its own page.", 409);
   if (t.battle) return teamAction(env, t, user, action, request.method === "POST" ? await readJson(request) : {});
   const member = !!t.room_id && await inRoom(env, t.room_id, user.id);
   if (t.room_id && !member && !await env.DB.prepare("SELECT 1 FROM tournament_players WHERE t_id = ? AND user_id = ?").bind(id, user.id).first() && user.role !== "admin") return err("This tournament is for the people in a room. Ask a friend in the room for its link.", 403);
@@ -6164,7 +6255,7 @@ async function teamAction(env, t, user, action, b) {
       if (!pairs.length) return err("These players can\u2019t be paired with each other.", 409);
       const ok = await env.DB.prepare("UPDATE tournaments SET status = 'playing', started_at = ? WHERE id = ? AND status = 'joining'").bind(now(), t.id).run();
       if (ok.meta.changes === 1) {
-        await env.DB.prepare("UPDATE team_battles SET ends_at = ? WHERE t_id = ?").bind(now() + t.days * DAY4, t.id).run();
+        await env.DB.prepare("UPDATE team_battles SET ends_at = ? WHERE t_id = ?").bind(now() + t.days * DAY5, t.id).run();
         await addTourGames(env, t, pairs);
       }
     }
@@ -6199,10 +6290,11 @@ function battlePairs(A, B, rounds, apart) {
   return best.out;
 }
 async function tourCleanup(env) {
-  const t = now();
+  const t = now(), over = await env.DB.prepare(`${ARENA_SQL} WHERE t.status != 'finished' AND a.ends_at < ? LIMIT 1`).bind(t).first();
+  if (over) await arenaState(env, over);
   const { results } = await env.DB.prepare(`SELECT t.id, t.status, b.t_id AS battle FROM tournaments t LEFT JOIN team_battles b ON b.t_id = t.id LEFT JOIN rooms ra ON ra.id = t.room_id LEFT JOIN rooms rb ON rb.id = b.room_b
     WHERE t.room_id IS NOT NULL AND ((t.status = 'joining' AND (ra.expires_at < ?1 OR rb.expires_at < ?1 OR (b.t_id IS NOT NULL AND t.created_at < ?2)))
-      OR (t.status = 'playing' AND ((b.t_id IS NULL AND ra.expires_at < ?1) OR b.ends_at < ?1))) LIMIT 5`).bind(t, t - BATTLE_WAIT_DAYS * DAY4).all();
+      OR (t.status = 'playing' AND ((b.t_id IS NULL AND ra.expires_at < ?1) OR b.ends_at < ?1))) LIMIT 5`).bind(t, t - BATTLE_WAIT_DAYS * DAY5).all();
   for (const x of results) {
     const full = await loadTour(env, x.id);
     if (x.status === "joining") {
@@ -6212,12 +6304,161 @@ async function tourCleanup(env) {
     else await endTour(env, full);
   }
 }
+var ARENA_MAX = 100;
+var ARENA_CLOCKS = ["3+2", "5+0", "5+3", "10+0"];
+var ARENA_MINUTES = [60, 90, 120, 180];
+var ARENA_SEEN = 12e3;
+var ARENA_FIRST = 6e4;
+var ARENA_REMATCH = 2e4;
+var ARENA_SQL = "SELECT t.*, a.starts_at, a.ends_at FROM arenas a JOIN tournaments t ON t.id = a.t_id";
+var arenaNoShow = (g, t) => g.status === "active" && !g.turn_since && g.updated_at < t - ARENA_FIRST;
+var cancelNoShow = async (env, gameId) => {
+  await ensureTourTables(env);
+  const r = await env.DB.prepare(`UPDATE online_games SET status = 'aborted', termination = 'Aborted', updated_at = ?1, ver = ver + 1 WHERE id = ?2 AND status = 'active' AND turn_since IS NULL AND updated_at < ?3
+    AND EXISTS (SELECT 1 FROM tournament_games g JOIN arenas a ON a.t_id = g.t_id WHERE g.game_id = ?2)`).bind(now(), gameId, now() - ARENA_FIRST).run();
+  return r.meta.changes > 0;
+};
+async function arenaState(env, t) {
+  const load = () => Promise.all([
+    env.DB.prepare("SELECT p.user_id, u.username FROM tournament_players p JOIN users u ON u.id = p.user_id WHERE p.t_id = ? ORDER BY p.joined_at").bind(t.id).all(),
+    env.DB.prepare(`SELECT g.game_id, g.white_id, g.black_id, o.status, o.result, o.moves, o.base_ms, o.white_ms, o.black_ms, o.turn_since, o.updated_at
+      FROM tournament_games g JOIN online_games o ON o.id = g.game_id WHERE g.t_id = ? ORDER BY o.created_at`).bind(t.id).all()
+  ]);
+  const tm = now();
+  let [pl, gm] = await load(), changed = false;
+  if (t.status !== "finished" && t.starts_at <= tm) {
+    if (t.status === "joining") {
+      await env.DB.prepare("UPDATE tournaments SET status = 'playing', started_at = ? WHERE id = ? AND status = 'joining'").bind(t.starts_at, t.id).run();
+      t = { ...t, status: "playing" };
+    }
+    for (const g of gm.results.filter((g2) => arenaNoShow(g2, tm)).slice(0, 5)) changed = await cancelNoShow(env, g.game_id) || changed;
+    for (const g of gm.results.filter((g2) => g2.status === "active" && g2.turn_since && ((c) => c[c.turn] <= 0)(clocksNow(g2, tm))).slice(0, 3)) {
+      const full = await onlineLoad(env, g.game_id), c = clocksNow(full, now());
+      if (full.status === "active" && c[c.turn] <= 0) {
+        await onlineTimeout(env, full, c.turn);
+        changed = true;
+      }
+    }
+    if (t.ends_at <= tm && gm.results.some((g) => g.status === "active" && !g.turn_since)) {
+      await cancelUnplayed(env, t.id).run();
+      changed = true;
+    }
+    if (changed) [pl, gm] = await load();
+    if (t.ends_at <= tm && gm.results.every((g) => g.status !== "active")) {
+      await env.DB.batch([env.DB.prepare("UPDATE tournaments SET status = 'finished', finished_at = ? WHERE id = ? AND status = 'playing'").bind(tm, t.id), env.DB.prepare("DELETE FROM arena_waiting WHERE t_id = ?").bind(t.id)]);
+      t = { ...t, status: "finished" };
+    }
+  }
+  return { t, players: pl.results, games: gm.results };
+}
+var arenaPhase = (t) => t.status === "finished" ? "done" : t.starts_at > now() ? "soon" : t.ends_at > now() ? "live" : "ending";
+var arenaGame = (env, tId, userId) => env.DB.prepare(`SELECT o.id FROM tournament_games g JOIN online_games o ON o.id = g.game_id
+  WHERE g.t_id = ?1 AND (g.white_id = ?2 OR g.black_id = ?2) AND o.status = 'active' LIMIT 1`).bind(tId, userId).first();
+async function arenaView(env, t0, user) {
+  const you = user ? { name: user.username, admin: user.role === "admin" } : null;
+  if (!t0) return json({ phase: "none", now: now(), you });
+  const { t, players, games: games2 } = await arenaState(env, t0);
+  if (user) Object.assign(you, { joined: players.some((p) => p.user_id === user.id), game: (await arenaGame(env, t.id, user.id) || {}).id || null });
+  const nm = Object.fromEntries(players.map((p) => [p.user_id, p.username]));
+  return json({
+    id: t.id,
+    phase: arenaPhase(t),
+    now: now(),
+    starts: t.starts_at,
+    ends: t.ends_at,
+    base: t.base_ms,
+    inc: t.inc_ms,
+    you,
+    players: players.map((p) => p.username),
+    standings: tourStandings(players, games2).filter((p) => p.played).map(({ name, rank, played, w, d, l, pts }) => ({ name, rank, played, w, d, l, pts })),
+    playing: games2.filter((g) => g.status === "active").map((g) => ({ id: g.game_id, white: nm[g.white_id] || "?", black: nm[g.black_id] || "?", begun: !!g.turn_since }))
+  });
+}
+async function arenaReady(env, t, user) {
+  if (arenaPhase(t) !== "live") return err(t.starts_at > now() ? "The tournament hasn\u2019t started yet." : "The time is up, so no new games start.", 409);
+  const own = await arenaGame(env, t.id, user.id);
+  if (own) return json({ game: own.id });
+  await env.DB.prepare("INSERT OR IGNORE INTO tournament_players (t_id, user_id, joined_at) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM tournament_players WHERE t_id = ?1) < ?4").bind(t.id, user.id, now(), ARENA_MAX).run();
+  if (!await env.DB.prepare("SELECT 1 FROM tournament_players WHERE t_id = ? AND user_id = ?").bind(t.id, user.id).first()) return err("The tournament is full.", 409);
+  const tm = now();
+  await env.DB.prepare(`INSERT INTO arena_waiting (t_id, user_id, since, seen) VALUES (?1, ?2, ?3, ?3)
+    ON CONFLICT (t_id, user_id) DO UPDATE SET since = CASE WHEN seen < ?4 THEN ?3 ELSE since END, seen = ?3`).bind(t.id, user.id, tm, tm - ARENA_SEEN).run();
+  await ensureSocialTables(env);
+  const { results: free } = await env.DB.prepare(`SELECT w.user_id AS id, w.since FROM arena_waiting w JOIN users u ON u.id = w.user_id AND u.disabled = 0 WHERE w.t_id = ?1 AND w.user_id != ?2 AND w.seen >= ?3
+    AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ?2 AND b.blocked_id = w.user_id) OR (b.user_id = w.user_id AND b.blocked_id = ?2))`).bind(t.id, user.id, tm - ARENA_SEEN).all();
+  if (!free.length) return json({ waiting: true });
+  const { results: games2 } = await env.DB.prepare("SELECT g.white_id AS w, g.black_id AS b, o.status FROM tournament_games g JOIN online_games o ON o.id = g.game_id WHERE g.t_id = ? ORDER BY o.created_at").bind(t.id).all();
+  const met = (id2) => games2.filter((g) => g.w === user.id && g.b === id2 || g.b === user.id && g.w === id2);
+  const last = games2.filter((g) => g.w === user.id || g.b === user.id).pop();
+  const me = await env.DB.prepare("SELECT since FROM arena_waiting WHERE t_id = ? AND user_id = ?").bind(t.id, user.id).first();
+  const patient = me && tm - me.since < ARENA_REMATCH && games2.some((g) => g.status === "active");
+  const other = free.filter((p) => !(patient && last && (last.w === p.id || last.b === p.id))).sort((a, b2) => met(a.id).length - met(b2.id).length || a.since - b2.since)[0];
+  if (!other) return json({ waiting: true });
+  const whites = (id2) => games2.reduce((n, g) => n + (g.w === id2) - (g.b === id2), 0), before = met(other.id).pop();
+  const diff = whites(user.id) - whites(other.id), white = diff ? diff < 0 : before ? before.b === user.id : Math.random() < 0.5;
+  const [w, b] = white ? [user.id, other.id] : [other.id, user.id], id = newToken().slice(0, 10);
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO online_games (id, variant, start_fen, white_id, black_id, creator_id, status, base_ms, inc_ms, white_ms, black_ms, created_at, updated_at)
+      SELECT ?1, 'standard', ?2, ?3, ?4, ?3, 'active', ?5, ?6, ?5, ?5, ?7, ?7 WHERE (SELECT COUNT(*) FROM arena_waiting WHERE t_id = ?8 AND user_id IN (?3, ?4)) = 2
+      AND NOT EXISTS (SELECT 1 FROM tournament_games g JOIN online_games o ON o.id = g.game_id WHERE g.t_id = ?8 AND o.status = 'active' AND (g.white_id IN (?3, ?4) OR g.black_id IN (?3, ?4)))`).bind(id, STD_FEN, w, b, t.base_ms, t.inc_ms, tm, t.id),
+    env.DB.prepare("INSERT INTO tournament_games (game_id, t_id, round, white_id, black_id) SELECT id, ?2, 1, white_id, black_id FROM online_games WHERE id = ?1").bind(id, t.id),
+    env.DB.prepare("DELETE FROM arena_waiting WHERE t_id = ?2 AND user_id IN (SELECT white_id FROM online_games WHERE id = ?1 UNION SELECT black_id FROM online_games WHERE id = ?1)").bind(id, t.id)
+  ]);
+  const mine = await arenaGame(env, t.id, user.id);
+  return json(mine ? { game: mine.id } : { waiting: true });
+}
+async function arenaAction(request, env, user, action) {
+  await ensureTourTables(env);
+  const asked = action === "view" && new URL(request.url).searchParams.get("t");
+  const load = () => asked ? env.DB.prepare(`${ARENA_SQL} WHERE t.id = ?`).bind(asked).first() : env.DB.prepare(`${ARENA_SQL} ORDER BY a.starts_at DESC LIMIT 1`).first();
+  let t = await load();
+  const show = async () => arenaView(env, await load(), user);
+  if (action === "view") return arenaView(env, t, user);
+  if (!user) return err("Not logged in.", 401);
+  const phase = t ? arenaPhase(t) : "none";
+  if (action === "set") {
+    if (user.role !== "admin") return err("Only the owner of the site can do that.", 403);
+    if (phase === "live" || phase === "ending") return err("The tournament is already on.", 409);
+    const b = await readJson(request), at = Math.round(Number(b.at)), len = Number(b.minutes);
+    if (!(at > now() - 6e4 && at < now() + 370 * DAY5)) return err("Choose a day and time that is still to come.");
+    if (!ARENA_MINUTES.includes(len) || !ARENA_CLOCKS.includes(b.clock)) return err("Choose a length and a clock from the list.");
+    const [m, inc] = b.clock.split("+").map(Number), id = phase === "soon" ? t.id : newToken().slice(0, 10);
+    await env.DB.batch(phase === "soon" ? [
+      env.DB.prepare("UPDATE tournaments SET base_ms = ?, inc_ms = ? WHERE id = ?").bind(m * 6e4, inc * 1e3, id),
+      env.DB.prepare("UPDATE arenas SET starts_at = ?, ends_at = ? WHERE t_id = ?").bind(at, at + len * 6e4, id)
+    ] : [
+      env.DB.prepare("INSERT INTO tournaments (id, name, creator_id, status, variant, base_ms, inc_ms, max_players, double, created_at) VALUES (?, 'Holiday tournament', ?, 'joining', 'standard', ?, ?, ?, 0, ?)").bind(id, user.id, m * 6e4, inc * 1e3, ARENA_MAX, now()),
+      env.DB.prepare("INSERT INTO arenas (t_id, starts_at, ends_at) VALUES (?, ?, ?)").bind(id, at, at + len * 6e4)
+    ]);
+    return show();
+  }
+  if (!t) return err("The day of the tournament isn\u2019t chosen yet.", 409);
+  if (action === "stop") {
+    if (user.role !== "admin") return err("Only the owner of the site can do that.", 403);
+    if (phase === "soon") {
+      await deleteTour(env, t.id);
+      await env.DB.prepare("DELETE FROM arenas WHERE t_id = ?").bind(t.id).run();
+    } else if (phase === "live") await env.DB.prepare("UPDATE arenas SET ends_at = ? WHERE t_id = ?").bind(now(), t.id).run();
+    return show();
+  }
+  if (action === "ready") return arenaReady(env, t, user);
+  if (action === "rest") {
+    await env.DB.prepare("DELETE FROM arena_waiting WHERE t_id = ? AND user_id = ?").bind(t.id, user.id).run();
+    return show();
+  }
+  if (phase !== "soon") return err("The tournament has already started.", 409);
+  if (action === "join") {
+    await env.DB.prepare("INSERT OR IGNORE INTO tournament_players (t_id, user_id, joined_at) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM tournament_players WHERE t_id = ?1) < ?4").bind(t.id, user.id, now(), ARENA_MAX).run();
+    if (!await env.DB.prepare("SELECT 1 FROM tournament_players WHERE t_id = ? AND user_id = ?").bind(t.id, user.id).first()) return err("The tournament is full.", 409);
+  } else await env.DB.prepare("DELETE FROM tournament_players WHERE t_id = ? AND user_id = ?").bind(t.id, user.id).run();
+  return show();
+}
 async function sharedGame(env, token) {
   await ensureExtraTables(env);
   if (!/^[A-Za-z0-9_-]{8,20}$/.test(token)) return err("Not found.", 404);
   const g = await env.DB.prepare(
-    `SELECT g.id, g.variant, g.start_fen, g.moves, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.created_at, g.extra, u.username
-     FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id WHERE s.token = ?`
+    `SELECT g.id, g.variant, g.start_fen, g.moves, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.created_at, g.extra, u.username, n.name
+     FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.game_id = g.id WHERE s.token = ?`
   ).bind(token).first();
   if (!g) return err("This link is not shared any more.", 404);
   g.moves = g.moves ? g.moves.split(" ") : [];
@@ -6236,6 +6477,8 @@ async function getGame(env, user, id) {
   const sh = await env.DB.prepare("SELECT token FROM game_shares WHERE game_id = ?").bind(g.id).first();
   g.share = sh ? sh.token : null;
   g.mine = g.user_id === user.id;
+  const nm = g.mine ? await env.DB.prepare("SELECT name FROM game_names WHERE game_id = ?").bind(g.id).first() : null;
+  g.name = nm ? nm.name : null;
   return json({ game: g });
 }
 async function myStats(env, user) {
@@ -6702,7 +6945,7 @@ async function mistakesDelete(env, user, id) {
 var TRAINING_KEEP = 60;
 var TRAINING_KINDS = ["mistake", "again", "lesson", "puzzle", "opening"];
 var TRAINING_PARTS = ["review", "tactic", "finish"];
-var TRAINING_REST = 3 * DAY4;
+var TRAINING_REST = 3 * DAY5;
 var trainingTable = false;
 async function ensureTraining(env) {
   if (trainingTable) return;
@@ -6722,7 +6965,7 @@ async function trainingData(env, user, today) {
   const [st, themes, wrong, before, saved, reviewed] = await Promise.all([
     puzzleStats(env, user),
     env.DB.prepare("SELECT theme, played, solved FROM puzzle_theme_stats WHERE user_id = ?").bind(user.id).all(),
-    env.DB.prepare("SELECT puzzle_id AS id, rating_after AS near FROM puzzle_attempts WHERE user_id = ? AND ok = 0 AND created_at < ? ORDER BY id DESC LIMIT 60").bind(user.id, t - DAY4 / 2).all(),
+    env.DB.prepare("SELECT puzzle_id AS id, rating_after AS near FROM puzzle_attempts WHERE user_id = ? AND ok = 0 AND created_at < ? ORDER BY id DESC LIMIT 60").bind(user.id, t - DAY5 / 2).all(),
     env.DB.prepare("SELECT plan, results, t FROM training WHERE user_id = ? ORDER BY day DESC LIMIT ?").bind(user.id, TRAINING_KEEP).all(),
     env.DB.prepare("SELECT COUNT(*) AS n FROM mistakes WHERE user_id = ? AND due_at <= ? AND box < 5").bind(user.id, t).first(),
     env.DB.prepare("SELECT 1 FROM reviewed_games WHERE user_id = ? LIMIT 1").bind(user.id).first()
@@ -6770,7 +7013,7 @@ async function trainingStart(request, env, user) {
   await ensureTraining(env);
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO training (user_id, day, plan, results, t) VALUES (?, ?, ?, ?, ?)").bind(user.id, b.today, JSON.stringify(plan), "{}", now()),
-    env.DB.prepare("DELETE FROM training WHERE user_id = ? AND t < ?").bind(user.id, now() - TRAINING_KEEP * DAY4)
+    env.DB.prepare("DELETE FROM training WHERE user_id = ? AND t < ?").bind(user.id, now() - TRAINING_KEEP * DAY5)
   ]);
   return json(await trainingData(env, user, b.today));
 }
@@ -6829,7 +7072,7 @@ async function reviewedMark(request, env, user) {
   if (!g) return err("Not your game.", 404);
   const cap = Math.ceil((g.ply_count || 0) / 2);
   const br = Math.max(0, Math.min(cap, parseInt(b.brilliant, 10) || 0)), gr = Math.max(0, Math.min(cap, parseInt(b.great, 10) || 0));
-  let counts = null;
+  let counts2 = null;
   if (b.counts && typeof b.counts === "object") {
     const c = {};
     let total = 0;
@@ -6837,11 +7080,11 @@ async function reviewedMark(request, env, user) {
       c[k] = Math.max(0, Math.min(cap, parseInt(b.counts[k], 10) || 0));
       total += c[k];
     }
-    if (total <= cap) counts = JSON.stringify(c);
+    if (total <= cap) counts2 = JSON.stringify(c);
   }
   await env.DB.batch([
     env.DB.prepare("INSERT OR REPLACE INTO reviewed_games (user_id, game_id, reviewed_at) VALUES (?, ?, ?)").bind(user.id, id, now()),
-    env.DB.prepare("INSERT OR REPLACE INTO review_counts (user_id, game_id, brilliant, great, counts) VALUES (?, ?, ?, ?, ?)").bind(user.id, id, br, gr, counts)
+    env.DB.prepare("INSERT OR REPLACE INTO review_counts (user_id, game_id, brilliant, great, counts) VALUES (?, ?, ?, ?, ?)").bind(user.id, id, br, gr, counts2)
   ]);
   return json({ ok: true, totals: await brilliantTotals(env, user.id) });
 }
@@ -6987,6 +7230,10 @@ async function handleApi(request, env, path) {
       return json({ ok: true });
     }
   }
+  {
+    const ho = path.match(/^\/api\/holiday(?:\/(join|leave|ready|rest|set|stop))?$/);
+    if (ho && method === (ho[1] ? "POST" : "GET")) return arenaAction(request, env, user, ho[1] || "view");
+  }
   if (path === "/api/leaderboards" && method === "GET") return leaderboardsApi(env, user);
   if (path === "/api/leagues" && method === "GET") {
     await ensureNotices(env);
@@ -7019,6 +7266,8 @@ async function handleApi(request, env, path) {
   if (gsi && method === "PUT") return saveShareImage(request, env, user, gsi[1]);
   const gn = path.match(/^\/api\/games\/(\d+)\/notes$/);
   if (gn && method === "PUT") return saveNote(request, env, user, gn[1]);
+  const gname = path.match(/^\/api\/games\/(\d+)\/name$/);
+  if (gname && method === "PUT") return nameGame(request, env, user, gname[1]);
   if (path === "/api/stats" && method === "GET") return myStats(env, user);
   const pf = path.match(/^\/api\/profile\/([^/]+)$/);
   if (pf && method === "GET") return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));
@@ -7044,6 +7293,7 @@ async function handleApi(request, env, path) {
   const tr = path.match(/^\/api\/tournaments\/([A-Za-z0-9_-]{6,20})(?:\/(join|leave|start|finish|accept|ready))?$/);
   if (tr && (tr[2] ? method === "POST" : method === "GET")) return tourAction(request, env, user, tr[1], tr[2] || "view");
   if (path === "/api/coach" && method === "GET") return getCoach(env, user);
+  if (path === "/api/find-elo" && method === "GET") return findElo(env, user);
   if (path === "/api/ladder" && method === "GET") return json({ beaten: await ladderBeaten(env, user.id) });
   if (path === "/api/ladder/win" && method === "POST") return ladderWin(request, env, user);
   if (path === "/api/coach" && method === "PUT") return putCoach(request, env, user);
@@ -7053,6 +7303,11 @@ async function handleApi(request, env, path) {
   if (path === "/api/lessons/done" && method === "GET") return lessonsDone(env, user);
   if (path === "/api/lessons/done" && method === "POST") return lessonDone(request, env, user);
   if (path === "/api/report" && method === "GET") return report(env, user, new URL(request.url));
+  if (path === "/api/year" && method === "GET") {
+    const q = new URL(request.url).searchParams, year = Number(q.get("year")), tz = parseInt(q.get("tz") || "0", 10);
+    if (!Number.isInteger(year) || year < FIRST_YEAR || year > (/* @__PURE__ */ new Date()).getUTCFullYear() + 1) return err("Bad year.");
+    return json({ name: user.username, ...await yearData(env, user.id, year, tz >= -840 && tz <= 840 ? tz : 0) });
+  }
   if (path === "/api/rating" && method === "GET") {
     const r = await userRating(env, user.id);
     delete r.history;
@@ -7201,9 +7456,9 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
     { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
   );
 }
-var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|import|ladder|lichess|practice|review|school|story|strength)=/;
+var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|lichess|practice|review|school|story|strength)=/;
 var GUEST_COOKIE = "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure";
-var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/coach", "/ladder", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/lessons", "/school", "/traps", "/story", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/analysis"]);
+var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/coach", "/ladder", "/find-my-elo", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/lessons", "/school", "/traps", "/story", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/analysis"]);
 var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
 var VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path TEXT NOT NULL, ref TEXT, vid TEXT NOT NULL, member INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL)";
 async function logVisit(request, env, url) {
@@ -7349,11 +7604,11 @@ async function recover(request, env) {
 }
 var IST_MS = 5.5 * 36e5;
 function weekStart(t = now()) {
-  const day = Math.floor((t + IST_MS) / DAY4), dow = (day + 3) % 7;
-  return (day - dow) * DAY4 - IST_MS;
+  const day = Math.floor((t + IST_MS) / DAY5), dow = (day + 3) % 7;
+  return (day - dow) * DAY5 - IST_MS;
 }
 async function weeklyLeaderboard(env) {
-  const start = weekStart(), end = start + 7 * DAY4;
+  const start = weekStart(), end = start + 7 * DAY5;
   const [games2, rated, pz] = await Promise.all([
     env.DB.prepare(`SELECT u.username, g.user_id, COUNT(*) AS games, SUM(g.result = 'win') AS wins, SUM(g.result = 'draw') AS draws, SUM(g.result = 'loss') AS losses
       FROM games g JOIN users u ON u.id = g.user_id WHERE g.created_at >= ? AND u.role != 'admin' AND u.disabled = 0 AND g.preset IS NOT NULL GROUP BY g.user_id`).bind(start).all(),
@@ -7472,7 +7727,7 @@ async function gotwCandidates(env, start, limit = 5) {
   const { results } = await env.DB.prepare(`SELECT g.id, g.preset, g.ply_count, g.created_at, g.player_color, g.termination, u.username, COALESCE(rc.brilliant, 0) AS brilliant
     FROM games g JOIN users u ON u.id = g.user_id JOIN feature_optin f ON f.user_id = g.user_id
     LEFT JOIN review_counts rc ON rc.game_id = g.id AND rc.user_id = g.user_id
-    WHERE g.created_at >= ? AND g.created_at < ? AND g.result = 'win' AND g.ply_count >= 20 AND g.extra LIKE '%"rated":true%' AND u.disabled = 0`).bind(start, start + 7 * DAY4).all();
+    WHERE g.created_at >= ? AND g.created_at < ? AND g.result = 'win' AND g.ply_count >= 20 AND g.extra LIKE '%"rated":true%' AND u.disabled = 0`).bind(start, start + 7 * DAY5).all();
   return results.map((r) => ({ ...r, score: (botElo(r.preset) || 0) + 150 * r.brilliant - r.ply_count })).sort((a, b) => b.score - a.score).slice(0, limit);
 }
 async function gotwGame(env, id) {
@@ -7499,7 +7754,7 @@ async function gotwGame(env, id) {
 async function gotwPick(env, start) {
   const have = await env.DB.prepare("SELECT game_id FROM gotw WHERE week_start = ?").bind(start).first();
   if (have) return have.game_id;
-  if (start + 7 * DAY4 > now()) return null;
+  if (start + 7 * DAY5 > now()) return null;
   const [top] = await gotwCandidates(env, start, 1);
   if (!top) return null;
   await env.DB.prepare("INSERT OR IGNORE INTO gotw (week_start, game_id, picked_by, t) VALUES (?, ?, 'auto', ?)").bind(start, top.id, now()).run();
@@ -7507,7 +7762,7 @@ async function gotwPick(env, start) {
 }
 async function gotwApi(env) {
   await ensureGotw(env);
-  const last = weekStart() - 7 * DAY4;
+  const last = weekStart() - 7 * DAY5;
   await gotwPick(env, last);
   const { results } = await env.DB.prepare("SELECT week_start, game_id FROM gotw ORDER BY week_start DESC LIMIT 12").all();
   const weeks = [];
@@ -7515,7 +7770,7 @@ async function gotwApi(env) {
     const g = await gotwGame(env, w.game_id);
     if (g) weeks.push({ start: w.week_start, game: g });
   }
-  return json({ weeks, thisWeekEnds: weekStart() + 7 * DAY4 }, 200, { "cache-control": "public, max-age=60" });
+  return json({ weeks, thisWeekEnds: weekStart() + 7 * DAY5 }, 200, { "cache-control": "public, max-age=60" });
 }
 async function featureOptin(request, env, user) {
   await ensureGotw(env);
@@ -7529,7 +7784,7 @@ async function featureOptin(request, env, user) {
 }
 async function adminGotw(request, env) {
   await ensureGotw(env);
-  const last = weekStart() - 7 * DAY4;
+  const last = weekStart() - 7 * DAY5;
   if (request.method === "POST") {
     const b = await readJson(request), id = parseInt(b.gameId, 10), start = parseInt(b.week, 10);
     if (![last, weekStart()].includes(start)) return err("You can pick for last week or this week.");
@@ -7920,6 +8175,10 @@ Sitemap: ${url.origin}/sitemap-games.xml
 </urlset>
 `, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
     const clean = path.replace(/\.html$/, "").replace(/\/index$/, "/") || "/";
+    if (clean === "/year" && request.method === "GET") {
+      if (!env.DB) return noDbPage();
+      return await currentUser(request, env) ? page(env, request, "/year") : redirect("/login?next=/year");
+    }
     if (path === "/openings" || path === "/learn") return Response.redirect(new URL(path + "/", request.url).toString(), 301);
     if (/^\/g\/[A-Za-z0-9_-]{8,20}\.jpg$/.test(path) && request.method === "GET") return env.DB ? shareImage(env, path.slice(3, -4)) : noDbPage();
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === "GET") return env.DB ? sharePageWithPreview(await page(env, request, "/share"), env, path.slice(3), url.origin) : noDbPage();
@@ -7943,7 +8202,8 @@ Sitemap: ${url.origin}/sitemap-games.xml
       const u = await currentUser(request, env);
       return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
     }
-    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/login" || clean === "/admin" || clean === "/admin/puzzle" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/traps" || clean === "/story" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
+    if (clean === "/holiday" && env.DB) return await currentUser(request, env) ? page(env, request, "/holiday") : publicPage(await page(env, request, "/holiday"), url.origin);
+    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/login" || clean === "/admin" || clean === "/admin/puzzle" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/traps" || clean === "/story" || clean === "/find-my-elo" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -7962,7 +8222,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/game-of-the-week") return publicPage(await page(env, request, "/gotw"), url.origin);
     if (clean === "/guest") {
       const keep = new URLSearchParams();
-      for (const k of ["practice", "fen", "side", "strength", "coach", "ladder"]) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
+      for (const k of ["practice", "fen", "side", "strength", "coach", "ladder", "findelo"]) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
       const to = "/board" + (keep.toString() ? "?" + keep.toString() : "");
       return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, "set-cookie": GUEST_COOKIE } });
     }
@@ -7992,6 +8252,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/coach") return page(env, request, "/coach");
     if (clean === "/ladder") return page(env, request, "/ladder");
     if (clean === "/story") return page(env, request, "/story");
+    if (clean === "/find-my-elo") return page(env, request, "/find-my-elo");
     if (clean === "/opening-quiz") return page(env, request, "/quiz");
     if (clean === "/achievements") return page(env, request, "/achievements");
     if (clean === "/blindfold") return page(env, request, "/blindfold");
