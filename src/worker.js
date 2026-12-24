@@ -6,6 +6,7 @@ import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { cleanCoach } from './coach-avatar.js';
 import { RUNGS } from './ladder-data.js';
+import { LAST_GAMES, counts as findCounts } from './elo-find.js';
 import { trapById, trapOpen } from './traps-core.js';
 import { COURSE, applyEvent, cleanState, landFor, newState, placeOfLesson, topicLock } from './school-core.js';
 import { BOTS } from './bots.js';
@@ -1709,6 +1710,17 @@ async function ladderWin(request, env, user) {
   return json({ ok: true, beaten: nb, climbed: nb > beaten });
 }
 // Your coach (built on /coach): one per account, kept as JSON and cleaned by the same code as the page.
+// Find my Elo (/find-my-elo): the evidence from a player's latest games against Echo. elo-find.js turns it into a number.
+async function findElo(env, user) {
+  const { results } = await env.DB.prepare(`SELECT id, result, termination, preset, created_at AS t, extra FROM games WHERE user_id = ? AND extra LIKE '%"find":{%' ORDER BY id DESC LIMIT ?`).bind(user.id, LAST_GAMES * 2).all();
+  const games = [];
+  for (const { extra, termination, ...g } of results) {
+    let find = null; try { find = JSON.parse(extra).find; } catch (e) {}
+    if (findCounts(find, termination) && games.length < LAST_GAMES) games.push({ ...g, find });
+  }
+  const r = await userRating(env, user.id);
+  return json({ games: games.reverse(), rating: r.games ? { rating: r.rating, games: r.games, provisional: r.provisional } : null });
+}
 const COACH_TABLE = 'CREATE TABLE IF NOT EXISTS coaches (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)';
 async function getCoach(env, user) {
   await env.DB.prepare(COACH_TABLE).run();
@@ -3483,6 +3495,7 @@ async function handleApi(request, env, path) {
   const tr = path.match(/^\/api\/tournaments\/([A-Za-z0-9_-]{6,20})(?:\/(join|leave|start|finish|accept|ready))?$/);
   if (tr && (tr[2] ? method === 'POST' : method === 'GET')) return tourAction(request, env, user, tr[1], tr[2] || 'view');
   if (path === '/api/coach' && method === 'GET') return getCoach(env, user);
+  if (path === '/api/find-elo' && method === 'GET') return findElo(env, user);
   if (path === '/api/ladder' && method === 'GET') return json({ beaten: await ladderBeaten(env, user.id) });
   if (path === '/api/ladder/win' && method === 'POST') return ladderWin(request, env, user);
   if (path === '/api/coach' && method === 'PUT') return putCoach(request, env, user);
@@ -3637,9 +3650,9 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
-const BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|import|ladder|lichess|practice|review|school|story|strength)=/; // what src/app.js reads from the address
+const BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|lichess|practice|review|school|story|strength)=/; // what src/app.js reads from the address
 const GUEST_COOKIE = 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure';
-const GUEST_PAGES = new Set(['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/traps', '/story', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
+const GUEST_PAGES = new Set(['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/find-my-elo', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/traps', '/story', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
 // ------------------------------------------------------------ visitor stats
 // One row per page view (pages only, not files or API calls), kept for 120 days, shown on the admin page.
 // No cookies and no IP addresses are stored: a visitor is a hash of address + browser + day, so the same
@@ -4313,7 +4326,7 @@ async function handle(request, env, ctx) {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/traps' || clean === '/story' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/traps' || clean === '/story' || clean === '/find-my-elo' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -4334,7 +4347,7 @@ async function handle(request, env, ctx) {
     // account. Games, ratings and stats need an account.
     if (clean === '/guest') {
       const keep = new URLSearchParams();
-      for (const k of ['practice', 'fen', 'side', 'strength', 'coach', 'ladder']) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
+      for (const k of ['practice', 'fen', 'side', 'strength', 'coach', 'ladder', 'findelo']) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
       const to = '/board' + (keep.toString() ? '?' + keep.toString() : '');
       return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, 'set-cookie': GUEST_COOKIE } });
     }
@@ -4365,6 +4378,7 @@ async function handle(request, env, ctx) {
     if (clean === '/coach') return page(env, request, '/coach');
     if (clean === '/ladder') return page(env, request, '/ladder');
     if (clean === '/story') return page(env, request, '/story');
+    if (clean === '/find-my-elo') return page(env, request, '/find-my-elo');
     if (clean === '/opening-quiz') return page(env, request, '/quiz');
     if (clean === '/achievements') return page(env, request, '/achievements');
     if (clean === '/blindfold') return page(env, request, '/blindfold');

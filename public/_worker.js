@@ -2707,6 +2707,26 @@ var RUNGS = [
   { elo: 2800, icon: "\u{1F451}", name: "The Champion", desc: "The top of the ladder. Beat this and you\u2019ve climbed it all." }
 ];
 
+// ../src/elo-find.js
+var GRID = Array.from({ length: 28 }, (_, i) => 100 + 100 * i);
+var MIN_MOVES = 8;
+var LAST_GAMES = 12;
+var SCALE = [[100, 755], [400, 980], [815, 1290], [995, 1425], [1170, 1555], [1340, 1680], [1500, 1795], [1655, 1905], [1800, 2015], [1995, 2165], [2215, 2355], [2375, 2530], [2800, 2990]];
+function toLichess(elo) {
+  let k = 1;
+  while (k < SCALE.length - 1 && elo > SCALE[k][0]) k++;
+  const [a, b] = SCALE[k - 1], [c, d] = SCALE[k];
+  return b + (d - b) * (elo - a) / (c - a);
+}
+var MODEL = [-3.648, -0.369, -0.463, -0.777, 0.124, 0.049, -0.349, -3.729, -2.64, 2.374, -0.535];
+var paramsFor = (elo) => {
+  const x = (toLichess(elo) - 1500) / 1e3, p = MODEL;
+  return { s: Math.exp(p[0] + p[1] * x + p[2] * x * x), c: Math.exp(p[3] + p[4] * x), other: p[5] + p[6] * x, clear: Math.exp(p[9] + p[10] * x), slip: 1 / (1 + Math.exp(-(p[7] + p[8] * x))) };
+};
+var PARAMS = GRID.map(paramsFor);
+var validRecord = (r) => !!r && r.v === 1 && Array.isArray(r.ll) && r.ll.length === GRID.length && r.ll.every(Number.isFinite) && [r.n, r.lv, r.k].every(Number.isFinite);
+var counts = (record, termination) => validRecord(record) && record.k > 0 && (record.n >= MIN_MOVES || termination === "Checkmate");
+
 // ../src/traps-data.json
 var traps_data_default = [
   { id: "damiano", name: "The f-pawn trap", opening: "Damiano Defence", side: "white", fell: 73, idea: "Black protects a pawn with the wrong pawn, and you chase the king.", moves: "e2e4 e7e5 g1f3 f7f6 f3e5 f6e5 d1h5 e8e7 h5e5 e7f7 f1c4 d7d5 c4d5 f7g6", mistake: 5, steps: [[3, "You attack the pawn on e5."], [4, "Black protects it with the f-pawn. That is a weak move. It opens a road to Black\u2019s own king."], [5, "You take anyway and offer your knight. You want the f-pawn to leave, so that your queen can use that road."], [6, "Black takes the knight. It looks free, but now the line from h5 to the king on e8 is wide open."], [8, "Check. If Black blocks with the g-pawn, you take on e5 with check, and then the rook on h8."], [10, "You take a pawn with check. The king has to run again."], [12, "Your bishop joins in with another check. Black gives up a pawn to slow you down."], [14, "Every check brings a piece closer. That is why the king never gets time to hide."]], won: "You have three pawns for your knight, and Black\u2019s king stands in the open with no pieces to help it. You are winning.", dodge: "d8e7 e5f3", dodgeText: "Black attacks your knight and leaves it alone. Just step back. If the queen takes on e4, play Be2 and castle. She came out too early, and you will win time by chasing her.", also: { "10": ["e5d5"], d1: ["e5c4", "e5g4"] } },
@@ -3173,6 +3193,7 @@ var FEATURES = [
   { name: "Your coach", pages: ["/coach"], ...games(`${BOT} AND ${COACH}`) },
   { name: "Bot ladder", pages: ["/ladder"] },
   { name: "Story mode", pages: ["/story"], table: "story", t: "updated_at", done: "player winning islands", plural: "players winning islands" },
+  { name: "Find my Elo", pages: ["/find-my-elo"], ...games(`extra LIKE '%"find":{%'`) },
   { name: "Play a friend", pages: ["/play", "/play/*"], ...games(ONLINE) },
   { name: "Rooms", pages: ["/rooms", "/rooms/*", "/room/*"] },
   { name: "Tournaments and team battles", pages: ["/tournaments", "/tournaments/*"], table: "tournaments", t: "created_at", user: "creator_id", done: "tournament or battle started", plural: "tournaments and battles started" },
@@ -3229,7 +3250,7 @@ async function dashboardData(env, days, withAdmins) {
   const seen = withAdmins ? "1" : "member < 2";
   const dayOf2 = (t) => `date((${t} + ${IST2}) / 1000, 'unixepoch')`;
   const ACTIVE = [["games", "created_at"], ["puzzle_attempts", "created_at"], ["daily_puzzle", "t"], ["lesson_done", "created_at"], ["reviewed_games", "reviewed_at"], ["endgame_stars", "t"], ["vision_best", "t"]];
-  const [signups, gameDays, visitDays, before1, before2, total, firsts, byFeature, pages, refs, counts, adminGames, active, activity] = await Promise.all([
+  const [signups, gameDays, visitDays, before1, before2, total, firsts, byFeature, pages, refs, counts2, adminGames, active, activity] = await Promise.all([
     rows(`SELECT ${dayOf2("created_at")} AS day, COUNT(*) AS n FROM users WHERE created_at >= ? AND ${players("id")} GROUP BY day`, from),
     rows(`SELECT ${dayOf2("created_at")} AS day, ${GAME2} AS n FROM games WHERE created_at >= ? AND ${players()} GROUP BY day`, from),
     // Visitors are only told apart within one day, so over several days this adds up the days.
@@ -3246,11 +3267,11 @@ async function dashboardData(env, days, withAdmins) {
     Promise.all(ACTIVE.map(([table, t]) => rows(`SELECT DISTINCT user_id FROM ${table} WHERE ${t} >= ? AND ${players()}`, from))),
     Promise.all(FEATURES.map((f) => f.table ? rows(`SELECT ${f.count || "COUNT(*)"} AS n, COUNT(DISTINCT ${f.user || "user_id"}) AS players FROM ${f.table} WHERE ${f.t || "created_at"} >= ? AND ${players(f.user)}${f.where ? ` AND (${f.where})` : ""}`, from) : []))
   ]);
-  const counted = (what) => counts.reduce((sum, c) => sum + (c.what === what ? c.n : 0), 0);
+  const counted = (what) => counts2.reduce((sum, c) => sum + (c.what === what ? c.n : 0), 0);
   const on = (list, day) => list.find((r) => r.day === day) || {};
   const series = Array.from({ length: days }, (_, i) => {
     const day = indiaDay(from + i * DAY4), v = on(visitDays, day);
-    const guest = counts.find((c) => c.day === day && c.what === "guest-game");
+    const guest = counts2.find((c) => c.day === day && c.what === "guest-game");
     return { day, players: on(signups, day).n || 0, games: on(gameDays, day).n || 0, guestGames: guest ? guest.n : 0, visitors: v.n || 0, more: v.more || 0 };
   });
   const first = firsts[0] || {};
@@ -5061,6 +5082,20 @@ async function ladderWin(request, env, user) {
   await env.DB.prepare("INSERT INTO ladder_progress (user_id, beaten, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET beaten = excluded.beaten, updated_at = excluded.updated_at").bind(user.id, nb, now()).run();
   return json({ ok: true, beaten: nb, climbed: nb > beaten });
 }
+async function findElo(env, user) {
+  const { results } = await env.DB.prepare(`SELECT id, result, termination, preset, created_at AS t, extra FROM games WHERE user_id = ? AND extra LIKE '%"find":{%' ORDER BY id DESC LIMIT ?`).bind(user.id, LAST_GAMES * 2).all();
+  const games2 = [];
+  for (const { extra, termination, ...g } of results) {
+    let find = null;
+    try {
+      find = JSON.parse(extra).find;
+    } catch (e) {
+    }
+    if (counts(find, termination) && games2.length < LAST_GAMES) games2.push({ ...g, find });
+  }
+  const r = await userRating(env, user.id);
+  return json({ games: games2.reverse(), rating: r.games ? { rating: r.rating, games: r.games, provisional: r.provisional } : null });
+}
 var COACH_TABLE = "CREATE TABLE IF NOT EXISTS coaches (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)";
 async function getCoach(env, user) {
   await env.DB.prepare(COACH_TABLE).run();
@@ -6858,7 +6893,7 @@ async function reviewedMark(request, env, user) {
   if (!g) return err("Not your game.", 404);
   const cap = Math.ceil((g.ply_count || 0) / 2);
   const br = Math.max(0, Math.min(cap, parseInt(b.brilliant, 10) || 0)), gr = Math.max(0, Math.min(cap, parseInt(b.great, 10) || 0));
-  let counts = null;
+  let counts2 = null;
   if (b.counts && typeof b.counts === "object") {
     const c = {};
     let total = 0;
@@ -6866,11 +6901,11 @@ async function reviewedMark(request, env, user) {
       c[k] = Math.max(0, Math.min(cap, parseInt(b.counts[k], 10) || 0));
       total += c[k];
     }
-    if (total <= cap) counts = JSON.stringify(c);
+    if (total <= cap) counts2 = JSON.stringify(c);
   }
   await env.DB.batch([
     env.DB.prepare("INSERT OR REPLACE INTO reviewed_games (user_id, game_id, reviewed_at) VALUES (?, ?, ?)").bind(user.id, id, now()),
-    env.DB.prepare("INSERT OR REPLACE INTO review_counts (user_id, game_id, brilliant, great, counts) VALUES (?, ?, ?, ?, ?)").bind(user.id, id, br, gr, counts)
+    env.DB.prepare("INSERT OR REPLACE INTO review_counts (user_id, game_id, brilliant, great, counts) VALUES (?, ?, ?, ?, ?)").bind(user.id, id, br, gr, counts2)
   ]);
   return json({ ok: true, totals: await brilliantTotals(env, user.id) });
 }
@@ -7073,6 +7108,7 @@ async function handleApi(request, env, path) {
   const tr = path.match(/^\/api\/tournaments\/([A-Za-z0-9_-]{6,20})(?:\/(join|leave|start|finish|accept|ready))?$/);
   if (tr && (tr[2] ? method === "POST" : method === "GET")) return tourAction(request, env, user, tr[1], tr[2] || "view");
   if (path === "/api/coach" && method === "GET") return getCoach(env, user);
+  if (path === "/api/find-elo" && method === "GET") return findElo(env, user);
   if (path === "/api/ladder" && method === "GET") return json({ beaten: await ladderBeaten(env, user.id) });
   if (path === "/api/ladder/win" && method === "POST") return ladderWin(request, env, user);
   if (path === "/api/coach" && method === "PUT") return putCoach(request, env, user);
@@ -7235,9 +7271,9 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
     { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
   );
 }
-var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|import|ladder|lichess|practice|review|school|story|strength)=/;
+var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|lichess|practice|review|school|story|strength)=/;
 var GUEST_COOKIE = "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure";
-var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/coach", "/ladder", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/lessons", "/school", "/traps", "/story", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/analysis"]);
+var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/coach", "/ladder", "/find-my-elo", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/lessons", "/school", "/traps", "/story", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/analysis"]);
 var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
 var VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path TEXT NOT NULL, ref TEXT, vid TEXT NOT NULL, member INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL)";
 async function logVisit(request, env, url) {
@@ -7980,7 +8016,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
       const u = await currentUser(request, env);
       return u ? page(env, request, "/play") : redirect("/login?next=" + encodeURIComponent(path));
     }
-    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/traps" || clean === "/story" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/login" || clean === "/admin" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/traps" || clean === "/story" || clean === "/find-my-elo" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -7999,7 +8035,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/game-of-the-week") return publicPage(await page(env, request, "/gotw"), url.origin);
     if (clean === "/guest") {
       const keep = new URLSearchParams();
-      for (const k of ["practice", "fen", "side", "strength", "coach", "ladder"]) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
+      for (const k of ["practice", "fen", "side", "strength", "coach", "ladder", "findelo"]) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
       const to = "/board" + (keep.toString() ? "?" + keep.toString() : "");
       return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, "set-cookie": GUEST_COOKIE } });
     }
@@ -8028,6 +8064,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/coach") return page(env, request, "/coach");
     if (clean === "/ladder") return page(env, request, "/ladder");
     if (clean === "/story") return page(env, request, "/story");
+    if (clean === "/find-my-elo") return page(env, request, "/find-my-elo");
     if (clean === "/opening-quiz") return page(env, request, "/quiz");
     if (clean === "/achievements") return page(env, request, "/achievements");
     if (clean === "/blindfold") return page(env, request, "/blindfold");

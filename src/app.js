@@ -11,7 +11,7 @@ import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
 import { useQuota, limitHtml } from './plan.js';
 import { describeTactic } from './tactics.js';
-import { hangingMap, pieceValue, see } from './sacrifice.js';
+import { hangingMap, hanging, pieceValue, see } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
 import { loadFairy, loadSimpleVariantEngine } from './fairy-loader.js';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
@@ -19,6 +19,7 @@ import { BOTS, bookMove, pickStyled } from './bots.js';
 import { STORY, bossElo, easierBy, localStory, setLocalStory } from './story-data.js';
 import { boss } from './story-bosses.js';
 import { RUNGS, localLadder, setLocalLadder } from './ladder-data.js';
+import { SCAN, SKIP_MOVES, START_LEVELS, judgeMove, newRecord, addMove, averageLevel, validRecord, counts, estimate, aim, nextLevel, pickMove, loadGames, addLocalGame } from './elo-find.js';
 import { COURSE } from './school-core.js';
 import { loadCoach, syncCoachFromServer, coachSvg, coachLine, PERSONALITIES, STYLES } from './coach-avatar.js';
 import { audioContext } from './sound.js';
@@ -620,8 +621,8 @@ let me = null;           // logged-in user
 
 function save() {
   try {
-    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, bookOff, savedId, saveFailed, ratings } = state;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, bookOff, savedId, saveFailed, ratings }));
+    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, find, bookOff, savedId, saveFailed, ratings } = state;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, find, bookOff, savedId, saveFailed, ratings }));
   } catch (e) { /* storage unavailable */ }
 }
 function load() {
@@ -652,6 +653,7 @@ function load() {
       ladder: Number.isInteger(s.ladder) && RUNGS[s.ladder] ? s.ladder : null,
       school: s.school === true,
       story: STORY[s.story] ? s.story : null,
+      find: s.find && validRecord(s.find.rec) ? s.find : null,
       think: s.think === 'instant' ? 'instant' : 'human',
       ratings: s.ratings && typeof s.ratings === 'object' ? s.ratings : {},
       humanOpenings: s.humanOpenings !== false,
@@ -697,7 +699,7 @@ function afterChange() {
   if (derived.outcome && !state.saved && state.moves.length) {
     state.saved = true;
     coachEndLine();
-    ladderOnEnd(); storyOnEnd();
+    ladderOnEnd(); storyOnEnd(); findOnEnd();
     save();
     if (!human()) saveGameToServer(); // two-player games aren't added to stats
     bfRecord();
@@ -797,6 +799,7 @@ async function maybeEngineMove() {
   const engine = currentEngine();
   if (review || human() || outcome || pos.turn === state.player || thinking) return;
   cancelBackgroundReview();
+  if (state.find && !(await findJudge())) return; // Echo first looks at your move, and may change its level
   stopEngines(); // stop any analysis
   // Opening practice: Stockfish plays a book reply while the line lasts.
   if (inPractice()) {
@@ -856,7 +859,7 @@ async function maybeEngineMove() {
   }
   if (!engineIsReady()) return;
   thinking = true; render();
-  const preset = strengthFor(state.preset, VARIANTS[state.variant].engine);
+  const preset = state.find ? { limit: false, elo: DIFFICULTY[state.preset].elo, skill: 20, ms: SCAN.ms, depth: SCAN.depth } : strengthFor(state.preset, VARIANTS[state.variant].engine);
   const variety = VARIETY[state.variety];
   const plyAtStart = state.moves.length;
   const variantAtStart = state.variant;
@@ -872,7 +875,7 @@ async function maybeEngineMove() {
   const res = await engine.search({
     variant: VARIANTS[state.variant].uci, c960: !!VARIANTS[state.variant].c960, position: enginePositionFor(state.variant, state.startFen, derived.history),
     skill: finish === 'finish' ? 20 : preset.skill, limit: finish === 'finish' ? false : preset.limit, elo: preset.elo,
-    multipv: Math.max(preset.weak ? WEAK_MULTIPV : 1, variety.multipv, bot && bot.style !== 'none' ? 6 : 1), ms, depth: preset.depth,
+    multipv: Math.max(preset.weak ? WEAK_MULTIPV : state.find ? SCAN.multipv : 1, variety.multipv, bot && bot.style !== 'none' ? 6 : 1), ms, depth: preset.depth,
   });
   thinking = false;
   if (!res || review || derived.outcome || state.moves.length !== plyAtStart || state.variant !== variantAtStart) { render(); return; }
@@ -890,6 +893,10 @@ async function maybeEngineMove() {
     choice = res.bestmove;
   } else if (finish === 'no-mate') {
     choice = nonMatingMove(derived.pos) || res.bestmove;
+  } else if (state.find) {
+    // Echo: goes wrong like real people of its level (see elo-find.js).
+    choice = pickMove(res.lines, legalAll(), preset.elo, obviousMoves(derived.pos, derived.history),
+      u => { const after = derived.pos.clone(); after.play(engineMove(derived.pos, u)); return hanging(after, derived.pos.turn) >= 2; }) || res.bestmove;
   } else if (bot && bot.style !== 'none' && !preset.weak) {
     // Bot personality: among the good moves, the one that suits its style.
     choice = pickStyled(res.lines, derived.pos, bot.style, derived.pos.turn, u => engineMove(derived.pos, u)) || res.bestmove;
@@ -954,6 +961,7 @@ async function runAnalysis() {
   const key = state.moves.join(' ');
   const engine = currentEngine();
   if (review || !engineIsReady() || thinking) return;
+  if (state.find && !derived.outcome) { findScan(); return; }
   if (derived.outcome) { analysis = { forPly: ply, eval: gameOverEval(), lines: [], best: null }; render(); return; }
   if (!state.showEval && !hintMove) return;
   if (clockOn() && !hintMove) return; // no engine help shown during timed games
@@ -1036,7 +1044,7 @@ function tryPlayerMove(move) {
 // mate, or a winning position), it says why and lets you take it back. Coach games don't count for rating.
 let gameNo = 0; // which game is on the board (coachCheck must not finish a move in another game)
 let coachBusy = false, coachPending = null;
-const coachActive = () => (!!settings.coach || coachGame()) && !human() && !review && !inPractice() && !state.bf && !derived.outcome;
+const coachActive = () => !state.find && (!!settings.coach || coachGame()) && !human() && !review && !inPractice() && !state.bf && !derived.outcome;
 // The generic coach (🎓 button) always checks your moves; your own coach only if one of its helps needs it.
 const coachNeedsEval = () => !!settings.coach || (coachGame() && myCoach.talk !== 'quiet' && (myCoach.help.after || myCoach.help.praise)) || (coachGame() && (myCoach.help.warn || myCoach.help.rate));
 const scoreOf = (l, sign) => l && l.score ? { type: l.score.type, value: l.score.value * sign } : null;
@@ -1311,7 +1319,7 @@ function computeDropTargets(role) {
 function myTurn() { return !review && !derived.outcome && !thinking && (human() || derived.pos.turn === state.player); }
 
 // ---------------------------------------------------------------- bot personalities
-const currentBot = () => (human() ? null : state.bot === 'coach' ? coachBot() : (state.bot && BOTS[state.bot]) || ladderBot() || storyBot());
+const currentBot = () => (human() ? null : state.bot === 'coach' ? coachBot() : (state.bot && BOTS[state.bot]) || ladderBot() || storyBot() || echoBot());
 // A ladder rung with its own name (not one of the personality bots): plays like the normal bot of that rating.
 const ladderBot = () => { const r = Number.isInteger(state.ladder) ? RUNGS[state.ladder] : null; return r && !r.bot ? { name: r.name, icon: r.icon, elo: r.elo, style: 'none', desc: r.desc } : null; };
 // A boss of story mode (/story). The strength is the game's own, because the player can ask for an easier game.
@@ -1540,7 +1548,7 @@ function startGame(variant, id, color, opts = {}) {
   Object.assign(state, {
     variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
-    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveFailed: false, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, evalUsed: false,
+    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveFailed: false, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) && !opts.find || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, find: opts.find || null, evalUsed: false,
     showEval: opts.mode === 'human' ? state.showEval : false, // hidden at the start of every game against the bots
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds, bot: opts.bot || null,
     bf: opts.bf ? { level: opts.bf, peeks: BF_LEVELS[opts.bf].peeks, recorded: false } : null,
@@ -1598,7 +1606,7 @@ function newGame() {
 
 function undo() {
   clearPremoves();
-  if (!state.moves.length || clockOn() || state.resigned || state.flag) return;
+  if (!state.moves.length || clockOn() || state.resigned || state.flag || state.find) return;
   stopEngines();
   thinking = false;
   if (human()) { state.moves.pop(); recompute(); }
@@ -1655,7 +1663,7 @@ function showCoach() {
   else { const m = parseUci(hintMove); el.textContent = '💡 Best move: ' + (m ? sanOf(derived.pos, normalizeMove(derived.pos, m)) : hintMove); }
 }
 async function hint() {
-  if (!myTurn()) return;
+  if (!myTurn() || state.find) return;
   if (hintMove && hintMove !== 'pending' && hintStage === 1) { hintStage = 2; render(); return; }
   if (!human()) { state.hintsUsed = (state.hintsUsed || 0) + 1; save(); }
   if (inPractice()) {
@@ -1725,18 +1733,19 @@ async function copyPgn() {
 
 // A game counts for your CheckBlitz rating when it's a fair game against a Stockfish level.
 function ratedGame() {
-  return !human() && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed && !state.coached && !state.evalUsed &&
+  return !human() && !state.find && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed && !state.coached && !state.evalUsed &&
     (state.preset === 'max' || !!DIFFICULTY[state.preset]) &&
     ((state.variant === 'standard' && state.startFen === STANDARD_FEN) || state.variant === 'chess960');
 }
 // Fair games in any variant count for that variant's own rating.
 function variantRatedGame() {
-  return !human() && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed && !state.coached && !state.evalUsed &&
+  return !human() && !state.find && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed && !state.coached && !state.evalUsed &&
     (state.preset === 'max' || !!DIFFICULTY[state.preset]) &&
     (state.variant !== 'standard' || state.startFen === STANDARD_FEN); // not from a set-up position
 }
 function unratedReason() {
   if (human() || review) return null;
+  if (state.find) return 'finding your Elo';
   if (state.opening) return 'opening practice';
   if (state.odds && state.odds !== 'none') return 'odds game';
   if (state.variant === 'standard' && state.startFen !== STANDARD_FEN) return 'custom position';
@@ -1838,7 +1847,7 @@ function guestMode() {
   const l = document.getElementById('nv-login'); if (l) l.hidden = false;
 }
 async function saveGameToServer() {
-  if (!me) { countUse('guest-game'); flash('Nice game! Make a free account to save your games and get a rating.'); return; }
+  if (!me) { countUse('guest-game'); if (state.find) return; flash('Nice game! Make a free account to save your games and get a rating.'); return; }
   const o = derived.outcome, no = gameNo;
   const op = openingById(state.opening);
   // Not saved: say so and offer another try. A game still on the board is also tried again when the page opens.
@@ -1853,7 +1862,7 @@ async function saveGameToServer() {
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op ? op.name : null, pgn: pgnText(),
-    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined }),
+    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, find: state.find ? state.find.rec : undefined }),
   };
   try {
     const r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -1862,7 +1871,7 @@ async function saveGameToServer() {
       if (gameNo === no) { state.savedId = j.id || null; state.saveFailed = false; save(); }
       if (j.id && gameNo === no && ladderCleanWin()) ladderReport(j.id);
       if (gameNo === no && (state.school || STORY[state.story])) render();
-      if (j.id && settings.autoReview !== false && derived.outcome && !review && !STORY[state.story]) setTimeout(() => { if (!review && state.savedId === j.id) { autoReviewing = true; $('review-btn').click(); } }, 1600);
+      if (j.id && settings.autoReview !== false && !state.find && derived.outcome && !review && !STORY[state.story]) setTimeout(() => { if (!review && state.savedId === j.id) { autoReviewing = true; $('review-btn').click(); } }, 1600);
       if (j.variantRating && !['standard', 'chess960'].includes(j.variantRating.variant)) {
         const v = j.variantRating, d = v.after - v.before;
         flash(`${VARIANTS[v.variant] ? VARIANTS[v.variant].label : v.variant} rating ${v.before} → ${v.after}${v.provisional ? '?' : ''} (${d >= 0 ? '+' : ''}${d})`);
@@ -1871,7 +1880,7 @@ async function saveGameToServer() {
         flash(`Rating ${j.rating.before} → ${j.rating.after}${j.rating.provisional ? '?' : ''} (${d >= 0 ? '+' : ''}${d})`);
         myRating = Object.assign(myRating || {}, { rating: j.rating.after, games: j.rating.games, provisional: j.rating.provisional });
         renderMyRating();
-      } else flash('Game saved to your stats.');
+      } else if (!state.find) flash('Game saved to your stats.');
       loadProgress();
     } else failed(r.status === 401 ? 'You are logged out: <a href="/login">log in</a> and it will be saved.' : 'Something went wrong on the server.');
   } catch (e) { failed('Check your internet connection.'); }
@@ -1924,7 +1933,7 @@ function openExplorer(g) {
   Object.assign(state, {
     variant: g.variant, posId: g.variant === 'chess960' ? -1 : 518, startFen: g.startFen, moves: [], player: 'white', flipped: false,
     tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: true, savedId: null, saveFailed: false, mode: 'explore', customOpening: null,
-    bf: null, odds: 'none', bot: null, ladder: null, school: false, story: null,
+    bf: null, odds: 'none', bot: null, ladder: null, school: false, story: null, find: null,
     explore: { names: g.names, event: g.event || '', result: g.result || null, game: g.moves.slice(), notes: (g.notes || []).slice(), intro: g.intro || '', line: g.moves.slice(), idx: 0 },
   });
   gameNo++; coachPending = null; $('coach').hidden = true;
@@ -2624,9 +2633,10 @@ function renderLadderNote() {
   const el = $('ladder-note'); if (!el) return;
   el.classList.remove('story');
   const i = state.ladder;
-  const show = (Number.isInteger(i) || state.school && !!BOTS[state.bot] || !!STORY[state.story]) && !human() && !review && !exploring();
+  const show = (Number.isInteger(i) || state.school && !!BOTS[state.bot] || !!STORY[state.story] || !!state.find) && !human() && !review && !exploring();
   el.hidden = !show; if (!show) return;
   if (STORY[state.story]) return renderStoryNote(el);
+  if (state.find) return renderFindNote(el);
   if (!Number.isInteger(i)) return renderSchoolNote(el);
   const r = RUNGS[i], next = RUNGS[i + 1];
   const res = ladderResult && ladderResult.ply === state.moves.length && derived.outcome ? ladderResult.kind : null;
@@ -2703,6 +2713,87 @@ function startLadder(i) {
   state.preset = 'e' + r.elo; $('difficulty').value = state.preset;
   ladderResult = null;
   startGame('standard', 518, color, { tc: 'none', mode: 'engine', bot: r.bot || null, ladder: i });
+}
+
+// ---------------------------------------------------------------- find my Elo (/find-my-elo)
+// Echo follows your level: after every third move it judges, it moves towards what your play so far looks like.
+// The sums are in elo-find.js. state.find = { rec: this game's evidence, seen: the last ply judged }.
+const FIND_STEP = 3;
+const echoBot = () => (state.find ? { name: 'Echo', icon: '🪞', elo: DIFFICULTY[state.preset].elo, style: 'none', desc: 'Plays at your level, and works out your Elo.' } : null);
+let findGames = null;     // your earlier games, or null if they aren't loaded (or couldn't be)
+let findLoading = null;
+let findLook = null;      // Stockfish's look at the position before your move: { key, done: promise of lines }
+let findResult = null;    // after the game: { ply, text, member }
+const findPast = () => (findGames || []).slice();
+const findLoad = () => (findLoading = loadGames().then(j => j.games, () => null).then(g => (findGames = g)));
+const findKey = moves => state.startFen + ' ' + moves.join(' ');
+// Runs while you think, so Echo doesn't keep you waiting afterwards.
+function findScan() {
+  if (derived.pos.turn !== state.player || state.moves.length < 2 * SKIP_MOVES) return;
+  findSearch(state.moves, enginePositionFor('standard', state.startFen, derived.history));
+}
+function findSearch(moves, position) {
+  const key = findKey(moves);
+  if (findLook && findLook.key === key) return findLook.done;
+  const look = { key, done: currentEngine().search({ variant: VARIANTS.standard.uci, c960: false, position, skill: 20, limit: false, multipv: SCAN.multipv, ms: SCAN.ms, depth: SCAN.depth })
+    .then(res => { if (!res && findLook === look) findLook = null; return res && res.lines; }) }; // cancelled: look again when needed
+  findLook = look;
+  return look.done;
+}
+// Judges your last move, once. Returns false if the game changed meanwhile.
+async function findJudge() {
+  const ply = state.moves.length, F = state.find, no = gameNo;
+  if (ply - 1 < 2 * SKIP_MOVES || F.seen >= ply) return true;
+  if (!engineIsReady()) return false; // it starts again when the engine is ready
+  const before = derived.positions[ply - 1], history = derived.history.slice(0, -1), uci = derived.history[ply - 1].std;
+  const position = enginePositionFor('standard', state.startFen, history), moves = state.moves.slice(0, -1);
+  const same = () => gameNo === no && state.moves.length === ply && !derived.outcome && !review;
+  thinking = true; render();
+  if (!findGames && findLoading) await findLoading;
+  let lines = await findSearch(moves, position);
+  if (!lines && same()) lines = await findSearch(moves, position);
+  if (gameNo === no) thinking = false;
+  if (!same()) { render(); return false; }
+  let legal = 0; for (const [, to] of before.allDests()) legal += to.size();
+  const ll = judgeMove(lines, uci, legal, obviousMoves(before, history));
+  if (ll) F.rec = addMove(F.rec, ll);
+  F.seen = ply;
+  if (ll && F.rec.n % FIND_STEP === 0) setEcho(nextLevel(DIFFICULTY[state.preset].elo, aim([...findPast(), { find: F.rec, result: null }])));
+  F.rec = { ...F.rec, lv: F.rec.lv + DIFFICULTY[state.preset].elo, k: F.rec.k + 1 };
+  save();
+  return true;
+}
+function setEcho(elo) { state.preset = 'e' + elo; $('difficulty').value = state.preset; }
+async function startFind(level) {
+  $('mode').value = 'engine'; if ($('bot')) $('bot').value = ''; renderBotCard();
+  findResult = null;
+  await findLoad();
+  const past = findPast(), start = past.length ? past[past.length - 1].find.start : level || START_LEVELS[1];
+  setEcho(past.length ? Math.round(aim(past) / 100) * 100 : start);
+  startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine', find: { rec: newRecord(start), seen: 0 } });
+}
+function findOnEnd() {
+  if (!state.find) return;
+  const o = derived.outcome, F = state.find, result = !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss';
+  const level = averageLevel(F.rec);
+  if (level) setEcho(Math.round(level / 100) * 100); // the game is remembered at the average level Echo played at
+  if (!counts(F.rec, o.termination)) { findResult = { ply: state.moves.length, short: true }; return; }
+  const was = findPast(), game = { find: F.rec, result, t: Date.now() };
+  if (!me) addLocalGame(game);
+  if (!findGames) return; // the page with your Elo has the full count
+  findResult = { ply: state.moves.length, before: was.length ? estimate(was) : null, now: estimate([...was, game]) };
+  findGames = [...was, game];
+}
+function renderFindNote(el) {
+  const again = t => `<a href="/board?findelo=next">${t}</a>`, more = t => `<a href="/find-my-elo">${t}</a>`;
+  const R = findResult && findResult.ply === state.moves.length && derived.outcome ? findResult : null;
+  let html;
+  if (R && R.short) html = `🪞 That game was too short to say anything about your Elo, so it doesn’t count. ${again('Play again →')}`;
+  else if (R) html = `🪞 <b>Your Elo is about ${R.now.elo}</b>, most likely between ${R.now.lo} and ${R.now.hi} (${R.now.games} game${R.now.games === 1 ? '' : 's'}). ${R.now.games < 5 ? 'Each game makes this surer.' : ''} ${again('Play the next game →')} ${more('What does this mean?')}`;
+  else if (derived.outcome) html = `🪞 This game is over. ${more('See your Elo →')}`;
+  else html = `🪞 <b>Echo is playing at ${DIFFICULTY[state.preset].elo}.</b> ${state.find.rec.n < FIND_STEP ? 'After a few moves it starts to follow your level.' : 'It goes up or down with how well you play.'} No take-backs, hints or evaluation. ${more('How it works')}`;
+  el.classList.toggle('win', !!R && !R.short);
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
 
 // ---------------------------------------------------------------- learn from your mistakes
@@ -2790,13 +2881,14 @@ async function startPracticeFromDb(index, side) {
 // ---------------------------------------------------------------- share a win as a picture (win-card.js)
 // Who was beaten, from what a saved game remembers (its extra field) or the game on the board.
 function beatenName(preset, ex = {}) {
+  if (ex.find) return `Echo${DIFFICULTY[preset] ? ` (${DIFFICULTY[preset].elo})` : ''}`;
   if (ex.opponent) return 'a friend'; // a picture can go anywhere, so it doesn't name the other player
   const rung = Number.isInteger(ex.ladder) ? RUNGS[ex.ladder] : null;
   const elo = DIFFICULTY[preset] && preset !== 'max' ? ` (${DIFFICULTY[preset].elo})` : '';
   const name = ex.bot === 'coach' ? ex.coachName : BOTS[ex.bot] ? BOTS[ex.bot].name : rung && !rung.bot ? rung.name : STORY[ex.story] ? STORY[ex.story].name : null;
   return name ? name + elo : preset === 'max' ? 'Stockfish Max' : elo ? 'Stockfish' + elo : 'Stockfish';
 }
-const gameExtra = () => ({ bot: state.bot, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, ladder: state.ladder, story: state.story, odds: state.odds });
+const gameExtra = () => ({ bot: state.bot, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, ladder: state.ladder, story: state.story, odds: state.odds, find: !!state.find });
 let lastWin = null; // the reviewed game on the board, so its accuracy is still there after closing the review
 let winAfterReview = false;
 const wonReview = rv => !!(rv && rv.done && rv.mine && (rv.gameId || !rv.names) && rv.outcome && rv.outcome.winner === rv.player);
@@ -3017,6 +3109,7 @@ function render() {
   }
   if (!rv && clockOn()) label += ` · ${tcName(state.tc)}`;
   if (!rv && !human() && Number.isInteger(state.ladder)) label += ` · 🪜 Ladder rung ${state.ladder + 1}`;
+  if (!rv && state.find) label += ' · 🪞 Find my Elo';
   if (!rv && !human() && me) { const why = unratedReason(); label += why ? ` · Unrated (${why})` : ['standard', 'chess960'].includes(state.variant) ? ' · Rated' : ` · Rated (${v.label} rating)`; }
   const startFenNow = rv ? rv.startFen : state.startFen;
   if (v.rules === 'chess' && startFenNow === STANDARD_FEN) {
@@ -3158,14 +3251,14 @@ function render() {
     if (split < ex.idx) note = `You're exploring your own moves from move ${Math.floor(split / 2) + 1}. Tap “Back to game” to return to the game.`;
     if (note) { $('ex-note').textContent = note; $('ex-note').hidden = false; }
   }
-  $('hint').disabled = !myTurn() || (!engineIsReady() && !inPractice());
+  $('hint').disabled = !myTurn() || !!state.find || (!engineIsReady() && !inPractice());
   renderBlind();
   $('hint').textContent = hintMove === 'pending' ? 'Thinking…' : hintMove && hintStage === 1 ? 'Show move' : 'Hint';
   showCoach();
   renderCoachTalk();
   renderLadderNote();
-  $('undo').disabled = !state.moves.length || clockOn() || !!state.resigned || !!state.flag;
-  { const cb = $('coach-btn'); if (cb) { cb.classList.toggle('on', !!settings.coach); cb.textContent = settings.coach ? '🎓 Coach: on' : '🎓 Coach'; cb.hidden = human() || !!review || coachGame(); } }
+  $('undo').disabled = !state.moves.length || clockOn() || !!state.resigned || !!state.flag || !!state.find;
+  { const cb = $('coach-btn'); if (cb) { cb.classList.toggle('on', !!settings.coach); cb.textContent = settings.coach ? '🎓 Coach: on' : '🎓 Coach'; cb.hidden = human() || !!review || coachGame() || !!state.find; } }
   $('resign').hidden = !!derived.outcome;
   $('resign').disabled = !state.moves.length;
   $('review-btn').hidden = !derived.outcome || !state.moves.length;
@@ -3356,6 +3449,7 @@ function boot() {
   renderBotCard();
   $('variety').onchange = e => { state.variety = e.target.value; save(); };
   $('show-eval').onchange = e => {
+    if (e.target.checked && state.find && !derived.outcome) { e.target.checked = false; flash('No evaluation while Echo is finding your Elo: it would give you help.'); return; }
     // Showing the engine's evaluation during a rated game against a bot makes that game unrated.
     if (e.target.checked && !human() && !review && !derived.outcome && ratedGame() && !state.evalUsed) {
       if (!confirm('Showing the evaluation makes this game unrated (it won’t count for your rating or the weekly challenge). Show it?')) { e.target.checked = false; return; }
@@ -3496,6 +3590,10 @@ function boot() {
     history.replaceState(null, '', '/board');
     startStory(q.get('story') - 1, +q.get('easier'));
   }
+  else if (START_LEVELS.includes(+q.get('findelo')) || q.get('findelo') === 'next') {
+    history.replaceState(null, '', '/board');
+    startFind(+q.get('findelo') || null);
+  }
   else if (COURSE[q.get('school') - 1]) {
     history.replaceState(null, '', '/board');
     startSchool(q.get('school') - 1);
@@ -3533,7 +3631,7 @@ function boot() {
       flash(`Playing this position as ${side === 'white' ? 'White' : 'Black'} against Stockfish (${state.preset === 'max' ? 'full strength' : state.preset.replace('e', '') + ' Elo'}). Custom positions are unrated.`);
     }
   }
-  else { ensureEngine(); if (engineIsReady()) kick(); }
+  else { if (state.find && !derived.outcome) findLoad(); ensureEngine(); if (engineIsReady()) kick(); }
 
   // Test/automation hooks.
   const setPosition = (fen, player, variant) => {
