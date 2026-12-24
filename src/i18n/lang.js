@@ -77,7 +77,7 @@
   // What was changed is remembered with the English, so any part can go back to it.
   var texts = new WeakMap(), groups = new WeakMap(), attrs = new WeakMap();
   var SKIP = 'script,style,svg,textarea,[data-own-words],#ub-name,#rc-code,#rv-share-out,#moves .mv,#board .coord';
-  var ATTRS = ['title', 'placeholder', 'aria-label', 'alt'];
+  var ATTRS = ['label', 'title', 'placeholder', 'aria-label', 'alt'];
   var english = false; // true while a part of the page that is only in English is open
   function en(n) { var r = texts.get(n); return r && r.out === n.data ? r.en : n.data; }
   function done(n) { var r = texts.get(n); return !!r && r.out === n.data; } // this may be the words of a whole sentence around it

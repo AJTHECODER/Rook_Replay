@@ -1353,8 +1353,64 @@ const legendOn = () => (!human() && LEGENDS[state.legend] && state.variant === '
 const legendBot = () => { const id = legendOn(), l = LEGENDS[id]; return l ? { name: l.bot, icon: `<span class="mini-av boss">${legendPicture(id, 24)}</span>`, elo: DIFFICULTY[state.preset].elo, style: 'none', desc: l.style } : null; };
 const coachOption = () => `<option value="coach">🧑‍🏫 Your coach${myCoach ? ': ' + escHtml(myCoach.name) + ' (' + myCoach.elo + ')' : ' (build one)'}</option>`;
 const botThink = () => { const b = currentBot(); return b && b.think ? b.think : state.think; };
+// ---- the choice of opponent in "New game"
+// A game that belongs to a page of its own (story mode, the ladder, the school, find my Elo): the same opponent again is a choice too.
+const OWN = 'same';
+const ownGame = () => (human() ? null : STORY[state.story] ? 'Story mode' : Number.isInteger(state.ladder) ? 'Bot ladder' : state.school && BOTS[state.bot] ? 'Chess school' : state.find ? 'Find my Elo' : null);
+const pickedLegend = () => { const id = $('bot').value.replace('legend:', ''); return $('mode').value === 'engine' && $('bot').value === 'legend:' + id && LEGENDS[id] ? id : null; };
+const pickedOwn = () => ($('mode').value === 'engine' && $('bot').value === OWN ? ownGame() : null);
+const opponentNow = () => (ownGame() ? OWN : legendOn() ? 'legend:' + legendOn() : state.bot && (BOTS[state.bot] || state.bot === 'coach') ? state.bot : '');
+function fillBots(value) {
+  const own = ownGame();
+  $('bot').innerHTML = (own ? `<option value="${OWN}">${escHtml(currentBot().name)} · ${own}</option>` : '') + '<option value="">— Any level (choose Strength below) —</option>' + coachOption() +
+    Object.entries(BOTS).map(([k, b]) => `<option value="${k}">${b.icon} ${b.name} (${b.elo})</option>`).join('') +
+    `<optgroup label="Legends">${Object.entries(LEGENDS).map(([k, l]) => `<option value="legend:${k}">${l.bot}</option>`).join('')}</optgroup>`;
+  $('bot').value = value;
+  if ($('bot').selectedIndex < 0) $('bot').value = '';
+}
+// The opponent of the game that just started stays picked, so "Start new game" plays them again.
+function showOpponent() {
+  $('mode').value = 'engine';
+  fillBots(opponentNow());
+  fillStrengths(state.preset); syncNew();
+}
+// Legends play at ten levels, the ordinary bot at any.
+function fillStrengths(value) {
+  const legend = pickedLegend();
+  if (legend && !LEVELS.includes(+value.slice(1))) value = 'e' + Math.max(LEVELS[0], Math.min(LEVELS[LEVELS.length - 1], Math.round(DIFFICULTY[value].elo / 200) * 200));
+  fillSelect($('difficulty'), legend ? Object.fromEntries(LEVELS.map(l => ['e' + l, DIFFICULTY['e' + l]])) : DIFFICULTY, value);
+}
+// Shows only the choices that go with the picked opponent and variant.
+function syncNew() {
+  const two = $('mode').value === 'human', own = pickedOwn(), legend = pickedLegend();
+  $('bot-row').hidden = two;
+  if (two) { $('bot-card').hidden = true; $('difficulty').disabled = false; } else renderBotCard();
+  const op = two || own || legend ? null : openingById($('opening').value);
+  if (op) { $('variant').value = 'standard'; $('color').value = op.side; }
+  if (own || legend) $('variant').value = 'standard'; // they only play normal chess
+  $('variant').disabled = !!(op || own || legend); $('color').disabled = !!op;
+  $('pos-row').hidden = !($('variant').value === 'chess960' || (VARIANTS[$('variant').value] || {}).c960);
+  $('odds-row').hidden = two || !!op || $('variant').value !== 'standard';
+  $('tc-row').hidden = own === 'Find my Elo'; // Echo needs its time to judge your moves
+  $('tc-custom-row').hidden = $('tc-row').hidden || $('tc').value !== 'custom';
+  $('color-row').hidden = two;
+  $('opening-row').hidden = two || !!legend;
+  $('more-opts').hidden = !!own;
+  $('autoflip-row').hidden = !two;
+}
 function renderBotCard() {
-  const id = $('bot').value, b = BOTS[id];
+  const id = $('bot').value, b = BOTS[id], legend = pickedLegend();
+  if (pickedOwn()) {
+    const o = currentBot();
+    $('bot-card').hidden = false; $('difficulty').value = state.preset; $('difficulty').disabled = true;
+    $('bot-card').innerHTML = `<span class="bot-ic">${o.icon}</span><div><b>${escHtml(o.name)}</b> <span class="muted">· ${o.elo}</span><div class="muted small">${escHtml(o.desc)}</div></div>`;
+    return;
+  }
+  if (legend) {
+    $('bot-card').hidden = false; $('difficulty').disabled = false;
+    $('bot-card').innerHTML = `<span class="bot-av">${legendPicture(legend, 44)}</span><div><b>${LEGENDS[legend].bot}</b><div class="muted small">${LEGENDS[legend].style}. <a href="/legends">All legends</a></div></div>`;
+    return;
+  }
   if (id === 'coach') {
     $('bot-card').hidden = false; $('difficulty').disabled = !!myCoach;
     $('bot-card').innerHTML = myCoach
@@ -1584,6 +1640,7 @@ function startGame(variant, id, color, opts = {}) {
   if (state.mode === 'human') { state.player = 'white'; state.flipped = false; state.opening = null; }
   analysis = null; hintMove = null; clearSelection();
   if (state.bot === 'coach') coachHello();
+  if (state.mode === 'engine') showOpponent(); else fillBots($('bot').value);
   recompute(); save(); render();
   ensureEngine(variant);
   kick();
@@ -1591,7 +1648,8 @@ function startGame(variant, id, color, opts = {}) {
 
 function newGame() {
   const mode = $('mode').value === 'human' ? 'human' : 'engine';
-  const opening = mode === 'engine' ? openingById($('opening').value) : null;
+  const own = pickedOwn(), legend = pickedLegend();
+  const opening = mode === 'engine' && !own && !legend ? openingById($('opening').value) : null;
   let variant = VARIANTS[$('variant').value] ? $('variant').value : 'standard';
   let color = mode === 'human' ? 'white' : $('color').value;
   if (opening) { variant = 'standard'; color = opening.side; }
@@ -1616,17 +1674,28 @@ function newGame() {
     TIME_CONTROLS.custom.base = Math.round(min * 60); TIME_CONTROLS.custom.inc = inc;
   }
   $('pos-id').value = '';
+  if (own) {
+    const opts = { color, tc: $('tc').value };
+    if (STORY[state.story]) startStory(state.story, easierBy(state.story, DIFFICULTY[state.preset].elo), opts);
+    else if (Number.isInteger(state.ladder)) startLadder(state.ladder, opts);
+    else if (state.school) startSchool(COURSE.findIndex(k => k.bot === state.bot), opts);
+    else startFind(state.find.rec.start, { color });
+    return;
+  }
   if (mode === 'engine' && !opening && $('bot').value === 'coach' && !myCoach) { location.href = '/coach'; return; }
   const botId = mode === 'engine' && !opening && (BOTS[$('bot').value] || $('bot').value === 'coach') ? $('bot').value : null;
   if (botId) { state.preset = 'e' + (botId === 'coach' ? myCoach.elo : BOTS[botId].elo); $('difficulty').value = state.preset; }
+  else state.preset = $('difficulty').value;
   const fenText = $('start-fen') ? $('start-fen').value.trim() : '';
   if (fenText && !opening) {
     const c = customFen(fenText);
     if (c.error) { flash(c.error); return; }
     if ($('color').value === 'random' || mode === 'human') color = c.turn; // play the side to move unless a colour was picked
-    startGame('standard', 518, color, { tc: $('tc').value, mode, odds: 'none', bot: botId, fen: c.fen });
+    if (legend) startLegend(legend, DIFFICULTY[state.preset].elo, { color, tc: $('tc').value, fen: c.fen });
+    else startGame('standard', 518, color, { tc: $('tc').value, mode, odds: 'none', bot: botId, fen: c.fen });
     return;
   }
+  if (legend) { startLegend(legend, DIFFICULTY[state.preset].elo, { color, tc: $('tc').value, odds: $('odds').value }); return; }
   startGame(variant, id, color, { tc: $('tc').value, opening: opening ? opening.id : null, mode, odds: opening ? 'none' : $('odds').value, bot: botId });
 }
 
@@ -1975,6 +2044,7 @@ function openExplorer(g) {
     explore: { names: g.names, event: g.event || '', result: g.result || null, game: g.moves.slice(), notes: (g.notes || []).slice(), intro: g.intro || '', line: g.moves.slice(), idx: 0 },
   });
   gameNo++; coachPending = null; $('coach').hidden = true;
+  fillBots($('bot').value); syncNew(); // the game that was on is gone, and with it the choice to play the same boss again
   analysis = null; hintMove = null; clearSelection();
   recompute(); save();
   closeExplorerDialog();
@@ -2718,11 +2788,12 @@ function renderSchoolNote(el) {
   el.classList.toggle('win', !!won && !state.hintsUsed);
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
-function startSchool(c) {
+// opts of these: color, tc and so on, when "Start new game" asks for them. Otherwise a random colour and no clock.
+const randomSide = () => (Math.random() < 0.5 ? 'white' : 'black');
+function startSchool(c, { color = randomSide(), ...opts } = {}) {
   const id = COURSE[c].bot;
-  $('mode').value = 'engine'; if ($('bot')) $('bot').value = id; renderBotCard();
-  state.preset = 'e' + BOTS[id].elo; $('difficulty').value = state.preset;
-  startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine', bot: id, school: true });
+  state.preset = 'e' + BOTS[id].elo;
+  startGame('standard', 518, color, { tc: 'none', ...opts, mode: 'engine', bot: id, school: true });
 }
 // And for a game of story mode: the boss, and what it says. Any win counts, also with take-backs and hints.
 function renderStoryNote(el) {
@@ -2735,10 +2806,9 @@ function renderStoryNote(el) {
   el.classList.toggle('win', won); el.classList.add('story');
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
-function startStory(i, easier) {
-  $('mode').value = 'engine'; if ($('bot')) $('bot').value = ''; renderBotCard();
-  state.preset = 'e' + bossElo(i, easier); $('difficulty').value = state.preset;
-  startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine', story: i });
+function startStory(i, easier, { color = randomSide(), ...opts } = {}) {
+  state.preset = 'e' + bossElo(i, easier);
+  startGame('standard', 518, color, { tc: 'none', ...opts, mode: 'engine', story: i });
 }
 // And for a game against a legend: who it is, and after the game an easier or harder one.
 function renderLegendNote(el) {
@@ -2750,11 +2820,10 @@ function renderLegendNote(el) {
   el.classList.toggle('win', won); el.classList.add('story');
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
-function startLegend(id, level) {
-  $('mode').value = 'engine'; if ($('bot')) $('bot').value = ''; renderBotCard();
-  state.preset = 'e' + level; $('difficulty').value = state.preset;
+function startLegend(id, level, { color = randomSide(), ...opts } = {}) {
+  state.preset = 'e' + level;
   saveLegend(id, level); loadLegendBook();
-  startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine', legend: id });
+  startGame('standard', 518, color, { tc: 'none', ...opts, mode: 'engine', legend: id });
 }
 // Without an account the browser counts the islands; with one, the server does, from the saved games.
 function storyOnEnd() {
@@ -2779,13 +2848,11 @@ async function ladderReport(id) {
     else { ladderResult = { ply: state.moves.length, kind: 'unclean' }; render(); if (j.error) flash('🪜 ' + j.error); }
   } catch (e) {}
 }
-function startLadder(i) {
+function startLadder(i, { color = randomSide(), ...opts } = {}) {
   const r = RUNGS[i];
-  const color = Math.random() < 0.5 ? 'white' : 'black';
-  $('mode').value = 'engine'; if ($('bot')) $('bot').value = r.bot || ''; renderBotCard();
-  state.preset = 'e' + r.elo; $('difficulty').value = state.preset;
+  state.preset = 'e' + r.elo;
   ladderResult = null;
-  startGame('standard', 518, color, { tc: 'none', mode: 'engine', bot: r.bot || null, ladder: i });
+  startGame('standard', 518, color, { tc: 'none', ...opts, mode: 'engine', bot: r.bot || null, ladder: i });
 }
 
 // ---------------------------------------------------------------- find my Elo (/find-my-elo)
@@ -2836,14 +2903,13 @@ async function findJudge() {
   save();
   return true;
 }
-function setEcho(elo) { state.preset = 'e' + elo; $('difficulty').value = state.preset; }
-async function startFind(level) {
-  $('mode').value = 'engine'; if ($('bot')) $('bot').value = ''; renderBotCard();
+function setEcho(elo) { state.preset = 'e' + elo; if (pickedOwn()) renderBotCard(); }
+async function startFind(level, { color = randomSide() } = {}) {
   findResult = null;
   await findLoad();
   const past = findPast(), start = past.length ? past[past.length - 1].find.start : level || START_LEVELS[1];
   setEcho(past.length ? Math.round(aim(past) / 100) * 100 : start);
-  startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine', find: { rec: newRecord(start), seen: 0 } });
+  startGame('standard', 518, color, { tc: 'none', mode: 'engine', find: { rec: newRecord(start), seen: 0 } });
 }
 function findOnEnd() {
   if (!state.find) return;
@@ -3496,18 +3562,6 @@ function boot() {
   $('opening').value = state.opening || '';
   $('show-eval').checked = state.showEval;
   $('color').value = state.player;
-  const syncNew = () => {
-    const hb = $('mode').value === 'human'; $('bot-row').hidden = hb; if (hb) { $('bot-card').hidden = true; $('difficulty').disabled = false; } else renderBotCard();
-    const two = $('mode').value === 'human';
-    const op = two ? null : openingById($('opening').value);
-    if (op) { $('variant').value = 'standard'; $('color').value = op.side; }
-    $('variant').disabled = $('color').disabled = !!op;
-    $('pos-row').hidden = !($('variant').value === 'chess960' || (VARIANTS[$('variant').value] || {}).c960);
-    $('odds-row').hidden = two || !!op || $('variant').value !== 'standard';
-    $('tc-custom-row').hidden = $('tc').value !== 'custom';
-    $('color-row').hidden = $('opening-row').hidden = two;
-    $('autoflip-row').hidden = !two;
-  };
   fillSelect($('odds'), ODDS, state.odds);
   $('tc-min').value = state.customTc.min; $('tc-inc').value = state.customTc.inc;
   $('think').value = state.think;
@@ -3515,12 +3569,12 @@ function boot() {
   $('think').onchange = e => { state.think = e.target.value === 'instant' ? 'instant' : 'human'; save(); };
   $('human-openings').checked = state.humanOpenings;
   $('human-openings').onchange = e => { state.humanOpenings = e.target.checked; save(); };
-  $('variant').onchange = syncNew; $('opening').onchange = syncNew; $('mode').onchange = syncNew; $('tc').onchange = syncNew; syncNew();
-  $('difficulty').onchange = e => { state.preset = e.target.value; save(); };
-  $('bot').innerHTML = '<option value="">— Any level (choose Strength below) —</option>' + coachOption() + Object.entries(BOTS).map(([k, b]) => `<option value="${k}">${b.icon} ${b.name} (${b.elo})</option>`).join('');
-  $('bot').value = state.bot && (BOTS[state.bot] || state.bot === 'coach') ? state.bot : '';
-  $('bot').onchange = renderBotCard;
-  renderBotCard();
+  $('variant').onchange = syncNew; $('opening').onchange = syncNew; $('mode').onchange = syncNew; $('tc').onchange = syncNew;
+  // Straight away in a game against the ordinary bot; for the others it is the level of the next game.
+  $('difficulty').onchange = e => { if (!currentBot()) { state.preset = e.target.value; save(); } };
+  fillBots(opponentNow());
+  $('bot').onchange = () => { fillStrengths($('difficulty').value); syncNew(); };
+  fillStrengths(state.preset); syncNew();
   $('variety').onchange = e => { state.variety = e.target.value; save(); };
   $('show-eval').onchange = e => {
     if (e.target.checked && state.find && !derived.outcome) { e.target.checked = false; flash('No evaluation while Echo is finding your Elo: it would give you help.'); return; }
@@ -3568,7 +3622,7 @@ function boot() {
   }
   // ?practice=<opening id> (from an opening page): pick that opening for the next game.
   { const pr = new URLSearchParams(location.search).get('practice');
-    if (pr && openingById(pr)) { $('mode').value = 'engine'; $('opening').value = pr; syncNew(); history.replaceState(null, '', '/board'); flash(`Press New game to practise the ${openingById(pr).name}.`); } }
+    if (pr && openingById(pr)) { $('mode').value = 'engine'; $('bot').value = ''; $('opening').value = pr; fillStrengths(state.preset); syncNew(); history.replaceState(null, '', '/board'); flash(`Press New game to practise the ${openingById(pr).name}.`); } }
   if ($('more-opts') && ($('opening').selectedIndex > 0 || $('odds').selectedIndex > 0)) $('more-opts').open = true;
   if (new URLSearchParams(location.search).get('explorer')) { history.replaceState(null, '', '/board'); setTimeout(showExplorerDialog, 300); }
   $('ex-cancel').onclick = closeExplorerDialog;
@@ -3628,22 +3682,19 @@ function boot() {
   syncCoachFromServer().then(c => {
     if (!c || JSON.stringify(c) === JSON.stringify(myCoach)) return;
     myCoach = c; const v = $('bot').value;
-    $('bot').innerHTML = '<option value="">— Any level (choose Strength below) —</option>' + coachOption() + Object.entries(BOTS).map(([k, b]) => `<option value="${k}">${b.icon} ${b.name} (${b.elo})</option>`).join('');
-    $('bot').value = v; renderBotCard(); render();
+    fillBots(v); syncNew(); render();
   });
   const q = new URLSearchParams(location.search);
   if (q.get('bf')) {
     const level = Math.max(1, Math.min(5, parseInt(q.get('bf'), 10) || 1));
     let color = q.get('color'); if (color !== 'white' && color !== 'black') color = Math.random() < 0.5 ? 'white' : 'black';
     if (DIFFICULTY[q.get('strength')]) { state.preset = q.get('strength'); $('difficulty').value = state.preset; }
-    if ($('bot')) $('bot').value = '';
     history.replaceState(null, '', '/board');
     startGame('standard', 518, color, { tc: 'none', mode: 'engine', bf: level });
   }
   else if (q.get('challenge') && DIFFICULTY[q.get('challenge')]) {
     // The weekly challenge: a rated game of normal chess against this week's bot, random colour.
     state.preset = q.get('challenge'); $('difficulty').value = state.preset;
-    if ($('bot')) $('bot').value = '';
     history.replaceState(null, '', '/board');
     startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine' });
     flash(`🏁 Weekly challenge: beat the ${DIFFICULTY[state.preset].elo} bot in as few moves as you can. No takebacks or hints, or it won’t count.`, false, 7000);
@@ -3651,7 +3702,6 @@ function boot() {
   else if (q.get('strength') && DIFFICULTY[q.get('strength')]) {
     // From the level test: set the suggested bot and start a game against it.
     state.preset = q.get('strength'); $('difficulty').value = state.preset;
-    if ($('bot')) $('bot').value = '';
     history.replaceState(null, '', '/board');
     startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine' });
     flash(`🎯 Playing the ${DIFFICULTY[state.preset].elo} bot, the level the test suggested. Good luck!`, false, 6000);
@@ -3682,7 +3732,6 @@ function boot() {
     if (!myCoach) location.href = '/coach';
     else {
       let color = q.get('coach'); if (color !== 'white' && color !== 'black') color = Math.random() < 0.5 ? 'white' : 'black';
-      $('mode').value = 'engine'; $('bot').value = 'coach'; renderBotCard();
       state.preset = 'e' + myCoach.elo; $('difficulty').value = state.preset;
       startGame('standard', 518, color, { tc: 'none', mode: 'engine', bot: 'coach' });
     }
