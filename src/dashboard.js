@@ -6,7 +6,7 @@ export const indiaDay = t => new Date(t + IST).toISOString().slice(0, 10);
 // ------------------------------------------------------------ things the other tables don't record
 // How many times a day something was done, by everyone together: no name, account or visitor code is kept.
 const COUNTS_TABLE = 'CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))';
-const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'guest-friend', 'sprint', 'survival', 'gif', 'two-players', 'win-picture', 'year-picture', 'first-puzzle-open', 'first-puzzle']; // sent by countUse() in src/count-use.js, except guest-friend, which src/worker.js counts itself
+const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'guest-friend', 'watch', 'sprint', 'survival', 'gif', 'two-players', 'win-picture', 'year-picture', 'first-puzzle-open', 'first-puzzle']; // sent by countUse() in src/count-use.js, except guest-friend and watch, which src/worker.js counts itself
 export async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -32,11 +32,13 @@ const FEATURES = [
   { name: 'Your coach', pages: ['/coach'], ...games(`${BOT} AND ${COACH}`) },
   { name: 'Bot ladder', pages: ['/ladder'] },
   { name: 'Story mode', pages: ['/story'], table: 'story', t: 'updated_at', done: 'player winning islands', plural: 'players winning islands' },
+  { name: 'Daily quests', pages: ['/quests'], table: 'quest_days', t: 't', where: 'sticker IS NOT NULL', done: 'chest opened', plural: 'chests opened' },
   { name: 'Play a legend', pages: ['/legends'] },
   { name: 'Find my Elo', pages: ['/find-my-elo'], ...games(`extra LIKE '%"find":{%'`) },
   { name: 'Play a friend', pages: ['/play', '/play/*'], ...games(ONLINE) },
   { name: 'Clubs', pages: ['/clubs', '/clubs/*', '/club/*'] },
   { name: 'Friends who played without an account', pages: [], everyone: 'guest-friend', done: 'game' },
+  { name: 'Watching friends’ games', pages: [], everyone: 'watch', done: 'game watched', plural: 'games watched' },
   { name: 'Rooms', pages: ['/rooms', '/rooms/*', '/room/*'] },
   { name: 'Tournaments and team battles', pages: ['/tournaments', '/tournaments/*', '/holiday'], table: 'tournaments', t: 'created_at', user: 'creator_id', done: 'tournament or battle started', plural: 'tournaments and battles started' },
   { name: 'Weekly challenge', pages: ['/challenge'] },

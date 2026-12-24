@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fffaf0">
+<title>Daily quests · CheckBlitz</title>
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+* { box-sizing:border-box; }
+body { margin:0; font:16px/1.4 var(--body); }
+main { max-width:1000px; margin:0 auto; padding:22px 20px 20px; }
+h1 { font-size:clamp(32px, 5vw, 44px); margin:0; } .lead { margin:2px 0 16px; font-size:18px; color:var(--muted); }
+h2 { font-size:24px; margin:0; } [hidden] { display:none !important; }
+.today { display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 6fr); border-radius:24px; overflow:hidden; background:var(--panel); box-shadow:0 5px 0 var(--edge); }
+/* The chest on its island. */
+#sea { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:16px 16px 20px; color:var(--on-sea); text-align:center;
+  background:linear-gradient(var(--sky-1), var(--sky-2) 46%, var(--sea-1) 46%, var(--sea-2) 74%, var(--sea-3)); }
+#isle { display:block; width:100%; max-width:420px; }
+#under { width:100%; min-height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; } #under p { margin:0; padding:7px 16px; border-radius:99px; background:var(--panel); color:var(--text); font-weight:800; }
+#under .btn.primary { min-height:50px; padding:0 28px; border:0; font-size:20px; cursor:pointer; box-shadow:0 4px 0 var(--go-edge); }
+#got { display:flex; flex-direction:column; align-items:center; } #got .st { width:170px; margin:-6px 0 -2px; animation:pop .6s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes pop { from { transform:translateY(60px) scale(.2) rotate(-25deg); opacity:0; } }
+.shake .chest { animation:shake .5s; } @keyframes shake { 20%, 60% { transform:rotate(-3deg); } 40%, 80% { transform:rotate(3deg); } }
+@media (prefers-reduced-motion:reduce) { #got .st, .shake .chest { animation:none; } }
+/* The three quests. */
+#quests { list-style:none; margin:0; padding:8px 20px; display:flex; flex-direction:column; justify-content:center; }
+#quests li { display:flex; align-items:center; gap:14px; padding:14px 0; } #quests li + li { border-top:1px solid var(--line); }
+#quests .ic { flex:none; width:46px; height:46px; border-radius:14px; background:var(--panel2); display:grid; place-items:center; font-size:25px; line-height:1; }
+#quests .t { flex:1; min-width:0; } #quests b { display:block; font-size:17px; line-height:1.25; } #quests .t span { font-size:14px; color:var(--muted); }
+#quests .go { flex:none; display:grid; place-items:center; min-height:44px; padding:0 18px; border-radius:99px; background:var(--panel2); color:var(--text); font-weight:800; text-decoration:none; }
+#quests .go:hover { background:var(--line); } #quests .ok { flex:none; padding:5px 12px; border-radius:99px; background:var(--good-bg); color:var(--good-ink); font-weight:800; }
+.note { margin:12px 4px 26px; font-size:15px; color:var(--muted); }
+/* The album. */
+.album-h { display:flex; align-items:baseline; gap:12px; margin-bottom:10px; } #n { color:var(--muted); font-weight:700; }
+#album { list-style:none; margin:0; padding:16px 12px; border-radius:24px; background:var(--panel); box-shadow:0 5px 0 var(--edge); display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:12px 6px; }
+#album li { text-align:center; font-size:14px; font-weight:700; line-height:1.2; } #album .st { display:block; width:100%; max-width:128px; margin:0 auto 4px; } #album .no { color:var(--muted); font-weight:500; }
+@media (max-width:760px) { main { padding:14px 12px; } .lead { font-size:16px; margin-bottom:12px; } .today { grid-template-columns:minmax(0, 1fr); } #isle { max-width:270px; } #quests { padding:4px 14px; } #quests li { gap:11px; padding:12px 0; } #album { grid-template-columns:repeat(3, minmax(0, 1fr)); padding:12px 8px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Daily quests</h1>
+  <p class="lead">Three things to try today. Do all three and the chest opens.</p>
+  <div class="today">
+    <div id="sea"><div id="chest"></div><div id="under" aria-live="polite"></div></div>
+    <ul id="quests"></ul>
+  </div>
+  <p class="note">Any bot or friend counts, in normal chess or Chess960, and one game can do more than one quest. Skip a day whenever you like: you lose nothing, and a chest you earned waits for you.</p>
+  <div class="album-h"><h2>Your stickers</h2><span id="n"></span></div>
+  <ul id="album"></ul>
+</main>
+<script>/*__APP__*/</script>
+</body>
+</html>

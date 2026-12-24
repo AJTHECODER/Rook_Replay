@@ -348,7 +348,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on neither side, such as the profile, keep the side the player was on last.
-  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/find-my-elo","/story","/legends","/ladder","/challenge","/bughouse","/play","/two-players","/clubs","/rooms","/tournaments","/holiday","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/puzzle-maker","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/find-my-elo","/story","/quests","/legends","/ladder","/challenge","/bughouse","/play","/two-players","/clubs","/rooms","/tournaments","/holiday","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/puzzle-maker","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
   // The board also opens games that belong to School: a coach, a stop on the school map, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
@@ -546,7 +546,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
     <div class="msg" id="msg" role="status"></div>
   </form>
   <section class="card" id="c-out" hidden><h2>Requests you sent</h2><div id="l-out"></div></section>
-  <section class="card" id="c-bl" hidden><h2>Blocked players</h2><p>They can’t send you requests or messages, or join your games, and you don’t see what they write in rooms and clubs. They aren’t told.</p><div id="l-bl"></div></section>
+  <section class="card" id="c-bl" hidden><h2>Blocked players</h2><p>They can’t send you requests or messages, or join or watch your games, and you don’t see what they write in rooms and clubs. They aren’t told.</p><div id="l-bl"></div></section>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -563,10 +563,12 @@ const row = (name, buttons) => `<div class="who"><a href="/profile?u=${encodeURI
 const gameText = g => (g.base ? (g.inc ? `${g.base / 60000} + ${g.inc / 1000}` : `${g.base / 60000} min`) : 'no clock') + (g.variant === 'chess960' ? ' · Chess960' : '');
 const person = (name, note) => `<span class="t"><a href="/profile?u=${encodeURIComponent(name)}">${esc(name)}</a><small>${esc(note)}</small></span>`;
 function friendRow(name, d) {
-  const on = d.playing.find(g => g.name === name), c = d.challenges.find(g => g.name === name);
+  const on = d.playing.find(g => g.name === name), c = d.challenges.find(g => g.name === name), live = d.live.find(g => g.name === name);
+  const see = live ? `<a class="link" href="/play/${live.id}">Watch</a>` : '';
   if (on) return `<div class="who">${person(name, 'Your game is on')}<a class="link" href="/play/${on.id}">Open game</a></div>`;
-  if (c && c.mine) return `<div class="who">${person(name, `Waiting for an answer · ${gameText(c)}`)}<button type="button" data-act="end" data-game="${c.id}">Cancel</button></div>`;
+  if (c && c.mine) return `<div class="who">${person(name, `Waiting for an answer · ${gameText(c)}`)}${see}<button type="button" data-act="end" data-game="${c.id}">Cancel</button></div>`;
   if (c) return `<div class="who">${person(name, 'Wants to play')}</div>`;
+  if (live) return `<div class="who">${person(name, 'Playing now')}${see}<button type="button" class="yes" data-act="challenge" data-name="${esc(name)}">Challenge</button></div>`;
   return row(name, [['challenge', 'Challenge', 'yes'], ['remove', 'Remove']]);
 }
 const title = document.title;
