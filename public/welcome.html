@@ -315,7 +315,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=8f687ce3f1"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=c78301c6d9"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=fb5818b7bb"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=33fc524bd6"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=8f54d882b3"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=a58307aab0"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=637c473465"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=dc5a59929c"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -388,7 +388,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   // What was changed is remembered with the English, so any part can go back to it.
   var texts = new WeakMap(), groups = new WeakMap(), attrs = new WeakMap();
   var SKIP = 'script,style,svg,textarea,[data-own-words],#ub-name,#rc-code,#rv-share-out,#moves .mv,#board .coord';
-  var ATTRS = ['title', 'placeholder', 'aria-label', 'alt'];
+  var ATTRS = ['label', 'title', 'placeholder', 'aria-label', 'alt'];
   var english = false; // true while a part of the page that is only in English is open
   function en(n) { var r = texts.get(n); return r && r.out === n.data ? r.en : n.data; }
   function done(n) { var r = texts.get(n); return !!r && r.out === n.data; } // this may be the words of a whole sentence around it
