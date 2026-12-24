@@ -1876,6 +1876,13 @@ async function loadProgress() {
     }
   } catch (e) {}
 }
+// Says so when the game that was just saved did one of today's quests (/quests), after the messages about rating and goals.
+async function questNews() {
+  try {
+    const r = await fetch('/api/quests?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' });
+    if (r.ok && ((await r.json()).fresh || []).length) setTimeout(() => flash('🧰 Quest done! <a href="/quests">See your quests</a>', true, 5000), 6000);
+  } catch (e) {}
+}
 let myRating = null;
 async function loadMyRating() {
   try { const r = await fetch('/api/rating', { credentials: 'same-origin' }); if (r.ok) { myRating = await r.json(); renderMyRating(); render(); } } catch (e) {}
@@ -1988,7 +1995,7 @@ async function saveGameToServer() {
         myRating = Object.assign(myRating || {}, { rating: j.rating.after, games: j.rating.games, provisional: j.rating.provisional });
         renderMyRating();
       } else if (!state.find) flash('Game saved to your stats.');
-      loadProgress();
+      loadProgress(); questNews();
     } else failed(r.status === 401 ? 'You are logged out: <a href="/login">log in</a> and it will be saved.' : 'Something went wrong on the server.');
   } catch (e) { failed('Check your internet connection.'); }
 }
