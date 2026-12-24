@@ -115,9 +115,10 @@ await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');
 await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
 await page('first-puzzle.js', 'welcome.html', 'welcome.html');
-// The "Name this game" window, for the pages with lists of saved games that have plain scripts.
-const RENAME = (await build({ entryPoints: ['../src/rename-game.js'], bundle: true, format: 'iife', globalName: 'RenameGame', minify: true, write: false, target: ['es2020'] })).outputFiles[0].text;
-for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME))), f)));
+// Windows for the pages with plain scripts: "Name this game", and the games with brilliant moves.
+const windowScript = async (file, globalName) => (await build({ entryPoints: ['../src/' + file], bundle: true, format: 'iife', globalName, minify: true, write: false, target: ['es2020'] })).outputFiles[0].text;
+const RENAME = await windowScript('rename-game.js', 'RenameGame'), BRILLIANT = await windowScript('brilliant-games.js', 'BrilliantGames');
+for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME).replace('/*__BRILLIANT__*/', () => BRILLIANT))), f)));
 for (const [id, s] of Object.entries(SIDES)) { const f = s.path.slice(1) + '.html'; writeFileSync('../public/' + f, withSeo(withNav(withLook(withPwa(readFileSync('../src/side.html', 'utf8').replace('<!--SIDE-->', () => sidePage(id)))), f), f)); }
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({

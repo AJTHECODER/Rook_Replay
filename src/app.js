@@ -2615,13 +2615,18 @@ async function startReview(g, opts = {}) {
   R.acc = { white: acc('white'), black: acc('black') };
   try { R.report = buildReport(R); } catch (e) { R.report = null; }
   R.done = true;
+  // Opened from the list of brilliant moves: go to the first one, unless the player is already looking around.
+  const firstBrilliant = R.showBrilliant ? R.moves.findIndex((m, i) => m.cls === 'brilliant' && r.history[i].color === R.player) : -1;
+  if (firstBrilliant >= 0 && R.idx === r.history.length) R.idx = firstBrilliant + 1;
+  const lostBrilliant = R.showBrilliant && firstBrilliant < 0;
   if (headless) return finishBackgroundReview(R);
   render();
   if (wonReview(R)) lastWin = { key: gameKey(R.startFen, R.history), rv: R };
   if (winAfterReview) { winAfterReview = false; if (wonReview(R)) shareReviewedWin(R); }
   if (gifAfterReview) { gifAfterReview = false; setTimeout(() => gifHandoff(R), 300); }
   saveMistakes(R);
-  if (R.gameId && R.mine) {
+  // (A close call can come out differently the second time. Looking at a brilliant move must not take it off the list.)
+  if (R.gameId && R.mine && !lostBrilliant) {
     // Count my brilliant and great moves in this game toward my lifetime totals.
     const rv = R, mineOf = cls => rv.history.filter((h, i) => h.color === rv.player && rv.moves[i] && rv.moves[i].cls === cls).length;
     const brilliant = mineOf('brilliant'), great = mineOf('great'), counts = Object.fromEntries(CLASS_ORDER.map(c => [c, mineOf(c)]));
@@ -2632,6 +2637,7 @@ async function startReview(g, opts = {}) {
   }
   // The move count summary, shown after every review (and right after the game when the review starts by itself).
   { const S = reviewSummary(R); if (S.text) { R.summaryText = S; flash(`${autoReviewing ? 'Game reviewed: ' : ''}${S.good} good, ${S.bad} bad moves${S.acc != null ? ` · accuracy ${Math.round(S.acc)}%` : ''}`); } }
+  if (lostBrilliant) flash('This time Stockfish did not call a move brilliant. It was a close call, and each review can differ a little.', false, 8000);
   autoReviewing = false;
   renderReviewPanel();
 }
@@ -2952,7 +2958,7 @@ function gifHandoff(rv) {
   try { localStorage.setItem('cb-gif-review', JSON.stringify(data)); } catch (e) { flash('Could not pass the game to the GIF maker (storage is full or blocked).'); return; }
   location.href = '/gif?from=review';
 }
-async function openSavedGame(id) {
+async function openSavedGame(id, showBrilliant = false) {
   try {
     const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
     if (!r.ok) { flash('Could not open that game.'); ensureEngine(); return; }
@@ -2962,7 +2968,7 @@ async function openSavedGame(id) {
     let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
     startReview({ variant: VARIANTS[g.variant] ? g.variant : 'standard', startFen: g.start_fen, moves: g.moves, player: g.player_color, names: ex.names || null,
       preset: g.preset, tc: g.time_control || 'none', opening: g.opening, outcome: ending, you: g.username,
-      gameId: g.id, mine: !!g.mine, notes: g.notes || [], share: g.share || null, name: g.name || null, extra: ex });
+      gameId: g.id, mine: !!g.mine, notes: g.notes || [], share: g.share || null, name: g.name || null, extra: ex, showBrilliant: showBrilliant && !!g.mine });
   } catch (e) { flash('Could not open that game.'); }
 }
 
@@ -3623,7 +3629,7 @@ function boot() {
       startGame('standard', 518, color, { tc: 'none', mode: 'engine', bot: 'coach' });
     }
   }
-  else if (q.get('review')) { if (q.get('win') === '1') winAfterReview = true; if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞️ Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } openSavedGame(q.get('review')); }
+  else if (q.get('review')) { if (q.get('win') === '1') winAfterReview = true; if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞️ Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } const bril = q.get('show') === 'brilliant'; if (bril) flash('Finding your brilliant move. The review takes a moment.', false, 6000); openSavedGame(q.get('review'), bril); }
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
   else if (q.get('explore')) exploreDbGame(q.get('explore'));
   else if (q.get('lichess')) exploreLichessGame(q.get('lichess'), q.get('db'));
