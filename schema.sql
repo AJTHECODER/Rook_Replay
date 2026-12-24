@@ -125,6 +125,10 @@ CREATE INDEX IF NOT EXISTS idx_mistakes_due ON mistakes(user_id, due_at);
 CREATE TABLE IF NOT EXISTS game_shares (token TEXT PRIMARY KEY, game_id INTEGER NOT NULL UNIQUE, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS game_notes (game_id INTEGER NOT NULL, ply INTEGER NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (game_id, ply));
 
+-- A player's own name for one of their saved games (also created automatically by the Worker). No row: the normal name.
+CREATE TABLE IF NOT EXISTS game_names (game_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, updated_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_game_names_user ON game_names(user_id);
+
 -- Saved games you have already reviewed (shown with a tick on Stats and Profile).
 CREATE TABLE IF NOT EXISTS reviewed_games (user_id INTEGER NOT NULL, game_id INTEGER NOT NULL, reviewed_at INTEGER NOT NULL, PRIMARY KEY (user_id, game_id));
 CREATE TABLE IF NOT EXISTS repertoire (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL);
@@ -189,6 +193,9 @@ CREATE INDEX IF NOT EXISTS idx_tgames_t ON tournament_games(t_id);
 CREATE TABLE IF NOT EXISTS team_battles (t_id TEXT PRIMARY KEY, room_b TEXT, name_a TEXT NOT NULL, name_b TEXT, games INTEGER NOT NULL, days INTEGER NOT NULL,
   ready_a INTEGER NOT NULL DEFAULT 0, ready_b INTEGER NOT NULL DEFAULT 0, ends_at INTEGER);
 CREATE INDEX IF NOT EXISTS idx_team_battles_b ON team_battles(room_b);
+-- The holiday tournament (/holiday): a tournaments row with a start and an end, and who is looking for a game right now.
+CREATE TABLE IF NOT EXISTS arenas (t_id TEXT PRIMARY KEY, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS arena_waiting (t_id TEXT NOT NULL, user_id INTEGER NOT NULL, since INTEGER NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (t_id, user_id));
 
 -- Opening traps a player has tried on the bot (also created automatically by the Worker).
 CREATE TABLE IF NOT EXISTS traps_done (user_id INTEGER NOT NULL, trap TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, trap));

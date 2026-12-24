@@ -2,7 +2,7 @@
 import { test, expect, newAccount, asGuest } from './helpers.mjs';
 
 const EVERYONE = ['/', '/learning', '/playing', '/login', '/privacy', '/credits', '/terms', '/refunds', '/contact', '/game-of-the-week', '/gif', '/games', '/embed', '/embed/daily', '/openings/', '/learn/'];
-const GUEST = ['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/traps', '/games/guess', '/story', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis'];
+const GUEST = ['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/find-my-elo', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/traps', '/games/guess', '/story', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis'];
 const ACCOUNT = ['/stats', '/database', '/bughouse', '/profile', '/settings', '/friends', '/achievements', '/blindfold', '/report', '/training', '/repertoire', '/play', '/tournaments', '/rooms'];
 
 async function opens(page, path) {
@@ -16,16 +16,18 @@ async function opens(page, path) {
 for (const path of EVERYONE) test(`visitor: ${path}`, async ({ page }) => { await opens(page, path); });
 for (const path of GUEST) test(`guest: ${path}`, async ({ page }) => { await asGuest(page); await opens(page, path); });
 for (const path of [...GUEST, ...ACCOUNT]) test(`player: ${path}`, async ({ page }) => { await newAccount(page); await opens(page, path); });
-test('admin: /admin', async ({ page }) => { await newAccount(page, { admin: true }); await opens(page, '/admin'); });
+test('admin: /admin', async ({ page }) => { await newAccount(page, { admin: true }); await opens(page, '/admin'); await opens(page, '/admin/puzzle'); });
 
 test('pages for players ask visitors to log in, and /admin is only for admins', async ({ page }) => {
-  for (const path of [...ACCOUNT, '/admin']) {
+  for (const path of [...ACCOUNT, '/admin', '/admin/puzzle']) {
     await page.goto(path);
     expect(new URL(page.url()).pathname, path).toBe('/login');
   }
   await newAccount(page);
-  await page.goto('/admin');
-  expect(new URL(page.url()).pathname).toBe('/');
+  for (const path of ['/admin', '/admin/puzzle']) {
+    await page.goto(path);
+    expect(new URL(page.url()).pathname, path).toBe('/');
+  }
   expect((await page.request.get('/api/admin/users')).status()).toBe(403);
 });
 

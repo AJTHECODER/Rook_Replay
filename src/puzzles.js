@@ -8,6 +8,7 @@ import { useQuota, limitHtml, proLockHtml } from './plan.js';
 import { setupReminder } from './remind.js';
 import { audioContext } from './sound.js';
 import { countUse } from './count-use.js';
+import { dayKey, hasBegun, puzzleOf } from './daily.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -209,7 +210,7 @@ function solved() {
     render(); return;
   }
   if (!P.failed) report(true);
-  if (P.kind === 'daily') { try { localStorage.setItem(DAILY_KEY, todayKey() + (P.failed ? ':helped' : ':solved')); } catch (e) {} if (!P.shown) dailySolved(); }
+  if (P.kind === 'daily' && !linkedDay) { try { localStorage.setItem(DAILY_KEY, todayKey() + (P.failed ? ':helped' : ':solved')); } catch (e) {} if (!P.shown) dailySolved(); }
   setStatus('good', P.failed ? 'Solved — but it counted as a miss.' : 'Puzzle solved! 🎉');
   render();
 }
@@ -259,7 +260,7 @@ async function showSolution() {
     if (P !== pz) return;
   }
   P.done = true; busy = false;
-  if (P.kind === 'daily') { try { localStorage.setItem(DAILY_KEY, todayKey() + ':helped'); } catch (e) {} }
+  if (P.kind === 'daily' && !linkedDay) { try { localStorage.setItem(DAILY_KEY, todayKey() + ':helped'); } catch (e) {} }
   setStatus('neutral', 'That was the solution. Try the next one!');
   render();
 }
@@ -511,18 +512,20 @@ function survivalRestart() {
 }
 
 // ---------------------------------------------------------------- daily puzzle
-function todayKey() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+const todayKey = () => dayKey();
+let dailyKey = todayKey();   // the day whose puzzle is shown
+let linkedDay = null;        // another day, from a link like /puzzles?day=2026-12-24: it doesn't count for the streak
 async function startDaily() {
-  const key = todayKey();
-  let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const band = 1300 + (h % 6) * 100; // 1300–1800
-  const list = (await loadBand(band)).filter(p => p.moves.length >= 4);
-  daily = list[h % list.length];
-  $('daily-date').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const key = dailyKey = linkedDay || todayKey();
+  daily = await puzzleOf(key, loadBand);
+  $('daily-date').textContent = dayName(key, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  $('daily-share').textContent = linkedDay ? '📤 Share this puzzle' : "📤 Share today's puzzle";
   startPuzzle(daily, 'daily');
+  if (linkedDay) return;
   let done = null; try { done = localStorage.getItem(DAILY_KEY); } catch (e) {}
   if (done && done.startsWith(key)) setTimeout(() => { if (P && P.kind === 'daily' && !P.done) setStatus('neutral', `You already ${done.endsWith('solved') ? 'solved' : 'saw'} today's puzzle — play it again if you like.`); }, 700);
 }
+const dayName = (key, opts) => new Date(key + 'T12:00:00').toLocaleDateString(undefined, opts);
 
 
 // ---------------------------------------------------------------- daily puzzle streak
@@ -718,15 +721,15 @@ async function shareDaily() {
     g.fillStyle = '#6ed3dc'; g.font = '700 36px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('CheckBlitz', x0, 80);
     g.fillStyle = '#eaf6f5'; g.font = '800 66px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('Daily puzzle', x0, 175);
     g.fillStyle = '#a6c3d1'; g.font = '500 34px "Baloo 2", Nunito, system-ui, sans-serif';
-    g.fillText(new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), x0, 232);
+    g.fillText(dayName(dailyKey, { weekday: 'long', day: 'numeric', month: 'long' }), x0, 232);
     g.fillStyle = side === 'white' ? '#f2f2f2' : '#111'; g.strokeStyle = '#a6c3d1'; g.lineWidth = 3;
     g.beginPath(); g.arc(x0 + 22, y0 + B + 62, 18, 0, Math.PI * 2); g.fill(); g.stroke();
     g.fillStyle = '#eaf6f5'; { const msg = `${side === 'white' ? 'White' : 'Black'} to move. Can you find the best move?`; let fs = 44; do { g.font = `700 ${fs}px system-ui, sans-serif`; fs -= 2; } while (g.measureText(msg).width > W - x0 - 56 - 40 && fs > 24); g.fillText(msg, x0 + 56, y0 + B + 77); }
     g.fillStyle = '#a6c3d1'; g.font = '500 32px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('Solve it free at checkblitz.com/puzzles', x0, y0 + B + 132);
     const blob = await new Promise(res => c.toBlob(res, 'image/png'));
     if (!blob) throw new Error('no image');
-    const url = location.origin + '/puzzles?mode=daily&utm_source=share';
-    const text = `🧩 Today's chess puzzle on CheckBlitz: ${side === 'white' ? 'White' : 'Black'} to move. Can you solve it?`;
+    const url = location.origin + `/puzzles?day=${dailyKey}&utm_source=share`; // the puzzle in the picture, also after today
+    const text = `🧩 ${linkedDay ? 'A' : "Today's"} chess puzzle on CheckBlitz: ${side === 'white' ? 'White' : 'Black'} to move. Can you solve it?`;
     const file = new File([blob], 'checkblitz-daily-puzzle.png', { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file], text: text + ' ' + url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -792,7 +795,7 @@ function render() {
   $('b-hint').hidden = $('b-solution').hidden = !P || run;
   $('b-hint').disabled = $('b-solution').disabled = !live || busy;
   $('b-next').hidden = !P || P.kind === 'rush' || P.kind === 'battle' || (!P.done && !P.failed);
-  $('b-next').textContent = P && P.kind === 'daily' ? 'Back to rated puzzles →' : P && P.kind === 'mistake' ? 'Next mistake →' : 'Next puzzle →';
+  $('b-next').textContent = P && P.kind === 'daily' ? (linkedDay ? 'Today’s puzzle →' : 'Back to rated puzzles →') : P && P.kind === 'mistake' ? 'Next mistake →' : 'Next puzzle →';
   if (mode === 'survival') {
     const on = survival && !survival.over;
     $('b-next').hidden = !!P && !P.failed;
@@ -952,7 +955,7 @@ async function boot() {
     for (const o of $('theme-list').querySelectorAll('button')) o.classList.toggle('on', o === b);
     nextPuzzle();
   };
-  for (const t of ['rated', 'rush', 'survival', 'daily', 'themes', 'mistakes', 'battle']) $('t-' + t).onclick = () => setMode(t);
+  for (const t of ['rated', 'rush', 'survival', 'daily', 'themes', 'mistakes', 'battle']) $('t-' + t).onclick = () => { linkedDay = null; setMode(t); };
   $('bt-create').onclick = battleCreate;
   $('daily-share').onclick = shareDaily;
   $('lb-week').onclick = () => lbTab(true); $('lb-all').onclick = () => lbTab(false);
@@ -960,15 +963,17 @@ async function boot() {
   loadMistakes();
   $('b-hint').onclick = hint;
   $('b-solution').onclick = showSolution;
-  $('b-next').onclick = () => { if (mode === 'daily') setMode('rated'); else nextPuzzle(); };
+  $('b-next').onclick = () => { if (mode === 'daily' && !linkedDay) setMode('rated'); else { linkedDay = null; nextPuzzle(); } };
   $('b-flip').onclick = () => { flipped = !flipped; render(); };
   $('b-analyse').onclick = analyse;
   $('rush-start').onclick = rushStart;
   $('sv-restart').onclick = survivalRestart;
   setupReminder($('remind-btn'), $('remind-note')).catch(() => {});
   const q = new URLSearchParams(location.search).get('mode');
+  const day = new URLSearchParams(location.search).get('day');
   const wantBattle = new URLSearchParams(location.search).get('battle');
   if (wantBattle && /^[A-Za-z0-9_-]{6,20}$/.test(wantBattle)) { setMode('battle'); battleOpen(wantBattle); }
+  else if (day) { linkedDay = hasBegun(day) && day !== todayKey() ? day : null; setMode('daily'); }
   else setMode(['rush', 'survival', 'daily', 'themes', 'mistakes', 'battle'].includes(q) ? q : 'rated');
   window.__pz = { get P() { return P; }, get stats() { return stats; }, get rush() { return rush; }, get survival() { return survival; }, tryMove, startPuzzle, loadBand, pickPuzzle, setMode, solutionMove: () => P && normalizeMove(P.pos, parseUci(P.moves[P.idx])),
     legalMoves: () => { const out = []; if (P) for (const [from, d] of P.pos.allDests()) for (const to of d) out.push({ from, to }); return out; },

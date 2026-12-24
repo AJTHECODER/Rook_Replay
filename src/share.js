@@ -69,9 +69,9 @@ async function boot() {
   const other = G.opponent || (G.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(G.preset || '') ? `Stockfish ${G.preset.slice(1)}` : 'Stockfish');
   const white = G.player_color === 'white' ? G.username : other, black = G.player_color === 'white' ? other : G.username;
   const res = G.result === 'draw' ? '½–½' : (G.result === 'win') === (G.player_color === 'white') ? '1–0' : '0–1';
-  $('title').textContent = `${white} vs ${black}  ${res}`;
-  $('sub').textContent = [NAMES[G.variant] || G.variant, G.opening, G.time_control, G.termination, new Date(Number(G.created_at)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · ');
-  document.title = `${white} vs ${black} · CheckBlitz`;
+  $('title').textContent = G.name || `${white} vs ${black}  ${res}`;
+  $('sub').textContent = [G.name ? `${white} vs ${black}  ${res}` : '', NAMES[G.variant] || G.variant, G.opening, G.time_control, G.termination, new Date(Number(G.created_at)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · ');
+  document.title = `${G.name ? G.name + ' · ' : ''}${white} vs ${black} · CheckBlitz`;
   flipped = G.player_color === 'black';
   idx = notes[0] ? 0 : 0;
   render();
