@@ -1,4 +1,4 @@
-// Hindi and Tamil: turns src/i18n/phrases.mjs into one file of words for each language, and adds the language choice to the
+// Other languages: turns src/i18n/phrases.mjs, de.mjs and so on into one file of words for each language, and adds the language choice to the
 // pages listed here. Every other page is untouched.
 import { createHash } from 'crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'fs';
@@ -16,11 +16,13 @@ const key = s => s.replace(/\[([^\]]*)\]/g, (_, w) => OPEN + w + SHUT);
 const marked = s => { let n = 0; return s.replace(/\[(?:(\d):)?([^\]]*)\]/g, (_, i, w) => { n++; return OPEN + (i || n) + w + SHUT; }); };
 const slots = s => [...s.matchAll(/\{\d=?\}/g)].map(m => m[0]).sort().join();
 
-export const phrases = Object.entries(PHRASES).flatMap(([group, list]) => list.map(([en, ...rest]) => ({ group, en, ...Object.fromEntries(Object.keys(LANGUAGES).map((l, i) => [l, rest[i]])) })));
+// Hindi and Tamil stand next to the English in phrases.mjs; the other languages have a file of their own.
+export const phrases = Object.entries(PHRASES).flatMap(([group, list]) => list.map(([en, hi, ta]) => ({ group, en, hi, ta, ...Object.fromEntries(Object.entries(LANGUAGES).filter(([, l]) => l.words).map(([id, l]) => [id, l.words[en]])) })));
+for (const [id, l] of Object.entries(LANGUAGES)) for (const en of Object.keys(l.words || {})) if (!phrases.some(p => p.en === en)) throw new Error(`src/i18n/${id}.mjs: "${en}" is not in phrases.mjs`);
 export function wordsFor(lang) {
   const exact = new Map(), patterns = [], notes = {};
   for (const p of phrases) {
-    const t = p[lang], say = why => { throw new Error(`src/i18n/phrases.mjs, "${p.en}" (${lang}): ${why}`); };
+    const t = p[lang], say = why => { throw new Error(`src/i18n/${LANGUAGES[lang].words ? lang : 'phrases'}.mjs, "${p.en}" (${lang}): ${why}`); };
     if (!t || !t.trim()) say('no translation');
     if (slots(t) !== slots(p.en)) say('the {1} parts differ from the English');
     if ((t.match(/\[/g) || []).length !== (p.en.match(/\[/g) || []).length) say('the [ ] parts differ from the English');
@@ -53,7 +55,7 @@ export function buildLanguages() {
     // The number in the address changes with the words, so nobody keeps old ones.
     langs[id] = { name: l.name, words: `/data/lang/${id}.js?v=${createHash('sha256').update(js).digest('hex').slice(0, 10)}` };
   }
-  const fonts = Object.entries(LANGUAGES).map(([id, l]) => `@font-face { font-family:"${l.family}"; src:url(/data/fonts/${l.font}) format("woff2"); font-weight:400 800; font-display:swap; unicode-range:${RANGE[id]}; }
+  const fonts = Object.entries(LANGUAGES).filter(([, l]) => l.font).map(([id, l]) => `@font-face { font-family:"${l.family}"; src:url(/data/fonts/${l.font}) format("woff2"); font-weight:400 800; font-display:swap; unicode-range:${RANGE[id]}; }
 [lang="${id}"]:not(button) { --head:${LATIN.head}"${l.family}",${REST}; --body:${LATIN.body}"${l.family}",${REST}; }`).join('\n');
   HEAD = `<style>\n${readFileSync('../src/i18n/lang.css', 'utf8').replace('__FONTS__', () => fonts)}</style>\n<script>\n${readFileSync('../src/i18n/lang.js', 'utf8').replace('__LANGS__', () => JSON.stringify(langs))}</script>\n`;
 }

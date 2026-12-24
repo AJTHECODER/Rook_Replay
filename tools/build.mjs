@@ -140,7 +140,7 @@ await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',
   target: ['es2022'], nodePaths: [new URL('./node_modules', import.meta.url).pathname], logLevel: 'error',
 });
-// Hindi and Tamil for the pages that come in them (src/i18n).
+// Other languages for the pages that come in them (src/i18n).
 buildLanguages();
 for (const f of LANGUAGE_PAGES) writeFileSync('../public/' + f, withLanguages(readFileSync('../public/' + f, 'utf8')));
 mkdirSync('../public/engine', { recursive: true });

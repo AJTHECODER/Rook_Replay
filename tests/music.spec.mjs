@@ -113,7 +113,7 @@ test('the music waits while the first puzzle is open', async ({ page }) => {
   await plays(page, true);
 });
 
-for (const lang of ['en', 'hi', 'ta']) for (const w of [320, 360, 1280]) test(`the speaker fits in the bar at ${w} px (${lang})`, async ({ page }) => {
+for (const lang of ['en', 'hi', 'ta', 'de', 'it']) for (const w of [320, 360, 1280]) test(`the speaker fits in the bar at ${w} px (${lang})`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: 640 });
   await page.goto('/?lang=' + lang);
   const btn = page.locator('#music-btn');
