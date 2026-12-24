@@ -34,7 +34,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .status { font-weight:700; padding:10px 12px; background:var(--panel); border-radius:10px; margin-bottom:10px; display:flex; align-items:center; gap:10px; }
 .status .dot { width:14px; height:14px; border-radius:3px; flex:none; border:1px solid #0006; }
 .status.good { background:var(--good-bg); color:var(--good-ink); } .status.bad { background:var(--bad-bg); color:var(--bad-ink); }
-.board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; box-shadow:0 6px 24px rgba(0,0,0,.35); }
+.board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; max-width:calc(100vh - 190px); min-width:min(100%, 280px); margin:0 auto; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; box-shadow:0 6px 24px rgba(0,0,0,.35); }
 .sq { position:relative; cursor:pointer; } .sq.light { background:var(--light); } .sq.dark { background:var(--dark); }
 .sq.last.light { background:var(--last-light); } .sq.last.dark { background:var(--last-dark); }
 .sq.sel { box-shadow:inset 0 0 0 4px rgba(12,47,77,.75); }
@@ -370,7 +370,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
 </style>
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
-    <a class="nv-brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg><span>CheckBlitz</span></a>
+    <a class="nv-brand" href="/" aria-label="CheckBlitz"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg><span>CheckBlitz</span></a>
     <div class="nv-switch"><a href="/learning" data-to="school">School</a><a href="/playing" data-to="play">Just play</a></div>
     <div class="nv-right">
       <div class="nv-grp" id="nv-account">

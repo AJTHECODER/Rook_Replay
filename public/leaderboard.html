@@ -20,7 +20,7 @@ td { padding:6px 4px; border-bottom:1px solid var(--line); } tr:last-child td { 
 td.n { width:34px; color:var(--muted); font-weight:700; } td.v { text-align:right; font-weight:800; white-space:nowrap; }
 tr.top1 td.n { color:var(--gold); } tr.me td { background:var(--good-bg); }
 td a { color:var(--text); text-decoration:none; } td a:hover { text-decoration:underline; }
-.pro { background:var(--gold); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; }
+.pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; }
 .empty { color:var(--muted); font-size:14px; margin:6px 0; }
 .share { margin-top:14px; } .share button { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:9px 14px; font-weight:700; cursor:pointer; }
 .muted { color:var(--muted); } .small { font-size:13px; }
@@ -329,7 +329,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
 </style>
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
-    <a class="nv-brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg><span>CheckBlitz</span></a>
+    <a class="nv-brand" href="/" aria-label="CheckBlitz"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg><span>CheckBlitz</span></a>
     <div class="nv-switch"><a href="/learning" data-to="school">School</a><a href="/playing" data-to="play">Just play</a></div>
     <div class="nv-right">
       <div class="nv-grp" id="nv-account">
@@ -565,8 +565,8 @@ function board(title, sub, rows, value, link) {
     board('🧩 Puzzle rating', 'At least 20 rated puzzles', d.puzzles, r => r.rating, ['Puzzles', '/puzzles']),
     board('🔥 Daily-puzzle streak', 'Days in a row solving the daily puzzle', d.streaks, r => r.streak + (r.streak === 1 ? ' day' : ' days'), ['Today’s puzzle', '/puzzles?mode=daily']),
     ch ? board(`🏁 Weekly challenge: the ${ch.elo} bot`, `Fewest moves to win this week (top 3; full list for Pro)`, ch.top, r => r.moves + ' moves', ['Play the challenge', '/challenge']) : '',
-    board('⚡ Puzzle Rush (3 min)', 'Most puzzles solved in 3 minutes', d.rush3, r => r.score, ['Rush', '/puzzles?mode=rush']),
-    board('⚡ Puzzle Rush (5 min)', 'Most puzzles solved in 5 minutes', d.rush5, r => r.score, ['Rush', '/puzzles?mode=rush']),
+    board('⚡ Puzzle Sprint (3 min)', 'Most puzzles solved in 3 minutes', d.rush3, r => r.score, ['Sprint', '/puzzles?mode=rush']),
+    board('⚡ Puzzle Sprint (5 min)', 'Most puzzles solved in 5 minutes', d.rush5, r => r.score, ['Sprint', '/puzzles?mode=rush']),
     board('♥ Puzzle Survival', 'Most puzzles solved before three mistakes', d.survival, r => r.score, ['Survival', '/puzzles?mode=survival']),
   ].join('');
   const mine = [...(d.games || []), ...(d.puzzles || []), ...(d.streaks || [])].some(r => r.me);

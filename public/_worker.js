@@ -3979,6 +3979,7 @@ var VARIANT_IDS = [
 ];
 var PRESET_IDS = ["beginner", "casual", "intermediate", "club", "master", "grandmaster", "max"];
 var str = (v, max) => v == null ? null : String(v).slice(0, max);
+var SAVE_AGAIN = 7 * 864e5;
 async function saveGame(request, env, user) {
   const b = await readJson(request);
   if (!VARIANT_IDS.includes(b.variant)) return err("Unknown variant.");
@@ -3987,9 +3988,15 @@ async function saveGame(request, env, user) {
   if (!Array.isArray(b.moves) || b.moves.length > 1e3 || !b.moves.every((m) => typeof m === "string" && /^[a-hA-HPNBRQKpnbrqk@1-8]{4,5}$/.test(m))) return err("Bad moves.");
   const startFen = str(b.start_fen, 120);
   if (!startFen) return err("Missing start position.");
+  let extra = b.extra, mark2 = null;
+  if (typeof b.key === "string" && /^[\w-]{8,64}$/.test(b.key)) try {
+    extra = JSON.stringify(Object.assign({ key: b.key }, JSON.parse(b.extra || "{}"), { key: b.key }));
+    mark2 = `"key":"${b.key}"`;
+  } catch (e) {
+  }
   const res = await env.DB.prepare(
     `INSERT INTO games (user_id, variant, pos_id, start_fen, moves, player_color, preset, variety, result, termination, time_control, opening, pgn, ply_count, created_at, extra)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ?17 IS NULL OR NOT EXISTS (SELECT 1 FROM games WHERE user_id = ?1 AND created_at > ?18 AND instr(extra, ?17))`
   ).bind(
     user.id,
     b.variant,
@@ -4006,20 +4013,23 @@ async function saveGame(request, env, user) {
     str(b.pgn, 3e4),
     b.moves.length,
     now(),
-    str(b.extra, 6e4)
+    str(extra, 6e4),
+    mark2,
+    now() - SAVE_AGAIN
   ).run();
+  const id = res.meta.changes ? res.meta.last_row_id : (await env.DB.prepare("SELECT id FROM games WHERE user_id = ? AND created_at > ? AND instr(extra, ?) ORDER BY id LIMIT 1").bind(user.id, now() - SAVE_AGAIN - 6e4, mark2).first()).id;
   await invitedFriendPlayed(env, user.id);
   let rating = null, variantRating = null;
   if (/"rated":true/.test(b.extra || "")) {
     const r = await userRating(env, user.id);
     const last = r.history[r.history.length - 1];
-    if (last && last.id === res.meta.last_row_id) rating = { before: last.r - last.d, after: last.r, games: r.games, provisional: r.provisional };
+    if (last && last.id === id) rating = { before: last.r - last.d, after: last.r, games: r.games, provisional: r.provisional };
   }
   if (/"vrated":true/.test(b.extra || "")) {
     const v = (await variantRatings(env, user.id)).find((x) => x.variant === b.variant);
-    if (v && v.last && v.last.id === res.meta.last_row_id) variantRating = { variant: b.variant, before: v.last.r - v.last.d, after: v.last.r, games: v.games, provisional: v.provisional };
+    if (v && v.last && v.last.id === id) variantRating = { variant: b.variant, before: v.last.r - v.last.d, after: v.last.r, games: v.games, provisional: v.provisional };
   }
-  return json({ ok: true, id: res.meta.last_row_id, rating, variantRating });
+  return json({ ok: true, id, rating, variantRating });
 }
 var RATING_START = 1e3;
 var botElo = (p) => p === "max" ? 3200 : /^e\d+$/.test(p || "") ? parseInt(p.slice(1), 10) : null;
@@ -4062,7 +4072,7 @@ var DAY5 = 864e5;
 var GOALS = [
   { id: "game", label: "Finish a game", need: 1 },
   { id: "puzzles", label: "Solve 5 puzzles", need: 5 },
-  { id: "win", label: "Win a game against Stockfish", need: 1 }
+  { id: "win", label: "Win a game", need: 1 }
 ];
 async function progress(env, user, url) {
   return json(await progressData(env, user, url));
@@ -4123,7 +4133,7 @@ async function progressData(env, user, url) {
   const B = (id, icon, name, desc, have, need) => ({ id, icon, name, desc, have: Math.min(have, need), need, earned: have >= need });
   const badges = [
     B("first-game", "\u265F\uFE0F", "First game", "Finish a game", games2, 1),
-    B("first-win", "\u{1F3C6}", "First win", "Win a game against Stockfish", wins, 1),
+    B("first-win", "\u{1F3C6}", "First win", "Win a game", wins, 1),
     B("games-10", "\u{1F3AF}", "Regular", "Finish 10 games", games2, 10),
     B("games-50", "\u{1F4AA}", "Dedicated", "Finish 50 games", games2, 50),
     B("games-100", "\u{1F4AF}", "Centurion", "Finish 100 games", games2, 100),
@@ -4398,11 +4408,12 @@ async function listGames(env, user) {
 var PUBLIC_SOURCES = "('famous', 'broadcast')";
 var htmlEsc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function personName(n) {
-  n = String(n || "?").trim();
+  n = String(n || "?").trim().replace("Fran\u0437ois", "Fran\xE7ois");
   const m = n.match(/^([^,]+),\s*([^,]+)$/);
   return m ? `${m[2].trim()} ${m[1].trim()}` : n;
 }
 var slugify = (t) => String(t).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+var hasNames = (g) => personName(g.white) !== "?" || personName(g.black) !== "?";
 var gamePath = (g) => `/games/${g.id}-${slugify(`${personName(g.white)} vs ${personName(g.black)} ${g.year || ""}`)}`;
 var resultWords = (r) => r === "1-0" ? "White won" : r === "0-1" ? "Black won" : r === "1/2-1/2" ? "Draw" : "Result unknown";
 async function gameTemplate(env, request) {
@@ -4471,7 +4482,7 @@ async function gamePage(env, request, id) {
   return new Response(fillTemplate(await gameTemplate(env, request), head, content, title), { headers: pageHeaders });
 }
 async function gamesIndex(env, request) {
-  const { results } = await env.DB.prepare(`SELECT id, source, white, black, year, result, event FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY source = 'broadcast' DESC, year, id`).all();
+  const { results: all } = await env.DB.prepare(`SELECT id, source, white, black, year, result, event FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY source = 'broadcast' DESC, year, id`).all(), results = all.filter(hasNames);
   const groups = /* @__PURE__ */ new Map();
   for (const g of results) {
     const k = g.source === "broadcast" ? "\u{1F3C6} Recent top events" : !g.year ? "Year unknown" : g.year < 1800 ? "Before 1800" : `${Math.floor(g.year / (g.year < 1900 ? 50 : 10)) * (g.year < 1900 ? 50 : 10)}s`;
@@ -4497,7 +4508,7 @@ async function gamesIndex(env, request) {
 }
 async function gamesSitemap(env) {
   const { results } = await env.DB.prepare(`SELECT id, white, black, year FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY id`).all();
-  const urls = ["https://checkblitz.com/games", ...results.map((g) => "https://checkblitz.com" + gamePath(g))];
+  const urls = ["https://checkblitz.com/games", ...results.filter(hasNames).map((g) => "https://checkblitz.com" + gamePath(g))];
   return new Response(
     `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -4853,7 +4864,7 @@ async function startTrial(env, userId) {
   } catch (e) {
   }
 }
-async function useQuota(env, user, kind, ref) {
+async function useQuota(env, user, kind, ref, look) {
   const limit = FREE_LIMITS[kind];
   if (!limit) return { ok: true };
   const plan = await planOf(env, user);
@@ -4865,6 +4876,7 @@ async function useQuota(env, user, kind, ref) {
   const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND day = ? AND kind = ?").bind(user.id, day, kind).first();
   if (had) return { ok: true, used: n, limit };
   if (n >= limit) return { ok: false, used: n, limit };
+  if (look) return { ok: true, used: n, limit };
   await env.DB.prepare("INSERT OR IGNORE INTO usage (user_id, day, kind, ref, created_at) VALUES (?, ?, ?, ?, ?)").bind(user.id, day, kind, ref, now()).run();
   return { ok: true, used: n + 1, limit };
 }
@@ -4880,7 +4892,7 @@ async function planInfo(env, user) {
 async function quotaApi(request, env, user) {
   const b = await readJson(request);
   if (!FREE_LIMITS[b.kind]) return err("Unknown feature.");
-  const q = await useQuota(env, user, b.kind, b.ref);
+  const q = await useQuota(env, user, b.kind, b.ref, b.look === true);
   return q.ok ? json(q) : limitErr(b.kind, q);
 }
 var PRO_PLANS = { month: { amount: 9900, days: 30, label: "CheckBlitz Pro, 1 month" }, year: { amount: 79900, days: 365, label: "CheckBlitz Pro, 1 year" } };
@@ -5159,6 +5171,20 @@ async function ladderWin(request, env, user) {
   await env.DB.prepare("INSERT INTO ladder_progress (user_id, beaten, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET beaten = excluded.beaten, updated_at = excluded.updated_at").bind(user.id, nb, now()).run();
   return json({ ok: true, beaten: nb, climbed: nb > beaten });
 }
+async function visitorAdopt(request, env, user) {
+  const b = await readJson(request), t = now(), u = await env.DB.prepare("SELECT created_at FROM users WHERE id = ?").bind(user.id).first();
+  if (b.owner && String(b.owner) !== String(user.id) || t - u.created_at > 7 * DAY5) return json({ ok: false });
+  const ladder = Number.isInteger(b.ladder) ? Math.min(b.ladder, RUNGS.length - 1) : -1, made = Math.floor(u.created_at / DAY5);
+  const days = (Array.isArray(b.days) ? b.days : []).filter((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && dayNum(d) >= made - 7 && dayNum(d) <= made + 1).slice(-9);
+  const rating = Number(b.rating), survival = Math.max(0, Math.min(300, parseInt(b.survival, 10) || 0));
+  await Promise.all([env.DB.prepare(LADDER_TABLE).run(), env.DB.prepare(DAILY_TABLE).run(), ensureSurvival(env), puzzleStats(env, user)]);
+  const todo = days.map((d) => env.DB.prepare("INSERT OR IGNORE INTO daily_puzzle (user_id, day, t) VALUES (?, ?, 0)").bind(user.id, d));
+  if (ladder >= 0) todo.push(env.DB.prepare("INSERT INTO ladder_progress (user_id, beaten, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET beaten = MAX(beaten, excluded.beaten)").bind(user.id, ladder, t));
+  if (rating > 0) todo.push(env.DB.prepare("UPDATE puzzle_stats SET rating = ?, updated_at = ? WHERE user_id = ? AND played = 0 AND rating = 1200").bind(Math.round(Math.max(400, Math.min(2600, rating))), t, user.id));
+  if (survival) todo.push(env.DB.prepare("INSERT INTO puzzle_survival (user_id, best, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET best = MAX(best, excluded.best)").bind(user.id, survival, t));
+  if (todo.length) await env.DB.batch(todo);
+  return json({ ok: true });
+}
 async function findElo(env, user) {
   const { results } = await env.DB.prepare(`SELECT id, result, termination, preset, created_at AS t, extra FROM games WHERE user_id = ? AND extra LIKE '%"find":{%' ORDER BY id DESC LIMIT ?`).bind(user.id, LAST_GAMES * 2).all();
   const games2 = [];
@@ -5273,6 +5299,8 @@ function clocksNow(g, t) {
 async function onlineLoad(env, id) {
   return env.DB.prepare("SELECT * FROM online_games WHERE id = ?").bind(id).first();
 }
+var OFFER_OVER = "over:";
+var offerOf = (g) => g.draw_offer === "white" || g.draw_offer === "black" ? g.draw_offer : null;
 async function onlineUpdate(env, g, fields) {
   const keys = Object.keys(fields);
   const sql = `UPDATE online_games SET ${keys.map((k) => k + " = ?").join(", ")}, updated_at = ?, ver = ver + 1 WHERE id = ? AND ver = ?`;
@@ -5451,7 +5479,8 @@ async function onlineView(env, g, user) {
     base: g.base_ms,
     inc: g.inc_ms,
     clock: { white: Math.max(0, c.white), black: Math.max(0, c.black), running: !!(g.status === "active" && g.turn_since && g.base_ms) },
-    drawOffer: g.draw_offer,
+    drawOffer: offerOf(g),
+    drawWait: !!you && g.draw_offer === OFFER_OVER + you,
     rematch: g.rematch_id,
     ver: g.ver,
     now: t,
@@ -5480,7 +5509,7 @@ async function onlineList(env, user) {
   await ensureExtraTables(env);
   const { results } = await env.DB.prepare(`SELECT o.id, o.status, o.variant, o.base_ms, o.inc_ms, o.white_id, o.black_id, o.updated_at, w.username AS white, b.username AS black
     FROM online_games o LEFT JOIN users w ON w.id = o.white_id LEFT JOIN users b ON b.id = o.black_id
-    WHERE (o.white_id = ? OR o.black_id = ? OR o.creator_id = ?) AND o.status IN ('waiting', 'active') ORDER BY o.updated_at DESC LIMIT 20`).bind(user.id, user.id, user.id).all();
+    WHERE (o.white_id = ? OR o.black_id = ? OR o.creator_id = ?) AND (o.status = 'active' OR (o.status = 'waiting' AND o.created_at > ?)) ORDER BY o.status = 'active' DESC, o.updated_at DESC LIMIT 20`).bind(user.id, user.id, user.id, now() - 7 * DAY5).all();
   return json({ games: results.map((g) => ({ id: g.id, status: g.status, variant: g.variant, base: g.base_ms, inc: g.inc_ms, white: g.white, black: g.black, you: g.white_id === user.id ? "white" : "black" })) });
 }
 var CHAT_PRESETS = ["Hi! \u{1F44B}", "Good luck! \u{1F340}", "Have fun! \u{1F604}", "Nice move! \u{1F44F}", "Oops! \u{1F605}", "Hmm\u2026 \u{1F914}", "Wow! \u{1F62E}", "Well played! \u{1F44D}", "Good game! \u{1F91D}", "Thanks! \u{1F64F}", "Rematch? \u{1F501}", "Bye! \u{1F44B}"];
@@ -5542,7 +5571,8 @@ async function onlineMove(env, g, user, you, b, tries = 0) {
   const all = ucis.concat([makeUci(n)]);
   fields.moves = all.join(" ");
   fields.turn_since = all.length >= 2 ? t : null;
-  if (g.draw_offer && g.draw_offer !== you) fields.draw_offer = null;
+  if (offerOf(g) && g.draw_offer !== you) fields.draw_offer = OFFER_OVER + g.draw_offer;
+  else if (g.draw_offer === OFFER_OVER + you) fields.draw_offer = null;
   const out = pos.outcome();
   let rep = 0;
   if (!out) {
@@ -5550,14 +5580,9 @@ async function onlineMove(env, g, user, you, b, tries = 0) {
     rep = r2.repeated;
   }
   if (out) {
-    const g2 = Object.assign({}, g);
-    const ok = await onlineUpdate(env, g2, fields);
-    if (!ok) return again();
-    const fresh = await onlineLoad(env, g.id);
-    await onlineFinish(env, fresh, out.winner ? out.winner === "white" ? "1-0" : "0-1" : "1/2-1/2", out.winner ? "Checkmate" : pos.isStalemate() ? "Stalemate" : "Insufficient material");
+    if (!await onlineFinish(env, g, out.winner ? out.winner === "white" ? "1-0" : "0-1" : "1/2-1/2", out.winner ? "Checkmate" : pos.isStalemate() ? "Stalemate" : "Insufficient material", { ...fields, draw_offer: null })) return again();
   } else if (rep >= 3 || pos.halfmoves >= 100) {
-    if (!await onlineUpdate(env, g, fields)) return again();
-    await onlineFinish(env, await onlineLoad(env, g.id), "1/2-1/2", rep >= 3 ? "Threefold repetition" : "Fifty-move rule");
+    if (!await onlineFinish(env, g, "1/2-1/2", rep >= 3 ? "Threefold repetition" : "Fifty-move rule", { ...fields, draw_offer: null })) return again();
   } else if (!await onlineUpdate(env, g, fields)) return again();
   return json(await onlineView(env, await onlineLoad(env, g.id), user));
 }
@@ -5592,6 +5617,11 @@ async function onlineAction(request, env, user, id, action) {
     return json(await onlineView(env, await onlineLoad(env, id), user));
   }
   if (!you) return err("You are not playing in this game.", 403);
+  if (action === "cancel") {
+    if (g.creator_id !== user.id || g.status !== "waiting" || !await onlineUpdate(env, g, { status: "aborted", termination: "Cancelled" })) return err("This game has already started or ended, so it can\u2019t be cancelled.", 409);
+    await touchGameRoom(env, id);
+    return json({ ok: true });
+  }
   if (action === "chat") return onlineChat(env, g, user, you, b);
   if (action === "move") {
     if (g.status !== "active") return err("The game is not in progress.", 409);
@@ -5600,20 +5630,23 @@ async function onlineAction(request, env, user, id, action) {
   }
   if (action === "resign") {
     if (g.status !== "active") return err("The game is not in progress.", 409);
-    const plies = g.moves ? g.moves.split(" ").length : 0;
-    if (plies < 2) {
-      await onlineUpdate(env, g, { status: "aborted", termination: "Aborted" });
-      await touchGameRoom(env, id);
-      return json(await onlineView(env, await onlineLoad(env, id), user));
+    const early = () => (g.moves ? g.moves.split(" ").length : 0) < 2, tour = early() ? await gameTournament(env, id) : null;
+    const abort = early() && !(tour && !tour.arena);
+    for (let i = 0; i < 4 && g.status === "active" && !(abort && !early()); i++) {
+      if (abort) {
+        if (await onlineUpdate(env, g, { status: "aborted", termination: "Aborted" })) await touchGameRoom(env, id);
+      } else await onlineFinish(env, g, you === "white" ? "0-1" : "1-0", "Resignation");
+      g = await onlineLoad(env, id);
     }
-    await onlineFinish(env, g, you === "white" ? "0-1" : "1-0", "Resignation");
-    return json(await onlineView(env, await onlineLoad(env, id), user));
+    return json(await onlineView(env, g, user));
   }
   if (action === "draw") {
     if (g.status !== "active") return err("The game is not in progress.", 409);
+    const theirs = offerOf(g) && g.draw_offer !== you;
+    if (b.action === "offer" && g.draw_offer === OFFER_OVER + you) return err("You can offer a draw again after your next move.", 409);
     if (b.action === "offer") await onlineUpdate(env, g, { draw_offer: you });
-    else if (b.action === "accept" && g.draw_offer && g.draw_offer !== you) await onlineFinish(env, g, "1/2-1/2", "Draw agreed");
-    else if (b.action === "decline" && g.draw_offer && g.draw_offer !== you) await onlineUpdate(env, g, { draw_offer: null });
+    else if (b.action === "accept" && theirs) await onlineFinish(env, g, "1/2-1/2", "Draw agreed");
+    else if (b.action === "decline" && theirs) await onlineUpdate(env, g, { draw_offer: OFFER_OVER + g.draw_offer });
     return json(await onlineView(env, await onlineLoad(env, id), user));
   }
   if (action === "rematch") {
@@ -5625,9 +5658,12 @@ async function onlineAction(request, env, user, id, action) {
     if (apart) return apart;
     const nid = newToken().slice(0, 10);
     const fen = g.variant === "chess960" ? chess960StartFen(Math.floor(Math.random() * 960)) : STD_FEN;
-    await env.DB.prepare(`INSERT INTO online_games (id, variant, start_fen, white_id, black_id, creator_id, status, base_ms, inc_ms, white_ms, black_ms, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`).bind(nid, g.variant, fen, g.black_id, g.white_id, user.id, g.base_ms, g.inc_ms, g.base_ms, g.base_ms, now(), now()).run();
-    await onlineUpdate(env, g, { rematch_id: nid });
+    const [first] = await env.DB.batch([
+      env.DB.prepare("UPDATE online_games SET rematch_id = ?, ver = ver + 1 WHERE id = ? AND rematch_id IS NULL").bind(nid, id),
+      env.DB.prepare(`INSERT INTO online_games (id, variant, start_fen, white_id, black_id, creator_id, status, base_ms, inc_ms, white_ms, black_ms, created_at, updated_at)
+        SELECT ?1, ?2, ?3, ?4, ?5, ?6, 'active', ?7, ?8, ?7, ?7, ?9, ?9 WHERE EXISTS (SELECT 1 FROM online_games WHERE id = ?10 AND rematch_id = ?1)`).bind(nid, g.variant, fen, g.black_id, g.white_id, user.id, g.base_ms, g.inc_ms, now(), id)
+    ]);
+    if (!first.meta.changes) return json({ id: (await onlineLoad(env, id)).rematch_id });
     await env.DB.prepare(`INSERT OR IGNORE INTO room_games (game_id, room_id, from_id, to_id, t) SELECT ?1, g.room_id, ?3, ?4, ?5 FROM room_games g JOIN rooms r ON r.id = g.room_id AND r.expires_at > ?5
       WHERE g.game_id = ?2 AND (SELECT COUNT(*) FROM room_members m WHERE m.room_id = g.room_id AND m.removed = 0 AND m.user_id IN (?3, ?4)) = 2`).bind(nid, id, user.id, user.id === g.white_id ? g.black_id : g.white_id, now()).run();
     await touchGameRoom(env, nid);
@@ -5688,13 +5724,18 @@ async function ensureRoomTables(env) {
 var RUDE_START = /^(fuck|motherfuck|shit|bullshit|bitch|cunt|nigger|nigga|faggot|whore|slut|rapist|porn|penis|vagina|pussy|asshole|arsehole|dickhead|wanker|twat|retard|chutiya|chutiye|madarchod|maderchod|behenchod|bhenchod|benchod|bhosdi|bhosadi|gandu|lavde|lawde)/;
 var RUDE_WORD = /* @__PURE__ */ new Set(["fuk", "fck", "fuc", "fag", "rape", "raped", "cock", "dick", "ass", "cum", "sex", "sexy", "nude", "nudes", "kys", "stfu", "wtf", "hoe", "randi", "bastard"]);
 var LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", "@": "a", $: "s", "!": "i" };
+var A_DATE = /(?<![\d.-])(?:(?:0?[1-9]|[12]\d|3[01])([.-])(?:0?[1-9]|1[0-2])\1(?:19|20)?\d\d|(?:19|20)\d\d-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01]))(?!\d|[.-]\d)/g;
+var twoRatings = (n) => {
+  const m = n.trim().match(/^([1-9]\d{2,3})[\s-]+([1-9]\d{2,3})\D*$/);
+  return !!m && m[1] <= 3500 && m[2] <= 3500;
+};
 function roomTextProblem(text) {
   const plain = text.normalize("NFKD").replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff]/g, "").toLowerCase();
   if (/https?:|www\.|\b[a-z0-9-]+\.(com|net|org|io|gg|tv|app|dev|xyz|link|ly|info|site|online|shop|co\.[a-z]{2})\b|\b(wa|t)\.me\b|\byoutu\.be\b|\b[a-z0-9-]+\.[a-z]{2,}\/\S/.test(plain.replace(/\b(https?:\/\/)?(www\.)?checkblitz\.com\b/g, ""))) return "Links to other websites can\u2019t be sent here.";
-  if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/.test(plain) || /(?:\d[\s().-]*){8,}/.test(plain)) return "To keep everyone safe, please don\u2019t share phone numbers or email addresses.";
+  if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/.test(plain) || (plain.replace(A_DATE, " | ").match(/(?:\d[\s().-]*){8,}/g) || []).some((n) => !twoRatings(n))) return "To keep everyone safe, please don\u2019t share phone numbers or email addresses.";
   const words = plain.split(/\s+/).flatMap((w) => {
     const bare = w.replace(/^[^a-z0-9@$]+|[^a-z0-9@$]+$/g, "");
-    return [bare.replace(/[^a-z]/g, ""), bare.replace(/[013457@$!]/g, (c) => LEET[c]).replace(/[^a-z]/g, "")];
+    return [bare.replace(/[^a-z]/g, ""), /[a-z@$]/.test(bare) ? bare.replace(/[013457@$!]/g, (c) => LEET[c]).replace(/[^a-z]/g, "") : ""];
   });
   for (const run of plain.match(/(?:\b[a-z]\b[^a-z0-9]*){3,}/g) || []) {
     const w = run.replace(/[^a-z]/g, "");
@@ -6099,7 +6140,7 @@ function tourStandings(players, games2) {
   const S = new Map(players.map((p) => [p.user_id, { id: p.user_id, name: p.username, played: 0, w: 0, d: 0, l: 0, pts: 0, sb: 0 }]));
   const res = [];
   for (const g of games2) {
-    if (g.status !== "finished" || !g.result) continue;
+    if (g.status !== "finished" || !g.result || g.late) continue;
     const W = S.get(g.white_id), B = S.get(g.black_id);
     if (!W || !B) continue;
     const ws = g.result === "1-0" ? 1 : g.result === "0-1" ? 0 : 0.5;
@@ -6129,6 +6170,7 @@ function tourStandings(players, games2) {
   });
   return list;
 }
+var LATE_SQL = "(t.status = 'finished' AND o.status = 'finished' AND o.updated_at > t.finished_at) AS late";
 var loadTour = (env, id) => env.DB.prepare(`SELECT t.*, b.t_id AS battle, EXISTS (SELECT 1 FROM arenas a WHERE a.t_id = t.id) AS arena, b.room_b, COALESCE(ra.name, b.name_a) AS name_a, COALESCE(rb.name, b.name_b) AS name_b, b.games, b.days, b.ready_a, b.ready_b, b.ends_at,
   ra.club IS NOT NULL AS in_club, ra.name AS room_name, ra.creator_id AS owner_a, ra.expires_at AS expires_a, rb.creator_id AS owner_b, rb.expires_at AS expires_b
   FROM tournaments t LEFT JOIN team_battles b ON b.t_id = t.id LEFT JOIN rooms ra ON ra.id = t.room_id LEFT JOIN rooms rb ON rb.id = b.room_b WHERE t.id = ?`).bind(id).first();
@@ -6139,7 +6181,7 @@ var deleteTour = (env, id) => env.DB.batch(["tournament_players WHERE t_id", "te
 async function tourState(env, t) {
   const load = () => Promise.all([
     env.DB.prepare("SELECT p.user_id, p.joined_at, p.team, u.username FROM tournament_players p JOIN users u ON u.id = p.user_id WHERE p.t_id = ? ORDER BY p.joined_at").bind(t.id).all(),
-    env.DB.prepare(`SELECT tg.game_id, tg.round, tg.white_id, tg.black_id, o.status, o.result, o.termination, o.moves, o.base_ms, o.white_ms, o.black_ms, o.turn_since FROM tournament_games tg LEFT JOIN online_games o ON o.id = tg.game_id
+    env.DB.prepare(`SELECT tg.game_id, tg.round, tg.white_id, tg.black_id, o.status, o.result, o.termination, o.moves, o.base_ms, o.white_ms, o.black_ms, o.turn_since, o.updated_at, ${LATE_SQL} FROM tournament_games tg JOIN tournaments t ON t.id = tg.t_id LEFT JOIN online_games o ON o.id = tg.game_id
       WHERE tg.t_id = ? ORDER BY tg.round, tg.game_id`).bind(t.id).all()
   ]);
   let [pl, gm] = await load();
@@ -6159,8 +6201,9 @@ async function tourState(env, t) {
     }
     if (changed) [pl, gm] = await load();
     if (gm.results.length && gm.results.every((g) => g.status !== "active")) {
-      const done = await env.DB.prepare("UPDATE tournaments SET status = 'finished', finished_at = ? WHERE id = ? AND status = 'playing'").bind(now(), t.id).run();
-      t = Object.assign({}, t, { status: "finished", finished_at: now() });
+      const end = Math.max(now(), ...gm.results.map((g) => g.updated_at || 0));
+      const done = await env.DB.prepare("UPDATE tournaments SET status = 'finished', finished_at = ? WHERE id = ? AND status = 'playing'").bind(end, t.id).run();
+      t = Object.assign({}, t, { status: "finished", finished_at: end });
       if (done.meta.changes) await touchTour(env, t);
     }
   }
@@ -6176,6 +6219,7 @@ var tourGames = (games2, players, user) => {
     status: g.status || "aborted",
     result: g.result,
     termination: g.termination,
+    late: !!g.late,
     plies: g.moves ? g.moves.split(" ").length : 0,
     mine: g.white_id === user.id || g.black_id === user.id
   }));
@@ -6250,12 +6294,11 @@ async function tourAction(request, env, user, id, action) {
   }
   if (action === "join") {
     if (t.status !== "joining") return err("This tournament has already started.", 409);
-    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM tournament_players WHERE t_id = ?").bind(id).first();
-    if (n.n >= t.max_players) return err("This tournament is full.", 409);
     const { results: inIt } = await env.DB.prepare("SELECT user_id FROM tournament_players WHERE t_id = ?").bind(id).all();
     const apart = await blockedApart(env, user, inIt.map((p) => p.user_id), "You can\u2019t join this tournament.");
     if (apart) return apart;
-    await env.DB.prepare("INSERT OR IGNORE INTO tournament_players (t_id, user_id, joined_at) VALUES (?, ?, ?)").bind(id, user.id, now()).run();
+    await env.DB.prepare("INSERT OR IGNORE INTO tournament_players (t_id, user_id, joined_at) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM tournament_players WHERE t_id = ?1) < ?4").bind(id, user.id, now(), t.max_players).run();
+    if (!await env.DB.prepare("SELECT 1 FROM tournament_players WHERE t_id = ? AND user_id = ?").bind(id, user.id).first()) return err("This tournament is full.", 409);
     await touchTour(env, t);
     return json(await tourView(env, t, user));
   }
@@ -6368,7 +6411,7 @@ async function roomTours(env, r, user) {
     see(first && first.id),
     see(bat && bat.id),
     before.length ? env.DB.prepare("SELECT p.t_id, p.user_id, u.username FROM tournament_players p JOIN users u ON u.id = p.user_id WHERE p.t_id IN (SELECT value FROM json_each(?))").bind(ids).all() : { results: [] },
-    before.length ? env.DB.prepare("SELECT g.t_id, g.white_id, g.black_id, o.status, o.result FROM tournament_games g JOIN online_games o ON o.id = g.game_id WHERE g.t_id IN (SELECT value FROM json_each(?))").bind(ids).all() : { results: [] }
+    before.length ? env.DB.prepare(`SELECT g.t_id, g.white_id, g.black_id, o.status, o.result, ${LATE_SQL} FROM tournament_games g JOIN tournaments t ON t.id = g.t_id JOIN online_games o ON o.id = g.game_id WHERE g.t_id IN (SELECT value FROM json_each(?))`).bind(ids).all() : { results: [] }
   ]);
   const past = before.map((c) => ({
     id: c.id,
@@ -7518,7 +7561,7 @@ async function handleApi(request, env, path) {
   if (path === "/api/push/subscribe" && method === "POST") return pushSubscribe(request, env, user);
   if (path === "/api/push/unsubscribe" && method === "POST") return pushUnsubscribe(request, env);
   if (path === "/api/me" && method === "GET") return user ? json({ user: { ...user, ...await planOf(env, user), recovery: await hasRecovery(env, user.id), friendRequests: await requestCount(env, user.id).catch(() => 0), friendNews: await friendNews(env, user.id).catch(() => null), notice: await nextNotice(env, user.id).catch(() => null) } }) : err("Not logged in.", 401);
-  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat|saved))?$/);
+  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat|saved|cancel))?$/);
   if (ol && !user) return guestOnline(request, env, ol[1], ol[2] || "view");
   if (!user) return err("Not logged in.", 401);
   if (path === "/api/password" && method === "POST") return changePassword(request, env, user);
@@ -7573,6 +7616,7 @@ async function handleApi(request, env, path) {
   if (path === "/api/find-elo" && method === "GET") return findElo(env, user);
   if (path === "/api/ladder" && method === "GET") return json({ beaten: await ladderBeaten(env, user.id) });
   if (path === "/api/ladder/win" && method === "POST") return ladderWin(request, env, user);
+  if (path === "/api/visitor" && method === "POST") return visitorAdopt(request, env, user);
   if (path === "/api/coach" && method === "PUT") return putCoach(request, env, user);
   if (path === "/api/repertoire" && method === "GET") return getRepertoire(env, user);
   if (path === "/api/repertoire" && method === "PUT") return putRepertoire(request, env, user);
@@ -8409,6 +8453,7 @@ async function handle(request, env, ctx) {
     if (path === "/robots.txt") return new Response(`User-agent: *
 Allow: /$
 Allow: /level$
+Allow: /find-my-elo$
 Allow: /embed$
 Allow: /privacy
 Allow: /credits

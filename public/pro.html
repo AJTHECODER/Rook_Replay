@@ -22,7 +22,7 @@ td.c, th.c { text-align:center; } tr:last-child td { border-bottom:0; }
 th.pro, td.pro { background:var(--warn-bg); } th.pro { color:var(--gold); }
 .yes { color:var(--accent); font-weight:700; } .no { color:var(--muted); }
 .status { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
-.badge { display:inline-block; background:var(--gold); color:var(--on-sun); font-weight:800; padding:3px 10px; border-radius:9px; }
+.badge { display:inline-block; background:var(--sun); color:var(--on-sun); font-weight:800; padding:3px 10px; border-radius:9px; }
 .used { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin-top:10px; }
 .u { background:var(--panel2); border-radius:10px; padding:10px; } .u .v { font-size:20px; font-weight:800; } .u .l { font-size:12px; color:var(--muted); }
 form { display:flex; gap:8px; flex-wrap:wrap; }
@@ -336,7 +336,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
 </style>
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
-    <a class="nv-brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg><span>CheckBlitz</span></a>
+    <a class="nv-brand" href="/" aria-label="CheckBlitz"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg><span>CheckBlitz</span></a>
     <div class="nv-switch"><a href="/learning" data-to="school">School</a><a href="/playing" data-to="play">Just play</a></div>
     <div class="nv-right">
       <div class="nv-grp" id="nv-account">
@@ -549,7 +549,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
 
 <div class="wrap">
   <h1><span class="star">⭐</span> CheckBlitz Pro</h1>
-  <p class="intro">Playing against every bot and friend is free forever. Pro removes the daily limits and unlocks the extra training tools. Every new account gets <b>7 days of Pro free</b>.</p>
+  <p class="intro">Playing the bots and your friends is free forever. Pro removes the daily limits and unlocks the extra training tools. Every new account gets <b>7 days of Pro free</b>.</p>
 
   <div class="card" id="me-card" hidden>
     <h2>Your plan</h2>
@@ -562,10 +562,11 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
     <table>
       <thead><tr><th>Feature</th><th class="c">Guest</th><th class="c">Free account</th><th class="c pro">⭐ Pro</th></tr></thead>
       <tbody>
-        <tr><td>Play all the bots and your friends</td><td class="c yes">✓</td><td class="c yes">Unlimited</td><td class="c pro yes">Unlimited</td></tr>
+        <tr><td>Play all the bots</td><td class="c yes">✓</td><td class="c yes">Unlimited</td><td class="c pro yes">Unlimited</td></tr>
+        <tr><td>Play your friends</td><td class="c">Join by link</td><td class="c yes">Unlimited</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Game review</td><td class="c no">Sign up</td><td class="c">5 a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Rated puzzles</td><td class="c">3 a day</td><td class="c">15 a day</td><td class="c pro yes">Unlimited</td></tr>
-        <tr><td>Puzzle Rush</td><td class="c">3 runs a day</td><td class="c">5 runs a day</td><td class="c pro yes">Unlimited</td></tr>
+        <tr><td>Puzzle Sprint</td><td class="c">3 runs a day</td><td class="c">5 runs a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Puzzle Survival</td><td class="c">3 runs a day</td><td class="c">5 runs a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Weak-tactic training (forks, pins…)</td><td class="c no">—</td><td class="c">1 tactic a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Your own mistakes as puzzles</td><td class="c no">—</td><td class="c no">—</td><td class="c pro yes">✓</td></tr>
@@ -598,14 +599,14 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
     <p class="muted small" style="margin:10px 0 0" id="how">Online payment is coming soon. For now, Pro is given with codes, and you get 7 days once 5 <a href="/profile#invite">friends you invited</a> have joined and finished a game, and 7 more after another 10 friends.</p>
   </div>
   <div class="card" id="guest-card" hidden>
-    <p style="margin:0"><a href="/login?signup=1"><b>Create a free account</b></a> to get more puzzles, game reviews and Pro.</p>
+    <p style="margin:0"><a href="/login?signup=1&amp;next=/pro"><b>Create a free account</b></a> to get more puzzles, game reviews and Pro.</p>
   </div>
 </div>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-const NAMES = { review: 'Game reviews', puzzle: 'Rated puzzles', rush: 'Puzzle Rush runs', survival: 'Puzzle Survival runs', weak: 'Tactic training' };
+const NAMES = { review: 'Game reviews', puzzle: 'Rated puzzles', rush: 'Puzzle Sprint runs', survival: 'Puzzle Survival runs', weak: 'Tactic training' };
 async function load() {
   const r = await fetch('/api/plan', { credentials: 'same-origin' });
   if (r.status === 401) { $('redeem-card').hidden = true; $('guest-card').hidden = false; return; }

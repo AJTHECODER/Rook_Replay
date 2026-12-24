@@ -56,7 +56,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .bar i { display:block; height:100%; } .bar .bw { background:var(--accent); } .bar .bd { background:var(--warn); } .bar .bl { background:var(--bad); }
 .pf-top { display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
 .avatar { width:64px; height:64px; border-radius:16px; background:var(--accent); color:var(--on-accent); display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:800; }
-.pf-name { font-size:24px; font-weight:800; } .pf-sub { color:var(--muted); font-size:13px; }
+.pf-top > :last-child { min-width:0; } .pf-name { font-size:24px; font-weight:800; overflow-wrap:anywhere; } .pf-sub { color:var(--muted); font-size:13px; }
 .badges { display:flex; flex-wrap:wrap; gap:8px; } .bdg { background:var(--panel2); border-radius:10px; padding:6px 10px; font-size:13px; } .bdg b { margin-left:4px; }
 #pf-graph { width:100%; height:120px; display:block; background:var(--panel2); border-radius:10px; margin-top:10px; } #pf-graph[hidden] { display:none; }
 .people { margin-top:12px; } .people .row { display:flex; gap:8px; flex-wrap:wrap; } .people button { cursor:pointer; font:inherit; font-size:14px; padding:7px 12px; } .small { font-size:13px; } [hidden] { display:none !important; }
@@ -373,7 +373,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
 </style>
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
-    <a class="nv-brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg><span>CheckBlitz</span></a>
+    <a class="nv-brand" href="/" aria-label="CheckBlitz"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg><span>CheckBlitz</span></a>
     <div class="nv-switch"><a href="/learning" data-to="school">School</a><a href="/playing" data-to="play">Just play</a></div>
     <div class="nv-right">
       <div class="nv-grp" id="nv-account">

@@ -12,6 +12,7 @@ body { margin:0; min-height:100vh; display:flex; align-items:center; justify-con
   font:15px/1.4 var(--body); padding:16px; }
 .box { width:100%; max-width:380px; background:var(--panel); border-radius:14px; padding:24px; box-shadow:0 10px 30px rgba(0,0,0,.35); }
 h1 { margin:0 0 4px; font-size:22px; } .sub { color:var(--muted); margin-bottom:18px; font-size:14px; }
+.logo { color:inherit; text-decoration:none; } .why { margin:0 0 16px; font-weight:700; line-height:1.4; }
 .tabs { display:flex; background:var(--panel2); border-radius:10px; padding:4px; margin-bottom:18px; }
 .tabs button { flex:1; background:none; border:0; color:var(--muted); padding:9px; border-radius:8px; font:inherit; cursor:pointer; }
 .tabs button.on { background:var(--bg); color:var(--text); font-weight:600; }
@@ -302,7 +303,7 @@ html:is([lang="hi"], [lang="ta"]) .btn { white-space:normal; text-align:center; 
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=aeb3cdc9ba"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=d101d3574d"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=0985691696"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=d2d77dd6c8"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -490,9 +491,10 @@ html:is([lang="hi"], [lang="ta"]) .btn { white-space:normal; text-align:center; 
 </head>
 <body>
 <div class="box">
-  <h1><svg viewBox="0 0 40 40" width="30" height="30" style="vertical-align:-8px;margin-right:8px" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg>CheckBlitz</h1>
+  <h1><a class="logo" href="/"><svg viewBox="0 0 40 40" width="30" height="30" style="vertical-align:-8px;margin-right:8px" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg>CheckBlitz</a></h1>
   <div style="color:var(--muted);font-size:13px;margin:-8px 0 10px 32px">by Rook_Replay</div>
-  <div class="sub">Learn chess by playing it</div>
+  <div class="sub" id="sub">Learn chess by playing it</div>
+  <p class="why" id="why" hidden></p>
   <div class="tabs"><button id="t-login" class="on" type="button">Log in</button><button id="t-signup" type="button">Create account</button></div>
 
   <form id="f-login" autocomplete="on">
@@ -500,6 +502,7 @@ html:is([lang="hi"], [lang="ta"]) .btn { white-space:normal; text-align:center; 
     <label for="l-pass">Password</label><input id="l-pass" name="password" type="password" autocomplete="current-password" required>
     <button class="go" type="submit">Log in</button>
     <div class="hint" style="text-align:center;margin-top:10px"><a href="#" id="forgot-link" style="color:var(--accent)">Forgot password?</a></div>
+    <div class="hint" style="text-align:center;margin-top:10px">Just looking? <a href="/guest">Play without an account</a></div>
   </form>
 
   <form id="f-forgot" hidden autocomplete="on">
@@ -552,6 +555,32 @@ $('t-signup').onclick = () => tab('signup');
 const params = new URLSearchParams(location.search);
 if (params.get('code')) { tab('signup'); $('s-code').value = params.get('code'); $('s-code-box').open = true; }
 else if (params.get('signup')) tab('signup');
+// Sent here by a page that needs an account: say what the account is for, and start with making one if nobody has
+// logged in on this browser yet (src/pwa-head.html keeps cb-owner and cb-kept-<account>). login=1: they pressed "Log in".
+const next = safeNext();
+if (next) {
+  const WHY = [
+    [/^\/play(\?|$)/, 'You need a free account to start a game with a friend. Your friend doesn’t need one.'],
+    [/^\/play\//, 'Log in or make a free account to go on with this game.'],
+    [/^\/friends/, 'You need a free account to add friends and play with them.'],
+    [/^\/clubs?\b/, 'You need a free account to join a club or start one.'],
+    [/^\/rooms?\b/, 'You need a free account to chat and play with friends in a room.'],
+    [/^\/(tournaments|holiday)/, 'You need a free account to play in a tournament.'],
+    [/^\/battle\//, 'You need a free account to play a puzzle battle with a friend.'],
+    [/^\/(challenge|leagues)/, 'You need a free account to take part, so your results are saved.'],
+    [/^\/bughouse/, 'You need a free account to play Bughouse.'],
+    [/^\/(training|blindfold|repertoire)/, 'You need a free account here, so your practice is saved.'],
+    [/^\/(stats|report|profile|achievements|year)/, 'You need a free account to save your games and see how you are doing.'],
+    [/^\/database/, 'You need a free account to search the big game database.'],
+    [/^\/gif/, 'You need a free account to make GIFs of your own games.'],
+    [/^\/school/, 'A free account saves your place in School.'],
+    [/^\/pro/, 'A free account gives you more puzzles and game reviews.'],
+  ];
+  $('why').textContent = (WHY.find(([re]) => re.test(next)) || [, 'You need a free account to open that page.'])[1];
+  $('why').hidden = false; $('sub').hidden = true;
+  let known = true; try { known = !!localStorage.getItem('cb-owner') || Object.keys(localStorage).some(k => k.startsWith('cb-kept-')); } catch (e) {}
+  if (!known && !params.get('login')) tab('signup');
+}
 // Came from a friend's invite link, and new accounts get a week of Pro.
 { const ref = params.get('ref'), box = document.getElementById('s-perks');
   if (box) box.innerHTML = (ref && /^[A-Za-z0-9_-]{3,20}$/.test(ref) ? `🤝 <b>${ref}</b> invited you to CheckBlitz!<br>` : '') + '⭐ New accounts get <b>7 days of Pro free</b>.'; }
@@ -570,11 +599,12 @@ async function post(url, body, form) {
   } catch (e) { $('msg').textContent = 'Network problem. Please try again.'; }
   finally { btn.disabled = false; }
 }
-function goOn() { const nx = params.get('next'); location.href = nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/'; }
+function safeNext() { const nx = params.get('next'); return nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith('//') ? nx : ''; }
+function goOn() { location.href = safeNext() || '/'; }
 // After sign-up (or after using a recovery code): show the (new) recovery code once before going on.
 function showCode(code, isNew) {
   for (const id of ['f-login', 'f-signup', 'f-forgot']) $(id).hidden = true;
-  document.querySelector('.tabs').hidden = true;
+  document.querySelector('.tabs').hidden = $('why').hidden = true;
   if (!isNew) $('rc-why').innerHTML = '✅ Your password has been changed and you are logged in. Your old recovery code is used up; <b>here is your new one</b>. Write it down and keep it private.';
   $('rc-code').textContent = code; $('rc-show').hidden = false;
   $('rc-copy').onclick = async () => { try { await navigator.clipboard.writeText(code); $('rc-copy').textContent = 'Copied ✓'; } catch (e) {} };

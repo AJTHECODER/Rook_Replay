@@ -22,7 +22,7 @@ h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
 .target { font-size:44px; font-weight:900; color:var(--gold); line-height:1; }
 .hero .t { flex:1; min-width:200px; }
 .go { display:inline-block; background:var(--go); color:var(--on-go); font-weight:800; text-decoration:none; padding:11px 20px; border-radius:99px; font-size:16px; border:0; cursor:pointer; }
-.go.gold { background:var(--gold); color:var(--on-sun); }
+.go.gold { background:var(--sun); color:var(--on-sun); }
 .go.ghost { background:var(--panel2); color:var(--text); border:1px solid var(--line); }
 .stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
 .stat { background:var(--panel2); border-radius:10px; padding:10px; } .stat .v { font-size:22px; font-weight:800; } .stat .l { font-size:12px; color:var(--muted); }
@@ -337,7 +337,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
 </style>
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
-    <a class="nv-brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg><span>CheckBlitz</span></a>
+    <a class="nv-brand" href="/" aria-label="CheckBlitz"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg><span>CheckBlitz</span></a>
     <div class="nv-switch"><a href="/learning" data-to="school">School</a><a href="/playing" data-to="play">Just play</a></div>
     <div class="nv-right">
       <div class="nv-grp" id="nv-account">
@@ -564,7 +564,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
     <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap" id="me-acts"></div>
   </div>
   <div class="card" id="guest-card" hidden>
-    <p style="margin:0"><a href="/login?signup=1"><b>Create a free account</b></a> to take part. Your quickest win counts, and new accounts get 7 days of Pro.</p>
+    <p style="margin:0"><a href="/login?signup=1&amp;next=/challenge"><b>Create a free account</b></a> to take part. Your quickest win counts, and new accounts get 7 days of Pro.</p>
   </div>
   <div class="card">
     <h2>Leaderboard</h2>
@@ -591,7 +591,7 @@ function left(ms) { const d = Math.floor(ms / 86400000), h = Math.floor(ms / 360
   $('target-t').textContent = `Beat the ${c.elo} bot in as few moves as you can`;
   $('ends').textContent = `Ends in ${left(c.end - Date.now())} · ${c.players} player${c.players === 1 ? '' : 's'} so far`;
   $('play').href = '/board?challenge=' + c.target;
-  if (c.guest) { $('guest-card').hidden = false; $('play').href = '/login?signup=1'; $('play').textContent = 'Sign up to play'; }
+  if (c.guest) { $('guest-card').hidden = false; $('play').href = '/login?signup=1&next=/challenge'; $('play').textContent = 'Sign up to play'; }
   else {
     $('me-card').hidden = false;
     $('me-stats').innerHTML = c.mine
