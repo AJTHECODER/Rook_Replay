@@ -6,10 +6,12 @@ import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { cleanCoach } from './coach-avatar.js';
 import { RUNGS } from './ladder-data.js';
+import { LAST_GAMES, counts as findCounts } from './elo-find.js';
 import { trapById, trapOpen } from './traps-core.js';
 import { COURSE, applyEvent, cleanState, landFor, newState, placeOfLesson, topicLock } from './school-core.js';
 import { BOTS } from './bots.js';
 import { STORY, islandsWon } from './story-data.js';
+import { FIRST_YEAR, yearData } from './year-data.js';
 import { COLOURS as CLUB_COLOURS, ICONS as CLUB_ICONS } from './clubs.js';
 import { closeSeasons, clubPoints, ensureLeagueTables, leagueOf, leaguePage } from './leagues.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
@@ -644,6 +646,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare('DELETE FROM school WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM traps_done WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM story WHERE user_id = ?').bind(uid),
+    env.DB.prepare('DELETE FROM game_names WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM games WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM puzzle_survival WHERE user_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM username_changes WHERE user_id = ?').bind(uid),
@@ -972,6 +975,9 @@ async function profile(env, viewer, name, url) {
   const shares = await env.DB.prepare('SELECT game_id, token FROM game_shares WHERE user_id = ?').bind(u.id).all();
   const shareOf = Object.fromEntries(shares.results.map(x => [x.game_id, x.token]));
   const isMe = viewer.id === u.id;
+  // Names of games are only shown to the player who gave them.
+  const names = isMe ? (await env.DB.prepare('SELECT game_id, name FROM game_names WHERE user_id = ?').bind(u.id).all()).results : [];
+  const nameOf = Object.fromEntries(names.map(x => [x.game_id, x.name]));
   return json({
     username: u.username, joined: u.created_at, me: isMe, relation: isMe ? null : await relationTo(env, viewer.id, u.id),
     rating: { rating: R.rating, games: R.games, provisional: R.provisional, peak: R.peak, history: R.history.map(h => h.r) },
@@ -979,15 +985,16 @@ async function profile(env, viewer, name, url) {
     puzzles: pz ? { rating: Math.round(pz.rating), solved: pz.solved, bestStreak: pz.best_streak } : null,
     streak: P.streak, bestStreak: P.bestStreak, daily: P.daily, badges: P.badges.filter(b => b.earned).map(({ id, icon, name, desc }) => ({ id, icon, name, desc })), badgeTotal: P.badges.length,
     moves: await brilliantTotals(env, u.id), league: await leagueOf(env, u.id),
-    bestWins, recent: recent.results.map(({ extra, ...g }) => ({ ...g, opponent: opponentOf(extra) && (isMe ? opponentOf(extra) : 'a friend'), share: shareOf[g.id] || null, id: isMe || viewer.role === 'admin' ? g.id : null })),
+    bestWins: bestWins.map(w => ({ ...w, name: nameOf[w.id] || null })), recent: recent.results.map(({ extra, ...g }) => ({ ...g, name: nameOf[g.id] || null, opponent: opponentOf(extra) && (isMe ? opponentOf(extra) : 'a friend'), share: shareOf[g.id] || null, id: isMe || viewer.role === 'admin' ? g.id : null })),
   });
 }
 // The friend's name, for a game played against a person (null for games against Stockfish).
 function opponentOf(extra) { try { return (JSON.parse(extra || '{}') || {}).opponent || null; } catch (e) { return null; } }
 async function listGames(env, user) {
+  await ensureExtraTables(env);
   const { results } = await env.DB.prepare(
-    `SELECT id, variant, pos_id, player_color, preset, result, termination, time_control, opening, ply_count, created_at, extra
-     FROM games WHERE user_id = ? ORDER BY created_at DESC LIMIT 100`
+    `SELECT g.id, g.variant, g.pos_id, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.ply_count, g.created_at, g.extra, n.name
+     FROM games g LEFT JOIN game_names n ON n.game_id = g.id WHERE g.user_id = ? ORDER BY g.created_at DESC LIMIT 100`
   ).bind(user.id).all();
   for (const g of results) { g.opponent = opponentOf(g.extra); delete g.extra; }
   return json({ games: results });
@@ -1583,6 +1590,8 @@ async function ensureExtraTables(env) {
   await env.DB.batch([
     env.DB.prepare('CREATE TABLE IF NOT EXISTS game_shares (token TEXT PRIMARY KEY, game_id INTEGER NOT NULL UNIQUE, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS game_notes (game_id INTEGER NOT NULL, ply INTEGER NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (game_id, ply))'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS game_names (game_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, updated_at INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_game_names_user ON game_names(user_id)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS repertoire (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)'),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS online_games (id TEXT PRIMARY KEY, variant TEXT NOT NULL, start_fen TEXT NOT NULL, white_id INTEGER, black_id INTEGER,
       creator_id INTEGER NOT NULL, moves TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, result TEXT, termination TEXT, base_ms INTEGER NOT NULL, inc_ms INTEGER NOT NULL,
@@ -1644,8 +1653,8 @@ async function sharePageWithPreview(res, env, token, origin) {
   try {
     await ensureExtraTables(env);
     const g = await env.DB.prepare(
-      `SELECT g.id, g.user_id, g.player_color, g.preset, g.result, g.termination, g.opening, g.ply_count, g.extra, u.username
-       FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id WHERE s.token = ?`).bind(token).first();
+      `SELECT g.id, g.user_id, g.player_color, g.preset, g.result, g.termination, g.opening, g.ply_count, g.extra, u.username, n.name
+       FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.game_id = g.id WHERE s.token = ?`).bind(token).first();
     if (g) {
       let extra = {}; try { extra = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
       const opp = extra.opponent || (g.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(g.preset || '') ? `Stockfish ${g.preset.slice(1)}` : 'Stockfish');
@@ -1653,7 +1662,7 @@ async function sharePageWithPreview(res, env, token, origin) {
       const res2 = g.result === 'draw' ? 'Draw' : (g.result === 'win') === (g.player_color === 'white') ? 'White won' : 'Black won';
       let brilliant = 0;
       try { await ensureReviewed(env); const rc = await env.DB.prepare('SELECT brilliant FROM review_counts WHERE game_id = ? AND user_id = ?').bind(g.id, g.user_id).first(); brilliant = rc ? rc.brilliant : 0; } catch (e) {}
-      const title = `${white} vs ${black} · ${res2}${g.termination ? ' (' + g.termination.toLowerCase() + ')' : ''}`;
+      const title = `${g.name ? g.name + ' · ' : ''}${white} vs ${black} · ${res2}${g.termination ? ' (' + g.termination.toLowerCase() + ')' : ''}`;
       const desc = [brilliant ? `!! ${brilliant} brilliant move${brilliant === 1 ? '' : 's'} by ${g.username}` : '', g.opening || '', `${Math.ceil((g.ply_count || 0) / 2)} moves`, 'Replay it move by move on CheckBlitz'].filter(Boolean).join(' · ');
       await ensureShareImages(env);
       const hasImg = await env.DB.prepare('SELECT 1 FROM share_images WHERE token = ?').bind(token).first();
@@ -1687,6 +1696,22 @@ async function saveNote(request, env, user, id) {
     .bind(g.id, ply, text, now()).run();
   return json({ ok: true });
 }
+// A player's own name for one of their saved games; an empty name brings back the normal one. Both players of an online
+// game have their own saved copy, so each has their own name for it. It can be seen on a shared link, so it follows the
+// rules for text in rooms.
+const GAME_NAME_MAX = 50;
+async function nameGame(request, env, user, id) {
+  await ensureExtraTables(env);
+  const g = await env.DB.prepare('SELECT id FROM games WHERE id = ? AND user_id = ?').bind(parseInt(id, 10), user.id).first();
+  if (!g) return err('Game not found.', 404);
+  const name = cleanLine((await readJson(request)).name, GAME_NAME_MAX);
+  if (!name) { await env.DB.prepare('DELETE FROM game_names WHERE game_id = ?').bind(g.id).run(); return json({ ok: true, name: null }); }
+  const bad = roomTextProblem(name);
+  if (bad) return err(bad);
+  await env.DB.prepare('INSERT INTO game_names (game_id, user_id, name, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (game_id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at')
+    .bind(g.id, user.id, name, now()).run();
+  return json({ ok: true, name });
+}
 // Opening repertoire (lines and practice progress), one JSON document per player.
 // The bot ladder (/ladder): the highest rung beaten. A rung counts only after a clean win against that rung's
 // bot, checked here from the saved game (result, strength, and no take-backs, hints, coach or evaluation).
@@ -1715,6 +1740,17 @@ async function ladderWin(request, env, user) {
   return json({ ok: true, beaten: nb, climbed: nb > beaten });
 }
 // Your coach (built on /coach): one per account, kept as JSON and cleaned by the same code as the page.
+// Find my Elo (/find-my-elo): the evidence from a player's latest games against Echo. elo-find.js turns it into a number.
+async function findElo(env, user) {
+  const { results } = await env.DB.prepare(`SELECT id, result, termination, preset, created_at AS t, extra FROM games WHERE user_id = ? AND extra LIKE '%"find":{%' ORDER BY id DESC LIMIT ?`).bind(user.id, LAST_GAMES * 2).all();
+  const games = [];
+  for (const { extra, termination, ...g } of results) {
+    let find = null; try { find = JSON.parse(extra).find; } catch (e) {}
+    if (findCounts(find, termination) && games.length < LAST_GAMES) games.push({ ...g, find });
+  }
+  const r = await userRating(env, user.id);
+  return json({ games: games.reverse(), rating: r.games ? { rating: r.rating, games: r.games, provisional: r.provisional } : null });
+}
 const COACH_TABLE = 'CREATE TABLE IF NOT EXISTS coaches (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)';
 async function getCoach(env, user) {
   await env.DB.prepare(COACH_TABLE).run();
@@ -2796,8 +2832,8 @@ async function sharedGame(env, token) {
   await ensureExtraTables(env);
   if (!/^[A-Za-z0-9_-]{8,20}$/.test(token)) return err('Not found.', 404);
   const g = await env.DB.prepare(
-    `SELECT g.id, g.variant, g.start_fen, g.moves, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.created_at, g.extra, u.username
-     FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id WHERE s.token = ?`).bind(token).first();
+    `SELECT g.id, g.variant, g.start_fen, g.moves, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.created_at, g.extra, u.username, n.name
+     FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.game_id = g.id WHERE s.token = ?`).bind(token).first();
   if (!g) return err('This link is not shared any more.', 404);
   g.moves = g.moves ? g.moves.split(' ') : [];
   g.notes = await notesFor(env, g.id);
@@ -2814,6 +2850,8 @@ async function getGame(env, user, id) {
   const sh = await env.DB.prepare('SELECT token FROM game_shares WHERE game_id = ?').bind(g.id).first();
   g.share = sh ? sh.token : null;
   g.mine = g.user_id === user.id;
+  const nm = g.mine ? await env.DB.prepare('SELECT name FROM game_names WHERE game_id = ?').bind(g.id).first() : null;
+  g.name = nm ? nm.name : null;
   return json({ game: g });
 }
 async function myStats(env, user) {
@@ -3541,6 +3579,8 @@ async function handleApi(request, env, path) {
   if (gsi && method === 'PUT') return saveShareImage(request, env, user, gsi[1]);
   const gn = path.match(/^\/api\/games\/(\d+)\/notes$/);
   if (gn && method === 'PUT') return saveNote(request, env, user, gn[1]);
+  const gname = path.match(/^\/api\/games\/(\d+)\/name$/);
+  if (gname && method === 'PUT') return nameGame(request, env, user, gname[1]);
   if (path === '/api/stats' && method === 'GET') return myStats(env, user);
   const pf = path.match(/^\/api\/profile\/([^/]+)$/);
   if (pf && method === 'GET') return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));
@@ -3566,6 +3606,7 @@ async function handleApi(request, env, path) {
   const tr = path.match(/^\/api\/tournaments\/([A-Za-z0-9_-]{6,20})(?:\/(join|leave|start|finish|accept|ready))?$/);
   if (tr && (tr[2] ? method === 'POST' : method === 'GET')) return tourAction(request, env, user, tr[1], tr[2] || 'view');
   if (path === '/api/coach' && method === 'GET') return getCoach(env, user);
+  if (path === '/api/find-elo' && method === 'GET') return findElo(env, user);
   if (path === '/api/ladder' && method === 'GET') return json({ beaten: await ladderBeaten(env, user.id) });
   if (path === '/api/ladder/win' && method === 'POST') return ladderWin(request, env, user);
   if (path === '/api/coach' && method === 'PUT') return putCoach(request, env, user);
@@ -3575,6 +3616,11 @@ async function handleApi(request, env, path) {
   if (path === '/api/lessons/done' && method === 'GET') return lessonsDone(env, user);
   if (path === '/api/lessons/done' && method === 'POST') return lessonDone(request, env, user);
   if (path === '/api/report' && method === 'GET') return report(env, user, new URL(request.url));
+  if (path === '/api/year' && method === 'GET') {
+    const q = new URL(request.url).searchParams, year = Number(q.get('year')), tz = parseInt(q.get('tz') || '0', 10);
+    if (!Number.isInteger(year) || year < FIRST_YEAR || year > new Date().getUTCFullYear() + 1) return err('Bad year.');
+    return json({ name: user.username, ...await yearData(env, user.id, year, tz >= -840 && tz <= 840 ? tz : 0) });
+  }
   if (path === '/api/rating' && method === 'GET') { const r = await userRating(env, user.id); delete r.history; return json(r); }
   if (path === '/api/leaderboard' && method === 'GET') return leaderboard(env, user.role === 'admin' && new URL(request.url).searchParams.get('all') === '1');
   if (path === '/api/db/meta' && method === 'GET') return dbMeta(env);
@@ -3715,9 +3761,9 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
-const BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|import|ladder|lichess|practice|review|school|story|strength)=/; // what src/app.js reads from the address
+const BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|lichess|practice|review|school|story|strength)=/; // what src/app.js reads from the address
 const GUEST_COOKIE = 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure';
-const GUEST_PAGES = new Set(['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/traps', '/story', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
+const GUEST_PAGES = new Set(['/', '/board', '/learning', '/playing', '/coach', '/ladder', '/find-my-elo', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/lessons', '/school', '/traps', '/story', '/endgames', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/analysis']);
 // ------------------------------------------------------------ visitor stats
 // One row per page view (pages only, not files or API calls), kept for 120 days, shown on the admin page.
 // No cookies and no IP addresses are stored: a visitor is a hash of address + browser + day, so the same
@@ -4362,6 +4408,11 @@ async function handle(request, env, ctx) {
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
+    // A player's own year in chess: nobody else can open it.
+    if (clean === '/year' && request.method === 'GET') {
+      if (!env.DB) return noDbPage();
+      return await currentUser(request, env) ? page(env, request, '/year') : redirect('/login?next=/year');
+    }
     if (path === '/openings' || path === '/learn') return Response.redirect(new URL(path + '/', request.url).toString(), 301);
     if (/^\/g\/[A-Za-z0-9_-]{8,20}\.jpg$/.test(path) && request.method === 'GET') return env.DB ? shareImage(env, path.slice(3, -4)) : noDbPage();
     if (/^\/g\/[A-Za-z0-9_-]{8,20}$/.test(path) && request.method === 'GET') return env.DB ? sharePageWithPreview(await page(env, request, '/share'), env, path.slice(3), url.origin) : noDbPage();
@@ -4386,7 +4437,7 @@ async function handle(request, env, ctx) {
       const u = await currentUser(request, env);
       return u ? page(env, request, '/play') : redirect('/login?next=' + encodeURIComponent(path));
     }
-    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/traps' || clean === '/story' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/clubs' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/login' || clean === '/admin' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/traps' || clean === '/story' || clean === '/find-my-elo' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/clubs' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -4407,7 +4458,7 @@ async function handle(request, env, ctx) {
     // account. Games, ratings and stats need an account.
     if (clean === '/guest') {
       const keep = new URLSearchParams();
-      for (const k of ['practice', 'fen', 'side', 'strength', 'coach', 'ladder']) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
+      for (const k of ['practice', 'fen', 'side', 'strength', 'coach', 'ladder', 'findelo']) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
       const to = '/board' + (keep.toString() ? '?' + keep.toString() : '');
       return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, 'set-cookie': GUEST_COOKIE } });
     }
@@ -4438,6 +4489,7 @@ async function handle(request, env, ctx) {
     if (clean === '/coach') return page(env, request, '/coach');
     if (clean === '/ladder') return page(env, request, '/ladder');
     if (clean === '/story') return page(env, request, '/story');
+    if (clean === '/find-my-elo') return page(env, request, '/find-my-elo');
     if (clean === '/opening-quiz') return page(env, request, '/quiz');
     if (clean === '/achievements') return page(env, request, '/achievements');
     if (clean === '/blindfold') return page(env, request, '/blindfold');

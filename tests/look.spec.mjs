@@ -73,6 +73,33 @@ for (const [who, width] of [['guest', 390], ['guest', 1280], ['player', 390], ['
   }
 });
 
+for (const [name, key] of [['Ship deck', 'deck'], ['Beach', 'beach'], ['Storm', 'storm']]) test(`the ${name} board shows its pattern, and keeps it`, async ({ page }) => {
+  await asGuest(page);
+  const pattern = () => page.locator('#board .sq').evaluateAll(l => l.length === 64 && l.every(s => getComputedStyle(s).backgroundImage.includes('svg')));
+  await page.goto('/board');
+  expect(await pattern()).toBe(false);
+  await page.locator('#nv-user').click();
+  await page.locator('#nv-colors-btn').click();
+  await page.getByRole('button', { name: `${name} board` }).click();
+  await expect.poll(pattern, 'changed at once').toBe(true);
+  for (const path of ['/board', '/analysis', '/puzzles']) {
+    await page.goto(path);
+    await expect(page.locator('html')).toHaveAttribute('data-board', key);
+    await expect.poll(pattern, `${path}: the same on a new page`).toBe(true);
+  }
+});
+
+test('the pieces drawn for CheckBlitz are all there', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/board');
+  for (const set of ['pirates', 'reef', 'origami']) {
+    await page.locator('#pieces').evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('change')); }, set);
+    const urls = await page.locator('#board .pc').evaluateAll(l => [...new Set(l.map(p => p.style.backgroundImage.slice(5, -2)))]);
+    expect(urls.filter(u => u.startsWith(`/pieces/${set}/`))).toHaveLength(12);
+    for (const u of urls) expect((await page.request.get(u)).headers()['content-type'], u).toContain('svg');
+  }
+});
+
 test('Settings opens the choice of pieces, which lists every set', async ({ page }) => {
   await newAccount(page);
   await page.goto('/board');
