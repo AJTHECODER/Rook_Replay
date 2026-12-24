@@ -12,6 +12,7 @@ import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.j
 import { loadFairy } from './fairy-loader.js';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV } from './weak-play.js';
 import { audioContext } from './sound.js';
+import { newSaveKey } from './save-key.js';
 const $ = id => document.getElementById(id);
 const ROLES = ['queen', 'rook', 'bishop', 'knight', 'pawn'];
 // Strength by rating. Fairy-Stockfish's Skill Level covers the top end; below 1320 the bots choose among
@@ -173,15 +174,42 @@ async function saveToStats() {
   const res = G.over.winnerTeam === 'us' ? 'win' : G.over.winnerTeam === 'them' ? 'loss' : 'draw';
   const pgn = `[Event "Bughouse vs Stockfish"]\n[Site "CheckBlitz"]\n[Variant "Bughouse"]\n[Result "${res}"]\n[Termination "${G.over.reason}"]\n\n` +
     `{Board A — you (${G.you})} ${num(A.sans)}\n\n{Board B — ${G.partnerHuman ? 'you, partner seat' : 'Stockfish partner'} (${opposite(G.you)})} ${num(Bb.sans)}\n`;
+  const data = JSON.stringify({
+    key: newSaveKey(), variant: 'bughouse', start_fen: makeFen(startPos().toSetup()), moves: A.ucis, player_color: G.you, preset: null,
+    variety: $('b-level').value, result: res, termination: G.over.reason.slice(0, 60),
+    time_control: G.base ? `${G.base / 60000}+0` : null, opening: G.partnerHuman ? 'Both boards' : null, pgn,
+    extra: JSON.stringify({ timeline: G.timeline, you: G.you, partnerHuman: G.partnerHuman, result: G.over }),
+  });
+  sendGames([data]);
+}
+// Games that could not be saved wait in this browser, each with the account that played it, and are sent when Bughouse is
+// opened again. The key in them stays the same, so the server keeps a game once.
+const UNSAVED_KEY = 'cb-bughouse-unsaved';
+const owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } }; // see src/pwa-head.html
+const unsaved = () => { try { return JSON.parse(localStorage.getItem(UNSAVED_KEY) || '[]'); } catch (e) { return []; } };
+const keepUnsaved = list => { try { if (list.length) localStorage.setItem(UNSAVED_KEY, JSON.stringify(list.slice(-10))); else localStorage.removeItem(UNSAVED_KEY); } catch (e) {} };
+async function sendGames(list, who = owner()) {
+  const box = $('b-save');
+  let why = null;
+  for (const data of list) {
+    let r = null;
+    try { r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: data, keepalive: data.length < 60000 }); } catch (e) {} // keepalive: see saveGameToServer in app.js
+    const rest = unsaved().filter(g => g.data !== data);
+    if (r && r.ok) { keepUnsaved(rest); continue; }
+    keepUnsaved([...rest, { who, data }]);
+    why = !r ? 'Check your internet connection.' : r.status === 401 ? 'You are logged out: <a href="/login?next=/bughouse">log in</a> and it will be saved.' : 'Something went wrong on the server.';
+  }
+  box.hidden = !why;
+  if (!why) return;
+  box.innerHTML = `Your game is not saved yet. ${why} <button id="b-save-again">Try again</button>`;
+  $('b-save-again').onclick = () => { box.hidden = true; sendGames(unsaved().filter(g => g.who === who).map(g => g.data), who); };
+}
+async function sendUnsaved() {
+  if (!unsaved().length) return;
   try {
-    const data = JSON.stringify({
-      variant: 'bughouse', start_fen: makeFen(startPos().toSetup()), moves: A.ucis, player_color: G.you, preset: null,
-      variety: $('b-level').value, result: res, termination: G.over.reason.slice(0, 60),
-      time_control: G.base ? `${G.base / 60000}+0` : null, opening: G.partnerHuman ? 'Both boards' : null, pgn,
-      extra: JSON.stringify({ timeline: G.timeline, you: G.you, partnerHuman: G.partnerHuman, result: G.over }),
-    });
-    await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: data, keepalive: data.length < 60000 }); // see saveGameToServer in app.js
-  } catch (e) { /* offline */ }
+    const r = await fetch('/api/me', { credentials: 'same-origin' }), me = r.ok ? (await r.json()).user : null;
+    if (me) sendGames(unsaved().filter(g => !g.who || g.who === String(me.id)).map(g => g.data), String(me.id));
+  } catch (e) {} // still no internet: next time
 }
 
 // ---------------------------------------------------------------- bots
@@ -620,6 +648,7 @@ function boot() {
     if (e.key === 'ArrowRight') $('rv-next').click();
   });
   $('b-resign').onclick = () => { if (G && !G.over && confirm('Resign for your team?')) finish('them', 'You resigned'); };
+  sendUnsaved();
   const rid = new URLSearchParams(location.search).get('review');
   newGame();
   if (rid) { G.over = { winnerTeam: null, reason: '' }; G.saved = true; }

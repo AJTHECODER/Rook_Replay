@@ -106,7 +106,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 #userbar[hidden], #ub-admin[hidden], #color-row[hidden], #opening-row[hidden], #autoflip-row[hidden] { display: none; }
 .pline { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
 .clock { font: 700 18px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 5px 9px; border-radius: 6px; background: var(--panel); color: var(--muted); min-width: 72px; text-align: center; }
-.clock.run { background: var(--text); color: #111; }
+.clock.run { background: var(--text); color: var(--bg); }
 .clock.low { background:var(--bad); color:var(--panel); }
 .clock[hidden], .rv[hidden], #review-wrap[hidden], #rv-nav[hidden], #ex-nav[hidden], #game-btns[hidden], #blind-bar[hidden] { display: none !important; }
 .bril, .tile .bril { display:inline-flex; align-items:center; justify-content:center; width:1.9em; height:1.9em; border-radius:50%; background:var(--good); color:#fff !important; font-weight:900; font-size:.66em !important; margin:0 !important; letter-spacing:-.05em; vertical-align:.15em; line-height:1; font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif; }
@@ -223,7 +223,7 @@ details.fold[open] > summary { margin-bottom:10px; }
     <button id="stop-book" hidden title="End the book line and play on against Stockfish">⏹ Stop book moves</button>
     <div class="coach-talk" id="coach-talk" hidden><div class="ct-av" id="ct-av"></div><div class="ct-bub"><div class="ct-name"><span id="ct-name"></span><span class="ct-rate" id="ct-rate" hidden></span><a href="/coach">Edit coach</a></div><div class="ct-say" id="ct-say"></div></div></div>
     <div class="pline"><div class="capline" id="cap-top"></div><div class="clock" id="clock-top" hidden></div></div>
-    <div class="bwrap"><div class="evbar" id="rv-evbar" hidden><i></i><span></span></div><div id="board" class="bd" aria-label="Chess board"></div></div>
+    <div class="bwrap"><div class="evbar" id="rv-evbar" hidden><i></i><span></span></div><div id="board" class="bd"></div></div>
     <div class="pline"><div class="capline" id="cap-bot"></div><div class="clock" id="clock-bot" hidden></div></div>
     <div class="under" id="game-btns">
       <button id="undo">Take back</button>

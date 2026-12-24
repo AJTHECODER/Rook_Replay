@@ -9,13 +9,14 @@ import { normalizeMove } from 'chessops/chess';
 import { setupPosition } from 'chessops/variant';
 import { CLASSES } from './review.js';
 import { countUse } from './count-use.js';
+import { pgnLetters } from './pgn-letters.js';
 
 const $ = id => document.getElementById(id);
 const ROLES = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn'];
 
 // ---------------------------------------------------------------- reading the game
 function readGame(text) {
-  const games = parsePgn(text);
+  const games = parsePgn(pgnLetters(text));
   if (!games.length) return { error: 'No game found. Paste a PGN with moves like 1. e4 e5 2. Nf3.' };
   const g = games[0], h = g.headers;
   const start = startingPosition(h);
@@ -33,7 +34,7 @@ function readGame(text) {
   }
   if (frames.length < 2) return { error: bad ? `I couldn’t read the move “${bad}”.` : 'That game has no moves.' };
   const name = k => { const v = (h.get(k) || '').trim(); return v && v !== '?' ? v : ''; };
-  return { frames, white: name('White') || 'White', black: name('Black') || 'Black', result: name('Result'), event: name('Event'), year: (name('Date') || '').slice(0, 4), bad };
+  return { frames, white: name('White') || 'White', black: name('Black') || 'Black', result: name('Result'), event: name('Event'), year: (/^\d{4}/.exec(name('Date')) || [''])[0], bad };
 }
 
 // A game handed over from a game review: positions plus each move's label and the evaluation.
