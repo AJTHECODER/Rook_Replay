@@ -46,6 +46,21 @@ export function pieceImg(color, role) {
   if (pieceSet === 'islands') return PIECES[c + role];
   return `/pieces/${pieceSet}/${c}${LETTER[role]}.svg`;
 }
+// Another set picked in the account menu: change the pieces that are on the page now. The page draws the next ones itself.
+function showPieceSet(name) {
+  const all = () => ['white', 'black'].flatMap(c => Object.keys(LETTER).map(r => pieceImg(c, r)));
+  const old = all(); setPieceSet(name);
+  const now = new Map(all().map((url, i) => [old[i], url]));
+  for (const el of document.querySelectorAll('img, [style*="background-image"]')) {
+    if (el.closest('#cb-nav')) continue;
+    const img = el.tagName === 'IMG', url = now.get(img ? el.getAttribute('src') : (el.style.backgroundImage.match(/^url\("(.*)"\)$/) || [])[1]);
+    if (!url) continue;
+    if (img) el.src = url; else el.style.backgroundImage = `url("${url}")`;
+  }
+  const credit = document.getElementById('piece-credit');
+  if (credit && credit.firstChild) credit.firstChild.textContent = `Pieces: ${PIECE_SETS[pieceSet].label} by ${PIECE_SETS[pieceSet].credit}${credit.children.length ? ' · ' : ''}`;
+}
+if (typeof window !== 'undefined') window.addEventListener('cb-piece-set', e => showPieceSet(e.detail));
 // Some piece sets don't say how big their pictures are, and Firefox then squashes them on a canvas: add a square size.
 export async function pieceSource(url) {
   if (url.startsWith('data:')) return url;

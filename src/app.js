@@ -3283,6 +3283,7 @@ function boot() {
   window.addEventListener('cb-board-theme', e => { if (THEMES[e.detail]) { settings.theme = e.detail; saveSettings(); applyTheme(); $('theme').value = e.detail; } });
   fillSelect($('pieces'), Object.fromEntries(Object.entries(PIECE_SETS).map(([k, v]) => [k, { label: v.label }])), currentPieceSet());
   $('pieces').onchange = e => { settings.pieces = e.target.value; saveSettings(); setPieceSet(settings.pieces); render(); renderPieceCredit(); };
+  window.addEventListener('cb-piece-set', e => { settings.pieces = e.detail; saveSettings(); $('pieces').value = e.detail; render(); renderPieceCredit(); });
   renderPieceCredit();
   { // the same day, night or automatic choice as the 🎨 menu (kept in cb-theme)
     let site = 'light'; try { site = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}

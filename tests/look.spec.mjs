@@ -56,6 +56,33 @@ test('the night colours can be turned on, and stay on', async ({ page }) => {
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(day);
 });
 
+for (const [who, width] of [['guest', 390], ['guest', 1280], ['player', 390], ['player', 1280]]) test(`a ${who} changes the pieces from the menu at ${width} px, and they stay`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 800 });
+  await (who === 'guest' ? asGuest(page) : newAccount(page));
+  for (const [path, set, label] of [['/board', 'merida', 'Merida'], ['/analysis', 'celtic', 'Celtic'], ['/puzzles', 'cburnett', 'Classic']]) {
+    await page.goto(path);
+    const pieces = page.locator('#board .pc');
+    await expect(pieces.first()).toBeVisible();
+    await page.locator('#nv-user').click();
+    await page.locator('#nv-colors-btn').click();
+    await page.getByRole('button', { name: `${label} pieces` }).click();
+    const all = () => pieces.evaluateAll((l, set) => l.length > 0 && l.every(p => p.style.backgroundImage.includes(`/pieces/${set}/`)), set);
+    await expect.poll(all, `${path}: changed at once`).toBe(true);
+    await page.reload();
+    await expect.poll(all, `${path}: the same after a refresh`).toBe(true);
+  }
+});
+
+test('Settings opens the choice of pieces, which lists every set', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/board');
+  const sets = await page.locator('#pieces option').evaluateAll(l => l.map(o => [o.value, o.textContent]));
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Change pieces and colours' }).click();
+  await expect(page.locator('#cb-nav [data-pieces="merida"]')).toBeVisible();
+  expect(await page.locator('#cb-nav [data-pieces]').evaluateAll(l => l.map(b => [b.dataset.pieces, b.title]))).toEqual(sets);
+});
+
 for (const width of [360, 390, 905]) test(`the menu bar fits a ${width} px wide screen`, async ({ page }) => {
   await page.setViewportSize({ width, height: 700 });
   await newAccount(page);
