@@ -282,7 +282,7 @@ async function send(action, body = {}) {
   playPremove();
   poll();
 }
-// The server can turn a move down, for example because a draw offer arrived at the same moment: try a pre-move
+// The server can turn a move down, for example when the connection drops: try a pre-move
 // again a few times. Pre-moves lined up after a move that wasn't played no longer make sense.
 function moveAnswered() {
   const m = sent; sent = null;
@@ -301,10 +301,10 @@ async function moveTo(from, to) {
 }
 function commit(n, premove) {
   // Show the move straight away, then confirm with the server.
-  const u = makeUci(n), ver = S.ver;
+  const u = makeUci(n), ver = S.ver, ply = S.moves.length;
   S.moves = S.moves.concat([u]); rebuild(); pick(selected); render(); beep(330, 0.06);
   sent = { plies: S.moves.length, premove, tries: premove && premove.tries || 0 };
-  send('move', { uci: u, ver });
+  send('move', { uci: u, ver, ply });
 }
 function askPromotion(c) {
   return new Promise(res => {
