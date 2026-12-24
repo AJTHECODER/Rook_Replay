@@ -1,5 +1,5 @@
 // CheckBlitz coach builder (/coach): design your coach, then play against it on the main page (/board?coach=<colour>).
-import { OPTIONS, PERSONALITIES, STYLES, TALK, DEFAULT_COACH, cleanCoach, loadCoach, saveCoachLocal, syncCoachFromServer, saveCoachToServer, coachSvg, coachLine } from './coach-avatar.js';
+import { OPTIONS, PERSONALITIES, STYLES, TALK, DEFAULT_COACH, cleanCoach, loadCoach, saveCoachLocal, syncCoachFromServer, saveCoachToServer, waitingCoach, coachSvg, coachLine } from './coach-avatar.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -76,17 +76,20 @@ function renderAll() { $('c-name').value = coach.name; renderPreview(); renderLo
 // ---------------------------------------------------------------- saving
 function changed() {
   coach = cleanCoach(coach);
-  saveCoachLocal(coach);
+  saveCoachLocal(coach, true);
   renderPreview();
   clearTimeout(saveTimer);
   $('pv-saved').textContent = 'Saving…';
   saveTimer = setTimeout(pushSave, 700);
 }
 async function pushSave() {
+  clearTimeout(saveTimer);
   const r = loggedIn === false ? 'guest' : await saveCoachToServer(coach);
   if (r === 'guest') loggedIn = false;
-  $('pv-saved').textContent = r === 'saved' ? '✓ Saved to your account' : r === 'guest' ? '✓ Saved on this device. Log in to keep your coach on all your devices.' : 'Saved on this device (couldn’t reach the server).';
+  $('pv-saved').textContent = r === 'saved' ? '✓ Saved to your account' : r === 'guest' ? '✓ Saved on this device. Log in to keep your coach on all your devices.' : 'Saved on this device, but not in your account yet. Trying again…';
+  if (r === 'error') { clearTimeout(saveTimer); saveTimer = setTimeout(pushSave, 8000); }
 }
+window.addEventListener('online', () => { if (waitingCoach()) pushSave(); });
 
 function randomLook() {
   const r = list => list[Math.floor(Math.random() * list.length)];
@@ -121,17 +124,19 @@ function boot() {
   $('pv-random').onclick = () => { randomLook(); changed(); renderLook(); };
   $('pv-reset').onclick = () => { if (!confirm('Start again with the default coach?')) return; coach = cleanCoach(JSON.parse(JSON.stringify(DEFAULT_COACH))); changed(); renderAll(); sayHello(); };
   $('pv-play').onclick = async () => {
-    clearTimeout(saveTimer); saveCoachLocal(coach);
+    clearTimeout(saveTimer); saveCoachLocal(coach, true);
     $('pv-play').disabled = true;
     if (loggedIn !== false) await saveCoachToServer(coach);
     location.href = '/board?coach=' + $('pv-color').value;
   };
   // A coach saved on another device replaces the one in this browser (unless this browser's is newer work).
-  syncCoachFromServer().then(c => {
+  const sync = () => syncCoachFromServer().then(c => {
+    if (c === undefined) { setTimeout(sync, 8000); return; } // no internet: this browser's coach must not replace the account's
     loggedIn = c !== null || loggedIn;
-    if (c) { coach = c; renderAll(); sayHello(); $('pv-saved').textContent = '✓ Saved to your account'; }
+    if (c) { coach = c; renderAll(); sayHello(); if (waitingCoach()) pushSave(); else $('pv-saved').textContent = '✓ Saved to your account'; }
     else fetch('/api/me', { credentials: 'same-origin' }).then(r => { loggedIn = r.ok; if (r.ok && loadCoach()) pushSave(); }).catch(() => {});
   });
+  sync();
   window.__coach = { get coach() { return coach; } };
 }
 document.addEventListener('DOMContentLoaded', boot);

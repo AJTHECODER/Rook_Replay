@@ -78,10 +78,13 @@ function startLesson(lesson, i = 0) {
   history.replaceState(null, '', '/lessons?l=' + L.id);
   if (!lessonOpen(L)) {
     S.busy = true; S.locked = true;
-    $('l-text').innerHTML = (tier === 'guest'
+    const needsPro = !lessonOpenFor(L, 'free'); // a free account is not enough for it
+    $('l-text').innerHTML = (tier === 'guest' && needsPro
+      ? proLockHtml('This lesson', 'Without Pro you get the basics and the first tactics and checkmate patterns, with a free account. New accounts get 7 days of Pro free. <a href="/login?signup=1">Sign up free</a>')
+      : tier === 'guest'
       ? `<div style="background:var(--good-bg);border:1px solid var(--good-line);border-radius:12px;padding:14px 16px;margin:6px 0">🔒 <b>Create a free account</b> to open this lesson and many more.<br><a href="/login?signup=1" style="display:inline-block;margin-top:10px;background:var(--go);color:var(--on-go);font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px">Sign up free</a></div>`
       : proLockHtml('This lesson', 'Free accounts get the basics and the first tactics and checkmate patterns. Pro opens every lesson.'));
-    setStatus('neutral', '🔒 ' + (tier === 'guest' ? 'Free account needed' : 'Pro lesson'));
+    setStatus('neutral', '🔒 ' + (needsPro ? 'Pro lesson' : 'Free account needed'));
     $('hintbox').hidden = true; $('b-hint').hidden = true;
   } else $('b-hint').hidden = false;
   renderList(); render();
@@ -297,7 +300,7 @@ function renderList() {
   for (const l of LESSONS) {
     if (l.group !== group) { group = l.group; html += `<div class="group">${esc(group)}</div>`; }
     const weak = l.puzzles && (themeVerdict(l.puzzles) || {}).kind === 'weak' ? '<span class="weak-tag" title="You find these puzzles hard. Practise them!">weak</span>' : '';
-    const lock = lessonOpen(l) ? '' : `<span class="lock" title="${tier === 'guest' ? 'Free account needed' : 'Pro lesson'}">${tier === 'guest' ? '🔒' : '⭐'}</span>`;
+    const lock = lessonOpen(l) ? '' : lessonOpenFor(l, 'free') ? '<span class="lock" title="Free account needed">🔒</span>' : '<span class="lock" title="Pro lesson">⭐</span>';
     html += `<button class="lesson${L && L.id === l.id ? ' on' : ''}${lock ? ' locked' : ''}" data-id="${l.id}"><span class="tick">${done[l.id] ? '✓' : ''}</span>${esc(l.title)}${lock}${weak}<span class="g">${l.exercises.length} ${l.exercises.length === 1 ? 'exercise' : 'exercises'}</span></button>`;
   }
   $('lesson-list').innerHTML = html;

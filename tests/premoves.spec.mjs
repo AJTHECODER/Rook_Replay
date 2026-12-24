@@ -142,3 +142,17 @@ test('friend: a pre-moved pawn becomes the piece you choose', async ({ page, fri
   await expect.poll(async () => (await (await page.request.get('/api/online/' + id)).json()).moves.at(-1)).toBe('a7b8n');
   await expect(queued(page)).toHaveCount(0);
 });
+
+test('friend: a move the connection lost is sent before the pre-move after it', async ({ page, friend }) => {
+  const { id } = await onlineGame(page, friend, ['e2e4', 'e7e5']);
+  await page.route('**/api/online/**', route => route.abort());
+  await tap(page, 'a2', 'a3');
+  await tap(page, 'h2', 'h3');
+  await page.waitForTimeout(3000); // a few tries that fail
+  const moves = async () => (await (await friend.request.get('/api/online/' + id)).json()).moves.slice(2);
+  expect(await moves()).toEqual([]);
+  await page.unroute('**/api/online/**');
+  await expect.poll(moves, { timeout: 30_000 }).toEqual(['a2a3']);
+  await reply(friend, id, 'a7a6');
+  await expect.poll(moves, { timeout: 30_000 }).toEqual(['a2a3', 'a7a6', 'h2h3']);
+});

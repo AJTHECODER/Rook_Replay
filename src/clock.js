@@ -98,7 +98,14 @@ function boot() {
   $('b-setup').onclick = openSetup;
   $('c-ok').onclick = apply;
   $('c-cancel').onclick = () => { $('setup').hidden = true; };
-  document.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); if (C.running !== null) tap(C.running); else tap(1); } });
+  // Space is a tap for the player whose clock runs. On a button or in a box it does what it does there. A button that was
+  // clicked lets go of the keyboard, so that Space is a tap again.
+  document.addEventListener('keydown', e => {
+    if (e.code !== 'Space' || !$('setup').hidden || e.target.closest('button, a, input')) return;
+    e.preventDefault(); if (e.repeat) return;
+    if (C.running !== null) tap(C.running); else tap(1);
+  });
+  document.addEventListener('click', e => { const b = e.detail && e.target.closest('button'); if (b) b.blur(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && C.running !== null && !C.paused && C.flag === null) keepAwake(true); });
   setInterval(tick, 50);
   window.__clock = { get C() { return C; }, tap, pause, reset, get cfg() { return cfg; } };

@@ -123,3 +123,34 @@ test('deleting a room calls off a team battle that hasn’t started', async ({ p
   await post(bob, `/api/rooms/${blue.id}/delete`);
   await expect(page.locator('#battle')).toContainText('Your room plays against another room');
 });
+
+test('a finished tournament keeps its winner, has no abort, and never goes over its limit', async ({ page, crowd }) => {
+  page.name = await newAccount(page);
+  const all = [page, ...await crowd(4)], { id } = await post(page, '/api/tournaments', { name: 'Small cup', minutes: 5, increment: 0, maxPlayers: 3 });
+  const joined = await Promise.all(all.slice(1).map(p => refused(p, `/api/tournaments/${id}/join`)));
+  expect(joined.filter(x => x === 0)).toHaveLength(2);
+  expect((await get(page, '/api/tournaments/' + id)).players).toHaveLength(3);
+  await post(page, `/api/tournaments/${id}/start`);
+  const { games } = await get(page, '/api/tournaments/' + id), at = name => all.find(p => p.name === name);
+  const [mine, begun] = games.filter(g => g.mine), other = g => at(g.white === page.name ? g.black : g.white);
+
+  // Before the first moves the button resigns, and says what that costs.
+  await page.goto('/play/' + mine.id);
+  await expect(page.locator('#b-resign')).toHaveText('Resign');
+  let asked = '';
+  page.once('dialog', d => { asked = d.message(); d.accept(); });
+  await page.locator('#b-resign').click();
+  await expect(page.locator('#over-text')).toHaveText('You lost. — Resignation');
+  expect(asked).toContain('counts as a loss in the tournament');
+
+  // A game that is still going when the tournament is ended doesn't change the result afterwards.
+  for (const [i, uci] of ['e2e4', 'e7e5'].entries()) { const p = at(i ? begun.black : begun.white); await post(p, `/api/online/${begun.id}/move`, { uci, ver: (await get(p, '/api/online/' + begun.id)).ver }); }
+  await post(page, `/api/tournaments/${id}/finish`);
+  const table = async () => (await get(page, '/api/tournaments/' + id)).standings.map(p => [p.name, p.pts, p.rank]), before = await table();
+  expect(before[0]).toEqual([other(mine).name, 1, 1]);
+  await post(other(begun), `/api/online/${begun.id}/resign`);
+  expect((await get(page, '/api/online/' + begun.id)).status).toBe('finished');
+  expect(await table()).toEqual(before);
+  await page.goto('/tournaments/' + id);
+  await expect(page.locator('#t-games')).toContainText('doesn’t count');
+});
