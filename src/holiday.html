@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17386b">
+<meta name="robots" content="noindex">
+<title>Holiday tournament · CheckBlitz</title>
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+/* A winter evening. The picture keeps its own colours by day and by night; everything below it uses the site's. */
+* { box-sizing:border-box; }
+body { margin:0; font:16px/1.45 var(--body); } h1, h2, p, ol { margin:0; }
+.winter { position:relative; overflow:hidden; padding:26px 16px 0; text-align:center; color:#fff; background:linear-gradient(#17386b, #33609f 40%, #8f8fc4 62%, #ffb9a0 74%, #7ab8d6 74.200%, #4f97bf); }
+.winter h1 { position:relative; z-index:2; font-size:clamp(34px, 6vw, 56px); }
+.snow { position:absolute; inset:0; pointer-events:none; } .snow i { position:absolute; top:-12px; border-radius:50%; background:#fff; opacity:.85; animation:fall linear infinite; }
+@keyframes fall { to { transform:translate(30px, 1100px); } }
+.box { position:relative; z-index:2; width:100%; max-width:440px; margin:12px auto 0; padding:16px 20px 20px; border-radius:24px; background:var(--panel); color:var(--text); box-shadow:0 6px 0 rgba(12,47,77,.3); }
+.box .big { font:800 25px/1.2 var(--head); text-wrap:balance; } .box p { margin-top:4px; text-wrap:pretty; }
+.box .btns { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:14px; }
+button:not(.mp-sq), .btn { font:inherit; font-weight:700; min-height:46px; padding:8px 18px; border-radius:99px; border:1px solid var(--line); background:var(--panel2); color:var(--text); text-decoration:none; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
+.box .btn.primary, .box button.primary { font-size:20px; padding:8px 30px; min-height:52px; } button:disabled { opacity:.55; cursor:default; }
+.box .oops { color:var(--bad); font-weight:700; } .box .oops:empty { display:none; }
+#pz { max-width:330px; margin:12px auto 0; } #pz-text { min-height:44px; margin-top:8px; font-size:15px; }
+.scene { position:relative; z-index:1; max-width:760px; margin:0 auto; } .scene svg { display:block; width:100%; height:auto; }
+main { max-width:760px; margin:0 auto; padding:26px 16px 10px; display:grid; gap:26px; } main h2 { font-size:24px; margin-bottom:8px; }
+.names { display:flex; flex-wrap:wrap; gap:8px; list-style:none; padding:0; } .names li { padding:5px 14px; border-radius:99px; background:var(--blue-bg); color:var(--blue-ink); font-weight:700; overflow-wrap:anywhere; } .names li.me { background:var(--sun); color:var(--on-sun); }
+.how { padding-left:22px; } .how li { padding:3px 0 3px 4px; } .how li::marker { font-weight:800; color:var(--accent); }
+table { width:100%; border-collapse:collapse; } th { text-align:left; font-size:14px; color:var(--muted); } th, td { padding:9px 8px; border-bottom:1px solid var(--line); } td.u { overflow-wrap:anywhere; font-weight:700; } td.u a { color:inherit; text-decoration:none; } td.u a:hover { text-decoration:underline; }
+.n { text-align:right; } td.pts { font:800 20px/1 var(--head); } tr.me td { background:var(--warn-bg); color:var(--warn-ink); }
+.pl { display:inline-block; min-width:28px; height:28px; line-height:28px; text-align:center; border-radius:99px; font-weight:800; } .pl.p1, .pl.p2, .pl.p3 { color:#0c2f4d; } .pl.p1 { background:#ffc93c; } .pl.p2 { background:#cfdbe6; } .pl.p3 { background:#e39a62; }
+.now { list-style:none; padding:0; } .now li { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+#owner { padding:16px 18px 18px; border-radius:20px; background:var(--panel); box-shadow:0 4px 0 var(--edge); }
+#owner form { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-top:12px; } #owner label { font-size:14px; font-weight:700; color:var(--muted); } #owner input, #owner select { display:block; width:100%; min-height:44px; margin-top:4px; }
+#owner .btns { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:10px; } #o-msg { margin-top:10px; min-height:22px; }
+[hidden] { display:none !important; }
+.winter:has(.scene[hidden]) { padding-bottom:34px; } .big span { display:inline-block; }
+@media (max-width:640px) { .winter { padding-top:16px; } .box { padding:14px 14px 18px; } .scene { width:calc(100% + 32px); margin-left:-16px; } }
+@media (prefers-reduced-motion:reduce) { .snow i { animation:none; top:var(--y); } }
+</style>
+</head>
+<body>
+<section class="winter">
+  <div class="snow" id="snow" aria-hidden="true"></div>
+  <h1>Holiday tournament</h1>
+  <div class="box"><div id="box" aria-live="polite"><p>Loading…</p></div><div id="pz-box" hidden><div id="pz"></div><p id="pz-text"></p><div class="btns" style="margin-top:4px"><button id="pz-next">Another puzzle</button><button id="rest">Take a break</button></div></div><p class="oops" id="oops" role="alert"></p></div>
+  <div class="scene" id="scene"></div>
+</section>
+<main>
+  <section id="names" hidden><h2 id="names-h"></h2><ul class="names" id="names-l"></ul></section>
+  <section id="table" hidden><h2>Standings</h2><table><thead><tr><th></th><th>Player</th><th class="n">Games</th><th class="n">Points</th></tr></thead><tbody id="rows"></tbody></table></section>
+  <section id="now" hidden><h2>Being played now</h2><ul class="now" id="now-l"></ul></section>
+  <section id="how" hidden><h2>How it works</h2><ol class="how"><li>When it starts, press <b>Find me a game</b>. You get the next player who is free.</li><li>A win is 1 point and a draw is ½. When your game ends, press <b>Next game</b>.</li><li>Play as many games as you like. The most points when the time is up wins.</li></ol></section>
+  <section id="owner" hidden><h2>Only you see this</h2><p id="o-text"></p>
+    <form id="o-form"><label>Day<input type="date" id="o-day" required></label><label>Start, your time<input type="time" id="o-time" required></label>
+      <label>Length<select id="o-len"><option value="60">1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option><option value="180">3 hours</option></select></label>
+      <label>Clock for each player<select id="o-clock"><option value="3+2">3 min + 2 sec a move</option><option value="5+0">5 minutes</option><option value="5+3">5 min + 3 sec a move</option><option value="10+0">10 minutes</option></select></label>
+      <div class="btns"><button class="primary" id="o-save"></button><button type="button" id="o-stop" hidden></button><button type="button" id="o-pic" hidden>The winner’s picture</button></div></form>
+    <p id="o-msg" role="status"></p></section>
+</main>
+<script>/*__APP__*/</script>
+</body>
+</html>

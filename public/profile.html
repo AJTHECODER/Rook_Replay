@@ -65,6 +65,8 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 #pp-form select, #pp-form textarea { width:100%; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; } #pp-form .ck { display:flex; gap:8px; align-items:center; color:var(--text); } #pp-form .row { margin:12px 0 8px; }
 .inv-dots { display:flex; gap:6px; margin-bottom:6px; } .inv-dots i { width:26px; height:8px; border-radius:4px; background:var(--line); } .inv-dots i.on { background:var(--accent); }
 .inv-row { display:flex; gap:8px; } .inv-row input { flex:1; min-width:0; background:var(--panel2); border:1px solid var(--line); color:inherit; border-radius:8px; padding:8px 10px; font-size:14px; }
+.gname { display:inline-block; vertical-align:middle; font-weight:800; max-width:230px; white-space:normal; overflow-wrap:anywhere; }
+.pen { font:inherit; font-size:14px; cursor:pointer; padding:8px; margin:-8px 0 -8px -8px; border:0; background:none; }
 </style>
 <script>
 // Site colours: day (default), night, or follow the device. Set from the 🎨 menu; saved in this browser.
@@ -231,6 +233,12 @@ button.primary:not(:disabled):active, .btn.primary:active { transform:translateY
 :focus-visible { outline:3px solid var(--hint); outline-offset:2px; }
 .card { border-radius:18px; box-shadow:0 4px 0 var(--edge); }
 .sq.last.light { background:var(--last-light); } .sq.last.dark { background:var(--last-dark); }
+/* Boards with a pattern. src/style.js puts the picked board on <html>; its colours are in BOARD_THEMES there. */
+html[data-board="deck"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><g fill='none' stroke='%237a4a1c' opacity='.4'><path d='M0 .8h60M0 30h60' stroke-width='1.8'/><path d='M0 9q18-5 34 0t26-1M0 21q10 4 26 1t34 1M0 40q14 4 30 0t30 1M0 51q20-5 36 0t24-1' opacity='.55'/><ellipse cx='44' cy='15' rx='5' ry='2.200' opacity='.6'/></g><path d='M4 15v.1M4 45v.1' stroke='%237a4a1c' stroke-width='2.800' stroke-linecap='round' opacity='.4'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><g fill='none' stroke='%232e0f06' opacity='.42'><path d='M0 .8h60M0 30h60' stroke-width='1.8'/><path d='M0 9q18-5 34 0t26-1M0 21q10 4 26 1t34 1M0 40q14 4 30 0t30 1M0 51q20-5 36 0t24-1' opacity='.55'/><ellipse cx='44' cy='15' rx='5' ry='2.200' opacity='.6'/></g><path d='M4 15v.1M4 45v.1' stroke='%232e0f06' stroke-width='2.800' stroke-linecap='round' opacity='.42'/></svg>"); --last-light:#ffd84a; --last-dark:#f0a92b; }
+html[data-board="beach"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M7 9v.1M22 5v.1M41 12v.1M54 6v.1M13 25v.1M31 21v.1M50 28v.1M6 41v.1M24 38v.1M43 44v.1M55 51v.1M16 54v.1M34 55v.1' stroke='%23b98a45' stroke-width='2' stroke-linecap='round' opacity='.45'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M-2 13q8-7 16 0t16 0 16 0 16 0M-10 31q8-7 16 0t16 0 16 0 16 0 16 0M-2 49q8-7 16 0t16 0 16 0 16 0' fill='none' stroke='%23fff' stroke-width='2' opacity='.28'/></svg>"); }
+html[data-board="storm"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M8 44h34a8 8 0 0 0 1-16 12 12 0 0 0-23-3 9.500 9.500 0 0 0-12 19z' fill='%23fff' opacity='.5'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M12 4 7 16M30 2l-5 12M50 6l-5 12M20 24l-5 12M40 22l-5 12M57 28l-5 12M9 44 4 56M30 42l-5 12M48 44l-5 12' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' opacity='.2'/></svg>"); }
+html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:not(.dark, .d, .check) { background-image:var(--sq-light); }
+html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:is(.dark, .d):not(.check) { background-image:var(--sq-dark); }
 /* Move ratings are little flags. */
 .badge[style*="background"], .mvb[style*="background"], .sq .sq-rate, .bril, .tile .bril { border-radius:0; border-left:3px solid #123a5c; color:#0b2338 !important; padding:0 9px 0 5px; clip-path:polygon(0 0,100% 0,82% 50%,100% 100%,0 100%); box-shadow:none; }
 .badge[style*="background"] { min-width:26px; height:19px; }
@@ -297,6 +305,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
 #cb-nav .clr-row button.on, #cb-nav .clr-sw button.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
 #cb-nav .clr-sw { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; padding:4px 8px 8px; }
 #cb-nav .clr-sw button { width:100%; aspect-ratio:1; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; display:block; }
+#cb-nav .clr-pc button { aspect-ratio:1; background:var(--panel2); padding:3px; } #cb-nav .clr-pc img { display:block; width:100%; height:100%; }
 #cb-nav .clr-sw i { display:block; width:50%; height:50%; float:left; }
 #cb-nav [hidden] { display:none !important; }
 /* School or Just play. */
@@ -312,10 +321,6 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   #cb-nav .nv-user { min-width:44px; min-height:44px; justify-content:center; }
 }
 @media (max-width: 420px) { #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) span { display:none; } }
-.nv-pro { display:none; }
-}
-/* Big enough for a thumb. */
-@media (max-width: 1050px) { #cb-nav #nv-colors-btn, #cb-nav .nv-user, @media (max-width: 380px) { #cb-nav #ub-streak { display:none !important; } }
 .nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
@@ -327,6 +332,8 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
         <button class="nv-top nv-user" id="nv-user" aria-label="Account"><span class="nv-face">👤<i class="nv-dot" id="nv-dot" hidden></i></span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
         <div class="nv-dd">
           <a href="/login?signup=1" id="nv-login" hidden><span class="ic">👋</span><span><b>Sign up free or log in</b><span class="d">Save your games and rating</span></span></a>
+          <button id="nv-colors-btn" aria-expanded="false"><span class="ic">🎨</span><span><b>Pieces and colours</b><span class="d">The pieces, the board, day or night</span></span></button>
+          <div id="nv-colors-dd" hidden></div>
           <div id="nv-member" hidden>
           <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
           <a href="/friends"><span class="ic">👥</span><span><b>Friends</b><span class="d" id="ub-friends-d">Your friends and requests</span></span></a>
@@ -337,8 +344,6 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
           <a href="/settings"><span class="ic">⚙️</span><span><b>Settings</b></span></a>
           <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
           </div>
-          <button id="nv-colors-btn" aria-expanded="false"><span class="ic">🎨</span><span><b>Colours</b></span></button>
-          <div id="nv-colors-dd" hidden></div>
           <a href="#" class="install-app" hidden><span class="ic">📲</span><span><b>Install as an app</b></span></a>
           <button id="ub-logout" hidden><span class="ic">🚪</span><span><b>Log out</b></span></button>
         </div>
@@ -351,7 +356,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on neither side, such as the profile, keep the side the player was on last.
-  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/story","/ladder","/challenge","/bughouse","/play","/rooms","/tournaments","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/room\//, '/rooms/'), side = null, best = 0;
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database","/report"],"play":["/playing","/board","/find-my-elo","/story","/legends","/ladder","/challenge","/bughouse","/play","/rooms","/tournaments","/holiday","/clock","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/leaderboard","/leagues","/game-of-the-week","/gif"]}, here = path.replace(/^\/room\//, '/rooms/'), side = null, best = 0;
   // The board also opens games that belong to School: a coach, a stop on the school map, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
@@ -359,6 +364,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
     var n = p === path + q ? 1e3 : here === p || here.indexOf(p + '/') === 0 ? p.length : 0;
     if (n > best) { best = n; side = id; }
   });
+  try { localStorage.setItem('cb-first-puzzle', '1'); } catch (e) {} // no longer new here: see src/first-puzzle.js
   try { if (side) localStorage.setItem('cb-side', side); else side = localStorage.getItem('cb-side'); } catch (e) {}
   var to = nav.querySelector('[data-to="' + side + '"]');
   if (path === '/') nav.querySelector('.nv-switch').hidden = true; // the page itself is the choice
@@ -464,19 +470,26 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   window.cbShowRecovery = showRecovery; // the Settings page makes codes too
 
   // ---- 🎨 colours: site theme + board colours (the board list matches BOARD_THEMES in src/style.js)
-  var BOARDS = [['islands','#e3f5f1','#4fb0bf','Islands'],['green','#eeeed2','#769656','Green'],['brown','#f0d9b5','#b58863','Brown'],['blue','#dee3e6','#8ca2ad','Blue'],['grey','#e3e3e3','#a3a3a3','Grey'],
+  var BOARDS = [['islands','#e3f5f1','#4fb0bf','Islands'],['deck','#f2d6a2','#8a4f2d','Ship deck'],['beach','#fdf1d6','#35a3b3','Beach'],['storm','#d5dcee','#6674a8','Storm'],['green','#eeeed2','#769656','Green'],['brown','#f0d9b5','#b58863','Brown'],['blue','#dee3e6','#8ca2ad','Blue'],['grey','#e3e3e3','#a3a3a3','Grey'],
     ['purple','#ece4f7','#9f87c4','Purple'],['coral','#f6e4d8','#d58a6e','Coral'],['night','#a5adb8','#4f5966','Night'],['sand','#f3e6c4','#c9a46b','Sand'],
     ['wood','#e9cc9e','#a5703f','Wood'],['ocean','#d8eaf4','#4f8db8','Ocean'],['mint','#e4f4ea','#6fae8f','Mint'],['rose','#f6dfe5','#c47a8e','Rose'],['contrast','#ffffff','#5e5e5e','High contrast']];
+  // The piece sets, as in PIECE_SETS in src/style.js.
+  var PIECES = [['islands','Islands'],['pirates','Pirates'],['reef','Reef'],['origami','Origami'],['cburnett','Classic'],['merida','Merida'],['chessnut','Chessnut'],['fantasy','Fantasy'],['spatial','Spatial'],['celtic','Celtic'],['shapes','Shapes'],
+    ['papercut','Papercut'],['totoy','Totoy'],['firi','Firi'],['rhosgfx','Pixel art'],['kiwen-suwi','Kiwen Suwi']];
   function readSet() { try { return JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}; } catch (e) { return {}; } }
   function drawColors() {
     var site = 'light'; try { site = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}
     var board = readSet().theme || 'islands';
     var dd = document.getElementById('nv-colors-dd');
-    dd.innerHTML = '<div class="clr-h">Site</div><div class="clr-row">'
-      + [['light', '☀️ Day'], ['dark', '🌙 Night'], ['auto', '📱 Auto']].map(function (o) { return '<button type="button" data-site="' + o[0] + '" class="' + (site === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
+    var pieces = readSet().pieces || 'islands', focus = dd.contains(document.activeElement) && document.activeElement.title;
+    dd.innerHTML = '<div class="clr-h">Pieces</div><div class="clr-sw clr-pc">'
+      + PIECES.map(function (p) { return '<button type="button" title="' + p[1] + '" aria-label="' + p[1] + ' pieces" aria-pressed="' + (pieces === p[0]) + '" data-pieces="' + p[0] + '" class="' + (pieces === p[0] ? 'on' : '') + '"><img src="/pieces/' + p[0] + '/wN.svg" width="40" height="40" alt=""></button>'; }).join('')
       + '</div><div class="clr-h">Board</div><div class="clr-sw">'
-      + BOARDS.map(function (b) { return '<button type="button" title="' + b[3] + '" data-board="' + b[0] + '" class="' + (board === b[0] ? 'on' : '') + '"><i style="background:' + b[1] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[1] + '"></i></button>'; }).join('')
+      + BOARDS.map(function (b) { return '<button type="button" title="' + b[3] + '" aria-label="' + b[3] + ' board" aria-pressed="' + (board === b[0]) + '" data-board="' + b[0] + '" class="' + (board === b[0] ? 'on' : '') + '"><i style="background:' + b[1] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[1] + '"></i></button>'; }).join('')
+      + '</div><div class="clr-h">Site</div><div class="clr-row">'
+      + [['light', '☀️ Day'], ['dark', '🌙 Night'], ['auto', '📱 Auto']].map(function (o) { return '<button type="button" data-site="' + o[0] + '" class="' + (site === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
       + '</div>';
+    if (focus) dd.querySelector('[title="' + focus + '"]').focus();
   }
   document.getElementById('nv-colors-btn').addEventListener('click', function () {
     var dd = document.getElementById('nv-colors-dd'); dd.hidden = !dd.hidden; this.setAttribute('aria-expanded', !dd.hidden); drawColors();
@@ -489,6 +502,11 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
       document.documentElement.setAttribute('data-theme', t);
       var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#fffaf0' : '#0c2f4d');
     }
+    if (b.dataset.pieces) {
+      var sp = readSet(); sp.pieces = b.dataset.pieces;
+      try { localStorage.setItem('rook-replay-settings', JSON.stringify(sp)); } catch (er) {}
+      window.dispatchEvent(new CustomEvent('cb-piece-set', { detail: b.dataset.pieces })); // src/style.js changes the pieces on the page
+    }
     if (b.dataset.board) {
       var st = readSet(); st.theme = b.dataset.board;
       try { localStorage.setItem('rook-replay-settings', JSON.stringify(st)); } catch (er) {}
@@ -498,6 +516,8 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
     }
     drawColors();
   });
+  // Settings has a button for this too.
+  window.cbPickPieces = function () { openMenu(true); drawColors(); document.getElementById('nv-colors-dd').hidden = false; document.getElementById('nv-colors-btn').setAttribute('aria-expanded', true); document.getElementById('nv-colors-btn').focus(); };
   if (document.body.dataset.app === 'main') return;
   api('/api/me').then(function (d) {
     setup(d.user);
@@ -518,7 +538,7 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
 <div class="wrap">
   <header>
     <h1>Profile</h1>
-    
+    <a class="btn" id="year-link" href="/year" hidden></a>
   </header>
   <section class="card"><div class="pf-top"><div class="avatar" id="pf-av">?</div><div><div class="pf-name" id="pf-name">Loading…</div><div class="pf-sub" id="pf-sub"></div></div></div>
     <div class="people" id="pf-people" hidden>
@@ -552,6 +572,20 @@ body:has(> #cb-nav):not(:has(.choose, .shelf, #school, #story))::after { content
   <section class="card"><h2>Best wins</h2><div class="scroll"><table class="tbl"><tbody id="pf-wins"></tbody></table></div></section>
   <section class="card"><h2>Recent games</h2><div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>Variant</th><th>Result</th><th>vs</th><th>Moves</th><th></th></tr></thead><tbody id="pf-games"></tbody></table></div></section>
 </div>
+<script>var RenameGame=(()=>{var c=Object.defineProperty;var u=Object.getOwnPropertyDescriptor;var m=Object.getOwnPropertyNames;var b=Object.prototype.hasOwnProperty;var x=(r,t)=>{for(var n in t)c(r,n,{get:t[n],enumerable:!0})},y=(r,t,n,e)=>{if(t&&typeof t=="object"||typeof t=="function")for(let o of m(t))!b.call(r,o)&&o!==n&&c(r,o,{get:()=>t[o],enumerable:!(e=u(t,o))||e.enumerable});return r};var v=r=>y(c({},"__esModule",{value:!0}),r);var k={};x(k,{GAME_NAME_MAX:()=>f,renameGame:()=>w});var f=50,h=`.rg { width:min(420px, calc(100vw - 24px)); box-sizing:border-box; border:1px solid var(--line); border-radius:18px; padding:18px; background:var(--panel); color:var(--text); font:15px/1.4 var(--body); }
+.rg::backdrop { background:rgba(0,0,0,.55); }
+.rg h2 { margin:0 0 10px; font-size:20px; color:var(--text); }
+.rg input { width:100%; box-sizing:border-box; font-size:16px; padding:10px 12px; }
+.rg .rg-msg { color:var(--bad); font-size:14px; margin-top:8px; } .rg .rg-msg:empty { display:none; }
+.rg .rg-hint { color:var(--muted); font-size:13px; margin-top:8px; }
+.rg .rg-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+.rg button { font:inherit; font-weight:700; padding:9px 16px; border-radius:99px; border:1px solid var(--line); background:var(--panel2); color:var(--text); cursor:pointer; }
+.rg button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); }`;function w(r,t,n){let e=document.createElement("dialog");e.className="rg",e.setAttribute("aria-labelledby","rg-title"),e.innerHTML=`<style>${h}</style><form><h2 id="rg-title">Name this game</h2>
+    <input maxlength="50" aria-label="Name of the game" placeholder="My brilliant game" autocomplete="off">
+    <div class="rg-msg" role="alert"></div>
+    <div class="rg-hint">Only you see this name, unless you share the game with a link.</div>
+    <div class="rg-row"><button class="primary" type="submit">Save</button><button type="button" data-a="normal">Use the normal name</button><button type="button" data-a="cancel">Cancel</button></div></form>`;let o=e.querySelector("input"),l=e.querySelector(".rg-msg"),s=e.querySelector("[data-a=normal]");o.value=t||"",s.hidden=!t,t||(s.style.display="none");let d=async i=>{let p=e.querySelectorAll("button");l.textContent="";for(let a of p)a.disabled=!0;try{let a=await fetch(`/api/games/${r}/name`,{method:"PUT",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({name:i})}),g=await a.json().catch(()=>({}));if(a.ok){e.close(),n(g.name);return}l.textContent=g.error||"Could not save the name. Please try again."}catch{l.textContent="Could not reach the server. Please try again."}for(let a of p)a.disabled=!1};e.querySelector("form").onsubmit=i=>{i.preventDefault(),o.value.trim()?d(o.value):t?d(""):l.textContent="Please type a name."},s.onclick=()=>d(""),e.querySelector("[data-a=cancel]").onclick=()=>e.close(),e.addEventListener("keydown",i=>i.stopPropagation()),e.addEventListener("close",()=>e.remove()),document.body.appendChild(e),e.showModal(),o.focus(),o.select()}return v(k);})();
+</script>
 <script>
 // Every move label, in review order, with the review's own symbols and colours.
 const MOVE_KINDS = [['brilliant', 'Brilliant', '!!', '#b79cff'], ['great', 'Great', '!', '#5fc9e8'], ['speculative', 'Speculative', '🎲', '#f29fc8'], ['best', 'Best', '★', '#45c49a'], ['excellent', 'Excellent', '✓', '#8ddcb4'],
@@ -627,6 +661,11 @@ function showPeople(name, relation) {
   };
   draw();
 }
+// "Your year in chess" is on the player's own profile in December and January.
+function showYear() {
+  const t = new Date(), m = t.getMonth(); if (m !== 11 && m !== 0) return;
+  $('year-link').textContent = `🎆 Your ${t.getFullYear() - (m ? 0 : 1)} in chess`; $('year-link').hidden = false;
+}
 async function showInvite() {
   try {
     const r = await fetch('/api/invites', { credentials: 'same-origin' }); if (!r.ok) return;
@@ -651,7 +690,7 @@ async function showInvite() {
 }
 (async () => {
   let name = new URLSearchParams(location.search).get('u');
-  if (!name) { showInvite(); showFeature(); }
+  if (!name) { showYear(); showInvite(); showFeature(); }
   if (!name) { const r = await fetch('/api/me', { credentials: 'same-origin' }); if (r.status === 401) { location.href = '/login'; return; } name = (await r.json()).user.username; }
   const r = await fetch('/api/profile/' + encodeURIComponent(name) + '?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' });
   let reviewed = new Set();
@@ -686,10 +725,20 @@ async function showInvite() {
   $('pf-bcount').textContent = `· ${P.badges.length} of ${P.badgeTotal}`;
   $('pf-badges').innerHTML = P.badges.map(b => `<span class="bdg" title="${esc(b.desc)}">${b.icon}<b>${esc(b.name)}</b></span>`).join('') || '<span class="muted">No badges yet.</span>';
   $('pf-vr').innerHTML = P.variantRatings.map(v => `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><b>${v.rating}${v.provisional ? '?' : ''}</b></td><td>${v.games}</td><td>${v.peak || '—'}</td></tr>`).join('') || '<tr><td class="muted" colspan="4">No variant games yet.</td></tr>';
-  $('pf-wins').innerHTML = P.bestWins.map(w => `<tr><td>🏆 Beat <b>${w.opp === 3200 ? 'Stockfish Max' : 'Stockfish ' + w.opp}</b></td><td class="muted">${day(w.t)}</td><td>${P.me ? rvBtn('/board?review=' + w.id, w.id) : ''}</td></tr>`).join('') || '<tr><td class="muted">No rated wins yet.</td></tr>';
-  $('pf-games').innerHTML = P.recent.map(g => `<tr><td>${day(g.created_at)}</td><td>${esc(VARIANTS[g.variant] || g.variant)}</td>
+  const nameLine = g => g.name ? `<span class="gname">${esc(g.name)}</span><br>` : '';
+  const pen = g => P.me ? `<button class="pen" data-name="${g.id}" title="Name this game" aria-label="${g.name ? 'Rename ' + esc(g.name) : 'Name this game'}">✏️</button>` : '';
+  const drawGames = () => {
+  $('pf-wins').innerHTML = P.bestWins.map(w => `<tr><td>${pen(w)}${nameLine(w)}🏆 Beat <b>${w.opp === 3200 ? 'Stockfish Max' : 'Stockfish ' + w.opp}</b></td><td class="muted">${day(w.t)}</td><td>${P.me ? rvBtn('/board?review=' + w.id, w.id) : ''}</td></tr>`).join('') || '<tr><td class="muted">No rated wins yet.</td></tr>';
+  $('pf-games').innerHTML = P.recent.map(g => `<tr><td>${day(g.created_at)}</td><td>${pen(g)}${nameLine(g)}${esc(VARIANTS[g.variant] || g.variant)}</td>
     <td class="res ${g.result}">${g.result === 'win' ? 'Won' : g.result === 'loss' ? 'Lost' : 'Draw'}</td><td>${esc(g.variant === 'bughouse' ? 'Stockfish team' : g.opponent ? '👥 ' + g.opponent : bot(g.preset))}</td><td>${Math.ceil(g.ply_count / 2)}</td>
     <td>${g.share ? `<a class="btn" href="/g/${g.share}">Replay</a>` : g.id ? rvBtn((g.variant === 'bughouse' ? '/bughouse?review=' : '/board?review=') + g.id, g.id) : ''}</td></tr>`).join('') || '<tr><td class="muted" colspan="6">No games yet.</td></tr>';
+  };
+  drawGames();
+  $('pf-wins').onclick = $('pf-games').onclick = e => {
+    const b = e.target.closest('[data-name]'); if (!b) return;
+    const same = [...P.bestWins, ...P.recent].filter(g => g.id === +b.dataset.name); // a game can be in both lists
+    RenameGame.renameGame(same[0].id, same[0].name, name => { for (const g of same) g.name = name; drawGames(); });
+  };
 })();
 </script>
 </body>

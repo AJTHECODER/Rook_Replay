@@ -5,17 +5,17 @@ import { parseUci } from 'chessops/util';
 import { countUse } from './count-use.js';
 import { pieceImg, pieceSource, readSettings, BOARD_THEMES } from './style.js';
 
-const SITE = 'checkblitz.com';
-const W = 1080, H = 1350, X = 90, B = 900, Y = 236, SQ = B / 8;
+export const SITE = 'checkblitz.com', W = 1080, H = 1350; // the year picture (src/year-card.js) uses these too
+const X = 90, B = 900, Y = 236, SQ = B / 8;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-const loadImage = async src => {
+export const loadImage = async src => {
   const im = new Image();
   im.src = src;
   try { await im.decode(); return im; } catch (e) { return null; }
 };
 // The largest font (up to `size`) that fits the text in `room`; very long text is cut short.
-function write(g, text, x, y, room, weight, size, min = 26) {
+export function write(g, text, x, y, room, weight, size, min = 26) {
   for (; ; size -= 2) {
     g.font = `${weight} ${size}px ${FONT}`;
     if (g.measureText(text).width <= room || size <= min) break;
@@ -103,13 +103,14 @@ const CSS = `
 
 // Opens the picture with ways to send or keep it. addAccuracy: called if the player asks for their accuracy when
 // the game has not been reviewed yet.
-export function openWinCard(w, { addAccuracy = null } = {}) {
+// draw, text, title and name: for another picture in the same box (src/holiday.js).
+export function openWinCard(w, { addAccuracy = null, draw = drawWinCard, text = winText, title = 'Share this win', name = 'checkblitz-win.png' } = {}) {
   if (document.querySelector('.wc-back')) return;
   if (!document.getElementById('wc-css')) { const s = document.createElement('style'); s.id = 'wc-css'; s.textContent = CSS; document.head.appendChild(s); }
   const back = document.createElement('div'), opener = document.activeElement;
   back.className = 'wc-back';
   back.innerHTML = `<div class="wc" role="dialog" aria-modal="true" aria-labelledby="wc-title">
-    <div class="wc-top"><b id="wc-title">Share this win</b><button type="button" data-a="close" aria-label="Close">✕</button></div>
+    <div class="wc-top"><b id="wc-title">${title}</b><button type="button" data-a="close" aria-label="Close">✕</button></div>
     <img class="wc-pic" alt="">
     <label hidden><input type="checkbox" checked> Show my accuracy</label>
     <div class="wc-acts"><button type="button" class="primary" data-a="share" disabled hidden>Share…</button><button type="button" data-a="save" disabled>Save picture</button>
@@ -118,7 +119,7 @@ export function openWinCard(w, { addAccuracy = null } = {}) {
   const $ = s => back.querySelector(s), btn = a => $(`[data-a="${a}"]`), pic = $('.wc-pic'), tick = $('label input'), say = t => { $('.wc-msg').textContent = t; };
   let blob = null, url = null, turn = 0, used = false;
   const count = () => { if (!used) { used = true; countUse('win-picture'); } }; // once, however often it is shared or saved
-  const file = () => new File([blob], 'checkblitz-win.png', { type: 'image/png' });
+  const file = () => new File([blob], name, { type: 'image/png' });
   $('label').hidden = w.accuracy == null;
   btn('accuracy').hidden = w.accuracy != null || !addAccuracy;
 
@@ -127,14 +128,14 @@ export function openWinCard(w, { addAccuracy = null } = {}) {
     const mine = ++turn;
     for (const a of ['share', 'save', 'copy']) btn(a).disabled = true;
     try {
-      const canvas = await drawWinCard(tick.checked ? w : { ...w, accuracy: null });
+      const canvas = await draw(tick.checked ? w : { ...w, accuracy: null });
       const made = await new Promise(res => canvas.toBlob(res, 'image/png'));
       if (mine !== turn) return;
       if (!made) throw new Error('no picture');
       blob = made;
       if (url) URL.revokeObjectURL(url);
       url = pic.src = URL.createObjectURL(blob);
-      pic.alt = `The final position. ${winText(w, tick.checked)}`;
+      pic.alt = `${draw === drawWinCard ? 'The final position. ' : ''}${text(w, tick.checked)}`;
       btn('share').hidden = !(navigator.canShare && navigator.canShare({ files: [file()] }));
       btn('copy').hidden = !(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write);
       for (const a of ['share', 'save', 'copy']) btn(a).disabled = false;
@@ -161,11 +162,11 @@ export function openWinCard(w, { addAccuracy = null } = {}) {
   btn('close').onclick = close;
   btn('accuracy').onclick = () => { close(); addAccuracy(); };
   btn('share').onclick = async () => {
-    try { await navigator.share({ files: [file()], text: winText(w, tick.checked) }); count(); }
+    try { await navigator.share({ files: [file()], text: text(w, tick.checked) }); count(); }
     catch (e) { if (!e || e.name !== 'AbortError') say('Sharing did not work here. You can save the picture instead.'); }
   };
   btn('save').onclick = () => {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'checkblitz-win.png';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     count();

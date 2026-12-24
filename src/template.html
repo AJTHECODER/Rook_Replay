@@ -149,6 +149,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 .rv-notes-wrap { position: relative; } #rv-notes-status { position: absolute; right: 8px; bottom: 6px; font-size: 11px; }
 .card-btn { display:block; margin-top:8px; width:100%; padding:10px 12px; border-radius:10px; border:0; background:var(--good); color:var(--on-accent); font-weight:800; cursor:pointer; }
 .rv-gif { margin: 8px 0; } .rv-gif button { width: 100%; }
+#rv-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0 0 10px; } #rv-name[hidden] { display: none; } #rv-name b { font-size: 18px; overflow-wrap: anywhere; } #rv-name b:empty { display: none; }
 #rv-tools { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; } #rv-share-out { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 #rv-share-out input { flex: 1; min-width: 160px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
 .sq.pre::before { content: ""; position: absolute; inset: 0; background: rgba(122,63,242, .42); z-index: 0; pointer-events: none; }
@@ -269,6 +270,7 @@ details.fold[open] > summary { margin-bottom:10px; }
   <aside>
     <section class="card" id="review-wrap" hidden>
       <h2>Game review</h2>
+      <div id="rv-name" hidden><b id="rv-name-text"></b><button id="rv-rename" type="button" class="link"></button></div>
       <div id="rv-progress-wrap"><div class="muted" id="rv-progress-text">Analysing…</div><div class="progress"><i id="rv-progress"></i></div></div>
       <div class="rv" id="rv-summary" hidden>
         <div class="rv-acc"><div><b id="rv-acc-you">–</b><span id="rv-acc-you-l">Your accuracy</span></div><div><b id="rv-acc-sf">–</b><span id="rv-acc-sf-l">Stockfish accuracy</span></div></div>
@@ -315,7 +317,7 @@ details.fold[open] > summary { margin-bottom:10px; }
       <label class="check-row"><input type="checkbox" id="show-eval"> Show evaluation &amp; top lines <span class="muted" style="font-size:12px">(makes a game against a bot unrated; hidden again at the start of each game)</span></label>
     </details>
     <details class="card fold" id="fold-board">
-      <summary><h2>🎨 Board, sound &amp; review settings</h2></summary>
+      <summary><h2>🎨 Pieces, board, sound &amp; review</h2></summary>
       <div class="row"><label for="site-theme">Site</label><select id="site-theme"></select></div>
       <div class="row"><label for="theme">Colours</label><select id="theme"></select></div>
       <div class="row"><label for="pieces">Pieces</label><select id="pieces"></select></div>
