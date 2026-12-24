@@ -157,8 +157,8 @@ export async function checkPuzzle(fen, ask, tell = () => {}) {
   }
   return done(line, 'win');
 }
-const winning = l => l.mate > 0 || l.cp >= WINNING;
-const hopeless = l => l.mate < 0 || l.cp <= NOT_WINNING;
+export const winning = l => l.mate > 0 || l.cp >= WINNING;
+export const hopeless = l => l.mate < 0 || l.cp <= NOT_WINNING;
 const makeSanThenPlay = (pos, m) => { const s = makeSan(pos, m); pos.play(m); return s; };
 const tooClose = (pos, first, l) => { const m = fromEngine(pos, l.uci); return no(pos, `${makeSan(pos, first)} is best, but ${makeSan(pos, m)} is almost as good.`, 'Change the position so that the other move clearly doesn’t work.', [first, m]); };
 const others = (pos, first, ask, lines, ms) => ask(makeFen(pos.toSetup()), { lines, ms, only: legalMoves(pos).filter(m => m.from !== first.from || m.to !== first.to).map(m => engineUci(pos, m)) });

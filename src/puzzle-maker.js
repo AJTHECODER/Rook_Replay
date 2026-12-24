@@ -8,12 +8,13 @@ import { Board } from './school-board.js';
 import { esc } from './school-drill.js';
 import { pieceImg } from './style.js';
 import { checkPuzzle, readPosition, taskText } from './puzzle-check.js';
+import { findPuzzle, keyOf, positionsOf } from './puzzle-find.js';
 import { browserEngine } from './puzzle-engine.js';
 
 const $ = id => document.getElementById(id), panel = $('panel'), el = $('board'), KEY = 'cb-puzzle-draft';
 const KINGS = '4k3/8/8/8/8/8/8/4K3 w - - 0 1', LETTER = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
 // exact: the position's whole text when it came from a game, until a piece is moved (it knows about castling and en passant).
-const S = { board: null, turn: 'white', exact: null, tool: 'wQ', title: '', result: null, editing: false };
+const S = { board: null, turn: 'white', exact: null, tool: 'wQ', title: '', result: null, editing: false, from: '' }; // from: the game an automatic puzzle was found in
 const bd = Board(el, { onMove() {} }); // it only shows the pieces; the pointer events below do the editing
 let member = false;
 
@@ -36,10 +37,10 @@ function load(fen) {
   const r = parseFen(fen); if (r.isErr) return false;
   S.board = r.value.board.clone(); S.turn = r.value.turn; S.exact = fen; return true;
 }
-const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ fen: fenNow(), title: S.title, result: S.result })); } catch (e) {} };
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ fen: fenNow(), title: S.title, result: S.result, from: S.from })); } catch (e) {} };
 const draw = (arrows = []) => { bd.set({ board: S.board, turn: S.turn }, S.turn === 'black'); bd.arrows(arrows); };
 const editing = on => { S.editing = on; el.classList.toggle('fixed', !on); };
-function changed() { S.exact = null; S.result = null; keep(); draw(); }
+function changed() { S.exact = null; S.result = null; S.from = ''; keep(); draw(); }
 
 const piece = k => ({ color: k[0] === 'w' ? 'white' : 'black', role: LETTER[k[1]] });
 const tell = text => { if ($('say')) $('say').textContent = text; };
@@ -92,7 +93,7 @@ el.addEventListener('click', e => { const c = e.target.closest('.sq'); if (S.edi
 function editScreen() {
   editing(true); draw();
   const buttons = [...'KQRBNP'].map(l => 'w' + l).concat([...'KQRBNP'].map(l => 'b' + l));
-  panel.innerHTML = `<div class="pal" role="group" aria-label="Pieces">${buttons.map(k => { const p = piece(k); return `<button type="button" data-tool="${k}" aria-label="${p.color} ${p.role}"><img alt="" draggable="false" src="${pieceImg(p.color, p.role)}"></button>`; }).join('')}</div>
+  panel.innerHTML = `<button type="button" class="wide auto" data-a="auto">✨ Make one for me</button><div class="pal" role="group" aria-label="Pieces">${buttons.map(k => { const p = piece(k); return `<button type="button" data-tool="${k}" aria-label="${p.color} ${p.role}"><img alt="" draggable="false" src="${pieceImg(p.color, p.role)}"></button>`; }).join('')}</div>
     <div class="tools"><button type="button" data-tool="x">Remove</button><button type="button" data-a="clear">Start again</button></div>
     <p class="muted small">Pick a piece, then tap the board. You can also drag pieces.</p>
     <p class="say bad" id="say" role="status"></p>
@@ -127,6 +128,36 @@ async function check() {
     if (r.ok) { S.result = r; keep(); goodScreen(); } else problem(r.problem, r.tip, r.arrows);
   } catch (e) { if (my === run) problem('The checker didn’t work this time.', 'Check your internet connection and try again.', []); }
 }
+// "Make one for me": the player's own newest games first, then famous games (all of them for visitors).
+const SEEN = 'cb-puzzle-seen', OWN_GAMES = 5, FAMOUS_GAMES = 12;
+const dateOf = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+async function* gamesToSearch() {
+  if (member) {
+    let own = []; try { own = (await api('/api/games')).games.filter(g => g.variant === 'standard' && g.ply_count > 8).slice(0, OWN_GAMES); } catch (e) {}
+    for (const g of own) { let game; try { game = (await api('/api/games/' + g.id)).game; } catch (e) { continue; } yield { from: `your game on ${dateOf(g.created_at)}`, look: 'Looking through your games…', positions: () => positionsOf(game.start_fen, game.moves) }; }
+  }
+  const all = await api('/data/famous.json');
+  for (let i = 0; i < FAMOUS_GAMES; i++) { const g = all[Math.floor(Math.random() * all.length)]; yield { from: `${g.white} against ${g.black}, ${g.year}`, look: 'Looking through famous games…', positions: () => positionsOf(null, g.moves.split(' ')) }; }
+}
+async function auto() {
+  const my = ++run; editing(false);
+  panel.innerHTML = '<h2>Making a puzzle for you</h2><p id="step"></p><div class="wait" aria-hidden="true"><i></i></div><p class="muted small">This can take a minute or two.</p><button type="button" data-a="stop">Stop</button>';
+  engine = engine || browserEngine();
+  let seen = []; try { seen = JSON.parse(localStorage.getItem(SEEN) || '[]'); if (!Array.isArray(seen)) seen = []; } catch (e) {}
+  const ask = async (f, o) => { if (my !== run) throw new Error('stopped'); return engine.ask(f, o); };
+  try {
+    for await (const g of gamesToSearch()) {
+      if (my !== run) return;
+      $('step').textContent = g.look;
+      const r = await findPuzzle(g.positions(), ask, new Set(seen));
+      if (my !== run) return;
+      if (!r) continue;
+      try { localStorage.setItem(SEEN, JSON.stringify([...seen, keyOf(r.fen)].slice(-200))); } catch (e) {}
+      load(r.fen); S.result = r; S.from = g.from; S.title = ''; keep(); goodScreen(); return;
+    }
+    problem('No good moment turned up this time.', 'Try again, or put the pieces on the board yourself.', []);
+  } catch (e) { if (my === run) problem('The puzzle finder didn’t work this time.', 'Check your internet connection and try again.', []); }
+}
 function problem(text, tip, arrows) {
   editing(false); draw(arrows);
   panel.innerHTML = `<h2>Not a puzzle yet</h2><p>${esc(text)}</p>${tip ? `<p class="muted">${esc(tip)}</p>` : ''}<button type="button" class="primary" data-a="edit">Change the board</button>`;
@@ -139,11 +170,11 @@ function answerText(r) {
 }
 function goodScreen() {
   const r = S.result; editing(false); draw([r.moves[0].slice(0, 4)]);
-  panel.innerHTML = `<h2 class="good">It works!</h2><p>${esc(taskText(S.turn, r.goal, r.n))}. There is one clear answer:</p><p class="answer">${esc(answerText(r))}</p>
+  panel.innerHTML = `<h2 class="good">It works!</h2><p>${esc(taskText(S.turn, r.goal, r.n))}. There is one clear answer:</p><p class="answer">${esc(answerText(r))}</p>${S.from ? `<p class="muted small">From ${esc(S.from)}.</p>` : ''}
     <form id="f"><label for="title">Give it a name</label><input class="wide" id="title" maxlength="50" autocomplete="off" placeholder="Can you solve this?" value="${esc(S.title)}">
     <p class="say bad" id="say" role="alert"></p>
     ${member ? '' : '<p class="muted small">You need a free account to send a puzzle. Yours is kept here while you make one.</p>'}
-    <div class="row">${member ? '<button class="primary" type="submit">Get the link</button>' : '<a class="btn primary" href="/login?signup=1&next=/puzzle-maker">Sign up or log in</a>'}<button type="button" data-a="edit">Change the board</button></div></form>`;
+    <div class="row">${member ? '<button class="primary" type="submit">Get the link</button>' : '<a class="btn primary" href="/login?signup=1&next=/puzzle-maker">Sign up or log in</a>'}${S.from ? '<button type="button" data-a="auto">Another one</button>' : ''}<button type="button" data-a="edit">Change the board</button></div></form>`;
   $('title').oninput = e => { S.title = e.target.value; keep(); };
   $('f').onsubmit = async e => {
     e.preventDefault(); if (!member) return;
@@ -176,7 +207,7 @@ async function gamesScreen() {
   panel.innerHTML = `<h2>Pick a game</h2><p class="muted">One moment…</p>${back}`;
   let games; try { games = (await api('/api/games')).games.filter(g => g.variant === 'standard' && g.ply_count > 1); } catch (e) { panel.innerHTML = `<h2>Pick a game</h2><p>${esc(e.message)}</p>${back}`; return; }
   const name = g => g.name || `${{ win: 'Won', loss: 'Lost', draw: 'Drew' }[g.result] || 'Played'} against ${g.opponent || (/^e\d+$/.test(g.preset || '') ? 'the ' + g.preset.slice(1) + ' bot' : 'a bot')}`;
-  panel.innerHTML = `<h2>Pick a game</h2>${games.length ? `<div class="games">${games.map(g => `<button type="button" data-game="${g.id}">${esc(name(g))}<span>${esc(new Date(g.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}</span></button>`).join('')}</div>` : '<p>You have no finished games of normal chess yet.</p>'}${back}`;
+  panel.innerHTML = `<h2>Pick a game</h2>${games.length ? `<div class="games">${games.map(g => `<button type="button" data-game="${g.id}">${esc(name(g))}<span>${esc(dateOf(g.created_at))}</span></button>`).join('')}</div>` : '<p>You have no finished games of normal chess yet.</p>'}${back}`;
 }
 async function pickScreen(id) {
   let g; try { g = (await api('/api/games/' + id)).game; } catch (e) { return problem(e.message, '', []); }
@@ -188,7 +219,7 @@ async function pickScreen(id) {
   const slider = panel.querySelector('input'), show = i => { at = Math.max(0, Math.min(all.length - 1, i)); slider.value = at; bd.set(all[at], g.player_color === 'black'); bd.arrows([]); $('who').textContent = `${all[at].turn === 'white' ? 'White' : 'Black'} plays next.`; };
   slider.oninput = () => show(+slider.value);
   for (const b of panel.querySelectorAll('[data-by]')) b.onclick = () => show(at + +b.dataset.by);
-  $('use').onclick = () => { load(makeFen(all[at].toSetup())); S.result = null; keep(); editScreen(); };
+  $('use').onclick = () => { load(makeFen(all[at].toSetup())); S.result = null; S.from = ''; keep(); editScreen(); };
   show(at);
 }
 
@@ -214,17 +245,18 @@ panel.addEventListener('click', e => {
   else if (b.dataset.turn) { if (S.turn !== b.dataset.turn) { S.turn = b.dataset.turn; changed(); marks(); } }
   else if (b.dataset.game) pickScreen(b.dataset.game);
   else if (b.dataset.a === 'check') check();
+  else if (b.dataset.a === 'auto') auto();
   else if (b.dataset.a === 'games') gamesScreen();
   else if (b.dataset.a === 'edit') editScreen();
   else if (b.dataset.a === 'stop') { run++; engine.stop(); editScreen(); }
-  else if (b.dataset.a === 'clear' || b.dataset.a === 'new') { load(KINGS); S.exact = null; S.title = ''; S.result = null; keep(); editScreen(); }
+  else if (b.dataset.a === 'clear' || b.dataset.a === 'new') { load(KINGS); S.exact = null; S.title = ''; S.result = null; S.from = ''; keep(); editScreen(); }
 });
 
 (async () => {
   try { await api('/api/player-puzzles'); member = true; } catch (e) { member = e.status !== 401 && member; }
   let d = null; try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
   if (!d || typeof d.fen !== 'string' || !load(d.fen) || S.board.white.intersect(S.board.king).size() !== 1 || S.board.black.intersect(S.board.king).size() !== 1) { load(KINGS); S.exact = null; d = null; }
-  if (d) { S.title = String(d.title || '').slice(0, 50); S.result = d.result && d.result.ok ? d.result : null; }
+  if (d) { S.title = String(d.title || '').slice(0, 50); S.result = d.result && d.result.ok ? d.result : null; S.from = S.result ? String(d.from || '').slice(0, 120) : ''; }
   if (S.result) goodScreen(); else editScreen();
   mine();
 })();

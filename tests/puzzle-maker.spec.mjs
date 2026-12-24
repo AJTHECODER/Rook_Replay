@@ -110,6 +110,32 @@ test('a position from one of your games', async ({ page }) => {
   await expect(panel(page)).toContainText('1… Qh4#');
 });
 
+const LEGAL = ['e2e4', 'e7e5', 'g1f3', 'd7d6', 'f1c4', 'c8g4', 'b1c3', 'g7g6', 'f3e5', 'g4d1', 'c4f7', 'e8e7', 'c3d5'];
+test('“Make one for me” finds a puzzle in your own game, ready to send', async ({ page }) => {
+  test.slow();
+  await newAccount(page);
+  await post(page, '/api/games', { variant: 'standard', start_fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', moves: LEGAL, player_color: 'white', preset: 'e400', result: 'win', termination: 'Checkmate' });
+  await page.goto('/puzzle-maker');
+  await page.getByRole('button', { name: 'Make one for me' }).click();
+  await expect(panel(page)).toContainText('It works!', { timeout: 100_000 });
+  await expect(panel(page)).toContainText('From your game on');
+  await expect(page.getByRole('button', { name: 'Another one' })).toBeVisible();
+  await page.getByRole('button', { name: 'Get the link' }).click();
+  await expect(panel(page)).toContainText('Your puzzle is ready');
+});
+
+test('“Make one for me” uses a famous game for a visitor, and can be stopped', async ({ page }) => {
+  test.slow();
+  await page.route('**/data/famous.json', route => route.fulfill({ json: [{ white: 'Legall', black: 'Saint Brie', year: 1750, moves: 'e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6 Nxe5 Bxd1 Bxf7+ Ke7 Nd5#' }] }));
+  await page.goto('/puzzle-maker');
+  const auto = page.getByRole('button', { name: 'Make one for me' });
+  await auto.click();
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await auto.click();
+  await expect(panel(page)).toContainText('It works!', { timeout: 100_000 });
+  await expect(panel(page)).toContainText('From Legall against Saint Brie, 1750.');
+});
+
 test('the server refuses bad puzzles and bad names, and only the maker can delete', async ({ page, friend }) => {
   await newAccount(page); await newAccount(friend);
   const bad = async more => (await page.request.post('/api/player-puzzles', { data: { ...PUZZLE, ...more } })).status();
