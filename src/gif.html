@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#fffaf0">
-<title>Chess game to GIF maker · CheckBlitz</title>
+<title>Chess video and GIF maker · CheckBlitz</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
 * { box-sizing:border-box; }
@@ -19,16 +19,21 @@ textarea { width:100%; min-height:150px; background:var(--panel2); border:1px so
 label { display:block; font-size:13px; color:var(--muted); margin-bottom:3px; }
 select, input[type=number] { width:100%; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:7px 8px; font-size:14px; }
 .chk { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--text); margin:0; }
-button.go { margin-top:12px; width:100%; background:var(--go); color:var(--on-go); border:0; border-radius:99px; padding:11px; font-size:16px; font-weight:800; cursor:pointer; }
+button.go { margin-top:12px; width:100%; background:var(--go); color:var(--on-go); border:0; border-radius:99px; padding:11px; font:800 17px var(--head); cursor:pointer; }
 button.go:disabled { opacity:.6; cursor:default; }
-.out { text-align:center; } .out img { max-width:100%; border-radius:8px; background:#111; }
+.out { text-align:center; } .out canvas, .out img, .out video { display:block; margin:0 auto; width:100%; max-width:min(100%, calc(78vh * .5625)); height:auto; border-radius:14px; }
+.out.post canvas, .out.post img, .out.post video { max-width:min(100%, calc(78vh * .8)); } canvas { cursor:pointer; } #film-card { scroll-margin-top:64px; }
+.play { display:flex; align-items:center; gap:10px; max-width:440px; margin:10px auto 0; } .play button { width:44px; height:44px; flex:none; border:0; border-radius:50%; background:var(--accent); color:var(--on-accent); font-size:16px; cursor:pointer; } .play input { flex:1; min-width:0; }
+.shapes { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .shape { display:flex; align-items:center; gap:10px; margin:0; padding:9px 11px; border:2px solid var(--line); border-radius:12px; color:var(--text); cursor:pointer; line-height:1.25; }
+.shape input { position:absolute; opacity:0; } .shape:has(:checked) { border-color:var(--accent); background:var(--panel2); } .shape:has(:focus-visible) { outline:3px solid var(--hint); } .shape b, .shape small { display:block; } .shape b { font-size:16px; } .shape i { flex:none; width:26px; height:32px; border-radius:5px; background:var(--accent); } .shape i.tall { width:20px; height:36px; }
+.wide { grid-column:1 / -1; } .gifrow { display:grid; grid-template-columns:1fr 1fr; gap:10px; align-items:center; margin-top:12px; } .gifrow .go { margin:0; } button.second { background:var(--panel2); color:var(--text); border:1px solid var(--line); } #stop { margin-top:8px; min-height:40px; }
 .dl { display:flex; gap:8px; justify-content:center; margin-top:10px; flex-wrap:wrap; }
 .dl a, .dl button { text-decoration:none; background:var(--go); color:var(--on-go); font-weight:800; border:0; border-radius:99px; padding:9px 16px; font-size:15px; cursor:pointer; }
 .dl button { background:var(--panel2); color:var(--text); border:1px solid var(--line); }
 .msg { margin-top:8px; font-size:14px; } .bad { color:var(--bad); } .muted { color:var(--muted); } .small { font-size:13px; }
 .bar { height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; margin-top:10px; } .bar i { display:block; height:100%; width:0; background:var(--accent); }
 .rvbox { background:var(--panel2); border:1px solid var(--line); border-radius:9px; padding:10px; } .rvt { font-size:15px; }
-select:disabled, input:disabled + * { opacity:.5; } select:disabled { opacity:.5; }
+select:disabled, .chk:has(:disabled) { opacity:.5; }
 .mg { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 10px; border-radius:9px; background:var(--panel2); margin-bottom:6px; text-decoration:none; color:var(--text); }
 .mg > :first-child { min-width:0; } .mg, .rvt, #info { overflow-wrap:anywhere; }
 .mgb { display:flex; gap:6px; flex-shrink:0; } .go2, .plain { font-weight:700; white-space:nowrap; font-size:13px; border-radius:8px; padding:6px 9px; cursor:pointer; text-decoration:none; }
@@ -39,8 +44,8 @@ select:disabled, input:disabled + * { opacity:.5; } select:disabled { opacity:.5
 </head>
 <body>
 <div class="wrap">
-  <h1>🎞️ Chess GIF maker</h1>
-  <p class="intro">Turn any chess game into an animated GIF to share. Pick one of your own games to add move labels (brilliant, great, book…) and an evaluation bar, or paste any PGN.</p>
+  <h1>🎞️ Chess video and GIF maker</h1>
+  <p class="intro">Turn any chess game into a sharp video for Shorts, Reels and WhatsApp, or into a GIF. Pick one of your own games to add move labels (brilliant, great, book…) and an evaluation bar, or paste any PGN.</p>
   <div class="layout">
     <div class="card">
       <h2>1. Your game</h2>
@@ -54,9 +59,14 @@ select:disabled, input:disabled + * { opacity:.5; } select:disabled { opacity:.5
       <div class="msg muted small" id="info"></div>
       </div>
       <h2 style="margin-top:14px">2. How it looks</h2>
+      <div id="choices">
+      <div class="shapes" role="radiogroup" aria-label="Shape">
+        <label class="shape"><input type="radio" name="shape" value="tall" checked><i class="tall"></i><span><b>Tall</b><small>Shorts, Reels, TikTok</small></span></label>
+        <label class="shape"><input type="radio" name="shape" value="post"><i></i><span><b>Post</b><small>Instagram, WhatsApp</small></span></label>
+      </div>
       <div class="opts">
-        <div><label for="size">Size</label><select id="size"><option value="320">Tiny (320 px)</option><option value="480">Small (480 px)</option><option value="720" selected>Medium (720 px)</option><option value="1080">Large (1080 px, sharpest)</option></select></div>
-        <div><label for="speed">Time per move</label><select id="speed"><option value="500">0.5 seconds</option><option value="800" selected>0.8 seconds</option><option value="1200">1.2 seconds</option><option value="2000">2 seconds</option></select></div>
+        <div><label for="speed">Time per move</label><select id="speed"><option value="500">0.5 seconds</option><option value="800">0.8 seconds</option><option value="1200" selected>1.2 seconds</option><option value="2000">2 seconds</option></select></div>
+        <div><label for="night">Background</label><select id="night"><option value="day" selected>Day</option><option value="night">Night</option></select></div>
         <div><label for="from">From move</label><input id="from" type="number" min="0" value="0"></div>
         <div><label for="to">To move (0 = end)</label><input id="to" type="number" min="0" value="0"></div>
         <label class="chk"><input type="checkbox" id="flip"> Black at the bottom</label>
@@ -64,27 +74,41 @@ select:disabled, input:disabled + * { opacity:.5; } select:disabled { opacity:.5
         <label class="chk"><input type="checkbox" id="coords" checked> Show coordinates</label>
         <label class="chk"><input type="checkbox" id="last" checked> Highlight the last move</label>
         <label class="chk"><input type="checkbox" id="smooth" checked> Smooth moves (pieces slide)</label>
-        <div><label for="labels">Move labels</label><select id="labels"><option value="all" selected>All moves (best, book, brilliant…)</option><option value="key">Only the big ones (brilliant, great, book, mistakes)</option><option value="off">Off</option></select></div>
         <label class="chk"><input type="checkbox" id="evalbar" checked> Evaluation bar</label>
+        <div class="wide"><label for="labels">Move labels</label><select id="labels"><option value="all" selected>All moves (best, book, brilliant…)</option><option value="key">Only the big ones (brilliant, great, book, mistakes)</option><option value="off">Off</option></select></div>
       </div>
-      <p class="muted small" id="rv-need" style="margin:8px 0 0">Move labels and the evaluation bar need a reviewed game: choose <b>With review</b> on one of your games, or press <b>🎞️ Make a GIF of this game</b> in any game review.</p>
-      <button class="go" id="make">Make GIF</button>
-      <div class="bar" id="bar" hidden><i id="bar-i"></i></div>
-      <div class="msg" id="msg"></div>
+      </div>
+      <p class="muted small" id="rv-need" style="margin:8px 0 0">Move labels and the evaluation bar need a reviewed game: choose <b>With review</b> on one of your games, or press <b>🎞️ Make a video or GIF of this game</b> in any game review.</p>
     </div>
     <div>
-      <div class="card out">
-        <h2>3. Your GIF</h2>
-        <div id="result"><p class="muted">Your GIF will appear here.</p></div>
+      <div class="card out" id="film-card">
+        <h2>3. <span id="step3">Preview</span></h2>
+        <div id="preview">
+          <p class="small" id="example" hidden>This is an example. Paste a game or pick one of yours.</p>
+          <canvas id="stage" role="img" aria-label="Preview"></canvas>
+          <div class="play"><button type="button" id="play" aria-label="Play">▶</button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Place in the game"><span class="small muted" id="clock"></span></div>
+        </div>
+        <div id="result" hidden>
+          <div id="made"></div>
+          <div class="dl"><a id="dl">⬇ Download</a><button type="button" id="share" hidden>Share or save</button><button type="button" id="again">Back to the preview</button></div>
+          <div class="muted small" id="facts" style="margin-top:6px"></div>
+        </div>
+        <div id="video-row"><button type="button" class="go" id="make-video">Make video (MP4)</button>
+        <p class="muted small" style="margin:6px 0 0">The sharpest choice, and what Shorts, Reels and WhatsApp want.</p></div>
+        <p class="small" id="no-video" style="margin:6px 0 0" hidden>This browser can’t make videos. Use a newer Chrome or Safari, or make a GIF.</p>
+        <div class="gifrow"><button type="button" class="go second" id="make">Make GIF</button><select id="size" aria-label="Size of the GIF"><option value="480">Small (480 px)</option><option value="720">Medium (720 px)</option><option value="1080" selected>Large (1080 px, sharpest)</option></select></div>
+        <div class="bar" id="bar" hidden><i id="bar-i"></i></div>
+        <div class="msg" id="msg" role="status"></div>
+        <button type="button" class="plain" id="stop" hidden>Stop</button>
       </div>
       <div class="card">
         <h2>Your games</h2>
-        <p class="muted small" style="margin:0 0 8px"><b>With review:</b> Stockfish checks the game first, so the GIF gets move labels and the evaluation bar. <b>Without review:</b> just the moves, straight away.</p>
+        <p class="muted small" style="margin:0 0 8px"><b>With review:</b> Stockfish checks the game first, so you get move labels and the evaluation bar. <b>Without review:</b> just the moves, straight away.</p>
         <div id="my-games"><p class="muted small">Loading…</p></div>
       </div>
     </div>
   </div>
-  <p class="muted small">GIFs are made on your own device; nothing is uploaded. A small “checkblitz.com” mark is added in the corner. “With review” counts as one of your daily reviews on a free account; “Without review” doesn’t.</p>
+  <p class="muted small">Videos and GIFs are made on your own device; nothing is uploaded. “checkblitz.com” is written on them. “With review” counts as one of your daily reviews on a free account; “Without review” doesn’t.</p>
 </div>
 <script>/*__APP__*/</script>
 </body>
