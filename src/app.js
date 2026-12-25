@@ -2002,7 +2002,7 @@ function pgnFor(g) {
     else if (i === 0) body += `${h.moveNumber}... `;
     body += h.san + ' ';
   });
-  return headers.map(([k, v]) => `[${k} "${v}"]`).join('\n') + '\n\n' + (body + res).trim() + '\n';
+  return headers.map(([k, v]) => `[${k} "${String(v).replace(/["\\]/g, '\\$&')}"]`).join('\n') + '\n\n' + (body + res).trim() + '\n';
 }
 function pgnText() {
   if (exploring()) {
@@ -2264,7 +2264,7 @@ function gamesFromPgn(text) {
     const h = game.headers;
     const names = { white: h.get('White') && h.get('White') !== '?' ? h.get('White') : 'White', black: h.get('Black') && h.get('Black') !== '?' ? h.get('Black') : 'Black' };
     const date = (h.get('UTCDate') || h.get('Date') || '').replace(/\?/g, '').replace(/\.+$/, '');
-    const event = [h.get('Event') && h.get('Event') !== '?' ? h.get('Event') : '', date.slice(0, 4)].filter(Boolean).join(' ');
+    const event = [h.get('Event') && h.get('Event') !== '?' ? h.get('Event') : '', (h.get('Event') || '').includes(date.slice(0, 4)) ? '' : date.slice(0, 4)].filter(Boolean).join(' ');
     const result = ['1-0', '0-1', '1/2-1/2'].includes(h.get('Result')) ? h.get('Result') : null;
     const start = startingPosition(h);
     if (start.isErr) { out.push({ names, event, error: 'this variant or starting position is not supported' }); continue; }
@@ -2876,7 +2876,7 @@ async function startReview(g, opts = {}) {
   const headless = !!opts.headless;
   if (!headless) {
     const q = await useQuota('review', reviewRef(g));
-    if (!q.ok) { winAfterReview = false; flash(limitHtml('review', q), true, 12000); return; }
+    if (!q.ok) { winAfterReview = false; flash(limitHtml('review', q), true, 60000); return; }
   }
   if (!headless) { cancelBackgroundReview(); clearPremoves(); stopEngines(); thinking = false; clearSelection(); hintMove = null; }
   const rules = VARIANTS[g.variant].rules;

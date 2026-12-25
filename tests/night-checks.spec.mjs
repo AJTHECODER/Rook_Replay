@@ -252,3 +252,36 @@ test('the patterns and traps open when the server never answers', async ({ page 
     await expect(page.locator('[data-pick]').first()).toBeVisible({ timeout: 12_000 });
   }
 });
+
+// ---------------------------------------------------------------- check 7
+test('limits hold when everything is sent at once: passwords and free reviews', async ({ page, browserName }) => {
+  serverOnly(browserName);
+  await newAccount(page, { free: true });
+  const used = await Promise.all(Array.from({ length: 15 }, (_, i) => page.request.post('/api/quota', { data: { kind: 'review', ref: 'r' + i } })));
+  expect(used.filter(r => r.ok()).length).toBe(5);
+  const tries = await Promise.all(Array.from({ length: 16 }, () => page.request.post('/api/recovery', { data: { password: 'not this one' } })));
+  expect(tries.filter(r => r.status() === 403).length).toBeLessThanOrEqual(10);
+  expect((await page.request.post('/api/recovery', { data: { password: PASSWORD } })).status()).toBe(429);
+  expect((await page.request.get('/api/profile/%E0%A4%A')).status()).toBe(404);
+});
+
+test('dates and results in a text are no phone number', async () => {
+  const { roomTextProblem } = await import('../src/text-check.js');
+  for (const ok of ['Blitz 2024.12.24', 'My last games: 1-0 0-1 1-0 1-0', '24.12.2026']) expect(roomTextProblem(ok), ok).toBeNull();
+  for (const no of ['call 98765 43210', '2024.12.24.55.66.77', '98-76-54-32-10']) expect(roomTextProblem(no), no).toBeTruthy();
+});
+
+test('an unsent room message is not shown to the next player on the same computer', async ({ page }) => {
+  await newAccount(page);
+  const { id } = await post(page, '/api/rooms', { name: 'Shared desk', expires: Date.now() + 864e5 });
+  await page.goto('/rooms/' + id);
+  await page.evaluate(() => sessionStorage.setItem('cb-room-draft', JSON.stringify({ at: location.pathname, who: 'someone else', text: 'Not for you' })));
+  await page.reload();
+  await expect(page.locator('#r-name')).toHaveText('Shared desk');
+  await expect(page.locator('#say')).toHaveValue('');
+});
+
+test('a visitor who reports a shared game sends its address along', async ({ page }) => {
+  await page.goto('/contact?topic=other&about=%2Fg%2FabcDEF1234');
+  await expect(page.locator('#cf-msg')).toHaveValue(/About .*\/g\/abcDEF1234/);
+});

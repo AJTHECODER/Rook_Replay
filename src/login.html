@@ -125,6 +125,7 @@ if (next) {
     [/^\/(school|learning)/, 'A free account saves your place in Training.'],
     [/^\/pro/, 'A free account gives you more puzzles and game reviews.'],
   ];
+  if (params.get('signup')) WHY.push([/^\/(puzzles|board|endgames|ladder|mates|traps|games|won-game|learn|story|vision|quests|passport)\b/, 'A free account saves your games and your rating.']); // these open without one too
   $('why').textContent = (WHY.find(([re]) => re.test(next)) || [, 'You need a free account to open that page.'])[1];
   $('why').hidden = false; $('sub').hidden = true;
   // They picked a side on the opening page: looking around without an account goes there too.
@@ -172,7 +173,14 @@ function showCode(code, isNew) {
   $('rc-copy').onclick = async () => { try { await navigator.clipboard.writeText(code); $('rc-copy').textContent = 'Copied ✓'; } catch (e) {} };
   $('rc-done').onclick = goOn;
 }
-$('f-forgot').onsubmit = e => { e.preventDefault(); post('/api/recover', { username: $('r-user').value, code: $('r-code').value, password: $('r-pass').value }, e.target); };
+// The same for a new password: if the answer got lost, the code is used up and the password may be the new one already.
+let lostRecover = false;
+$('f-forgot').onsubmit = async e => {
+  e.preventDefault();
+  await post('/api/recover', { username: $('r-user').value, code: $('r-code').value, password: $('r-pass').value }, e.target);
+  if (/^Network problem/.test($('msg').textContent)) lostRecover = true;
+  else if (lostRecover && /don.t match/.test($('msg').textContent)) $('msg').textContent = 'Your password may already be changed from your last try. Press “Log in” and use the new password. Then make a new recovery code in Settings.';
+};
 $('f-login').onsubmit = e => { e.preventDefault(); post('/api/login', { username: $('l-user').value, password: $('l-pass').value }, e.target); };
 $('f-signup').onsubmit = e => { e.preventDefault(); signup(e.target); };
 </script>

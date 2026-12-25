@@ -113,16 +113,13 @@ function sameOrigin(request) {
 // Asks for the password again before a sensitive change. Ten wrong tries lock these changes for a while, so a device left
 // logged in can't be used to guess the password. Returns an error response, or null if it's right.
 async function confirmPassword(env, userId, password, wrong) {
-  const u = await env.DB.prepare('SELECT password_hash, password_salt, failed_logins, locked_until FROM users WHERE id = ?').bind(userId).first();
-  const t = now();
-  if (u.locked_until && u.locked_until > t) return err('Too many attempts. Try again in a few minutes.', 429);
-  if (await checkPassword(password, u.password_hash, u.password_salt)) {
-    if (u.failed_logins) await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?').bind(userId).run();
-    return null;
-  }
-  const fails = u.failed_logins + 1, lock = fails >= MAX_FAILED;
-  await env.DB.prepare('UPDATE users SET failed_logins = ?, locked_until = ? WHERE id = ?').bind(lock ? 0 : fails, lock ? t + LOCK_MINUTES * 60000 : null, userId).run();
-  return err(wrong, 403);
+  // The try is counted before the password is looked at, so many at the same moment don't get past the limit.
+  const t = now(), key = 'p:' + userId, [tries] = await countTry(env, [key], t, LOCK_MINUTES * 60000);
+  if (tries > MAX_FAILED) { await uncount(env, [key], t); return err('Too many attempts. Try again in a few minutes.', 429); }
+  const u = await env.DB.prepare('SELECT password_hash, password_salt FROM users WHERE id = ?').bind(userId).first();
+  if (!(await checkPassword(password, u.password_hash, u.password_salt))) return err(wrong, 403);
+  await env.DB.prepare('DELETE FROM recover_log WHERE k = ?').bind(key).run();
+  return null;
 }
 async function currentUser(request, env) {
   const token = getCookie(request, SESSION_COOKIE);
@@ -263,7 +260,7 @@ async function login(request, env) {
   const u = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
   if (!u) { await hashPassword(password); return err(generic, 401); }
   if (!(await checkPassword(password, u.password_hash, u.password_salt))) return err(generic, 401);
-  await env.DB.prepare('DELETE FROM recover_log WHERE k = ?').bind(here).run(); await uncount(env, all, t); // it was right, so it doesn't count
+  await env.DB.prepare('DELETE FROM recover_log WHERE k IN (?, ?)').bind(here, 'p:' + u.id).run(); await uncount(env, all, t); // it was right, so it doesn't count
   if (u.disabled) return err('This account has been disabled.', 403);
   await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?').bind(t, u.id).run();
   await adoptFriendGames(env, request, u.id);
@@ -1779,7 +1776,9 @@ async function useQuota(env, user, kind, ref, look, at = now()) {
   if (had) return { ok: true, used: n, limit };
   if (n >= limit) return { ok: false, used: n, limit };
   if (look) return { ok: true, used: n, limit };
-  await env.DB.prepare('INSERT OR IGNORE INTO usage (user_id, day, kind, ref, created_at) VALUES (?, ?, ?, ?, ?)').bind(user.id, day, kind, ref, now()).run();
+  // Counted again in the same step, for uses sent at the same moment.
+  const took = await env.DB.prepare('INSERT OR IGNORE INTO usage (user_id, day, kind, ref, created_at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM usage WHERE user_id = ?1 AND day = ?2 AND kind = ?3) < ?6').bind(user.id, day, kind, ref, now(), limit).run();
+  if (!took.meta.changes && !(await env.DB.prepare('SELECT 1 FROM usage WHERE user_id = ? AND day = ? AND kind = ? AND ref = ?').bind(user.id, day, kind, ref).first())) return { ok: false, used: limit, limit };
   return { ok: true, used: n + 1, limit };
 }
 const limitErr = (kind, q) => json({ error: 'Daily limit reached.', limit: true, kind, used: q.used, max: q.limit }, 402);
@@ -1998,7 +1997,7 @@ async function sharePageWithPreview(res, env, token, origin) {
     await ensureExtraTables(env);
     const g = await env.DB.prepare(
       `SELECT g.id, g.user_id, g.player_color, g.preset, g.result, g.termination, g.opening, g.ply_count, g.extra, u.username, n.name
-       FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.game_id = g.id WHERE s.token = ?`).bind(token).first();
+       FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id AND u.disabled = 0 LEFT JOIN game_names n ON n.game_id = g.id WHERE s.token = ?`).bind(token).first();
     if (g) {
       let extra = {}; try { extra = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
       Object.assign(g, { name: publicWords(g.name), termination: publicEnding(g.termination), opening: publicOpening(g.opening) });
@@ -2720,7 +2719,7 @@ async function ensureRoomTables(env) {
   for (const q of ['ALTER TABLE rooms ADD COLUMN club TEXT', 'ALTER TABLE room_members ADD COLUMN helper INTEGER NOT NULL DEFAULT 0']) try { await env.DB.prepare(q).run(); } catch (e) { /* already there */ }
   roomsReady = true;
 }
-const cleanLine = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const cleanLine = (v, max) => String(v == null ? '' : v).replace(/[\u00ad\u034f\u061c\u115f\u1160\u180e\u3164\uffa0]/g, '').replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 function roomName(v, what = 'room') {
   const name = cleanLine(v, 40);
   if (name.length < 2) return { bad: err(`Please give the ${what} a name.`) };
@@ -2955,7 +2954,7 @@ async function roomReport(env, r, user, b) {
   if (!m) return err('That message is no longer there.', 404);
   if (m.user_id === user.id) return err('You can’t report yourself.');
   const t = now();
-  const n = await env.DB.prepare('SELECT COALESCE(SUM(t > ?2), 0) AS today, COALESCE(SUM(msg_id = ?3), 0) AS same FROM player_reports WHERE reporter_id = ?1').bind(user.id, t - DAY, id).first();
+  const n = await env.DB.prepare('SELECT COALESCE(SUM(t > ?2), 0) AS today, COALESCE(SUM(msg_id = ?3 AND done = 0), 0) AS same FROM player_reports WHERE reporter_id = ?1').bind(user.id, t - DAY, id).first();
   if (n.same) return err('You already reported this message. It’s waiting to be looked at.', 409);
   if (n.today >= REPORTS_A_DAY) return err('You’ve sent a lot of reports today. Please try again tomorrow.', 429);
   // The admin sees the message and the few before it, copied now, so they are still there if the room goes.
@@ -3668,7 +3667,7 @@ async function sharedGame(env, token) {
   if (!/^[A-Za-z0-9_-]{8,20}$/.test(token)) return err('Not found.', 404);
   const g = await env.DB.prepare(
     `SELECT g.id, g.variant, g.start_fen, g.moves, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.created_at, g.extra, u.username, n.name
-     FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.game_id = g.id WHERE s.token = ?`).bind(token).first();
+     FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id AND u.disabled = 0 LEFT JOIN game_names n ON n.game_id = g.id WHERE s.token = ?`).bind(token).first();
   if (!g) return err('This link is not shared any more.', 404);
   g.moves = g.moves ? g.moves.split(' ') : [];
   g.notes = (await notesFor(env, g.id)).filter(n => publicWords(n.text));
@@ -4616,7 +4615,7 @@ async function handleApi(request, env, path, ctx) {
   if (gname && method === 'PUT') return nameGame(request, env, user, gname[1]);
   if (path === '/api/stats' && method === 'GET') return myStats(env, user);
   const pf = path.match(/^\/api\/profile\/([^/]+)$/);
-  if (pf && method === 'GET') return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));
+  if (pf && method === 'GET') { let name; try { name = decodeURIComponent(pf[1]); } catch (e) { return err('No player with that name.', 404); } return profile(env, user, name, new URL(request.url)); }
   if (path === '/api/player-puzzles' && method === 'GET') return PP().mine(env, user);
   if (path === '/api/player-puzzles' && method === 'POST') return PP().make(request, env, user);
   if (path === '/api/duels' && method === 'GET') return DU().mine(env, user);
@@ -5357,7 +5356,7 @@ async function contactSend(request, env) {
   const replyTo = String(b.email || '').trim().slice(0, 120);
   if (replyTo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(replyTo)) return err('That email address doesn’t look right.');
   await env.DB.prepare(CONTACT_TABLE).run();
-  const ipHash = (await sha256('contact:' + (request.headers.get('cf-connecting-ip') || 'unknown'))).slice(0, 32), t = now();
+  const ipHash = (await sha256('contact:' + networkOf(request))).slice(0, 32), t = now();
   const topic = ['help', 'payment', 'refund', 'bug', 'idea', 'other'].includes(b.topic) ? b.topic : 'other';
   // The same message again is a re-send after a lost answer (its Turnstile token is used up by then): it's already here.
   const same = 'SELECT 1 FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ?', sameIs = [ipHash, t - 86400000, topic, message, replyTo || null];

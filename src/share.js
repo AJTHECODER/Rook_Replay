@@ -68,7 +68,7 @@ function reportDialog(token) {
     try {
       const r = await fetch(`/api/shared/${token}/report`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason: $('d-why').value, note: $('d-note').value, block: $('d-block').checked }) })
         .catch(() => { throw new Error('No internet connection. Please check it and try again.'); });
-      if (r.status === 401) { location.href = '/contact?topic=other'; return; }
+      if (r.status === 401) { location.href = '/contact?topic=other&about=' + encodeURIComponent(location.pathname); return; }
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
       d.innerHTML = `<h2>Thank you</h2><p>Your report was sent.${j.blocked ? ` You also blocked ${esc(G.username)}.` : ''}</p><button class="primary" type="button">OK</button>`; d.querySelector('button').onclick = close;
@@ -103,7 +103,7 @@ async function boot() {
   $('foot').hidden = false;
   $('b-report').onclick = async () => {
     const me = await fetch('/api/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).catch(() => null);
-    if (me && me.user) reportDialog(token); else location.href = '/contact?topic=other';
+    if (me && me.user) reportDialog(token); else location.href = '/contact?topic=other&about=' + encodeURIComponent(location.pathname);
   };
   idx = notes[0] ? 0 : 0;
   render();

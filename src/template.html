@@ -236,7 +236,7 @@ details.fold[open] > summary { margin-bottom:10px; }
 <body data-app="main">
 <div class="app">
   <main>
-    <div class="sub" id="pos-label"></div>
+    <div class="sub" id="pos-label" style="overflow-wrap:anywhere"></div>
     <div class="status" id="status">Loading…</div>
     <div class="goal" id="goal" hidden></div>
     <div class="ladder-note" id="ladder-note" hidden></div>
@@ -303,7 +303,7 @@ details.fold[open] > summary { margin-bottom:10px; }
         <svg id="rv-graph" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
         <div id="rv-note"></div>
         <div id="rv-explain" hidden></div>
-        <div class="rv-notes-wrap"><textarea id="rv-notes" aria-label="Notes" rows="2" hidden></textarea><span class="muted" id="rv-notes-status"></span></div>
+        <div class="rv-notes-wrap"><textarea id="rv-notes" aria-label="Notes" rows="2" maxlength="1000" hidden></textarea><span class="muted" id="rv-notes-status"></span></div>
         <div class="rv-gif"><button id="rv-gif" type="button">🎞 Make a video or GIF of this game</button></div>
         <div id="rv-tools" hidden><button id="rv-share">🔗 Share this game</button><span id="rv-share-out"></span></div>
         <div id="rv-learn" hidden></div>

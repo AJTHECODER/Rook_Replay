@@ -360,6 +360,9 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
   var $ = function (id) { return document.getElementById(id); };
   var q = new URLSearchParams(location.search).get('topic');
   if (q && $('cf-topic').querySelector('option[value="' + q + '"]')) $('cf-topic').value = q;
+  // Reporting a shared game or puzzle without an account: the message says which one it is about.
+  var about = new URLSearchParams(location.search).get('about');
+  if (about && /^\/(g|p)\/[A-Za-z0-9_-]{4,24}$/.test(about) && !$('cf-msg').value) $('cf-msg').value = 'About ' + location.origin + about + '\n\n';
   // The spam check (Cloudflare Turnstile). The site key is only filled in when the check is switched on.
   var key = $('cf-check').getAttribute('data-sitekey'), widget = null, token = '';
   function note(t) { var n = $('cf-check-note'); if (n) { n.textContent = t; n.hidden = !t; } }

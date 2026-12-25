@@ -35,7 +35,7 @@ if (V) {
   start();
   $('b-hint').onclick = () => ctl.hint(); $('b-answer').onclick = () => ctl.showAnswer();
 
-  $('foot').innerHTML = [V.own ? '<a href="/puzzle-maker">All your puzzles</a>' : V.member ? '<button class="link" type="button" id="b-report">Report this puzzle</button>' : '<a href="/contact?topic=other">Report this puzzle</a>',
+  $('foot').innerHTML = [V.own ? '<a href="/puzzle-maker">All your puzzles</a>' : V.member ? '<button class="link" type="button" id="b-report">Report this puzzle</button>' : '<a href="/contact?topic=other&amp;about=' + encodeURIComponent(location.pathname) + '">Report this puzzle</a>',
     V.admin ? '<button class="link" type="button" id="b-off">Take it off the site</button>' : ''].filter(Boolean).join(' &nbsp; ');
   if ($('b-report')) $('b-report').onclick = reportDialog;
   if ($('b-off')) $('b-off').onclick = async () => { try { await send('/api/admin/player-puzzles', { id: V.id, hidden: true }); location.reload(); } catch (e) { status(e.message, 'bad'); } };

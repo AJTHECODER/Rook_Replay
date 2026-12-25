@@ -111,9 +111,9 @@ function onSend(id, url, body, done) {
       const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(data) });
       const j = await r.json().catch(() => ({}));
       if (r.status === 401) { location.href = '/login?next=/settings'; return; }
-      if (!r.ok) { say(form, j.error || 'Something went wrong. Please try again.'); return; }
-      form.reset(); done(j, form);
-    } catch (err) { say(form, 'Network problem. Please try again.'); }
+      if (!r.ok) { say(form, (j.error || 'Something went wrong. Please try again.') + (form.lost ? ' Your last try may have worked after all: reload the page to see.' : '')); return; }
+      form.lost = false; form.reset(); done(j, form);
+    } catch (err) { form.lost = true; say(form, 'Network problem. Please try again.'); }
     finally { btn.disabled = false; }
   };
 }

@@ -24,9 +24,10 @@ async function api(url, body) {
   return j;
 }
 // A message that was being written when the login ran out is there again after logging in.
-const DRAFT = 'cb-room-draft';
-function keepDraft() { try { const el = $('say'); if (el && el.value.trim()) sessionStorage.setItem(DRAFT, JSON.stringify({ at: location.pathname, text: el.value })); } catch (e) {} }
-function takeDraft() { try { const d = JSON.parse(sessionStorage.getItem(DRAFT) || 'null'); if (d && d.at === location.pathname) { $('say').value = d.text; sessionStorage.removeItem(DRAFT); } } catch (e) {} }
+// Only for the same player: on a shared computer somebody else may log in.
+const DRAFT = 'cb-room-draft', whose = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
+function keepDraft() { try { const el = $('say'); if (el && el.value.trim()) sessionStorage.setItem(DRAFT, JSON.stringify({ at: location.pathname, who: whose(), text: el.value })); } catch (e) {} }
+function takeDraft() { try { const d = JSON.parse(sessionStorage.getItem(DRAFT) || 'null'); if (d) sessionStorage.removeItem(DRAFT); if (d && d.at === location.pathname && d.who === whose()) $('say').value = d.text; } catch (e) {} }
 function say(id, text, ok) { $(id).textContent = text === 'login' ? '' : text; $(id).classList.toggle('ok', !!ok); }
 
 // ---------------------------------------------------------------- choosing an end date

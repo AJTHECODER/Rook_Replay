@@ -148,7 +148,8 @@ async function showFeature() {
 // Friend, block and report buttons on someone else's profile.
 function showPeople(name, relation) {
   const post = async (url, data) => {
-    const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, ...data }) });
+    const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, ...data }) }).catch(() => { throw new Error('No internet connection. Please check it and try again.'); });
+    if (r.status === 401) throw new Error('You are logged out. Please log in again in another tab, then press the button once more.');
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
     return j;
