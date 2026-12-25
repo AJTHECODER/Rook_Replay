@@ -1,4 +1,4 @@
-// The three sides of the site: School (everything that teaches), Just play (everything that is a game or a contest) and
+// The three sides of the site: Training (everything that teaches), Just play (everything that is a game or a contest) and
 // Other (the player's own pages, the winners and the tools).
 // This list makes the three pages that show a whole side (/learning, /playing and /other, from src/side.html), and tells the menu
 // bar (src/nav.html) which side a page is on. To add a page to the site, add it here, once, on one side.
@@ -6,10 +6,10 @@
 // The account menu in src/nav.html has the player's own pages too, and the ones that are on no side, such as friends.
 export const SIDES = {
   school: {
-    path: '/learning', name: 'School', text: 'Pick something to learn or practise.',
+    path: '/learning', name: 'Training', text: 'Pick something to learn or practise.',
     groups: [
       ['Learn', [
-        ['/school', '🏫', 'School map'],
+        ['/school', '🏫', 'Training map'],
         ['/lessons', '🎓', 'Lessons'],
         ['/mates', '♚', 'Checkmate patterns'],
         ['/coach', '🧑', 'Your coach'],
@@ -93,7 +93,7 @@ export const SIDES = {
 };
 const link = ([href, icon, name]) => `<a href="${href}"><span class="ic">${icon}</span>${name}</a>`;
 
-// For src/nav.html: the School / Just play / Other switch, and which side each page is on.
+// For src/nav.html: the Training / Just play / Other switch, and which side each page is on.
 export const sideSwitch = () => `<div class="nv-switch">${Object.entries(SIDES).map(([id, s]) => `<a href="${s.path}" data-to="${id}">${s.name}</a>`).join('')}</div>`;
 // A page below /games/ is on the side of /games already, so it isn't listed again (this list is in every page of the site).
 export const sidePages = () => JSON.stringify(Object.fromEntries(Object.entries(SIDES).map(([id, s]) => [id, [s.path, ...s.groups.flatMap(g => g[1].map(i => i[0])).filter(p => !p.startsWith('/games/'))]])));

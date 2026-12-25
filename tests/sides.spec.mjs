@@ -1,4 +1,4 @@
-// School, Just play and Other: the choice on the home page, what each side holds, and moving between them.
+// Training, Just play and Other: the choice between the first two on the home page, what each side holds, and moving between them.
 import { test, expect, newAccount, asGuest } from './helpers.mjs';
 import { SIDES } from '../tools/sides.mjs';
 
@@ -7,13 +7,27 @@ const items = id => SIDES[id].groups.flatMap(g => g[1]);
 
 for (const who of ['visitor', 'player']) test(`a ${who} picks a side on the home page`, async ({ page }) => {
   if (who === 'player') await newAccount(page);
-  for (const [button, path, name] of [['Go to school', '/learning', 'School'], ['Start playing', '/playing', 'Just play'], ['Take a look', '/other', 'Other']]) {
+  for (const [button, path, name] of [['Start training', '/learning', 'Training'], ['Start playing', '/playing', 'Just play']]) {
     await page.context().clearCookies({ name: 'cb_guest' });
     await page.goto('/');
     await page.getByRole('link', { name: button }).click();
     await expect(page).toHaveURL(path);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
   }
+});
+
+test('a visitor makes an account, picks a side, and finds Other only there', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.choose a[href="/other"]')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Create account' }).click();
+  await expect(page.locator('#f-signup')).toBeVisible();
+  await newAccount(page);
+  await page.goto('/');
+  await expect(page.locator('.choice')).toHaveCount(2);
+  await expect(page.locator('a[href="/other"]:visible')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Start playing' }).click();
+  await page.locator('#cb-nav .nv-switch a[data-to="other"]').click();
+  await expect(page).toHaveURL('/other');
 });
 
 test('each side shows only its own pages, and nothing twice', async ({ page }) => {
@@ -27,12 +41,12 @@ test('each side shows only its own pages, and nothing twice', async ({ page }) =
   expect(new Set(all).size).toBe(all.length);
 });
 
-for (const [w, h] of [[1366, 650], [1280, 720], [844, 390], [820, 1100], [390, 700], [360, 640]]) test(`the three choices fit a ${w} x ${h} screen without scrolling`, async ({ page }) => {
+for (const [w, h] of [[1366, 650], [1280, 720], [844, 390], [820, 1100], [390, 700], [360, 640]]) test(`the two choices fit a ${w} x ${h} screen without scrolling`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: h });
   for (const who of ['visitor', 'guest']) {
     if (who === 'guest') await asGuest(page);
     await page.goto('/');
-    await expect(page.locator('.choice')).toHaveCount(3);
+    await expect(page.locator('.choice')).toHaveCount(2);
     expect(await page.evaluate(() => document.querySelector('.choose').getBoundingClientRect().bottom), who).toBeLessThanOrEqual(h + 1);
   }
 });
@@ -76,10 +90,10 @@ for (const path of ['/', '/learning', '/playing', '/other']) test(`${path} fits 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
-for (const w of [360, 430, 620, 780, 1000]) test(`the three sides and the account fit the menu bar at ${w} px`, async ({ page }) => {
+for (const w of [320, 360, 390, 430, 620, 780, 1000]) test(`the three sides and the account fit the menu bar at ${w} px`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: 700 });
   await newAccount(page);
-  for (const lang of ['en', 'de', 'ta']) {
+  for (const lang of ['en', 'de', 'it', 'ta', 'hi']) {
     await page.goto('/other?lang=' + lang);
     await expect(page.locator('#cb-nav .nv-switch a')).toHaveCount(3);
     await expect(page.locator('#ub-name')).not.toBeEmpty();
@@ -97,11 +111,11 @@ test('old links to the board still open it', async ({ page }) => {
   await expect(page.locator('#board')).toBeVisible();
 });
 
-test('the old map with five islands leads to the three choices', async ({ page }) => {
+test('the old map with five islands leads to the two choices', async ({ page }) => {
   await asGuest(page);
   await page.goto('/islands');
   await expect(page).toHaveURL('/');
-  await expect(page.locator('.choice')).toHaveCount(3);
+  await expect(page.locator('.choice')).toHaveCount(2);
 });
 
 test('a game that is not finished is one tap away, and stays after a reload', async ({ page }) => {
