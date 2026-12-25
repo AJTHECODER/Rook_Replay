@@ -294,23 +294,25 @@ html[data-signs] .bar .bw { background:var(--good); } html[data-signs] .bar .bd 
 .badge[style*="background"] { min-width:26px; height:19px; }
 .bril, .tile .bril { width:auto; background:#b79cff; }
 #cb-nav { border-bottom:1px solid var(--line); }
-/* The choice between Training and Just play (tools/opening-screen.mjs): two pictures side by side, one above the other on a phone,
-   where the words stand next to the picture.
+/* The choice between Training and Just play (tools/opening-screen.mjs): side by side on one wide board, one above the other on a phone,
+   where the words stand next to the board.
    It is evening here in the day colours too. Sizes follow the height of the screen, so all of it is in view. */
-.choose { box-sizing:border-box; position:relative; overflow:hidden; --h:calc(100vh - 53px); min-height:var(--h); display:flex; flex-direction:column; background:#1d0e15; color:#f3e7da; }
+.choose { box-sizing:border-box; position:relative; overflow:hidden; --h:calc(100vh - 53px); min-height:var(--h); display:flex; flex-direction:column; background:#10261b; color:#f3e7da; }
 @supports (height:1dvh) { .choose { --h:calc(100dvh - 53px); } }
-.choose > h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-.choose .choices { flex:1; display:grid; grid-template-columns:1fr 1fr; }
-.choose .choice { --fade:#24121a; position:relative; min-width:0; min-height:0; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; overflow:hidden; background:var(--fade); text-align:center; } #to-play { --fade:#321722; }
-.choose .choice picture img { position:absolute; inset:0; width:100%; height:62%; object-fit:cover; object-position:50% 100%; transition:scale .4s; } .choose .choice:hover picture img { scale:1.02; }
-.choose .choice::before { content:""; position:absolute; z-index:1; inset:0; background:linear-gradient(transparent 43%, var(--fade) 62%); pointer-events:none; }
-.choose .choice .say { position:relative; z-index:2; box-sizing:border-box; width:100%; max-width:460px; padding:0 20px min(4.500vh, 40px); }
-.choose .choice h2 { margin:0 0 8px; font-size:clamp(30px, 6.500vh, 60px); line-height:1.05; } .choose .choice p { max-width:330px; margin:0 auto min(2.400vh, 20px); font-size:18px; line-height:1.4; text-wrap:balance; }
+/* The headline: two lines, the second one further to the right, like a step. */
+.choose > h1 { display:grid; justify-content:center; margin:0; padding:min(2.2vh, 18px) 16px min(2.6vh, 22px); font-size:clamp(26px, min(6.2vh, 9vw), 60px); line-height:1.1; } .choose > h1 span + span { margin-left:min(3.2em, 16vw); } html[lang="ta"] .choose > h1 { font-size:clamp(20px, min(5.4vh, 6.4vw), 52px); line-height:1.25; }
+/* Dark green, as the rook's icon, on this page only. */
+html[data-theme="dark"]:has(.choose) { --bg:#10261b; --panel:#183425; --panel2:#214431; --line:#35604a; --nav:#10261b; --muted:#b5c8b9; --edge:transparent; }
+.choose .choices { position:relative; flex:1; display:grid; grid-template-columns:1fr 1fr; overflow:hidden; }
+.choose .choice { position:relative; min-width:0; min-height:0; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; overflow:hidden; text-align:center; }
+.choose .choices picture { position:absolute; inset:0; } .choose .choices picture img { position:absolute; inset:0; width:100%; height:62%; object-fit:cover; object-position:50% 100%; }
+.choose .choices::before { content:""; position:absolute; z-index:1; inset:0; background:linear-gradient(transparent 34%, #10261b 58%), linear-gradient(90deg, #10261b, transparent 16% 84%, #10261b); pointer-events:none; }
+.choose .choice .say { position:relative; z-index:2; box-sizing:border-box; width:100%; max-width:460px; padding:0 20px min(3vh, 26px); }
+.choose .choice p { max-width:330px; margin:0 auto min(2.400vh, 20px); font-size:18px; line-height:1.4; text-wrap:balance; }
 .choose > .cb-langs { color:var(--text); } .choose .btn.primary { background:#dba85a; border-color:#dba85a; color:#24121a; }
-.choose .choice .btn.primary { display:inline-flex; justify-content:center; align-items:center; min-height:48px; box-sizing:border-box; padding:0 28px; font-size:17px; text-decoration:none; }
+.choose .choice .btn.primary { display:inline-flex; justify-content:center; align-items:center; min-width:180px; min-height:52px; box-sizing:border-box; padding:0 28px; font-size:21px; text-decoration:none; }
 /* The whole picture can be clicked, not only its button. */
 .choose .choice .btn.primary::after { content:""; position:absolute; inset:-100vh 0 0; } #last-game { position:relative; z-index:3; display:block; width:max-content; max-width:100%; margin:10px auto 0; padding:4px 8px; color:#f0c983; font-weight:600; } #last-game[hidden] { display:none; }
-@media (prefers-reduced-motion:reduce) { .choose .choice picture img { transition:none; } }
 /* The speaker button and the music's volume (tools/music.mjs). */
 header.top { position:relative; }
 #cb-music[hidden], #music-panel[hidden] { display:none !important; }
@@ -320,15 +322,15 @@ header.top { position:relative; }
 #music-panel .vol { display:flex; align-items:center; gap:8px; } #music-panel .vol button { flex:none; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:var(--panel2); color:var(--text); font:800 24px/1 var(--body); cursor:pointer; }
 #music-panel input { accent-color:var(--accent); margin:0; } #music-vol { flex:1; min-width:0; width:100%; height:44px; padding:0; }
 #music-panel label { display:flex; align-items:center; gap:10px; min-height:44px; margin:4px 0 0; color:var(--text); font:inherit; cursor:pointer; } #music-all { flex:none; width:22px; height:22px; } #music-panel p { margin:-6px 0 2px 32px; color:var(--muted); font-size:13px; }
-@media (max-width:640px), (max-width:1000px) and (orientation:portrait) {
+@media (max-width:640px), (max-width:1200px) and (orientation:portrait) {
   .choose .choices { grid-template-columns:1fr; grid-template-rows:1fr 1fr; }
-  .choose .choice { align-items:flex-start; justify-content:center; text-align:left; } .choose .choice + .choice { border-top:1px solid #4a2b33; }
-  .choose .choice picture img { left:auto; right:0; width:52%; height:100%; object-position:50% 50%; } .choose .choice::before { background:linear-gradient(90deg, var(--fade) 48%, transparent 68%); }
-  .choose .choice .say { width:58%; padding:6px 0 6px clamp(16px, 5vw, 48px); } .choose .choice p { max-width:none; margin:0 0 min(1.200vh, 12px); font-size:clamp(14px, 2.300vw, 18px); line-height:1.3; } .choose .choice h2 { font-size:clamp(24px, 4vh, 44px); margin-bottom:2px; }
-  .choose .choice .btn.primary { min-height:44px; padding:0 22px; font-size:16px; } #last-game { margin:2px 0 0; padding:2px 0; font-size:15px; }
+  .choose .choice { align-items:flex-start; justify-content:center; text-align:left; }
+  .choose .choices picture img { left:auto; right:0; width:52%; height:100%; object-position:50% 50%; } .choose .choices::before { background:linear-gradient(90deg, #10261b 48%, transparent 68%); }
+  .choose .choice .say { width:58%; padding:6px 0 6px clamp(16px, 5vw, 48px); } .choose .choice p { max-width:none; margin:0 0 min(1.200vh, 12px); font-size:clamp(14px, 2.300vw, 18px); line-height:1.3; }
+  .choose .choice .btn.primary { min-width:132px; min-height:48px; padding:0 22px; font-size:19px; } #last-game { margin:2px 0 0; padding:2px 0; font-size:15px; }
 }
 /* A phone on its side: the words lie over the pictures, so those step back. */
-@media (max-height:480px) and (orientation:landscape) { .choose .choice picture img { opacity:.3; } }
+@media (max-height:480px) and (orientation:landscape) { .choose .choices picture img { opacity:.3; } .choose > h1 { display:block; padding:4px 16px 6px; font-size:24px; text-align:center; } .choose > h1 span + span { margin-left:1em; } }
 /* Taken pieces under the board: black ones get a pale edge, or they would vanish at night. */
 html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0 0 .7px #f3e7da); }
 </style>

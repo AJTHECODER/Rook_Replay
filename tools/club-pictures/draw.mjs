@@ -1,4 +1,4 @@
-// Draws the pictures of the opening screen (src/landing/club-school and club-play.webp, and the same for phones) and the picture that shows
+// Draws the pictures of the opening screen (src/landing/opening-board.webp, and one for phones) and the picture that shows
 // when someone shares a link to the site (src/landing/og.jpg): the Classic pieces on the Club board. The rook is the symbol of
 // CheckBlitz, so it is always the main piece. Not part of the build. To draw them again: node tools/club-pictures/draw.mjs,
 // then the build. It needs the browser that the tests use.
@@ -10,20 +10,22 @@ const data = (path, type) => `data:${type};base64,${fs.readFileSync(at(path)).to
 const LIGHT = '#d9bd93', DARK = '#8a5638';
 
 // size: one square in pixels; x and y: the corner of the light square of the first piece; things: [piece, column, row].
-const board = ({ size, x, y, fade, things }) => {
+const board = ({ size, x, y, fade, things, light }) => {
   let squares = '';
-  for (let i = -3; i < 9; i++) for (let j = -3; j < 9; j++) squares += `<rect x="${x + i * size}" y="${y + j * size}" width="${size + .5}" height="${size + .5}" fill="${(i + j) & 1 ? DARK : LIGHT}"/>`;
+  for (let i = -8; i < 12; i++) for (let j = -8; j < 9; j++) squares += `<rect x="${x + i * size}" y="${y + j * size}" width="${size + .5}" height="${size + .5}" fill="${(i + j) & 1 ? DARK : LIGHT}"/>`;
   const thing = ([piece, col, row]) =>
     `<div class="thing" style="left:${x + col * size}px;top:${y + row * size}px;width:${size}px;filter:drop-shadow(0 ${size * .02}px ${size * .025}px #1a080580)"><img src="${data(`public/pieces/cburnett/${piece}.svg`, 'image/svg+xml')}"></div>`;
-  return `<svg class="all">${squares}</svg>${things.map(thing).join('')}<div class="all" style="background:radial-gradient(circle at 42% 26%, #ffe0a830 0, #0000 38%), radial-gradient(ellipse 78% 68% at 50% 33%, #0000 38%, ${fade}e8 100%)"></div>`;
+  return `<svg class="all">${squares}</svg>${things.map(thing).join('')}<div class="all" style="background:${light || `radial-gradient(circle at 42% 26%, #ffe0a830 0, #0000 38%), radial-gradient(ellipse 78% 68% at 50% 33%, #0000 38%, ${fade}e8 100%)`}"></div>`;
 };
 const PICTURES = {
-  // On a low screen the top of these two is cut off, and the words stand on the lower part: the rooks stay clear of both.
-  'club-school.webp': { width: 1500, height: 860, html: board({ size: 420, x: 540, y: 295, fade: '#24121a', things: [['wR', 0, 0]] }) },
-  'club-play.webp': { width: 1500, height: 860, html: board({ size: 380, x: 370, y: 315, fade: '#321722', things: [['wR', 0, 0], ['bR', 1, 0]] }) },
-  // On a phone the picture is narrow, so the rooks of Just play stand one above the other.
-  'club-school-phone.webp': { width: 960, height: 1122, html: board({ size: 420, x: 270, y: 190, fade: '#24121a', things: [['wR', 0, 0]] }) },
-  'club-play-phone.webp': { width: 720, height: 1122, html: board({ size: 380, x: 170, y: 570, fade: '#321722', things: [['wR', 0, 0], ['bR', 0, -1]] }) },
+  // The opening screen: one board behind both choices, so no line shows between them. The page fades it out (src/look.css). It is as wide as
+  // the page and only its top is cut off, so the rooks stay above their buttons: the middle of the left half and of the right half.
+  'opening-board.webp': { width: 2448, height: 1700, html: board({ size: 272, x: 476, y: 1326, light: '#0000', things: [['wR', 0, 0], ['wR', 4, 0], ['bR', 5, 0]] }) },
+  // On a phone the choices stand one above the other, next to a tall board: only its sides are cut off.
+  'opening-board-phone.webp': { width: 1400, height: 1800, html: board({ size: 360, x: 520, y: 270, light: '#0000', things: [['wR', 0, 0], ['wR', 0, 2], ['bR', 0, 3]] }) },
+  // Next to the log-in form, and above it on a phone.
+  'club-login.webp': { width: 960, height: 1280, html: board({ size: 440, x: 260, y: 400, fade: '#24121a', things: [['wR', 0, 0]] }) },
+  'club-login-phone.webp': { width: 1000, height: 260, html: board({ size: 220, x: 390, y: 16, fade: '#24121a', things: [['wR', 0, 0], ['bR', 1, 0], ['bR', -1, 0]] }) },
   'og.jpg': { width: 1200, height: 630, html: `<div style="position:absolute;left:560px;top:0;width:640px;height:630px;overflow:hidden">${board({ size: 270, x: 70, y: 180, fade: '#24121a', things: [['wR', 0, 0], ['bR', 1, 0]] })}</div>
     <div class="all" style="background:linear-gradient(90deg, #24121a 47%, #24121a00 62%)"></div>
     <div style="position:absolute;left:70px;top:70px;display:flex;align-items:center;gap:14px;font:36px Head"><img src="${data('src/icons/icon-192.png', 'image/png')}" style="width:54px;border-radius:10px">CheckBlitz</div>
@@ -34,6 +36,7 @@ const fonts = [['Head', 'gloock', 400], ['Body', 'hanken-grotesk', '100 900']].m
 const browser = await chromium.launch(process.env.CH ? { executablePath: process.env.CH } : {});
 const page = await browser.newPage();
 for (const [name, { width, height, html }] of Object.entries(PICTURES)) {
+  if (process.argv[2] && !name.startsWith(process.argv[2])) continue; // node tools/club-pictures/draw.mjs club-login: only those
   await page.setViewportSize({ width, height });
   await page.setContent(`<style>${fonts} body { margin:0; overflow:hidden; background:#24121a; color:#f8ecdc; } .all { position:absolute; inset:0; width:100%; height:100%; } .thing { position:absolute; } .thing > * { display:block; width:100%; }</style>${html}`);
   await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode())]));

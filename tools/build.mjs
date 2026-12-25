@@ -26,7 +26,7 @@ const withNav = (html, name) => NO_NAV.includes(name) ? html : withBack(html.rep
 const LOOK = `<style>\n${readFileSync('../src/look.css', 'utf8')}</style>\n`;
 const withLook = html => html.replace('</head>', () => LOOK + '</head>');
 // The three pictures, Training, Just play and Other, on the home page of visitors and of players.
-const withChoices = html => withMusic(html.replace('<!--CHOICES-->', choices));
+const withChoices = html => withMusic(html.replace('<!--CHOICES-->', () => choices()).replace('<!--VISITOR_CHOICES-->', () => choices(true)));
 const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </head>'); return html.replace('</head>', () => PWA_HEAD + '</head>'); };
 
 // Bundle a page script and inline it into its HTML template.

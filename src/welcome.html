@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1d0e15">
+<meta name="theme-color" content="#10261b">
 <title>CheckBlitz · Learn chess by playing it</title>
 <meta name="description" content="CheckBlitz is a chess learning website: play Stockfish at your level, review every game, turn your mistakes into puzzles, take lessons, train blindfold and solve endgames with a 7-piece tablebase.">
 <link rel="canonical" href="__ORIGIN__/">
@@ -67,9 +67,9 @@ footer a { color:var(--muted); }
 }
 @media (max-width:400px) { header.top { margin:0 -10px; gap:4px; } header.top nav { gap:2px !important; } .brand { font-size:21px; gap:6px; } .brand svg { width:30px !important; height:30px !important; } .top .btn { padding:9px 11px; font-size:14px; } }
 @media (max-width:520px) { .grid { grid-template-columns:1fr; } .top .login-only { display:none; } }
-.new .note { margin:0; padding:9px 0 0; font-size:15px; text-align:center; color:#c9b0aa; } .note a { color:inherit; }
-.choose > .new { padding:12px 16px 0; text-align:center; } .choose > .new .btn { display:inline-flex; align-items:center; min-height:44px; box-sizing:border-box; padding:0 24px; border-color:#dba85a; background:none; color:#f0c983; font-size:16px; text-decoration:none; }
-@media (max-height:480px) and (orientation:landscape) { .choose > .new { display:flex; justify-content:center; align-items:center; gap:16px; padding-top:6px; } .new .note { padding:0; } }
+.to-tour { display:flex; align-items:center; gap:8px; width:fit-content; box-sizing:border-box; max-width:100%; min-height:44px; margin:6px auto 0; padding:0 12px; color:#f0c983; font-weight:600; font-size:16px; text-underline-offset:4px; }
+.to-tour::before { content:""; flex:none; border:solid transparent; border-width:6px 0 6px 10px; border-left-color:currentColor; }
+@media (max-height:480px) and (orientation:landscape) { .to-tour { position:absolute; z-index:2; left:16px; bottom:10px; margin:0; } }
 .game { display:grid; grid-template-columns:minmax(0, 460px) minmax(0, 1fr); gap:52px; align-items:center; }
 .demo { background:var(--panel); padding:14px; border-radius:8px; box-shadow:0 8px 0 var(--edge); } .demo div { display:grid; grid-template-columns:repeat(8, 1fr); border-radius:8px; overflow:hidden; }
 .demo i { aspect-ratio:1; background:var(--light); } .demo i.d { background:var(--dark); } .demo i.m { background:var(--last-light); } .demo i.d.m { background:var(--last-dark); } .demo img { display:block; width:100%; height:100%; padding:4%; }
@@ -77,11 +77,11 @@ footer a { color:var(--muted); }
 .trail .badge { display:inline-flex; align-items:center; font-size:12px; font-weight:800; margin:0 4px 0 6px; } .trail small { font-size:14px; }
 @media (max-width:860px) { .game { grid-template-columns:minmax(0, 1fr); gap:26px; } }
 @media (max-width:760px) { .trail small { display:none; } }
-/* The first puzzle (src/first-puzzle.js): a quiet button under Start playing, for new visitors. */
+/* The first puzzle (src/first-puzzle.js): a quiet button under Play, for new visitors. */
 #boat { position:relative; z-index:3; display:block; min-height:44px; margin:4px auto 0; padding:0 14px; border:0; background:none; color:#f0c983; font:600 16px/1.3 var(--body); text-decoration:underline; text-underline-offset:4px; cursor:pointer; } #boat[hidden] { display:none; }
-/* While it is there, Training keeps the same height as Just play. */
-.choose:has(#boat:not([hidden])) #to-school .say { padding-bottom:calc(min(4.5vh, 40px) + 48px); }
-@media (max-width:640px), (max-width:1000px) and (orientation:portrait) { #boat { font-size:15px; margin:0; padding:0; text-align:left; } .choose:has(#boat:not([hidden])) #to-school .say { padding-bottom:6px; } }
+/* While it is there, Training keeps the same height as Play. */
+.choose:has(#boat:not([hidden])) #to-school .say { padding-bottom:calc(min(3vh, 26px) + 48px); }
+@media (max-width:640px), (max-width:1200px) and (orientation:portrait) { #boat { font-size:15px; margin:0; padding:0; text-align:left; } .choose:has(#boat:not([hidden])) #to-school .say { padding-bottom:6px; } }
 #first-puzzle { box-sizing:border-box; width:min(410px, calc(100vw - 24px), calc(100vh - 276px)); min-width:280px; max-height:calc(100vh - 16px); padding:16px; border:0; border-radius:8px; background:var(--panel); color:var(--text); text-align:center; box-shadow:0 8px 0 rgba(12,47,77,.27); }
 #first-puzzle::backdrop { background:rgba(12,47,77,.5); }
 #first-puzzle h2 { margin:0; font-size:25px; line-height:1.2; } #first-puzzle p { margin:4px 0 12px; font-size:16px; font-weight:600; line-height:1.35; } #fp-account p { margin:12px 0 10px; }
@@ -100,9 +100,8 @@ footer a { color:var(--muted); }
 </header>
 </div>
 <div class="choose">
-  <h1>What do you want to do?</h1>
-  <!--CHOICES-->
-  <div class="new"><a class="btn" href="/login?signup=1">Create account</a><p class="note">Play the bots free, without an account.</p></div>
+  <!--VISITOR_CHOICES-->
+  <a class="to-tour" href="#tour">Watch the 44-second tour</a>
   <button id="boat" type="button" hidden>Try a quick puzzle</button>
 </div>
 <dialog id="first-puzzle" tabindex="-1" style="outline:none" aria-labelledby="fp-title">
@@ -224,10 +223,9 @@ footer a { color:var(--muted); }
 <section class="final">
 <div class="wrap">
   <h2>Ready to play?</h2>
-  <p class="sub" style="margin:0">Jump straight in, or make a free account to keep your games and rating.</p>
+  <p class="sub" style="margin:0">Make a free account to keep your games and your rating.</p>
   <div class="ctas">
-    <a class="btn primary" href="/guest">Play now</a>
-    <a class="btn" href="/login?signup=1">Create a free account</a>
+    <a class="btn primary" href="/login?signup=1">Create a free account</a>
     <a class="btn" href="/login">Log in</a>
   </div>
 </div>
