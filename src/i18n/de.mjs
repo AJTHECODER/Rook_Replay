@@ -590,7 +590,7 @@ export default {
   'Book moves stopped. Now play on against Stockfish.': 'Buchzüge beendet. Spiel jetzt gegen Stockfish weiter.',
   'Book moves stopped after {1=} move of the {2=}. Now play on against Stockfish.': 'Buchzüge nach {1=} Zug beendet ({2=}). Spiel jetzt gegen Stockfish weiter.',
   'Book moves stopped after {1=} moves of the {2=}. Now play on against Stockfish.': 'Buchzüge nach {1=} Zügen beendet ({2=}). Spiel jetzt gegen Stockfish weiter.',
-  'Press New game to practise the {1=}.': 'Klicke auf „Neue Partie“, um diese Eröffnung zu üben: {1=}.',
+  'Press “Start new game” to practise the {1=}.': 'Klicke auf „Neue Partie“, um diese Eröffnung zu üben: {1=}.',
   'Weekly challenge: beat the {1=} bot in as few moves as you can. No takebacks or hints, or it won’t count.': 'Wochen-Challenge: Schlag den Bot mit {1=} Elo in so wenigen Zügen wie möglich. Kein Zurücknehmen und keine Tipps, sonst zählt es nicht.',
   'Playing the {1=} bot, the level the test suggested. Good luck!': 'Du spielst gegen den Bot mit {1=} Elo, die Stärke, die der Test vorgeschlagen hat. Viel Glück!',
   'Book moves stopped — Stockfish plays freely from here.': 'Buchzüge beendet. Ab hier spielt Stockfish frei.',

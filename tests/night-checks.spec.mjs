@@ -1,5 +1,5 @@
 // Bugs found by the checks in the night of 25 to 26 December 2026.
-import { test, expect, asGuest, newAccount, post, tap, PASSWORD } from './helpers.mjs';
+import { test, expect, asGuest, newAccount, post, tap, drag, PASSWORD } from './helpers.mjs';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ZH = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR/ w KQkq - 0 1';
 const get = async (page, url) => (await page.request.get(url)).json();
@@ -383,4 +383,60 @@ test('a piece set that is not on this device gives way to the Classic pieces wit
   await page.evaluate(() => { Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true }); window.dispatchEvent(new CustomEvent('cb-piece-set', { detail: 'kiwen-suwi' })); });
   await expect.poll(() => page.locator('#board .sq[data-sq="e1"] .pc').evaluate(el => el.style.backgroundImage)).toContain('data:image');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rook-replay-settings')).pieces)).toBe('kiwen-suwi');
+});
+
+// ---------------------------------------------------------------- check 9
+test('a game finished after the login ran out is kept until its player is back', async ({ page }) => {
+  const name = await newAccount(page);
+  await page.goto('/board');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('cb-owner'))).toBeTruthy();
+  await page.context().clearCookies();
+  await asGuest(page);
+  await page.goto('/board');
+  await page.waitForFunction(() => window.__chessApp);
+  await page.evaluate(() => { const A = window.__chessApp; A.settings.autoReview = false; A.startGame('standard', 518, 'black', { tc: 'none', mode: 'engine', odds: 'none' }); for (const m of ['f2f3', 'e7e5', 'g2g4', 'd8h4']) A.applyMove(m); });
+  await expect(page.locator('#flash')).toContainText('You are logged out');
+  await post(page, '/api/login', { username: name, password: PASSWORD });
+  await page.goto('/board');
+  await expect.poll(async () => (await (await page.request.get('/api/games')).json()).games.length).toBe(1);
+});
+
+test('practising an opening begins at once, and a named bot shows its strength', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/board?practice=italian');
+  await page.waitForFunction(() => window.__chessApp && window.__chessApp.state.opening);
+  expect(await page.evaluate(() => window.__chessApp.state.opening)).toBe('italian');
+  await page.evaluate(() => { const b = document.getElementById('bot'); b.value = 'pax'; if (b.value !== 'pax') b.selectedIndex = b.options.length - 1; b.dispatchEvent(new Event('change', { bubbles: true })); });
+  const elo = (await page.locator('#bot-card').textContent()).match(/\b\d{3,4}\b/);
+  if (elo) expect(await page.locator('#difficulty').inputValue()).toBe('e' + elo[0]);
+});
+
+test('a video puzzle asks which piece when the answer is not a queen, and pieces can be dragged', async ({ page }) => {
+  await newAccount(page, { admin: true });
+  const { id } = await post(page, '/api/admin/video-puzzles', { title: 'Small promotion', video: 'https://youtube.com/shorts/aaaaaaaaaab', fen: '8/8/8/8/8/2k5/5p2/K7 b - - 0 1', solution: 'f1=N' });
+  await page.goto('/v/' + id);
+  await drag(page, 'f2', 'f1');
+  await page.locator('.mp-promo [data-r="queen"]').click();
+  await expect(page.locator('#status')).toContainText('Not the best move');
+  await page.waitForTimeout(800);
+  await tap(page, 'f2', 'f1');
+  await page.locator('.mp-promo [data-r="knight"]').click();
+  await expect(page.locator('#status')).toContainText('not on the first try');
+});
+
+test('looking at the solution of a solved daily puzzle keeps it solved, and an early tap on a tab counts', async ({ page }) => {
+  await asGuest(page);
+  await page.route('**/api/puzzles/me', async r => { await new Promise(ok => setTimeout(ok, 1500)); await r.continue(); });
+  await page.goto('/puzzles', { waitUntil: 'commit' });
+  await page.locator('#t-daily').click();
+  await expect(page.locator('#side-daily')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__pz && window.__pz.P && window.__pz.P.kind)).toBe('daily');
+  await page.evaluate(async () => { const pz = window.__pz; while (!pz.P.done) { await pz.tryMove(pz.solutionMove()); await new Promise(r => setTimeout(r, 600)); } });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => window.__pz && window.__pz.P && window.__pz.P.kind)).toBe('rated');
+  await page.locator('#t-daily').click();
+  await expect(page.locator('#status')).toContainText('already solved');
+  await page.locator('#b-solution').click();
+  await expect(page.locator('#status')).toHaveText('That was the solution.', { timeout: 15_000 });
+  expect(await page.evaluate(() => Object.values(localStorage).some(v => /:solved$/.test(v)))).toBe(true);
 });

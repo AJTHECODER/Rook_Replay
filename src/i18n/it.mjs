@@ -590,7 +590,7 @@ export default {
   'Book moves stopped. Now play on against Stockfish.': 'Mosse di teoria terminate. Ora continua contro Stockfish.',
   'Book moves stopped after {1=} move of the {2=}. Now play on against Stockfish.': 'Mosse di teoria fermate dopo {1=} mossa ({2=}). Ora continua contro Stockfish.',
   'Book moves stopped after {1=} moves of the {2=}. Now play on against Stockfish.': 'Mosse di teoria fermate dopo {1=} mosse ({2=}). Ora continua contro Stockfish.',
-  'Press New game to practise the {1=}.': 'Premi “Nuova partita” per esercitarti su questa apertura: {1=}.',
+  'Press “Start new game” to practise the {1=}.': 'Premi “Nuova partita” per esercitarti su questa apertura: {1=}.',
   'Weekly challenge: beat the {1=} bot in as few moves as you can. No takebacks or hints, or it won’t count.': 'Sfida della settimana: batti il bot da {1=} Elo in meno mosse possibile. Senza ritirare mosse e senza aiuti, o non vale.',
   'Playing the {1=} bot, the level the test suggested. Good luck!': 'Giochi contro il bot da {1=} Elo, il livello consigliato dal test. Buona fortuna!',
   'Book moves stopped — Stockfish plays freely from here.': 'Mosse di teoria terminate: da qui Stockfish gioca liberamente.',

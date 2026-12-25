@@ -6,7 +6,7 @@ import { parseFen } from 'chessops/fen';
 import { parseUci, makeUci, opposite } from 'chessops/util';
 import { pieceImg, readSettings, THEME_PAIRS } from './style.js';
 import { destsFor } from './moves.js';
-import { boardKeys, saidMove, squareName } from './board-keys.js';
+import { boardKeys, onlyOwnTaps, promoKeys, saidMove, squareName } from './board-keys.js';
 
 // ---------------------------------------------------------------- puzzle data (same files as the Puzzles page)
 const bandFiles = new Map(), here = new Map(); // here: the files that have arrived
@@ -91,12 +91,28 @@ export function mountPuzzle(el, pz, opts = {}) {
     }, 450);
   }
   function finish() { S.done = true; render(); opts.onDone && opts.onDone({ solved: !S.failed, helped: S.helped || false, shown: S.shown || false }); }
-  function tryMove(from, to) {
+  // The best move turns the pawn into something else than a queen: then the player chooses, or the answer would be given away.
+  // (Everywhere else it becomes a queen at once.)
+  async function pickRole(from, to) {
+    S.busy = true;
+    const win = document.createElement('div'); win.className = 'mp-promo'; win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', 'Promote to');
+    win.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button type="button" class="promo-btn" data-r="${r}" aria-label="${r}"><img src="${pieceImg(S.color, r)}" alt=""></button>`).join('');
+    const role = await new Promise(done => {
+      el.firstChild.append(win);
+      const fin = promoKeys(keys, win, done);
+      win.onclick = e => { const b = e.target.closest('button'); e.stopPropagation(); if (b) fin(b.dataset.r); };
+    });
+    win.remove();
+    if (S.done || !win.ownTaps) return;
+    S.busy = false; tryMove(from, to, role);
+  }
+  function tryMove(from, to, role) {
     const expected = opts.check ? {} : parseUci(pz.moves[S.idx]);
     const p = S.pos.board.get(from);
     let m = { from, to };
-    if (p && p.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0)) m.promotion = expected.from === from && expected.to === to && expected.promotion ? expected.promotion : 'queen';
+    if (p && p.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0)) m.promotion = role || 'queen';
     if (!S.pos.isLegal(m)) return false;
+    if (m.promotion && !role && expected.from === from && expected.to === to && expected.promotion !== 'queen') { pickRole(from, to); return true; }
     if (opts.check) { ask(m); return true; }
     const after = S.pos.clone(); after.play(m);
     const uci = u => makeUci(normalizeMove(S.pos, u)), mine = uci(m);
@@ -184,7 +200,9 @@ export function mountPuzzle(el, pz, opts = {}) {
 }
 
 // Styles for the board (inject once).
-export const MINI_CSS = `.mp-board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;border-radius:8px;overflow:hidden;user-select:none;width:100%}
+export const MINI_CSS = `.mp-board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;border-radius:8px;overflow:hidden;user-select:none;width:100%;position:relative}
+.mp-promo{position:absolute;left:0;right:0;top:37.5%;height:25%;z-index:3;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;background:var(--panel);box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.mp-promo button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:0;min-height:0;cursor:pointer}.mp-promo img{width:100%;height:100%;display:block;object-fit:contain}
 .mp-sq{position:relative;aspect-ratio:1;cursor:pointer}
 .mp-sq.last{box-shadow:inset 0 0 0 999px rgba(255,201,60,.75)}.mp-sq.sel{box-shadow:inset 0 0 0 4px var(--mark)}
 .mp-sq.hint{box-shadow:inset 0 0 0 5px #4c12c0,inset 0 0 0 7px #fff}.mp-sq.wrong{box-shadow:inset 0 0 0 999px rgba(224,80,60,.6)}

@@ -183,6 +183,7 @@ function countPuzzle() {
     for (const [kind, ref] of [pz.tactic && ['weak', pz.tactic], ['puzzle', pz.id]].filter(Boolean)) {
       const q = await useQuota(kind, ref);
       if (!q.ok) { if (P === pz) showLimit(limitHtml(kind, q)); return false; }
+      if (kind === 'weak') try { localStorage.setItem('cb-theme-today', JSON.stringify({ day: todayKey(), theme: ref })); } catch (e) {}
     }
     return true;
   })();
@@ -319,6 +320,7 @@ function solved() {
   if (P.kind === 'daily' && P.day) { dailySeen(P.shown ? ':helped' : ':solved'); if (!P.shown) dailySolved(P.day); }
   setStatus('good', P.failed ? 'Solved — but it counted as a miss.' : 'Puzzle solved! 🎉');
   render();
+  const next = $('b-next'), at = next.getBoundingClientRect(); if (!next.hidden && at.bottom > innerHeight && innerWidth <= 600) next.scrollIntoView({ block: 'end', behavior: 'smooth' }); // on a phone it is below the board
 }
 async function report(ok) {
   if (!P || P.reported || (P.kind !== 'rated' && P.kind !== 'theme')) return;
@@ -372,7 +374,7 @@ async function showSolution() {
   }
   P.done = true; busy = false;
   if (P.kind === 'daily' && P.day) dailySeen(':helped');
-  setStatus('neutral', 'That was the solution. Try the next one!');
+  setStatus('neutral', P.kind === 'daily' ? 'That was the solution.' : 'That was the solution. Try the next one!');
   render();
 }
 // ---------------------------------------------------------------- learn from your mistakes
@@ -690,7 +692,7 @@ async function startDaily() {
   let done = null; try { done = localStorage.getItem(DAILY_KEY); } catch (e) {}
   if (done && done.startsWith(key)) setTimeout(() => { if (P && P.kind === 'daily' && !P.done) setStatus('neutral', `You already ${done.endsWith('solved') ? 'solved' : 'saw'} today's puzzle — play it again if you like.`); }, 700);
 }
-function dailySeen(how) { if (P.day === todayKey()) try { localStorage.setItem(DAILY_KEY, P.day + how); } catch (e) {} }
+function dailySeen(how) { if (P.day === todayKey()) try { if (how === ':helped' && localStorage.getItem(DAILY_KEY) === P.day + ':solved') return; localStorage.setItem(DAILY_KEY, P.day + how); } catch (e) {} }
 const dayName = (key, opts) => new Date(key + 'T12:00:00').toLocaleDateString(undefined, opts);
 
 
@@ -1115,6 +1117,7 @@ function setupInput() {
 }
 
 // ---------------------------------------------------------------- tabs & boot
+const TABS = ['rated', 'rush', 'survival', 'daily', 'themes', 'mistakes', 'battle'];
 function setMode(m) {
   if (m === 'mistakes' && mode === m && P && P.kind === 'mistake' && !P.done) return; // its own tab again: the same card stays
   mode = m; asked++; closePromotion(); mkMore = false; wrongSqs = hintSq = selected = null; targets = new Map();
@@ -1136,7 +1139,9 @@ function setMode(m) {
   if (m === 'survival') { survivalOpen(); return; }
   nextPuzzle();
 }
+let early = null; // a tab pressed before the page was ready
 async function boot() {
+  for (const t of TABS) $('t-' + t).onclick = () => { early = t; for (const x of TABS) $('t-' + x).classList.toggle('on', x === t); };
   setupInput();
   render();
   try {
@@ -1157,7 +1162,9 @@ async function boot() {
   loadLeaderboard();
   loadDailyStreak();
   const wantTheme = new URLSearchParams(location.search).get('theme');
+  let lastTheme = null; try { lastTheme = JSON.parse(localStorage.getItem('cb-theme-today') || 'null'); } catch (e) {} // on the Free plan it is the one for today
   if (wantTheme && THEMES.some(([k]) => k === wantTheme)) theme = wantTheme;
+  else if (lastTheme && lastTheme.day === todayKey() && THEMES.some(([k]) => k === lastTheme.theme)) theme = lastTheme.theme;
   $('theme-list').innerHTML = THEMES.map(([k, n]) => `<button data-t="${k}" class="${k === theme ? 'on' : ''}">${esc(n)}</button>`).join('');
   for (const b of $('theme-list').querySelectorAll('button')) b.onclick = () => {
     theme = b.dataset.t;
@@ -1166,7 +1173,7 @@ async function boot() {
     if (innerHeight < 480) window.scrollTo(0, $('board').getBoundingClientRect().top + scrollY - 56); // on its side only the board fits
     else if ($('status').getBoundingClientRect().top < 50) window.scrollTo(0, $('status').getBoundingClientRect().top + scrollY - 60); // on a phone the list is far below the board
   };
-  for (const t of ['rated', 'rush', 'survival', 'daily', 'themes', 'mistakes', 'battle']) $('t-' + t).onclick = () => { linkedDay = null; setMode(t); };
+  for (const t of TABS) $('t-' + t).onclick = () => { linkedDay = null; setMode(t); };
   $('bt-create').onclick = battleCreate;
   $('daily-share').onclick = shareDaily;
   $('lb-week').onclick = () => lbTab(true); $('lb-all').onclick = () => lbTab(false);
@@ -1183,7 +1190,8 @@ async function boot() {
   const q = new URLSearchParams(location.search).get('mode');
   const day = new URLSearchParams(location.search).get('day');
   const wantBattle = new URLSearchParams(location.search).get('battle');
-  if (wantBattle && /^[A-Za-z0-9_-]{6,20}$/.test(wantBattle)) { setMode('battle'); battleOpen(wantBattle); }
+  if (early) setMode(early);
+  else if (wantBattle && /^[A-Za-z0-9_-]{6,20}$/.test(wantBattle)) { setMode('battle'); battleOpen(wantBattle); }
   else if (day) { linkedDay = hasBegun(day) && day !== todayKey() ? day : null; setMode('daily'); }
   else setMode(['rush', 'survival', 'daily', 'themes', 'mistakes', 'battle'].includes(q) ? q : 'rated');
   window.__pz = { get P() { return P; }, get stats() { return stats; }, get rush() { return rush; }, get survival() { return survival; }, tryMove, startPuzzle, loadBand, pickPuzzle, setMode, solutionMove: () => P && normalizeMove(P.pos, parseUci(P.moves[P.idx])),

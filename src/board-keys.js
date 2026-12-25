@@ -65,7 +65,7 @@ export function stepWords(el, results) {
 
 // The window opens under the finger that moved the pawn. On an iPhone the end of that same tap would press the piece that
 // comes to lie there, so only taps that begin in the window count.
-function onlyOwnTaps(win) {
+export function onlyOwnTaps(win) {
   win.dataset.fresh = '1';
   if (win.ownTaps) return;
   win.ownTaps = true;

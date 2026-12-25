@@ -231,6 +231,8 @@ function renderHits() {
 function showErr(e) {
   if (e && e.startsWith('PRO:')) $('err').innerHTML = esc(e.slice(4)) + ' <a href="/pro" style="color:var(--gold);font-weight:700">⭐ Get Pro</a> for unlimited lines.';
   else $('err').textContent = e || '';
+  // The list of openings is far below the board on a phone.
+  const at = $('err').getBoundingClientRect(); if (e && (at.top < 56 || at.bottom > innerHeight)) $('err').scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 // ---------------------------------------------------------------- input

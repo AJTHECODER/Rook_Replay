@@ -1549,6 +1549,7 @@ function renderBotCard() {
   }
   $('bot-card').hidden = !b;
   $('difficulty').disabled = !!b;
+  if (b && DIFFICULTY['e' + b.elo]) $('difficulty').value = 'e' + b.elo;
   if (b) { $('bot-card').innerHTML = `<span class="bot-ic">${b.icon}</span><div><b>${b.name}</b> <span class="muted">· ${b.elo}</span><div class="muted small">${b.desc}</div></div>`; }
 }
 
@@ -2168,6 +2169,7 @@ function reviewSummary(rv) {
 function guestMode() {
   const l = document.getElementById('nv-login'); if (l) l.hidden = false;
 }
+const lastPlayer = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } }; // see src/pwa-head.html
 async function saveGameToServer() {
   const o = derived.outcome, won = o.winner === state.player, no = gameNo, end = endNo, here = () => gameNo === no && endNo === end;
   if (!state.saveKey) { state.saveKey = newSaveKey(); save(); }
@@ -2177,9 +2179,9 @@ async function saveGameToServer() {
     sending.delete(key);
     if (gameNo === no && !derived.outcome && won) { // taken back meanwhile: the next ending is saved
       dropGame(key); state.saved = state.saveFailed = false; state.endedAs = null; state.resumedAt = 0; save();
-      flash(`Your last game was not saved. ${why}`, false, 6000); return;
+      flash(`Your last game was not saved. ${why}`, true, 6000); return;
     }
-    if (!here()) { flash(`Your last game is not saved yet. ${why}`, false, 6000); return; }
+    if (!here()) { flash(`Your last game is not saved yet. ${why}`, true, 6000); return; }
     state.saveFailed = true; save(); render();
     if (!navigator.onLine) { flash('No internet: this game is kept on this device and saved when you’re back online.', false, 6000); return; }
     flash(`This game is not saved yet. ${why} <button id="save-again" style="margin-left:6px">Try again</button>`, true, 20000);
@@ -2201,8 +2203,14 @@ async function saveGameToServer() {
     await setupUserBar(); // this also saves a game that could not be saved before
     if (meUnknown) { failed('Check your internet connection.'); return; }
     if (me && again) return;
-    if (!me) dropGame(key);
+    if (!me && !lastPlayer()) dropGame(key);
     if (here() && derived.outcome) body = gameNow(); // now with the player's name
+  }
+  // Their login ran out (after 30 days): the browser still knows whose it is, so the game waits for them. Logging out clears that.
+  if (!me && lastPlayer()) {
+    keepGame({ key, ladder, data: JSON.stringify(body), who: lastPlayer() });
+    if (state.find) { sending.delete(key); return; }
+    failed(`You are logged out: <a href="/login?login=1&next=${encodeURIComponent(location.pathname + location.search)}">log in</a> and it will be saved.`); return;
   }
   if (!me) { sending.delete(key); countUse('guest-game'); if (state.find) return; if (state.school) render(); flash('Nice game! Make a free account to save your next games and get a rating.'); return; }
   try {
@@ -2876,6 +2884,7 @@ async function startReview(g, opts = {}) {
   const headless = !!opts.headless;
   if (!headless) {
     const q = await useQuota('review', reviewRef(g));
+    if (!q.ok && opts.auto) { winAfterReview = false; return; } // nobody asked for this one
     if (!q.ok) { winAfterReview = false; flash(limitHtml('review', q), true, 60000); return; }
   }
   if (!headless) { cancelBackgroundReview(); clearPremoves(); stopEngines(); thinking = false; clearSelection(); hintMove = null; }
@@ -4096,7 +4105,7 @@ async function boot() {
     const op = openingById(state.opening);
     startReview({ variant: state.variant, startFen: state.startFen, moves: state.moves.slice(), player: state.player,
       preset: state.preset, tc: state.tc, opening: op ? op.name : null, outcome: derived.outcome,
-      names: human() ? { white: 'White', black: 'Black' } : null, gameId: !human() && state.savedId ? state.savedId : null, mine: true, notes: [], share: null, fixing: !!state.fix, extra: gameExtra() });
+      names: human() ? { white: 'White', black: 'Black' } : null, gameId: !human() && state.savedId ? state.savedId : null, mine: true, notes: [], share: null, fixing: !!state.fix, extra: gameExtra() }, { auto: autoReviewing });
   };
   $('open-explorer').onclick = showExplorerDialog;
   // Fold-out settings sections remember whether they were open; "More options" opens by itself when one is in use.
@@ -4107,7 +4116,9 @@ async function boot() {
   }
   // ?practice=<opening id> (from an opening page): pick that opening for the next game.
   { const pr = new URLSearchParams(location.search).get('practice');
-    if (pr && openingById(pr)) { $('mode').value = 'engine'; $('bot').value = ''; $('opening').value = pr; fillStrengths(state.preset); syncNew(); history.replaceState(null, '', '/board'); flash(`Press New game to practise the ${openingById(pr).name}.`); } }
+    if (pr && openingById(pr)) { $('mode').value = 'engine'; $('bot').value = ''; $('opening').value = pr; fillStrengths(state.preset); syncNew(); history.replaceState(null, '', '/board');
+      // Nothing on the board to lose: it begins at once.
+      if (!state.moves.length || derived.outcome) setTimeout(() => $('new-game').click()); else flash(`Press “Start new game” to practise the ${openingById(pr).name}.`, false, 12000); } }
   if ($('more-opts') && $('odds').selectedIndex > 0) $('more-opts').open = true;
   if (new URLSearchParams(location.search).get('explorer')) { history.replaceState(null, '', '/board'); setTimeout(showExplorerDialog, 300); }
   $('ex-cancel').onclick = closeExplorerDialog;
