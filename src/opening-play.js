@@ -33,7 +33,7 @@ function mapOf(id) {
     const end = walk(line, (key, san) => { if (!moves.has(key)) moves.set(key, new Map()); moves.get(key).set(cleanSan(san), san); });
     if (!moves.has(end)) moves.set(end, new Map());
   }
-  for (const line of STARTS[id] || op.lines) starts.add(walk(line, () => {}));
+  for (const line of STARTS[id] || (op.start ? [op.start] : op.lines)) starts.add(walk(line, () => {}));
   maps.set(id, { moves, starts });
   return maps.get(id);
 }

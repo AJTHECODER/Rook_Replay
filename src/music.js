@@ -7,7 +7,7 @@
 // it, because browsers add a little silence at the edges of an mp3. For another tune, change the file and SECONDS.
 (function () {
   var FILE = '__MUSIC__', LEAD = 0.25, SECONDS = 1440 / 28; // Sneaky Knight: 96 beats, 112 a minute
-  var QUIET = /^\/(board|two-players|play\/.+|p\/.+|puzzles|bughouse|find-my-elo|blindfold|vision|coords|opening-quiz|level|training|lessons|mates|school|traps|repertoire|endgames|games\/guess|clock)(\/|$)/;
+  var QUIET = /^\/(board|two-players|play\/.+|p\/.+|puzzles|bughouse|find-my-elo|blindfold|vision|coords|opening-quiz|level|training|lessons|mates|school|opening-study|traps|repertoire|endgames|games\/guess|clock)(\/|$)/;
   var box = document.getElementById('cb-music'), Audio = window.AudioContext || window.webkitAudioContext;
   if (!box || !Audio) return;
   var button = document.getElementById('music-btn'), panel = document.getElementById('music-panel'), slider = document.getElementById('music-vol'), all = document.getElementById('music-all');
