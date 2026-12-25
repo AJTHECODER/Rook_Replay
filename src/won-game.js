@@ -169,7 +169,7 @@ async function finish(end) {
   if (my !== turn) return;
   const played = `${number(bad.i)} ${T.sans[bad.i]}`;
   if (end.won) { say(well, `It nearly slipped with ${played}${better ? `. ${better} was safer` : ''}.`); return; }
-  T.bad = bad; say(`The win slipped with ${played}.${better ? ` ${better} kept it.` : ''}`); choices(bad);
+  T.bad = bad; say(`The win slipped with ${played}.${better ? ` ${better} would have kept it.` : ''}`); choices(bad);
 }
 // How everyone else did. Only once the player's own try is over, and only when there are a few players to talk about.
 function crowdText() {
