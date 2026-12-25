@@ -60,6 +60,12 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
     <div class="msg" role="status"></div>
   </div>
 
+  <div class="card" id="breaks">
+    <h2>Break suggestions</h2>
+    <p>After three quick losses in a row, CheckBlitz can suggest a puzzle or a short break. It shows once at most each time you sit down to play, and never during a game.</p>
+    <label class="tick"><input type="checkbox" id="b-on"> Suggest a break on this device</label>
+  </div>
+
   <form class="card" id="f-name">
     <h2>Username</h2>
     <p>You are <b id="me">…</b>. Your games, ratings and badges stay with you, and you log in with the new name.</p>
@@ -89,6 +95,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
   </form>
 </div>
 <script>/*__TURN_ALERTS__*/</script>
+<script>/*__REST_NOTE__*/</script>
 <script>
 const $ = id => document.getElementById(id);
 function showName(name) { $('me').textContent = name; $('p-user').value = name; $('ub-name').textContent = name; }
@@ -112,6 +119,7 @@ function onSend(id, url, body, done) {
 }
 $('looks').onclick = e => { e.stopPropagation(); scrollTo(0, 0); window.cbPickPieces(); };
 if (window.cbMusic) { $('m-all').checked = window.cbMusic.always(); $('m-all').onchange = () => { window.cbMusic.always($('m-all').checked); }; $('music-all').addEventListener('change', e => { $('m-all').checked = e.target.checked; }); } else $('music').hidden = true;
+$('b-on').checked = !RestNote.restOff(); $('b-on').onchange = () => RestNote.setRestOff(!$('b-on').checked);
 // Whether friends can watch this player's games. Called without a choice, it only asks.
 async function watching(on) {
   $('w-go').disabled = true; say($('watching'), '');

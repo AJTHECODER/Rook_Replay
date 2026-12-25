@@ -339,6 +339,14 @@ export default {
   'The first time you open the app you may need to log in once.': 'Beim ersten Öffnen der App musst du dich vielleicht einmal anmelden.',
   'Got it': 'Verstanden',
 
+  // After three quick losses in a row
+  'Time for a little break?': 'Zeit für eine kleine Pause?',
+  'Tough games happen to everyone, champions too. A short break or a quick puzzle can feel good, and the board will still be here.': 'Schwere Partien erlebt jeder, auch Champions. Eine kurze Pause oder eine kleine Aufgabe kann guttun, und das Brett ist danach noch da.',
+  'Try a puzzle': 'Eine Aufgabe lösen',
+  'Don’t suggest breaks': 'Keine Pausen vorschlagen',
+  'OK, no more break suggestions on this device.': 'In Ordnung, auf diesem Gerät gibt es keine Pausenvorschläge mehr.',
+  'Undo': 'Rückgängig',
+
   // Playing a bot: buttons and new game
   'CheckBlitz · Chess vs Stockfish': 'CheckBlitz · Schach gegen Stockfish',
   'Take back': 'Zurücknehmen',

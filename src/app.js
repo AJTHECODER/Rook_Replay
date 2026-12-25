@@ -38,6 +38,7 @@ import { keepBoard, readBoard, watchTabs, otherGame, forgetOther, goOnWith } fro
 import { keepGame, dropGame, sending, countLadderWin, sendUnsaved } from './unsaved.js';
 import { boardKeys, spoken, squareName } from './board-keys.js';
 import { pgnLetters } from './pgn-letters.js';
+import { gameEnded, hideRest, showRest } from './rest-note.js';
 import { boardAfter, premoveTargets, makePremove, promotes, playable, markPremoves, premoveNote } from './premoves.js';
 
 // ---------------------------------------------------------------- presets
@@ -730,7 +731,17 @@ function afterChange() {
     save();
     const o = derived.outcome, better = !state.endedAs || o.winner === state.player || (!o.winner && state.endedAs === 'loss');
     if (!human() && better) { saveGameToServer(); bfRecord(); } // two-player games aren't added to stats
+    restOnEnd();
   }
+}
+// After three quick losses in a row: a kind word about a break or a puzzle (rest-note.js). Finding your Elo and practising from
+// a position of your own are not counted: there a loss is part of the exercise.
+let restFor = null; // the finished game the card stands under
+function restOnEnd() {
+  if (human() || state.find || (state.variant === 'standard' && (state.odds || 'none') === 'none' && state.startFen !== STANDARD_FEN)) return;
+  const o = derived.outcome;
+  if (gameEnded({ id: state.gid, result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
+    moves: derived.history.filter((_, i) => derived.positions[i].turn === state.player).length })) { restFor = state.gid; showRest($('rest-note')); }
 }
 // Two ways to play an opening against a bot. 'strict': only the book move is accepted. 'play': you may play anything, and hear
 // when somebody leaves the opening (opening-play.js; derived.open says how the game stands in it).
@@ -3645,6 +3656,7 @@ function render() {
   $('resign').disabled = !state.moves.length;
   $('review-btn').hidden = !derived.outcome || !state.moves.length;
   $('win-btn').hidden = !wonGame();
+  if (restFor && (restFor !== state.gid || !derived.outcome || exploring())) { restFor = null; hideRest($('rest-note')); }
   if (rv) {
     $('rv-prev').disabled = $('rv-first').disabled = rv.idx === 0;
     $('rv-next').disabled = $('rv-last').disabled = rv.idx === rv.history.length;
