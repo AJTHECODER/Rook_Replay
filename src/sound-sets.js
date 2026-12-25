@@ -1,14 +1,15 @@
 // The sets of move sounds. Every sound is worked out here from scratch when it is first needed: no recordings and nobody
 // else's work, so they are free to use anywhere, also in videos. Each set has a move, a capture, a check and the end of a game.
-export const SOUND_SETS = { classic: { label: 'Classic' }, wood: { label: 'Wood' }, marble: { label: 'Marble' }, soft: { label: 'Soft' } };
-export const soundSet = name => (SOUND_SETS[name] ? name : 'classic');
+export const SOUND_SETS = { wood: { label: 'Wood' }, marble: { label: 'Marble' }, soft: { label: 'Soft' }, classic: { label: 'Classic' } };
+// Wood until the player picks another set.
+export const soundSet = name => (SOUND_SETS[name] ? name : 'wood');
 
 // A thing that is struck rings at a few pitches at once, and each dies away at its own speed.
 // parts: [pitch in Hz, strength, seconds until it has faded to a third]. soft: seconds until the hit is at its loudest.
 const ring = (at, strength, parts, soft = .0006) => ({ at, strength, parts, soft });
 // The short scrape of the touch itself. bright: 0 dull, 1 sharp.
 const touch = (at, strength, fade, bright) => ({ at, strength, fade, bright });
-// The plain tones CheckBlitz always had.
+// The plain tones CheckBlitz had until December 2026.
 const beep = (at, pitch, seconds, strength, shape = 'triangle') => ({ at, pitch, seconds, strength, shape });
 
 // A piece put down on a wooden board: a low knock from the board and a short clack from the piece.

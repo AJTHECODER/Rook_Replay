@@ -45,7 +45,7 @@ test('a set picked in the account menu is heard at once, stays, and is used on t
   const heard = await listen(page);
   await page.goto('/playing');
   await openMenu(page);
-  await expect(row(page).getByRole('button', { name: 'Classic' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(row(page).getByRole('button', { name: 'Wood' })).toHaveAttribute('aria-pressed', 'true');
   await row(page).getByRole('button', { name: 'Marble' }).click();
   await expect.poll(heard).toEqual(all('marble'));
   await row(page).getByRole('button', { name: 'Wood' }).press('Enter');
