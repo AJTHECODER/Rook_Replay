@@ -189,6 +189,12 @@ for (const f of readdirSync('../src/fonts')) copyFileSync('../src/fonts/' + f, '
 mkdirSync('../public/icons', { recursive: true });
 for (const f of readdirSync('../src/icons')) copyFileSync('../src/icons/' + f, '../public/icons/' + f);
 copyFileSync('../src/manifest.webmanifest', '../public/manifest.webmanifest');
+// Browsers and installed apps keep an icon until its address changes. So every page, the manifest and the service worker ask for
+// the icons with a mark of their contents (/icons/icon-192.png?v=…). The plain addresses keep working.
+const iconMark = createHash('sha256');
+for (const f of readdirSync('../src/icons').sort()) iconMark.update(f).update(readFileSync('../src/icons/' + f));
+const ICON_VERSION = iconMark.digest('hex').slice(0, 8);
+const markIcons = text => text.replace(/(["'(]\/icons\/[\w-]+\.png)(?=["')])/g, `$1?v=${ICON_VERSION}`);
 mkdirSync('../public/landing', { recursive: true });
 for (const f of readdirSync('../src/landing')) copyFileSync('../src/landing/' + f, '../public/landing/' + f);
 {
@@ -197,4 +203,9 @@ for (const f of readdirSync('../src/landing')) copyFileSync('../src/landing/' + 
   walk('../public/engine'); walk('../public/data'); walk('../public/icons');
   h.update(readFileSync('../src/sw.js'));
   writeFileSync('../public/sw.js', readFileSync('../src/sw.js', 'utf8').replace('__VERSION__', h.digest('hex').slice(0, 12)));
+}
+{
+  const mark = file => { const before = readFileSync(file, 'utf8'), after = markIcons(before); if (after !== before) writeFileSync(file, after); };
+  const walk = d => { for (const f of readdirSync(d)) { const p = d + '/' + f; if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.html')) mark(p); } };
+  walk('../public'); mark('../public/manifest.webmanifest'); mark('../public/sw.js');
 }

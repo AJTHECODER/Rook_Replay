@@ -8,7 +8,7 @@
 <meta name="description" content="Add a free daily chess puzzle to your website or blog. Copy one line of code. A new puzzle every day, playable right on your page.">
 <link rel="canonical" href="https://checkblitz.com/embed">
 <meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="Free daily chess puzzle for your website"><meta property="og:url" content="https://checkblitz.com/embed"><meta property="og:image" content="https://checkblitz.com/landing/og.jpg">
-<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<link rel="icon" href="/icons/favicon-32.png?v=c3a25bca" type="image/png">
 <style>
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 var(--body); }
@@ -131,7 +131,7 @@ ol { margin:0; padding-left:20px; } li { margin:4px 0; } .muted { color:var(--mu
 }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=c3a25bca">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CheckBlitz">
@@ -168,7 +168,7 @@ ol { margin:0; padding-left:20px; } li { margin:4px 0; } .muted { color:var(--mu
     var el = document.getElementById('install-sheet');
     if (!el) {
       el = document.createElement('dialog'); el.id = 'install-sheet'; el.setAttribute('aria-label', 'Install CheckBlitz'); // a dialog closes with Escape and keeps the keyboard inside it
-      el.innerHTML = '<div class="box"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+      el.innerHTML = '<div class="box"><h3><img src="/icons/icon-192.png?v=c3a25bca" alt="">Install CheckBlitz</h3>' +
         '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
         steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
       el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.close(); });
