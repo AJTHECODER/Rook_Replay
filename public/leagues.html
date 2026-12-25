@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1d0e15">
 <meta name="robots" content="noindex">
 <title>Season leagues · CheckBlitz</title>
-<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<link rel="icon" href="/icons/favicon-32.png?v=5deb8b7e" type="image/png">
 <style>
 /* The trophy room: each league is a metal chess piece on its own stand.
    The room itself looks the same in the day and night colours. */
@@ -149,7 +149,7 @@ td.u { overflow-wrap:anywhere; } td.u a { color:inherit; text-decoration:none; }
 }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=5deb8b7e">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CheckBlitz">
@@ -186,7 +186,7 @@ td.u { overflow-wrap:anywhere; } td.u a { color:inherit; text-decoration:none; }
     var el = document.getElementById('install-sheet');
     if (!el) {
       el = document.createElement('dialog'); el.id = 'install-sheet'; el.setAttribute('aria-label', 'Install CheckBlitz'); // a dialog closes with Escape and keeps the keyboard inside it
-      el.innerHTML = '<div class="box"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+      el.innerHTML = '<div class="box"><h3><img src="/icons/icon-192.png?v=5deb8b7e" alt="">Install CheckBlitz</h3>' +
         '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
         steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
       el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.close(); });
