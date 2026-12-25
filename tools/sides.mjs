@@ -37,8 +37,8 @@ export const SIDES = {
         ['/traps', '🪤', 'Opening traps'],
         ['/endgames', '♔', 'Endgames'],
         ['/opening-quiz', '❓', 'Opening quiz'],
+        ['/repertoire', '📚', 'Opening repertoire'], // in the same column as Opening study: side by side, their Tamil names are too wide for a small phone
         ['/endgames/tablebase', '📖', 'Perfect endgames'],
-        ['/repertoire', '📚', 'Opening repertoire'],
       ]],
     ],
   },
