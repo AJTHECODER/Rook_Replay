@@ -22,14 +22,18 @@ async function finish(page, id) {
   }
   return state(page, id);
 }
-// A move that can be played but isn't the answer.
-async function wrongMove(page, id, ver, right) {
-  const files = 'abcdefgh', all = []; for (const a of files) for (let r = 1; r < 9; r++) all.push(a + r);
-  for (const from of all) for (const to of all) {
-    if (from === to || from + to === right.slice(0, 4)) continue;
-    const r = await page.request.post(`/api/duels/${id}/move`, { data: { uci: from + to, ver } });
-    if (r.ok()) { const j = await r.json(); if (!j.right) return j; throw new Error('another checkmate'); }
+// A move that can be played but isn't the answer. It leaves the position as it was, so the same one can be sent again (again: that move).
+// The server sends the position before the other side's last move, so the player has the other colour.
+async function wrongMove(page, id, ver, right, again) {
+  const { puzzle: { fen } } = await state(page, id), [rows, side] = fen.split(' ');
+  const mine = [], all = [];
+  rows.split('/').forEach((row, r) => { let f = 0; for (const c of row) { if (c > '0' && c < '9') { f += +c; continue; } if ((c === c.toUpperCase()) === (side === 'b')) mine.push('abcdefgh'[f] + (8 - r)); f++; } });
+  for (const a of 'abcdefgh') for (let r = 1; r < 9; r++) all.push(a + r);
+  for (const uci of again ? [again] : mine.flatMap(from => all.filter(to => to !== from && from + to !== right.slice(0, 4)).map(to => from + to))) {
+    const r = await page.request.post(`/api/duels/${id}/move`, { data: { uci, ver } });
+    if (r.ok()) { const j = await r.json(); if (!j.right) return { ...j, uci }; throw new Error('another checkmate'); }
   }
+  throw new Error('no wrong move found in ' + fen);
 }
 
 test('a duel by link: both play the same puzzles on the board and see their times next to each other', async ({ page, friend }) => {
@@ -108,7 +112,7 @@ test('guessing ends the puzzle, also with many moves at the same moment', async 
   if (v.puzzle) v = (await post(page, `/api/duels/${id}/giveup`, { ver: v.you.ver })).view;
   v = await post(page, `/api/duels/${id}/start`);
   const n = v.you.results.length, right = find(v.puzzle)[1];
-  for (let i = 0; i < 12 && v.puzzle; i++) { last = await wrongMove(page, id, v.you.ver, right); v = last.view; }
+  for (let i = 0; i < 12 && v.puzzle; i++) { last = await wrongMove(page, id, v.you.ver, right, last && last.uci); v = last.view; }
   expect(v.you.results[n][0]).toBe(0);
   expect(v.you.results[n][1]).toBe(180);
   expect(last.answer[0]).toBe(right);
