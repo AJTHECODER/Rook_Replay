@@ -9,6 +9,7 @@ import { audioContext } from './sound.js';
 import { PAUSE, REACTIONS, reaction } from './reactions.js';
 import { openWinCard } from './win-card.js';
 import { boardAfter, premoveTargets, makePremove, promotes, playable, markPremoves, premoveNote } from './premoves.js';
+import { BLOCKED, clearTurn, noQuestion, turnQuestion, turnsOn } from './turn-alerts.js';
 import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
@@ -319,17 +320,55 @@ async function watchToggle() {
   try { apply({ same: true, ...await api(`/api/online/${S.id}/watch`, { on: watch.mine }) }); } catch (e) { $('status-text').textContent = e.message; }
   $('b-watch').disabled = false;
 }
+// ---------------------------------------------------------------- "it's your move" alerts (turn-alerts.js)
+// The question comes when it is useful: while waiting for a friend to join, or to move in a game without a clock, or when
+// they take their time in one with a clock. question: undefined = not looked up yet, null = nothing to ask.
+let question, waitingSince = 0, waitingAt = -1, turnedOn = false;
+function drawAlerts() {
+  const theirs = !!S && !!S.you && !S.guest && ((S.status === 'waiting' && S.creator) || (S.status === 'active' && !myTurn()));
+  if (!theirs) { if (turnedOn) { question = null; turnedOn = false; } waitingAt = -1; $('alerts').hidden = true; return; }
+  if (waitingAt !== S.moves.length) { waitingAt = S.moves.length; waitingSince = performance.now(); }
+  const now = turnedOn || S.status === 'waiting' || (S.moves.length > 0 && (!S.base || performance.now() - waitingSince > 20000));
+  if (now && question === undefined) { question = null; turnQuestion().then(q => { question = q; drawAlerts(); }, () => {}); }
+  const home = question === 'home';
+  if (!turnedOn && question) {
+    setLabel($('alerts-title'), home ? 'Get an alert when it’s your move' : 'Get an alert when it’s your move?');
+    if (!$('alerts-text').textContent) setLabel($('alerts-text'), home ? 'On an iPhone or iPad this only works from your Home Screen. Add CheckBlitz there, open it from there, and turn on alerts in Settings.' : 'You can close CheckBlitz while you wait. This device will tell you when it’s your turn.');
+    setLabel($('alerts-yes'), home ? 'Show me how' : 'Turn on alerts');
+  }
+  $('alerts').hidden = !(now && (question || turnedOn));
+}
+async function alertsYes() {
+  if (question === 'home') { window.rrInstall(); return; }
+  const b = $('alerts-yes');
+  b.disabled = true; $('alerts-text').textContent = 'Turning on…';
+  try {
+    if (await turnsOn()) {
+      turnedOn = true;
+      $('alerts-title').textContent = 'Alerts are on'; $('alerts-text').innerHTML = 'You can close CheckBlitz now. To turn them off, go to <a href="/settings#alerts">Settings</a>.'; $('alerts-btns').hidden = true;
+    } else $('alerts-text').textContent = Notification.permission === 'denied' ? BLOCKED : 'Your browser needs your OK first. Press the button again and choose “Allow”.';
+  } catch (e) { $('alerts-text').textContent = 'That didn’t work. Please try again. ' + (e.message || ''); }
+  b.disabled = false; drawAlerts();
+}
+function alertsNo() { noQuestion(); question = null; drawAlerts(); }
+// While the page is being looked at, the server hears so every few seconds and sends no alerts about this game.
+let seenAt = -1e9;
+const seenNow = () => { if (document.hidden || performance.now() - seenAt < 8000) return ''; seenAt = performance.now(); return '&s=1'; };
+function gameShown() {
+  if (document.hidden) { seenAt = -1e9; if (S && S.you && !S.guest && navigator.sendBeacon) navigator.sendBeacon(`/api/online/${S.id}/away`); }
+  else clearTurn(gameId());
+}
 let quiet = 0, lastVer = null; // polls in a row with no change
 async function poll() {
   clearTimeout(pollT);
   const before = sends;
   try {
-    if (!sending) { const j = await api(`/api/online/${S ? S.id : gameId()}?ver=${S ? S.ver : -1}&chat=${S ? S.chatN || 0 : 0}${(!S || S.you) && performance.now() - watchAt > 10000 ? '&w=1' : ''}`); if (before === sends) apply(j); } // an answer from before your move is out of date
+    if (!sending) { const j = await api(`/api/online/${S ? S.id : gameId()}?ver=${S ? S.ver : -1}&chat=${S ? S.chatN || 0 : 0}${(!S || S.you) && performance.now() - watchAt > 10000 ? '&w=1' : ''}${seenNow()}`); if (before === sends) apply(j); } // an answer from before your move is out of date
   } catch (e) {
     if (e.gone && !(S && S.you)) { showGone(e.message, e.why); return; }
     if (e.message !== 'login') { trouble = !!e.offline; $('status-text').textContent = e.message; }
   }
-  nudge();
+  nudge(); drawAlerts();
   // How often to check for the other player's move. Each check is one request to the server, and the free
   // plan allows 100,000 a day, so: quick while waiting for their move (slowing down from 1.2 s to 3 s while
   // nothing changes), every second while pre-moves are waiting, every 4 s on your own move, every 3 s in the lobby and every 10 s in a hidden tab.
@@ -479,11 +518,12 @@ function game() {
   $('b-share').onclick = () => { if (navigator.share) navigator.share({ title: 'Play chess with me on CheckBlitz', url: $('invite-url').value }).catch(() => {}); else $('b-copy').click(); };
   $('b-cancel').onclick = async () => { try { if (await cancelLink(S.id)) location.href = '/play'; } catch (e) { alert(e.message); poll(); } };
   $('b-win').onclick = shareWin;
+  $('alerts-yes').onclick = alertsYes; $('alerts-no').onclick = alertsNo; gameShown();
   $('b-watch').onclick = watchToggle;
   $('b-rematch').onclick = async () => { try { const j = S.rematch ? { id: S.rematch } : await api(`/api/online/${S.id}/rematch`, {}); location.href = '/play/' + j.id; } catch (e) { alert(e.message); } };
   setInterval(renderClocks, 100);
   const title = document.title;
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { document.title = title; quiet = 0; poll(); } });
+  document.addEventListener('visibilitychange', () => { gameShown(); if (!document.hidden) { document.title = title; quiet = 0; poll(); } });
   poll();
   window.__play = { get S() { return S; }, moveUci: u => { const m = parseUci(u); return moveTo(m.from, m.to); }, poll };
 }

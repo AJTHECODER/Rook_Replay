@@ -1,7 +1,7 @@
 // CheckBlitz service worker: lets the site install as an app and keeps working without internet.
 // Pages: network first (so logins and updates always win), saved copy when it is still the same or when offline.
 // Engines, pieces and puzzle data: kept after the first download. API calls: never cached.
-const VERSION = '3012965e3f8b';
+const VERSION = 'c741ef615265';
 const PAGES = 'rr-pages-v1';
 const ASSETS = 'rr-assets-' + VERSION;
 const PRECACHE = [
@@ -81,9 +81,21 @@ self.addEventListener('fetch', e => {
   }
 });
 
-// Daily puzzle reminder (only for people who switched it on). The push carries no data: it just means
-// "today's puzzle is ready", so nothing personal goes through the push service.
+// Notifications, only for people who switched them on. The daily puzzle reminder carries no data at all: it just means
+// "today's puzzle is ready". The other kind means "it's your move" and carries the game's address, encrypted, so the push
+// service can't read it. It names nobody and shows no move: it can appear on a locked screen.
+// Every push must show something, or Safari takes the permission away.
 self.addEventListener('push', e => {
+  let d = {};
+  try { d = (e.data && e.data.json()) || {}; } catch (err) {}
+  if (d.kind === 'turn' && /^[\w-]{6,20}$/.test(d.game)) {
+    e.waitUntil(self.registration.showNotification('♟️ It’s your move', {
+      body: d.start ? 'Your game has started, and you go first. Tap to play.' : 'Your opponent has moved. Tap to open the game.',
+      icon: '/icons/icon-192.png?v=5deb8b7e', badge: '/icons/favicon-32.png?v=5deb8b7e', tag: 'turn-' + d.game, renotify: true,
+      data: { url: '/play/' + d.game, own: true },
+    }));
+    return;
+  }
   e.waitUntil(self.registration.showNotification('♟️ Your daily puzzle is ready', {
     body: 'A new CheckBlitz puzzle is waiting for you. Can you solve it?',
     icon: '/icons/icon-192.png?v=5deb8b7e', badge: '/icons/favicon-32.png?v=5deb8b7e', tag: 'daily-puzzle', renotify: false,
@@ -92,9 +104,11 @@ self.addEventListener('push', e => {
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || '/puzzles?mode=daily';
+  const { url = '/puzzles?mode=daily', own } = e.notification.data || {};
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    // A game opens where it is already open, or else by itself: another tab may have a game or a puzzle going.
+    if (own) { const c = all.find(c => new URL(c.url).pathname === url); return c ? c.focus() : self.clients.openWindow(url); }
     for (const c of all) { if ('focus' in c) { await c.focus(); if ('navigate' in c) return c.navigate(url); return; } }
     return self.clients.openWindow(url);
   })());
