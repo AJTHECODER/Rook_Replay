@@ -6,8 +6,8 @@ import { makeFen } from 'chessops/fen';
 import { makeSanAndPlay } from 'chessops/san';
 import { parseUci, makeUci } from 'chessops/util';
 import { Board } from './school-board.js';
-import { pieceImg, readSettings, volume } from './style.js';
-import { audioContext } from './sound.js';
+import { pieceImg } from './style.js';
+import { moveSound, moveKind } from './move-sounds.js';
 import { countUse } from './count-use.js';
 import { spoken } from './board-keys.js';
 
@@ -92,12 +92,12 @@ function onMove(uci) {
 }
 function play(uci) {
   tick(); if (G.result || G.paused) return;
-  const mover = playerOf(pos().turn), was = pos(), move = normalizeMove(was, parseUci(uci)), capture = was.board.occupied.size();
+  const mover = playerOf(pos().turn), was = pos(), move = normalizeMove(was, parseUci(uci)), pieces = was.board.occupied.size();
   if (running()) G.left[mover] += G.extra * 1000;
   G.moves.push(makeUci(move)); replay(); ask = promo = null; since = performance.now();
   $('live').textContent = `${spoken(line[line.length - 1].san)}. ${label(pos().turn)} to move.`;
   over(); save();
-  if (!G.result) sound(pos().isCheck() ? [740, 990] : [pos().board.occupied.size() < capture ? 330 : 520]);
+  if (!G.result) moveSound(moveKind(pos(), pos().board.occupied.size() < pieces));
   if (seatView() !== bottom && !G.result) { clearTimeout(turning); turning = setTimeout(() => { turning = 0; bottom = seatView(); draw(); }, TURN_AFTER); }
   draw();
 }
@@ -119,7 +119,7 @@ function finish(winner, why) {
     countUse('two-players');
   }
   $('live').textContent = winner ? `${label(winner)} won: ${why}.` : `Draw: ${why}.`;
-  keepAwake(false); save(); sound([523, 659, 784]);
+  keepAwake(false); save(); moveSound('end');
 }
 
 // ---------------------------------------------------------------- clocks
@@ -152,17 +152,6 @@ async function keepAwake(on) {
   try {
     if (on && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); }
     if (!wanted && wake) { const w = wake; wake = null; await w.release(); }
-  } catch (e) {}
-}
-function sound(notes) {
-  const v = volume(); if (readSettings().sound === false || !v) return;
-  try {
-    const a = audioContext();
-    notes.forEach((f, n) => {
-      const t = a.currentTime + n * .11, o = a.createOscillator(), g = a.createGain();
-      o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(.12 * v, t); g.gain.exponentialRampToValueAtTime(.0001, t + .12);
-      o.connect(g).connect(a.destination); o.start(t); o.stop(t + .14);
-    });
   } catch (e) {}
 }
 
