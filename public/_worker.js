@@ -338,7 +338,7 @@ var parseUci = (str2) => {
   }
   return;
 };
-var makeUci = (move) => isDrop(move) ? `${roleToChar(move.role).toUpperCase()}@${makeSquare(move.to)}` : makeSquare(move.from) + makeSquare(move.to) + (move.promotion ? roleToChar(move.promotion) : "");
+var makeUci = (move2) => isDrop(move2) ? `${roleToChar(move2.role).toUpperCase()}@${makeSquare(move2.to)}` : makeSquare(move2.from) + makeSquare(move2.to) + (move2.promotion ? roleToChar(move2.promotion) : "");
 var kingCastlesTo = (color, side) => color === "white" ? side === "a" ? 2 : 6 : side === "a" ? 58 : 62;
 var rookCastlesTo = (color, side) => color === "white" ? side === "a" ? 3 : 5 : side === "a" ? 59 : 61;
 
@@ -852,22 +852,22 @@ var Position = class {
     }
     return this.dropDests(ctx).nonEmpty();
   }
-  isLegal(move, ctx) {
-    if (isDrop(move)) {
-      if (!this.pockets || this.pockets[this.turn][move.role] <= 0)
+  isLegal(move2, ctx) {
+    if (isDrop(move2)) {
+      if (!this.pockets || this.pockets[this.turn][move2.role] <= 0)
         return false;
-      if (move.role === "pawn" && SquareSet.backranks().has(move.to))
+      if (move2.role === "pawn" && SquareSet.backranks().has(move2.to))
         return false;
-      return this.dropDests(ctx).has(move.to);
+      return this.dropDests(ctx).has(move2.to);
     } else {
-      if (move.promotion === "pawn")
+      if (move2.promotion === "pawn")
         return false;
-      if (move.promotion === "king" && this.rules !== "antichess")
+      if (move2.promotion === "king" && this.rules !== "antichess")
         return false;
-      if (!!move.promotion !== (this.board.pawn.has(move.from) && SquareSet.backranks().has(move.to)))
+      if (!!move2.promotion !== (this.board.pawn.has(move2.from) && SquareSet.backranks().has(move2.to)))
         return false;
-      const dests = this.dests(move.from, ctx);
-      return dests.has(move.to) || dests.has(normalizeMove(this, move).to);
+      const dests = this.dests(move2.from, ctx);
+      return dests.has(move2.to) || dests.has(normalizeMove(this, move2).to);
     }
   }
   isCheck() {
@@ -909,41 +909,41 @@ var Position = class {
     }
     return d;
   }
-  play(move) {
+  play(move2) {
     const turn = this.turn;
     const epSquare = this.epSquare;
-    const castling = castlingSide(this, move);
+    const castling = castlingSide(this, move2);
     this.epSquare = void 0;
     this.halfmoves += 1;
     if (turn === "black")
       this.fullmoves += 1;
     this.turn = opposite(turn);
-    if (isDrop(move)) {
-      this.board.set(move.to, { role: move.role, color: turn });
+    if (isDrop(move2)) {
+      this.board.set(move2.to, { role: move2.role, color: turn });
       if (this.pockets)
-        this.pockets[turn][move.role]--;
-      if (move.role === "pawn")
+        this.pockets[turn][move2.role]--;
+      if (move2.role === "pawn")
         this.halfmoves = 0;
     } else {
-      const piece = this.board.take(move.from);
+      const piece = this.board.take(move2.from);
       if (!piece)
         return;
       let epCapture;
       if (piece.role === "pawn") {
         this.halfmoves = 0;
-        if (move.to === epSquare) {
-          epCapture = this.board.take(move.to + (turn === "white" ? -8 : 8));
+        if (move2.to === epSquare) {
+          epCapture = this.board.take(move2.to + (turn === "white" ? -8 : 8));
         }
-        const delta = move.from - move.to;
-        if (Math.abs(delta) === 16 && 8 <= move.from && move.from <= 55) {
-          this.epSquare = move.from + move.to >> 1;
+        const delta = move2.from - move2.to;
+        if (Math.abs(delta) === 16 && 8 <= move2.from && move2.from <= 55) {
+          this.epSquare = move2.from + move2.to >> 1;
         }
-        if (move.promotion) {
-          piece.role = move.promotion;
+        if (move2.promotion) {
+          piece.role = move2.promotion;
           piece.promoted = !!this.pockets;
         }
       } else if (piece.role === "rook") {
-        this.castles.discardRook(move.from);
+        this.castles.discardRook(move2.from);
       } else if (piece.role === "king") {
         if (castling) {
           const rookFrom = this.castles.rook[turn][castling];
@@ -957,9 +957,9 @@ var Position = class {
         this.castles.discardColor(turn);
       }
       if (!castling) {
-        const capture = this.board.set(move.to, piece) || epCapture;
+        const capture = this.board.set(move2.to, piece) || epCapture;
         if (capture)
-          this.playCaptureAt(move.to, capture);
+          this.playCaptureAt(move2.to, capture);
       }
     }
     if (this.remainingChecks) {
@@ -1075,24 +1075,24 @@ var pseudoDests = (pos, square, ctx) => {
   else
     return pseudo;
 };
-var castlingSide = (pos, move) => {
-  if (isDrop(move))
+var castlingSide = (pos, move2) => {
+  if (isDrop(move2))
     return;
-  const delta = move.to - move.from;
-  if (Math.abs(delta) !== 2 && !pos.board[pos.turn].has(move.to))
+  const delta = move2.to - move2.from;
+  if (Math.abs(delta) !== 2 && !pos.board[pos.turn].has(move2.to))
     return;
-  if (!pos.board.king.has(move.from))
+  if (!pos.board.king.has(move2.from))
     return;
   return delta > 0 ? "h" : "a";
 };
-var normalizeMove = (pos, move) => {
-  const side = castlingSide(pos, move);
+var normalizeMove = (pos, move2) => {
+  const side = castlingSide(pos, move2);
   if (!side)
-    return move;
+    return move2;
   const rookFrom = pos.castles.rook[pos.turn][side];
   return {
-    from: move.from,
-    to: defined(rookFrom) ? rookFrom : move.to
+    from: move2.from,
+    to: defined(rookFrom) ? rookFrom : move2.to
   };
 };
 
@@ -1505,75 +1505,75 @@ var makeFen = (setup2, opts) => [
 var LOOK_AT = 30;
 
 // node_modules/chessops/dist/san.js
-var makeSanWithoutSuffix = (pos, move) => {
+var makeSanWithoutSuffix = (pos, move2) => {
   let san = "";
-  if (isDrop(move)) {
-    if (move.role !== "pawn")
-      san = roleToChar(move.role).toUpperCase();
-    san += "@" + makeSquare(move.to);
+  if (isDrop(move2)) {
+    if (move2.role !== "pawn")
+      san = roleToChar(move2.role).toUpperCase();
+    san += "@" + makeSquare(move2.to);
   } else {
-    const role = pos.board.getRole(move.from);
+    const role = pos.board.getRole(move2.from);
     if (!role)
       return "--";
-    if (role === "king" && (pos.board[pos.turn].has(move.to) || Math.abs(move.to - move.from) === 2)) {
-      san = move.to > move.from ? "O-O" : "O-O-O";
+    if (role === "king" && (pos.board[pos.turn].has(move2.to) || Math.abs(move2.to - move2.from) === 2)) {
+      san = move2.to > move2.from ? "O-O" : "O-O-O";
     } else {
-      const capture = pos.board.occupied.has(move.to) || role === "pawn" && squareFile(move.from) !== squareFile(move.to);
+      const capture = pos.board.occupied.has(move2.to) || role === "pawn" && squareFile(move2.from) !== squareFile(move2.to);
       if (role !== "pawn") {
         san = roleToChar(role).toUpperCase();
         let others;
         if (role === "king")
-          others = kingAttacks(move.to).intersect(pos.board.king);
+          others = kingAttacks(move2.to).intersect(pos.board.king);
         else if (role === "queen")
-          others = queenAttacks(move.to, pos.board.occupied).intersect(pos.board.queen);
+          others = queenAttacks(move2.to, pos.board.occupied).intersect(pos.board.queen);
         else if (role === "rook")
-          others = rookAttacks(move.to, pos.board.occupied).intersect(pos.board.rook);
+          others = rookAttacks(move2.to, pos.board.occupied).intersect(pos.board.rook);
         else if (role === "bishop")
-          others = bishopAttacks(move.to, pos.board.occupied).intersect(pos.board.bishop);
+          others = bishopAttacks(move2.to, pos.board.occupied).intersect(pos.board.bishop);
         else
-          others = knightAttacks(move.to).intersect(pos.board.knight);
-        others = others.intersect(pos.board[pos.turn]).without(move.from);
+          others = knightAttacks(move2.to).intersect(pos.board.knight);
+        others = others.intersect(pos.board[pos.turn]).without(move2.from);
         if (others.nonEmpty()) {
           const ctx = pos.ctx();
           for (const from of others) {
-            if (!pos.dests(from, ctx).has(move.to))
+            if (!pos.dests(from, ctx).has(move2.to))
               others = others.without(from);
           }
           if (others.nonEmpty()) {
             let row = false;
-            let column = others.intersects(SquareSet.fromRank(squareRank(move.from)));
-            if (others.intersects(SquareSet.fromFile(squareFile(move.from))))
+            let column = others.intersects(SquareSet.fromRank(squareRank(move2.from)));
+            if (others.intersects(SquareSet.fromFile(squareFile(move2.from))))
               row = true;
             else
               column = true;
             if (column)
-              san += FILE_NAMES[squareFile(move.from)];
+              san += FILE_NAMES[squareFile(move2.from)];
             if (row)
-              san += RANK_NAMES[squareRank(move.from)];
+              san += RANK_NAMES[squareRank(move2.from)];
           }
         }
       } else if (capture)
-        san = FILE_NAMES[squareFile(move.from)];
+        san = FILE_NAMES[squareFile(move2.from)];
       if (capture)
         san += "x";
-      san += makeSquare(move.to);
-      if (move.promotion)
-        san += "=" + roleToChar(move.promotion).toUpperCase();
+      san += makeSquare(move2.to);
+      if (move2.promotion)
+        san += "=" + roleToChar(move2.promotion).toUpperCase();
     }
   }
   return san;
 };
-var makeSanAndPlay = (pos, move) => {
+var makeSanAndPlay = (pos, move2) => {
   var _a;
-  const san = makeSanWithoutSuffix(pos, move);
-  pos.play(move);
+  const san = makeSanWithoutSuffix(pos, move2);
+  pos.play(move2);
   if ((_a = pos.outcome()) === null || _a === void 0 ? void 0 : _a.winner)
     return san + "#";
   if (pos.isCheck())
     return san + "+";
   return san;
 };
-var makeSan = (pos, move) => makeSanAndPlay(pos.clone(), move);
+var makeSan = (pos, move2) => makeSanAndPlay(pos.clone(), move2);
 var parseSan = (pos, san) => {
   const ctx = pos.ctx();
   const match = san.match(/^([NBRQK])?([a-h])?([1-8])?[-x]?([a-h][1-8])(?:=?([nbrqkNBRQK]))?[+#]?$/);
@@ -1595,11 +1595,11 @@ var parseSan = (pos, san) => {
     const match2 = san.match(/^([pnbrqkPNBRQK])?@([a-h][1-8])[+#]?$/);
     if (!match2)
       return;
-    const move = {
+    const move2 = {
       role: match2[1] ? charToRole(match2[1]) : "pawn",
       to: parseSquare(match2[2])
     };
-    return pos.isLegal(move, ctx) ? move : void 0;
+    return pos.isLegal(move2, ctx) ? move2 : void 0;
   }
   const role = match[1] ? charToRole(match[1]) : "pawn";
   const to = parseSquare(match[4]);
@@ -2005,9 +2005,9 @@ var RacingKings = class extends Position {
     ctx = ctx || this.ctx();
     let dests = SquareSet.empty();
     for (const to of super.dests(square, ctx)) {
-      const move = { from: square, to };
+      const move2 = { from: square, to };
       const after = this.clone();
-      after.play(move);
+      after.play(move2);
       if (!after.isCheck())
         dests = dests.with(to);
     }
@@ -5624,10 +5624,10 @@ async function lookAtNewGames(env, userId, tz) {
   const t = Date.now(), today = dayOf(t, tz), rows = await daysOf(env, userId);
   const from = rows.length ? Math.min(today, Math.max(rows[0].day, today - LOOK_BACK)) : today;
   const seen = rows.reduce((n, r) => Math.max(n, r.seen), 0), before = new Map(rows.map((r) => [r.day, r.done]));
-  const field = (k) => `CASE WHEN json_valid(extra) THEN json_extract(extra, '$.${k}') END`;
+  const field2 = (k) => `CASE WHEN json_valid(extra) THEN json_extract(extra, '$.${k}') END`;
   const key = (d) => new Date(d * DAY3).toISOString().slice(0, 10);
   const [games2, puzzles] = await Promise.all([
-    env.DB.prepare(`SELECT id, variant, start_fen, moves, player_color, result, created_at, ${field("legend")} AS legend, ${field("story")} AS story, ${field("ladder")} AS ladder, ${field("find")} AS find
+    env.DB.prepare(`SELECT id, variant, start_fen, moves, player_color, result, created_at, ${field2("legend")} AS legend, ${field2("story")} AS story, ${field2("ladder")} AS ladder, ${field2("find")} AS find
       FROM games WHERE user_id = ? AND created_at >= ? AND id > ? ORDER BY id LIMIT ?`).bind(userId, from * DAY3 + tz * 6e4, seen, GAMES_AT_ONCE).all(),
     env.DB.prepare("SELECT day FROM daily_puzzle WHERE user_id = ? AND day >= ? AND day <= ?").bind(userId, key(from), key(today)).all().catch((e) => {
       if (/no such table/i.test(e && e.message)) return { results: [] };
@@ -5684,6 +5684,308 @@ async function openChest(env, userId, day) {
     if (r.meta.changes) return { sticker, copies: copies[sticker] + 1 };
   }
   return null;
+}
+
+// ../src/passport-core.js
+var STAMPS = [
+  // ---------------- as White
+  {
+    id: "italian",
+    name: "Italian Game",
+    side: "white",
+    place: "Rome",
+    opening: "italian",
+    line: "e4 e5 Nf3 Nc6 Bc4",
+    why: "Italian masters who played in Rome studied this opening more than 400 years ago."
+  },
+  {
+    id: "ruy",
+    name: "Ruy Lopez",
+    side: "white",
+    place: "Zafra",
+    opening: "ruy",
+    line: "e4 e5 Nf3 Nc6 Bb5",
+    why: "Named after Ruy L\xF3pez, a priest from Zafra in Spain who wrote about it in 1561."
+  },
+  {
+    id: "scotch",
+    name: "Scotch Game",
+    side: "white",
+    place: "Edinburgh",
+    opening: "scotch",
+    line: "e4 e5 Nf3 Nc6 d4",
+    why: "Edinburgh played it against London in a match by post that began in 1824."
+  },
+  {
+    id: "vienna",
+    name: "Vienna Game",
+    side: "white",
+    place: "Vienna",
+    line: "e4 e5 Nc3",
+    why: "Players in Vienna, above all Carl Hamppe, worked it out in the 1800s."
+  },
+  {
+    id: "kingsgambit",
+    name: "King's Gambit",
+    side: "white",
+    place: "Mar del Plata",
+    line: "e4 e5 f4",
+    why: "In this Argentine seaside town Boris Spassky beat the young Bobby Fischer with it in 1960."
+  },
+  {
+    id: "danish",
+    name: "Danish Gambit",
+    side: "white",
+    place: "Denmark",
+    line: "e4 e5 d4 exd4 c3",
+    why: "The Danish player Martin Severin From made it known in 1867."
+  },
+  {
+    id: "qg",
+    name: "Queen's Gambit",
+    side: "white",
+    place: "G\xF6ttingen",
+    opening: "qg",
+    line: "d4 d5 c4",
+    also: ["d4 Nf6 c4 e6 Nc3 d5", "d4 Nf6 c4 e6 Nf3 d5", "d4 Nf6 c4 c6 Nc3 d5", "d4 Nf6 c4 c6 Nf3 d5", ...["Nf6", "e6", "c6", "c5", "Nc6", "Bf5", "Bg4"].map((m) => `d4 d5 Nf3 ${m} c4`)],
+    why: "One of the oldest chess manuscripts, kept in G\xF6ttingen in Germany, already has this opening."
+  },
+  {
+    id: "london",
+    name: "London System",
+    side: "white",
+    place: "London",
+    opening: "london",
+    line: "d4 d5 Bf4",
+    also: ["d4 Nf6 Bf4", "d4 e6 Bf4", ...["Nf6", "e6", "c6", "c5", "Nc6", "Bf5", "Bg4"].map((m) => `d4 d5 Nf3 ${m} Bf4`), ...["e6", "g6", "d6", "c5", "b6"].map((m) => `d4 Nf6 Nf3 ${m} Bf4`)],
+    why: "It got its name from the London tournament of 1922, where it was played several times."
+  },
+  {
+    id: "catalan",
+    name: "Catalan Opening",
+    side: "white",
+    place: "Barcelona",
+    line: "d4 Nf6 c4 e6 g3",
+    also: ["d4 d5 c4 e6 g3", "d4 d5 c4 e6 Nf3 Nf6 g3", "d4 d5 c4 e6 Nf3 Be7 g3", "d4 Nf6 c4 e6 Nf3 d5 g3"],
+    why: "Savielly Tartakower played it at the Barcelona tournament of 1929, in honour of Catalonia."
+  },
+  {
+    id: "english",
+    name: "English Opening",
+    side: "white",
+    place: "England",
+    opening: "english",
+    line: "c4",
+    why: "The English champion Howard Staunton played it in the match against Saint-Amant in 1843."
+  },
+  {
+    id: "reti",
+    name: "R\xE9ti Opening",
+    side: "white",
+    place: "New York",
+    line: "Nf3 d5 c4",
+    why: "At New York in 1924 Richard R\xE9ti beat the world champion Capablanca, who hadn\u2019t lost for eight years, with it."
+  },
+  {
+    id: "trompowsky",
+    name: "Trompowsky Attack",
+    side: "white",
+    place: "Rio de Janeiro",
+    line: "d4 Nf6 Bg5",
+    why: "Named after Oct\xE1vio Trompowsky, a champion of Brazil, who was born in Rio."
+  },
+  // ---------------- as Black
+  {
+    id: "open",
+    name: "Open Game",
+    side: "black",
+    place: "Salamanca",
+    opening: "e5black",
+    line: "e4 e5",
+    why: "Lucena\u2019s chess book, printed in Salamanca in Spain in 1497, already shows openings that begin this way."
+  },
+  {
+    id: "sicilian",
+    name: "Sicilian Defence",
+    side: "black",
+    place: "Sicily",
+    opening: "najdorf",
+    line: "e4 c5",
+    why: "Pietro Carrera, a priest from Sicily, wrote about it in 1617."
+  },
+  {
+    id: "french",
+    name: "French Defence",
+    side: "black",
+    place: "Paris",
+    opening: "french",
+    line: "e4 e6",
+    also: ["e4 e6 d4"],
+    why: "Paris played it against London in a match by post in 1834, and won."
+  },
+  {
+    id: "caro",
+    name: "Caro-Kann Defence",
+    side: "black",
+    place: "Berlin",
+    opening: "caro",
+    line: "e4 c6",
+    also: ["e4 c6 d4"],
+    why: "Horatio Caro of Berlin and Marcus Kann of Vienna wrote about it in 1886."
+  },
+  {
+    id: "scandi",
+    name: "Scandinavian Defence",
+    side: "black",
+    place: "Valencia",
+    opening: "scandi",
+    line: "e4 d5",
+    why: "Whatever its name says, it was first written down in Valencia in Spain, in a poem about a chess game from about 1475."
+  },
+  {
+    id: "alekhine",
+    name: "Alekhine's Defence",
+    side: "black",
+    place: "Budapest",
+    line: "e4 Nf6",
+    why: "Alexander Alekhine surprised everyone with it at Budapest in 1921."
+  },
+  {
+    id: "petrov",
+    name: "Petrov's Defence",
+    side: "black",
+    place: "St Petersburg",
+    line: "e4 e5 Nf3 Nf6",
+    why: "Alexander Petrov, the best Russian player of the time, studied it in St Petersburg in the 1800s."
+  },
+  {
+    id: "qgd",
+    name: "Queen's Gambit Declined",
+    side: "black",
+    place: "Buenos Aires",
+    opening: "qgd",
+    line: "d4 d5 c4 e6",
+    also: ["d4 Nf6 c4 e6 Nc3 d5", "d4 Nf6 c4 e6 Nf3 d5", "d4 d5 Nf3 Nf6 c4 e6", "d4 d5 Nf3 e6 c4"],
+    why: "Capablanca and Alekhine played it in 32 of the 34 games of their world championship match here in 1927."
+  },
+  {
+    id: "slav",
+    name: "Slav Defence",
+    side: "black",
+    place: "Amsterdam",
+    line: "d4 d5 c4 c6",
+    also: ["d4 Nf6 c4 c6 Nc3 d5", "d4 Nf6 c4 c6 Nf3 d5", "d4 d5 Nf3 Nf6 c4 c6", "d4 d5 Nf3 c6 c4"],
+    why: "Alekhine and Euwe fought over it in their world championship matches in the Netherlands in 1935 and 1937."
+  },
+  {
+    id: "kid",
+    name: "King's Indian Defence",
+    side: "black",
+    place: "Kyiv",
+    opening: "kid",
+    line: "d4 Nf6 c4 g6",
+    also: ["d4 Nf6 Nf3 g6", "d4 Nf6 Bf4 g6"],
+    why: "Three players who grew strong in Ukraine, Konstantinopolsky, Boleslavsky and Bronstein, made it popular."
+  },
+  {
+    id: "nimzo",
+    name: "Nimzo-Indian Defence",
+    side: "black",
+    place: "Riga",
+    line: "d4 Nf6 c4 e6 Nc3 Bb4",
+    why: "Named after Aron Nimzowitsch, who was born in Riga."
+  },
+  {
+    id: "dutch",
+    name: "Dutch Defence",
+    side: "black",
+    place: "The Hague",
+    line: "d4 f5",
+    also: ["d4 e6 c4 f5", "d4 e6 Nf3 f5"],
+    why: "Elias Stein, who lived in The Hague, recommended it in a book of 1789."
+  }
+];
+var NO_STAMP = { white: ["d4 Nf6 c4"], black: ["d4 Nf6 c4 g6 Nc3 d5", "d4 Nf6 c4 g6 Nf3 Bg7 Nc3 d5", "d4 Nf6 c4 g6 g3 Bg7 Bg2 d5"] };
+var FIRST_MOVES = 14;
+var START = "RNBQKBNRPPPPPPPP" + ".".repeat(32) + "pppppppprnbqkbnr";
+var at = (s, i) => "abcdefgh".indexOf(s[i]) + 8 * (s[i + 1] - 1);
+function move(board, uci) {
+  const from = at(uci, 0), to = at(uci, 2), piece = board[from], there = board[to];
+  board[from] = ".";
+  if (/k/i.test(piece) && (Math.abs(from - to) === 2 || /r/i.test(there) && piece === "K" === (there === "R"))) {
+    const row = from - from % 8, short = to > from;
+    board[row + (short ? 7 : 0)] = ".";
+    board[row + (short ? 6 : 2)] = piece;
+    board[row + (short ? 5 : 3)] = piece === "K" ? "R" : "r";
+    return;
+  }
+  if (/p/i.test(piece) && there === "." && (from - to) % 8) board[from - from % 8 + to % 8] = ".";
+  board[to] = uci[4] ? piece === "P" ? uci[4].toUpperCase() : uci[4] : piece;
+}
+function positions(moves) {
+  const board = [...START];
+  return moves.map((m, i) => {
+    move(board, m);
+    return board.join("") + (i % 2 ? "w" : "b");
+  });
+}
+var uciOf = (line) => {
+  const pos = Chess.default();
+  return line.split(" ").map((san) => {
+    const m = parseSan(pos, san);
+    if (!m) throw new Error("Not a move: " + san + " in " + line);
+    pos.play(m);
+    return makeUci(m);
+  });
+};
+var begins = null;
+function beginnings() {
+  if (begins) return begins;
+  begins = { white: /* @__PURE__ */ new Map(), black: /* @__PURE__ */ new Map() };
+  const add = (side, line, id) => begins[side].set(positions(uciOf(line)).pop(), id);
+  for (const s of STAMPS) for (const line of [s.line, ...s.also || []]) add(s.side, line, s.id);
+  for (const side of ["white", "black"]) for (const line of NO_STAMP[side]) add(side, line, null);
+  return begins;
+}
+function stampFor(side, moves) {
+  const map = beginnings()[side];
+  let id = null;
+  for (const key of positions(moves.slice(0, FIRST_MOVES))) if (map.has(key)) id = map.get(key);
+  return id;
+}
+var BELOW = 300;
+var RATED_ENOUGH = 10;
+var SHORT = 20;
+var weakestBot = (rating, games2) => games2 >= RATED_ENOUGH ? Math.max(0, rating - BELOW) : null;
+
+// ../src/passport-server.js
+var OLD_BOTS = { beginner: 900, casual: 1320, intermediate: 1600, club: 1900, master: 2300, grandmaster: 2700 };
+var field = (k) => `CASE WHEN json_valid(extra) THEN json_extract(extra, '$.${k}') END`;
+var no = (k) => `COALESCE(${field(k)}, 0) = 0`;
+async function passportData(env, userId, rating, botElo2) {
+  const { results } = await env.DB.prepare(
+    `SELECT id, preset, player_color, created_at, substr(moves, 1, ${FIRST_MOVES * 5}) AS first, ${field("online")} AS online, ${field("opponent")} AS opponent
+     FROM games WHERE user_id = ? AND result = 'win' AND variant = 'standard' AND start_fen LIKE 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w %'
+       AND (ply_count >= ${SHORT} OR termination = 'Checkmate')
+       AND ${["takebacks", "hints", "coach", "evalShown", "resumedAt", "unproven"].map(no).join(" AND ")} AND COALESCE(${field("odds")}, 'none') = 'none'
+     ORDER BY created_at, id`
+  ).bind(userId).all();
+  const stamps = {};
+  let rated = 0;
+  const history = rating.history;
+  for (const g of results) {
+    while (rated < history.length && history[rated].id < g.id) rated++;
+    if (g.online) {
+      if (g.opponent === "Guest") continue;
+    } else {
+      const bot = OLD_BOTS[g.preset] || botElo2(g.preset), least = weakestBot(rated ? history[rated - 1].r : 0, rated);
+      if (!bot || least !== null && bot < least) continue;
+    }
+    const id = stampFor(g.player_color, g.first.split(" ").filter((m) => m.length >= 4));
+    if (id && !stamps[id]) stamps[id] = { game: g.id, t: g.created_at, bot: g.online ? null : OLD_BOTS[g.preset] || botElo2(g.preset), friend: g.online ? g.opponent : null };
+    if (Object.keys(stamps).length === STAMPS.length) break;
+  }
+  return { stamps, least: weakestBot(rating.rating, rating.games) };
 }
 
 // ../src/year-data.js
@@ -6005,8 +6307,8 @@ function playerPuzzles({ json: json2, err: err2, readJson: readJson2, cleanLine:
     if (n.same) return err2("You already reported this puzzle. It\u2019s waiting to be looked at.", 409);
     if (n.today >= REPORTS_A_DAY2) return err2("You\u2019ve sent a lot of reports today. Please try again tomorrow.", 429);
     await env.DB.prepare("INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note, context) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(t, user.id, p.user_id, p.maker, b.reason, String(b.note || "").trim().slice(0, 500) || null, JSON.stringify({ puzzle: id, title: p.title })).run();
-    const no = b.block ? await blockPlayer2(env, user, { id: p.user_id }) : null;
-    return json2({ ok: true, blocked: !!b.block && !no });
+    const no2 = b.block ? await blockPlayer2(env, user, { id: p.user_id }) : null;
+    return json2({ ok: true, blocked: !!b.block && !no2 });
   }
   async function admin(request, env) {
     await ensurePlayerPuzzles(env);
@@ -6291,6 +6593,7 @@ var FEATURES = [
   { name: "Bot ladder", pages: ["/ladder"] },
   { name: "Story mode", pages: ["/story"], table: "story", t: "updated_at", done: "player winning islands", plural: "players winning islands" },
   { name: "Daily quests", pages: ["/quests"], table: "quest_days", t: "t", where: "sticker IS NOT NULL", done: "chest opened", plural: "chests opened" },
+  { name: "Chess passport", pages: ["/passport"] },
   { name: "Play a legend", pages: ["/legends"] },
   { name: "Find my Elo", pages: ["/find-my-elo"], ...games(`extra LIKE '%"find":{%'`) },
   { name: "Play a friend", pages: ["/play", "/play/*"], ...games(ONLINE) },
@@ -6433,10 +6736,10 @@ var unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")
 var text = (s) => new TextEncoder().encode(s);
 var join = (...parts) => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
+  let at2 = 0;
   for (const p of parts) {
-    out.set(p, at);
-    at += p.length;
+    out.set(p, at2);
+    at2 += p.length;
   }
   return out;
 };
@@ -8775,7 +9078,7 @@ function moveLogEntry(fields, t) {
   return (mover ? `${t.toString(36)}.${Math.max(0, Math.round(fields[mover] || 0)).toString(36)} ` : "") + (fields.status === "finished" || fields.status === "aborted" ? `${t.toString(36)}.e ` : "");
 }
 function gameAt(g, t) {
-  const log = g.move_log.split(" ").filter(Boolean).map((x) => x.split(".")).map(([at, v]) => ({ t: parseInt(at, 36), end: v === "e", ms: parseInt(v, 36) }));
+  const log = g.move_log.split(" ").filter(Boolean).map((x) => x.split(".")).map(([at2, v]) => ({ t: parseInt(at2, 36), end: v === "e", ms: parseInt(v, 36) }));
   const over = g.status !== "active" && !log.some((e) => e.end && e.t > t);
   if (over) return { ...g, draw_offer: null };
   const moves = g.moves ? g.moves.split(" ") : [], entries = log.filter((e) => !e.end), first = moves.length - entries.length;
@@ -9308,10 +9611,10 @@ function clubDetails(b) {
 function roomEnd(v) {
   const t = now();
   if (v == null || v === "") return { at: t + ROOM_DAYS * DAY9 };
-  const at = Math.round(Number(v));
-  if (!Number.isFinite(at) || at < t + 5 * 6e4) return { bad: err("Please choose an end date in the future.") };
-  if (at > t + ROOM_DAYS_MAX * DAY9) return { bad: err("A room can stay open for up to a year.") };
-  return { at };
+  const at2 = Math.round(Number(v));
+  if (!Number.isFinite(at2) || at2 < t + 5 * 6e4) return { bad: err("Please choose an end date in the future.") };
+  if (at2 > t + ROOM_DAYS_MAX * DAY9) return { bad: err("A room can stay open for up to a year.") };
+  return { at: at2 };
 }
 function newRoomCode() {
   return [...randomBytes(8)].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
@@ -9538,8 +9841,8 @@ async function roomReport(env, r, user, b) {
   const { results } = await env.DB.prepare("SELECT m.id, m.t, m.text, u.username FROM room_messages m LEFT JOIN users u ON u.id = m.user_id WHERE m.room_id = ? AND m.id <= ? ORDER BY m.id DESC LIMIT 6").bind(r.id, id).all();
   const context = JSON.stringify({ room: r.name, creator: r.creator, lines: results.reverse().map((x) => ({ who: x.username || "?", text: x.text, t: x.t, it: x.id === id })) });
   await env.DB.prepare("INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note, msg_id, context) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(t, user.id, m.user_id, m.username, b.reason, String(b.note || "").trim().slice(0, 500) || null, id, context).run();
-  const no = b.block ? await blockPlayer(env, user, { id: m.user_id }) : null;
-  return json({ ok: true, blocked: !!b.block && !no });
+  const no2 = b.block ? await blockPlayer(env, user, { id: m.user_id }) : null;
+  return json({ ok: true, blocked: !!b.block && !no2 });
 }
 async function endLateGames(env, id) {
   await ensureTourTables(env);
@@ -10264,16 +10567,16 @@ async function arenaAction(request, env, user, action) {
   if (action === "set") {
     if (user.role !== "admin") return err("Only the owner of the site can do that.", 403);
     if (phase === "live" || phase === "ending") return err("The tournament is already on.", 409);
-    const b = await readJson(request), at = Math.round(Number(b.at)), len = Number(b.minutes);
-    if (!(at > now() - 6e4 && at < now() + 370 * DAY9)) return err("Choose a day and time that is still to come.");
+    const b = await readJson(request), at2 = Math.round(Number(b.at)), len = Number(b.minutes);
+    if (!(at2 > now() - 6e4 && at2 < now() + 370 * DAY9)) return err("Choose a day and time that is still to come.");
     if (!ARENA_MINUTES.includes(len) || !ARENA_CLOCKS.includes(b.clock)) return err("Choose a length and a clock from the list.");
     const [m, inc] = b.clock.split("+").map(Number), id = phase === "soon" ? t.id : newToken().slice(0, 10);
     await env.DB.batch(phase === "soon" ? [
       env.DB.prepare("UPDATE tournaments SET base_ms = ?, inc_ms = ? WHERE id = ?").bind(m * 6e4, inc * 1e3, id),
-      env.DB.prepare("UPDATE arenas SET starts_at = ?, ends_at = ? WHERE t_id = ?").bind(at, at + len * 6e4, id)
+      env.DB.prepare("UPDATE arenas SET starts_at = ?, ends_at = ? WHERE t_id = ?").bind(at2, at2 + len * 6e4, id)
     ] : [
       env.DB.prepare("INSERT INTO tournaments (id, name, creator_id, status, variant, base_ms, inc_ms, max_players, double, created_at) VALUES (?, 'Holiday tournament', ?, 'joining', 'standard', ?, ?, ?, 0, ?)").bind(id, user.id, m * 6e4, inc * 1e3, ARENA_MAX, now()),
-      env.DB.prepare("INSERT INTO arenas (t_id, starts_at, ends_at) VALUES (?, ?, ?)").bind(id, at, at + len * 6e4)
+      env.DB.prepare("INSERT INTO arenas (t_id, starts_at, ends_at) VALUES (?, ?, ?)").bind(id, at2, at2 + len * 6e4)
     ]);
     return show();
   }
@@ -10345,8 +10648,8 @@ async function reportShared(request, env, user, token) {
   if (n.same) return err("You already reported this game. It\u2019s waiting to be looked at.", 409);
   if (n.today >= REPORTS_A_DAY) return err("You\u2019ve sent a lot of reports today. Please try again tomorrow.", 429);
   await env.DB.prepare("INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note, context) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(t, user.id, g.user_id, g.username, b.reason, String(b.note || "").trim().slice(0, 500) || null, JSON.stringify({ share: token, title: g.name || "Shared game" })).run();
-  const no = b.block ? await blockPlayer(env, user, { id: g.user_id }) : null;
-  return json({ ok: true, blocked: !!b.block && !no });
+  const no2 = b.block ? await blockPlayer(env, user, { id: g.user_id }) : null;
+  return json({ ok: true, blocked: !!b.block && !no2 });
 }
 async function sharedGame(env, token) {
   await ensureExtraTables(env);
@@ -11100,8 +11403,8 @@ async function schoolStep(request, env, user) {
       if (!p || p[0] > S.open || !mayRead(ev.id)) return err("That lesson is not open.");
       await finished([ev.id]);
     } else {
-      const no = applyEvent(S, ev, who, b.today);
-      if (no) return err(no);
+      const no2 = applyEvent(S, ev, who, b.today);
+      if (no2) return err(no2);
     }
     const saved = await env.DB.prepare("UPDATE school SET data = ?, ver = ver + 1, updated_at = ? WHERE user_id = ? AND ver = ?").bind(JSON.stringify(S), now(), user.id, row.ver).run();
     if (saved.meta.changes) return json({ ok: true });
@@ -11234,6 +11537,7 @@ async function handleApi(request, env, path, ctx) {
     const ho = path.match(/^\/api\/holiday(?:\/(join|leave|ready|rest|set|stop))?$/);
     if (ho && method === (ho[1] ? "POST" : "GET")) return arenaAction(request, env, user, ho[1] || "view");
   }
+  if (path === "/api/passport" && method === "GET") return json(user ? await passportData(env, user.id, await userRating(env, user.id), botElo) : { guest: true });
   if (path === "/api/quests" && method === "GET") return json(user ? await questsData(env, user.id, new URL(request.url).searchParams.get("tz")) : { guest: true });
   if (path === "/api/leaderboards" && method === "GET") return leaderboardsApi(env, user);
   if (path === "/api/leagues" && method === "GET") {
@@ -11516,7 +11820,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|legend|lichess|practice|review|school|story|strength)=/;
 var GUEST_COOKIE = "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure";
-var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/other", "/coach", "/ladder", "/find-my-elo", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/puzzle-maker", "/lessons", "/school", "/traps", "/mates", "/two-minute-lesson", "/won-game", "/games/guess", "/story", "/quests", "/legends", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/two-players", "/analysis"]);
+var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/other", "/coach", "/ladder", "/find-my-elo", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/puzzle-maker", "/lessons", "/school", "/traps", "/mates", "/two-minute-lesson", "/won-game", "/games/guess", "/story", "/quests", "/passport", "/legends", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/two-players", "/analysis"]);
 var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
 var VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path TEXT NOT NULL, ref TEXT, vid TEXT NOT NULL, member INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL)";
 async function logVisit(request, env, url) {
@@ -12302,7 +12606,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
       return u ? res : invitePage(res, env, id, url.origin);
     }
     if (clean === "/holiday" && env.DB) return await currentUser(request, env) ? page(env, request, "/holiday") : publicPage(await page(env, request, "/holiday"), url.origin);
-    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/other" || clean === "/login" || clean === "/admin" || clean === "/admin/puzzle" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/two-players" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/traps" || clean === "/mates" || clean === "/two-minute-lesson" || clean === "/won-game" || clean === "/puzzle-maker" || clean === "/story" || clean === "/quests" || clean === "/legends" || clean === "/games/guess" || clean === "/find-my-elo" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/clubs" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/other" || clean === "/login" || clean === "/admin" || clean === "/admin/puzzle" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/two-players" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/traps" || clean === "/mates" || clean === "/two-minute-lesson" || clean === "/won-game" || clean === "/puzzle-maker" || clean === "/story" || clean === "/quests" || clean === "/passport" || clean === "/legends" || clean === "/games/guess" || clean === "/find-my-elo" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/clubs" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -12354,6 +12658,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/ladder") return page(env, request, "/ladder");
     if (clean === "/story") return page(env, request, "/story");
     if (clean === "/quests") return page(env, request, "/quests");
+    if (clean === "/passport") return page(env, request, "/passport");
     if (clean === "/legends") return page(env, request, "/legends");
     if (clean === "/games/guess") return page(env, request, "/guess");
     if (clean === "/find-my-elo") return page(env, request, "/find-my-elo");

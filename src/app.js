@@ -7,6 +7,7 @@ import { defaultPosition, setupPosition } from 'chessops/variant';
 import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
 import { BOARD_THEMES, PIECE_SETS, ANIM_SPEEDS, pieceImg, setPieceSet, currentPieceSet, readSettings, showBoardPattern, maybeAnimate, markDragDrop } from './style.js';
 import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './openings.js';
+import { STAMPS, stampById } from './passport-core.js';
 import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
 import { useQuota, limitHtml } from './plan.js';
@@ -2020,7 +2021,16 @@ async function loadProgress() {
 async function questNews() {
   try {
     const r = await fetch('/api/quests?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' });
-    if (r.ok && ((await r.json()).fresh || []).length) setTimeout(() => flash('🧰 Quest done! <a href="/quests">See your quests</a>', true, 5000), 6000);
+    if (r.ok && ((await r.json()).fresh || []).length) { setTimeout(() => flash('🧰 Quest done! <a href="/quests">See your quests</a>', true, 5000), 6000); return true; }
+  } catch (e) {}
+  return false;
+}
+// The same when the game brought a new stamp for the Chess passport (/passport). wait: until the other messages are gone.
+async function stampNews(gameId, wait) {
+  try {
+    const r = await fetch('/api/passport', { credentials: 'same-origin' }), { stamps } = r.ok ? await r.json() : {};
+    const s = stamps && STAMPS.find(x => stamps[x.id] && stamps[x.id].game === gameId);
+    if (s) setTimeout(() => flash(`🎉 New stamp in your passport: ${s.name}! <a href="/passport?new=${s.id}">See your passport</a>`, true, 6000), wait);
   } catch (e) {}
 }
 let myRating = null;
@@ -2160,7 +2170,9 @@ async function saveGameToServer() {
         myRating = Object.assign(myRating || {}, { rating: j.rating.after, games: j.rating.games, provisional: j.rating.provisional });
         renderMyRating();
       } else if (!state.find) flash('Game saved to your stats.');
-      loadProgress(); questNews();
+      loadProgress();
+      const mayStamp = j.id && body.result === 'win' && body.variant === 'standard';
+      questNews().then(quest => { if (mayStamp) stampNews(j.id, quest ? 11500 : 6000); });
     } else failed(r.status === 401 ? `You are logged out: <a href="/login?login=1&next=${encodeURIComponent(location.pathname + location.search)}">log in</a> and it will be saved.` : r.status === 429 ? 'You’ve saved a lot of games today. Please try again tomorrow.' : 'Something went wrong on the server.');
   } catch (e) { failed('Check your internet connection.'); }
 }
@@ -3328,6 +3340,21 @@ async function startPracticeFromDb(index, side) {
   history.replaceState(null, '', '/board');
   startGame('standard', 518, custom.side, { opening: custom.id, customOpening: custom });
 }
+// ?stamp=<id>&least=<elo> (from the Chess passport): a game against a bot that goes into that opening, where any move is allowed.
+// least: the weakest bot that a stamp can be won from. A stronger one that was picked before stays.
+function startForStamp(s, least) {
+  const name = s.name, id = s.opening || 'stamp-' + s.id;
+  let custom = null;
+  if (!s.opening) addCustomOpening(custom = { id, name, side: s.side, line: s.line });
+  if (state.preset !== 'max') {
+    const levels = Object.keys(DIFFICULTY).filter(k => /^e\d+$/.test(k)).sort((a, b) => DIFFICULTY[a].elo - DIFFICULTY[b].elo);
+    const enough = levels.find(k => DIFFICULTY[k].elo >= Math.max(least || 0, DIFFICULTY[state.preset] ? DIFFICULTY[state.preset].elo : 0));
+    state.preset = enough || 'max'; $('difficulty').value = state.preset;
+  }
+  if (settings.coach) { settings.coach = false; saveSettings(); } // a stamp is won without help
+  startGame('standard', 518, s.side, { opening: id, openingHow: 'play', customOpening: custom });
+  flash(`Win with the ${name} to get its stamp, without hints, take-backs or coach mode.`, false, 6000);
+}
 // ---------------------------------------------------------------- share a win as a picture (win-card.js)
 // Who was beaten, from what a saved game remembers (its extra field) or the game on the board.
 function beatenName(preset, ex = {}) {
@@ -4081,6 +4108,11 @@ function boot() {
     history.replaceState(null, '', '/board');
     const i = q.get('story') - 1;
     if (goOn(state.story === i && (q.get('easier') === null || state.preset === 'e' + bossElo(i, +q.get('easier'))))) carryOn(); else startStory(i, +q.get('easier'));
+  }
+  else if (stampById(q.get('stamp'))) {
+    history.replaceState(null, '', '/board');
+    const s = stampById(q.get('stamp'));
+    if (goOn((state.opening === s.opening || state.opening === 'stamp-' + s.id) && openingPlay() && state.player === s.side && !state.takebacks && !state.hintsUsed)) carryOn(); else startForStamp(s, +q.get('least'));
   }
   else if (LEGENDS[q.get('legend')]) {
     history.replaceState(null, '', '/board');
