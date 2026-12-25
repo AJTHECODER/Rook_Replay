@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>Weekly Beat-the-bot challenge · CheckBlitz</title>
 <meta name="description" content="A new chess challenge every week: beat this week's bot in as few moves as you can. Free to play on CheckBlitz.">
 <link rel="canonical" href="https://checkblitz.com/challenge">
@@ -16,12 +16,12 @@
 body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 var(--body); }
 .wrap { max-width:760px; margin:0 auto; padding:18px 12px 40px; } a { color:var(--accent); }
 h1 { font-size:26px; margin:0 0 4px; } .intro { color:var(--muted); margin:0 0 16px; }
-.card { background:var(--panel); border-radius:12px; padding:14px 16px; margin-bottom:14px; }
+.card { background:var(--panel); border-radius:8px; padding:14px 16px; margin-bottom:14px; }
 h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
 .hero { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
 .target { font-size:44px; font-weight:900; color:var(--gold); line-height:1; }
 .hero .t { flex:1; min-width:200px; }
-.go { display:inline-block; background:var(--go); color:var(--on-go); font-weight:800; text-decoration:none; padding:11px 20px; border-radius:99px; font-size:16px; border:0; cursor:pointer; }
+.go { display:inline-block; background:var(--go); color:var(--on-go); font-weight:800; text-decoration:none; padding:11px 20px; border-radius:6px; font-size:16px; border:0; cursor:pointer; }
 .go.gold { background:var(--sun); color:var(--on-sun); }
 .go.ghost { background:var(--panel2); color:var(--text); border:1px solid var(--line); }
 .stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
@@ -29,7 +29,7 @@ h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
 table { width:100%; border-collapse:collapse; font-size:14px; }
 td, th { padding:7px 6px; border-bottom:1px solid var(--line); text-align:left; } th { color:var(--muted); font-size:12px; text-transform:uppercase; }
 tr.me td { background:var(--good-bg); } tr:last-child td { border-bottom:0; }
-.lock { background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:12px; padding:14px 16px; }
+.lock { background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:8px; padding:14px 16px; }
 .rules li { margin:4px 0; } .muted { color:var(--muted); } .small { font-size:13px; }
 @media (max-width:560px) { .stats { grid-template-columns:1fr 1fr; } }
 </style>

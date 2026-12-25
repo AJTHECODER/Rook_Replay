@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>CheckBlitz · Blindfold training</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
@@ -13,12 +13,12 @@ body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 var(--b
 header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
 h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .intro { color:var(--muted); margin:4px 0 14px; }
-.opts { display:flex; gap:10px; flex-wrap:wrap; background:var(--panel); border-radius:12px; padding:12px; margin-bottom:14px; align-items:center; }
+.opts { display:flex; gap:10px; flex-wrap:wrap; background:var(--panel); border-radius:8px; padding:12px; margin-bottom:14px; align-items:center; }
 .opts label { color:var(--muted); font-size:13px; }
 select, button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
 button { cursor:pointer; }
-.level { display:grid; grid-template-columns:64px 1fr auto; gap:12px; align-items:center; background:var(--panel); border-radius:12px; padding:12px; margin-bottom:10px; }
-.num { width:56px; height:56px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:26px; font-weight:800; background:var(--panel2); position:relative; }
+.level { display:grid; grid-template-columns:64px 1fr auto; gap:12px; align-items:center; background:var(--panel); border-radius:8px; padding:12px; margin-bottom:10px; }
+.num { width:56px; height:56px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:26px; font-weight:800; background:var(--panel2); position:relative; }
 .num .star { position:absolute; top:-8px; right:-8px; font-size:20px; }
 .level.beaten .num { background:var(--warn-bg); color:var(--gold); }
 .level h3 { margin:0 0 2px; font-size:16px; }
@@ -26,7 +26,7 @@ button { cursor:pointer; }
 .level .rec { font-size:12px; color:var(--muted); margin-top:4px; }
 .level button { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:700; padding:10px 16px; }
 .mini { display:grid; grid-template-columns:repeat(8, 1fr); width:56px; height:56px; border-radius:6px; overflow:hidden; flex:none; }
-.tips { background:var(--panel); border-radius:12px; padding:12px 14px; color:var(--muted); font-size:14px; margin-top:16px; }
+.tips { background:var(--panel); border-radius:8px; padding:12px 14px; color:var(--muted); font-size:14px; margin-top:16px; }
 .tips b { color:var(--text); }
 @media (max-width: 520px) { .level { grid-template-columns:56px 1fr; } .level button { grid-column:1 / -1; } }
 </style>

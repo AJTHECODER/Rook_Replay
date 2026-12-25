@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>CheckBlitz · Endgames · Tablebase</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
@@ -22,7 +22,7 @@ button.on { border-color:var(--accent); color:var(--accent); font-weight:700; }
 .intro { color:var(--muted); font-size:14px; margin:8px 0 12px; }
 .layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
 @media (min-width: 880px) { .layout { grid-template-columns:minmax(0,1fr) 360px; align-items:start; } }
-.card { background:var(--panel); border-radius:12px; padding:12px; margin-bottom:12px; }
+.card { background:var(--panel); border-radius:8px; padding:12px; margin-bottom:12px; }
 .card h2 { font-size:17px;   color:var(--muted); margin:0 0 8px; }
 .verdict { padding:12px; border-radius:10px; background:var(--panel); margin-bottom:10px; }
 .verdict .big { font-size:22px; font-weight:800; }
@@ -53,7 +53,7 @@ button.on { border-color:var(--accent); color:var(--accent); font-weight:700; }
 .muted { color:var(--muted); } .small { font-size:13px; }
 #promo { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:30; }
 #promo[hidden] { display:none; }
-.promo-card { background:var(--panel); padding:16px; border-radius:12px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
+.promo-card { background:var(--panel); padding:16px; border-radius:8px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
 .promo-btn { width:64px; height:64px; background-color:var(--light); background-size:90%; background-position:center; background-repeat:no-repeat; }
 [hidden] { display:none !important; }
 </style>
@@ -75,7 +75,7 @@ button.on { border-color:var(--accent); color:var(--accent); font-weight:700; }
         <button id="b-back">↶ Take back</button>
         <button id="b-reset">⟲ Back to start</button>
         <button id="b-flip">Flip</button>
-        <button id="b-edit">✏️ Set up position</button>
+        <button id="b-edit">✏ Set up position</button>
       </div>
       <div class="hist" id="hist"></div>
 

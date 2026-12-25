@@ -43,7 +43,7 @@ export function wordsFor(lang) {
   return { exact: [...exact], patterns: patterns.map(p => p.slice(0, 3)), notes };
 }
 
-const LATIN = { head: '"Baloo 2",', body: 'Nunito,' }, REST = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+const LATIN = { head: 'var(--icons),Gloock,', body: 'var(--icons),"Hanken Grotesk",' }, REST = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
 const RANGE = { hi: 'U+0900-097F,U+200C-200D,U+25CC', ta: 'U+0B80-0BFF,U+0964-0965,U+200C-200D,U+25CC' };
 let HEAD = '';
 export function buildLanguages() {

@@ -3,26 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>Your year in chess · CheckBlitz</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
-/* One screen at a time: a few words, an island or a board, and the buttons. The sky has another colour on each. */
+/* One screen at a time: a few words, some pieces or a board, and the buttons. */
 * { box-sizing:border-box; }
 body { margin:0; padding-bottom:0 !important; font:16px/1.4 var(--body); } body::after { display:none !important; }
-#year { --sky:var(--go); --ink:var(--on-go); --h:calc(100vh - 52px); min-height:max(var(--h), 440px); display:flex; flex-direction:column; align-items:center; padding:min(4vh, 34px) 16px 18px; color:var(--ink); overflow:hidden;
-  background:linear-gradient(transparent 68%, var(--sea-1) 68%, var(--sea-2) 82%, var(--sea-3)), var(--sky); }
-@supports (height:1dvh) { #year { --h:calc(100dvh - 52px); } }
-#year[data-sky="evening"] { --sky:linear-gradient(#4b2a86, #b8487f 34%, #ff8a5c 58%, #ffc46b 68%); --ink:#fff; }
-#year[data-sky="sun"] { --sky:var(--sun); --ink:var(--on-sun); }
-#year[data-sky="teal"] { --sky:var(--accent); --ink:var(--on-accent); }
-#year[data-sky="purple"] { --sky:var(--purple-ink); --ink:var(--purple-bg); }
-#year[data-sky="green"] { --sky:var(--good-line); --ink:#06281a; }
-#year[data-sky="blue"] { --sky:var(--blue-ink); --ink:var(--blue-bg); }
-/* Night: the same colours, but deep ones, and buttons that stand out from the dark sea. */
-html[data-theme="dark"] #year[data-sky="purple"] { --sky:var(--purple-bg); --ink:var(--purple-ink); }
-html[data-theme="dark"] #year[data-sky="green"] { --sky:var(--good-bg); --ink:var(--good-ink); }
-html[data-theme="dark"] #year[data-sky="blue"] { --sky:var(--blue-bg); --ink:var(--blue-ink); }
+#year { --sky:radial-gradient(circle at 50% 45%, #6b2a3c, #24121a); --ink:#f8ecdc; --h:calc(100vh - 53px); min-height:max(var(--h), 440px); display:flex; flex-direction:column; align-items:center; padding:min(4vh, 34px) 16px 18px; color:var(--ink); overflow:hidden;
+  background:var(--sky); }
+@supports (height:1dvh) { #year { --h:calc(100dvh - 53px); } }
+/* Each screen takes one of these colours of the club. */
+#year[data-sky="sun"] { --sky:radial-gradient(circle at 50% 45%, #a5743a, #5e3a1f); }
+#year[data-sky="teal"], #year[data-sky="blue"] { --sky:radial-gradient(circle at 50% 45%, #5b3843, #24121a); }
+#year[data-sky="purple"] { --sky:radial-gradient(circle at 50% 45%, #7c2440, #2e101b); }
+#year[data-sky="green"] { --sky:radial-gradient(circle at 50% 45%, #3f5a48, #17241c); }
 html[data-theme="dark"] #year :is(.btn, button):not(.primary) { background:var(--text); color:var(--bg); }
 #screen { flex:1; min-height:0; width:100%; display:flex; flex-direction:column; align-items:center; gap:min(3vh, 24px); }
 .words { text-align:center; max-width:760px; } .words p { margin:0; font-weight:800; } .words h1:focus { outline:none; }
@@ -30,12 +25,12 @@ html[data-theme="dark"] #year :is(.btn, button):not(.primary) { background:var(-
 #year h1 { margin:2px 0 6px; font-size:clamp(38px, min(9.5vh, 11vw), 84px); line-height:1; text-wrap:balance; overflow-wrap:anywhere; }
 .isle { flex:1 1 170px; height:0; min-height:170px; max-height:440px; width:100%; animation:up .5s ease-out; }
 @keyframes up { from { transform:translateY(40px); opacity:0; } } @media (prefers-reduced-motion:reduce) { .isle { animation:none; } }
-#board { flex:none; width:min(92vw, 430px, 100vh - 390px); min-width:210px; display:grid; grid-template-columns:repeat(8, 1fr); aspect-ratio:1; border-radius:14px; overflow:hidden; border:6px solid var(--panel); box-shadow:0 7px 0 rgba(12,47,77,.3); background:var(--panel); }
+#board { flex:none; width:min(92vw, 430px, 100vh - 390px); min-width:210px; display:grid; grid-template-columns:repeat(8, 1fr); aspect-ratio:1; border-radius:8px; overflow:hidden; border:6px solid var(--panel); box-shadow:0 7px 0 rgba(0,0,0,.3); background:var(--panel); }
 #board .sq { position:relative; background:var(--light); } #board .sq.d { background:var(--dark); } #board .sq.last { background:var(--last-light); } #board .sq.d.last { background:var(--last-dark); }
 #board .sq img { position:absolute; inset:0; width:100%; height:100%; } #board .sq i { display:none; }
-.pic { height:min(100vh - 330px, 620px); min-height:240px; aspect-ratio:4/5; border-radius:16px; background:#12688a; box-shadow:0 7px 0 rgba(12,47,77,.3); }
+.pic { height:min(100vh - 330px, 620px); min-height:240px; aspect-ratio:4/5; border-radius:8px; background:#24121a; box-shadow:0 7px 0 rgba(0,0,0,.3); }
 #year:has(.pic) h1 { font-size:clamp(28px, 5vh, 44px); margin:0; }
-#year .btn, #year button { display:inline-flex; align-items:center; justify-content:center; min-height:48px; padding:0 24px; border:0; border-radius:99px; background:var(--panel); color:var(--text); font:800 18px/1 var(--head); text-decoration:none; cursor:pointer; }
+#year .btn, #year button { display:inline-flex; align-items:center; justify-content:center; min-height:48px; padding:0 24px; border:0; border-radius:6px; background:var(--panel); color:var(--text); font:800 18px/1 var(--head); text-decoration:none; cursor:pointer; }
 #year .primary { background:var(--go); color:var(--on-go); } #year button:disabled { opacity:.45; cursor:default; }
 .acts { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
 .note { margin:0; padding:5px 14px; border-radius:99px; background:var(--panel); color:var(--text); font-size:14px; font-weight:700; text-align:center; }

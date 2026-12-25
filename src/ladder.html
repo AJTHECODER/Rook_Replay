@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>Bot ladder · CheckBlitz</title>
 <meta name="description" content="Climb the bot ladder: 15 bots from 200 to 2800. Beat each one to unlock the next.">
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
@@ -14,12 +14,12 @@ body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 var(--b
 .wrap { max-width:640px; margin:0 auto; padding:14px 12px 48px; }
 h1 { font-size:22px; margin:4px 0 2px; } a { color:var(--accent); }
 .lead { margin:0 0 12px; color:var(--muted); }
-.prog { background:var(--panel); border-radius:12px; padding:12px 14px; margin-bottom:14px; }
+.prog { background:var(--panel); border-radius:8px; padding:12px 14px; margin-bottom:14px; }
 .prog b { font-size:18px; } .bar { height:8px; background:var(--panel2); border-radius:4px; overflow:hidden; margin-top:8px; } .bar i { display:block; height:100%; background:var(--accent); }
 .ladder { position:relative; padding:0 22px; }
 .ladder::before, .ladder::after { content:""; position:absolute; top:0; bottom:0; width:8px; border-radius:4px; background:var(--rail); opacity:.7; }
 .ladder::before { left:4px; } .ladder::after { right:4px; }
-.rung { position:relative; display:flex; align-items:center; gap:12px; background:var(--panel); border:2px solid transparent; border-radius:12px; padding:10px 12px; margin:10px 0; }
+.rung { position:relative; display:flex; align-items:center; gap:12px; background:var(--panel); border:2px solid transparent; border-radius:8px; padding:10px 12px; margin:10px 0; }
 .rung::before, .rung::after { content:""; position:absolute; top:50%; width:18px; height:6px; margin-top:-3px; background:var(--rail); opacity:.7; }
 .rung::before { left:-20px; } .rung::after { right:-20px; }
 .rung .ic { font-size:30px; width:40px; text-align:center; flex:none; }

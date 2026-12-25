@@ -334,7 +334,7 @@ function tone(f, d, type = 'triangle', g = 0.1, delay = 0) {
     o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
   } catch (e) {}
 }
-let settings = { theme: 'islands', sound: true };
+let settings = { theme: 'club', sound: true };
 function playSound(k) {
   if (!settings.sound) return;
   if (k === 'move') tone(330, 0.06); else if (k === 'capture') tone(160, 0.1, 'square', 0.07);

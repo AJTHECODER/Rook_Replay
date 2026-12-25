@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>CheckBlitz · Analysis board</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
@@ -20,7 +20,7 @@ button:disabled { opacity:.45; cursor:default; }
 button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:700; }
 .layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
 @media (min-width: 860px) { .layout { grid-template-columns:minmax(0,1fr) 360px; align-items:start; } }
-.card { background:var(--panel); border-radius:12px; padding:12px; margin-bottom:12px; }
+.card { background:var(--panel); border-radius:8px; padding:12px; margin-bottom:12px; }
 .card h2 { font-size:17px;   color:var(--muted); margin:0 0 8px; }
 .lesson-title { font-size:18px; font-weight:800; margin:0 0 4px; }
 .goal { display:inline-block; font-size:12px; font-weight:800; padding:2px 8px; border-radius:999px; margin-right:6px; }
@@ -54,7 +54,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .lesson .tick { width:18px; flex:none; color:var(--good); font-weight:800; } .lesson .g { margin-left:auto; font-size:11px; color:var(--muted); }
 .progress { height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; margin-top:6px; } .progress i { display:block; height:100%; background:var(--accent); }
 #promo { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:30; }
-.promo-card { background:var(--panel); padding:16px; border-radius:12px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
+.promo-card { background:var(--panel); padding:16px; border-radius:8px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
 .promo-btn { width:64px; height:64px; background-color:var(--light); background-size:90%; background-position:center; background-repeat:no-repeat; }
 [hidden] { display:none !important; }
 .para { margin:0 0 8px; }
@@ -76,7 +76,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .mlist .mv { cursor:pointer; padding:1px 4px; border-radius:4px; } .mlist .mv.at { background:var(--accent); color:var(--on-accent); }
 textarea, input.fen { width:100%; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; font-size:13px; }
 .palette { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-top:8px; }
-.palette button { aspect-ratio:1; background-size:85%; background-position:center; background-repeat:no-repeat; padding:0; }
+.palette button { aspect-ratio:1; background-size:85%; background-position:center; background-repeat:no-repeat; background-color:var(--light); color:#3a1a24; padding:0; }
 .palette button.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
 .colors button { width:28px; height:28px; padding:0; border-radius:50%; } .colors button.on { box-shadow:0 0 0 3px var(--text); }
 button.on { border-color:var(--accent); color:var(--accent); }
@@ -95,7 +95,7 @@ button.on { border-color:var(--accent); color:var(--accent); }
       <div class="bwrap"><div class="evbar" id="evbar"><i></i><b id="evnum"></b></div><div class="bholder"><div class="board" id="board"></div><svg id="draw" viewBox="0 0 8 8"></svg></div></div>
       <div class="row">
         <button id="b-first">⏮</button><button id="b-prev">◀</button><button id="b-next">▶</button><button id="b-last">⏭</button>
-        <button id="b-flip">Flip</button><button id="b-drawmode">✏️ Draw</button>
+        <button id="b-flip">Flip</button><button id="b-drawmode">✏ Draw</button>
         <span class="colors" id="colors"></span><button id="b-clear">Clear marks</button>
       </div>
       <div class="row"><button id="b-edit">🧩 Set up a position</button><button id="b-reset">Start position</button></div>

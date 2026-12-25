@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>CheckBlitz · Guess the move</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
@@ -12,19 +12,19 @@ body { margin:0; font:17px/1.5 var(--body); }
 main { max-width:1000px; margin:0 auto; padding:24px 20px; } [hidden] { display:none !important; }
 h1 { font-size:clamp(30px, 4.4vw, 44px); margin:0; } h2 { font-size:32px; line-height:1.1; margin:0; } p { margin:0 0 12px; }
 .muted { color:var(--muted); } .top { margin-bottom:18px; } .top p { margin:2px 0 0; font-size:18px; }
-.panel { background:var(--panel); border-radius:22px; box-shadow:0 5px 0 var(--edge); padding:22px; }
-button { font:800 17px/1.2 var(--head); color:var(--text); background:var(--panel2); border:0; border-radius:99px; padding:12px 20px; min-height:46px; cursor:pointer; }
+.panel { background:var(--panel); border-radius:8px; box-shadow:0 5px 0 var(--edge); padding:22px; }
+button { font:800 17px/1.2 var(--head); color:var(--text); background:var(--panel2); border:0; border-radius:6px; padding:12px 20px; min-height:46px; cursor:pointer; }
 button.primary { font-size:19px; padding:12px 26px; }
 button.link { background:none; padding:0; min-height:32px; color:var(--accent); }
 .row { display:flex; gap:10px; flex-wrap:wrap; }
-/* The list: one game on the water, and the others as colourful tiles. */
-.next { display:grid; grid-template-columns:minmax(0, 300px) minmax(0, 1fr); gap:28px; align-items:center; padding:24px; margin-bottom:22px; border-radius:26px; color:var(--on-sea); background:linear-gradient(var(--sky-1), var(--sky-2) 48%, var(--sea-1) 48%, var(--sea-2)); box-shadow:0 5px 0 var(--sea-3); }
-.about { background:var(--panel); color:var(--text); border-radius:20px; padding:22px; } .about p { font-size:18px; margin:8px 0 16px; } .about .when { font-weight:800; color:var(--accent); margin-bottom:0; }
+/* The list: one game to start with, and the others as tiles. */
+.next { display:grid; grid-template-columns:minmax(0, 300px) minmax(0, 1fr); gap:28px; align-items:center; padding:24px; margin-bottom:22px; border-radius:8px; color:var(--on-sea); background:linear-gradient(var(--sky-1), var(--sky-2) 48%, var(--sea-1) 48%, var(--sea-2)); box-shadow:0 5px 0 var(--sea-3); }
+.about { background:var(--panel); color:var(--text); border-radius:8px; padding:22px; } .about p { font-size:18px; margin:8px 0 16px; } .about .when { font-weight:800; color:var(--accent); margin-bottom:0; }
 .tiles { display:grid; grid-template-columns:repeat(5, 1fr); gap:14px; }
-.tiles button { border-radius:20px; padding:14px 10px 10px; display:flex; flex-direction:column; align-items:center; background:var(--t); color:var(--i); box-shadow:0 5px 0 rgba(12,47,77,.22); }
+.tiles button { border-radius:8px; padding:14px 10px 10px; display:flex; flex-direction:column; align-items:center; background:var(--panel); color:var(--text); border:1px solid var(--line); }
 .tiles b { font:800 32px/1 var(--head); } .tiles span { font-size:17px; } .tiles small { font:800 13px/1.5 var(--body); }
 .tiles button:hover { transform:translateY(-2px); } .tiles .on { outline:4px solid var(--text); outline-offset:2px; }
-.c0 { --t:var(--sun); --i:var(--on-sun); } .c1 { --t:var(--go); --i:var(--on-go); } .c2 { --t:var(--good-line); --i:#062a1a; } .c3 { --t:#c9b3f5; --i:#2f1660; } .c4 { --t:#8fd0f0; --i:#0b2f4d; }
+.tiles b { color:var(--accent); }
 /* One game. */
 .game { margin-bottom:16px; } .play { display:grid; grid-template-columns:minmax(0, 540px) minmax(0, 1fr); gap:24px; align-items:start; }
 .play > .board { width:100%; max-width:calc(100vh - 190px); min-width:min(100%, 280px); margin:0 auto; scroll-margin-top:62px; }
@@ -33,11 +33,11 @@ button.link { background:none; padding:0; min-height:32px; color:var(--accent); 
 #say { min-height:128px; font-size:18px; }
 .dots { display:flex; gap:6px; margin:0 0 16px; } .dots i { flex:1; max-width:40px; height:12px; border-radius:6px; background:var(--panel2); } .dots .here { box-shadow:inset 0 0 0 3px var(--accent); }
 .dots .p3 { background:var(--sun); } .dots .p2 { background:linear-gradient(90deg, var(--sun) 66%, var(--panel2) 66%); } .dots .p1 { background:linear-gradient(90deg, var(--sun) 33%, var(--panel2) 33%); } .dots .p0 { background:var(--line); }
-.take { background:var(--warn-bg); color:var(--warn-ink); border-radius:16px; padding:12px 16px; } .take b { display:block; font-family:var(--head); }
-.board { position:relative; display:grid; grid-template-columns:repeat(8, 1fr); aspect-ratio:1; border-radius:14px; overflow:hidden; user-select:none; -webkit-user-select:none; box-shadow:0 5px 0 var(--edge); } .board.live { touch-action:none; }
+.take { background:var(--warn-bg); color:var(--warn-ink); border-radius:8px; padding:12px 16px; } .take b { display:block; font-family:var(--head); }
+.board { position:relative; display:grid; grid-template-columns:repeat(8, 1fr); aspect-ratio:1; border-radius:8px; overflow:hidden; user-select:none; -webkit-user-select:none; box-shadow:0 5px 0 var(--edge); } .board.live { touch-action:none; }
 .sq, .sq:hover { position:relative; border-radius:0; padding:0; min-height:0; background:var(--light); display:block; } .sq.d, .sq.d:hover { background:var(--dark); } div.sq { cursor:default; }
 .sq.last, .sq.last:hover { background:var(--last-light); } .sq.d.last, .sq.d.last:hover { background:var(--last-dark); }
-.sq.sel { box-shadow:inset 0 0 0 4px #123a5c; } .sq.hint { box-shadow:inset 0 0 0 5px var(--hint); } .sq.wrong { box-shadow:inset 0 0 0 5px #e5432e; }
+.sq.sel { box-shadow:inset 0 0 0 4px var(--mark); } .sq.hint { box-shadow:inset 0 0 0 5px var(--hint); } .sq.wrong { box-shadow:inset 0 0 0 5px #e5432e; }
 .sq img { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; } .sq.drag { z-index:5; } .sq:focus-visible { outline-offset:-3px; }
 .sq.to::after { content:""; position:absolute; left:35%; top:35%; width:30%; height:30%; border-radius:50%; background:var(--mark); } .sq.to.cap::after { inset:4%; width:auto; height:auto; background:none; border:5px solid var(--mark); }
 .sq i { position:absolute; font:800 11px/1 var(--body); color:#17607a; pointer-events:none; } .sq.d i { color:#fff; } .sq i.r { left:3px; top:3px; } .sq i.f { right:3px; bottom:2px; } #peek .sq i { display:none; }

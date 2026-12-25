@@ -187,11 +187,11 @@ function render() {
   $('over').hidden = !over;
   $('tour-link').hidden = !S.tournament;
   if (S.tournament && S.tournament.arena) $('tour-link').innerHTML = `⛄ <a href="/holiday">${esc(S.tournament.name)}</a>`;
-  else if (S.tournament) $('tour-link').innerHTML = `${S.tournament.battle ? '⚔️ Team battle' : '🏆 Tournament'} game: <a href="/tournaments/${esc(S.tournament.id)}">${esc(S.tournament.name)}</a>${over ? ` · <b>see the ${S.tournament.battle ? 'score' : 'standings'}</b>` : ''}`;
+  else if (S.tournament) $('tour-link').innerHTML = `${S.tournament.battle ? '⚔ Team battle' : '🏆 Tournament'} game: <a href="/tournaments/${esc(S.tournament.id)}">${esc(S.tournament.name)}</a>${over ? ` · <b>see the ${S.tournament.battle ? 'score' : 'standings'}</b>` : ''}`;
   // A room challenge is answered in the room, so its link isn't for sending to others.
   if (S.room) {
     $('invite').hidden = true;
-    if (S.room.id) { $('tour-link').hidden = false; $('tour-link').innerHTML = `${S.room.club ? '🛡️ Club' : '💬 Room'} game: <a href="/${S.room.club ? 'clubs' : 'rooms'}/${esc(S.room.id)}">${esc(S.room.name)}</a>`; } else $('join').hidden = true;
+    if (S.room.id) { $('tour-link').hidden = false; $('tour-link').innerHTML = `${S.room.club ? '🛡 Club' : '💬 Room'} game: <a href="/${S.room.club ? 'clubs' : 'rooms'}/${esc(S.room.id)}">${esc(S.room.name)}</a>`; } else $('join').hidden = true;
   }
   // A challenge sent from the friends list is only for that friend.
   if (S.challenge) { $('invite').hidden = true; if (!S.challenge.forYou) $('join').hidden = true; }

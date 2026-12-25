@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, statSync } from 'fs';
 import { createHash } from 'crypto';
-import { choices } from './islands.mjs';
+import { choices } from './opening-screen.mjs';
 import { withMusic } from './music.mjs';
 import { SIDES, sidePage, sidePages, sideSwitch } from './sides.mjs';
 import { LANGUAGE_PAGES, buildLanguages, withLanguages } from './languages.mjs';
@@ -15,7 +15,7 @@ const withNav = (html, name) => NO_NAV.includes(name) ? html : html.replace(/<bo
 // The colours and letters of the whole site (src/look.css), after each page's own styles.
 const LOOK = `<style>\n${readFileSync('../src/look.css', 'utf8')}</style>\n`;
 const withLook = html => html.replace('</head>', () => LOOK + '</head>');
-// The two islands, School and Just play, on the home page of visitors and of players.
+// The two pictures, School and Just play, on the home page of visitors and of players.
 const withChoices = html => withMusic(html.replace('<!--CHOICES-->', choices));
 const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </head>'); return html.replace('</head>', () => PWA_HEAD + '</head>'); };
 

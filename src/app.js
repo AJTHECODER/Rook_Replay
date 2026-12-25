@@ -139,8 +139,8 @@ const VALUES = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
 const ROLE_ORDER = ['queen', 'rook', 'bishop', 'knight', 'pawn', 'king'];
 const SETTINGS_KEY = 'rook-replay-settings';
 const THEMES = BOARD_THEMES;
-const settings = { theme: 'islands', sound: true, autoFlip: false };
-function loadSettings() { try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {} if (!THEMES[settings.theme]) settings.theme = 'islands'; }
+const settings = { theme: 'club', sound: true, autoFlip: false };
+function loadSettings() { try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {} if (!THEMES[settings.theme]) settings.theme = 'club'; }
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
 function renderPieceCredit() { const el = $('piece-credit'); if (el) el.textContent = `Pieces: ${PIECE_SETS[currentPieceSet()].label} by ${PIECE_SETS[currentPieceSet()].credit}`; }
 function applyTheme() { const t = THEMES[settings.theme]; document.documentElement.style.setProperty('--light', t.light); document.documentElement.style.setProperty('--dark', t.dark); showBoardPattern(settings.theme); }
@@ -1393,7 +1393,7 @@ const storyBot = () => { const s = STORY[state.story]; return s ? { name: s.name
 // A bot in the style of a great player (/legends), at the level the player picked.
 const legendOn = () => (!human() && LEGENDS[state.legend] && state.variant === 'standard' ? state.legend : null);
 const legendBot = () => { const id = legendOn(), l = LEGENDS[id]; return l ? { name: l.bot, icon: `<span class="mini-av boss">${legendPicture(id, 24)}</span>`, elo: DIFFICULTY[state.preset].elo, style: 'none', desc: l.style } : null; };
-const coachOption = () => `<option value="coach">🧑‍🏫 Your coach${myCoach ? ': ' + escHtml(myCoach.name) + ' (' + myCoach.elo + ')' : ' (build one)'}</option>`;
+const coachOption = () => `<option value="coach">🧑 Your coach${myCoach ? ': ' + escHtml(myCoach.name) + ' (' + myCoach.elo + ')' : ' (build one)'}</option>`;
 const botThink = () => { const b = currentBot(); return b && b.think ? b.think : state.think; };
 // ---- the choice of opponent in "New game"
 // A game that belongs to a page of its own (story mode, the ladder, the school, find my Elo): the same opponent again is a choice too.
@@ -1457,7 +1457,7 @@ function renderBotCard() {
     $('bot-card').hidden = false; $('difficulty').disabled = !!myCoach;
     $('bot-card').innerHTML = myCoach
       ? `<span class="bot-av">${coachSvg(myCoach.look, 44)}</span><div><b>${escHtml(myCoach.name)}</b> <span class="muted">· ${myCoach.elo}</span><div class="muted small">${coachBot().desc} · coaches you as you play (practice game). <a href="/coach">Edit coach</a></div></div>`
-      : `<span class="bot-ic">🧑‍🏫</span><div><b>Your coach</b><div class="muted small">You haven’t built a coach yet. <a href="/coach">Build your coach →</a></div></div>`;
+      : `<span class="bot-ic">🧑</span><div><b>Your coach</b><div class="muted small">You haven’t built a coach yet. <a href="/coach">Build your coach →</a></div></div>`;
     return;
   }
   $('bot-card').hidden = !b;
@@ -2396,9 +2396,9 @@ function buildReport(rv) {
     }
   }
   const tips = [];
-  if (hanging) tips.push({ icon: '🛡️', text: `You left a piece unprotected ${hanging} ${hanging === 1 ? 'time' : 'times'}. Before every move, check: can any of my pieces be taken for free?`, link: '/puzzles?mode=themes&theme=hangingPiece', label: 'Hanging-piece puzzles' });
+  if (hanging) tips.push({ icon: '🛡', text: `You left a piece unprotected ${hanging} ${hanging === 1 ? 'time' : 'times'}. Before every move, check: can any of my pieces be taken for free?`, link: '/puzzles?mode=themes&theme=hangingPiece', label: 'Hanging-piece puzzles' });
   if (mate) tips.push({ icon: '♚', text: `You missed a forced checkmate ${mate} ${mate === 1 ? 'time' : 'times'}. Always look at checks first.`, link: '/puzzles?mode=themes&theme=mateIn2', label: 'Mate-in-2 puzzles' });
-  if (tactic) tips.push({ icon: '⚔️', text: `${tactic} of your mistakes missed a capture or check that won something. Train spotting tactics like forks and pins.`, link: '/puzzles?mode=themes&theme=fork', label: 'Fork puzzles' });
+  if (tactic) tips.push({ icon: '⚔', text: `${tactic} of your mistakes missed a capture or check that won something. Train spotting tactics like forks and pins.`, link: '/puzzles?mode=themes&theme=fork', label: 'Fork puzzles' });
   if (missed.length) tips.push({ icon: '🎯', text: `Your opponent blundered ${missed.length === 1 ? 'once' : missed.length + ' times'} and you didn't punish it. After every opponent move, ask: what did that move leave undefended?`, link: '/lessons?l=fork', label: 'Tactics lessons' });
   if (phaseAcc.opening && phaseAcc.opening.n >= 3 && phaseAcc.opening.acc < 75) tips.push({ icon: '📖', text: 'Your opening was shaky. Stick to the basics: take the centre, develop knights and bishops, castle early.', link: '/lessons?l=opening-center', label: 'Opening lessons' });
   if (phaseAcc.endgame && phaseAcc.endgame.n >= 4 && phaseAcc.endgame.acc < 75) tips.push({ icon: '♔', text: 'The endgame cost you points. The basic endings are worth learning by heart.', link: '/endgames', label: 'Endgame studies' });
@@ -2414,7 +2414,7 @@ function renderReviewName(rv) {
   $('rv-name').hidden = !can;
   if (!can) return;
   $('rv-name-text').textContent = rv.name || '';
-  setLabel($('rv-rename'), rv.name ? '✏️ Rename' : '✏️ Name this game');
+  setLabel($('rv-rename'), rv.name ? '✏ Rename' : '✏ Name this game');
   $('rv-rename').onclick = () => renameGame(rv.gameId, rv.name, name => { rv.name = name; if (review === rv) renderReviewName(rv); });
 }
 // Share link and the player's notes on moves (for games saved to the account).
@@ -2445,8 +2445,8 @@ async function shareBrilliantCard(rv, i) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   const css = getComputedStyle(document.documentElement);
-  const light = css.getPropertyValue('--light').trim() || '#e3f5f1', dark = css.getPropertyValue('--dark').trim() || '#4fb0bf';
-  g.fillStyle = '#0c2f4d'; g.fillRect(0, 0, W, H);
+  const light = css.getPropertyValue('--light').trim() || '#d9bd93', dark = css.getPropertyValue('--dark').trim() || '#8a5638';
+  g.fillStyle = '#24121a'; g.fillRect(0, 0, W, H);
   const mv = parseUci(h.uci), xy = s => { const f = s & 7, r = s >> 3; return [x0 + (flip ? 7 - f : f) * sq, y0 + (flip ? r : 7 - r) * sq]; };
   const load = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
   for (let s = 0; s < 64; s++) {
@@ -2458,19 +2458,19 @@ async function shareBrilliantCard(rv, i) {
   if (mv) { // the !! badge on the destination square
     const [x, y] = xy(mv.to);
     g.fillStyle = '#b79cff'; g.beginPath(); g.arc(x + sq - 6, y + 6, 30, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#0c2f4d'; g.lineWidth = 4; g.stroke();
-    g.fillStyle = '#1d1440'; g.font = '900 30px "Baloo 2", Nunito, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!!', x + sq - 6, y + 8);
+    g.strokeStyle = '#24121a'; g.lineWidth = 4; g.stroke();
+    g.fillStyle = '#1d1440'; g.font = '900 30px Gloock, "Hanken Grotesk", Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!!', x + sq - 6, y + 8);
   }
   g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-  g.fillStyle = '#6ed3dc'; g.font = '700 36px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('CheckBlitz', x0, 80);
+  g.fillStyle = '#dba85a'; g.font = '700 36px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText('CheckBlitz', x0, 80);
   g.fillStyle = '#b79cff'; g.beginPath(); g.arc(x0 + 38, 168, 38, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#1d1440'; g.font = '900 40px "Baloo 2", Nunito, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('!!', x0 + 38, 182); g.textAlign = 'left';
-  g.fillStyle = '#eaf6f5'; g.font = '800 64px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText(`${h.moveNumber}${mover === 'black' ? '…' : '.'} ${h.san}`, x0 + 100, 190);
-  g.fillStyle = '#a6c3d1'; g.font = '500 34px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('Brilliant move', x0 + 100, 236);
+  g.fillStyle = '#1d1440'; g.font = '900 40px Gloock, "Hanken Grotesk", Georgia, serif'; g.textAlign = 'center'; g.fillText('!!', x0 + 38, 182); g.textAlign = 'left';
+  g.fillStyle = '#f3e7da'; g.font = '800 64px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText(`${h.moveNumber}${mover === 'black' ? '…' : '.'} ${h.san}`, x0 + 100, 190);
+  g.fillStyle = '#c9b0aa'; g.font = '500 34px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText('Brilliant move', x0 + 100, 236);
   // Variant games: say which variant (so "impossible" positions make sense), and show pieces in hand in Crazyhouse.
   if (rv.variant && rv.variant !== 'standard' && VARIANTS[rv.variant]) {
     const label = VARIANTS[rv.variant].label;
-    g.font = '700 30px "Baloo 2", Nunito, system-ui, sans-serif';
+    g.font = '700 30px Gloock, "Hanken Grotesk", Georgia, serif';
     const tw = g.measureText(label).width, px = W - x0 - tw - 36;
     g.fillStyle = '#ffc93c'; g.beginPath(); g.roundRect(px, 46, tw + 36, 50, 25); g.fill();
     g.fillStyle = '#2a2000'; g.textBaseline = 'middle'; g.fillText(label, px + 18, 72); g.textBaseline = 'alphabetic';
@@ -2478,16 +2478,16 @@ async function shareBrilliantCard(rv, i) {
       let y = 130;
       for (const col of ['white', 'black']) {
         const roles = ['queen', 'rook', 'bishop', 'knight', 'pawn'].filter(r => pos.pockets[col][r] > 0);
-        g.textAlign = 'right'; g.fillStyle = '#a6c3d1'; g.font = '500 26px "Baloo 2", Nunito, system-ui, sans-serif';
+        g.textAlign = 'right'; g.fillStyle = '#c9b0aa'; g.font = '500 26px Gloock, "Hanken Grotesk", Georgia, serif';
         let x = W - x0;
         if (!roles.length) { g.fillText(`${col === 'white' ? 'White' : 'Black'} in hand: nothing`, x, y + 34); y += 56; g.textAlign = 'left'; continue; }
         for (const r of roles.reverse()) {
           const n = pos.pockets[col][r];
-          if (n > 1) { g.fillStyle = '#eaf6f5'; g.font = '700 26px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('×' + n, x, y + 34); x -= g.measureText('×' + n).width + 4; }
+          if (n > 1) { g.fillStyle = '#f3e7da'; g.font = '700 26px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText('×' + n, x, y + 34); x -= g.measureText('×' + n).width + 4; }
           const im = await load(pieceImg(col, r)); if (im) g.drawImage(im, x - 46, y, 46, 46);
           x -= 50;
         }
-        g.fillStyle = '#a6c3d1'; g.font = '500 26px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText(`${col === 'white' ? 'White' : 'Black'} in hand:`, x - 6, y + 34);
+        g.fillStyle = '#c9b0aa'; g.font = '500 26px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText(`${col === 'white' ? 'White' : 'Black'} in hand:`, x - 6, y + 34);
         g.textAlign = 'left'; y += 56;
       }
     }
@@ -2495,9 +2495,9 @@ async function shareBrilliantCard(rv, i) {
   const bot = rv.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(rv.preset || '') ? `Stockfish ${rv.preset.slice(1)}` : 'Stockfish';
   const you = rv.you || (me ? me.username : 'You');
   const nameOf = col => rv.names ? rv.names[col] : col === rv.player ? you : bot;
-  g.fillStyle = '#eaf6f5'; g.font = '600 38px "Baloo 2", Nunito, system-ui, sans-serif';
+  g.fillStyle = '#f3e7da'; g.font = '600 38px Gloock, "Hanken Grotesk", Georgia, serif';
   g.fillText(`${nameOf('white')} vs ${nameOf('black')}`.slice(0, 40), x0, y0 + B + 75);
-  g.fillStyle = '#a6c3d1'; g.font = '500 32px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('Play and review your games free at checkblitz.com', x0, y0 + B + 125);
+  g.fillStyle = '#c9b0aa'; g.font = '500 32px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText('Play and review your games free at checkblitz.com', x0, y0 + B + 125);
   const blob = await new Promise(res => c.toBlob(res, 'image/png'));
   if (!blob) throw new Error('no image');
   const file = new File([blob], 'checkblitz-brilliant-move.png', { type: 'image/png' });
@@ -2515,8 +2515,8 @@ async function uploadShareImage(rv) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   const css = getComputedStyle(document.documentElement);
-  const light = css.getPropertyValue('--light').trim() || '#e3f5f1', dark = css.getPropertyValue('--dark').trim() || '#4fb0bf';
-  g.fillStyle = '#0c2f4d'; g.fillRect(0, 0, W, H);
+  const light = css.getPropertyValue('--light').trim() || '#d9bd93', dark = css.getPropertyValue('--dark').trim() || '#8a5638';
+  g.fillStyle = '#24121a'; g.fillRect(0, 0, W, H);
   const pos = rv.positions[rv.positions.length - 1], flip = rv.player === 'black';
   const imgs = new Map();
   const load = src => imgs.get(src) || imgs.set(src, new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; })).get(src);
@@ -2530,27 +2530,27 @@ async function uploadShareImage(rv) {
   const brilliant = rv.moves.filter((m, i) => m && m.cls === 'brilliant' && mine(i)).length;
   const o = rv.outcome, result = !o ? 'Unfinished' : !o.winner ? 'Draw' : o.winner === 'white' ? 'White won' : 'Black won';
   const tx = 640;
-  g.fillStyle = '#6ed3dc'; g.font = '700 30px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('CheckBlitz', tx, 85);
+  g.fillStyle = '#dba85a'; g.font = '700 30px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText('CheckBlitz', tx, 85);
   if (rv.variant && rv.variant !== 'standard' && VARIANTS[rv.variant]) { // which variant, so odd positions make sense
     const label = VARIANTS[rv.variant].label, bx = tx + g.measureText('CheckBlitz').width + 18;
-    g.font = '700 24px "Baloo 2", Nunito, system-ui, sans-serif'; const tw = g.measureText(label).width;
+    g.font = '700 24px Gloock, "Hanken Grotesk", Georgia, serif'; const tw = g.measureText(label).width;
     g.fillStyle = '#ffc93c'; g.beginPath(); g.roundRect(bx, 58, tw + 28, 38, 19); g.fill();
     g.fillStyle = '#2a2000'; g.textBaseline = 'middle'; g.fillText(label, bx + 14, 78); g.textBaseline = 'alphabetic';
   }
-  g.fillStyle = '#eaf6f5'; g.font = '700 46px "Baloo 2", Nunito, system-ui, sans-serif';
+  g.fillStyle = '#f3e7da'; g.font = '700 46px Gloock, "Hanken Grotesk", Georgia, serif';
   const bot = rv.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(rv.preset || '') ? `Stockfish ${rv.preset.slice(1)}` : 'Stockfish';
   const you = rv.you || (me ? me.username : 'You');
   // A friend isn't named: the picture is for anyone with the link.
   const names = rv.names ? (rv.player === 'black' ? ['Friend', rv.names.black] : [rv.names.white, 'Friend']) : rv.player === 'black' ? [bot, you] : [you, bot];
-  g.fillText(String(names[0]).slice(0, 18), tx, 190); g.font = '400 28px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillStyle = '#a6c3d1'; g.fillText('vs', tx, 240);
-  g.fillStyle = '#eaf6f5'; g.font = '700 46px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText(String(names[1]).slice(0, 18), tx, 300);
-  g.font = '600 34px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText(result + (o && o.termination ? ' · ' + o.termination : ''), tx, 380);
+  g.fillText(String(names[0]).slice(0, 18), tx, 190); g.font = '400 28px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillStyle = '#c9b0aa'; g.fillText('vs', tx, 240);
+  g.fillStyle = '#f3e7da'; g.font = '700 46px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText(String(names[1]).slice(0, 18), tx, 300);
+  g.font = '600 34px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText(result + (o && o.termination ? ' · ' + o.termination : ''), tx, 380);
   if (brilliant) {
     g.fillStyle = '#b79cff'; g.beginPath(); g.arc(tx + 28, 450, 28, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#1d1440'; g.font = '900 28px "Baloo 2", Nunito, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('!!', tx + 28, 460); g.textAlign = 'left';
-    g.fillStyle = '#eaf6f5'; g.font = '600 32px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText(`${brilliant} brilliant move${brilliant === 1 ? '' : 's'}`, tx + 72, 461);
+    g.fillStyle = '#1d1440'; g.font = '900 28px Gloock, "Hanken Grotesk", Georgia, serif'; g.textAlign = 'center'; g.fillText('!!', tx + 28, 460); g.textAlign = 'left';
+    g.fillStyle = '#f3e7da'; g.font = '600 32px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText(`${brilliant} brilliant move${brilliant === 1 ? '' : 's'}`, tx + 72, 461);
   }
-  g.fillStyle = '#a6c3d1'; g.font = '400 26px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('Replay it on checkblitz.com', tx, 580);
+  g.fillStyle = '#c9b0aa'; g.font = '400 26px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText('Replay it on checkblitz.com', tx, 580);
   const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
   if (!blob) return;
   await fetch(`/api/games/${rv.gameId}/share/image`, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'image/jpeg' }, body: blob });
@@ -3677,8 +3677,8 @@ function boot() {
   window.addEventListener('cb-piece-set', e => { settings.pieces = e.detail; saveSettings(); $('pieces').value = e.detail; render(); renderPieceCredit(); });
   renderPieceCredit();
   { // the same day, night or automatic choice as the 🎨 menu (kept in cb-theme)
-    let site = 'light'; try { site = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}
-    fillSelect($('site-theme'), { light: { label: 'Day' }, dark: { label: 'Night' }, auto: { label: 'Same as this device' } }, site);
+    let site = 'dark'; try { site = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
+    fillSelect($('site-theme'), { dark: { label: 'Night' }, light: { label: 'Day' }, auto: { label: 'Same as this device' } }, site);
     $('site-theme').onchange = e => {
       const v = e.target.value; try { localStorage.setItem('cb-theme', v); } catch (err) {}
       document.documentElement.setAttribute('data-theme', v === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : v);
@@ -3911,7 +3911,7 @@ function boot() {
       startGame('standard', 518, color, { tc: 'none', mode: 'engine', bot: 'coach' });
     }
   }
-  else if (q.get('review')) { if (q.get('win') === '1') winAfterReview = true; if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞️ Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } const bril = q.get('show') === 'brilliant'; if (bril) flash('Finding your brilliant move. The review takes a moment.', false, 6000); openSavedGame(q.get('review'), bril); }
+  else if (q.get('review')) { if (q.get('win') === '1') winAfterReview = true; if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞 Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } const bril = q.get('show') === 'brilliant'; if (bril) flash('Finding your brilliant move. The review takes a moment.', false, 6000); openSavedGame(q.get('review'), bril); }
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
   else if (q.get('explore')) exploreDbGame(q.get('explore'));
   else if (q.get('lichess')) exploreLichessGame(q.get('lichess'), q.get('db'));

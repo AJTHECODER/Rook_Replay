@@ -1,8 +1,8 @@
-// The Chess islands look: what a new visitor gets, and that players keep the board, pieces and colours they picked.
+// The Evening club look: what a new visitor gets, and that players keep the board, pieces and colours they picked.
 import { test, expect, newAccount, asGuest, pieceOn, square } from './helpers.mjs';
 
 const colour = page => square(page, 'a1').evaluate(el => getComputedStyle(el).backgroundColor);
-const ISLANDS = 'rgb(79, 176, 191)', GREEN = 'rgb(118, 150, 86)', BLUE = /^(?!rgb\((79, 176, 191|118, 150, 86)\)).+/;
+const CLUB = 'rgb(138, 86, 56)', GREEN = 'rgb(118, 150, 86)', BLUE = /^(?!rgb\((138, 86, 56|118, 150, 86)\)).+/;
 // Settings as an older visit left them. Only written once, so the page can change them afterwards.
 const before = (page, settings) => page.addInitScript(s => {
   if (!sessionStorage.getItem('put')) { localStorage.setItem('rook-replay-settings', s); sessionStorage.setItem('put', 1); }
@@ -13,23 +13,24 @@ const pickBoard = async (page, name) => {
   await page.locator(`#cb-nav [data-board="${name}"]`).click();
 };
 
-test('a new visitor gets the islands board in the day colours, and can pick the green board for good', async ({ page }) => {
+test('a new visitor gets the wooden board, Classic pieces and night colours, and can pick the green board for good', async ({ page }) => {
   await asGuest(page);
   await page.goto('/analysis');
-  await expect.poll(() => colour(page)).toBe(ISLANDS);
-  await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark');
+  await expect.poll(() => colour(page)).toBe(CLUB);
+  expect(await pieceOn(page, 'a1')).toContain('cburnett');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await pickBoard(page, 'green');
   await expect.poll(() => colour(page)).toBe(GREEN);
   await page.goto('/analysis');
   await expect.poll(() => colour(page), 'still green on the next page').toBe(GREEN);
 });
 
-test('the old starting board and pieces move to the islands once', async ({ page }) => {
-  await before(page, { theme: 'green', pieces: 'cburnett', sound: false });
+for (const [name, old] of [['Green', { theme: 'green', pieces: 'cburnett' }], ['Islands', { theme: 'islands', pieces: 'islands', islands: 1 }]]) test(`the old starting board and pieces (${name}) move to the club once`, async ({ page }) => {
+  await before(page, { ...old, sound: false });
   await asGuest(page);
   await page.goto('/analysis');
-  await expect.poll(() => colour(page)).toBe(ISLANDS);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rook-replay-settings')))).toMatchObject({ theme: 'islands', pieces: 'islands', sound: false });
+  await expect.poll(() => colour(page)).toBe(CLUB);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rook-replay-settings')))).toMatchObject({ theme: 'club', pieces: 'cburnett', sound: false });
   await pickBoard(page, 'green');
   await page.goto('/analysis');
   await expect.poll(() => colour(page)).toBe(GREEN);
@@ -43,17 +44,17 @@ test('a board and pieces that a player picked themselves stay', async ({ page })
   expect(await pieceOn(page, 'a1')).toContain('merida');
 });
 
-test('the night colours can be turned on, and stay on', async ({ page }) => {
+test('the day colours can be turned on, and stay on', async ({ page }) => {
   await asGuest(page);
   await page.goto('/puzzles');
-  const day = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const night = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await page.locator('#nv-user').click();
   await page.locator('#nv-colors-btn').click();
-  await page.locator('#cb-nav [data-site="dark"]').click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.locator('#cb-nav [data-site="light"]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.goto('/lessons');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(day);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(night);
 });
 
 for (const [who, width] of [['guest', 390], ['guest', 1280], ['player', 390], ['player', 1280]]) test(`a ${who} changes the pieces from the menu at ${width} px, and they stay`, async ({ page }) => {
@@ -92,7 +93,7 @@ for (const [name, key] of [['Ship deck', 'deck'], ['Beach', 'beach'], ['Storm', 
 test('the pieces drawn for CheckBlitz are all there', async ({ page }) => {
   await asGuest(page);
   await page.goto('/board');
-  for (const set of ['pirates', 'reef', 'origami']) {
+  for (const set of ['brass', 'pirates', 'reef', 'origami']) {
     await page.locator('#pieces').evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('change')); }, set);
     const urls = await page.locator('#board .pc').evaluateAll(l => [...new Set(l.map(p => p.style.backgroundImage.slice(5, -2)))]);
     expect(urls.filter(u => u.startsWith(`/pieces/${set}/`))).toHaveLength(12);

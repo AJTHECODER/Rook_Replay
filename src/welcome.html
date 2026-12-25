@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>CheckBlitz · Learn chess by playing it</title>
 <meta name="description" content="CheckBlitz is a chess learning website: play Stockfish at your level, review every game, turn your mistakes into puzzles, take lessons, train blindfold and solve endgames with a 7-piece tablebase.">
 <link rel="canonical" href="__ORIGIN__/">
@@ -29,13 +29,13 @@ a { color:var(--accent); }
 header.top { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:52px; padding:4px 0; } .brand svg { width:34px; height:34px; }
 .brand { font-size:25px; font-weight:800; display:flex; align-items:center; gap:9px; text-decoration:none; color:var(--text); }
 .brand small { font-size:13px; font-weight:500; color:var(--muted); margin-left:6px; }
-.btn { display:inline-block; text-decoration:none; font-weight:700; border-radius:99px; padding:12px 22px; border:1px solid var(--line); color:var(--text); background:var(--panel); white-space:nowrap; }
+.btn { display:inline-block; text-decoration:none; font-weight:700; border-radius:6px; padding:12px 22px; border:1px solid var(--line); color:var(--text); background:var(--panel); white-space:nowrap; }
 .btn.primary { background:var(--go); border-color:var(--go); color:var(--on-go); }
 .btn:hover { filter:brightness(1.08); }
 .top .btn { padding:9px 16px; font-size:15px; }
 .note { color:var(--muted); font-size:14px; margin-top:14px; }
-.shot { width:100%; height:auto; display:block; border-radius:14px; border:1px solid var(--line); box-shadow:0 8px 0 var(--edge); background:var(--panel); }
-.tour video { width:100%; height:auto; aspect-ratio:16/9; display:block; border-radius:14px; border:1px solid var(--line); background:var(--panel2); }
+.shot { width:100%; height:auto; display:block; border-radius:8px; border:1px solid var(--line); box-shadow:0 8px 0 var(--edge); background:var(--panel); }
+.tour video { width:100%; height:auto; aspect-ratio:16/9; display:block; border-radius:8px; border:1px solid var(--line); background:var(--panel2); }
 section { padding:52px 0; } section:nth-of-type(even) { background:var(--panel); }
 h2 { font-size:30px; margin:0 0 8px; letter-spacing:-.01em; }
 .sub { color:var(--muted); margin:0 0 30px; font-size:17px; }
@@ -48,10 +48,10 @@ h2 { font-size:30px; margin:0 0 8px; letter-spacing:-.01em; }
 .feature li { margin:4px 0; }
 .tag { display:inline-block; font-size:13px; font-weight:700; color:var(--accent); margin-bottom:6px; }
 .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
-.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:18px; }
 .card b { display:block; font-size:17px; margin-bottom:4px; }
 .card span { color:var(--muted); font-size:15px; }
-.yt { display:flex; gap:24px; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:26px; }
+.yt { display:flex; gap:24px; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:26px; }
 .yt .logo { flex:none; width:84px; height:84px; border-radius:50%; background:var(--panel2); display:flex; align-items:center; justify-content:center; font-size:46px; }
 .yt h2 { font-size:26px; }
 .yt p { color:var(--text); margin:4px 0 14px; }
@@ -67,22 +67,20 @@ footer a { color:var(--muted); }
 }
 @media (max-width:400px) { header.top { margin:0 -10px; gap:4px; } header.top nav { gap:2px !important; } .brand { font-size:21px; gap:6px; } .brand svg { width:30px !important; height:30px !important; } .top .btn { padding:9px 11px; font-size:14px; } }
 @media (max-width:520px) { .grid { grid-template-columns:1fr; } .top .login-only { display:none; } }
-.choose > .note { position:relative; margin:min(3vh, 24px) 0 0; font-size:15px; font-weight:700; color:var(--note); } .note a { color:inherit; }
+.choose > .note { margin:0; padding:9px 0 0; font-size:15px; text-align:center; color:#c9b0aa; } .note a { color:inherit; }
 .game { display:grid; grid-template-columns:minmax(0, 460px) minmax(0, 1fr); gap:52px; align-items:center; }
-.demo { background:var(--panel); padding:14px; border-radius:24px; box-shadow:0 8px 0 var(--edge); } .demo div { display:grid; grid-template-columns:repeat(8, 1fr); border-radius:12px; overflow:hidden; }
+.demo { background:var(--panel); padding:14px; border-radius:8px; box-shadow:0 8px 0 var(--edge); } .demo div { display:grid; grid-template-columns:repeat(8, 1fr); border-radius:8px; overflow:hidden; }
 .demo i { aspect-ratio:1; background:var(--light); } .demo i.d { background:var(--dark); } .demo i.m { background:var(--last-light); } .demo i.d.m { background:var(--last-dark); } .demo img { display:block; width:100%; height:100%; padding:4%; }
 .trail { width:100%; border-collapse:collapse; font-weight:700; } .trail td { padding:9px 6px; border-bottom:2px solid var(--line); white-space:nowrap; } .trail td:first-child { color:var(--muted); width:40px; }
 .trail .badge { display:inline-flex; align-items:center; font-size:12px; font-weight:800; margin:0 4px 0 6px; } .trail small { font-size:14px; }
 @media (max-width:860px) { .game { grid-template-columns:minmax(0, 1fr); gap:26px; } }
 @media (max-width:760px) { .trail small { display:none; } }
-/* The first puzzle (src/first-puzzle.js): the boat lies beside Just play where there is sea, and at the edge of the island where there isn't. */
-#boat { position:absolute; z-index:2; left:calc(100% + 40px); top:0; display:flex; flex-direction:column; align-items:center; padding:0; border:0; background:none; color:var(--text); font:800 15px/1.3 var(--body); cursor:pointer; } #boat[hidden] { display:none; }
-#boat b { padding:7px 14px; border-radius:99px; background:var(--panel); box-shadow:0 4px 0 rgba(12,47,77,.27); white-space:nowrap; } #boat:hover b { text-decoration:underline; }
-#boat svg { animation:bob 4s ease-in-out 3; }
-@media (max-width:1170px) { #boat { left:auto; right:-8px; top:auto; bottom:100%; } #boat b { padding:5px 12px; font-size:14px; } #boat svg { width:74px; height:60px; } }
-@keyframes bob { 50% { transform:translateY(5px) rotate(-1.5deg); } }
-@media (prefers-reduced-motion:reduce) { #boat svg { animation:none; } }
-#first-puzzle { box-sizing:border-box; width:min(410px, calc(100vw - 24px), calc(100vh - 276px)); min-width:280px; max-height:calc(100vh - 16px); padding:16px; border:0; border-radius:24px; background:var(--panel); color:var(--text); text-align:center; box-shadow:0 8px 0 rgba(12,47,77,.27); }
+/* The first puzzle (src/first-puzzle.js): a quiet button under Start playing, for new visitors. */
+#boat { position:relative; z-index:3; display:block; min-height:44px; margin:4px auto 0; padding:0 14px; border:0; background:none; color:#f0c983; font:600 16px/1.3 var(--body); text-decoration:underline; text-underline-offset:4px; cursor:pointer; } #boat[hidden] { display:none; }
+@media (max-width:640px) { #boat { font-size:15px; margin-top:0; } }
+/* While the link is there, School keeps the same height as Just play. */
+@media (min-width:641px) { .choose:has(#boat:not([hidden])) #to-school .say { padding-bottom:calc(min(4.5vh, 40px) + 48px); } }
+#first-puzzle { box-sizing:border-box; width:min(410px, calc(100vw - 24px), calc(100vh - 276px)); min-width:280px; max-height:calc(100vh - 16px); padding:16px; border:0; border-radius:8px; background:var(--panel); color:var(--text); text-align:center; box-shadow:0 8px 0 rgba(12,47,77,.27); }
 #first-puzzle::backdrop { background:rgba(12,47,77,.5); }
 #first-puzzle h2 { margin:0; font-size:25px; line-height:1.2; } #first-puzzle p { margin:4px 0 12px; font-size:16px; font-weight:600; line-height:1.35; } #fp-account p { margin:12px 0 10px; }
 #first-puzzle .btn { display:block; } #first-puzzle .link { min-height:44px; margin-top:4px; padding:0 14px; border:0; background:none; color:var(--accent); font:800 16px var(--body); cursor:pointer; }
@@ -92,7 +90,7 @@ footer a { color:var(--muted); }
 <main>
 <div class="wrap">
 <header class="top">
-  <a class="brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg>CheckBlitz</a>
+  <a class="brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="7" fill="#dba85a"/><path d="M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z" fill="#24121a"/></svg>CheckBlitz</a>
   <nav style="display:flex;gap:10px">
     <!--MUSIC-->
     <a class="btn" href="/login">Log in</a>
@@ -103,7 +101,7 @@ footer a { color:var(--muted); }
   <h1>What do you want to do?</h1>
   <!--CHOICES-->
   <p class="note">Play the bots free, without an account.</p>
-  <button id="boat" type="button" hidden><b>Try a quick puzzle</b><svg width="104" height="84" viewBox="0 0 104 84" aria-hidden="true"><path d="M50 6v54" stroke="#7d4a28" stroke-width="5"/><path d="M54 8q34 18 34 46H54z" fill="#fff7e6"/><path d="M46 16q-26 16-28 38h28z" fill="#ff6b4a"/><path d="M8 58h88q-8 22-24 22H30Q14 80 8 58z" fill="#c9793a"/><path d="M8 58h88l-3 7H11z" fill="#e9a455"/></svg></button>
+  <button id="boat" type="button" hidden>Try a quick puzzle</button>
 </div>
 <dialog id="first-puzzle" aria-labelledby="fp-title">
   <h2 id="fp-title">Can you win in one move?</h2>
@@ -118,7 +116,7 @@ footer a { color:var(--muted); }
 </dialog>
 <section>
 <div class="wrap game">
-  <div class="demo"><div role="img" aria-label="Morphy’s Opera game after 16.Qb8+: White gives up the queen, and mate follows"><i></i><i class="d m"><img src="/pieces/islands/wQ.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"></i><i><img src="/pieces/islands/bK.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/bB.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"><img src="/pieces/islands/bR.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"></i><i><img src="/pieces/islands/bN.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"></i><i></i><i class="d"></i><i><img src="/pieces/islands/bQ.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"></i><i class="d"></i><i></i><i class="d"></i><i></i><i class="d"><img src="/pieces/islands/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"><img src="/pieces/islands/wB.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i></i><i class="d"></i><i></i><i class="d"></i><i><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"></i><i class="d"></i><i class="m"></i><i class="d"></i><i></i><i class="d"></i><i></i><i class="d"></i><i></i><i><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/islands/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"><img src="/pieces/islands/wK.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/islands/wR.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"></i><i></i></div></div>
+  <div class="demo"><div role="img" aria-label="Morphy’s Opera game after 16.Qb8+: White gives up the queen, and mate follows"><i></i><i class="d m"><img src="/pieces/cburnett/wQ.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"></i><i><img src="/pieces/cburnett/bK.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/cburnett/bB.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"><img src="/pieces/cburnett/bR.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/cburnett/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"></i><i><img src="/pieces/cburnett/bN.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i><img src="/pieces/cburnett/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/cburnett/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/cburnett/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"></i><i></i><i class="d"></i><i><img src="/pieces/cburnett/bQ.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"></i><i class="d"></i><i></i><i class="d"></i><i></i><i class="d"><img src="/pieces/cburnett/bP.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i class="d"><img src="/pieces/cburnett/wB.svg" width="72" height="72" alt="" loading="lazy"></i><i></i><i></i><i class="d"></i><i></i><i class="d"></i><i><img src="/pieces/cburnett/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"></i><i class="d"></i><i class="m"></i><i class="d"></i><i></i><i class="d"></i><i></i><i class="d"></i><i></i><i><img src="/pieces/cburnett/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/cburnett/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/cburnett/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"><img src="/pieces/cburnett/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/cburnett/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"><img src="/pieces/cburnett/wP.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"><img src="/pieces/cburnett/wK.svg" width="72" height="72" alt="" loading="lazy"></i><i><img src="/pieces/cburnett/wR.svg" width="72" height="72" alt="" loading="lazy"></i><i class="d"></i><i></i><i class="d"></i><i></i></div></div>
   <div>
     <h2>Every game leaves a trail to follow</h2>
     <p class="sub">Your best moves are marked with a flag, and so are the places where you lost your way.</p>
@@ -211,7 +209,7 @@ footer a { color:var(--muted); }
 <section>
 <div class="wrap">
   <div class="yt">
-    <div class="logo"><svg width=84 height=84 viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg></div>
+    <div class="logo"><svg width=84 height=84 viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="7" fill="#dba85a"/><path d="M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z" fill="#24121a"/></svg></div>
     <div>
       <h2>Made by Rook_Replay</h2>
       <p>CheckBlitz is built by the creator of the Rook_Replay chess channel on YouTube. Watch chess Shorts, game breakdowns and openings there.</p>

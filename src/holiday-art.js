@@ -7,7 +7,7 @@ export const PLACE = ['', '#ffc93c', '#cfdbe6', '#e39a62']; // gold, silver, bro
 // people: [{ name, rank }], best first, at most three. Without results: an empty podium.
 const steps = people => (people.length ? people : [1, 2, 3].map(rank => ({ rank, name: '' })))
   .map((p, i) => ({ ...p, x: 360 + [0, -1, 1][i] * STEP, y: GROUND - HIGH[Math.min(3, p.rank)] }));
-export const pieces = people => steps(people).map((p, i) => ({ url: `/pieces/islands/${['wK', 'wQ', 'wR'][i]}.svg`, x: p.x - SIZE / 2, y: p.y - SIZE + 6, size: SIZE }));
+export const pieces = people => steps(people).map((p, i) => ({ url: `/pieces/cburnett/${['wK', 'wQ', 'wR'][i]}.svg`, x: p.x - SIZE / 2, y: p.y - SIZE + 6, size: SIZE }));
 
 const tree = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M-6 0h12v16h-12z" fill="#7d4a28"/><path d="M-40 2 0-46 40 2zM-32-26 0-68 32-26zM-23-52 0-88 23-52z" fill="#1f7a5a"/><path d="M0-46 40 2H8zM0-68l32 42H8zM0-88l23 36H6z" fill="#17614a"/><path d="M0-88-13-68q7 5 13 0t13 0zM0-68-17-46q9 5 17 0t17 0zM0-46-20-22q10 6 20 0t20 0z" fill="#fff"/></g>`;
 const LIGHTS = ['#ff6b4a', '#ffc93c', '#6ed3dc', '#b79cff'];
@@ -27,12 +27,12 @@ function podium(people, names) {
   return steps(people).map(p => {
     const l = p.x - STEP / 2, h = GROUND - p.y + 14, r = Math.min(3, p.rank), size = Math.min(19, 178 / Math.max(6, p.name.length));
     return `<path d="M${l} ${p.y}h${STEP}v${h}h${-STEP}z" fill="${PLACE[r]}"/><path d="M${l + STEP - 16} ${p.y}h16v${h}h-16z" fill="#0c2f4d" opacity=".13"/><path d="M${l - 4} ${p.y + 9}v-8q0-7 7-7h${STEP - 6}q7 0 7 7v8q-9 9-19 1-10 9-21 0-11 10-23 1-11 8-22 0-12 9-24 0-10 7-18-2z" fill="#fff"/>`
-      + (names && p.name ? `<text x="${p.x - 2}" y="${p.y + 36}" text-anchor="middle" font-family="Nunito,system-ui,sans-serif" font-weight="800" font-size="${size.toFixed(1)}" fill="#0c2f4d">${esc(p.name)}</text>` : '')
-      + (r === 3 && p.name ? '' : `<text x="${p.x - 2}" y="${GROUND + 4}" text-anchor="middle" font-family="'Baloo 2',Nunito,system-ui,sans-serif" font-weight="800" font-size="${r === 3 ? 34 : 40}" fill="#0c2f4d">${p.rank}</text>`);
+      + (names && p.name ? `<text x="${p.x - 2}" y="${p.y + 36}" text-anchor="middle" font-family="Hanken Grotesk,system-ui,sans-serif" font-weight="800" font-size="${size.toFixed(1)}" fill="#0c2f4d">${esc(p.name)}</text>` : '')
+      + (r === 3 && p.name ? '' : `<text x="${p.x - 2}" y="${GROUND + 4}" text-anchor="middle" font-family="Gloock,Georgia,serif" font-weight="800" font-size="${r === 3 ? 34 : 40}" fill="#0c2f4d">${p.rank}</text>`);
   }).join('');
 }
 // Behind the pieces, and in front of them.
-export const back = (people, names = true) => `<ellipse cx="360" cy="330" rx="352" ry="46" fill="#9fd4e6" opacity=".5"/><path d="M36 284C36 338 170 366 360 366S684 338 684 284z" fill="#7fb2d2"/><path d="M470 360C600 350 684 326 684 284H520z" fill="#6499bd"/><ellipse cx="360" cy="284" rx="324" ry="52" fill="#f7fcff"/><path d="M80 300q140 44 330 24" stroke="#cfe5f1" stroke-width="7" fill="none" stroke-linecap="round"/>
+export const back = (people, names = true) => `<ellipse cx="360" cy="330" rx="352" ry="46" fill="#000" opacity=".25"/><path d="M36 284C36 338 170 366 360 366S684 338 684 284z" fill="#8a93ad"/><path d="M470 360C600 350 684 326 684 284H520z" fill="#6d7590"/><ellipse cx="360" cy="284" rx="324" ry="52" fill="#f7fcff"/><path d="M80 300q140 44 330 24" stroke="#cfe5f1" stroke-width="7" fill="none" stroke-linecap="round"/>
   ${post(74)}${post(646)}${wire(74, 646, 92, 26, 15, 0)}${tree(134, 262, 1.05)}${tree(596, 256, .9)}${tree(96, 284, .62)}<ellipse cx="360" cy="282" rx="218" ry="17" fill="#c5deec"/>${podium(people, names)}`;
 export const front = people => steps(people).map(p => hat(p.x + 1, p.y - SIZE + 25)).join('') + snowman(622, 322) + '<path d="M150 318q14-20 34-8 22-14 34 8z" fill="#fff"/><path d="M150 318q40 7 68 0-20-6-34-4-20-2-34 4z" fill="#d5e7f2"/>';
 export const scene = people => `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${people.length ? 'The podium: ' + people.map(p => `${p.rank}. ${esc(p.name)}`).join(', ') : 'A snowy island with an empty podium'}">${back(people)}${pieces(people).map(p => `<image href="${p.url}" x="${p.x}" y="${p.y}" width="${p.size}" height="${p.size}"/>`).join('')}${front(people)}</svg>`;

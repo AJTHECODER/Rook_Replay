@@ -18,7 +18,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DONE_KEY = 'rook-replay-lessons';
 
-let settings = { theme: 'islands', sound: true };
+let settings = { theme: 'club', sound: true };
 try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('rook-replay-settings') || '{}')); } catch (e) {}
 {
   const T = THEME_PAIRS[settings.theme];
@@ -234,7 +234,7 @@ function renderPractice() {
   if (v && !v.played) txt = `You haven't tried any ${name} puzzles yet.`;
   else if (v) {
     txt = `You've solved ${v.solved} of ${v.played} (${v.pct}%).`;
-    if (v.kind === 'weak') txt += ` ⚠️ A weak spot: your overall puzzle score is ${v.opct}%.`;
+    if (v.kind === 'weak') txt += ` ⚠ A weak spot: your overall puzzle score is ${v.opct}%.`;
     else if (v.kind === 'good') txt += ' 👍 You\'re good at these.';
     else if (v.played < 5) txt += ' Try a few more to see how you do.';
   }

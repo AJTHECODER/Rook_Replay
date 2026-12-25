@@ -278,6 +278,7 @@ export default {
 
   // Menu: choosing pieces and boards (read aloud by screen readers)
   'Islands pieces': 'Pezzi Isole',
+  'Brass pieces': 'Pezzi Ottone',
   'Pirates pieces': 'Pezzi Pirati',
   'Reef pieces': 'Pezzi Barriera corallina',
   'Origami pieces': 'Pezzi Origami',
@@ -293,6 +294,7 @@ export default {
   'Firi pieces': 'Pezzi Firi',
   'Pixel art pieces': 'Pezzi Pixel art',
   'Kiwen Suwi pieces': 'Pezzi Kiwen Suwi',
+  'Club board': 'Scacchiera Club',
   'Islands board': 'Scacchiera Isole',
   'Ship deck board': 'Scacchiera Ponte della nave',
   'Beach board': 'Scacchiera Spiaggia',
@@ -684,6 +686,8 @@ export default {
   'Ship deck': 'Ponte della nave',
   'Beach': 'Spiaggia',
   'Storm': 'Tempesta',
+  'Club': 'Club',
+  'Brass': 'Ottone',
   'Pirates': 'Pirati',
   'Reef': 'Barriera corallina',
   'Origami': 'Origami',

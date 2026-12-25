@@ -33,7 +33,7 @@ const movesText = w => `${w.moves} ${w.moves === 1 ? 'move' : 'moves'}`;
 export async function drawWinCard(w) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
-  const theme = BOARD_THEMES[readSettings().theme] || BOARD_THEMES.islands, flip = w.player === 'black';
+  const theme = BOARD_THEMES[readSettings().theme] || BOARD_THEMES.club, flip = w.player === 'black';
   const at = s => { const f = s & 7, r = s >> 3; return [X + (flip ? 7 - f : f) * SQ, Y + (flip ? r : 7 - r) * SQ]; };
   const pieces = [...w.pos.board.occupied].map(s => [s, w.pos.board.get(s)]);
   const urls = [...new Set(pieces.map(([, p]) => pieceImg(p.color, p.role)))];
@@ -41,21 +41,21 @@ export async function drawWinCard(w) {
   if (loaded.some(im => !im)) throw new Error('a piece could not be loaded'); // never share a board with pieces missing
   const images = new Map(urls.map((u, i) => [u, loaded[i]]));
 
-  g.fillStyle = '#0c2f4d'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#24121a'; g.fillRect(0, 0, W, H);
 
   // Who won, against whom and how.
   const hasAcc = w.accuracy != null, room = hasAcc ? B - 190 : B;
   g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-  g.fillStyle = '#ffc93c'; write(g, isMate(w) ? 'Checkmate!' : 'Victory!', X, 98, room, 800, 72);
-  g.fillStyle = '#eaf6f5'; write(g, `${w.you} beat ${w.opponent}`, X, 154, room, 700, 42);
-  g.fillStyle = '#a6c3d1'; write(g, [`${movesText(w)}`, isMate(w) ? '' : w.termination, w.note, w.variant].filter(Boolean).join(' · '), X, 204, room, 500, 32);
+  g.fillStyle = '#f0c675'; write(g, isMate(w) ? 'Checkmate!' : 'Victory!', X, 98, room, 800, 72);
+  g.fillStyle = '#f3e7da'; write(g, `${w.you} beat ${w.opponent}`, X, 154, room, 700, 42);
+  g.fillStyle = '#c9b0aa'; write(g, [`${movesText(w)}`, isMate(w) ? '' : w.termination, w.note, w.variant].filter(Boolean).join(' · '), X, 204, room, 500, 32);
 
   if (hasAcc) {
     const cx = X + B - 78, cy = 116, r = 72, pct = Math.round(w.accuracy);
-    g.lineWidth = 13; g.strokeStyle = '#2f5d7c'; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
-    g.strokeStyle = '#6ed3dc'; g.lineCap = 'round'; g.beginPath(); g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct / 100); g.stroke();
+    g.lineWidth = 13; g.strokeStyle = '#5b3843'; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = '#dba85a'; g.lineCap = 'round'; g.beginPath(); g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct / 100); g.stroke();
     g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.font = `800 ${pct === 100 ? 38 : 44}px ${FONT}`; g.fillText(pct + '%', cx, cy + 10);
-    g.fillStyle = '#a6c3d1'; g.font = `600 21px ${FONT}`; g.fillText('accuracy', cx, cy + 37);
+    g.fillStyle = '#c9b0aa'; g.font = `600 21px ${FONT}`; g.fillText('accuracy', cx, cy + 37);
     g.textAlign = 'left';
   }
 
@@ -77,11 +77,11 @@ export async function drawWinCard(w) {
 
   // Where it was played.
   const top = Y + B + 34;
-  g.fillStyle = '#ff6b4a'; g.fillRect(0, top, W, H - top);
+  g.fillStyle = '#dba85a'; g.fillRect(0, top, W, H - top);
   const mid = (top + H) / 2, size = 116;
   if (icon) { g.save(); g.beginPath(); g.roundRect(X, mid - size / 2, size, size, 24); g.clip(); g.drawImage(icon, X, mid - size / 2, size, size); g.restore(); }
   const tx = icon ? X + size + 30 : X;
-  g.fillStyle = '#3b0f05'; write(g, SITE, tx, mid + 8, W - X - tx, 800, 70);
+  g.fillStyle = '#24121a'; write(g, SITE, tx, mid + 8, W - X - tx, 800, 70);
   write(g, 'Play chess and review your games for free', tx, mid + 52, W - X - tx, 600, 32);
   return c;
 }
@@ -95,7 +95,7 @@ const CSS = `
 .wc-back { position:fixed; inset:0; z-index:150; background:rgba(0,0,0,.65); display:flex; align-items:center; justify-content:center; padding:12px; }
 .wc { background:var(--panel); color:var(--text); border-radius:14px; padding:14px; width:100%; max-width:400px; max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px); overflow-y:auto; box-sizing:border-box; }
 .wc-top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; } .wc-top b { font-size:17px; }
-.wc-pic { display:block; margin:0 auto; width:auto; max-width:100%; height:auto; max-height:58vh; aspect-ratio:4/5; border-radius:8px; background:#0c2f4d; }
+.wc-pic { display:block; margin:0 auto; width:auto; max-width:100%; height:auto; max-height:58vh; aspect-ratio:4/5; border-radius:8px; background:#24121a; }
 .wc-acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; } .wc-acts button { flex:1 1 130px; min-height:44px; }
 .wc label { display:flex; gap:8px; align-items:center; margin-top:10px; font-size:14px; }
 .wc-msg { min-height:20px; margin-top:8px; font-size:13px; color:var(--muted); }

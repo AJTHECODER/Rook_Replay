@@ -27,7 +27,7 @@ test('each side shows only its own pages, and nothing twice', async ({ page }) =
   expect(new Set(all).size).toBe(all.length);
 });
 
-for (const [w, h] of [[1366, 650], [1280, 720], [820, 1100], [390, 700], [360, 640]]) test(`the two islands fit a ${w} x ${h} screen without scrolling`, async ({ page }) => {
+for (const [w, h] of [[1366, 650], [1280, 720], [820, 1100], [390, 700], [360, 640]]) test(`the two choices fit a ${w} x ${h} screen without scrolling`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: h });
   for (const who of ['visitor', 'guest']) {
     if (who === 'guest') await asGuest(page);

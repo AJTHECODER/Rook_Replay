@@ -15,7 +15,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const DRILLS = {
   hanging: { icon: '🎯', name: 'Free pieces', desc: 'Tap every enemy piece you can win', q: 'Tap every enemy piece you can win, then press Done.' },
   checks: { icon: '⚡', name: 'Find the checks', desc: 'Tap every piece that can give check', q: 'Tap every one of your pieces that can give check, then press Done.' },
-  safe: { icon: '🛡️', name: 'Safe or not?', desc: 'Is the highlighted piece in danger?', q: 'Is the highlighted piece safe, or can your opponent win it?' },
+  safe: { icon: '🛡', name: 'Safe or not?', desc: 'Is the highlighted piece in danger?', q: 'Is the highlighted piece safe, or can your opponent win it?' },
 };
 const BEST_KEY = 'cb-vision-best';
 let best = {}; try { best = JSON.parse(localStorage.getItem(BEST_KEY) || '{}') || {}; } catch (e) {}
@@ -117,7 +117,7 @@ function answersUi() {
   const a = $('answers');
   if (!run || !R) { a.hidden = true; return; }
   a.hidden = false;
-  a.innerHTML = drill === 'safe' ? '<button id="a-safe">🛡️ Safe</button><button id="a-danger">⚠️ In danger</button>'
+  a.innerHTML = drill === 'safe' ? '<button id="a-safe">🛡 Safe</button><button id="a-danger">⚠ In danger</button>'
     : `<button class="primary" id="a-done">✓ Done${R.picked.size ? ` (${R.picked.size})` : ''}</button><button id="a-none">Nothing here</button>`;
   if (drill === 'safe') { $('a-safe').onclick = () => submit(false); $('a-danger').onclick = () => submit(true); }
   else { $('a-done').onclick = () => submit(); $('a-none').onclick = () => { R.picked.clear(); submit(); }; }

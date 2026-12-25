@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>CheckBlitz · Log in</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
 * { box-sizing: border-box; }
 body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); color:var(--text);
   font:15px/1.4 var(--body); padding:16px; }
-.box { width:100%; max-width:380px; background:var(--panel); border-radius:14px; padding:24px; box-shadow:0 10px 30px rgba(0,0,0,.35); }
+.box { width:100%; max-width:380px; background:var(--panel); border-radius:8px; padding:24px; box-shadow:0 10px 30px rgba(0,0,0,.35); }
 h1 { margin:0 0 4px; font-size:22px; } .sub { color:var(--muted); margin-bottom:18px; font-size:14px; }
 .logo { color:inherit; text-decoration:none; } .why { margin:0 0 16px; font-weight:700; line-height:1.4; }
 .tabs { display:flex; background:var(--panel2); border-radius:10px; padding:4px; margin-bottom:18px; }
@@ -19,7 +19,7 @@ h1 { margin:0 0 4px; font-size:22px; } .sub { color:var(--muted); margin-bottom:
 label { display:block; font-size:13px; color:var(--muted); margin:12px 0 5px; }
 input { width:100%; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:11px 12px; }
 input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
-.go { width:100%; margin-top:18px; background:var(--go); color:var(--on-go); border:0; border-radius:99px; padding:12px; font:inherit; font-weight:700; cursor:pointer; }
+.go { width:100%; margin-top:18px; background:var(--go); color:var(--on-go); border:0; border-radius:6px; padding:12px; font:inherit; font-weight:700; cursor:pointer; }
 .go:disabled { opacity:.6; }
 .msg { margin-top:12px; font-size:14px; min-height:20px; color:var(--bad); }
 .hint { color:var(--muted); font-size:12px; margin-top:6px; }
@@ -30,7 +30,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 </head>
 <body>
 <div class="box">
-  <h1><a class="logo" href="/"><svg viewBox="0 0 40 40" width="30" height="30" style="vertical-align:-8px;margin-right:8px" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg>CheckBlitz</a></h1>
+  <h1><a class="logo" href="/"><svg viewBox="0 0 40 40" width="30" height="30" style="vertical-align:-8px;margin-right:8px" aria-hidden="true"><rect width="40" height="40" rx="7" fill="#dba85a"/><path d="M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z" fill="#24121a"/></svg>CheckBlitz</a></h1>
   <div style="color:var(--muted);font-size:13px;margin:-8px 0 10px 32px">by Rook_Replay</div>
   <div class="sub" id="sub">Learn chess by playing it</div>
   <p class="why" id="why" hidden></p>

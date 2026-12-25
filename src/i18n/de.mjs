@@ -278,6 +278,7 @@ export default {
 
   // Menu: choosing pieces and boards (read aloud by screen readers)
   'Islands pieces': 'Figuren „Inseln“',
+  'Brass pieces': 'Figuren „Messing“',
   'Pirates pieces': 'Figuren „Piraten“',
   'Reef pieces': 'Figuren „Riff“',
   'Origami pieces': 'Figuren „Origami“',
@@ -293,6 +294,7 @@ export default {
   'Firi pieces': 'Figuren „Firi“',
   'Pixel art pieces': 'Figuren „Pixel-Art“',
   'Kiwen Suwi pieces': 'Figuren „Kiwen Suwi“',
+  'Club board': 'Brett „Klub“',
   'Islands board': 'Brett „Inseln“',
   'Ship deck board': 'Brett „Schiffsdeck“',
   'Beach board': 'Brett „Strand“',
@@ -684,6 +686,8 @@ export default {
   'Ship deck': 'Schiffsdeck',
   'Beach': 'Strand',
   'Storm': 'Sturm',
+  'Club': 'Klub',
+  'Brass': 'Messing',
   'Pirates': 'Piraten',
   'Reef': 'Riff',
   'Origami': 'Origami',

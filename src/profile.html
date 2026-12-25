@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>CheckBlitz · Profile</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
@@ -12,7 +12,7 @@ body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 var(--bo
 .wrap { max-width:1000px; margin:0 auto; padding:16px 12px 40px; }
 header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
 h1 { font-size:20px; margin:0; } a { color:var(--accent); }
-.card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:14px; }
+.card { background:var(--panel); border-radius:8px; padding:14px; margin-bottom:14px; }
 .card h2 { font-size:17px;   color:var(--muted); margin:0 0 12px; }
 .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:10px; }
 .tile { background:var(--panel2); border-radius:10px; padding:10px 12px; }
@@ -55,7 +55,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .bar { height:8px; border-radius:4px; background:var(--panel2); overflow:hidden; display:flex; min-width:80px; }
 .bar i { display:block; height:100%; } .bar .bw { background:var(--accent); } .bar .bd { background:var(--warn); } .bar .bl { background:var(--bad); }
 .pf-top { display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
-.avatar { width:64px; height:64px; border-radius:16px; background:var(--accent); color:var(--on-accent); display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:800; }
+.avatar { width:64px; height:64px; border-radius:8px; background:var(--accent); color:var(--on-accent); display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:800; }
 .pf-top > :last-child { min-width:0; } .pf-name { font-size:24px; font-weight:800; overflow-wrap:anywhere; } .pf-sub { color:var(--muted); font-size:13px; }
 .badges { display:flex; flex-wrap:wrap; gap:8px; } .bdg { background:var(--panel2); border-radius:10px; padding:6px 10px; font-size:13px; } .bdg b { margin-left:4px; }
 #pf-graph { width:100%; height:120px; display:block; background:var(--panel2); border-radius:10px; margin-top:10px; } #pf-graph[hidden] { display:none; }
@@ -253,7 +253,7 @@ async function showInvite() {
   $('pf-badges').innerHTML = P.badges.map(b => `<span class="bdg" title="${esc(b.desc)}">${b.icon}<b>${esc(b.name)}</b></span>`).join('') || '<span class="muted">No badges yet.</span>';
   $('pf-vr').innerHTML = P.variantRatings.map(v => `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><b>${v.rating}${v.provisional ? '?' : ''}</b></td><td>${v.games}</td><td>${v.peak || '—'}</td></tr>`).join('') || '<tr><td class="muted" colspan="4">No variant games yet.</td></tr>';
   const nameLine = g => g.name ? `<span class="gname">${esc(g.name)}</span><br>` : '';
-  const pen = g => P.me ? `<button class="pen" data-name="${g.id}" title="Name this game" aria-label="${g.name ? 'Rename ' + esc(g.name) : 'Name this game'}">✏️</button>` : '';
+  const pen = g => P.me ? `<button class="pen" data-name="${g.id}" title="Name this game" aria-label="${g.name ? 'Rename ' + esc(g.name) : 'Name this game'}">✏</button>` : '';
   const drawGames = () => {
   $('pf-wins').innerHTML = P.bestWins.map(w => `<tr><td>${pen(w)}${nameLine(w)}🏆 Beat <b>${w.opp === 3200 ? 'Stockfish Max' : 'Stockfish ' + w.opp}</b></td><td class="muted">${day(w.t)}</td><td>${P.me ? rvBtn('/board?review=' + w.id, w.id) : ''}</td></tr>`).join('') || '<tr><td class="muted">No rated wins yet.</td></tr>';
   $('pf-games').innerHTML = P.recent.map(g => `<tr><td>${day(g.created_at)}</td><td>${pen(g)}${nameLine(g)}${esc(VARIANTS[g.variant] || g.variant)}</td>

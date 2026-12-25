@@ -6,7 +6,7 @@ export const COACH_KEY = 'cb-coach';
 
 export const OPTIONS = {
   kind: [['person', 'Person'], ['robot', 'Robot']],
-  bg: ['#2ba9bf', '#7fb069', '#4f8fdc', '#f2994a', '#bb6bd9', '#eb5757', '#2d9cdb', '#f2c94c', '#333a45'],
+  bg: ['#7c4050', '#2ba9bf', '#7fb069', '#4f8fdc', '#f2994a', '#bb6bd9', '#eb5757', '#2d9cdb', '#f2c94c', '#333a45'],
   skin: ['#f9d7c3', '#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#5c3a21'],
   metal: ['#c9d1d9', '#9fb3c8', '#e0b04a', '#d98c6a', '#7fc8a9', '#6c7a89'],
   face: [['round', 'Round'], ['oval', 'Oval'], ['square', 'Square']],
@@ -39,7 +39,7 @@ export const TALK = { lots: 'Talks a lot', some: 'Talks sometimes', quiet: 'Only
 export const DEFAULT_COACH = {
   v: 1, name: 'Coach Rook', personality: 'friendly', elo: 800, style: 'none', talk: 'some',
   help: { warn: true, rate: true, explain: true, praise: true, after: true },
-  look: { kind: 'person', bg: '#2ba9bf', skin: '#f1c27d', face: 'round', hair: 'short', hairColor: '#4a2c17', eyes: 'dots', mouth: 'smile',
+  look: { kind: 'person', bg: '#7c4050', skin: '#f1c27d', face: 'round', hair: 'short', hairColor: '#4a2c17', eyes: 'dots', mouth: 'smile',
     facial: 'none', glasses: 'none', hat: 'none', top: 'sweater', topColor: '#2f80ed' },
 };
 

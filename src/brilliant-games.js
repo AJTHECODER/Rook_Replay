@@ -10,7 +10,7 @@ const CSS = `.bg-w { width:min(480px, calc(100vw - 24px)); max-height:min(640px,
 .bg-w li a:hover { border-color:var(--accent); }
 .bg-w li .bg-t { flex:1; min-width:0; overflow-wrap:anywhere; } .bg-w li b, .bg-w li small { display:block; } .bg-w li small { color:var(--muted); font-size:13px; }
 .bg-w .bg-n { flex:none; display:inline-flex; align-items:center; gap:6px; font-weight:800; font-size:17px; } .bg-w .bg-n .bril { font-size:13px !important; }
-.bg-w button { align-self:flex-start; margin-top:14px; font:inherit; font-weight:700; padding:9px 16px; border-radius:99px; border:1px solid var(--line); background:var(--panel2); color:var(--text); cursor:pointer; }`;
+.bg-w button { align-self:flex-start; margin-top:14px; font:inherit; font-weight:700; padding:9px 16px; border-radius:6px; border:1px solid var(--line); background:var(--panel2); color:var(--text); cursor:pointer; }`;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const day = t => new Date(Number(t)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const against = g => g.opponent || (g.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(g.preset || '') ? 'Stockfish ' + g.preset.slice(1) : 'Stockfish');

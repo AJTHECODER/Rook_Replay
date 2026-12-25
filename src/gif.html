@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>Chess video and GIF maker · CheckBlitz</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
@@ -12,23 +12,23 @@ body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 var(--bo
 .wrap { max-width:1000px; margin:0 auto; padding:16px 12px 40px; }
 h1 { font-size:24px; margin:0 0 4px; } .intro { color:var(--muted); margin:0 0 14px; } a { color:var(--accent); }
 .layout { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
-.card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:14px; }
+.card { background:var(--panel); border-radius:8px; padding:14px; margin-bottom:14px; }
 h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
 textarea { width:100%; min-height:150px; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:9px; padding:10px; font:13px/1.4 ui-monospace,Menlo,monospace; resize:vertical; }
 .opts { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
 label { display:block; font-size:13px; color:var(--muted); margin-bottom:3px; }
 select, input[type=number] { width:100%; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:7px 8px; font-size:14px; }
 .chk { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--text); margin:0; }
-button.go { margin-top:12px; width:100%; background:var(--go); color:var(--on-go); border:0; border-radius:99px; padding:11px; font:800 17px var(--head); cursor:pointer; }
+button.go { margin-top:12px; width:100%; background:var(--go); color:var(--on-go); border:0; border-radius:6px; padding:11px; font:800 17px var(--head); cursor:pointer; }
 button.go:disabled { opacity:.6; cursor:default; }
-.out { text-align:center; } .out canvas, .out img, .out video { display:block; margin:0 auto; width:100%; max-width:min(100%, calc(78vh * .5625)); height:auto; border-radius:14px; }
+.out { text-align:center; } .out canvas, .out img, .out video { display:block; margin:0 auto; width:100%; max-width:min(100%, calc(78vh * .5625)); height:auto; border-radius:8px; }
 .out.post canvas, .out.post img, .out.post video { max-width:min(100%, calc(78vh * .8)); } canvas { cursor:pointer; } #film-card { scroll-margin-top:64px; }
 .play { display:flex; align-items:center; gap:10px; max-width:440px; margin:10px auto 0; } .play button { width:44px; height:44px; flex:none; border:0; border-radius:50%; background:var(--accent); color:var(--on-accent); font-size:16px; cursor:pointer; } .play input { flex:1; min-width:0; }
-.shapes { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .shape { display:flex; align-items:center; gap:10px; margin:0; padding:9px 11px; border:2px solid var(--line); border-radius:12px; color:var(--text); cursor:pointer; line-height:1.25; }
+.shapes { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .shape { display:flex; align-items:center; gap:10px; margin:0; padding:9px 11px; border:2px solid var(--line); border-radius:8px; color:var(--text); cursor:pointer; line-height:1.25; }
 .shape input { position:absolute; opacity:0; } .shape:has(:checked) { border-color:var(--accent); background:var(--panel2); } .shape:has(:focus-visible) { outline:3px solid var(--hint); } .shape b, .shape small { display:block; } .shape b { font-size:16px; } .shape i { flex:none; width:26px; height:32px; border-radius:5px; background:var(--accent); } .shape i.tall { width:20px; height:36px; }
 .wide { grid-column:1 / -1; } .gifrow { display:grid; grid-template-columns:1fr 1fr; gap:10px; align-items:center; margin-top:12px; } .gifrow .go { margin:0; } button.second { background:var(--panel2); color:var(--text); border:1px solid var(--line); } #stop { margin-top:8px; min-height:40px; }
 .dl { display:flex; gap:8px; justify-content:center; margin-top:10px; flex-wrap:wrap; }
-.dl a, .dl button { text-decoration:none; background:var(--go); color:var(--on-go); font-weight:800; border:0; border-radius:99px; padding:9px 16px; font-size:15px; cursor:pointer; }
+.dl a, .dl button { text-decoration:none; background:var(--go); color:var(--on-go); font-weight:800; border:0; border-radius:6px; padding:9px 16px; font-size:15px; cursor:pointer; }
 .dl button { background:var(--panel2); color:var(--text); border:1px solid var(--line); }
 .msg { margin-top:8px; font-size:14px; } .bad { color:var(--bad); } .muted { color:var(--muted); } .small { font-size:13px; }
 .bar { height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; margin-top:10px; } .bar i { display:block; height:100%; width:0; background:var(--accent); }
@@ -44,7 +44,7 @@ select:disabled, .chk:has(:disabled) { opacity:.5; }
 </head>
 <body>
 <div class="wrap">
-  <h1>🎞️ Chess video and GIF maker</h1>
+  <h1>🎞 Chess video and GIF maker</h1>
   <p class="intro">Turn any chess game into a sharp video for Shorts, Reels and WhatsApp, or into a GIF. Pick one of your own games to add move labels (brilliant, great, book…) and an evaluation bar, or paste any PGN.</p>
   <div class="layout">
     <div class="card">
@@ -66,7 +66,7 @@ select:disabled, .chk:has(:disabled) { opacity:.5; }
       </div>
       <div class="opts">
         <div><label for="speed">Time per move</label><select id="speed"><option value="500">0.5 seconds</option><option value="800">0.8 seconds</option><option value="1200" selected>1.2 seconds</option><option value="2000">2 seconds</option></select></div>
-        <div><label for="night">Background</label><select id="night"><option value="day" selected>Day</option><option value="night">Night</option></select></div>
+        <div><label for="night">Background</label><select id="night"><option value="night" selected>Night</option><option value="day">Day</option></select></div>
         <div><label for="from">From move</label><input id="from" type="number" min="0" value="0"></div>
         <div><label for="to">To move (0 = end)</label><input id="to" type="number" min="0" value="0"></div>
         <label class="chk"><input type="checkbox" id="flip"> Black at the bottom</label>
@@ -78,7 +78,7 @@ select:disabled, .chk:has(:disabled) { opacity:.5; }
         <div class="wide"><label for="labels">Move labels</label><select id="labels"><option value="all" selected>All moves (best, book, brilliant…)</option><option value="key">Only the big ones (brilliant, great, book, mistakes)</option><option value="off">Off</option></select></div>
       </div>
       </div>
-      <p class="muted small" id="rv-need" style="margin:8px 0 0">Move labels and the evaluation bar need a reviewed game: choose <b>With review</b> on one of your games, or press <b>🎞️ Make a video or GIF of this game</b> in any game review.</p>
+      <p class="muted small" id="rv-need" style="margin:8px 0 0">Move labels and the evaluation bar need a reviewed game: choose <b>With review</b> on one of your games, or press <b>🎞 Make a video or GIF of this game</b> in any game review.</p>
     </div>
     <div>
       <div class="card out" id="film-card">
