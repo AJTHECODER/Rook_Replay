@@ -18,8 +18,9 @@ for (const file of [resolve(here, '../schema.sql'), join(here, 'seed.sql')]) {
   const r = spawnSync(process.execPath, [wrangler, 'd1', 'execute', 'rook-replay-db', '--local', '--yes', '--file', file, ...common], { env, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
   if (r.status !== 0) { console.error(r.stdout); process.exit(1); }
 }
+// TEST_PUSH: the tests stand in for the browser makers' notification servers (tests/alerts.spec.mjs).
 // https, because Safari only keeps the site's login cookie on a secure address.
-const dev = spawn(process.execPath, [wrangler, 'dev', '--local-protocol', 'https', '--port', port, '--log-level', 'error', '--show-interactive-dev-session=false', ...common], { env, stdio: ['ignore', 'inherit', 'pipe'] });
+const dev = spawn(process.execPath, [wrangler, 'dev', '--local-protocol', 'https', '--port', port, '--log-level', 'error', '--show-interactive-dev-session=false', '--var', 'TEST_PUSH:http://127.0.0.1:', ...common], { env, stdio: ['ignore', 'inherit', 'pipe'] });
 // Browsers don't know the private copy's certificate, and wrangler reports each time one says so: leave those out.
 createInterface({ input: dev.stderr }).on('line', l => { if (l.trim() && !/CertificateUnknown/.test(l)) console.error(l); });
 const stop = () => dev.kill('SIGTERM');

@@ -748,6 +748,14 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
     <label class="tick"><input type="checkbox" id="m-all"> Play music all the time</label>
   </div>
 
+  <div class="card" id="alerts">
+    <h2>“It’s your move” alerts</h2>
+    <p>Get a notification when a friend has moved and you aren’t looking at the game. It never shows names or moves. Each phone or computer has its own switch.</p>
+    <p class="now" role="status"></p>
+    <button class="go" type="button" disabled>Turn on</button>
+    <div class="msg" role="status"></div>
+  </div>
+
   <div class="card" id="watching">
     <h2>Watching your games</h2>
     <p>When you play a friend, your other friends can watch, and so can the people in the same room, club or tournament. They see the moves 15 seconds late and never see your chat.</p>
@@ -784,6 +792,8 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
     <div class="msg" role="status"></div>
   </form>
 </div>
+<script>var TurnAlerts=(()=>{var u=Object.defineProperty;var S=Object.getOwnPropertyDescriptor;var k=Object.getOwnPropertyNames;var v=Object.prototype.hasOwnProperty;var P=(t,e)=>{for(var o in e)u(t,o,{get:e[o],enumerable:!0})},O=(t,e,o,n)=>{if(e&&typeof e=="object"||typeof e=="function")for(let r of k(e))!v.call(t,r)&&r!==o&&u(t,r,{get:()=>e[r],enumerable:!(n=S(e,r))||n.enumerable});return t};var C=t=>O(u({},"__esModule",{value:!0}),t);var B={};P(B,{BLOCKED:()=>m,canNotify:()=>l,clearTurn:()=>W,noQuestion:()=>j,pushOff:()=>w,pushOn:()=>g,pushState:()=>h,setupTurnSettings:()=>q,turnQuestion:()=>M,turnsOff:()=>b,turnsOn:()=>y});var N=t=>(t=t.replace(/-/g,"+").replace(/_/g,"/"),t+="=".repeat((4-t.length%4)%4),Uint8Array.from(atob(t),e=>e.charCodeAt(0))),d=()=>"serviceWorker"in navigator&&"PushManager"in window&&"Notification"in window,T=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1,A=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===!0,l=()=>d()?"yes":T()?A()?"old":"home":"no",s=async(t,e)=>{let o=await fetch(t,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(e)}),n=await o.json().catch(()=>({}));if(!o.ok)throw new Error(n.error||"Something went wrong. Please try again.");return n},p=async()=>{let t=await navigator.serviceWorker.getRegistration();return t?t.pushManager.getSubscription():null};async function h(){let t=d()&&Notification.permission==="granted"?await p():null;return t?s("/api/push/state",{endpoint:t.endpoint}):{daily:!1,turns:!1}}async function g(t){if(await Notification.requestPermission()!=="granted")return!1;await navigator.serviceWorker.register("/sw.js");let e=await navigator.serviceWorker.ready,o=await e.pushManager.getSubscription(),n=o||await e.pushManager.subscribe({userVisibleOnly:!0,applicationServerKey:N((await(await fetch("/api/push/key",{credentials:"same-origin"})).json()).key)});try{await s(t,n.toJSON())}catch(r){throw o||await n.unsubscribe(),r}return!0}async function w(t){let e=await p();if(!e)return;await s(t,{endpoint:e.endpoint});let o=await s("/api/push/state",{endpoint:e.endpoint});!o.daily&&!o.turns&&await e.unsubscribe()}var y=()=>g("/api/push/turns-on"),b=()=>w("/api/push/turns-off"),m="Notifications from CheckBlitz are blocked in this browser. Allow them in the browser\u2019s settings for this site, then try again.",x="cb-turn-alerts";async function M(){try{if(localStorage.getItem(x)==="no")return null}catch{}let t=l();return t==="home"?"home":t!=="yes"||Notification.permission==="denied"||(await h()).turns?null:"ask"}var j=()=>{try{localStorage.setItem(x,"no")}catch{}};async function W(t){try{let e=await navigator.serviceWorker.getRegistration();for(let o of await e.getNotifications({tag:"turn-"+t}))o.close()}catch{}}async function q(t,e){let o=t.querySelector(".now"),n=t.querySelector(".go"),r=t.querySelector(".msg"),a=l();if(a!=="yes"){o.textContent=a==="home"?"On an iPhone or iPad, this only works when CheckBlitz is on your Home Screen. Add it, open it from there, and turn the alerts on here.":a==="old"?"This needs iOS 16.4 or newer. Update your iPhone or iPad in its Settings, under General, then Software Update.":"This browser can\u2019t show alerts. Please try Chrome, Firefox, Edge or Safari.",n.hidden=a!=="home",n.textContent="Show me how",n.disabled=!1,n.onclick=e;return}let i=!1,f=()=>{o.innerHTML=i?"<b>On</b> for this device.":"<b>Off</b> for this device.",n.textContent=i?"Turn off":"Turn on"};try{i=(await h()).turns}catch{r.textContent="Network problem. Please try again."}f(),n.disabled=!1,n.onclick=async()=>{n.disabled=!0,r.textContent="",i||(n.textContent="Turning on\u2026");try{i?(await b(),i=!1):await y()?i=!0:r.textContent=Notification.permission==="denied"?m:"Your browser needs your OK first. Press \u201CTurn on\u201D again and choose \u201CAllow\u201D."}catch(c){r.textContent=/fetch|network|load failed/i.test(c.message)?"Network problem. Please try again.":c.message}f(),n.disabled=!1}}return C(B);})();
+</script>
 <script>
 const $ = id => document.getElementById(id);
 function showName(name) { $('me').textContent = name; $('p-user').value = name; $('ub-name').textContent = name; }
@@ -822,6 +832,7 @@ async function watching(on) {
   $('w-go').disabled = false;
 }
 watching();
+TurnAlerts.setupTurnSettings($('alerts'), () => window.rrInstall());
 onSend('f-name', '/api/username', () => ({ username: $('n-name').value, password: $('n-pass').value }),
   (j, form) => { showName(j.username); say(form, `Done. You are now ${j.username}.`, true); });
 onSend('f-pass', '/api/password', () => {
