@@ -1813,6 +1813,7 @@ ${hasImg ? '<meta property="og:image:width" content="1200"><meta property="og:im
     }
   } catch (e) { /* the page still works without the preview */ }
   const r = new Response(html, res);
+  r.headers.delete('x-page-version');
   r.headers.set('cache-control', 'no-cache');
   return r;
 }
@@ -2219,6 +2220,7 @@ async function invitePage(res, env, id, origin) {
   const meta = `<meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${escAttr(title)}"><meta property="og:description" content="${escAttr(desc)}">
 <meta property="og:url" content="${escAttr(origin + '/play/' + id)}"><meta property="og:image" content="${escAttr(origin)}/landing/og.jpg"><meta name="twitter:card" content="summary_large_image"><meta name="description" content="${escAttr(desc)}">`;
   const r = new Response((await res.text()).replace('</head>', () => meta + '\n</head>'), res);
+  r.headers.delete('x-page-version');
   r.headers.set('cache-control', 'no-cache');
   return r;
 }
@@ -4428,7 +4430,23 @@ async function page(env, request, name) {
   const url = new URL(request.url);
   url.pathname = name;
   url.search = '';
-  return isolate(await env.ASSETS.fetch(new Request(url.toString(), { method: 'GET', headers: request.headers })));
+  const r = isolate(await env.ASSETS.fetch(new Request(url.toString(), { method: 'GET', headers: request.headers })));
+  const version = r.headers.get('etag');
+  if (r.status === 200 && version) r.headers.set('x-page-version', version.replace(/^W\//, ''));
+  return r;
+}
+// A browser that has a page already sends the version it has (src/sw.js). If that is still the one, it doesn't get the whole
+// page again, only word that it is the same. Pages that are filled in here have no version. An etag would do this by itself,
+// but Cloudflare takes it off the pages of checkblitz.com.
+function samePage(request, res) {
+  const have = request.headers.get('x-have-page');
+  if (!have || res.status !== 200 || res.headers.get('x-page-version') !== have) return res;
+  const headers = new Headers(res.headers);
+  for (const h of ['content-length', 'content-encoding', 'etag']) headers.delete(h);
+  headers.set('x-page-same', '1');
+  headers.set('cache-control', 'no-store');
+  if (res.body) res.body.cancel().catch(() => {});
+  return new Response(null, { status: 200, headers });
 }
 // A video file. Safari only plays videos from servers that answer Range requests with the asked-for part
 // (206), and seeking needs it in every browser, so the part is cut out here if the asset server sent it all.
@@ -4456,6 +4474,7 @@ async function publicPage(res, origin) {
   if (!res.ok) return res;
   const r = new Response((await res.text()).split('__ORIGIN__').join(origin), res);
   r.headers.set('x-public-page', '1');
+  r.headers.delete('x-page-version');
   r.headers.set('cache-control', 'no-cache');
   return r;
 }
@@ -5059,7 +5078,7 @@ export default {
       const url = new URL(request.url);
       if (request.method === 'GET' && env.DB && ctx && res.status === 200 && !url.pathname.startsWith('/api/') && (res.headers.get('content-type') || '').includes('text/html')) ctx.waitUntil(logVisit(request, env, url).catch(() => {}));
     } catch (e) {}
-    return res;
+    return samePage(request, res);
   },
 };
 // Tells the browser to keep other websites from showing our pages inside theirs (only the daily puzzle is made for that),

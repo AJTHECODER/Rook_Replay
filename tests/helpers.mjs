@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test as base, expect } from '@playwright/test';
 
 // Every page in every test is watched: a script error, a missing file or a server error fails the test,
@@ -95,7 +96,14 @@ export async function drag(page, from, to) {
   await page.mouse.up();
 }
 // The picture of the piece on a square, or '' if it is empty.
-export const pieceOn = (page, name) => square(page, name).evaluate(el => {
+export const pieceOn = async (page, name) => pieceFile(await square(page, name).evaluate(el => {
   const big = el.querySelector('.pc'), small = el.querySelector('img');
   return big ? big.style.backgroundImage : small ? small.getAttribute('src') : '';
-});
+}));
+// The Classic pieces are part of the page (src/classic-piece.js), the other sets are files: this gives the file for both.
+const LETTERS = { king: 'K', queen: 'Q', rook: 'R', bishop: 'B', knight: 'N', pawn: 'P' };
+const CLASSIC = new Map(Object.entries(JSON.parse(readFileSync(new URL('../src/pieces.json', import.meta.url), 'utf8'))).map(([key, svg]) => [svg, `/pieces/cburnett/${key[0]}${LETTERS[key.slice(1)]}.svg`]));
+export function pieceFile(url) {
+  const inside = url.match(/data:image\/svg\+xml,([^"]*)/);
+  return inside ? CLASSIC.get(decodeURIComponent(inside[1])) || url : url;
+}
