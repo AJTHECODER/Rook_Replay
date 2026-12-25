@@ -63,6 +63,7 @@ const FEATURES = [
   { name: 'What’s my level?', pages: ['/level'] },
   { name: 'Today’s practice', pages: ['/training'], table: 'training', t: 't', done: 'practice started', plural: 'practices started' },
   { name: 'Pawn to Queen', pages: ['/school'], table: 'school', t: 'updated_at', done: 'player learning', plural: 'players learning' },
+  { name: 'Opening study', pages: ['/opening-study'], table: 'opening_study', t: 't', done: 'line learned', plural: 'lines learned' },
   { name: 'Opening traps', pages: ['/traps'], table: 'traps_done', t: 't', done: 'trap learned', plural: 'traps learned' },
   { name: 'Checkmate patterns', pages: ['/mates'], table: 'mates_done', t: 't', done: 'pattern learned', plural: 'patterns learned' },
   { name: 'Two-minute lesson', pages: ['/two-minute-lesson'], everyone: 'two-minute-lesson', done: 'lesson finished', plural: 'lessons finished' },
@@ -110,7 +111,7 @@ export async function dashboardData(env, days, withAdmins) {
   const seen = withAdmins ? '1' : 'member < 2';
   const dayOf = t => `date((${t} + ${IST}) / 1000, 'unixepoch')`;
   const ACTIVE = [['games', 'created_at'], ['puzzle_attempts', 'created_at'], ['daily_puzzle', 't'], ['lesson_done', 'created_at'], ['reviewed_games', 'reviewed_at'], ['endgame_stars', 't'], ['vision_best', 't'],
-    ['school', 'updated_at'], ['traps_done', 't'], ['training', 't'], ['guess_games', 't'], ['story', 'updated_at'], ['player_puzzles', 'created_at'], ['won_games', 't'], ['saved_draws', 't'], ['endgame_ladder', 't']];
+    ['school', 'updated_at'], ['opening_study', 't'], ['traps_done', 't'], ['training', 't'], ['guess_games', 't'], ['story', 'updated_at'], ['player_puzzles', 'created_at'], ['won_games', 't'], ['saved_draws', 't'], ['endgame_ladder', 't']];
 
   const [signups, gameDays, visitDays, before1, before2, total, firsts, byFeature, pages, refs, counts, adminGames, active, activity] = await Promise.all([
     rows(`SELECT ${dayOf('created_at')} AS day, COUNT(*) AS n FROM users WHERE created_at >= ? AND ${players('id')} GROUP BY day`, from),

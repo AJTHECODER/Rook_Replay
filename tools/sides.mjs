@@ -25,6 +25,7 @@ export const SIDES = {
         ['/coords', '📍', 'Coordinates trainer'],
       ]],
       ['Openings and endgames', [
+        ['/opening-study', '📘', 'Opening study'],
         ['/traps', '🪤', 'Opening traps'],
         ['/repertoire', '📚', 'Opening repertoire'],
         ['/opening-quiz', '❓', 'Opening quiz'],

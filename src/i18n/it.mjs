@@ -103,6 +103,7 @@ export default {
 
   // Training list
   'Checkmate patterns': 'Schemi di matto',
+  'Opening study': 'Studia le aperture',
   'Opening traps': 'Trappole d’apertura',
   'Learn chess: lessons, practice, openings and endgames · CheckBlitz': 'Impara gli scacchi: lezioni, esercizi, aperture e finali · CheckBlitz',
   'Pick something to learn or practise.': 'Scegli che cosa imparare o ripassare.',
