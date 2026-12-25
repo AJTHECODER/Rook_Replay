@@ -11,6 +11,7 @@
 body { margin:0; font:16px/1.5 var(--body); }
 /* A chest of the daily quests, only while it waits to be opened. */
 #quest-chest { position:relative; z-index:3; display:block; width:max-content; margin:4px auto 0; padding:6px 10px; color:#f0c983; font-weight:600; } #quest-chest[hidden] { display:none; }
+@media (max-width:640px), (max-width:1000px) and (orientation:portrait) { #quest-chest { margin:0; padding:2px 0; } }
 </style>
 </head>
 <body>

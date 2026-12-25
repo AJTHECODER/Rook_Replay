@@ -7,7 +7,7 @@
 <title>CheckBlitz</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
-/* One side of the site, School or Just play. tools/build.mjs makes both pages from this file and tools/sides.mjs. */
+/* One side of the site, School, Just play or Other. tools/build.mjs makes the three pages from this file and tools/sides.mjs. */
 * { box-sizing:border-box; }
 body { margin:0; font:16px/1.4 var(--body); }
 main { max-width:1000px; margin:0 auto; padding:26px 20px 20px; }
@@ -15,11 +15,12 @@ header { display:flex; align-items:center; justify-content:space-between; gap:12
 h1 { font-size:clamp(36px, 5vw, 48px); margin:0; } .lead { margin:0; font-size:18px; color:var(--muted); }
 header .btn { padding:13px 30px; font-size:21px; text-decoration:none; } header .btn.school { background:var(--sun); border-color:var(--sun); color:var(--on-sun); box-shadow:none; }
 .groups { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.groups.three { grid-template-columns:repeat(3, 1fr); } .three section { grid-template-columns:1fr; }
 section { padding:14px 12px 12px; border-radius:8px; background:var(--panel); box-shadow:0 5px 0 var(--edge); display:grid; grid-template-columns:1fr 1fr; align-content:start; }
 h2 { grid-column:1 / -1; font-size:22px; margin:0 10px 4px; }
 section a { display:flex; gap:10px; align-items:center; min-height:44px; padding:6px 10px; border-radius:8px; color:var(--text); font-weight:700; line-height:1.2; text-decoration:none; }
 section a:hover { background:var(--panel2); } section .ic { flex:none; width:26px; font-size:21px; line-height:1; text-align:center; }
-@media (max-width:760px) { main { padding:16px 12px; } header { margin-bottom:14px; } header .btn { width:100%; text-align:center; } .groups { grid-template-columns:1fr; gap:12px; } section { padding:12px 6px 8px; } section a { gap:8px; padding:6px 8px; font-size:15px; } }
+@media (max-width:760px) { main { padding:16px 12px; } header { margin-bottom:14px; } header .btn { width:100%; text-align:center; } .groups, .groups.three { grid-template-columns:1fr; gap:12px; } .three section { grid-template-columns:1fr 1fr; } section { padding:12px 6px 8px; } section a { gap:8px; padding:6px 8px; font-size:15px; } }
 </style>
 </head>
 <body>
