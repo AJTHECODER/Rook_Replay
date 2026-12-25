@@ -6,17 +6,23 @@ import { parseFen } from 'chessops/fen';
 import { parseUci, makeUci, opposite } from 'chessops/util';
 import { pieceImg, readSettings, THEME_PAIRS } from './style.js';
 import { destsFor } from './moves.js';
+import { boardKeys, saidMove, squareName } from './board-keys.js';
 
 // ---------------------------------------------------------------- puzzle data (same files as the Puzzles page)
-const bandFiles = new Map();
+const bandFiles = new Map(), here = new Map(); // here: the files that have arrived
 export const puzzleBand = r => Math.min(2900, Math.max(400, Math.floor(r / 100) * 100));
 export function loadBand(b) {
   b = puzzleBand(b);
   if (!bandFiles.has(b)) bandFiles.set(b, fetch(`/data/puzzles/r${String(b).padStart(4, '0')}.json`).then(r => r.json())
-    .then(list => list.map(p => ({ id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4] ? p[4].split(' ') : [], band: b }))).catch(() => { bandFiles.delete(b); return []; })); // not loaded: try again next time
+    .then(list => list.map(p => ({ id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4] ? p[4].split(' ') : [], band: b }))).then(list => { here.set(b, list); return list; }).catch(() => { bandFiles.delete(b); return []; })); // not loaded: try again next time
   return bandFiles.get(b);
 }
 export async function pickNear(target, avoid = new Set()) {
+  // The files that are here already are enough. If there are none, one is, at a random place near the rating.
+  const fits = p => !avoid.has(p.id) && Math.abs(p.rating - target) <= 100 && p.moves.length >= 2;
+  let one = [...here.values()].flat().filter(fits);
+  if (!one.length) one = (await loadBand(target + Math.random() * 200 - 100)).filter(fits);
+  if (one.length) return one[Math.floor(Math.random() * one.length)];
   for (const spread of [100, 200, 400]) {
     const lists = await Promise.all([-spread, 0, spread].map(d => loadBand(target + d)));
     const pool = lists.flat().filter(p => !avoid.has(p.id) && Math.abs(p.rating - target) <= spread && p.moves.length >= 2);
@@ -34,9 +40,8 @@ export async function dailyPuzzle() {
 }
 
 // ---------------------------------------------------------------- the board
-const sq = s => 'abcdefgh'[s & 7] + ((s >> 3) + 1);
 export function mountPuzzle(el, pz, opts = {}) {
-  const T = THEME_PAIRS[readSettings().theme] || ['#e3f5f1', '#4fb0bf'];
+  const T = THEME_PAIRS[readSettings().theme] || THEME_PAIRS.club;
   const pos = Chess.fromSetup(parseFen(pz.fen).unwrap()).unwrap();
   // opts.solverFirst: the solver moves first (puzzles made from a position, like the video puzzles).
   // opts.alts: { index: [uci, ...] } other moves that also solve the puzzle at that point.
@@ -46,30 +51,37 @@ export function mountPuzzle(el, pz, opts = {}) {
   const flip = S.color === 'black';
   const status = (t, kind = '') => opts.onStatus && opts.onStatus(t, kind);
 
+  const wasActive = el.contains(document.activeElement); // the next puzzle, for someone on the board with the keyboard
+  el.innerHTML = `<div class="mp-board${opts.drag ? ' mp-drag' : ''}">${'<div></div>'.repeat(64)}</div>`;
+  const cells = [...el.firstChild.children], drawn = [];
+  const keys = boardKeys(el.firstChild, s => { if (!S.done && !S.busy) choose(s); });
   function render() {
     const legal = S.sel !== null ? [...destsFor(S.pos, S.sel).keys()] : [];
-    let h = '';
     for (let vr = 0; vr < 8; vr++) for (let vf = 0; vf < 8; vf++) {
       const rank = flip ? vr : 7 - vr, file = flip ? 7 - vf : vf, s = rank * 8 + file;
       const p = S.pos.board.get(s), light = (rank + file) % 2 === 1;
-      let bg = light ? T[0] : T[1], mark = '';
-      if (S.last && (S.last.from === s || S.last.to === s)) mark = 'rgba(255,201,60,.75)';
-      if (S.sel === s) mark = 'rgba(122,63,242,.45)';
-      if (S.wrong === s) mark = 'rgba(224,80,60,.6)';
-      if (S.hint === s) mark = 'rgba(122,63,242,.6)';
-      h += `<button type="button" class="mp-sq" data-s="${s}" aria-label="${sq(s)}${p ? ' ' + p.color + ' ' + p.role : ''}" style="background:${bg};${mark ? `box-shadow:inset 0 0 0 999px ${mark};` : ''}">`
+      const last = S.last && (S.last.from === s || S.last.to === s);
+      const cls = 'mp-sq' + (light ? '' : ' dark') + (last ? ' last' : '') + (S.sel === s ? ' sel' : '') + (S.wrong === s ? ' wrong' : '') + (S.hint === s ? ' hint' : '') + (legal.includes(s) ? ' to' + (p ? ' cap' : '') : '');
+      const c = cells[vr * 8 + vf], h = ''
         + (p ? `<img src="${pieceImg(p.color, p.role)}" alt="" draggable="false">` : '')
-        + (legal.includes(s) ? `<span class="mp-dot${p ? ' cap' : ''}"></span>` : '')
         + (vf === 0 ? `<span class="mp-c r" style="color:${light ? T[1] : T[0]}">${rank + 1}</span>` : '')
-        + (vr === 7 ? `<span class="mp-c f" style="color:${light ? T[1] : T[0]}">${'abcdefgh'[file]}</span>` : '') + '</button>';
+        + (vr === 7 ? `<span class="mp-c f" style="color:${light ? T[1] : T[0]}">${'abcdefgh'[file]}</span>` : '');
+      c.className = cls; c.dataset.s = s; c.style.backgroundColor = light ? T[0] : T[1];
+      // Only what changed is written, so pieces that stay don't blink.
+      if (drawn[vr * 8 + vf] !== h) c.innerHTML = drawn[vr * 8 + vf] = h;
+      else if (p) c.firstChild.style.opacity = ''; // it may have been dragged
     }
-    el.innerHTML = `<div class="mp-board${opts.drag ? ' mp-drag' : ''}">${h}</div>`;
+    keys.draw(null, flip, s => squareName(s, S.pos.board.get(s)) + (S.sel === s ? ' · picked up' : legal.includes(s) ? ' · can move here' : S.hint === s ? ' · hint' : ''));
   }
-  function play(m) { S.pos.play(m); S.last = m; }
+  // theirs: the other side's move, which is read out.
+  function play(m, theirs) {
+    const before = S.pos.board.clone(); S.pos.play(m); S.last = m;
+    if (theirs) keys.say(saidMove(S.pos, m.from, m.to, before), S.idx);
+  }
   function opponent() {
     S.busy = true;
     setTimeout(() => {
-      if (S.idx < pz.moves.length) { play(parseUci(pz.moves[S.idx])); S.idx++; }
+      if (S.idx < pz.moves.length) { play(parseUci(pz.moves[S.idx]), true); S.idx++; }
       S.busy = false; render();
       if (S.idx >= pz.moves.length) finish();
       else status(`Your move: find the best move for ${S.color === 'white' ? 'White' : 'Black'}.`);
@@ -129,16 +141,19 @@ export function mountPuzzle(el, pz, opts = {}) {
     el.onpointercancel = () => { if (press) { drop(); render(); } };
   }
   el.onclick = e => {
-    if (opts.drag && e.detail) return; // the pointer events above did it; this is for the keyboard
-    const b = e.target.closest('.mp-sq'); if (!b || S.done || S.busy) return;
-    const s = +b.dataset.s, p = S.pos.board.get(s);
+    if (opts.drag) return; // the pointer events above did it
+    const b = e.target.closest('.mp-sq'); if (b && !S.done && !S.busy) choose(+b.dataset.s);
+  };
+  function choose(s) {
+    const p = S.pos.board.get(s);
     if (S.sel !== null && S.sel !== s && (!(p && p.color === S.color) || destsFor(S.pos, S.sel).has(s))) { tryMove(S.sel, s); return; }
     S.sel = p && p.color === S.color && S.pos.turn === S.color ? (S.sel === s ? null : s) : null; S.hint = null; render();
-  };
+  }
   if (opts.solverFirst) { status(`${S.color === 'white' ? 'White' : 'Black'} to play. Find the best move!`); render(); }
   else { status(`${S.color === 'white' ? 'White' : 'Black'} to play, after the opponent’s move…`); render(); opponent(); }
+  if (wasActive) keys.focus();
   return {
-    hint() { if (S.done || S.busy) return; S.helped = true; S.hint = parseUci(pz.moves[S.idx]).from; render(); status('The purple square shows which piece to move.'); },
+    hint() { if (S.done || S.busy) return; S.helped = true; S.hint = parseUci(pz.moves[S.idx]).from; render(); status('The marked square shows which piece to move.'); },
     showAnswer() {
       if (S.done || S.busy) return;
       S.failed = true; S.helped = true; const m = parseUci(pz.moves[S.idx]); play(m); S.idx++; render();
@@ -151,9 +166,11 @@ export function mountPuzzle(el, pz, opts = {}) {
 
 // Styles for the board (inject once).
 export const MINI_CSS = `.mp-board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;border-radius:8px;overflow:hidden;user-select:none;width:100%}
-.mp-sq{position:relative;border:0;padding:0;margin:0;aspect-ratio:1;cursor:pointer;display:block}
+.mp-sq{position:relative;aspect-ratio:1;cursor:pointer}
+.mp-sq.last{box-shadow:inset 0 0 0 999px rgba(255,201,60,.75)}.mp-sq.sel{box-shadow:inset 0 0 0 4px var(--mark)}
+.mp-sq.hint{box-shadow:inset 0 0 0 5px #4c12c0,inset 0 0 0 7px #fff}.mp-sq.wrong{box-shadow:inset 0 0 0 999px rgba(224,80,60,.6)}
 .mp-sq img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.mp-dot{position:absolute;left:36%;top:36%;width:28%;height:28%;border-radius:50%;background:rgba(0,0,0,.25);pointer-events:none}
+.mp-sq.to::after{content:"";position:absolute;left:36%;top:36%;width:28%;height:28%;border-radius:50%;background:var(--mark);pointer-events:none}
 .mp-c{position:absolute;font:700 11px/1 sans-serif;pointer-events:none}.mp-c.r{left:3px;top:3px}.mp-c.f{right:3px;bottom:2px}
 .mp-drag{touch-action:none}.mp-ghost{position:fixed;z-index:60;pointer-events:none}
-.mp-dot.cap{left:4%;top:4%;width:92%;height:92%;background:none;box-shadow:inset 0 0 0 5px rgba(0,0,0,.25)}`;
+.mp-sq.to.cap::after{left:4%;top:4%;width:92%;height:92%;background:none;box-shadow:inset 0 0 0 5px var(--mark)}`;

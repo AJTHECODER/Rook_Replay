@@ -1,5 +1,5 @@
 // Board colours and piece sets, shared by every page. The choice is saved in the browser (rook-replay-settings).
-import PIECES from './pieces-islands.json';
+import { classicPiece } from './classic-piece.js';
 
 export const SETTINGS_KEY = 'rook-replay-settings';
 export const BOARD_THEMES = {
@@ -50,10 +50,12 @@ let pieceSet = readSettings().pieces;
 if (!PIECE_SETS[pieceSet]) pieceSet = 'cburnett';
 export const currentPieceSet = () => pieceSet;
 export function setPieceSet(name) { pieceSet = PIECE_SETS[name] ? name : 'cburnett'; }
+// The Classic pieces, the ones most players have, come with the page, so they are there as soon as the board is.
+const classic = {};
 const LETTER = { king: 'K', queen: 'Q', rook: 'R', bishop: 'B', knight: 'N', pawn: 'P' };
 export function pieceImg(color, role) {
   const c = color === 'white' ? 'w' : 'b';
-  if (pieceSet === 'islands') return PIECES[c + role];
+  if (pieceSet === 'cburnett') return classic[c + role] || (classic[c + role] = classicPiece(c + role));
   return `/pieces/${pieceSet}/${c}${LETTER[role]}.svg`;
 }
 // Another set picked in the account menu: change the pieces that are on the page now. The page draws the next ones itself.

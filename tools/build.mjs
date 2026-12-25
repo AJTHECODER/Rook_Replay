@@ -34,6 +34,7 @@ const SEO = {
   'school.html': ['/school', 'Chess training: learn chess step by step · CheckBlitz', 'Learn chess on your own: short lessons, exercises that explain why a move is good, a daily grade and a report card. Free to start, no account needed.'],
   'guess.html': ['/games/guess', 'Guess the move: play famous chess games as the winner · CheckBlitz', 'Sit in the winner’s chair in 10 famous chess games by Morphy, Fischer, Kasparov, Anand, Carlsen and more. Guess the big moves and learn why they work.'],
   'mates.html': ['/mates', 'Checkmate patterns: learn 12 and find them yourself · CheckBlitz', '12 famous chess checkmate patterns, from the ladder and the back rank to the smothered mate: see why each one works, then find it in positions from real games. No account needed.'],
+  'won-game.html': ['/won-game', 'Win the won game: finish off a winning chess position every day · CheckBlitz', 'Every day a new chess position that is already winning. Can you finish it off against Stockfish? See which move let the win slip and try again. No account needed.'],
   'traps.html': ['/traps', 'Chess opening traps to learn and try on a bot · CheckBlitz', '20 chess opening traps, 10 with White and 10 with Black: why each move works, and a bot to try them on. 10 are free without an account, and Pro opens all 20.'],
   'story.html': ['/story', 'Chess story mode: beat six pirate bosses · CheckBlitz', 'Sail from island to island, beat a chess boss on each one and win your crew back from the Storm King. Free, no account needed.'],
   'legends.html': ['/legends', 'Play a legend: chess bots that play like Tal, Capablanca and Morphy · CheckBlitz', 'Play chess against bots in the style of Mikhail Tal, José Raúl Capablanca and Paul Morphy, at a level you can beat. Free, no account needed.'],
@@ -127,6 +128,7 @@ await page('school.js', 'school.html', 'school.html');
 await page('guess.js', 'guess.html', 'guess.html');
 await page('traps.js', 'traps.html', 'traps.html');
 await page('mates.js', 'mates.html', 'mates.html');
+await page('won-game.js', 'won-game.html', 'won-game.html');
 await page('puzzle-maker.js', 'puzzle-maker.html', 'puzzle-maker.html');
 await page('player-puzzle.js', 'player-puzzle.html', 'player-puzzle.html'); // /p/<id>
 await page('level.js', 'level.html', 'level.html');
@@ -134,10 +136,10 @@ await page('embed.js', 'embed.html', 'embed.html');
 await page('post.js', 'post.html', 'post.html'); // /admin/puzzle
 await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
 await page('first-puzzle.js', 'welcome.html', 'welcome.html');
-// Windows for the pages with plain scripts: "Name this game", and the games with brilliant moves.
-const windowScript = async (file, globalName) => (await build({ entryPoints: ['../src/' + file], bundle: true, format: 'iife', globalName, minify: true, write: false, target: ['es2020'] })).outputFiles[0].text;
-const RENAME = await windowScript('rename-game.js', 'RenameGame'), BRILLIANT = await windowScript('brilliant-games.js', 'BrilliantGames'), VISITOR = await windowScript('visitor.js', 'Visitor');
-for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME).replace('/*__BRILLIANT__*/', () => BRILLIANT).replace('/*__VISITOR__*/', () => VISITOR))), f)));
+// For the pages with plain scripts: the windows "Name this game" and the games with brilliant moves, and "What to work on next".
+const windowScript = async (file, globalName) => (await build({ entryPoints: ['../src/' + file], bundle: true, format: 'iife', globalName, minify: true, write: false, target: ['es2020'], nodePaths: [new URL('./node_modules', import.meta.url).pathname] })).outputFiles[0].text;
+const RENAME = await windowScript('rename-game.js', 'RenameGame'), BRILLIANT = await windowScript('brilliant-games.js', 'BrilliantGames'), VISITOR = await windowScript('visitor.js', 'Visitor'), NEXT_STEPS = await windowScript('next-steps.js', 'NextSteps');
+for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME).replace('/*__BRILLIANT__*/', () => BRILLIANT).replace('/*__VISITOR__*/', () => VISITOR).replace('/*__NEXT_STEPS__*/', () => NEXT_STEPS))), f)));
 for (const [id, s] of Object.entries(SIDES)) { const f = s.path.slice(1) + '.html'; writeFileSync('../public/' + f, withSeo(withNav(withLook(withPwa(readFileSync('../src/side.html', 'utf8').replace('<!--SIDE-->', () => sidePage(id)))), f), f)); }
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({
@@ -159,7 +161,7 @@ copyFileSync('../src/openings-data.json', '../public/data/openings.json');
 {
   const P = JSON.parse(readFileSync('../src/pieces.json', 'utf8')), L = { pawn: 'P', knight: 'N', bishop: 'B', rook: 'R', queen: 'Q', king: 'K' };
   mkdirSync('../public/pieces/cburnett', { recursive: true });
-  for (const [k, uri] of Object.entries(P)) writeFileSync(`../public/pieces/cburnett/${k[0]}${L[k.slice(1)]}.svg`, Buffer.from(uri.split(',')[1], 'base64'));
+  for (const [k, svg] of Object.entries(P)) writeFileSync(`../public/pieces/cburnett/${k[0]}${L[k.slice(1)]}.svg`, svg);
 }
 // Opening pages for search engines, and the sitemap that lists them (both served without the Worker).
 {
@@ -192,12 +194,23 @@ for (const f of readdirSync('../src/fonts')) copyFileSync('../src/fonts/' + f, '
 mkdirSync('../public/icons', { recursive: true });
 for (const f of readdirSync('../src/icons')) copyFileSync('../src/icons/' + f, '../public/icons/' + f);
 copyFileSync('../src/manifest.webmanifest', '../public/manifest.webmanifest');
+// Browsers and installed apps keep an icon until its address changes. So every page, the manifest and the service worker ask for
+// the icons with a mark of their contents (/icons/icon-192.png?v=…). The plain addresses keep working.
+const iconMark = createHash('sha256');
+for (const f of readdirSync('../src/icons').sort()) iconMark.update(f).update(readFileSync('../src/icons/' + f));
+const ICON_VERSION = iconMark.digest('hex').slice(0, 8);
+const markIcons = text => text.replace(/(["'(]\/icons\/[\w-]+\.png)(?=["')])/g, `$1?v=${ICON_VERSION}`);
 mkdirSync('../public/landing', { recursive: true });
 for (const f of readdirSync('../src/landing')) copyFileSync('../src/landing/' + f, '../public/landing/' + f);
 {
   const h = createHash('sha256');
   const walk = d => { for (const f of readdirSync(d).sort()) { const p = d + '/' + f; if (statSync(p).isDirectory()) walk(p); else h.update(p).update(readFileSync(p)); } };
-  walk('../public/engine'); walk('../public/data'); walk('../public/icons');
+  walk('../public/engine'); walk('../public/data'); walk('../public/icons'); walk('../public/pieces');
   h.update(readFileSync('../src/sw.js'));
   writeFileSync('../public/sw.js', readFileSync('../src/sw.js', 'utf8').replace('__VERSION__', h.digest('hex').slice(0, 12)));
+}
+{
+  const mark = file => { const before = readFileSync(file, 'utf8'), after = markIcons(before); if (after !== before) writeFileSync(file, after); };
+  const walk = d => { for (const f of readdirSync(d)) { const p = d + '/' + f; if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.html')) mark(p); } };
+  walk('../public'); mark('../public/manifest.webmanifest'); mark('../public/sw.js');
 }

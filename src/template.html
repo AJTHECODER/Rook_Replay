@@ -90,6 +90,7 @@ button.primary { background: var(--go); border-color: var(--go); color: var(--on
 footer { color: var(--muted); font-size: 11px; margin-top: 6px; }
 .goal { font-size: 13px; color: var(--muted); background: var(--panel); border-left: 3px solid var(--accent); padding: 7px 10px; border-radius: 6px; margin: -2px 0 8px; }
 #goal[hidden] { display: none; }
+@media (max-width: 480px) { .goal.two { min-height: calc(2.8em + 14px); } } /* room for two lines, so the board stays where it is */
 .sq.hill::before { content: ""; position: absolute; inset: 0; background: rgba(255, 196, 0, .28); z-index: 0; }
 .pk { position: relative; width: 30px; height: 30px; padding: 0; margin-right: 4px; border-radius: 6px; background-color: var(--light);
   background-size: 85%; background-position: center; background-repeat: no-repeat; border: 1px solid var(--line); }
@@ -103,7 +104,7 @@ footer { color: var(--muted); font-size: 11px; margin-top: 6px; }
 #userbar a, #userbar button.link { white-space: nowrap; }
 h1 .byline { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 4px; }
 button.link { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; font-size: 13px; }
-#userbar[hidden], #ub-admin[hidden], #color-row[hidden], #opening-row[hidden], #autoflip-row[hidden] { display: none; }
+#userbar[hidden], #ub-admin[hidden], #color-row[hidden], #opening-row[hidden], #opening-how-row[hidden], #autoflip-row[hidden] { display: none; }
 .pline { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
 .clock { font: 700 18px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 5px 9px; border-radius: 6px; background: var(--panel); color: var(--muted); min-width: 72px; text-align: center; }
 .clock.run { background: var(--text); color: var(--bg); }
@@ -124,6 +125,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 .ex-card textarea { width: 100%; box-sizing: border-box; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 13px/1.4 ui-monospace, Menlo, monospace; resize: vertical; }
 .ex-row { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin: 8px 0; flex-wrap: wrap; }
 .filebtn { display: inline-block; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 14px; }
+.filebtn { position: relative; } .filein { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; } .filebtn:focus-within { outline: 3px solid var(--hint); outline-offset: 2px; }
 #ex-msg { font-size: 13px; margin: 4px 0; }
 #ex-games { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; margin: 6px 0; }
 .exg { text-align: left; display: flex; flex-direction: column; gap: 2px; }
@@ -306,11 +308,12 @@ details.fold[open] > summary { margin-bottom:10px; }
       <div class="row"><label for="variant">Variant</label><select id="variant"></select></div>
       <div class="row" id="pos-row"><label for="pos-id">Position #</label><input id="pos-id" type="number" min="0" max="959" inputmode="numeric" placeholder="random (0–959)"><button id="random-id" title="Pick a random number">🎲</button></div>
       <div class="row" id="color-row"><label for="color">Play as</label><select id="color"><option value="white">White</option><option value="black">Black</option><option value="random">Random</option></select></div>
+      <div class="row" id="opening-row"><label for="opening">Opening</label><select id="opening"></select></div>
+      <div class="row" id="opening-how-row" hidden><label for="opening-how">If I leave it</label><select id="opening-how"><option value="play">Tell me and play on</option><option value="strict">Stop me: book moves only</option></select></div>
       <div class="row" id="tc-row"><label for="tc">Clock</label><select id="tc"></select></div>
       <div class="row" id="tc-custom-row" hidden><label for="tc-min">Custom</label><input id="tc-min" aria-label="Custom clock: minutes" type="number" min="0.5" max="180" step="0.5" style="width:80px" inputmode="decimal"> <span class="muted">min +</span> <input id="tc-inc" aria-label="Custom clock: seconds added each move" type="number" min="0" max="60" step="1" style="width:70px" inputmode="numeric"> <span class="muted">sec</span></div>
       <details class="more" id="more-opts">
-        <summary>More options: opening practice, odds, start position</summary>
-      <div class="row" id="opening-row"><label for="opening">Practise</label><select id="opening"></select></div>
+        <summary>More options: odds, start position</summary>
       <div class="row" id="odds-row"><label for="odds">Odds</label><select id="odds"></select></div>
       <div class="row" id="fen-row"><label for="start-fen">Start from</label><input id="start-fen" placeholder="Paste a FEN (optional)" spellcheck="false" autocomplete="off" style="flex:1;min-width:0"></div>
       <div class="muted" style="font-size:12px;margin:-2px 0 6px">Play a position from a puzzle, a book or the analysis board against the bot. Games from a custom position are unrated.</div>
@@ -364,7 +367,7 @@ details.fold[open] > summary { margin-bottom:10px; }
   <div class="muted" style="font-size:13px;margin-bottom:8px">Paste a PGN or choose a .pgn file. You can step through the game, play your own moves from any position, see Stockfish's evaluation and review it.</div>
   <textarea id="ex-text" aria-label="PGN" rows="7" placeholder='[White "Carlsen"]&#10;[Black "Nepomniachtchi"]&#10;&#10;1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 …'></textarea>
   <div class="ex-row">
-    <label class="filebtn">Choose .pgn file<input type="file" id="ex-file" accept=".pgn,.txt,text/plain,application/x-chess-pgn" hidden></label>
+    <label class="filebtn">Choose .pgn file<input type="file" id="ex-file" accept=".pgn,.txt,text/plain,application/x-chess-pgn" class="filein"></label>
     <button id="ex-open" class="primary">Open</button>
   </div>
   <div id="ex-msg" class="muted"></div>

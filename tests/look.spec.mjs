@@ -1,5 +1,5 @@
 // The Evening club look: what a new visitor gets, and that players keep the board, pieces and colours they picked.
-import { test, expect, newAccount, asGuest, pieceOn, square } from './helpers.mjs';
+import { test, expect, newAccount, asGuest, pieceFile, pieceOn, square } from './helpers.mjs';
 
 const colour = page => square(page, 'a1').evaluate(el => getComputedStyle(el).backgroundColor);
 const CLUB = 'rgb(138, 86, 56)', GREEN = 'rgb(118, 150, 86)', BLUE = /^(?!rgb\((138, 86, 56|118, 150, 86)\)).+/;
@@ -67,7 +67,7 @@ for (const [who, width] of [['guest', 390], ['guest', 1280], ['player', 390], ['
     await page.locator('#nv-user').click();
     await page.locator('#nv-colors-btn').click();
     await page.getByRole('button', { name: `${label} pieces` }).click();
-    const all = () => pieces.evaluateAll((l, set) => l.length > 0 && l.every(p => p.style.backgroundImage.includes(`/pieces/${set}/`)), set);
+    const all = async () => { const l = await pieces.evaluateAll(l => l.map(p => p.style.backgroundImage)); return l.length > 0 && l.every(url => pieceFile(url).includes(`/pieces/${set}/`)); };
     await expect.poll(all, `${path}: changed at once`).toBe(true);
     await page.reload();
     await expect.poll(all, `${path}: the same after a refresh`).toBe(true);
@@ -117,4 +117,17 @@ for (const width of [360, 390, 905]) test(`the menu bar fits a ${width} px wide 
   await page.goto('/analysis');
   await expect(page.locator('#board')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+});
+
+test('the browser tab, the installed app and an iPhone get the icons at an address that changes with the picture', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/analysis');
+  const manifest = await (await page.request.get('/manifest.webmanifest')).json();
+  const icons = [...manifest.icons, ...manifest.shortcuts.flatMap(s => s.icons)].map(i => i.src);
+  for (const rel of ['icon', 'apple-touch-icon']) icons.push(await page.locator(`link[rel="${rel}"]`).getAttribute('href'));
+  for (const src of new Set(icons)) {
+    expect(src).toMatch(/^\/icons\/[\w-]+\.png\?v=[0-9a-f]{8}$/);
+    const answer = await page.request.get(src);
+    expect([answer.status(), answer.headers()['content-type']], src).toEqual([200, 'image/png']);
+  }
 });

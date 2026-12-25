@@ -1,0 +1,3 @@
+// The Classic pieces as pictures inside the script (tools/build.mjs also writes them as files). key: "wking", "bpawn" ...
+import CLASSIC from './pieces.json';
+export const classicPiece = key => 'data:image/svg+xml,' + CLASSIC[key].replace(/[%#<>"'()]/g, c => '%' + c.charCodeAt(0).toString(16));

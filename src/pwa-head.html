@@ -6,7 +6,7 @@
 (function () {
   var owner = '', asked = 0;
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1', 'cb-board-others']; // only kept in the browser: the player's own copy comes back over a visitor's
-  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-won-game', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
   // Returns true if another player's progress was put away.
   window.cbPlayer = function (id) {
@@ -51,6 +51,7 @@
   var t = 'dark'; try { t = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
   if (t === 'auto') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', t);
+  try { if (localStorage.getItem('cb-signs')) document.documentElement.setAttribute('data-signs', ''); } catch (e) {} // signs as well as colours: see "Signs" in src/look.css
   var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'light') m.setAttribute('content', '#fdf8f4');
   // Once per browser: the earlier starting boards and pieces (Green, then Islands) were saved without being picked,
   // so they move to the Club board and the Classic pieces. Any other choice stays, and all can be picked again: `club`
@@ -123,7 +124,16 @@
 <script>
 (function () {
   // Install as an app: service worker (offline + installable) and the "Install app" button.
-  if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  // The first time, the service worker fetches the chess engine for playing without internet. That is more than a megabyte,
+  // so it waits until the page has what it needs itself: on a slow phone the first puzzle would otherwise wait behind it.
+  if ('serviceWorker' in navigator) addEventListener('load', function () {
+    var register = function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }, tries = 0;
+    function whenQuiet() {
+      var last = performance.getEntriesByType('resource').reduce(function (t, r) { return Math.max(t, r.responseEnd); }, 0);
+      if (performance.now() - last < 3000 && tries++ < 10) setTimeout(whenQuiet, 1500); else register();
+    }
+    if (navigator.serviceWorker.controller) register(); else setTimeout(whenQuiet, 5000);
+  });
   var promptEvent = null;
   var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
   addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });

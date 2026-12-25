@@ -1,5 +1,6 @@
 // Opening practice: main lines in SAN. Each opening becomes a tree; Stockfish picks among the
-// book replies for its side, and you must find the book move for yours.
+// book replies for its side, and you must find the book move for yours. (opening-play.js uses the same lines
+// for games where you may play anything; a new opening also gets a line in STARTS there.)
 export const OPENINGS = [
   // ---------------- as White
   { id: 'london', name: 'London System', side: 'white', lines: [

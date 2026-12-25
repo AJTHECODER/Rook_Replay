@@ -2,12 +2,14 @@
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
-import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
+import { parseUci, makeUci, makeSquare, opposite, parseSquare } from 'chessops/util';
 import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop, volume } from './style.js';
 import { destsFor } from './moves.js';
 import { audioContext } from './sound.js';
+import { PAUSE, REACTIONS, reaction } from './reactions.js';
 import { openWinCard } from './win-card.js';
 import { boardAfter, premoveTargets, makePremove, promotes, playable, markPremoves, premoveNote } from './premoves.js';
+import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 // Only when the words change: Safari drops a click if the words on a button are replaced during it.
@@ -107,13 +109,13 @@ function apply(j) {
   if (j.watch) { watch = j.watch; watchAt = performance.now(); if (j.same) drawWatch(); }
   if (j.same) { if (trouble) { trouble = false; render(); } return; } // the connection is back
   trouble = false;
-  const prevMoves = S ? S.moves.length : 0, prevStatus = S ? S.status : null, prevYou = S ? S.you : null, prevChat = S ? (S.chat || []).length : null;
+  const prevMoves = S ? S.moves.length : 0, prevStatus = S ? S.status : null, prevYou = S ? S.you : null, prevChat = S ? S.chatN || 0 : null;
   S = j; got = performance.now();
   rebuild();
   if (prevStatus !== null && S.moves.length > prevMoves && (!S.you || pos().turn === S.you)) beep(330, 0.07);
   if (prevStatus === 'active' && S.status !== 'active') beep(523, 0.35);
   if (prevStatus === 'waiting' && S.status === 'active') { beep(660, 0.2); startedAt = performance.now(); if (document.hidden) document.title = '♟ Your friend is here!'; }
-  if (prevChat !== null && (S.chat || []).length > prevChat && S.chat[S.chat.length - 1].who !== S.you && !chatMuted) beep(880, 0.08);
+  if (prevChat !== null && S.chatN > prevChat) chatNew((S.chat || []).slice(prevChat - S.chatN));
   if (prevStatus === null || (!prevYou && S.you)) flipped = S.you ? S.you === 'black' : S.watching ? S.watching.side === 'black' : S.status === 'waiting' && !!S.white; // an invited friend sees the side they will play
   chatUpdate();
   if (S.status !== 'active') premoves = [];
@@ -166,11 +168,14 @@ function render() {
     if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
     frag.appendChild(d);
   }
-  $('board').replaceChildren(frag);
+  keys.draw(frag, flipped, sq => squareName(sq, shown.get(sq)) + (sq === selected ? ' · picked up' : targets.has(sq) ? ' · can move here' : premoves.some(m => m.from === sq || m.to === sq) ? ' · pre-move' : ''));
+  const mover = opposite(p.turn); // who made the last move
+  keys.say(last && mover !== S.you ? `${S[mover] || 'Your friend'} played ${spoken(sans[sans.length - 1])}` : '', S.moves.length);
   maybeAnimate($('board'), last, flipped, S.id + ':' + S.moves.length);
   const top = flipped ? 'white' : 'black', bot = flipped ? 'black' : 'white';
   $('name-top').textContent = seat(top);
   $('name-bot').textContent = seat(bot);
+  drawBubbles();
   $('g-layout').classList.toggle('waiting', S.status === 'waiting');
   $('moves-card').hidden = S.status === 'waiting';
   $('dot-top').style.background = top === 'white' ? '#f2f2f2' : '#222'; $('dot-bot').style.background = bot === 'white' ? '#f2f2f2' : '#222';
@@ -206,8 +211,9 @@ function render() {
     $('b-next').hidden = !(S.you && S.tournament && S.tournament.arena); $('b-new').hidden = S.guest || !$('b-next').hidden;
     $('b-rematch').hidden = !(S.you || S.rematch) || !!S.tournament || !S.white || !S.black; setLabel($('b-rematch'), !S.you ? 'Watch the rematch' : S.rematch ? 'Join the rematch' : 'Rematch');
   }
-  $('g-btns').hidden = !(S.watching || (S.status === 'active' && S.you));
-  $('b-resign').hidden = $('b-draw').hidden = !S.you;
+  // Once the game is over only the messages are left here, to say "Good game!".
+  $('g-btns').hidden = !(S.watching || (S.status !== 'waiting' && S.you)); $('g-btns').classList.toggle('over', over);
+  $('b-resign').hidden = $('b-draw').hidden = !S.you || over; $('b-flip').hidden = over && !S.watching;
   drawWatch();
   setLabel($('b-resign'), canAbort() ? 'Abort' : 'Resign');
   $('b-draw').disabled = S.moves.length < 2 || S.drawOffer === S.you || S.drawWait;
@@ -225,35 +231,78 @@ function render() {
 }
 
 // ---------------------------------------------------------------- quick chat (ready-made messages only)
-const CHAT_PRESETS = ['Hi! 👋', 'Good luck! 🍀', 'Have fun! 😄', 'Nice move! 👏', 'Oops! 😅', 'Hmm… 🤔', 'Wow! 😮', 'Well played! 👍', 'Good game! 🤝', 'Thanks! 🙏', 'Rematch? 🔁', 'Bye! 👋'];
+let sayLang = 'en';
+try { sayLang = localStorage.getItem('cb-lang') || 'en'; } catch (e) {} // chosen on the pages that are translated
+const say = m => reaction(m, sayLang);
 let chatMuted = false;
 try { chatMuted = localStorage.getItem('cb-chat-muted') === '1'; } catch (e) {}
 function chatUpdate() {
   const box = $('chat'); if (!box || !S) return;
   const playing = !!S.you && S.status !== 'waiting';
   box.hidden = !playing;
+  $('b-say').hidden = !playing; if (!playing) sayOpen(false);
   if (!playing) return;
   const name = S[them()] || '';
   $('chat-who').hidden = S.guest || S.guests[them()]; // guests have no profile
   $('chat-who').textContent = `Add, block or report ${name}`; $('chat-who').href = '/profile?u=' + encodeURIComponent(name);
-  setLabel($('chat-mute'), chatMuted ? '🔈 Show chat' : '🔇 Hide chat');
-  $('chat-log').hidden = $('chat-btns').hidden = chatMuted;
-  if (chatMuted) return;
+  for (const b of [$('chat-mute'), $('say-mute')]) setLabel(b, chatMuted ? '🔈 Show chat' : '🔇 Hide chat');
+  $('chat-log').hidden = $('chat-btns').hidden = $('say-btns').hidden = chatMuted;
+  if (chatMuted) { bubble(S.you, ''); bubble(them(), ''); return; }
   const names = { white: S.white, black: S.black };
   const log = (S.chat || []).slice(-8);
-  $('chat-log').innerHTML = log.length ? log.map(c => `<div class="cmsg ${c.who === S.you ? 'me' : ''}"><b>${c.who === S.you ? 'You' : esc(names[c.who] || 'Friend')}:</b> ${esc(CHAT_PRESETS[c.m] || '')}</div>`).join('')
+  $('chat-log').innerHTML = log.length ? log.map(c => `<div class="cmsg ${c.who === S.you ? 'me' : ''}"><b>${c.who === S.you ? 'You' : esc(names[c.who] || 'Friend')}:</b> ${esc(say(c.m))}</div>`).join('')
     : '<span class="muted small">Say something nice to your opponent:</span>';
   $('chat-log').scrollTop = 1e6;
 }
+// A new message also shows next to the name of the player who sent it, for a few seconds.
+const saying = { white: { text: '' }, black: { text: '' } };
+function bubble(color, text) {
+  const b = saying[color];
+  clearTimeout(b.timer); b.text = text;
+  if (text) b.timer = setTimeout(() => bubble(color, ''), 7000);
+  drawBubbles();
+}
+function drawBubbles() {
+  for (const [el, color] of [['top', flipped ? 'white' : 'black'], ['bot', flipped ? 'black' : 'white']]) {
+    const { text } = saying[color];
+    $('say-' + el).hidden = !text; setLabel($('say-' + el), text);
+  }
+}
+function chatNew(list) {
+  if (chatMuted) return;
+  for (const c of list) bubble(c.who, say(c.m));
+  const last = list.filter(c => c.who !== S.you).pop();
+  if (!last) return;
+  beep(880, 0.08);
+  $('say-aloud').textContent = `${S[last.who] || 'Friend'}: ${say(last.m)}`;
+}
+// On a phone the chat is a long way below the board, so there the messages also open from a button under it.
+// Opening it can move the page; closing it moves the page back to the board, unless the player has scrolled since.
+let sayFrom = null;
+function sayOpen(on) {
+  if (on === !$('say').hidden) return;
+  $('say').hidden = !on; $('b-say').setAttribute('aria-expanded', on); $('say-note').textContent = '';
+  if (on) { const from = scrollY; $('say').scrollIntoView({ block: 'nearest' }); sayFrom = { from, to: scrollY }; }
+  else if (Math.abs(scrollY - sayFrom.to) < 5) scrollTo(0, sayFrom.from);
+}
 function chatSetup() {
-  $('chat-btns').innerHTML = CHAT_PRESETS.map((t, i) => `<button class="cbtn" data-m="${i}">${esc(t)}</button>`).join('');
-  $('chat-btns').addEventListener('click', async e => {
-    const b = e.target.closest('button[data-m]'); if (!b || !S) return;
-    for (const x of $('chat-btns').querySelectorAll('button')) x.disabled = true;
-    try { const before = sends, j = await api(`/api/online/${S.id}/chat`, { m: +b.dataset.m }); if (before === sends) apply(j); } catch (err) { $('status-text').textContent = err.message; }
-    setTimeout(() => { for (const x of $('chat-btns').querySelectorAll('button')) x.disabled = false; }, 1500);
-  });
-  $('chat-mute').onclick = () => { chatMuted = !chatMuted; try { localStorage.setItem('cb-chat-muted', chatMuted ? '1' : '0'); } catch (e) {} chatUpdate(); };
+  const lists = [$('chat-btns'), $('say-btns')];
+  const rest = on => { for (const l of lists) for (const x of l.children) x.disabled = on; };
+  for (const l of lists) {
+    l.innerHTML = Array.from({ length: REACTIONS }, (_, i) => `<button class="cbtn" data-m="${i}">${esc(say(i))}</button>`).join('');
+    l.addEventListener('click', async e => {
+      const b = e.target.closest('button[data-m]'); if (!b || !S) return;
+      rest(true);
+      try {
+        const before = sends, j = await api(`/api/online/${S.id}/chat`, { m: +b.dataset.m });
+        if (before === sends) apply(j);
+        sayOpen(false);
+      } catch (err) { $('status-text').textContent = $('say-note').textContent = err.message; }
+      setTimeout(() => rest(false), PAUSE);
+    });
+  }
+  $('b-say').onclick = () => sayOpen($('say').hidden);
+  $('chat-mute').onclick = $('say-mute').onclick = () => { chatMuted = !chatMuted; try { localStorage.setItem('cb-chat-muted', chatMuted ? '1' : '0'); } catch (e) {} chatUpdate(); };
 }
 // ---------------------------------------------------------------- friends watching (the rules are in worker.js, "watching a friend's game")
 let watch = null, watchAt = -1e9; // what the server last said about people watching this player's game, and when
@@ -356,10 +405,11 @@ function commit(n, premove, tries = 0) {
   send('move', { uci: u, ver, ply });
 }
 function askPromotion(c) {
-  return new Promise(res => {
+  return new Promise(ok => {
     const row = $('promo-row');
-    row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(c, r)}')"></button>`).join('');
+    row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(c, r)}')" aria-label="${r}"></button>`).join('');
     $('promo').hidden = false;
+    const res = promoKeys(keys, $('promo'), ok);
     const fin = r => { $('promo').hidden = true; res(r); };
     for (const b of row.querySelectorAll('button')) b.onclick = () => fin(b.dataset.r);
     $('promo-cancel').onclick = () => fin(null);
@@ -367,16 +417,24 @@ function askPromotion(c) {
 }
 function sqAt(x, y) { const el = document.elementFromPoint(x, y); const s = el && el.closest && el.closest('#board .sq'); return s ? parseSquare(s.dataset.sq) : undefined; }
 let press = null;
+let keys = null; // the board for the keyboard and screen readers (board-keys.js)
+const canPick = () => canPremove() || (myTurn() && !sending);
+// A square was tapped or chosen with the keyboard. Returns true if it picked a piece up.
+function choose(sq) {
+  if (selected !== null && targets.has(sq)) { go(selected, sq); return false; }
+  const pc = shownBoard().get(sq);
+  if (!pc || pc.color !== S.you) { if (selected === null) premoves = []; pick(null); render(); return false; } // a second tap elsewhere calls the pre-moves off
+  pick(sq); render();
+  return true;
+}
 function setupInput() {
   const board = $('board');
+  keys = boardKeys(board, sq => { if (canPick()) choose(sq); });
   board.addEventListener('pointerdown', e => {
-    if (e.button > 0 || !(canPremove() || (myTurn() && !sending))) return;
+    if (e.button > 0 || !canPick()) return;
     const sq = sqAt(e.clientX, e.clientY); if (sq === undefined) return;
-    if (selected !== null && targets.has(sq)) { e.preventDefault(); go(selected, sq); return; }
-    const pc = shownBoard().get(sq);
-    if (!pc || pc.color !== S.you) { if (selected === null) premoves = []; pick(null); render(); return; } // a second tap elsewhere calls the pre-moves off
-    e.preventDefault();
-    pick(sq); render();
+    if (targets.has(sq) || (shownBoard().get(sq) || {}).color === S.you) e.preventDefault();
+    if (!choose(sq)) return;
     const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
     press = { sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
     board.setPointerCapture && board.setPointerCapture(e.pointerId);

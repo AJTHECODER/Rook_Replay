@@ -7,6 +7,7 @@ import { normalizeMove } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
 import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
+import { boardImage, spoken } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -145,7 +146,7 @@ function positionFor(sans) {
   for (const s of sans) { const m = parseSan(pos, s); if (!m) break; pos.play(m); }
   return pos;
 }
-function drawBoard(el, pos, last, flipped) {
+function drawBoard(el, pos, last, flipped, said) { // said: the last move, for a screen reader
   const frag = document.createDocumentFragment();
   for (let vr = 0; vr < 8; vr++) for (let vf = 0; vf < 8; vf++) {
     const rank = flipped ? vr : 7 - vr, file = flipped ? 7 - vf : vf, sq = rank * 8 + file;
@@ -159,6 +160,7 @@ function drawBoard(el, pos, last, flipped) {
     frag.appendChild(d);
   }
   el.replaceChildren(frag);
+  boardImage(el, pos.board, said ? spoken(said) : '');
 }
 function lastMove(sans) {
   if (!sans.length) return null;
@@ -251,7 +253,7 @@ function renderExplorer() {
   $('ex-remote-note').hidden = true;
   $('ex-moves-title').textContent = 'Moves played here';
   const pos = positionFor(line);
-  drawBoard($('ex-board'), pos, lastMove(line), $('ex-flip').dataset.on === '1');
+  drawBoard($('ex-board'), pos, lastMove(line), $('ex-flip').dataset.on === '1', line[line.length - 1]);
   evaluate('ex', pos, $('ex-flip').dataset.on === '1');
   const on = openingFor(line);
   $('ex-name').textContent = on ? `${on.eco} · ${on.name}` : line.length ? 'Unnamed position' : 'Starting position';
@@ -308,7 +310,7 @@ function uciLine(sans) {
 }
 function drawExplorerHeader() {
   const pos = positionFor(line);
-  drawBoard($('ex-board'), pos, lastMove(line), $('ex-flip').dataset.on === '1');
+  drawBoard($('ex-board'), pos, lastMove(line), $('ex-flip').dataset.on === '1', line[line.length - 1]);
   evaluate('ex', pos, $('ex-flip').dataset.on === '1');
   const on = openingFor(line);
   $('ex-name').textContent = on ? `${on.eco} · ${on.name}` : line.length ? 'Unnamed position' : 'Starting position';
@@ -577,7 +579,7 @@ function renderViewer() {
   const v = viewer; if (!v) return;
   const sans = v.sans.slice(0, v.idx);
   const vpos = positionFor(sans);
-  drawBoard($('v-board'), vpos, lastMove(sans), $('v-flip').dataset.on === '1');
+  drawBoard($('v-board'), vpos, lastMove(sans), $('v-flip').dataset.on === '1', sans[sans.length - 1]);
   evaluate('v', vpos, $('v-flip').dataset.on === '1');
   $('v-moves').innerHTML = v.sans.map((s, i) => `${i % 2 === 0 ? `<span class="num">${i / 2 + 1}.</span>` : ''}<a href="#" data-i="${i}" class="${i === v.idx - 1 ? 'at' : ''}">${esc(s)}</a>`).join(' ');
   for (const a of $('v-moves').querySelectorAll('a')) a.onclick = e => { e.preventDefault(); v.idx = +a.dataset.i + 1; renderViewer(); };

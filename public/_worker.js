@@ -616,15 +616,15 @@ var Castles = class _Castles {
     this.rook[color][side] = rook;
     this.path[color][side] = between(rook, rookTo).with(rookTo).union(between(king, kingTo).with(kingTo)).without(king).without(rook);
   }
-  static fromSetup(setup) {
+  static fromSetup(setup2) {
     const castles = _Castles.empty();
-    const rooks = setup.castlingRights.intersect(setup.board.rook);
+    const rooks = setup2.castlingRights.intersect(setup2.board.rook);
     for (const color of COLORS) {
       const backrank = SquareSet.backrank(color);
-      const king = setup.board.kingOf(color);
+      const king = setup2.board.kingOf(color);
       if (!defined(king) || !backrank.has(king))
         continue;
-      const side = rooks.intersect(setup.board[color]).intersect(backrank);
+      const side = rooks.intersect(setup2.board[color]).intersect(backrank);
       const aSide = side.first();
       if (defined(aSide) && aSide < king)
         castles.add(color, "a", king, aSide);
@@ -665,16 +665,16 @@ var Position = class {
     this.halfmoves = 0;
     this.fullmoves = 1;
   }
-  setupUnchecked(setup) {
-    this.board = setup.board.clone();
+  setupUnchecked(setup2) {
+    this.board = setup2.board.clone();
     this.board.promoted = SquareSet.empty();
     this.pockets = void 0;
-    this.turn = setup.turn;
-    this.castles = Castles.fromSetup(setup);
-    this.epSquare = validEpSquare(this, setup.epSquare);
+    this.turn = setup2.turn;
+    this.castles = Castles.fromSetup(setup2);
+    this.epSquare = validEpSquare(this, setup2.epSquare);
     this.remainingChecks = void 0;
-    this.halfmoves = setup.halfmoves;
-    this.fullmoves = setup.fullmoves;
+    this.halfmoves = setup2.halfmoves;
+    this.fullmoves = setup2.fullmoves;
   }
   // When subclassing overwrite at least:
   //
@@ -977,9 +977,9 @@ var Chess = class extends Position {
     pos.reset();
     return pos;
   }
-  static fromSetup(setup) {
+  static fromSetup(setup2) {
     const pos = new this();
-    pos.setupUnchecked(setup);
+    pos.setupUnchecked(setup2);
     return pos.validate().map((_) => pos);
   }
   clone() {
@@ -1492,14 +1492,17 @@ var makeCastlingFen = (board, castlingRights) => {
   return fen || "-";
 };
 var makeRemainingChecks = (checks) => `${checks.white}+${checks.black}`;
-var makeFen = (setup, opts) => [
-  makeBoardFen(setup.board) + (setup.pockets ? `[${makePockets(setup.pockets)}]` : ""),
-  setup.turn[0],
-  makeCastlingFen(setup.board, setup.castlingRights),
-  defined(setup.epSquare) ? makeSquare(setup.epSquare) : "-",
-  ...setup.remainingChecks ? [makeRemainingChecks(setup.remainingChecks)] : [],
-  ...(opts === null || opts === void 0 ? void 0 : opts.epd) ? [] : [Math.max(0, Math.min(setup.halfmoves, 9999)), Math.max(1, Math.min(setup.fullmoves, 9999))]
+var makeFen = (setup2, opts) => [
+  makeBoardFen(setup2.board) + (setup2.pockets ? `[${makePockets(setup2.pockets)}]` : ""),
+  setup2.turn[0],
+  makeCastlingFen(setup2.board, setup2.castlingRights),
+  defined(setup2.epSquare) ? makeSquare(setup2.epSquare) : "-",
+  ...setup2.remainingChecks ? [makeRemainingChecks(setup2.remainingChecks)] : [],
+  ...(opts === null || opts === void 0 ? void 0 : opts.epd) ? [] : [Math.max(0, Math.min(setup2.halfmoves, 9999)), Math.max(1, Math.min(setup2.fullmoves, 9999))]
 ].join(" ");
+
+// ../src/lost-games.js
+var LOOK_AT = 30;
 
 // node_modules/chessops/dist/san.js
 var makeSanWithoutSuffix = (pos, move) => {
@@ -1640,19 +1643,19 @@ var Crazyhouse = class extends Position {
     super.reset();
     this.pockets = Material.empty();
   }
-  setupUnchecked(setup) {
-    super.setupUnchecked(setup);
-    this.board.promoted = setup.board.promoted.intersect(setup.board.occupied).diff(setup.board.king).diff(setup.board.pawn);
-    this.pockets = setup.pockets ? setup.pockets.clone() : Material.empty();
+  setupUnchecked(setup2) {
+    super.setupUnchecked(setup2);
+    this.board.promoted = setup2.board.promoted.intersect(setup2.board.occupied).diff(setup2.board.king).diff(setup2.board.pawn);
+    this.pockets = setup2.pockets ? setup2.pockets.clone() : Material.empty();
   }
   static default() {
     const pos = new this();
     pos.reset();
     return pos;
   }
-  static fromSetup(setup) {
+  static fromSetup(setup2) {
     const pos = new this();
-    pos.setupUnchecked(setup);
+    pos.setupUnchecked(setup2);
     return pos.validate().map((_) => pos);
   }
   clone() {
@@ -1697,9 +1700,9 @@ var Atomic = class extends Position {
     pos.reset();
     return pos;
   }
-  static fromSetup(setup) {
+  static fromSetup(setup2) {
     const pos = new this();
-    pos.setupUnchecked(setup);
+    pos.setupUnchecked(setup2);
     return pos.validate().map((_) => pos);
   }
   clone() {
@@ -1796,8 +1799,8 @@ var Antichess = class extends Position {
     super.reset();
     this.castles = Castles.empty();
   }
-  setupUnchecked(setup) {
-    super.setupUnchecked(setup);
+  setupUnchecked(setup2) {
+    super.setupUnchecked(setup2);
     this.castles = Castles.empty();
   }
   static default() {
@@ -1805,9 +1808,9 @@ var Antichess = class extends Position {
     pos.reset();
     return pos;
   }
-  static fromSetup(setup) {
+  static fromSetup(setup2) {
     const pos = new this();
-    pos.setupUnchecked(setup);
+    pos.setupUnchecked(setup2);
     return pos.validate().map((_) => pos);
   }
   clone() {
@@ -1884,9 +1887,9 @@ var KingOfTheHill = class extends Position {
     pos.reset();
     return pos;
   }
-  static fromSetup(setup) {
+  static fromSetup(setup2) {
     const pos = new this();
-    pos.setupUnchecked(setup);
+    pos.setupUnchecked(setup2);
     return pos.validate().map((_) => pos);
   }
   clone() {
@@ -1914,19 +1917,19 @@ var ThreeCheck = class extends Position {
     super.reset();
     this.remainingChecks = RemainingChecks.default();
   }
-  setupUnchecked(setup) {
+  setupUnchecked(setup2) {
     var _a;
-    super.setupUnchecked(setup);
-    this.remainingChecks = ((_a = setup.remainingChecks) === null || _a === void 0 ? void 0 : _a.clone()) || RemainingChecks.default();
+    super.setupUnchecked(setup2);
+    this.remainingChecks = ((_a = setup2.remainingChecks) === null || _a === void 0 ? void 0 : _a.clone()) || RemainingChecks.default();
   }
   static default() {
     const pos = new this();
     pos.reset();
     return pos;
   }
-  static fromSetup(setup) {
+  static fromSetup(setup2) {
     const pos = new this();
-    pos.setupUnchecked(setup);
+    pos.setupUnchecked(setup2);
     return pos.validate().map((_) => pos);
   }
   clone() {
@@ -1976,8 +1979,8 @@ var RacingKings = class extends Position {
     this.halfmoves = 0;
     this.fullmoves = 1;
   }
-  setupUnchecked(setup) {
-    super.setupUnchecked(setup);
+  setupUnchecked(setup2) {
+    super.setupUnchecked(setup2);
     this.castles = Castles.empty();
   }
   static default() {
@@ -1985,9 +1988,9 @@ var RacingKings = class extends Position {
     pos.reset();
     return pos;
   }
-  static fromSetup(setup) {
+  static fromSetup(setup2) {
     const pos = new this();
-    pos.setupUnchecked(setup);
+    pos.setupUnchecked(setup2);
     return pos.validate().map((_) => pos);
   }
   clone() {
@@ -2077,9 +2080,9 @@ var Horde = class extends Position {
     pos.reset();
     return pos;
   }
-  static fromSetup(setup) {
+  static fromSetup(setup2) {
     const pos = new this();
-    pos.setupUnchecked(setup);
+    pos.setupUnchecked(setup2);
     return pos.validate().map((_) => pos);
   }
   clone() {
@@ -2234,24 +2237,24 @@ var defaultPosition = (rules) => {
       return Crazyhouse.default();
   }
 };
-var setupPosition = (rules, setup) => {
+var setupPosition = (rules, setup2) => {
   switch (rules) {
     case "chess":
-      return Chess.fromSetup(setup);
+      return Chess.fromSetup(setup2);
     case "antichess":
-      return Antichess.fromSetup(setup);
+      return Antichess.fromSetup(setup2);
     case "atomic":
-      return Atomic.fromSetup(setup);
+      return Atomic.fromSetup(setup2);
     case "horde":
-      return Horde.fromSetup(setup);
+      return Horde.fromSetup(setup2);
     case "racingkings":
-      return RacingKings.fromSetup(setup);
+      return RacingKings.fromSetup(setup2);
     case "kingofthehill":
-      return KingOfTheHill.fromSetup(setup);
+      return KingOfTheHill.fromSetup(setup2);
     case "3check":
-      return ThreeCheck.fromSetup(setup);
+      return ThreeCheck.fromSetup(setup2);
     case "crazyhouse":
-      return Crazyhouse.fromSetup(setup);
+      return Crazyhouse.fromSetup(setup2);
   }
 };
 
@@ -2603,7 +2606,7 @@ var startingPosition = (headers) => {
     return Result.err(new PositionError(IllegalSetup.Variant));
   const fen = headers.get("FEN");
   if (fen)
-    return parseFen(fen).chain((setup) => setupPosition(rules, setup));
+    return parseFen(fen).chain((setup2) => setupPosition(rules, setup2));
   else
     return Result.ok(defaultPosition(rules));
 };
@@ -5026,6 +5029,236 @@ var FREE = 8;
 var mateById = (id) => mates_data_default.find((m) => m.id === id);
 var mateOpen = (m, pro) => pro || mates_data_default.indexOf(m) < FREE;
 
+// ../src/won-games.json
+var won_games_default = [
+  ["8/8/4k3/4bpp1/8/1P4PP/P1Q2PK1/8 w - - 0 44", 11],
+  ["8/5pp1/2k2p1p/3p4/1P1Pn3/5P2/2K3PP/8 b - - 0 39", 22],
+  ["b7/4k3/2p1p3/3pP3/7N/P7/5PPK/2r5 b - - 1 40", 17],
+  ["q5k1/P4pp1/3N4/7p/4PP2/2P1n3/R3K1PP/1r6 b - - 1 33", 28],
+  ["r5k1/pp1n2pp/3B4/4p3/3P2q1/8/PPP2P2/R4R1K b - - 1 17", 19],
+  ["r4rk1/1pp2p1p/p7/2qPP1p1/5pPP/2N5/PPP3K1/4RR2 b - - 1 22", 25],
+  ["R6r/3nkpb1/3pp1p1/2n4p/4P2P/2P1BP1R/1P4P1/4KB2 w - - 1 23", 32],
+  ["3Q4/6p1/8/7p/7P/1p2p1P1/1K4k1/8 w - - 1 52", 14],
+  ["8/4K3/4p1p1/6P1/5k2/8/7R/8 w - - 0 48", 13],
+  ["3k4/6pp/5p2/1p2p3/8/P2K2P1/1P3PbP/8 b - - 1 39", 22],
+  ["r5k1/6p1/p3prp1/8/1pQ5/7R/P1P2P2/1K6 w - - 1 27", 13],
+  ["r1r5/pp2k1p1/3pn2p/Q1bpp3/4PP2/3P2P1/PPP4P/2KR1R2 w - - 1 20", 21],
+  ["6R1/2k5/7p/pP5P/8/2P1n3/6P1/6K1 w - - 1 33", 28],
+  ["8/2p3pk/1p1p1n1p/p4P2/2PPB2P/1P3PK1/P7/4r3 b - - 1 37", 34],
+  ["2r4k/1p4pp/p7/8/P7/4Q2P/1P4PK/5q2 b - - 1 32", 19],
+  ["8/4k3/4p2p/3p4/3N1P2/P6K/7P/8 w - - 1 53", 16],
+  ["7k/6p1/7p/2R5/1p1p4/1P1P2qP/P1P3P1/7K b - - 0 38", 26],
+  ["8/8/1kp5/3p4/p2P4/3K4/8/2R5 w - - 0 59", 17],
+  ["5k2/8/8/7r/4K2P/8/8/8 b - - 1 52", 18],
+  ["3r2k1/6p1/p1Q2p1p/1pB1p2P/1P1n4/P7/5PP1/6K1 w - - 1 43", 23],
+  ["5b2/5k2/4p2p/2p2r2/3p4/1P1P1P2/2P2R1P/7K b - - 1 36", 31],
+  ["5k2/1q3ppp/4p3/8/2pN4/4P1PK/5P1P/8 b - - 1 35", 12],
+  ["4r3/3k4/1P4n1/2P2KP1/8/8/8/8 b - - 1 55", 31],
+  ["3r4/6p1/pp1kp2p/5p2/3P4/P4BP1/1PK3PP/2b5 b - - 1 35", 21],
+  ["7b/4kr2/4p3/2qn4/8/P1P3QP/1P3P2/3RK3 b - - 0 34", 10],
+  ["8/pp3R2/2p1k3/3NP3/3p3P/P5n1/2P5/2K5 w - - 1 38", 21],
+  ["4Qbk1/1p3ppp/pB2p3/8/2P5/1P5P/P3qPP1/3R2K1 w - - 1 25", 27],
+  ["8/2k5/p4n1p/1p3pp1/P1pK4/2P2B1P/1P3PP1/2b5 b - - 0 29", 34],
+  ["6k1/7p/2p3p1/3p2N1/pp1P3N/6PP/PPP2K1P/8 w - - 0 32", 18],
+  ["2Q5/1p2R3/p1p2pk1/6p1/2q5/P4P2/1P1p1PKP/8 w - - 0 39", 15],
+  ["8/2p3k1/1p1p2p1/rP1P1p1p/2P1p2P/4PPP1/1R4K1/3r4 b - - 0 32", 25],
+  ["8/7b/pk2p3/1p2P2P/1Pp5/P1P5/8/2K5 b - b3 0 52", 16],
+  ["8/8/1k3p1p/p1p2K2/P1P1P3/7P/8/6b1 b - - 1 44", 22],
+  ["8/N4pk1/1r4p1/4K3/8/5P2/8/8 b - - 1 61", 30],
+  ["8/6pp/1p2pb2/pN6/K7/P3k3/1P1R2PP/8 w - - 1 40", 39],
+  ["4kr2/p1p5/1p1p4/3P4/2P1p3/P1P1P3/1K4PB/5Q2 w - - 1 47", 11],
+  ["8/8/pp2Bp2/7k/5K2/P7/1P5P/8 w - - 0 34", 25],
+  ["1Q6/5n2/5k2/4p1pp/4P3/7P/6P1/6K1 w - - 1 41", 17],
+  ["8/5k2/2p1Np2/1p3p2/p7/P4P2/1P3PKP/8 w - - 1 38", 30],
+  ["8/5p1k/4p1b1/pp1pP1p1/3P4/7P/PP3QPK/8 w - - 0 34", 20],
+  ["8/4k3/7p/6pK/1PNnbp2/8/5P1P/8 b - - 1 54", 25],
+  ["6k1/pp3p1p/6p1/4PpP1/2P2P2/1P3q2/P4R1P/5K2 b - - 1 37", 33],
+  ["8/7p/8/1k3pp1/1P1p4/3K1P1P/1R4P1/8 w - - 0 46", 15],
+  ["Q7/8/1K4p1/8/8/7k/6p1/8 w - - 0 49", 14],
+  ["1r4k1/p5pp/4p1p1/3BP3/n7/P5QP/6PK/2q5 b - - 1 34", 23],
+  ["5k2/7p/3p2p1/5p2/P7/3P1N1P/5PPK/4q3 b - - 0 34", 14],
+  ["8/p3Rpkp/6p1/1p4P1/1PN1pP2/P1n1P2P/8/5K2 w - - 0 37", 22],
+  ["3n2k1/2p2p1p/1pq5/6B1/1P6/5P1P/P1P3P1/R5K1 b - - 0 27", 29],
+  ["r3r3/p1p2ppk/2p4p/3b4/8/2Q5/P1P2PPP/R4RK1 w - - 1 18", 35],
+  ["8/1p2Qppk/1p6/5q2/1P6/P7/5PP1/5RK1 w - - 1 28", 19],
+  ["8/Q4ppk/7p/8/8/1P1p4/2q2PPP/R5K1 w - - 0 32", 20],
+  ["8/8/7p/1p3P2/4B1P1/4K2P/P7/2kq4 b - - 0 40", 17],
+  ["r6k/pp3rpp/8/1B1pp3/3b2Q1/2P5/PP3PPP/R5K1 w - - 0 23", 27],
+  ["6k1/5ppp/3pp3/pp6/4P3/2n3P1/3K1PBP/8 b - - 1 31", 19],
+  ["rr4k1/5pp1/3pp2p/8/3PPq2/P1B5/5PPP/RR4K1 b - - 1 26", 25],
+  ["7k/8/1p5p/5N2/2P5/3r4/P4K2/8 b - - 1 57", 32],
+  ["8/5rpk/3p3p/1Q2p3/4P3/4P2P/PPP3PK/4q3 b - - 0 29", 14],
+  ["7q/PK6/6p1/6P1/1P3P2/6k1/8/8 b - - 3 50", 11],
+  ["6k1/p1p2r1p/1p1p2pP/6P1/6Q1/P1P5/KP6/7q b - - 3 37", 22],
+  ["r5r1/1p3p2/p4k2/4b3/8/P6Q/1P3PP1/R4RK1 w - - 1 27", 12],
+  ["6k1/6q1/p7/1p6/4Q2P/1P2P3/P1P5/2K5 w - - 1 36", 21],
+  ["7k/5p1p/4p1p1/8/5NP1/7P/8/b6K b - - 0 42", 28],
+  ["r5k1/6pp/p1pqpp2/8/3Pp3/1PP1P2P/1P3PP1/R4RK1 b - - 0 20", 34],
+  ["8/1pk5/p7/P2q2Pp/3P3P/4K3/5P2/8 b - - 1 52", 18],
+  ["8/5k1p/5pp1/p2K4/1ppP3P/8/PP3R2/8 w - - 0 40", 15],
+  ["8/8/7p/2pk3P/1R6/5pP1/8/5K2 w - - 0 57", 25],
+  ["8/8/8/p2k4/7R/8/8/3K4 w - - 0 47", 17],
+  ["8/p5pk/7p/8/1Q6/P1P2q2/1KP4P/3r4 b - - 3 30", 23],
+  ["5b1k/8/4Q3/8/4pPK1/2r5/6P1/8 w - - 1 46", 23],
+  ["8/q7/6k1/8/3P2P1/4P2P/5P1K/8 b - - 0 43", 31],
+  ["2R5/5ppk/4p2p/p2p4/P7/4P2P/5PP1/6K1 w - - 1 31", 12],
+  ["1q6/2p2k2/4Nppp/3P4/6Q1/P1P5/1P4PK/8 w - - 1 39", 27],
+  ["6k1/p7/2p4p/8/8/P6P/2P3PK/4r3 b - - 1 43", 20],
+  ["8/3r4/6k1/2P5/PP4P1/6K1/7p/7R w - - 1 49", 35],
+  ["r5k1/1p3pp1/2n5/p4B1p/2P4q/PP2NP2/1B2R1K1/8 b - - 0 31", 20],
+  ["2r5/p2pkpp1/1p2p3/4P1PP/4q3/2P5/PP6/K2R2R1 b - - 1 34", 26],
+  ["8/1p1B2kp/1Qp3p1/P1Pb4/3q1P2/6P1/7K/4R3 w - - 1 48", 33],
+  ["2r3k1/1p2pp1p/3p2p1/3P4/3P4/P4P1P/6P1/5K2 b - - 0 30", 18],
+  ["2k5/pppn2p1/6n1/8/5p2/3P1P1N/PPP4R/4qBK1 b - - 1 23", 15],
+  ["6k1/8/p5p1/1p5p/5P1b/2P5/PPK5/8 b - - 0 33", 25],
+  ["r6r/p2k1pp1/4p2p/8/2pPPn2/5P2/P4P1P/3R1R1K b - - 1 21", 15],
+  ["6k1/2b2pp1/1p5p/pP1B4/P7/6PP/5PK1/4r3 b - - 1 28", 22],
+  ["8/4k3/1Nn1p1p1/1N1p4/P2P2p1/4P1P1/5K2/8 w - - 1 46", 30],
+  ["r3k2r/ppp1qppp/5n2/8/b7/3BB3/PPP2PPP/RN2K2R b KQkq - 1 11", 38],
+  ["8/8/6p1/2B1P3/K3k3/8/8/8 w - - 1 61", 11],
+  ["8/5k2/p5p1/1pp5/3pP1N1/PP4P1/2P4K/8 w - - 1 40", 25],
+  ["2k5/ppp2r2/8/8/6p1/1P1KB3/1P3P2/8 b - - 1 30", 17],
+  ["7b/5p1k/5P2/4P1P1/7P/1P1P4/5K2/r7 b - - 0 49", 29],
+  ["7r/3b1pk1/2pN2p1/1p1r1p2/p2P4/5Q2/PP1R1P1P/3R2K1 w - - 1 31", 19],
+  ["1k6/pp3q2/3P1p2/4n3/4N3/1P3P2/P5KP/2R5 b - - 0 32", 25],
+  ["3k1N2/p7/4P3/3p1n2/8/2R5/P3K3/8 w - - 1 35", 33],
+  ["r5k1/6pp/1q6/1P2R3/2p5/p7/6PP/3R3K b - - 0 31", 15],
+  ["1r4k1/1p3qpp/1P2p3/2PpP3/8/4P3/6K1/1RR5 b - - 0 33", 13],
+  ["6k1/5p2/2p5/p7/3PP3/2P1N1K1/PP6/7q b - - 1 39", 23],
+  ["6k1/5p2/4b3/6Kp/7P/8/8/8 b - - 1 56", 14],
+  ["8/5k2/4pp2/3b3p/pBpPpP1K/4P3/8/6R1 w - - 1 54", 22],
+  ["8/pk2n3/1p2qp2/3p4/1P6/P3P2P/3K4/5Q2 b - - 1 32", 28],
+  ["1R6/6k1/8/5p1p/2K2P2/1p6/6PP/3b4 w - - 0 42", 35],
+  ["5rk1/pp3pp1/8/5Q2/8/1B6/P5PP/4r1BK w - - 3 29", 19],
+  ["8/p2k4/6p1/1PK5/5BP1/3p4/8/8 w - - 1 57", 16],
+  ["k6r/pp1r4/5b2/4pP2/4P3/P2pB2P/6Q1/1R1K4 w - - 0 48", 17],
+  ["3R4/7k/p3K1p1/7p/5P2/1P6/P7/8 w - - 1 47", 26],
+  ["R7/8/8/8/6p1/6kp/8/6K1 w - - 0 57", 18],
+  ["4r3/8/p1k5/8/1p4R1/1P1K2b1/8/8 b - - 0 50", 24],
+  ["3r2k1/pp3pPp/8/3pp1R1/8/4P3/1PP5/2KR4 w - - 0 30", 31],
+  ["8/8/6p1/1k1p4/2b5/7P/5QPK/8 w - - 1 42", 13],
+  ["8/K2n4/2NBk3/P3P1p1/6P1/8/8/8 w - - 1 73", 10],
+  ["8/3k4/6p1/2r5/1P3PK1/P7/8/8 b - - 0 38", 21],
+  ["2R1N3/5p1k/6bp/p7/5p2/7P/6PK/4q3 b - - 1 41", 12],
+  ["r5k1/5ppp/8/3pP2P/8/Pp1q3R/1P4P1/K1R5 b - - 1 29", 21],
+  ["8/1b6/pp2Nk2/3p4/3P1B2/2P5/P5PK/8 w - - 1 43", 27],
+  ["8/8/p4p2/1p1k1ppp/3P4/1P1K1PBP/P7/8 w - - 0 39", 34],
+  ["8/8/3k4/8/7P/7P/P6K/8 w - - 1 60", 18],
+  ["8/7q/8/4k1p1/8/1P3BP1/5P2/6K1 b - - 1 40", 15],
+  ["8/b6p/6Pk/4P3/5P1P/6K1/2n5/8 b - - 0 50", 25],
+  ["2r2rk1/1p3p1p/p2p1Ppb/P2Np3/4P1q1/1N2B3/1PP1nK2/3R1R2 b - - 1 27", 17],
+  ["6k1/ppq3bp/2p3p1/8/1PP1QP2/3Rp1P1/P3r2P/6K1 b - - 1 30", 23],
+  ["1k6/1pp5/8/1pP4P/3Q4/5rP1/P4PK1/2q5 b - - 1 31", 30],
+  ["6k1/8/p5pp/1p6/1P5P/8/6P1/5b1K b - - 0 35", 31],
+  ["8/1k6/p7/1p1pK3/3P1P2/8/3n4/8 b - - 0 50", 11],
+  ["2r4k/2p2Q2/1p1b2pp/pN6/8/2P5/PP4PP/7K w - - 1 31", 26],
+  ["6k1/8/4N3/1q6/8/4P3/5P2/4K3 b - - 1 62", 18],
+  ["8/5pk1/4b1pp/8/2PK4/2rB2PP/6P1/8 b - - 1 35", 34],
+  ["8/8/7n/4k3/2B4P/1P3K2/1r6/8 b - - 0 48", 20],
+  ["r7/1pp3k1/3p1pB1/p1nP1Pb1/2P1P3/P1N4q/1P6/1K1Q4 b - - 0 31", 26],
+  ["R7/5p2/4p3/2b1Pp2/5P2/1k4P1/6K1/8 w - - 0 68", 33],
+  ["8/5p2/3p1K2/1P1P3k/6r1/8/8/8 b - - 0 43", 17],
+  ["rn3B1k/pq4p1/8/b6p/K6P/2pB4/P7/R6R b - - 1 29", 15],
+  ["r4r2/pp5k/3p1Qp1/2nP1b2/4pP2/2N5/PPP1B3/R3K3 w Q - 1 25", 24],
+  ["8/PP3pk1/6pp/2b3P1/4K3/8/r7/8 b - - 0 57", 14],
+  ["r5k1/ppp2ppp/8/3p4/3P1PP1/2P5/PB5P/4K3 b - - 0 24", 22],
+  ["5Q2/p1p3rk/1p1p4/3P1p2/2b1nP2/P3P3/6PP/5RK1 w - - 1 31", 29],
+  ["6k1/p3rppp/1b6/2pN4/2Q5/1P4P1/P4PKP/q7 b - - 1 25", 37],
+  ["8/7b/7P/2p1k3/1P6/K1P3r1/P4nP1/8 b - - 0 64", 11],
+  ["2Q5/p4ppk/1pp5/3p1P2/P2P3P/1P1b1K2/4r3/2R5 w - - 1 36", 22],
+  ["6k1/6q1/4p3/1p2P3/2pPp3/2P3PQ/3b3P/7K b - - 0 43", 17],
+  ["r4rk1/p1p1ppbp/1np3p1/4P3/3Q4/2N3P1/PP3P1P/R1B2RK1 w - - 1 14", 28],
+  ["4nk2/pN3ppp/2p1p3/2Pr4/P7/5Q1P/5PP1/6K1 w - - 1 34", 19],
+  ["1nk1r3/p4ppq/8/8/8/1KN2r2/PP4P1/2R2R2 b - - 1 33", 25],
+  ["8/p4k2/3R3p/6p1/P1n5/P6P/5PP1/4K3 w - - 1 37", 32],
+  ["6k1/4q1p1/4p3/3pR1p1/P1pP4/2P2Q2/KP6/8 w - - 1 45", 15],
+  ["8/6P1/7K/8/1P6/2k5/8/q7 b - - 0 54", 13],
+  ["8/p2r2p1/1p6/3p1kp1/3B4/1PP2P1P/P3n1K1/8 b - - 1 42", 23],
+  ["6r1/5k2/p1p5/1pPp1n2/1P2rP2/P3PR2/7K/4R3 b - - 1 40", 13],
+  ["6k1/ppp2p1p/6p1/8/7n/2QBrP1P/P5PK/8 w - - 1 29", 21],
+  ["3B4/1p3k2/2b5/8/8/R3p3/5PP1/6K1 w - - 0 46", 28],
+  ["r1b1Q3/pp4bk/1q2p2r/3p1p2/3P1P2/1P1B4/P5KP/2R2R2 b - - 1 26", 35],
+  ["4R3/p4pk1/2p3p1/1p6/7K/8/PP3PP1/8 w - - 0 37", 19],
+  ["8/1P6/1K6/4pp2/3k4/8/1P3P2/7q b - - 1 48", 16],
+  ["8/5pkp/p5P1/8/8/2P4K/P2n2P1/8 b - - 0 46", 26],
+  ["8/8/3N4/k1K5/8/8/8/1q6 b - - 1 55", 26],
+  ["2b1r1k1/2pq1ppp/p2p4/3P2n1/2BB4/P7/1P3PPP/2R2K1R b - - 1 20", 18],
+  ["4k3/1p1rP1pp/p1p5/8/P3R3/8/7P/2R3K1 w - - 1 37", 24],
+  ["5r2/pQ1p1p1k/1r3bpp/1pp1p3/8/3P2P1/PPP2P1P/1R3RK1 w - - 1 24", 31],
+  ["6k1/p4pp1/2pp3p/3p1N2/3P2PP/1P1b4/P4P1K/4r3 b - - 0 28", 13],
+  ["6k1/3N4/p5pp/1p5P/8/8/PPP2P2/2K5 w - - 0 34", 36],
+  ["2R5/5kp1/7p/p7/8/P7/7P/7K w - - 1 38", 21],
+  ["r4r1k/pp4pp/2p5/3pP3/5P2/1BP1q3/P5K1/R4R2 b - - 1 23", 11],
+  ["r1b2Q2/ppp3pk/7p/3p4/3p4/8/PPnN1PPP/R5K1 w - - 0 20", 21],
+  ["6k1/5p1p/p7/1p6/3rb3/8/PPP3PP/4R1K1 b - - 1 23", 27],
+  ["6k1/2pp1pp1/7p/3P4/1P3P2/4b1K1/6PP/8 b - - 0 30", 34],
+  ["5k2/pp6/8/7p/3P3P/5P2/PP3P2/2K5 w - - 0 31", 18],
+  ["7k/p5p1/2p5/2P5/1P5p/P4P1P/5KP1/4r3 b - - 1 35", 15],
+  ["r7/pp2p1kn/2p3B1/7P/3P4/1PP5/4K3/8 b - - 1 30", 25],
+  ["3r1rk1/pp4p1/3pp2p/2p1B3/2P5/P2R1P2/5P1P/6K1 b - - 1 22", 16],
+  ["r2q2k1/1p5p/p2pb1p1/2pNp3/4P3/3PB2P/PPP3P1/5RK1 b - - 1 20", 23],
+  ["8/2k1p3/1p1pPbK1/1r6/8/8/P7/5R2 b - - 1 41", 30],
+  ["7R/8/1pk2p2/2p2rpK/3b4/8/8/1R6 b - - 1 46", 40],
+  ["8/5pk1/8/6p1/4P3/5P2/5K2/3R4 w - - 0 58", 11],
+  ["4Bk2/6p1/p4p1p/1p1p3P/8/8/PPP3P1/1K6 w - - 1 37", 25],
+  ["8/5p2/6p1/5k2/pr6/2KP1PP1/P7/8 b - - 0 46", 18],
+  ["2Q5/5kpp/5p2/1p6/p7/4P2P/PP1q2P1/5RK1 w - - 1 44", 30],
+  ["6R1/3k4/8/7K/5B2/4P3/5P1p/7r w - - 0 58", 20],
+  ["8/1p2k1p1/p2p1b1p/8/2B2P2/P6P/5PP1/4NK2 w - - 0 37", 25],
+  ["6k1/5n2/p4Q2/1ppr4/3p4/3P4/PPP3PP/6K1 w - - 1 31", 33],
+  ["5b2/5P2/8/6P1/4k3/5R2/4K3/8 w - - 1 56", 16],
+  ["8/8/3k4/8/3P1PKP/4bB2/6P1/8 w - - 0 52", 14],
+  ["8/6pk/3p1P1p/8/3q4/6P1/P6P/1KR5 b - - 1 40", 23],
+  ["2R5/5p1k/4q1pp/4P3/Q2B4/7P/b5P1/6K1 w - - 1 32", 14],
+  ["6k1/5pp1/1p5p/p7/3r3P/1P4P1/P4P2/2Q2K2 w - - 0 44", 22],
+  ["5rk1/1p4pp/1p2p3/1B1pP3/6r1/8/PP3PPP/3R1RK1 w - - 1 22", 29],
+  ["8/6pp/4pk2/1p3N2/2R5/p4K2/5PPP/8 w - - 0 44", 36]
+];
+
+// ../src/won-core.js
+var MONDAY = Date.UTC(2026, 11, 21) / 864e5;
+function wonGameOf(day) {
+  const n = Date.parse(day + "T00:00:00Z") / 864e5 - MONDAY, [fen, length] = won_games_default[(n % won_games_default.length + won_games_default.length) % won_games_default.length];
+  return { fen, length };
+}
+var setup = (fen) => Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+var keyOf = (pos) => makeFen(pos.toSetup()).split(" ").slice(0, 4).join(" ");
+function ending(pos, me, seen) {
+  if (pos.isCheckmate()) return { won: pos.turn !== me, why: "checkmate" };
+  if (pos.isStalemate()) return { won: false, why: "stalemate" };
+  if (pos.isInsufficientMaterial()) return { won: false, why: "material" };
+  if (seen.get(keyOf(pos)) >= 3) return { won: false, why: "repetition" };
+  if (pos.halfmoves >= 100) return { won: false, why: "fifty" };
+  return null;
+}
+function wonIn(day, moves) {
+  try {
+    const pos = setup(wonGameOf(day).fen), me = pos.turn, seen = /* @__PURE__ */ new Map([[keyOf(pos), 1]]);
+    for (const [i, u] of moves.entries()) {
+      const m = normalizeMove(pos, parseUci(u));
+      if (!pos.isLegal(m)) return 0;
+      pos.play(m);
+      seen.set(keyOf(pos), (seen.get(keyOf(pos)) || 0) + 1);
+      const end = ending(pos, me, seen);
+      if (end) return end.won && i === moves.length - 1 ? (moves.length + 1) / 2 : 0;
+    }
+  } catch (e) {
+  }
+  return 0;
+}
+
+// ../src/daily.js
+function addDays(key, n) {
+  const d = /* @__PURE__ */ new Date(key + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+var isDay = (key) => {
+  const t = /^20\d\d-\d\d-\d\d$/.test(key || "") ? Date.parse(key + "T00:00:00Z") : NaN;
+  return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === key;
+};
+var hasBegun = (key) => isDay(key) && key <= new Date(Date.now() + 14 * 36e5).toISOString().slice(0, 10);
+
 // ../src/school-core.js
 var T = "Tactics";
 var O = "Openings";
@@ -5659,9 +5892,9 @@ var MAX_STALE = 5;
 var NAME = { white: "White", black: "Black" };
 var other = (c) => c === "white" ? "black" : "white";
 function readPosition(text) {
-  const setup = parseFen(String(text || "").trim());
-  if (setup.isErr) return { problem: "That isn\u2019t a chess position." };
-  const { board, turn } = setup.value, me = NAME[turn], them = NAME[other(turn)];
+  const setup2 = parseFen(String(text || "").trim());
+  if (setup2.isErr) return { problem: "That isn\u2019t a chess position." };
+  const { board, turn } = setup2.value, me = NAME[turn], them = NAME[other(turn)];
   for (const c of ["white", "black"]) {
     const n = (role) => board.pieces(c, role).size(), who = NAME[c];
     if (n("king") !== 1) return { problem: n("king") ? `${who} has more than one king. Each side needs exactly one.` : `${who} has no king yet. Each side needs one.` };
@@ -5670,7 +5903,7 @@ function readPosition(text) {
     const extra = Math.max(0, n("queen") - 1) + ["rook", "bishop", "knight"].reduce((sum, r2) => sum + Math.max(0, n(r2) - 2), 0);
     if (extra > 8 - n("pawn")) return { problem: `${who} has too many big pieces. An extra queen, rook, bishop or knight can only come from a pawn that reached the end, so take away a pawn for each one.` };
   }
-  const r = Chess.fromSetup(setup.value);
+  const r = Chess.fromSetup(setup2.value);
   if (r.isErr) {
     const why = r.error.message;
     if (why === "ERR_PAWNS_ON_BACKRANK") return { problem: "Pawns can\u2019t stand on the first or the last row." };
@@ -5806,12 +6039,33 @@ function playerPuzzles({ json: json2, err: err2, readJson: readJson2, cleanLine:
   return { mine, make, remove, tried, report: report2, admin, show };
 }
 
+// ../src/reactions.js
+var SAY = [
+  { icon: "", en: "Hi!", hi: "\u0928\u092E\u0938\u094D\u0924\u0947!", ta: "\u0BB5\u0BA3\u0B95\u0BCD\u0B95\u0BAE\u0BCD!", de: "Hallo!", it: "Ciao!" },
+  { icon: "\u{1F340}", en: "Good luck!", hi: "\u0936\u0941\u092D\u0915\u093E\u092E\u0928\u093E\u090F\u0901!", ta: "\u0BB5\u0BBE\u0BB4\u0BCD\u0BA4\u0BCD\u0BA4\u0BC1\u0B95\u0BB3\u0BCD!", de: "Viel Gl\xFCck!", it: "Buona fortuna!" },
+  { icon: "\u{1F604}", en: "Have fun!", hi: "\u092E\u091C\u093C\u0947 \u0915\u0930\u094B!", ta: "\u0BAE\u0B95\u0BBF\u0BB4\u0BCD\u0B9A\u0BCD\u0B9A\u0BBF\u0BAF\u0BBE\u0B95 \u0BB5\u0BBF\u0BB3\u0BC8\u0BAF\u0BBE\u0B9F\u0BC1!", de: "Viel Spa\xDF!", it: "Buon divertimento!" },
+  { icon: "\u{1F44F}", en: "Nice move!", hi: "\u092C\u0922\u093C\u093F\u092F\u093E \u091A\u093E\u0932!", ta: "\u0B85\u0BB0\u0BC1\u0BAE\u0BC8\u0BAF\u0BBE\u0BA9 \u0BA8\u0B95\u0BB0\u0BCD\u0BB5\u0BC1!", de: "Sch\xF6ner Zug!", it: "Bella mossa!" },
+  { icon: "\u{1F605}", en: "Oops!", hi: "\u0905\u0930\u0947!", ta: "\u0B85\u0B9A\u0BCD\u0B9A\u0B9A\u0BCD\u0B9A\u0BCB!", de: "Ups!", it: "Ops!" },
+  { icon: "\u{1F914}", en: "Hmm\u2026", hi: "\u0939\u092E\u094D\u092E\u2026", ta: "\u0BAE\u0BCD\u0BAE\u0BCD\u2026", de: "Hmm\u2026", it: "Mmm\u2026" },
+  { icon: "\u{1F62E}", en: "Wow!", hi: "\u0935\u093E\u0939!", ta: "\u0B86\u0BB9\u0BBE!", de: "Wow!", it: "Wow!" },
+  { icon: "\u{1F44D}", en: "Well played!", hi: "\u092C\u0939\u0941\u0924 \u0905\u091A\u094D\u091B\u093E \u0916\u0947\u0932\u0947!", ta: "\u0BA8\u0BA9\u0BCD\u0BB1\u0BBE\u0B95 \u0BB5\u0BBF\u0BB3\u0BC8\u0BAF\u0BBE\u0B9F\u0BBF\u0BA9\u0BBE\u0BAF\u0BCD!", de: "Gut gespielt!", it: "Ben giocato!" },
+  { icon: "\u{1F91D}", en: "Good game!", hi: "\u0905\u091A\u094D\u091B\u093E \u0916\u0947\u0932 \u0930\u0939\u093E!", ta: "\u0BA8\u0BB2\u0BCD\u0BB2 \u0B86\u0B9F\u0BCD\u0B9F\u0BAE\u0BCD!", de: "Gutes Spiel!", it: "Bella partita!" },
+  { icon: "\u{1F64F}", en: "Thanks!", hi: "\u0927\u0928\u094D\u092F\u0935\u093E\u0926!", ta: "\u0BA8\u0BA9\u0BCD\u0BB1\u0BBF!", de: "Danke!", it: "Grazie!" },
+  { icon: "\u{1F501}", en: "Rematch?", hi: "\u092B\u093F\u0930 \u0938\u0947 \u0916\u0947\u0932\u0947\u0902?", ta: "\u0BAE\u0BC0\u0BA3\u0BCD\u0B9F\u0BC1\u0BAE\u0BCD \u0B86\u0B9F\u0BB2\u0BBE\u0BAE\u0BBE?", de: "Revanche?", it: "Rivincita?" },
+  { icon: "", en: "Bye!", hi: "\u092B\u093F\u0930 \u092E\u093F\u0932\u0947\u0902\u0917\u0947!", ta: "\u0BAE\u0BC0\u0BA3\u0BCD\u0B9F\u0BC1\u0BAE\u0BCD \u0B9A\u0BA8\u0BCD\u0BA4\u0BBF\u0BAA\u0BCD\u0BAA\u0BCB\u0BAE\u0BCD!", de: "Tsch\xFCss!", it: "A presto!" }
+];
+var REACTIONS = SAY.length;
+var PAUSE = 1500;
+var BURST = 5;
+var BURST_TIME = 3e4;
+var IN_A_GAME = 40;
+
 // ../src/dashboard.js
 var DAY7 = 864e5;
 var IST2 = 5.5 * 36e5;
 var indiaDay = (t) => new Date(t + IST2).toISOString().slice(0, 10);
 var COUNTS_TABLE = "CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))";
-var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "guest-friend", "watch", "sprint", "survival", "gif", "two-players", "win-picture", "year-picture", "first-puzzle-open", "first-puzzle"];
+var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "guest-won-game", "guest-friend", "watch", "sprint", "survival", "gif", "two-players", "win-picture", "year-picture", "first-puzzle-open", "first-puzzle"];
 async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -5848,6 +6102,7 @@ var FEATURES = [
   { name: "First puzzle for new visitors", pages: [], tried: "first-puzzle-open", everyone: "first-puzzle", done: "solved", plural: "solved" },
   { name: "Puzzles", pages: ["/puzzles"], table: "puzzle_attempts", t: "created_at", done: "puzzle", guests: "guest-puzzle" },
   { name: "Daily puzzle", pages: [], table: "daily_puzzle", t: "t", done: "solved", plural: "solved", guests: "guest-daily" },
+  { name: "Win the won game", pages: ["/won-game"], table: "won_games", t: "t", where: "won > 0", done: "game won", plural: "games won", guests: "guest-won-game" },
   { name: "Puzzle Sprint", pages: [], everyone: "sprint", done: "run" },
   { name: "Puzzle Survival", pages: [], everyone: "survival", done: "run" },
   { name: "Puzzle battles", pages: [], table: "puzzle_battles", t: "created_at", user: "creator_id", done: "battle" },
@@ -5908,7 +6163,8 @@ async function dashboardData(env, days, withAdmins) {
     ["training", "t"],
     ["guess_games", "t"],
     ["story", "updated_at"],
-    ["player_puzzles", "created_at"]
+    ["player_puzzles", "created_at"],
+    ["won_games", "t"]
   ];
   const [signups, gameDays, visitDays, before1, before2, total, firsts, byFeature, pages, refs, counts2, adminGames, active, activity] = await Promise.all([
     rows(`SELECT ${dayOf3("created_at")} AS day, COUNT(*) AS n FROM users WHERE created_at >= ? AND ${players("id")} GROUP BY day`, from),
@@ -7487,9 +7743,9 @@ function youtubeId(u) {
   return m ? m[1] : null;
 }
 function checkSolution(fen, sanText) {
-  const setup = parseFen(String(fen || "").trim());
-  if (setup.isErr) return { error: "That position (FEN) isn\u2019t valid. Copy it from the analysis board." };
-  const start = Chess.fromSetup(setup.value);
+  const setup2 = parseFen(String(fen || "").trim());
+  if (setup2.isErr) return { error: "That position (FEN) isn\u2019t valid. Copy it from the analysis board." };
+  const start = Chess.fromSetup(setup2.value);
   if (start.isErr) return { error: "That position isn\u2019t a legal chess position." };
   const pos = start.value, startFen = makeFen(pos.toSetup()), ucis = [];
   const sans = String(sanText || "").replace(/\d+\.(\.\.)?/g, " ").split(/\s+/).filter((t) => t && t !== "\u2026" && t !== "...");
@@ -7917,6 +8173,7 @@ ${hasImg ? '<meta property="og:image:width" content="1200"><meta property="og:im
   } catch (e) {
   }
   const r = new Response(html, res);
+  r.headers.delete("x-page-version");
   r.headers.set("cache-control", "no-cache");
   return r;
 }
@@ -8381,6 +8638,7 @@ async function invitePage(res, env, id, origin) {
   const meta = `<meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${escAttr(title)}"><meta property="og:description" content="${escAttr(desc)}">
 <meta property="og:url" content="${escAttr(origin + "/play/" + id)}"><meta property="og:image" content="${escAttr(origin)}/landing/og.jpg"><meta name="twitter:card" content="summary_large_image"><meta name="description" content="${escAttr(desc)}">`;
   const r = new Response((await res.text()).replace("</head>", () => meta + "\n</head>"), res);
+  r.headers.delete("x-page-version");
   r.headers.set("cache-control", "no-cache");
   return r;
 }
@@ -8466,7 +8724,6 @@ async function onlineList(env, user) {
     WHERE (o.white_id = ? OR o.black_id = ? OR o.creator_id = ?) AND (o.status = 'active' OR (o.status = 'waiting' AND o.created_at > ?)) ORDER BY o.status = 'active' DESC, o.updated_at DESC LIMIT 20`).bind(user.id, user.id, user.id, now() - 7 * DAY8).all();
   return json({ games: results.map((g) => ({ id: g.id, status: g.status, variant: g.variant, base: g.base_ms, inc: g.inc_ms, white: g.white, black: g.black, you: g.white_id === user.id ? "white" : "black" })) });
 }
-var CHAT_PRESETS = ["Hi! \u{1F44B}", "Good luck! \u{1F340}", "Have fun! \u{1F604}", "Nice move! \u{1F44F}", "Oops! \u{1F605}", "Hmm\u2026 \u{1F914}", "Wow! \u{1F62E}", "Well played! \u{1F44D}", "Good game! \u{1F91D}", "Thanks! \u{1F64F}", "Rematch? \u{1F501}", "Bye! \u{1F44B}"];
 var chatReady = false;
 async function ensureChat(env) {
   if (chatReady) return;
@@ -8481,12 +8738,13 @@ async function ensureChat(env) {
 async function onlineChat(env, g, user, you, b) {
   await ensureChat(env);
   const m = parseInt(b.m, 10);
-  if (!(m >= 0 && m < CHAT_PRESETS.length)) return err("Unknown message.");
+  if (!(m >= 0 && m < REACTIONS)) return err("Unknown message.");
   if (g.status === "waiting") return err("The game hasn\u2019t started yet.", 409);
   const t = now();
-  const last = await env.DB.prepare("SELECT COUNT(*) AS n, MAX(t) AS last FROM online_chat WHERE game_id = ? AND user_id = ?").bind(g.id, user.id).first();
-  if (last.n >= 40) return err("That\u2019s enough messages for one game.", 429);
-  if (last.last && t - last.last < 1500) return err("Slow down a little!", 429);
+  const sent = await env.DB.prepare("SELECT COUNT(*) AS n, MAX(t) AS last, TOTAL(t > ?) AS lately FROM online_chat WHERE game_id = ? AND user_id = ?").bind(t - BURST_TIME, g.id, user.id).first();
+  if (sent.n >= IN_A_GAME) return err("That\u2019s enough messages for one game.", 429);
+  if (sent.lately >= BURST) return err("That\u2019s a lot of messages. Wait a little before the next one.", 429);
+  if (sent.last && t - sent.last < PAUSE) return err("Slow down a little!", 429);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO online_chat (game_id, user_id, msg, t) VALUES (?, ?, ?, ?)").bind(g.id, user.id, m, t),
     env.DB.prepare("UPDATE online_games SET chat_n = chat_n + 1 WHERE id = ?").bind(g.id)
@@ -10162,8 +10420,8 @@ function cleanMistake(m, game) {
   if (!FEN_RE.test(fen)) return null;
   const moves = Array.isArray(m.moves) ? m.moves.map(String) : [];
   if (moves.length < 1 || moves.length > 12 || !moves.every((u) => MUCI_RE.test(u))) return null;
-  const setup = m.setup == null ? null : String(m.setup);
-  if (setup !== null && !MUCI_RE.test(setup)) return null;
+  const setup2 = m.setup == null ? null : String(m.setup);
+  if (setup2 !== null && !MUCI_RE.test(setup2)) return null;
   const alt = m.alt == null ? null : String(m.alt);
   if (alt !== null && !MUCI_RE.test(alt)) return null;
   const posKey = String(m.posKey || "").trim();
@@ -10171,7 +10429,7 @@ function cleanMistake(m, game) {
   const txt = (v, n) => v == null ? null : String(v).slice(0, n);
   const data = {
     fen,
-    setup,
+    setup: setup2,
     moves,
     alt,
     played: txt(m.played, 6),
@@ -10372,6 +10630,14 @@ async function brilliantGames(env, user) {
   ).bind(user.id).all();
   return json({ games: results.map(({ extra, ...g }) => ({ ...g, opponent: opponentOf(extra) })) });
 }
+async function lostGames(env, user) {
+  const { results } = await env.DB.prepare(
+    `SELECT id, start_fen, moves, player_color, termination, opening FROM games
+     WHERE user_id = ? AND result = 'loss' AND variant IN ('standard', 'chess960') AND COALESCE(extra, '') NOT LIKE '%"bf":%'
+     ORDER BY created_at DESC, id DESC LIMIT ?`
+  ).bind(user.id, LOOK_AT).all();
+  return json({ games: results.map((g) => ({ ...g, moves: g.moves ? g.moves.split(" ") : [] })) });
+}
 async function reviewedMark(request, env, user) {
   await ensureReviewed(env);
   const b = await readJson(request);
@@ -10530,6 +10796,27 @@ async function matesDone(request, env, user) {
   await env.DB.batch(list.map((id) => env.DB.prepare("INSERT OR IGNORE INTO mates_done (user_id, mate, t) VALUES (?, ?, ?)").bind(user.id, id, now())));
   return json(await matesData(env, user));
 }
+var wonGamesTable = false;
+async function wonGame(request, env, user) {
+  const day = new URL(request.url).searchParams.get("day"), week = Array.from({ length: 8 }, (_, i) => addDays((/* @__PURE__ */ new Date()).toISOString().slice(0, 10), i - 6));
+  if (!hasBegun(day) || !week.includes(day)) return err("Bad date.");
+  if (!wonGamesTable) {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS won_games (day TEXT NOT NULL, user_id INTEGER NOT NULL, tries INTEGER NOT NULL, won INTEGER NOT NULL, moves INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (day, user_id))").run();
+    wonGamesTable = true;
+  }
+  if (request.method === "POST") {
+    const b = await readJson(request), tries = Math.min(999, Math.floor(b.tries)), line = Array.isArray(b.line) && b.line.length <= 600 && b.line.every((m) => typeof m === "string") ? b.line : [];
+    if (!(tries >= 1)) return err("Bad tries.");
+    const moves = b.won >= 1 && line.length ? wonIn(day, line) : 0, won = moves ? Math.min(tries, Math.floor(b.won)) : 0;
+    await env.DB.prepare(`INSERT INTO won_games (day, user_id, tries, won, moves, t) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (day, user_id) DO UPDATE SET tries = MAX(tries, ?3),
+      won = CASE WHEN won = 0 THEN ?4 WHEN ?4 = 0 THEN won ELSE MIN(won, ?4) END, moves = CASE WHEN moves = 0 THEN ?5 WHEN ?5 = 0 THEN moves ELSE MIN(moves, ?5) END`).bind(day, user.id, tries, won, moves, now()).run();
+  }
+  const [mine, all] = await env.DB.batch([
+    env.DB.prepare(`SELECT day, tries, won, moves FROM won_games WHERE day IN (${week.map(() => "?").join(", ")}) AND user_id = ?`).bind(...week, user.id),
+    env.DB.prepare("SELECT COUNT(*) AS players, COALESCE(SUM(won > 0), 0) AS won, COALESCE(SUM(won = 1), 0) AS first FROM won_games WHERE day = ?").bind(day)
+  ]);
+  return json({ day, days: mine.results, crowd: all.results[0] });
+}
 var blindfoldTable = false;
 async function ensureBlindfold(env) {
   if (blindfoldTable) return;
@@ -10620,6 +10907,7 @@ async function handleApi(request, env, path) {
   if (path === "/api/reviewed" && method === "GET") return reviewedList(env, user);
   if (path === "/api/reviewed" && method === "POST") return reviewedMark(request, env, user);
   if (path === "/api/brilliant-games" && method === "GET") return brilliantGames(env, user);
+  if (path === "/api/lost-games" && method === "GET") return lostGames(env, user);
   if (path === "/api/games" && method === "GET") return listGames(env, user);
   const gm = path.match(/^\/api\/games\/(\d+)$/);
   if (gm && method === "GET") return getGame(env, user, gm[1]);
@@ -10725,6 +11013,7 @@ async function handleApi(request, env, path) {
   if (path === "/api/traps" && method === "POST") return trapsDone(request, env, user);
   if (path === "/api/mates" && method === "GET") return json(await matesData(env, user));
   if (path === "/api/mates" && method === "POST") return matesDone(request, env, user);
+  if (path === "/api/won-game" && (method === "GET" || method === "POST")) return wonGame(request, env, user);
   if (path === "/api/training" && method === "GET") return json(await trainingData(env, user, new URL(request.url).searchParams.get("today")));
   if (path === "/api/training" && method === "POST") return trainingStart(request, env, user);
   if (path === "/api/training/step" && method === "POST") return trainingStep(request, env, user);
@@ -10792,7 +11081,21 @@ async function page(env, request, name) {
   const url = new URL(request.url);
   url.pathname = name;
   url.search = "";
-  return isolate(await env.ASSETS.fetch(new Request(url.toString(), { method: "GET", headers: request.headers })));
+  const r = isolate(await env.ASSETS.fetch(new Request(url.toString(), { method: "GET", headers: request.headers })));
+  const version = r.headers.get("etag");
+  if (r.status === 200 && version) r.headers.set("x-page-version", version.replace(/^W\//, ""));
+  return r;
+}
+function samePage(request, res) {
+  const have = request.headers.get("x-have-page");
+  if (!have || res.status !== 200 || res.headers.get("x-page-version") !== have) return res;
+  const headers = new Headers(res.headers);
+  for (const h of ["content-length", "content-encoding", "etag"]) headers.delete(h);
+  headers.set("x-page-same", "1");
+  headers.set("cache-control", "no-store");
+  if (res.body) res.body.cancel().catch(() => {
+  });
+  return new Response(null, { status: 200, headers });
 }
 async function videoFile(env, request) {
   const res = await env.ASSETS.fetch(new Request(request.url, { method: "GET" }));
@@ -10820,6 +11123,7 @@ async function publicPage(res, origin) {
   if (!res.ok) return res;
   const r = new Response((await res.text()).split("__ORIGIN__").join(origin), res);
   r.headers.set("x-public-page", "1");
+  r.headers.delete("x-page-version");
   r.headers.set("cache-control", "no-cache");
   return r;
 }
@@ -10835,7 +11139,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|legend|lichess|practice|review|school|story|strength)=/;
 var GUEST_COOKIE = "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure";
-var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/other", "/coach", "/ladder", "/find-my-elo", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/puzzle-maker", "/lessons", "/school", "/traps", "/mates", "/games/guess", "/story", "/quests", "/legends", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/two-players", "/analysis"]);
+var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/other", "/coach", "/ladder", "/find-my-elo", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/puzzle-maker", "/lessons", "/school", "/traps", "/mates", "/won-game", "/games/guess", "/story", "/quests", "/legends", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/two-players", "/analysis"]);
 var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
 var VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path TEXT NOT NULL, ref TEXT, vid TEXT NOT NULL, member INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL)";
 async function logVisit(request, env, url) {
@@ -11442,7 +11746,7 @@ var worker_default = {
       }));
     } catch (e) {
     }
-    return res;
+    return samePage(request, res);
   }
 };
 function protect(res, path) {
@@ -11553,6 +11857,7 @@ Allow: /other$
 Allow: /school$
 Allow: /traps$
 Allow: /mates$
+Allow: /won-game$
 Allow: /story$
 Allow: /legends$
 Allow: /endgames$
@@ -11613,7 +11918,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
       return u ? res : invitePage(res, env, id, url.origin);
     }
     if (clean === "/holiday" && env.DB) return await currentUser(request, env) ? page(env, request, "/holiday") : publicPage(await page(env, request, "/holiday"), url.origin);
-    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/other" || clean === "/login" || clean === "/admin" || clean === "/admin/puzzle" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/two-players" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/traps" || clean === "/mates" || clean === "/puzzle-maker" || clean === "/story" || clean === "/quests" || clean === "/legends" || clean === "/games/guess" || clean === "/find-my-elo" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/clubs" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/other" || clean === "/login" || clean === "/admin" || clean === "/admin/puzzle" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/two-players" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/traps" || clean === "/mates" || clean === "/won-game" || clean === "/puzzle-maker" || clean === "/story" || clean === "/quests" || clean === "/legends" || clean === "/games/guess" || clean === "/find-my-elo" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/clubs" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -11676,6 +11981,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/school") return page(env, request, "/school");
     if (clean === "/traps") return page(env, request, "/traps");
     if (clean === "/mates") return page(env, request, "/mates");
+    if (clean === "/won-game") return page(env, request, "/won-game");
     if (clean === "/pro") {
       const r = await page(env, request, "/pro");
       if (paymentsOn(env)) for (const h of ["Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy"]) r.headers.delete(h);

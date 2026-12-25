@@ -1,23 +1,13 @@
 // The learning pages without a mouse: boards, lists and the chess clock.
-import { test, expect, newAccount, asGuest, pieceOn } from './helpers.mjs';
+import { test, expect, newAccount, asGuest, pickSquare } from './helpers.mjs';
 
-// Goes to a square with the arrow keys and chooses it. at: the square the keyboard is on.
-async function pickSquare(page, board, to) {
-  await page.evaluate(b => document.querySelector(b + ' .bk [tabindex="0"]').focus(), board);
-  for (let i = 0; i < 16; i++) {
-    const at = await page.evaluate(() => document.activeElement.getAttribute('aria-label').slice(0, 2));
-    if (at === to) break;
-    const flipped = await page.evaluate(b => document.querySelector(b + ' .bk').firstChild.getAttribute('aria-label').startsWith('h1'), board);
-    const dx = to.charCodeAt(0) - at.charCodeAt(0), dy = to[1] - at[1], s = flipped ? -1 : 1;
-    await page.keyboard.press(dx ? (dx * s > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy * s > 0 ? 'ArrowUp' : 'ArrowDown'));
-  }
-  await page.keyboard.press('Enter');
-}
-
-test('a puzzle can be solved with the keyboard', async ({ page }) => {
+// The second one has to become a knight: a queen is the wrong answer.
+const KNIGHT = ['CrVtF', 'r5Q1/3nk2P/4pq2/1p6/p2p4/P2P2P1/1P3Pb1/2R3K1 b - - 1 33', 'a8g8 h7g8n e7f7 g8f6', 1500, 'underPromotion', 'tests'];
+for (const [name, puzzle] of [['a puzzle', null], ['a puzzle where a pawn becomes a knight', KNIGHT]]) test(`${name} can be solved with the keyboard`, async ({ page }) => {
+  if (puzzle) await page.context().route('**/data/puzzles/*.json', route => route.fulfill({ json: [puzzle] }));
   await asGuest(page);
   await page.goto('/puzzles');
-  const uci = () => page.evaluate(() => { if (!__pz.P || __pz.P.done || __pz.P.pos.turn !== __pz.P.color) return null; const m = __pz.solutionMove(); return [__pz.sq(m.from), __pz.sq(m.to)]; });
+  const uci = () => page.evaluate(() => { if (!__pz.P || __pz.P.done || __pz.P.pos.turn !== __pz.P.color) return null; const m = __pz.solutionMove(); return [__pz.sq(m.from), __pz.sq(m.to), m.promotion]; });
   await expect(page.locator('#status-text')).toContainText('Your turn');
   await expect(page.locator('#board .bk [role=status]')).toContainText('The other side played');
   for (let i = 0; i < 40 && !(await page.evaluate(() => __pz.P.done)); i++) {
@@ -28,7 +18,7 @@ test('a puzzle can be solved with the keyboard', async ({ page }) => {
     await expect(page.locator(`#board .bk [aria-label^="${m[1]}"]`)).toHaveAttribute('aria-label', / · can move here$/);
     await pickSquare(page, '#board', m[1]);
     await page.waitForTimeout(100);
-    if (await page.locator('#promo').isVisible()) await page.keyboard.press('Enter');
+    if (await page.locator('#promo').isVisible()) await page.locator(`.promo-btn[aria-label="${m[2] || 'queen'}"]`).press('Enter');
   }
   await expect(page.locator('#status-text')).toContainText('Puzzle solved');
 });
