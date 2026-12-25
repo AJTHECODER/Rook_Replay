@@ -11,7 +11,7 @@
 <meta property="og:title" content="Two-player chess on one device: phone, tablet or computer · CheckBlitz"><meta property="og:description" content="Play chess with someone next to you on one phone, tablet or computer, with a clock for each player. Free, no account needed, and works without internet."><meta property="og:url" content="https://checkblitz.com/two-players">
 <meta property="og:image" content="https://checkblitz.com/landing/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<link rel="icon" href="/icons/favicon-32.png?v=5deb8b7e" type="image/png">
 <style>
 * { box-sizing:border-box; min-width:0; -webkit-tap-highlight-color:transparent; }
 body { margin:0; font:17px/1.45 var(--body); } [hidden] { display:none !important; }
@@ -172,7 +172,7 @@ body.playing { overflow:hidden; padding:0 !important; } body.playing::after, bod
 }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=5deb8b7e">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CheckBlitz">
@@ -218,7 +218,7 @@ body.playing { overflow:hidden; padding:0 !important; } body.playing::after, bod
     var el = document.getElementById('install-sheet');
     if (!el) {
       el = document.createElement('dialog'); el.id = 'install-sheet'; el.setAttribute('aria-label', 'Install CheckBlitz'); // a dialog closes with Escape and keeps the keyboard inside it
-      el.innerHTML = '<div class="box"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+      el.innerHTML = '<div class="box"><h3><img src="/icons/icon-192.png?v=5deb8b7e" alt="">Install CheckBlitz</h3>' +
         '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
         steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
       el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.close(); });

@@ -1,12 +1,12 @@
 // CheckBlitz service worker: lets the site install as an app and keeps working without internet.
 // Pages: network first (so logins and updates always win), saved copy when it is still the same or when offline.
 // Engines, pieces and puzzle data: kept after the first download. API calls: never cached.
-const VERSION = 'f828269dc1c1';
+const VERSION = 'c741ef615265';
 const PAGES = 'rr-pages-v1';
 const ASSETS = 'rr-assets-' + VERSION;
 const PRECACHE = [
   '/engine/stockfish-19-lite-single.js', '/engine/stockfish-19-lite-single.wasm',
-  '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png',
+  '/manifest.webmanifest', '/icons/icon-192.png?v=5deb8b7e', '/icons/apple-touch-icon.png?v=5deb8b7e',
 ];
 
 self.addEventListener('install', e => {
@@ -91,14 +91,14 @@ self.addEventListener('push', e => {
   if (d.kind === 'turn' && /^[\w-]{6,20}$/.test(d.game)) {
     e.waitUntil(self.registration.showNotification('♟️ It’s your move', {
       body: d.start ? 'Your game has started, and you go first. Tap to play.' : 'Your opponent has moved. Tap to open the game.',
-      icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png', tag: 'turn-' + d.game, renotify: true,
+      icon: '/icons/icon-192.png?v=5deb8b7e', badge: '/icons/favicon-32.png?v=5deb8b7e', tag: 'turn-' + d.game, renotify: true,
       data: { url: '/play/' + d.game, own: true },
     }));
     return;
   }
   e.waitUntil(self.registration.showNotification('♟️ Your daily puzzle is ready', {
     body: 'A new CheckBlitz puzzle is waiting for you. Can you solve it?',
-    icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png', tag: 'daily-puzzle', renotify: false,
+    icon: '/icons/icon-192.png?v=5deb8b7e', badge: '/icons/favicon-32.png?v=5deb8b7e', tag: 'daily-puzzle', renotify: false,
     data: { url: '/puzzles?mode=daily' },
   }));
 });
