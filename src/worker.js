@@ -24,6 +24,7 @@ import { FIRST_YEAR, yearData } from './year-data.js';
 import { COLOURS as CLUB_COLOURS, ICONS as CLUB_ICONS } from './clubs.js';
 import { closeSeasons, clubPoints, ensureLeagueTables, leagueOf, leaguePage } from './leagues.js';
 import { PUZZLE_ID, ensurePlayerPuzzles, playerPuzzles } from './player-puzzles.js';
+import { BURST, BURST_TIME, IN_A_GAME, PAUSE, REACTIONS } from './reactions.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
 import { nameProblem, roomTextProblem, tourNameProblem } from './text-check.js';
 import { usualStart } from './brilliant-count.js';
@@ -2283,8 +2284,7 @@ async function onlineList(env, user) {
   return json({ games: results.map(g => ({ id: g.id, status: g.status, variant: g.variant, base: g.base_ms, inc: g.inc_ms, white: g.white, black: g.black, you: g.white_id === user.id ? 'white' : 'black' })) });
 }
 // ------------------------------------------------------------ quick chat in friend games
-// Only ready-made messages (no typing), so nothing rude can be sent. The list must match src/play.js.
-const CHAT_PRESETS = ['Hi! 👋', 'Good luck! 🍀', 'Have fun! 😄', 'Nice move! 👏', 'Oops! 😅', 'Hmm… 🤔', 'Wow! 😮', 'Well played! 👍', 'Good game! 🤝', 'Thanks! 🙏', 'Rematch? 🔁', 'Bye! 👋'];
+// Only ready-made messages (no typing), so nothing rude can be sent. They are listed in reactions.js.
 let chatReady = false;
 async function ensureChat(env) {
   if (chatReady) return;
@@ -2296,12 +2296,13 @@ async function ensureChat(env) {
 async function onlineChat(env, g, user, you, b) {
   await ensureChat(env);
   const m = parseInt(b.m, 10);
-  if (!(m >= 0 && m < CHAT_PRESETS.length)) return err('Unknown message.');
+  if (!(m >= 0 && m < REACTIONS)) return err('Unknown message.');
   if (g.status === 'waiting') return err('The game hasn’t started yet.', 409);
   const t = now();
-  const last = await env.DB.prepare('SELECT COUNT(*) AS n, MAX(t) AS last FROM online_chat WHERE game_id = ? AND user_id = ?').bind(g.id, user.id).first();
-  if (last.n >= 40) return err('That’s enough messages for one game.', 429);
-  if (last.last && t - last.last < 1500) return err('Slow down a little!', 429);
+  const sent = await env.DB.prepare('SELECT COUNT(*) AS n, MAX(t) AS last, TOTAL(t > ?) AS lately FROM online_chat WHERE game_id = ? AND user_id = ?').bind(t - BURST_TIME, g.id, user.id).first();
+  if (sent.n >= IN_A_GAME) return err('That’s enough messages for one game.', 429);
+  if (sent.lately >= BURST) return err('That’s a lot of messages. Wait a little before the next one.', 429);
+  if (sent.last && t - sent.last < PAUSE) return err('Slow down a little!', 429);
   await env.DB.batch([
     env.DB.prepare('INSERT INTO online_chat (game_id, user_id, msg, t) VALUES (?, ?, ?, ?)').bind(g.id, user.id, m, t),
     env.DB.prepare('UPDATE online_games SET chat_n = chat_n + 1 WHERE id = ?').bind(g.id),
