@@ -28,6 +28,9 @@ body { margin:0; font:16px/1.5 var(--body); }
   } catch (e) {}
   fetch('/api/quests?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' }).then(function (r) { return r.json(); })
     .then(function (q) { if (q.chests && q.chests.length) document.getElementById('quest-chest').hidden = false; }).catch(function () {});
+  // An app or a tab can stay open for days. Coming back to it after half an hour loads the screen again, so it is never an old one.
+  var opened = Date.now();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && navigator.onLine && Date.now() - opened > 18e5) location.reload(); });
 })();
 </script>
 </body>
