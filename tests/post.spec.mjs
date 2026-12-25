@@ -60,7 +60,10 @@ test('a day that has not begun, or is not a day, opens today’s puzzle', async 
 test('the owner gets a picture, a text with the link, and the answer from the day before', async ({ page }) => {
   await newAccount(page, { admin: true });
   await page.goto('/admin');
+  await page.waitForLoadState('networkidle'); // in Safari, leaving while the page still loads counts as a problem
   await page.getByRole('link', { name: 'Puzzle to post' }).click();
+  await expect(page).toHaveURL(/\/admin\/puzzle/);
+  await page.waitForLoadState('networkidle');
   await page.goto('/admin/puzzle?day=2026-12-24');
   const puzzle = page.locator('#puzzle'), answer = page.locator('#answer');
   await expect(answer.getByRole('button', { name: 'Save picture' })).toBeEnabled();
