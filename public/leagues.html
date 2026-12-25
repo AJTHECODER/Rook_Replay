@@ -168,7 +168,16 @@ td.u { overflow-wrap:anywhere; } td.u a { color:inherit; text-decoration:none; }
 <script>
 (function () {
   // Install as an app: service worker (offline + installable) and the "Install app" button.
-  if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  // The first time, the service worker fetches the chess engine for playing without internet. That is more than a megabyte,
+  // so it waits until the page has what it needs itself: on a slow phone the first puzzle would otherwise wait behind it.
+  if ('serviceWorker' in navigator) addEventListener('load', function () {
+    var register = function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }, tries = 0;
+    function whenQuiet() {
+      var last = performance.getEntriesByType('resource').reduce(function (t, r) { return Math.max(t, r.responseEnd); }, 0);
+      if (performance.now() - last < 3000 && tries++ < 10) setTimeout(whenQuiet, 1500); else register();
+    }
+    if (navigator.serviceWorker.controller) register(); else setTimeout(whenQuiet, 5000);
+  });
   var promptEvent = null;
   var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
   addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });

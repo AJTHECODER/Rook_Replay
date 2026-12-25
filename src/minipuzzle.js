@@ -17,6 +17,9 @@ export function loadBand(b) {
   return bandFiles.get(b);
 }
 export async function pickNear(target, avoid = new Set()) {
+  // One file is enough to begin with, at a random place near the rating.
+  const one = (await loadBand(target + Math.random() * 200 - 100)).filter(p => !avoid.has(p.id) && Math.abs(p.rating - target) <= 100 && p.moves.length >= 2);
+  if (one.length) return one[Math.floor(Math.random() * one.length)];
   for (const spread of [100, 200, 400]) {
     const lists = await Promise.all([-spread, 0, spread].map(d => loadBand(target + d)));
     const pool = lists.flat().filter(p => !avoid.has(p.id) && Math.abs(p.rating - target) <= spread && p.moves.length >= 2);

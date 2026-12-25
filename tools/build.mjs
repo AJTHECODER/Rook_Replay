@@ -156,7 +156,7 @@ copyFileSync('../src/openings-data.json', '../public/data/openings.json');
 {
   const P = JSON.parse(readFileSync('../src/pieces.json', 'utf8')), L = { pawn: 'P', knight: 'N', bishop: 'B', rook: 'R', queen: 'Q', king: 'K' };
   mkdirSync('../public/pieces/cburnett', { recursive: true });
-  for (const [k, uri] of Object.entries(P)) writeFileSync(`../public/pieces/cburnett/${k[0]}${L[k.slice(1)]}.svg`, Buffer.from(uri.split(',')[1], 'base64'));
+  for (const [k, svg] of Object.entries(P)) writeFileSync(`../public/pieces/cburnett/${k[0]}${L[k.slice(1)]}.svg`, svg);
 }
 // Opening pages for search engines, and the sitemap that lists them (both served without the Worker).
 {
@@ -194,7 +194,7 @@ for (const f of readdirSync('../src/landing')) copyFileSync('../src/landing/' + 
 {
   const h = createHash('sha256');
   const walk = d => { for (const f of readdirSync(d).sort()) { const p = d + '/' + f; if (statSync(p).isDirectory()) walk(p); else h.update(p).update(readFileSync(p)); } };
-  walk('../public/engine'); walk('../public/data'); walk('../public/icons');
+  walk('../public/engine'); walk('../public/data'); walk('../public/icons'); walk('../public/pieces');
   h.update(readFileSync('../src/sw.js'));
   writeFileSync('../public/sw.js', readFileSync('../src/sw.js', 'utf8').replace('__VERSION__', h.digest('hex').slice(0, 12)));
 }

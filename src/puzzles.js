@@ -71,6 +71,12 @@ function loadBand(b) {
   if (!bandFiles.has(b)) bandFiles.set(b, fetch(`/data/puzzles/r${String(b).padStart(4, '0')}.json`).then(r => r.json()).then(list => list.map(p => ({ id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4] ? p[4].split(' ') : [], game: p[5], band: b }))).catch(() => { bandFiles.delete(b); return []; })); // not loaded: try again next time
   return bandFiles.get(b);
 }
+// Puzzle files that will be wanted soon, fetched one at a time once the puzzle on the board has had time to appear.
+let later = [], fetching = 0;
+function fetchLater(bands) {
+  later = bands.filter(b => !bandFiles.has(puzzleBand(b)));
+  if (!fetching && later.length) fetching = setTimeout(async () => { while (later.length) await loadBand(later.shift()); fetching = 0; }, 1500);
+}
 async function api(url, opt) {
   const r = await fetch(url, Object.assign({ credentials: 'same-origin' }, opt || {}));
   if (r.status === 401) throw new Error('login'); // playing as a guest: nothing is saved
@@ -143,10 +149,15 @@ let mkCounts = null;
 async function pickPuzzle(target, opts = {}) {
   const center = puzzleBand(target);
   const spread = opts.theme ? [0, -100, 100, -200, 200, -300, 300] : [0, -100, 100];
+  // One file of puzzles is enough to begin with: at a random place near the rating, so all of them get their turn. The
+  // files around it come later, one by one, for the puzzles after this one.
+  const near = opts.near || (opts.theme ? 350 : 150);
+  const one = (await loadBand(target + (Math.random() * 2 - 1) * near)).filter(p => (!opts.theme || p.themes.includes(opts.theme)) && !(opts.avoid || recent).has(p.id) && Math.abs(p.rating - target) <= near);
+  if (one.length) { fetchLater(spread.map(d => center + d)); return one[Math.floor(Math.random() * one.length)]; }
   for (let widen = 0; widen < 4; widen++) {
     const lists = await Promise.all(spread.concat(widen ? [-400 * widen, 400 * widen] : []).map(d => loadBand(center + d)));
     const pool = lists.flat().filter(p => (!opts.theme || p.themes.includes(opts.theme)) && !(opts.avoid || recent).has(p.id)
-      && Math.abs(p.rating - target) <= (opts.near || (opts.theme ? 350 : 150)) + widen * 250);
+      && Math.abs(p.rating - target) <= near + widen * 250);
     if (pool.length) return pool[Math.floor(Math.random() * pool.length)];
   }
   const any = (await loadBand(center)).filter(p => !opts.theme || p.themes.includes(opts.theme));

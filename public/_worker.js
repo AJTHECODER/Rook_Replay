@@ -7889,6 +7889,7 @@ ${hasImg ? '<meta property="og:image:width" content="1200"><meta property="og:im
   } catch (e) {
   }
   const r = new Response(html, res);
+  r.headers.delete("x-page-version");
   r.headers.set("cache-control", "no-cache");
   return r;
 }
@@ -8353,6 +8354,7 @@ async function invitePage(res, env, id, origin) {
   const meta = `<meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${escAttr(title)}"><meta property="og:description" content="${escAttr(desc)}">
 <meta property="og:url" content="${escAttr(origin + "/play/" + id)}"><meta property="og:image" content="${escAttr(origin)}/landing/og.jpg"><meta name="twitter:card" content="summary_large_image"><meta name="description" content="${escAttr(desc)}">`;
   const r = new Response((await res.text()).replace("</head>", () => meta + "\n</head>"), res);
+  r.headers.delete("x-page-version");
   r.headers.set("cache-control", "no-cache");
   return r;
 }
@@ -10761,7 +10763,21 @@ async function page(env, request, name) {
   const url = new URL(request.url);
   url.pathname = name;
   url.search = "";
-  return isolate(await env.ASSETS.fetch(new Request(url.toString(), { method: "GET", headers: request.headers })));
+  const r = isolate(await env.ASSETS.fetch(new Request(url.toString(), { method: "GET", headers: request.headers })));
+  const version = r.headers.get("etag");
+  if (r.status === 200 && version) r.headers.set("x-page-version", version.replace(/^W\//, ""));
+  return r;
+}
+function samePage(request, res) {
+  const have = request.headers.get("x-have-page");
+  if (!have || res.status !== 200 || res.headers.get("x-page-version") !== have) return res;
+  const headers = new Headers(res.headers);
+  for (const h of ["content-length", "content-encoding", "etag"]) headers.delete(h);
+  headers.set("x-page-same", "1");
+  headers.set("cache-control", "no-store");
+  if (res.body) res.body.cancel().catch(() => {
+  });
+  return new Response(null, { status: 200, headers });
 }
 async function videoFile(env, request) {
   const res = await env.ASSETS.fetch(new Request(request.url, { method: "GET" }));
@@ -10789,6 +10805,7 @@ async function publicPage(res, origin) {
   if (!res.ok) return res;
   const r = new Response((await res.text()).split("__ORIGIN__").join(origin), res);
   r.headers.set("x-public-page", "1");
+  r.headers.delete("x-page-version");
   r.headers.set("cache-control", "no-cache");
   return r;
 }
@@ -11411,7 +11428,7 @@ var worker_default = {
       }));
     } catch (e) {
     }
-    return res;
+    return samePage(request, res);
   }
 };
 function protect(res, path) {
