@@ -30,6 +30,29 @@ test('a visitor makes an account, picks a side, and finds Other only there', asy
   await expect(page).toHaveURL('/other');
 });
 
+test('the opening screen never shows the menu bar switch, not even before its scripts run', async ({ page, browser }) => {
+  await newAccount(page);
+  await page.goto('/');
+  const c = await browser.newContext({ javaScriptEnabled: false, ignoreHTTPSErrors: true, storageState: await page.context().storageState() }), still = await c.newPage();
+  await still.goto(new URL('/', page.url()).href);
+  await expect(still.locator('.choice')).toHaveCount(2);
+  await expect(still.locator('#cb-nav')).toBeVisible();
+  await expect(still.locator('a[href="/other"]:visible')).toHaveCount(0);
+  await c.close();
+});
+
+test('an opening screen left open loads again when the player comes back', async ({ page }) => {
+  await newAccount(page);
+  await page.clock.install();
+  await page.goto('/');
+  const back = () => page.evaluate(() => { window.old = true; document.dispatchEvent(new Event('visibilitychange')); });
+  await back();
+  expect(await page.evaluate(() => window.old)).toBe(true);
+  await page.clock.fastForward(31 * 60e3);
+  await Promise.all([page.waitForEvent('load'), back()]);
+  expect(await page.evaluate(() => window.old)).toBeUndefined();
+});
+
 test('each side shows only its own pages, and nothing twice', async ({ page }) => {
   await newAccount(page);
   for (const [id, s] of Object.entries(SIDES)) {
