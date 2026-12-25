@@ -8,13 +8,12 @@
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
 * { box-sizing:border-box; }
-/* The portraits are toned like old photographs. */
 body { margin:0; font:16px/1.4 var(--body); }
 main { max-width:900px; margin:0 auto; padding:22px 16px 20px; text-align:center; }
 h1 { margin:0 0 16px; font-size:clamp(32px, 5vw, 46px); }
 .three { display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; }
 .who { position:relative; padding:0; border:5px solid transparent; border-radius:8px; background:var(--panel); color:var(--text); font:inherit; cursor:pointer; overflow:hidden; box-shadow:0 6px 0 var(--edge); display:flex; flex-direction:column; }
-.who .pic { display:block; padding:14px 14px 0; background:#cdb79c; } .who .lg-pic { filter:grayscale(1) sepia(.55) contrast(.95); display:block; width:100%; height:min(27vh, 210px); }
+.who .pic { display:block; padding:14px 14px 0; background:radial-gradient(circle at 34% 30%, #97505a, #5b2233 62%, #3a1420); } .who:nth-child(2) .pic { background:radial-gradient(circle at 34% 30%, #54806f, #24473f 62%, #142b27); } .who:nth-child(3) .pic { background:radial-gradient(circle at 34% 30%, #7484a6, #3d4a68 62%, #232c42); } .who .lg-pic { display:block; width:100%; height:min(27vh, 210px); }
 .who b { display:block; padding:9px 6px 0; font:800 24px/1.15 var(--head); } .who i { display:block; padding:0 6px 11px; font-style:normal; font-weight:700; color:var(--muted); }
 .who[aria-checked=true] { border-color:var(--go); } .who[aria-checked=true] .pic::after { content:"✓"; position:absolute; top:8px; right:8px; width:32px; height:32px; border-radius:50%; background:var(--go); color:var(--on-go); font:800 20px/32px var(--head); }
 #bar { margin-top:18px; padding:16px 20px 18px; border-radius:8px; background:var(--panel); box-shadow:0 6px 0 var(--edge); }

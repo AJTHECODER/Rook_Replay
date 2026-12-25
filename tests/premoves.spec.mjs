@@ -61,7 +61,8 @@ test('bot: a tap on an empty square, the right mouse button or the setting calls
 });
 
 // ------------------------------------------------------------ against a friend
-const reply = async (friend, id, uci) => { const { ver } = await (await friend.request.get('/api/online/' + id)).json(); return post(friend, `/api/online/${id}/move`, { uci, ver }); };
+// Waits for the player's move to reach the server: on a slow computer the reply would come first otherwise.
+const reply = async (friend, id, uci) => { let ver; await expect.poll(async () => { const g = await (await friend.request.get('/api/online/' + id)).json(); ver = g.ver; return g.moves.length % 2 ? 'black' : 'white'; }).toBe('black'); return post(friend, `/api/online/${id}/move`, { uci, ver }); };
 const played = async (page, id) => (await (await page.request.get('/api/online/' + id)).json()).moves.slice(6);
 
 for (const [how, move] of [['tapping', tap], ['dragging', drag]]) test(`friend: pre-moves by ${how} are played one after each reply`, async ({ page, friend }) => {
