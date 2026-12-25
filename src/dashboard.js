@@ -85,6 +85,7 @@ const FEATURES = [
   { name: 'Game of the week', pages: ['/game-of-the-week'] },
   { name: 'Profiles', pages: ['/profile'] },
   { name: 'Friends list', pages: ['/friends'] },
+  { name: 'Rivals', pages: ['/rivals'] },
   { name: 'Shared games', pages: ['/g/*'], table: 'game_shares', t: 'created_at', done: 'game shared', plural: 'games shared' },
 ];
 // SQL that turns a visit's page into its place in FEATURES. The home page is the board for players, and was

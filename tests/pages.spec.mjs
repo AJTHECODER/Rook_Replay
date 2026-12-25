@@ -3,7 +3,7 @@ import { test, expect, newAccount, asGuest, post, PASSWORD } from './helpers.mjs
 
 const EVERYONE = ['/', '/learning', '/playing', '/other', '/login', '/privacy', '/credits', '/terms', '/refunds', '/contact', '/game-of-the-week', '/gif', '/games', '/embed', '/embed/daily', '/duel', '/openings/', '/learn/'];
 const GUEST = ['/', '/board', '/learning', '/playing', '/other', '/coach', '/ladder', '/find-my-elo', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/puzzle-maker', '/lessons', '/school', '/traps', '/mates', '/two-minute-lesson', '/won-game', '/games/guess', '/story', '/quests', '/passport', '/legends', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/two-players', '/analysis'];
-const ACCOUNT = ['/stats', '/database', '/bughouse', '/profile', '/settings', '/friends', '/achievements', '/blindfold', '/report', '/training', '/repertoire', '/play', '/tournaments', '/clubs', '/rooms'];
+const ACCOUNT = ['/stats', '/database', '/bughouse', '/profile', '/settings', '/friends', '/rivals', '/achievements', '/blindfold', '/report', '/training', '/repertoire', '/play', '/tournaments', '/clubs', '/rooms'];
 
 async function opens(page, path) {
   const res = await page.goto(path);

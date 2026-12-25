@@ -23,7 +23,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 .row { display:flex; gap:8px; } .row input { flex:1; min-width:0; } .row .go { margin:0; white-space:nowrap; }
 .who { display:flex; align-items:center; gap:8px; padding:9px 0; border-top:1px solid var(--line); } .who:first-child { border-top:0; }
 .who a { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-weight:600; text-decoration:none; } .who a:hover { text-decoration:underline; }
-.who button { font:inherit; font-size:14px; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:6px 11px; cursor:pointer; } .who button:disabled { opacity:.6; } .who .t { flex:1; min-width:0; overflow-wrap:anywhere; } .who .t a { white-space:normal; } .who small { display:block; color:var(--muted); font-size:13px; } .who a.link { flex:none; overflow:visible; font-size:14px; border-radius:8px; padding:7px 12px; background:var(--accent); color:var(--on-accent) !important; font-weight:700; }
+.who button { font:inherit; font-size:14px; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:6px 11px; cursor:pointer; } .who button:disabled { opacity:.6; } .who .t { flex:1; min-width:0; overflow-wrap:anywhere; } .who .t a { white-space:normal; } .who small { display:block; color:var(--muted); font-size:13px; } .who .t a.rv { display:inline-block; padding:4px 0; color:var(--accent); font-weight:500; } .who a.link { flex:none; overflow:visible; font-size:14px; border-radius:8px; padding:7px 12px; background:var(--accent); color:var(--on-accent) !important; font-weight:700; }
 .opts { display:flex; gap:10px; margin:10px 0 6px; } .opts label { flex:1; margin:0; min-width:0; } select { width:100%; margin-top:5px; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:9px 10px; }
 .who button.yes { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:700; }
 [hidden] { display:none !important; }
@@ -773,17 +773,19 @@ async function api(data, url = '/api/friends') {
   if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
   return j;
 }
-const row = (name, buttons) => `<div class="who"><a href="/profile?u=${encodeURIComponent(name)}">${esc(name)}</a>${buttons.map(([act, label, cls]) => `<button type="button" class="${cls || ''}" data-act="${act}" data-name="${esc(name)}">${label}</button>`).join('')}</div>`;
+const buttons = (name, list) => list.map(([act, label, cls]) => `<button type="button" class="${cls || ''}" data-act="${act}" data-name="${esc(name)}">${label}</button>`).join('');
+const row = (name, list) => `<div class="who"><a href="/profile?u=${encodeURIComponent(name)}">${esc(name)}</a>${buttons(name, list)}</div>`;
 const gameText = g => (g.base ? (g.inc ? `${g.base / 60000} + ${g.inc / 1000}` : `${g.base / 60000} min`) : 'no clock') + (g.variant === 'chess960' ? ' · Chess960' : '');
-const person = (name, note) => `<span class="t"><a href="/profile?u=${encodeURIComponent(name)}">${esc(name)}</a><small>${esc(note)}</small></span>`;
+const person = (name, note, more = '') => `<span class="t"><a href="/profile?u=${encodeURIComponent(name)}">${esc(name)}</a><small>${esc(note)}${more}</small></span>`;
+const rivals = (name, words = 'Rivals') => `<a class="rv" href="/rivals?u=${encodeURIComponent(name)}">${words}</a>`; // the score between the two of you
 function friendRow(name, d) {
   const on = d.playing.find(g => g.name === name), c = d.challenges.find(g => g.name === name), live = d.live.find(g => g.name === name);
   const see = live ? `<a class="link" href="/play/${live.id}">Watch</a>` : '';
-  if (on) return `<div class="who">${person(name, 'Your game is on')}<a class="link" href="/play/${on.id}">Open game</a></div>`;
-  if (c && c.mine) return `<div class="who">${person(name, `Waiting for an answer · ${gameText(c)}`)}${see}<button type="button" data-act="end" data-game="${c.id}">Cancel</button></div>`;
-  if (c) return `<div class="who">${person(name, 'Wants to play')}</div>`;
-  if (live) return `<div class="who">${person(name, 'Playing now')}${see}<button type="button" class="yes" data-act="challenge" data-name="${esc(name)}">Challenge</button></div>`;
-  return row(name, [['challenge', 'Challenge', 'yes'], ['remove', 'Remove']]);
+  if (on) return `<div class="who">${person(name, 'Your game is on · ', rivals(name))}<a class="link" href="/play/${on.id}">Open game</a></div>`;
+  if (c && c.mine) return `<div class="who">${person(name, `Waiting for an answer · ${gameText(c)} · `, rivals(name))}${see}<button type="button" data-act="end" data-game="${c.id}">Cancel</button></div>`;
+  if (c) return `<div class="who">${person(name, 'Wants to play · ', rivals(name))}</div>`;
+  if (live) return `<div class="who">${person(name, 'Playing now · ', rivals(name))}${see}<button type="button" class="yes" data-act="challenge" data-name="${esc(name)}">Challenge</button></div>`;
+  return `<div class="who">${person(name, '', rivals(name, 'Rivals: see your score'))}${buttons(name, [['challenge', 'Challenge', 'yes'], ['remove', 'Remove']])}</div>`;
 }
 const title = document.title;
 let last = '', sent = new Set(), asked = 0, quiet = 0, busy = 0, pollT = null;
