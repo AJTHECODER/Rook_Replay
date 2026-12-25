@@ -1,6 +1,7 @@
 // Play a legend (/legends): pick one of three, pick a level, play. The game is on the board (/board?legend=tal&level=800).
 import { LEGENDS, LEVELS, savedLegend, saveLegend } from './legends.js';
 import { legendPicture } from './legend-art.js';
+import { pastPicture } from './past-art.js';
 
 const $ = id => document.getElementById(id), last = name => name.split(' ').pop();
 let { id, level } = savedLegend();
@@ -22,4 +23,5 @@ cards.forEach((c, i) => {
   c.onclick = () => { id = c.dataset.id; show(); };
   c.onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const n = cards[(i + d + 3) % 3]; n.click(); n.focus(); };
 });
+$('you-pic').innerHTML = pastPicture('start', 52);
 show();

@@ -104,6 +104,7 @@ await page('story.js', 'story.html', 'story.html');
 await page('quests.js', 'quests.html', 'quests.html');
 await page('elo.js', 'elo.html', 'find-my-elo.html');
 await page('legends-page.js', 'legends.html', 'legends.html');
+await page('past-self-page.js', 'past-self.html', 'past-self.html'); // /legends/you
 await page('quiz.js', 'quiz.html', 'quiz.html');
 await page('gotw.js', 'gotw.html', 'gotw.html');
 await page('achievements.js', 'achievements.html', 'achievements.html');

@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d0e15">
+<title>Play your past self · CheckBlitz</title>
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+* { box-sizing:border-box; }
+body { margin:0; font:16px/1.4 var(--body); }
+main { max-width:900px; margin:0 auto; padding:22px 16px 20px; text-align:center; }
+h1 { margin:0 0 6px; font-size:clamp(32px, 5vw, 46px); } .lead { margin:0 0 16px; color:var(--muted); }
+.selves { display:flex; justify-content:center; gap:16px; }
+.who { position:relative; flex:0 1 280px; min-width:0; padding:16px 6px 12px; border:4px solid transparent; border-radius:8px; background:var(--panel); color:var(--text); font:inherit; cursor:pointer; }
+.who .ps-pic { display:block; width:100%; height:min(24vh, 190px); }
+.who b { display:block; padding-top:10px; font:400 23px/1.15 var(--head); } .who i { display:block; font-style:normal; color:var(--muted); }
+.who[aria-checked=true] { border-color:var(--go); } .who[aria-checked=true]::after { content:"✓"; position:absolute; top:8px; right:8px; width:28px; height:28px; border-radius:50%; background:var(--go); color:var(--on-go); font:700 17px/28px var(--body); }
+.box { margin-top:16px; padding:16px 20px 18px; border-radius:8px; background:var(--panel); } .box p { margin:0 0 10px; } .box p:last-child { margin:0; }
+#habits { font-size:18px; font-weight:700; }
+.box .btn { display:inline-flex; align-items:center; justify-content:center; min-height:52px; padding:0 46px; margin:4px 0 12px; font-size:20px; text-decoration:none; }
+#dots { display:flex; justify-content:center; gap:10px; margin:0 0 14px; } #dots span { width:44px; height:44px; padding:7px; border-radius:6px; background:var(--panel2); opacity:.45; } #dots .on { opacity:1; background:var(--go); }
+#dots svg { display:block; width:30px; height:30px; }
+.muted { color:var(--muted); } .small { font-size:14px; } [hidden] { display:none !important; }
+@media (max-width:600px) {
+  main { padding:14px 12px; } .selves { gap:8px; } .who { padding:10px 2px 8px; } .who .ps-pic { height:106px; }
+  .who b { font-size:clamp(15px, 4.6vw, 19px); } .who i { font-size:13px; } .who[aria-checked=true]::after { top:4px; right:4px; width:22px; height:22px; font-size:14px; line-height:22px; }
+  .box .btn { width:100%; padding:0 12px; }
+}
+</style>
+<script>
+// Whose progress this browser holds. Pages keep a copy of lessons, openings, the board and more in the browser, and send
+// it to whoever is logged in, so on a shared phone or computer it must not reach the next player. cb-owner is the
+// account it belongs to ('' for a visitor: their progress goes along when they log in or sign up). When someone else
+// comes, it is put away under cb-kept-<account>, and it is back when that player returns.
+(function () {
+  var owner = '', asked = 0;
+  var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1', 'cb-board-others']; // only kept in the browser: the player's own copy comes back over a visitor's
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+    'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
+  // Returns true if another player's progress was put away.
+  window.cbPlayer = function (id) {
+    try {
+      var L = localStorage, was = L.getItem('cb-owner') || '', kept = {}, i, k, v;
+      id = String(id || '');
+      owner = id; // whose page this is now, see below
+      if (was === id) return false;
+      if (was) {
+        for (i = 0; i < ALL.length; i++) { v = L.getItem(ALL[i]); if (v !== null) kept[ALL[i]] = v; }
+        L.setItem('cb-kept-' + was, JSON.stringify(kept));
+        for (i = 0; i < ALL.length; i++) L.removeItem(ALL[i]);
+      }
+      L.setItem('cb-owner', id);
+      if (id && (v = L.getItem('cb-kept-' + id))) {
+        kept = JSON.parse(v);
+        if (/"moves":\[\]/.test(kept['chess960-vs-stockfish-v1'] || '') && L.getItem('chess960-vs-stockfish-v1')) delete kept['chess960-vs-stockfish-v1']; // no game to go back to
+        for (k in kept) if (FIRST.indexOf(k) >= 0 || L.getItem(k) === null) L.setItem(k, kept[k]);
+        L.removeItem('cb-kept-' + id);
+      }
+      return !!was;
+    } catch (e) { return false; }
+  };
+  // Just logged out (src/nav.html): done here, before anything on this page has read or written its copy.
+  try { if (localStorage.getItem('cb-logged-out')) { localStorage.removeItem('cb-logged-out'); window.cbPlayer(''); } } catch (e) {}
+  // A page still open from the last player (another tab, or the Back button) has their progress in memory and would send it
+  // to whoever is logged in now: open it afresh. A visitor's page that becomes a player's is fine as it is.
+  var mine = function () { try { return localStorage.getItem('cb-logged-out') ? '' : localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
+  owner = mine();
+  function check() {
+    if (!owner) { owner = mine(); return; }
+    if (mine() !== owner && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
+  }
+  addEventListener('storage', function (e) { if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
+  addEventListener('pageshow', check);
+  document.addEventListener('visibilitychange', check);
+  addEventListener('focus', check);
+  setInterval(check, 5000);
+})();
+// Site colours: night (default), day, or follow the device. Set from the 🎨 menu; saved in this browser.
+(function () {
+  var t = 'dark'; try { t = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
+  if (t === 'auto') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'light') m.setAttribute('content', '#fdf8f4');
+  // Once per browser: the earlier starting boards and pieces (Green, then Islands) were saved without being picked,
+  // so they move to the Club board and the Classic pieces. Any other choice stays, and all can be picked again: `club`
+  // marks a browser that has been through this, new ones too.
+  try {
+    var K = 'rook-replay-settings', s = JSON.parse(localStorage.getItem(K) || '{}') || {};
+    if (!s.club) {
+      if (s.theme === 'islands' || (s.theme === 'green' && !s.islands)) s.theme = 'club';
+      if (s.pieces === 'islands') s.pieces = 'cburnett';
+      s.club = 1; localStorage.setItem(K, JSON.stringify(s));
+    }
+  } catch (e) {}
+})();
+</script>
+<link rel="preload" href="/data/fonts/gloock.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/data/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/data/fonts/icons.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
+(function () {
+  var sent = 0, seen = {};
+  function report(message, source, stack) {
+    try {
+      message = String(message || '');
+      if (!message || sent >= 5 || seen[message] || /ResizeObserver loop|Script error\.?$|AbortError|Load failed|NetworkError|Failed to fetch/i.test(message)) return;
+      if (source && source.indexOf(location.origin) !== 0) return;
+      seen[message] = 1; sent++;
+      fetch('/api/errors', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: location.pathname, message: message.slice(0, 300), source: source ? String(source).replace(location.origin, '') : '', stack: String(stack || '').slice(0, 1500) }) }).catch(function () {});
+    } catch (e) {}
+  }
+  addEventListener('error', function (e) { if (e && e.message) report(e.message, e.filename ? e.filename + ':' + e.lineno + ':' + e.colno : '', e.error && e.error.stack); });
+  addEventListener('unhandledrejection', function (e) { var r = e && e.reason; report(r && r.message ? r.message : String(r), location.href, r && r.stack); });
+})();
+</script>
+<style>
+/* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
+   and drop-downs tall enough to tap easily. */
+@media (max-width: 600px), (max-height: 500px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size:16px !important; }
+  /* Drawn by the site, not the phone: Safari's own drop-downs can ignore the site's colours and push the page wider than the screen. */
+  select { min-height:40px; max-width:100%; -webkit-appearance:none; appearance:none; background-color:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px;
+    padding:8px 30px 8px 12px; padding-right:30px !important; overflow:hidden; text-overflow:ellipsis; background-repeat:no-repeat !important; background-position:right 10px center !important; background-size:12px 8px !important;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238a919b' stroke-width='2'/%3E%3C/svg%3E") !important; }
+}
+/* A phone on its side: the whole board has to fit under the menu bar. */
+@media (orientation: landscape) and (max-height: 500px) {
+  :where(.board, #board) { width:100%; } /* with automatic margins and no width of its own, a board has no size at all */
+  .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
+  .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
+}
+</style>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CheckBlitz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+#install-sheet { box-sizing:border-box; width:100%; max-width:none; height:100%; max-height:none; border:0; background:rgba(0,0,0,.6); padding:16px; }
+#install-sheet[open] { display:flex; align-items:center; justify-content:center; }
+#install-sheet .box { background:var(--panel); color:var(--text); border-radius:18px; padding:18px; max-width:420px; width:100%; font:15px/1.45 var(--body); box-shadow:0 10px 40px rgba(0,0,0,.5); }
+#install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
+#install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
+#install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
+#install-sheet .muted { color:var(--muted); font-size:13px; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:6px; border:0; background:var(--go); color:var(--on-go); font-weight:800; cursor:pointer; }
+.install-app[hidden] { display:none !important; }
+</style>
+<script>
+(function () {
+  // Install as an app: service worker (offline + installable) and the "Install app" button.
+  if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  var promptEvent = null;
+  var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
+  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  function steps() {
+    var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
+    var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
+    if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
+  }
+  function sheet() {
+    var el = document.getElementById('install-sheet');
+    if (!el) {
+      el = document.createElement('dialog'); el.id = 'install-sheet'; el.setAttribute('aria-label', 'Install CheckBlitz'); // a dialog closes with Escape and keeps the keyboard inside it
+      el.innerHTML = '<div class="box"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+        '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
+        steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.close(); });
+      document.body.appendChild(el);
+    }
+    el.showModal();
+  }
+  window.rrInstall = function () {
+    if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
+    sheet();
+  };
+  addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.install-app').forEach(function (b) {
+      if (standalone()) { b.hidden = true; return; }
+      b.hidden = false;
+      b.addEventListener('click', function (e) { e.preventDefault(); window.rrInstall(); });
+    });
+  });
+})();
+</script>
+<style>
+/* The Evening club look: every colour and letter shape of the site, in one place.
+   tools/build.mjs puts this file into every page, after the page's own styles. Pages use the names below, never plain colours.
+   Night (html[data-theme="dark"]) is the default; day, the club with the curtains open, is a choice in the account menu. */
+@font-face { font-family:Gloock; src:url(/data/fonts/gloock.woff2) format("woff2"); font-weight:400 900; font-display:swap; }
+@font-face { font-family:"Hanken Grotesk"; src:url(/data/fonts/hanken-grotesk.woff2) format("woff2"); font-weight:100 900; font-display:swap; }
+/* Emoji written in a page show as line icons (tools/icon-font.py). What players write themselves uses --plain, without them. */
+@font-face { font-family:"CheckBlitz Icons"; src:url(/data/fonts/icons.woff2) format("woff2"); font-weight:100 900; font-display:swap; unicode-range:U+23E9,U+23ED,U+23EE,U+23F1,U+23F3,U+23F8,U+23F9,U+2600,U+2620,U+2694,U+2699,U+26A0,U+26A1,U+26C4,U+26F5,U+2705,U+2709,U+270F,U+2728,U+2753,U+2B06,U+2B07,U+2B50,U+FE0F,U+1F310,U+1F319,U+1F31F,U+1F320,U+1F331,U+1F340,U+1F374,U+1F386,U+1F389,U+1F393,U+1F396,U+1F39E,U+1F3A0,U+1F3A3,U+1F3A8,U+1F3A9,U+1F3AA,U+1F3AC,U+1F3AF,U+1F3B2,U+1F3C1,U+1F3C5,U+1F3C6,U+1F3DB,U+1F3EB,U+1F3F0,U+1F409,U+1F41B,U+1F41C,U+1F422,U+1F423,U+1F434,U+1F43A,U+1F440,U+1F441,U+1F44B,U+1F44D,U+1F44F,U+1F451,U+1F455,U+1F464,U+1F465,U+1F478,U+1F483,U+1F487,U+1F4A1,U+1F4A5,U+1F4AA,U+1F4AC,U+1F4AF,U+1F4BE,U+1F4C2,U+1F4C5,U+1F4C8,U+1F4CA,U+1F4CB,U+1F4CC,U+1F4CD,U+1F4CF,U+1F4D6,U+1F4D8,U+1F4DA,U+1F4DD,U+1F4E3,U+1F4E4,U+1F4F1,U+1F4F2,U+1F4F8,U+1F500,U+1F501,U+1F507,U+1F508,U+1F50D,U+1F50E,U+1F511,U+1F512,U+1F514,U+1F515,U+1F517,U+1F525,U+1F52C,U+1F5A5,U+1F5C4,U+1F5D1,U+1F5D3,U+1F5E1,U+1F5FC,U+1F602,U+1F604,U+1F605,U+1F60A,U+1F642,U+1F648,U+1F680,U+1F6A9,U+1F6AA,U+1F6B6,U+1F6D6,U+1F6E0,U+1F6E1,U+1F914,U+1F916,U+1F91D,U+1F934,U+1F985,U+1F989,U+1F98A,U+1F9D0,U+1F9D1,U+1F9D8,U+1F9E0,U+1F9E9,U+1F9F0,U+1F9F1,U+1F9FE,U+1FA9C,U+1FA9E,U+1FAA4; }
+:root {
+  color-scheme:light;
+  --bg:#f1e6e0; --panel:#fdf8f4; --panel2:#ecdcd5; --text:#2b141c; --muted:#6d4c52; --line:#d9c2ba; --edge:transparent;
+  --nav:#fdf8f4; --accent:#7c2440; --on-accent:#ffffff;
+  --go:#7c2440; --on-go:#ffffff; --go-edge:transparent;
+  --good:#1c6b45; --good-bg:#d5eadd; --good-ink:#125038; --good-line:#7fb99b;
+  --bad:#b3311c; --bad-bg:#f9dcd4; --bad-ink:#86260f;
+  --warn:#805000; --gold:#805000; --warn-bg:#f8e6bf; --warn-ink:#5f3d00; --warn-line:#d6ad5a;
+  --blue-bg:#dbe4ee; --blue-ink:#28496b; --purple-bg:#e8dcef; --purple-ink:#54308a;
+  --sun:#dba85a; --on-sun:#24121a;
+  --win:#1c6b45; --draw:#6d4c52; --loss:#b3311c; --blue:#7c2440;
+  --light:#d9bd93; --dark:#8a5638; --last-light:#ecd06a; --last-dark:#c99a37; --hint:#7a3ff2; --mark:rgba(36,18,26,.8);
+  --sky-1:#c98f86; --sky-2:#f0d5bd; --sea-1:#9a5a62; --sea-2:#7c4050; --sea-3:#5b2a3a; --cloud:#f8e9de; --sun-moon:#f6d38a; --far-land:#b57a76; --on-sea:#ffffff; --note:#2b141c; --pop:#2b141c; --on-pop:#f8eee6; --pop-link:#e9bd76;
+  --icons:"CheckBlitz Icons"; --plain:"Hanken Grotesk",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --head:var(--icons),Gloock,"Hanken Grotesk",Georgia,serif; --body:var(--icons),var(--plain);
+}
+html[data-theme="dark"] {
+  color-scheme:dark;
+  --bg:#24121a; --panel:#331c25; --panel2:#432731; --text:#f3e7da; --muted:#c9b0aa; --line:#5b3843;
+  --nav:#1d0e15; --accent:#dba85a; --on-accent:#24121a;
+  --go:#dba85a; --on-go:#24121a;
+  --good:#8fd3a8; --good-bg:#24483a; --good-ink:#d2f2de; --good-line:#4b8a6c;
+  --bad:#ff9a84; --bad-bg:#612a26; --bad-ink:#ffd9cf;
+  --warn:#f0c675; --gold:#f0c675; --warn-bg:#4f3a1c; --warn-ink:#fbe4b4; --warn-line:#94713a;
+  --blue-bg:#2f4259; --blue-ink:#d3e3f5; --purple-bg:#4b3063; --purple-ink:#ecdcfa;
+  --sky-1:#180b12; --sky-2:#4d2432; --sea-1:#41222f; --sea-2:#301822; --sea-3:#1d0e15; --cloud:#5b3843; --sun-moon:#f0c983; --far-land:#351a25; --on-sea:#f3e7da; --note:#f3e7da; --pop:#f3e7da; --on-pop:#24121a; --pop-link:#7c2440;
+  --win:#8fd3a8; --draw:#c9b0aa; --loss:#ff9a84; --blue:#dba85a;
+}
+html, body { background:var(--bg); color:var(--text); }
+body { font-family:var(--body); font-weight:500; }
+b, strong { font-weight:700; }
+h1, h2, h3, .brand, .nv-brand { font-family:var(--head); font-weight:400; letter-spacing:0; text-transform:none; }
+button.primary, .btn.primary { font-family:var(--body); font-weight:700; }
+h1 { line-height:1.1; }
+a { color:var(--accent); }
+input, select, textarea { color:var(--text); }
+button.primary:not([class*="nv-"]), .btn.primary { background:var(--go); border-color:var(--go); color:var(--on-go); border-radius:6px; }
+button.primary:not(:disabled):is(:hover, :active), .btn.primary:is(:hover, :active) { filter:brightness(1.08); }
+/* Boxes and drop-downs that a page gives no style of its own. */
+:where(select, textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file])) { font:inherit; background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
+:where(input[type=checkbox], input[type=radio], input[type=range]) { accent-color:var(--accent); }
+:focus-visible { outline:3px solid var(--hint); outline-offset:2px; }
+.card { border-radius:8px; }
+.sq.last.light { background:var(--last-light); } .sq.last.dark { background:var(--last-dark); }
+/* Boards with a pattern. src/style.js puts the picked board on <html>; its colours are in BOARD_THEMES there. */
+html[data-board="deck"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><g fill='none' stroke='%237a4a1c' opacity='.4'><path d='M0 .8h60M0 30h60' stroke-width='1.8'/><path d='M0 9q18-5 34 0t26-1M0 21q10 4 26 1t34 1M0 40q14 4 30 0t30 1M0 51q20-5 36 0t24-1' opacity='.55'/><ellipse cx='44' cy='15' rx='5' ry='2.200' opacity='.6'/></g><path d='M4 15v.1M4 45v.1' stroke='%237a4a1c' stroke-width='2.800' stroke-linecap='round' opacity='.4'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><g fill='none' stroke='%232e0f06' opacity='.42'><path d='M0 .8h60M0 30h60' stroke-width='1.8'/><path d='M0 9q18-5 34 0t26-1M0 21q10 4 26 1t34 1M0 40q14 4 30 0t30 1M0 51q20-5 36 0t24-1' opacity='.55'/><ellipse cx='44' cy='15' rx='5' ry='2.200' opacity='.6'/></g><path d='M4 15v.1M4 45v.1' stroke='%232e0f06' stroke-width='2.800' stroke-linecap='round' opacity='.42'/></svg>"); --last-light:#ffd84a; --last-dark:#f0a92b; }
+html[data-board="beach"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M7 9v.1M22 5v.1M41 12v.1M54 6v.1M13 25v.1M31 21v.1M50 28v.1M6 41v.1M24 38v.1M43 44v.1M55 51v.1M16 54v.1M34 55v.1' stroke='%23b98a45' stroke-width='2' stroke-linecap='round' opacity='.45'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M-2 13q8-7 16 0t16 0 16 0 16 0M-10 31q8-7 16 0t16 0 16 0 16 0 16 0M-2 49q8-7 16 0t16 0 16 0 16 0' fill='none' stroke='%23fff' stroke-width='2' opacity='.28'/></svg>"); }
+html[data-board="storm"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M8 44h34a8 8 0 0 0 1-16 12 12 0 0 0-23-3 9.500 9.500 0 0 0-12 19z' fill='%23fff' opacity='.5'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M12 4 7 16M30 2l-5 12M50 6l-5 12M20 24l-5 12M40 22l-5 12M57 28l-5 12M9 44 4 56M30 42l-5 12M48 44l-5 12' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' opacity='.2'/></svg>"); }
+html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:not(.dark, .d, .check) { background-image:var(--sq-light); }
+html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:is(.dark, .d):not(.check) { background-image:var(--sq-dark); }
+/* The marks on a board (where a piece can go, the picked piece, a hint) stand out from every square: at least 3 to 1.
+   The darkest boards need light marks on their dark squares, but not on a yellow one. A hint is a dark line with a white one inside it. */
+html:is([data-board="club"], [data-board="deck"], [data-board="storm"], [data-board="night"], [data-board="wood"], [data-board="contrast"]) .sq:is(.dark, .d):not(.last) { --mark:rgba(255,255,255,.85); }
+.sq.sel:not(.hint, .wrong) { box-shadow:inset 0 0 0 4px var(--mark); }
+.sq:is(.hint, .pick, .ask):not(.wrong), .sq.best::after { box-shadow:inset 0 0 0 5px #4c12c0, inset 0 0 0 7px #fff; }
+/* Move ratings are little flags. */
+.badge[style*="background"], .mvb[style*="background"], .sq .sq-rate, .bril, .tile .bril { border-radius:0; border-left:3px solid #24121a; color:#0b2338 !important; padding:0 9px 0 5px; clip-path:polygon(0 0,100% 0,82% 50%,100% 100%,0 100%); box-shadow:none; }
+.badge[style*="background"] { min-width:26px; height:19px; }
+.bril, .tile .bril { width:auto; background:#b79cff; }
+#cb-nav { border-bottom:1px solid var(--line); }
+/* The choice between Training and Just play (tools/opening-screen.mjs): two pictures side by side, one above the other on a phone,
+   where the words stand next to the picture.
+   It is evening here in the day colours too. Sizes follow the height of the screen, so all of it is in view. */
+.choose { box-sizing:border-box; position:relative; overflow:hidden; --h:calc(100vh - 53px); min-height:var(--h); display:flex; flex-direction:column; background:#1d0e15; color:#f3e7da; }
+@supports (height:1dvh) { .choose { --h:calc(100dvh - 53px); } }
+.choose > h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.choose .choices { flex:1; display:grid; grid-template-columns:1fr 1fr; }
+.choose .choice { --fade:#24121a; position:relative; min-width:0; min-height:0; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; overflow:hidden; background:var(--fade); text-align:center; } #to-play { --fade:#321722; }
+.choose .choice picture img { position:absolute; inset:0; width:100%; height:62%; object-fit:cover; object-position:50% 100%; transition:scale .4s; } .choose .choice:hover picture img { scale:1.02; }
+.choose .choice::before { content:""; position:absolute; z-index:1; inset:0; background:linear-gradient(transparent 43%, var(--fade) 62%); pointer-events:none; }
+.choose .choice .say { position:relative; z-index:2; box-sizing:border-box; width:100%; max-width:460px; padding:0 20px min(4.500vh, 40px); }
+.choose .choice h2 { margin:0 0 8px; font-size:clamp(30px, 6.500vh, 60px); line-height:1.05; } .choose .choice p { max-width:330px; margin:0 auto min(2.400vh, 20px); font-size:18px; line-height:1.4; text-wrap:balance; }
+.choose > .cb-langs { color:var(--text); } .choose .btn.primary { background:#dba85a; border-color:#dba85a; color:#24121a; }
+.choose .choice .btn.primary { display:inline-flex; justify-content:center; align-items:center; min-height:48px; box-sizing:border-box; padding:0 28px; font-size:17px; text-decoration:none; }
+/* The whole picture can be clicked, not only its button. */
+.choose .choice .btn.primary::after { content:""; position:absolute; inset:-100vh 0 0; } #last-game { position:relative; z-index:3; display:block; width:max-content; max-width:100%; margin:10px auto 0; padding:4px 8px; color:#f0c983; font-weight:600; } #last-game[hidden] { display:none; }
+@media (prefers-reduced-motion:reduce) { .choose .choice picture img { transition:none; } }
+/* The speaker button and the music's volume (tools/music.mjs). */
+header.top { position:relative; }
+#cb-music[hidden], #music-panel[hidden] { display:none !important; }
+#music-btn { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:none; color:var(--text); cursor:pointer; } #music-btn:hover { background:var(--panel); }
+#music-btn .on, #music-btn[aria-pressed="true"] .off { display:none; } #music-btn[aria-pressed="true"] .on { display:inline; }
+#music-panel { position:absolute; z-index:60; right:0; max-width:100%; top:calc(100% + 4px); width:270px; padding:12px 14px; border:1px solid var(--line); border-radius:16px; background:var(--panel); color:var(--text); box-shadow:0 12px 32px rgba(0,0,0,.25); text-align:left; font:600 15px/1.35 var(--body); } #cb-nav #music-panel { right:8px; }
+#music-panel .vol { display:flex; align-items:center; gap:8px; } #music-panel .vol button { flex:none; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:var(--panel2); color:var(--text); font:800 24px/1 var(--body); cursor:pointer; }
+#music-panel input { accent-color:var(--accent); margin:0; } #music-vol { flex:1; min-width:0; width:100%; height:44px; padding:0; }
+#music-panel label { display:flex; align-items:center; gap:10px; min-height:44px; margin:4px 0 0; color:var(--text); font:inherit; cursor:pointer; } #music-all { flex:none; width:22px; height:22px; } #music-panel p { margin:-6px 0 2px 32px; color:var(--muted); font-size:13px; }
+@media (max-width:640px), (max-width:1000px) and (orientation:portrait) {
+  .choose .choices { grid-template-columns:1fr; grid-template-rows:1fr 1fr; }
+  .choose .choice { align-items:flex-start; justify-content:center; text-align:left; } .choose .choice + .choice { border-top:1px solid #4a2b33; }
+  .choose .choice picture img { left:auto; right:0; width:52%; height:100%; object-position:50% 50%; } .choose .choice::before { background:linear-gradient(90deg, var(--fade) 48%, transparent 68%); }
+  .choose .choice .say { width:58%; padding:6px 0 6px clamp(16px, 5vw, 48px); } .choose .choice p { max-width:none; margin:0 0 min(1.200vh, 12px); font-size:clamp(14px, 2.300vw, 18px); line-height:1.3; } .choose .choice h2 { font-size:clamp(24px, 4vh, 44px); margin-bottom:2px; }
+  .choose .choice .btn.primary { min-height:44px; padding:0 22px; font-size:16px; } #last-game { margin:2px 0 0; padding:2px 0; font-size:15px; }
+}
+/* A phone on its side: the words lie over the pictures, so those step back. */
+@media (max-height:480px) and (orientation:landscape) { .choose .choice picture img { opacity:.3; } }
+/* Taken pieces under the board: black ones get a pale edge, or they would vanish at night. */
+html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0 0 .7px #f3e7da); }
+</style>
+</head>
+<body>
+<!-- CheckBlitz: the menu bar shown at the top of every page (added by tools/build.mjs). -->
+<style>
+#cb-nav { position:sticky; top:0; z-index:50; background:var(--nav); border-bottom:1px solid var(--line); font:15px/1.3 var(--body); color:var(--text); }
+#cb-nav * { box-sizing:border-box; }
+#cb-nav .nv-in { max-width:1320px; margin:0 auto; padding:0 12px; height:52px; display:flex; align-items:center; gap:4px; }
+#cb-nav a, #cb-nav button { font:inherit; color:inherit; text-decoration:none; background:none; border:0; border-radius:8px; cursor:pointer; margin:0; }
+#cb-nav .nv-brand { font-family:var(--head); font-size:20px; padding:6px 8px; margin-right:6px; white-space:nowrap; }
+#cb-nav .nv-brand svg { width:28px; height:28px; vertical-align:-8px; margin-right:7px; }
+#cb-nav .nv-grp { position:relative; }
+#cb-nav .nv-top { display:flex; align-items:center; gap:6px; padding:8px 11px; font-weight:600; color:var(--muted); white-space:nowrap; }
+#cb-nav .nv-top:hover, #cb-nav .nv-grp.open > .nv-top { background:var(--panel); color:var(--text); }
+#cb-nav .nv-top.on { color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); border-radius:8px 8px 0 0; }
+#cb-nav .nv-caret { font-size:10px; opacity:.7; }
+#cb-nav .nv-dd { display:none; position:absolute; top:calc(100% + 4px); left:0; min-width:260px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.25); }
+#cb-nav .nv-grp.open > .nv-dd { display:block; }
+#cb-nav .nv-dd a, #cb-nav .nv-dd button { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; padding:8px 10px; }
+#cb-nav .nv-dd a:hover, #cb-nav .nv-dd button:hover { background:var(--panel2); }
+#cb-nav .nv-dd .ic { width:22px; text-align:center; flex:none; }
+#cb-nav .nv-dd b { display:block; font-weight:600; font-size:14px; } #cb-nav .nv-dd span.d { display:block; font-size:12px; color:var(--muted); }
+#cb-nav .nv-dd a.on b { color:var(--accent); }
+#cb-nav .nv-dd hr { border:0; border-top:1px solid var(--line); margin:6px 4px; }
+#cb-nav .nv-right { margin-left:auto; display:flex; align-items:center; gap:6px; }
+#cb-nav .nv-chip { padding:5px 10px; border-radius:999px; background:var(--panel); font-weight:700; font-size:13px; white-space:nowrap; }
+#cb-nav .nv-chip.cold { color:var(--muted); filter:grayscale(1); }
+#cb-nav .nv-right .nv-dd { left:auto; right:0; min-width:220px; }
+#cb-nav .nv-user { display:flex; align-items:center; gap:6px; padding:6px 10px; font-weight:600; max-width:170px; }
+#cb-nav .nv-face { position:relative; } #cb-nav .nv-dot { position:absolute; top:-2px; right:-4px; width:9px; height:9px; border-radius:50%; background:var(--accent); border:1.5px solid var(--nav); }
+#cb-nav .nv-user .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#cb-nav .clr-h { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:6px 8px 2px; }
+#cb-nav .clr-row { display:flex; gap:4px; padding:4px 6px 8px; } #cb-nav .clr-row button { flex:1; justify-content:center; padding:7px 4px; font-size:13px; border:1px solid var(--line); }
+#cb-nav .clr-row button.on, #cb-nav .clr-sw button.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
+#cb-nav .clr-sw { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; padding:4px 8px 8px; }
+#cb-nav .clr-sw button { width:100%; aspect-ratio:1; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; display:block; }
+#cb-nav .clr-pc button { aspect-ratio:1; background:var(--panel2); padding:3px; } #cb-nav .clr-pc img { display:block; width:100%; height:100%; }
+#cb-nav .clr-sw i { display:block; width:50%; height:50%; float:left; }
+#cb-nav [hidden] { display:none !important; }
+/* Training, Just play or Other. */
+#cb-nav .nv-switch { display:flex; margin:0 auto 0 4px; padding:3px; border-radius:99px; background:var(--panel2); }
+#cb-nav .nv-switch a { padding:6px 14px; border-radius:99px; font:600 15px/1.4 var(--body); white-space:nowrap; } #cb-nav .nv-switch a:hover { background:var(--panel); }
+#cb-nav .nv-switch a.on { background:var(--go); color:var(--on-go); } #cb-nav .nv-switch a.on[data-to="school"] { background:var(--sun); color:var(--on-sun); }
+/* The account menu hangs from the bar, so it always fits on the screen, and scrolls when that is short. */
+#cb-nav .nv-right .nv-grp { position:static; } #cb-nav .nv-in { position:relative; }
+#cb-nav .nv-right .nv-dd { right:8px; width:290px; max-width:calc(100vw - 16px); max-height:calc(100vh - 64px); max-height:calc(100dvh - 64px); overflow-y:auto; overscroll-behavior:contain; }
+#cb-nav .nv-chips { display:flex; gap:6px; padding:2px 10px 6px 42px; } #cb-nav .nv-dd .nv-chips a { width:auto; padding:4px 10px; border-radius:99px; background:var(--panel2); }
+@media (max-width: 760px) {
+  #cb-nav .nv-user .nm, #cb-nav .nv-user .nv-pro, #cb-nav .nv-user .nv-caret { display:none; }
+  #cb-nav .nv-user { min-width:44px; min-height:44px; justify-content:center; }
+}
+@media (max-width: 600px) { #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) span { display:none; } }
+@media (max-width: 440px) {
+  #cb-nav .nv-in { padding:0 6px; gap:2px; } #cb-nav .nv-right { gap:0; } #cb-nav .nv-brand { padding:6px 4px; margin-right:0; } #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) svg { margin-right:0; }
+  #cb-nav .nv-switch { margin-left:2px; } #cb-nav .nv-switch a { padding:6px 10px; } #cb-nav .nv-user { padding:6px 4px; }
+}
+@media (max-width: 389px) { #cb-nav .nv-switch a { padding:6px 7px; font-size:14px; } }
+@media (max-width: 350px) { #cb-nav .nv-switch a { padding:6px 3px; font-size:13px; } }
+.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
+</style>
+<nav id="cb-nav" aria-label="Main menu">
+  <div class="nv-in">
+    <a class="nv-brand" href="/" aria-label="CheckBlitz"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="7" fill="#dba85a"/><path d="M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z" fill="#24121a"/></svg><span>CheckBlitz</span></a>
+    <div class="nv-switch"><a href="/learning" data-to="school">Training</a><a href="/playing" data-to="play">Just play</a><a href="/other" data-to="other">Other</a></div>
+    <div class="nv-right">
+      <div id="cb-music" hidden>
+<button id="music-btn" type="button" aria-label="Music" title="Music" aria-pressed="false" aria-expanded="false" aria-controls="music-panel"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8.2 8.2 0 0 1 0 11.6"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+<div id="music-panel" hidden><div class="vol"><button id="music-less" type="button" aria-label="Quieter" title="Quieter">−</button><input id="music-vol" type="range" min="0" max="100" step="5" aria-label="Music volume"><button id="music-more" type="button" aria-label="Louder" title="Louder">+</button></div>
+<label><input id="music-all" type="checkbox"><span>Play music all the time</span></label><p>Also during games and puzzles</p></div>
+</div>
+<script>
+// The music of the site and the speaker button at the top of every page (tools/music.mjs puts both in).
+// It is on from the start and goes round without an end. Browsers keep a page silent until the first tap, so that is when
+// it begins, and only then the file is fetched. The button turns it off and on again and opens the volume.
+// It is quiet by itself on the pages for games and puzzles (QUIET), unless the player presses the button there or
+// chooses "Play music all the time". The choices are kept in this browser.
+// The tune is made by tools/music/make_music.py. Its file starts LEAD seconds before the loop and ends LEAD seconds after
+// it, because browsers add a little silence at the edges of an mp3. For another tune, change the file and SECONDS.
+(function () {
+  var FILE = '/data/music/home.mp3?v=b01bf40797', LEAD = 0.25, SECONDS = 1440 / 28; // Sneaky Knight: 96 beats, 112 a minute
+  var QUIET = /^\/(board|two-players|play\/.+|p\/.+|puzzles|bughouse|find-my-elo|blindfold|vision|coords|opening-quiz|level|training|lessons|mates|school|traps|repertoire|endgames|games\/guess|clock)(\/|$)/;
+  var box = document.getElementById('cb-music'), Audio = window.AudioContext || window.webkitAudioContext;
+  if (!box || !Audio) return;
+  var button = document.getElementById('music-btn'), panel = document.getElementById('music-panel'), slider = document.getElementById('music-vol'), all = document.getElementById('music-all');
+  function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function keep(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var on = read('cb-music') !== 'off', always = read('cb-music-always') === '1', volume = read('cb-music-volume') === null ? 60 : Math.max(0, Math.min(100, +read('cb-music-volume') || 0));
+  var quiet = QUIET.test(location.pathname), pressed = false, film = null, first = null;
+  var ctx, tune, source, gain, from = 0, since = 0;
+  box.hidden = false;
+
+  function wanted() { return on && !film && (always || pressed || !(quiet || (first && first.open))); }
+  function level() { var v = volume / 100; return v * v * 1.6; } // steps that sound even; 1 is the file as it is, at about 80
+  function show() { button.setAttribute('aria-pressed', String(!!source)); slider.value = volume; all.checked = always; }
+  function load() {
+    if (!tune) {
+      tune = fetch(FILE, { priority: 'low' }).then(function (r) { if (!r.ok) throw new Error('music ' + r.status); return r.arrayBuffer(); })
+        .then(function (data) { return new Promise(function (yes, no) { ctx.decodeAudioData(data, yes, no); }); });
+      tune.catch(function () { tune = null; });
+    }
+    return tune;
+  }
+  function place() { return source ? (from + ctx.currentTime - since) % SECONDS : from; }
+  function start() {
+    if (source) return;
+    if (!ctx) ctx = new Audio();
+    // Before the first tap resume() doesn't finish; the tap tries again.
+    ctx.resume().then(function () { if (wanted()) return load(); }).then(function (sound) {
+      if (!sound || source || !wanted()) return;
+      gain = ctx.createGain(); gain.gain.setValueAtTime(0, ctx.currentTime); gain.gain.linearRampToValueAtTime(level(), ctx.currentTime + 0.8);
+      source = ctx.createBufferSource(); source.buffer = sound; source.loop = true; source.loopStart = LEAD; source.loopEnd = LEAD + SECONDS;
+      source.connect(gain); gain.connect(ctx.destination); since = ctx.currentTime; source.start(0, LEAD + from); show();
+      if (document.hidden) ctx.suspend();
+    }).catch(function () {});
+  }
+  function stop() {
+    if (!source) return;
+    from = place(); gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setTargetAtTime(0, ctx.currentTime, 0.08); source.stop(ctx.currentTime + 0.5);
+    source = null; show();
+  }
+  function update() { if (wanted()) start(); else stop(); show(); }
+
+  function open(yes) { panel.hidden = !yes; button.setAttribute('aria-expanded', String(yes)); }
+  button.addEventListener('click', function () {
+    on = !source; if (on) pressed = true;
+    keep('cb-music', on ? 'on' : 'off'); update(); open(true);
+  });
+  function setVolume(v) {
+    volume = Math.max(0, Math.min(100, v)); keep('cb-music-volume', volume); slider.value = volume;
+    if (source) { gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setTargetAtTime(level(), ctx.currentTime, 0.05); }
+  }
+  slider.addEventListener('input', function () { setVolume(+slider.value); });
+  document.getElementById('music-less').addEventListener('click', function () { setVolume(volume - 10); });
+  document.getElementById('music-more').addEventListener('click', function () { setVolume(volume + 10); });
+  function setAlways(yes) { always = yes; keep('cb-music-always', yes ? '1' : '0'); if (!yes) pressed = false; update(); }
+  all.addEventListener('change', function () { setAlways(all.checked); });
+  window.cbMusic = { always: function (yes) { if (yes !== undefined) setAlways(yes); return always; } }; // for the Settings page
+  addEventListener('click', function (e) { if (!box.contains(e.target)) open(false); }, true);
+  addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { open(false); button.focus(); } });
+
+  // The first tap on the page starts it, unless that tap opens another page.
+  ['click', 'keydown'].forEach(function (ev) {
+    addEventListener(ev, function (e) {
+      if (e.target.closest && e.target.closest('a, #cb-music')) return;
+      if (source) { if (ctx.state !== 'running' && !document.hidden) ctx.resume(); } // stopped by a phone call
+      else if (wanted()) start();
+    }, true);
+  });
+  // Silent while the page is out of sight, and while a video with sound plays.
+  document.addEventListener('visibilitychange', function () { if (ctx && source) { if (document.hidden) ctx.suspend(); else ctx.resume(); } });
+  addEventListener('play', function (e) { if (e.target.tagName === 'VIDEO' && !e.target.muted) { film = e.target; update(); } }, true);
+  ['pause', 'ended'].forEach(function (ev) { addEventListener(ev, function (e) { if (film && e.target === film) { film = null; update(); } }, true); });
+  // The first puzzle of new visitors is in a box further down the page (src/welcome.html).
+  document.addEventListener('DOMContentLoaded', function () {
+    first = document.getElementById('first-puzzle');
+    if (first && window.MutationObserver) new MutationObserver(update).observe(first, { attributes: true, attributeFilter: ['open'] });
+  });
+  // The next page goes on where this one stopped.
+  try { from = (+sessionStorage.getItem('cb-music-at') || 0) % SECONDS; } catch (e) {}
+  addEventListener('pagehide', function () { try { sessionStorage.setItem('cb-music-at', place().toFixed(2)); } catch (e) {} });
+  show();
+  if (wanted()) start();
+})();
+</script>
+      <div class="nv-grp" id="nv-account">
+        <button class="nv-top nv-user" id="nv-user" aria-label="Account" aria-expanded="false"><span class="nv-face">👤<i class="nv-dot" id="nv-dot" hidden></i></span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/login?signup=1" id="nv-login" hidden><span class="ic">👋</span><span><b>Sign up free or log in</b><span class="d">Save your games and rating</span></span></a>
+          <button id="nv-colors-btn" aria-expanded="false"><span class="ic">🎨</span><span><b>Pieces and colours</b><span class="d">The pieces, the board, day or night</span></span></button>
+          <div id="nv-colors-dd" hidden></div>
+          <div id="nv-member" hidden>
+          <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
+          <a href="/friends"><span class="ic">👥</span><span><b>Friends</b><span class="d" id="ub-friends-d">Your friends and requests</span></span></a>
+          <a href="/stats"><span class="ic">📈</span><span><b>Stats and badges</b></span></a>
+          <div class="nv-chips"><a href="/stats" class="nv-chip" id="ub-rating" hidden></a><a href="/stats#goals" class="nv-chip" id="ub-streak" hidden></a></div>
+          <a href="/pro" id="ub-pro"><span class="ic">⭐</span><span><b id="ub-pro-t">Get Pro</b><span class="d" id="ub-pro-d">No daily limits</span></span></a>
+          <a href="/profile#invite"><span class="ic">🤝</span><span><b>Invite friends</b></span></a>
+          <a href="/settings"><span class="ic">⚙</span><span><b>Settings</b></span></a>
+          <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
+          </div>
+          <a href="#" class="install-app" hidden><span class="ic">📲</span><span><b>Install as an app</b></span></a>
+          <button id="ub-logout" hidden><span class="ic">🚪</span><span><b>Log out</b><span class="d" id="ub-logout-d" role="alert"></span></span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</nav>
+<script>
+(function () {
+  var nav = document.getElementById('cb-nav');
+  var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
+  // Which side of the site this page is on. Pages on no side, such as friends, keep the side the player was on last.
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database"],"play":["/playing","/board","/find-my-elo","/story","/quests","/legends","/ladder","/challenge","/bughouse","/play","/two-players","/clubs","/rooms","/tournaments","/holiday","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily"],"other":["/other","/stats","/report","/profile","/settings","/leaderboard","/leagues","/game-of-the-week","/gif","/puzzle-maker","/clock"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
+  // The board also opens games that belong to Training: a coach, a stop on the training map, an imported game.
+  if (path === '/board' && /[?&]review=/.test(q)) best = -1;
+  else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
+  else for (var id in SIDE_PAGES) SIDE_PAGES[id].forEach(function (p) {
+    var n = p === path + q ? 1e3 : here === p || here.indexOf(p + '/') === 0 ? p.length : 0;
+    if (n > best) { best = n; side = id; }
+  });
+  try { localStorage.setItem('cb-first-puzzle', '1'); } catch (e) {} // no longer new here: see src/first-puzzle.js
+  try { if (side) localStorage.setItem('cb-side', side); else side = localStorage.getItem('cb-side'); } catch (e) {}
+  var to = nav.querySelector('[data-to="' + side + '"]');
+  if (path === '/') nav.querySelector('.nv-switch').hidden = true; // the page itself is the choice
+  else if (to) { to.classList.add('on'); to.setAttribute('aria-current', 'true'); }
+  // Open and close the account menu.
+  var account = document.getElementById('nv-account');
+  function openMenu(on) {
+    if (!on && account.contains(document.activeElement)) document.getElementById('nv-user').focus(); // not lost inside the closed menu
+    account.classList.toggle('open', on); document.getElementById('nv-user').setAttribute('aria-expanded', on);
+  }
+  document.getElementById('nv-user').addEventListener('click', function () { openMenu(!account.classList.contains('open')); });
+  document.addEventListener('click', function (e) { if (!account.contains(e.target)) openMenu(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) openMenu(false); });
+  // Account: on the main page the app fills these in itself; elsewhere the menu does it.
+  function api(u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }); }
+  function setup(me) {
+    if (window.cbPlayer && window.cbPlayer(me.id)) { location.reload(); return; } // this page has read another player's progress (src/pwa-head.html)
+    document.getElementById('nv-member').hidden = document.getElementById('ub-logout').hidden = false;
+    document.getElementById('ub-name').textContent = me.username;
+    var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
+    document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
+    document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
+    document.getElementById('ub-admin').hidden = me.role !== 'admin';
+    // Friend requests are only mentioned here, inside the menu: no pop-ups and nothing on the bar.
+    if (me.friendRequests) friendsLine = me.friendRequests === 1 ? '1 friend request' : me.friendRequests + ' friend requests';
+    showNews(me.friendNews);
+    // On pages left open, look again every 2 minutes, and when you come back to the tab. Only for players with friends,
+    // because each look is a request (the free plan allows 100,000 a day). The friends page looks more often itself.
+    if (me.friendNews && me.friendNews.friends && path !== '/friends') {
+      setInterval(function () { if (!document.hidden) lookForNews(); }, 120000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - newsAt > 20000) lookForNews(); });
+    }
+    // No recovery code yet (accounts made before codes existed): suggest making one, at most once a week.
+    var later = 0; try { later = +localStorage.getItem('cb-rc-later') || 0; } catch (e) {}
+    if (me.recovery === false && Date.now() - later > 7 * 86400000 && !document.getElementById('rc-banner')) {
+      var bn = document.createElement('div'); bn.id = 'rc-banner';
+      bn.setAttribute('style', 'background:var(--warn-bg);border-bottom:1px solid var(--warn-line);color:var(--warn-ink);padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap');
+      bn.innerHTML = '<span>🔑 Make a <b>recovery code</b>, so you can get back into your account if you forget your password.</span>'
+        + '<button type="button" id="rc-make" style="font:inherit;font-weight:700;background:var(--go);color:var(--on-go);border:0;border-radius:8px;padding:5px 12px;cursor:pointer">Make one</button>'
+        + '<button type="button" id="rc-later" style="font:inherit;background:none;color:inherit;border:1px solid var(--warn-line);border-radius:8px;padding:5px 12px;cursor:pointer">Later</button>';
+      var nv = document.querySelector('nav.cb-nav, #cb-nav, header'); (nv && nv.parentNode === document.body ? nv : document.body.firstChild).insertAdjacentElement('afterend', bn);
+      document.getElementById('rc-make').onclick = makeRecovery;
+      document.getElementById('rc-later').onclick = function () { try { localStorage.setItem('cb-rc-later', String(Date.now())); } catch (e) {} bn.remove(); };
+    }
+    if (me.notice) showNotice(me.notice);
+  }
+  // A friend who wants to play: a small dot on the account button and a line in its menu. No pop-up, no sound.
+  var friendsLine = 'Your friends and requests', newsAt = Date.now();
+  function lookForNews() { newsAt = Date.now(); api('/api/friends/news').then(showNews).catch(function () {}); }
+  function showNews(n) {
+    if (!n) n = { waiting: [] };
+    var ready = n.ready && path !== '/play/' + n.ready.id ? n.ready : null, w = n.waiting;
+    var line = ready ? ready.name + ' is ready to play you' : w.length === 1 ? w[0] + ' wants to play' : w.length ? w.length + ' friends want to play' : '';
+    document.getElementById('ub-friends-d').textContent = line || friendsLine;
+    document.getElementById('nv-dot').hidden = !line;
+    document.getElementById('nv-user').setAttribute('aria-label', line ? 'Account: ' + line : 'Account');
+  }
+  window.cbFriends = function (line, news) { friendsLine = line; showNews(news); }; // the friends page keeps this up to date itself
+  // A short message for this player, such as "the problem you wrote about is fixed". It is shown once: it counts as
+  // seen when they close it, or after 10 seconds on screen.
+  function showNotice(n) {
+    var rc = document.getElementById('rc-banner'); if (rc) rc.remove(); // one bar at a time; that one comes back on the next page
+    var el = document.createElement('div'); el.id = 'cb-notice'; el.setAttribute('role', 'status');
+    el.setAttribute('style', 'background:var(--good-bg);border-bottom:1px solid var(--good-line);color:var(--good-ink);padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:12px;align-items:center;justify-content:center');
+    var tx = document.createElement('div'), t = document.createElement('b'), b = document.createElement('div');
+    tx.setAttribute('style', 'min-width:0;max-width:720px;overflow-wrap:anywhere');
+    t.textContent = (n.kind === 'fixed' ? '🎉 ' : n.kind === 'league' ? '🏆 ' : '') + n.title;
+    b.textContent = n.body || ''; b.setAttribute('style', 'font-size:13px;opacity:.85;white-space:pre-line');
+    tx.appendChild(t); tx.appendChild(b);
+    var x = document.createElement('button'); x.type = 'button'; x.textContent = 'OK'; x.setAttribute('aria-label', 'Close this message');
+    x.setAttribute('style', 'flex:none;font:inherit;background:none;color:inherit;border:1px solid var(--good-line);border-radius:8px;padding:5px 14px;cursor:pointer');
+    el.appendChild(tx); el.appendChild(x); nav.insertAdjacentElement('afterend', el);
+    var told = false;
+    function seen() {
+      if (told) return; told = true;
+      fetch('/api/notices/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', keepalive: true, body: JSON.stringify({ id: n.id }) }).catch(function () {});
+    }
+    x.onclick = function () { seen(); el.remove(); };
+    setTimeout(function () { if (document.visibilityState === 'visible') seen(); }, 10000);
+  }
+  window.cbNavReady = function (me) { setup(me); };
+  document.getElementById('ub-logout').addEventListener('click', function () {
+    var note = document.getElementById('ub-logout-d'); note.textContent = '';
+    api('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(function () {
+      try { localStorage.setItem('cb-logged-out', '1'); } catch (e) {}
+      location.href = '/login';
+    }, function () { note.textContent = 'That didn’t work: you are still logged in. Check your internet and try again.'; });
+  });
+  function showRecovery(code) {
+    var ov = document.createElement('dialog'); // closes with Escape and keeps the keyboard inside it
+    ov.setAttribute('aria-labelledby', 'rc-title');
+    ov.setAttribute('style', 'box-sizing:border-box;width:100%;max-width:none;height:100%;max-height:none;border:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px');
+    ov.innerHTML = '<div style="background:var(--panel);color:var(--text);border-radius:14px;padding:20px;max-width:420px;width:100%;font:15px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif">'
+      + '<h3 id="rc-title" style="margin:0 0 6px;font-size:19px">🧾 Your recovery code</h3>'
+      + '<p style="margin:0 0 10px">If you ever forget your password, use this code with your username on the log-in page ("Forgot password?"). <b>Write it down or take a photo</b>, and keep it private. It is shown only now.</p>'
+      + '<div id="rc-code" style="font:700 22px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;background:var(--bg);border-radius:10px;padding:12px;text-align:center;user-select:all">' + code + '</div>'
+      + '<div style="display:flex;gap:8px;margin-top:12px"><button type="button" id="rc-copy" style="flex:1;font:inherit;background:var(--panel2);color:inherit;border:1px solid var(--line);border-radius:8px;padding:9px;cursor:pointer">Copy</button>'
+      + '<button type="button" id="rc-done" style="flex:1;font:inherit;font-weight:700;background:var(--go);color:var(--on-go);border:0;border-radius:8px;padding:9px;cursor:pointer">I\'ve saved it</button></div></div>';
+    document.body.appendChild(ov); ov.showModal();
+    ov.addEventListener('close', function () { ov.remove(); });
+    document.getElementById('rc-copy').onclick = function () { try { navigator.clipboard.writeText(code); this.textContent = 'Copied ✓'; } catch (e) {} };
+    document.getElementById('rc-done').onclick = function () { ov.close(); };
+  }
+  function makeRecovery() {
+    var pw = prompt('To make a recovery code, type your password:'); if (!pw) return;
+    fetch('/api/recovery', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ password: pw }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) { alert(d.error || 'Could not make a code.'); return; }
+        var bn = document.getElementById('rc-banner'); if (bn) bn.remove();
+        showRecovery(d.code);
+      }); });
+  }
+  window.cbShowRecovery = showRecovery; // the Settings page makes codes too
+
+  // ---- 🎨 colours: site theme + board colours (the board list matches BOARD_THEMES in src/style.js)
+  var BOARDS = [['club','#d9bd93','#8a5638','Club'],['islands','#e3f5f1','#4fb0bf','Islands'],['deck','#f2d6a2','#8a4f2d','Ship deck'],['beach','#fdf1d6','#35a3b3','Beach'],['storm','#d5dcee','#6674a8','Storm'],['green','#eeeed2','#769656','Green'],['brown','#f0d9b5','#b58863','Brown'],['blue','#dee3e6','#8ca2ad','Blue'],['grey','#e3e3e3','#a3a3a3','Grey'],
+    ['purple','#ece4f7','#9f87c4','Purple'],['coral','#f6e4d8','#d58a6e','Coral'],['night','#a5adb8','#4f5966','Night'],['sand','#f3e6c4','#c9a46b','Sand'],
+    ['wood','#e9cc9e','#a5703f','Wood'],['ocean','#d8eaf4','#4f8db8','Ocean'],['mint','#e4f4ea','#6fae8f','Mint'],['rose','#f6dfe5','#c47a8e','Rose'],['contrast','#ffffff','#5e5e5e','High contrast']];
+  // The piece sets, as in PIECE_SETS in src/style.js.
+  var PIECES = [['cburnett','Classic'],['brass','Brass'],['islands','Islands'],['pirates','Pirates'],['reef','Reef'],['origami','Origami'],['merida','Merida'],['chessnut','Chessnut'],['fantasy','Fantasy'],['spatial','Spatial'],['celtic','Celtic'],['shapes','Shapes'],
+    ['papercut','Papercut'],['totoy','Totoy'],['firi','Firi'],['rhosgfx','Pixel art'],['kiwen-suwi','Kiwen Suwi']];
+  function readSet() { try { return JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}; } catch (e) { return {}; } }
+  function drawColors() {
+    var site = 'dark'; try { site = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
+    var board = readSet().theme || 'club';
+    var dd = document.getElementById('nv-colors-dd');
+    var pieces = readSet().pieces || 'cburnett', focus = dd.contains(document.activeElement) && document.activeElement.title;
+    dd.innerHTML = '<div class="clr-h">Pieces</div><div class="clr-sw clr-pc">'
+      + PIECES.map(function (p) { return '<button type="button" title="' + p[1] + '" aria-label="' + p[1] + ' pieces" aria-pressed="' + (pieces === p[0]) + '" data-pieces="' + p[0] + '" class="' + (pieces === p[0] ? 'on' : '') + '"><img src="/pieces/' + p[0] + '/wR.svg" width="40" height="40" alt=""></button>'; }).join('')
+      + '</div><div class="clr-h">Board</div><div class="clr-sw">'
+      + BOARDS.map(function (b) { return '<button type="button" title="' + b[3] + '" aria-label="' + b[3] + ' board" aria-pressed="' + (board === b[0]) + '" data-board="' + b[0] + '" class="' + (board === b[0] ? 'on' : '') + '"><i style="background:' + b[1] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[1] + '"></i></button>'; }).join('')
+      + '</div><div class="clr-h">Site</div><div class="clr-row">'
+      + [['dark', '🌙 Night'], ['light', '☀ Day'], ['auto', '📱 Auto']].map(function (o) { return '<button type="button" data-site="' + o[0] + '" class="' + (site === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
+      + '</div>';
+    if (focus) dd.querySelector('[title="' + focus + '"]').focus();
+  }
+  document.getElementById('nv-colors-btn').addEventListener('click', function () {
+    var dd = document.getElementById('nv-colors-dd'); dd.hidden = !dd.hidden; this.setAttribute('aria-expanded', !dd.hidden); drawColors();
+  });
+  document.getElementById('nv-colors-dd').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+    if (b.dataset.site) {
+      try { localStorage.setItem('cb-theme', b.dataset.site); } catch (er) {}
+      var t = b.dataset.site === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : b.dataset.site;
+      document.documentElement.setAttribute('data-theme', t);
+      var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#fdf8f4' : '#1d0e15');
+    }
+    if (b.dataset.pieces) {
+      var sp = readSet(); sp.pieces = b.dataset.pieces;
+      try { localStorage.setItem('rook-replay-settings', JSON.stringify(sp)); } catch (er) {}
+      window.dispatchEvent(new CustomEvent('cb-piece-set', { detail: b.dataset.pieces })); // src/style.js changes the pieces on the page
+    }
+    if (b.dataset.board) {
+      var st = readSet(); st.theme = b.dataset.board;
+      try { localStorage.setItem('rook-replay-settings', JSON.stringify(st)); } catch (er) {}
+      var bd = BOARDS.filter(function (x) { return x[0] === b.dataset.board; })[0];
+      document.documentElement.style.setProperty('--light', bd[1]); document.documentElement.style.setProperty('--dark', bd[2]);
+      window.dispatchEvent(new CustomEvent('cb-board-theme', { detail: b.dataset.board }));
+    }
+    drawColors();
+  });
+  // Settings has a button for this too.
+  window.cbPickPieces = function () { openMenu(true); drawColors(); document.getElementById('nv-colors-dd').hidden = false; document.getElementById('nv-colors-btn').setAttribute('aria-expanded', true); document.getElementById('nv-colors-btn').focus(); };
+  if (document.body.dataset.app === 'main') return;
+  api('/api/me').then(function (d) {
+    setup(d.user);
+    api('/api/rating').then(function (r) {
+      var el = document.getElementById('ub-rating'); el.hidden = false;
+      el.textContent = r.games ? r.rating + (r.provisional ? '?' : '') : 'Unrated';
+      el.title = r.games ? 'Your CheckBlitz rating against the bots' : 'Play a rated game against Stockfish to get a rating';
+    }).catch(function () {});
+    api('/api/progress?tz=' + new Date().getTimezoneOffset()).then(function (p) {
+      var el = document.getElementById('ub-streak'); el.hidden = false;
+      el.textContent = '🔥 ' + p.streak; el.classList.toggle('cold', !p.todayDone);
+      el.title = p.streak + '-day streak' + (p.todayDone ? '' : ', play today to keep it going');
+    }).catch(function () {});
+  }).catch(function (status) { if (status === 401) document.getElementById('nv-login').hidden = false; }); // not when the internet is away: they may be logged in
+})();
+</script>
+
+<main>
+  <h1>Play your past self</h1>
+  <p class="lead">A bot made from your own games. It opens like you did and plays at about the strength you had.</p>
+  <div class="selves" id="selves" role="radiogroup" aria-label="Which you do you want to play?" hidden></div>
+  <div class="box" id="bar" hidden>
+    <p id="habits" aria-live="polite"></p>
+    <a class="btn primary" id="play">Play</a>
+    <p class="muted small" id="from"></p>
+    <p class="small" id="met" hidden></p>
+  </div>
+  <div class="box" id="few" hidden>
+    <div id="dots" aria-hidden="true"></div>
+    <p id="need"></p>
+    <a class="btn primary" id="few-go" href="/board">Play a bot</a>
+    <p class="muted small" id="few-more"></p>
+  </div>
+  <div class="box" id="failed" hidden></div>
+  <p class="muted small">Games against your past self are not rated. <a href="/legends">All legends</a></p>
+</main>
+<script>(()=>{var C=["a","b","c","d","e","f","g","h"],z=["1","2","3","4","5","6","7","8"];var M=["white","black"],P=["pawn","knight","bishop","rook","queen","king"],wt=["a","h"],v=e=>"role"in e;var u=e=>e!==void 0,d=e=>e==="white"?"black":"white",x=e=>e>>3,g=e=>e&7,bt=(e,t)=>0<=e&&e<8&&0<=t&&t<8?e+8*t:void 0,O=e=>{switch(e){case"pawn":return"p";case"knight":return"n";case"bishop":return"b";case"rook":return"r";case"queen":return"q";case"king":return"k"}};function G(e){switch(e.toLowerCase()){case"p":return"pawn";case"n":return"knight";case"b":return"bishop";case"r":return"rook";case"q":return"queen";case"k":return"king";default:return}}function q(e){if(e.length===2)return bt(e.charCodeAt(0)-97,e.charCodeAt(1)-49)}var $=e=>C[g(e)]+z[x(e)],et=e=>{if(e[1]==="@"&&e.length===4){let t=G(e[0]),n=q(e.slice(2));if(t&&u(n))return{role:t,to:n}}else if(e.length===4||e.length===5){let t=q(e.slice(0,2)),n=q(e.slice(2,4)),r;if(e.length===5&&(r=G(e[4]),!r))return;if(u(t)&&u(n))return{from:t,to:n,promotion:r}}};var H=(e,t)=>e==="white"?t==="a"?2:6:t==="a"?58:62,V=(e,t)=>e==="white"?t==="a"?3:5:t==="a"?59:61;var U=class{unwrap(t,n){let r=this._chain(o=>k.ok(t?t(o):o),o=>n?k.ok(n(o)):k.err(o));if(r.isErr)throw r.error;return r.value}map(t,n){return this._chain(r=>k.ok(t(r)),r=>k.err(n?n(r):r))}chain(t,n){return this._chain(t,n??(r=>k.err(r)))}},nt=class extends U{constructor(t){super(),this.value=t,this.isOk=!0,this.isErr=!1}_chain(t,n){return t(this.value)}},rt=class extends U{constructor(t){super(),this.error=t,this.isOk=!1,this.isErr=!0}_chain(t,n){return n(this.error)}},k;(function(e){function t(o){return new nt(o)}e.ok=t;function n(o){return new rt(o||new Error)}e.err=n;function r(o){if(Array.isArray(o)){let i=[];for(let h=0;h<o.length;h++){let l=o[h];if(l.isErr)return l;i.push(l.value)}return e.ok(i)}let s={},c=Object.keys(o);for(let i=0;i<c.length;i++){let h=o[c[i]];if(h.isErr)return h;s[c[i]]=h.value}return e.ok(s)}e.all=r})(k||(k={}));var xt=e=>(e=e-(e>>>1&1431655765),e=(e&858993459)+(e>>>2&858993459),Math.imul(e+(e>>>4)&252645135,16843009)>>24),ot=e=>(e=e>>>8&16711935|(e&16711935)<<8,e>>>16&65535|(e&65535)<<16),Mt=e=>(e=e>>>1&1431655765|(e&1431655765)<<1,e=e>>>2&858993459|(e&858993459)<<2,e=e>>>4&252645135|(e&252645135)<<4,ot(e)),a=class e{constructor(t,n){this.lo=t|0,this.hi=n|0}static fromSquare(t){return t>=32?new e(0,1<<t-32):new e(1<<t,0)}static fromRank(t){return new e(255,0).shl64(8*t)}static fromFile(t){return new e(16843009<<t,16843009<<t)}static empty(){return new e(0,0)}static full(){return new e(4294967295,4294967295)}static corners(){return new e(129,2164260864)}static center(){return new e(402653184,24)}static backranks(){return new e(255,4278190080)}static backrank(t){return t==="white"?new e(255,0):new e(0,4278190080)}static lightSquares(){return new e(1437226410,1437226410)}static darkSquares(){return new e(2857740885,2857740885)}complement(){return new e(~this.lo,~this.hi)}xor(t){return new e(this.lo^t.lo,this.hi^t.hi)}union(t){return new e(this.lo|t.lo,this.hi|t.hi)}intersect(t){return new e(this.lo&t.lo,this.hi&t.hi)}diff(t){return new e(this.lo&~t.lo,this.hi&~t.hi)}intersects(t){return this.intersect(t).nonEmpty()}isDisjoint(t){return this.intersect(t).isEmpty()}supersetOf(t){return t.diff(this).isEmpty()}subsetOf(t){return this.diff(t).isEmpty()}shr64(t){return t>=64?e.empty():t>=32?new e(this.hi>>>t-32,0):t>0?new e(this.lo>>>t^this.hi<<32-t,this.hi>>>t):this}shl64(t){return t>=64?e.empty():t>=32?new e(0,this.lo<<t-32):t>0?new e(this.lo<<t,this.hi<<t^this.lo>>>32-t):this}bswap64(){return new e(ot(this.hi),ot(this.lo))}rbit64(){return new e(Mt(this.hi),Mt(this.lo))}minus64(t){let n=this.lo-t.lo,r=(n&t.lo&1)+(t.lo>>>1)+(n>>>1)>>>31;return new e(n,this.hi-(t.hi+r))}equals(t){return this.lo===t.lo&&this.hi===t.hi}size(){return xt(this.lo)+xt(this.hi)}isEmpty(){return this.lo===0&&this.hi===0}nonEmpty(){return this.lo!==0||this.hi!==0}has(t){return(t>=32?this.hi&1<<t-32:this.lo&1<<t)!==0}set(t,n){return n?this.with(t):this.without(t)}with(t){return t>=32?new e(this.lo,this.hi|1<<t-32):new e(this.lo|1<<t,this.hi)}without(t){return t>=32?new e(this.lo,this.hi&~(1<<t-32)):new e(this.lo&~(1<<t),this.hi)}toggle(t){return t>=32?new e(this.lo,this.hi^1<<t-32):new e(this.lo^1<<t,this.hi)}last(){if(this.hi!==0)return 63-Math.clz32(this.hi);if(this.lo!==0)return 31-Math.clz32(this.lo)}first(){if(this.lo!==0)return 31-Math.clz32(this.lo&-this.lo);if(this.hi!==0)return 63-Math.clz32(this.hi&-this.hi)}withoutFirst(){return this.lo!==0?new e(this.lo&this.lo-1,this.hi):new e(0,this.hi&this.hi-1)}moreThanOne(){return this.hi!==0&&this.lo!==0||(this.lo&this.lo-1)!==0||(this.hi&this.hi-1)!==0}singleSquare(){return this.moreThanOne()?void 0:this.last()}*[Symbol.iterator](){let t=this.lo,n=this.hi;for(;t!==0;){let r=31-Math.clz32(t&-t);t^=1<<r,yield r}for(;n!==0;){let r=31-Math.clz32(n&-n);n^=1<<r,yield 32+r}}*reversed(){let t=this.lo,n=this.hi;for(;n!==0;){let r=31-Math.clz32(n);n^=1<<r,yield 32+r}for(;t!==0;){let r=31-Math.clz32(t);t^=1<<r,yield r}}};var j=(e,t)=>{let n=a.empty();for(let r of t){let o=e+r;0<=o&&o<64&&Math.abs(g(e)-g(o))<=2&&(n=n.with(o))}return n},y=e=>{let t=[];for(let n=0;n<64;n++)t[n]=e(n);return t},Nt=y(e=>j(e,[-9,-8,-7,-1,1,7,8,9])),It=y(e=>j(e,[-17,-15,-10,-6,6,10,15,17])),qt={white:y(e=>j(e,[7,9])),black:y(e=>j(e,[-7,-9]))},K=e=>Nt[e],_=e=>It[e],D=(e,t)=>qt[e][t],it=y(e=>a.fromFile(g(e)).without(e)),st=y(e=>a.fromRank(x(e)).without(e)),at=y(e=>{let t=new a(134480385,2151686160),n=8*(x(e)-g(e));return(n>=0?t.shl64(n):t.shr64(-n)).without(e)}),ct=y(e=>{let t=new a(270549120,16909320),n=8*(x(e)+g(e)-7);return(n>=0?t.shl64(n):t.shr64(-n)).without(e)}),ht=(e,t,n)=>{let r=t.intersect(n),o=r.minus64(a.fromSquare(e)),s=r.bswap64().minus64(a.fromSquare(56^e));return o.xor(s.bswap64()).intersect(t)},$t=(e,t)=>{let n=st[e],r=n.intersect(t),o=r.minus64(a.fromSquare(e)),s=r.rbit64().minus64(a.fromSquare(63-e));return o.xor(s.rbit64()).intersect(n)},T=(e,t)=>ht(e,at[e],t).xor(ht(e,ct[e],t)),L=(e,t)=>ht(e,it[e],t).xor($t(e,t)),Y=(e,t)=>T(e,t).xor(L(e,t));var lt=(e,t)=>{let n=a.fromSquare(t);return st[e].intersects(n)?st[e].with(e):ct[e].intersects(n)?ct[e].with(e):at[e].intersects(n)?at[e].with(e):it[e].intersects(n)?it[e].with(e):a.empty()},N=(e,t)=>lt(e,t).intersect(a.full().shl64(e).xor(a.full().shl64(t))).withoutFirst();var Q=class e{constructor(){}static default(){let t=new e;return t.reset(),t}reset(){this.occupied=new a(65535,4294901760),this.promoted=a.empty(),this.white=new a(65535,0),this.black=new a(0,4294901760),this.pawn=new a(65280,16711680),this.knight=new a(66,1107296256),this.bishop=new a(36,603979776),this.rook=new a(129,2164260864),this.queen=new a(8,134217728),this.king=new a(16,268435456)}static empty(){let t=new e;return t.clear(),t}clear(){this.occupied=a.empty(),this.promoted=a.empty();for(let t of M)this[t]=a.empty();for(let t of P)this[t]=a.empty()}clone(){let t=new e;t.occupied=this.occupied,t.promoted=this.promoted;for(let n of M)t[n]=this[n];for(let n of P)t[n]=this[n];return t}getColor(t){if(this.white.has(t))return"white";if(this.black.has(t))return"black"}getRole(t){for(let n of P)if(this[n].has(t))return n}get(t){let n=this.getColor(t);if(!n)return;let r=this.getRole(t),o=this.promoted.has(t);return{color:n,role:r,promoted:o}}take(t){let n=this.get(t);return n&&(this.occupied=this.occupied.without(t),this[n.color]=this[n.color].without(t),this[n.role]=this[n.role].without(t),n.promoted&&(this.promoted=this.promoted.without(t))),n}set(t,n){let r=this.take(t);return this.occupied=this.occupied.with(t),this[n.color]=this[n.color].with(t),this[n.role]=this[n.role].with(t),n.promoted&&(this.promoted=this.promoted.with(t)),r}has(t){return this.occupied.has(t)}*[Symbol.iterator](){for(let t of this.occupied)yield[t,this.get(t)]}pieces(t,n){return this[t].intersect(this[n])}rooksAndQueens(){return this.rook.union(this.queen)}bishopsAndQueens(){return this.bishop.union(this.queen)}steppers(){return this.knight.union(this.pawn).union(this.king)}sliders(){return this.bishop.union(this.rook).union(this.queen)}kingOf(t){return this.pieces(t,"king").singleSquare()}};var S;(function(e){e.Empty="ERR_EMPTY",e.OppositeCheck="ERR_OPPOSITE_CHECK",e.PawnsOnBackrank="ERR_PAWNS_ON_BACKRANK",e.Kings="ERR_KINGS",e.Variant="ERR_VARIANT"})(S||(S={}));var E=class extends Error{},_t=(e,t,n,r)=>n[t].intersect(L(e,r).intersect(n.rooksAndQueens()).union(T(e,r).intersect(n.bishopsAndQueens())).union(_(e).intersect(n.knight)).union(K(e).intersect(n.king)).union(D(d(t),e).intersect(n.pawn))),W=class e{constructor(){}static default(){let t=new e;return t.castlingRights=a.corners(),t.rook={white:{a:0,h:7},black:{a:56,h:63}},t.path={white:{a:new a(14,0),h:new a(96,0)},black:{a:new a(0,234881024),h:new a(0,1610612736)}},t}static empty(){let t=new e;return t.castlingRights=a.empty(),t.rook={white:{a:void 0,h:void 0},black:{a:void 0,h:void 0}},t.path={white:{a:a.empty(),h:a.empty()},black:{a:a.empty(),h:a.empty()}},t}clone(){let t=new e;return t.castlingRights=this.castlingRights,t.rook={white:{a:this.rook.white.a,h:this.rook.white.h},black:{a:this.rook.black.a,h:this.rook.black.h}},t.path={white:{a:this.path.white.a,h:this.path.white.h},black:{a:this.path.black.a,h:this.path.black.h}},t}add(t,n,r,o){let s=H(t,n),c=V(t,n);this.castlingRights=this.castlingRights.with(o),this.rook[t][n]=o,this.path[t][n]=N(o,c).with(c).union(N(r,s).with(s)).without(r).without(o)}static fromSetup(t){let n=e.empty(),r=t.castlingRights.intersect(t.board.rook);for(let o of M){let s=a.backrank(o),c=t.board.kingOf(o);if(!u(c)||!s.has(c))continue;let i=r.intersect(t.board[o]).intersect(s),h=i.first();u(h)&&h<c&&n.add(o,"a",c,h);let l=i.last();u(l)&&c<l&&n.add(o,"h",c,l)}return n}discardRook(t){if(this.castlingRights.has(t)){this.castlingRights=this.castlingRights.without(t);for(let n of M)for(let r of wt)this.rook[n][r]===t&&(this.rook[n][r]=void 0)}}discardColor(t){this.castlingRights=this.castlingRights.diff(a.backrank(t)),this.rook[t].a=void 0,this.rook[t].h=void 0}},ut=class{constructor(t){this.rules=t}reset(){this.board=Q.default(),this.pockets=void 0,this.turn="white",this.castles=W.default(),this.epSquare=void 0,this.remainingChecks=void 0,this.halfmoves=0,this.fullmoves=1}setupUnchecked(t){this.board=t.board.clone(),this.board.promoted=a.empty(),this.pockets=void 0,this.turn=t.turn,this.castles=W.fromSetup(t),this.epSquare=Dt(this,t.epSquare),this.remainingChecks=void 0,this.halfmoves=t.halfmoves,this.fullmoves=t.fullmoves}kingAttackers(t,n,r){return _t(t,n,this.board,r)}playCaptureAt(t,n){this.halfmoves=0,n.role==="rook"&&this.castles.discardRook(t),this.pockets&&this.pockets[d(n.color)][n.promoted?"pawn":n.role]++}ctx(){let t=this.isVariantEnd(),n=this.board.kingOf(this.turn);if(!u(n))return{king:n,blockers:a.empty(),checkers:a.empty(),variantEnd:t,mustCapture:!1};let r=L(n,a.empty()).intersect(this.board.rooksAndQueens()).union(T(n,a.empty()).intersect(this.board.bishopsAndQueens())).intersect(this.board[d(this.turn)]),o=a.empty();for(let c of r){let i=N(n,c).intersect(this.board.occupied);i.moreThanOne()||(o=o.union(i))}let s=this.kingAttackers(n,d(this.turn),this.board.occupied);return{king:n,blockers:o,checkers:s,variantEnd:t,mustCapture:!1}}clone(){var t,n;let r=new this.constructor;return r.board=this.board.clone(),r.pockets=(t=this.pockets)===null||t===void 0?void 0:t.clone(),r.turn=this.turn,r.castles=this.castles.clone(),r.epSquare=this.epSquare,r.remainingChecks=(n=this.remainingChecks)===null||n===void 0?void 0:n.clone(),r.halfmoves=this.halfmoves,r.fullmoves=this.fullmoves,r}validate(){if(this.board.occupied.isEmpty())return k.err(new E(S.Empty));if(this.board.king.size()!==2)return k.err(new E(S.Kings));if(!u(this.board.kingOf(this.turn)))return k.err(new E(S.Kings));let t=this.board.kingOf(d(this.turn));return u(t)?this.kingAttackers(t,this.turn,this.board.occupied).nonEmpty()?k.err(new E(S.OppositeCheck)):a.backranks().intersects(this.board.pawn)?k.err(new E(S.PawnsOnBackrank)):k.ok(void 0):k.err(new E(S.Kings))}dropDests(t){return a.empty()}dests(t,n){if(n=n||this.ctx(),n.variantEnd)return a.empty();let r=this.board.get(t);if(!r||r.color!==this.turn)return a.empty();let o,s;if(r.role==="pawn"){o=D(this.turn,t).intersect(this.board[d(this.turn)]);let c=this.turn==="white"?8:-8,i=t+c;if(0<=i&&i<64&&!this.board.occupied.has(i)){o=o.with(i);let h=this.turn==="white"?t<16:t>=48,l=i+c;h&&!this.board.occupied.has(l)&&(o=o.with(l))}u(this.epSquare)&&Bt(this,t,n)&&(s=a.fromSquare(this.epSquare))}else r.role==="bishop"?o=T(t,this.board.occupied):r.role==="knight"?o=_(t):r.role==="rook"?o=L(t,this.board.occupied):r.role==="queen"?o=Y(t,this.board.occupied):o=K(t);if(o=o.diff(this.board[this.turn]),u(n.king)){if(r.role==="king"){let c=this.board.occupied.without(t);for(let i of o)this.kingAttackers(i,d(this.turn),c).nonEmpty()&&(o=o.without(i));return o.union(yt(this,"a",n)).union(yt(this,"h",n))}if(n.checkers.nonEmpty()){let c=n.checkers.singleSquare();if(!u(c))return a.empty();o=o.intersect(N(c,n.king).with(c))}n.blockers.has(t)&&(o=o.intersect(lt(t,n.king)))}return s&&(o=o.union(s)),o}isVariantEnd(){return!1}variantOutcome(t){}hasInsufficientMaterial(t){return this.board[t].intersect(this.board.pawn.union(this.board.rooksAndQueens())).nonEmpty()?!1:this.board[t].intersects(this.board.knight)?this.board[t].size()<=2&&this.board[d(t)].diff(this.board.king).diff(this.board.queen).isEmpty():this.board[t].intersects(this.board.bishop)?(!this.board.bishop.intersects(a.darkSquares())||!this.board.bishop.intersects(a.lightSquares()))&&this.board.pawn.isEmpty()&&this.board.knight.isEmpty():!0}toSetup(){var t,n;return{board:this.board.clone(),pockets:(t=this.pockets)===null||t===void 0?void 0:t.clone(),turn:this.turn,castlingRights:this.castles.castlingRights,epSquare:Ft(this),remainingChecks:(n=this.remainingChecks)===null||n===void 0?void 0:n.clone(),halfmoves:Math.min(this.halfmoves,150),fullmoves:Math.min(Math.max(this.fullmoves,1),9999)}}isInsufficientMaterial(){return M.every(t=>this.hasInsufficientMaterial(t))}hasDests(t){t=t||this.ctx();for(let n of this.board[this.turn])if(this.dests(n,t).nonEmpty())return!0;return this.dropDests(t).nonEmpty()}isLegal(t,n){if(v(t))return!this.pockets||this.pockets[this.turn][t.role]<=0||t.role==="pawn"&&a.backranks().has(t.to)?!1:this.dropDests(n).has(t.to);{if(t.promotion==="pawn"||t.promotion==="king"&&this.rules!=="antichess"||!!t.promotion!==(this.board.pawn.has(t.from)&&a.backranks().has(t.to)))return!1;let r=this.dests(t.from,n);return r.has(t.to)||r.has(ft(this,t).to)}}isCheck(){let t=this.board.kingOf(this.turn);return u(t)&&this.kingAttackers(t,d(this.turn),this.board.occupied).nonEmpty()}isEnd(t){return(t?t.variantEnd:this.isVariantEnd())?!0:this.isInsufficientMaterial()||!this.hasDests(t)}isCheckmate(t){return t=t||this.ctx(),!t.variantEnd&&t.checkers.nonEmpty()&&!this.hasDests(t)}isStalemate(t){return t=t||this.ctx(),!t.variantEnd&&t.checkers.isEmpty()&&!this.hasDests(t)}outcome(t){let n=this.variantOutcome(t);return n||(t=t||this.ctx(),this.isCheckmate(t)?{winner:d(this.turn)}:this.isInsufficientMaterial()||this.isStalemate(t)?{winner:void 0}:void 0)}allDests(t){t=t||this.ctx();let n=new Map;if(t.variantEnd)return n;for(let r of this.board[this.turn])n.set(r,this.dests(r,t));return n}play(t){let n=this.turn,r=this.epSquare,o=St(this,t);if(this.epSquare=void 0,this.halfmoves+=1,n==="black"&&(this.fullmoves+=1),this.turn=d(n),v(t))this.board.set(t.to,{role:t.role,color:n}),this.pockets&&this.pockets[n][t.role]--,t.role==="pawn"&&(this.halfmoves=0);else{let s=this.board.take(t.from);if(!s)return;let c;if(s.role==="pawn"){this.halfmoves=0,t.to===r&&(c=this.board.take(t.to+(n==="white"?-8:8)));let i=t.from-t.to;Math.abs(i)===16&&8<=t.from&&t.from<=55&&(this.epSquare=t.from+t.to>>1),t.promotion&&(s.role=t.promotion,s.promoted=!!this.pockets)}else if(s.role==="rook")this.castles.discardRook(t.from);else if(s.role==="king"){if(o){let i=this.castles.rook[n][o];if(u(i)){let h=this.board.take(i);this.board.set(H(n,o),s),h&&this.board.set(V(n,o),h)}}this.castles.discardColor(n)}if(!o){let i=this.board.set(t.to,s)||c;i&&this.playCaptureAt(t.to,i)}}this.remainingChecks&&this.isCheck()&&(this.remainingChecks[n]=Math.max(this.remainingChecks[n]-1,0))}},F=class extends ut{constructor(){super("chess")}static default(){let t=new this;return t.reset(),t}static fromSetup(t){let n=new this;return n.setupUnchecked(t),n.validate().map(r=>n)}clone(){return super.clone()}},Dt=(e,t)=>{if(!u(t))return;let n=e.turn==="white"?5:2,r=e.turn==="white"?8:-8;if(x(t)!==n||e.board.occupied.has(t)||e.board.occupied.has(t+r))return;let o=t-r;if(!(!e.board.pawn.has(o)||!e.board[d(e.turn)].has(o)))return t},Ft=e=>{if(!u(e.epSquare))return;let t=e.ctx(),r=e.board.pieces(e.turn,"pawn").intersect(D(d(e.turn),e.epSquare));for(let o of r)if(e.dests(o,t).has(e.epSquare))return e.epSquare},Bt=(e,t,n)=>{if(!u(e.epSquare)||!D(e.turn,t).has(e.epSquare))return!1;if(!u(n.king))return!0;let r=e.turn==="white"?8:-8,o=e.epSquare-r;return e.kingAttackers(n.king,d(e.turn),e.board.occupied.toggle(t).toggle(o).with(e.epSquare)).without(o).isEmpty()},yt=(e,t,n)=>{if(!u(n.king)||n.checkers.nonEmpty())return a.empty();let r=e.castles.rook[e.turn][t];if(!u(r))return a.empty();if(e.castles.path[e.turn][t].intersects(e.board.occupied))return a.empty();let o=H(e.turn,t),s=N(n.king,o),c=e.board.occupied.without(n.king);for(let l of s)if(e.kingAttackers(l,d(e.turn),c).nonEmpty())return a.empty();let i=V(e.turn,t),h=e.board.occupied.toggle(n.king).toggle(r).toggle(i);return e.kingAttackers(o,d(e.turn),h).nonEmpty()?a.empty():a.fromSquare(r)};var St=(e,t)=>{if(v(t))return;let n=t.to-t.from;if(!(Math.abs(n)!==2&&!e.board[e.turn].has(t.to))&&e.board.king.has(t.from))return n>0?"h":"a"},ft=(e,t)=>{let n=St(e,t);if(!n)return t;let r=e.castles.rook[e.turn][n];return{from:t.from,to:u(r)?r:t.to}};var zt=(e,t)=>{let n="";if(v(t))t.role!=="pawn"&&(n=O(t.role).toUpperCase()),n+="@"+$(t.to);else{let r=e.board.getRole(t.from);if(!r)return"--";if(r==="king"&&(e.board[e.turn].has(t.to)||Math.abs(t.to-t.from)===2))n=t.to>t.from?"O-O":"O-O-O";else{let o=e.board.occupied.has(t.to)||r==="pawn"&&g(t.from)!==g(t.to);if(r!=="pawn"){n=O(r).toUpperCase();let s;if(r==="king"?s=K(t.to).intersect(e.board.king):r==="queen"?s=Y(t.to,e.board.occupied).intersect(e.board.queen):r==="rook"?s=L(t.to,e.board.occupied).intersect(e.board.rook):r==="bishop"?s=T(t.to,e.board.occupied).intersect(e.board.bishop):s=_(t.to).intersect(e.board.knight),s=s.intersect(e.board[e.turn]).without(t.from),s.nonEmpty()){let c=e.ctx();for(let i of s)e.dests(i,c).has(t.to)||(s=s.without(i));if(s.nonEmpty()){let i=!1,h=s.intersects(a.fromRank(x(t.from)));s.intersects(a.fromFile(g(t.from)))?i=!0:h=!0,h&&(n+=C[g(t.from)]),i&&(n+=z[x(t.from)])}}}else o&&(n=C[g(t.from)]);o&&(n+="x"),n+=$(t.to),t.promotion&&(n+="="+O(t.promotion).toUpperCase())}}return n},Gt=(e,t)=>{var n;let r=zt(e,t);return e.play(t),!((n=e.outcome())===null||n===void 0)&&n.winner?r+"#":e.isCheck()?r+"+":r};var Et=(e,t)=>Gt(e.clone(),t);var Ht="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR",Vt=Ht+" w KQkq -",Ue=Vt+" 0 1",Ut="8/8/8/8/8/8/8/8",jt=Ut+" w - -",je=jt+" 0 1",At;(function(e){e.Fen="ERR_FEN",e.Board="ERR_BOARD",e.Pockets="ERR_POCKETS",e.Turn="ERR_TURN",e.Castling="ERR_CASTLING",e.EpSquare="ERR_EP_SQUARE",e.RemainingChecks="ERR_REMAINING_CHECKS",e.Halfmoves="ERR_HALFMOVES",e.Fullmoves="ERR_FULLMOVES"})(At||(At={}));var Yt=e=>{let t=O(e.role);return e.color==="white"&&(t=t.toUpperCase()),e.promoted&&(t+="~"),t},Qt=e=>{let t="",n=0;for(let r=7;r>=0;r--)for(let o=0;o<8;o++){let s=o+r*8,c=e.get(s);c?(n>0&&(t+=n,n=0),t+=Yt(c)):n++,o===7&&(n>0&&(t+=n,n=0),r!==0&&(t+="/"))}return t},Rt=e=>P.map(t=>O(t).repeat(e[t])).join(""),Wt=e=>Rt(e.white).toUpperCase()+Rt(e.black),Jt=(e,t)=>{let n="";for(let r of M){let o=a.backrank(r),s=e.kingOf(r);u(s)&&!o.has(s)&&(s=void 0);let c=e.pieces(r,"rook").intersect(o);for(let i of t.intersect(o).reversed())if(i===c.first()&&u(s)&&i<s)n+=r==="white"?"Q":"q";else if(i===c.last()&&u(s)&&s<i)n+=r==="white"?"K":"k";else{let h=C[g(i)];n+=r==="white"?h.toUpperCase():h}}return n||"-"},Xt=e=>`${e.white}+${e.black}`,Ct=(e,t)=>[Qt(e.board)+(e.pockets?`[${Wt(e.pockets)}]`:""),e.turn[0],Jt(e.board,e.castlingRights),u(e.epSquare)?$(e.epSquare):"-",...e.remainingChecks?[Xt(e.remainingChecks)]:[],...t?.epd?[]:[Math.max(0,Math.min(e.halfmoves,9999)),Math.max(1,Math.min(e.fullmoves,9999))]].join(" ");var w=Array.from({length:28},(e,t)=>100+100*t);var Zt=12;var J=[[100,755],[400,980],[815,1290],[995,1425],[1170,1555],[1340,1680],[1500,1795],[1655,1905],[1800,2015],[1995,2165],[2215,2355],[2375,2530],[2800,2990]];function te(e){let t=1;for(;t<J.length-1&&e>J[t][0];)t++;let[n,r]=J[t-1],[o,s]=J[t];return r+(s-r)*(e-n)/(o-n)}var ee=[-3.648,-.369,-.463,-.777,.124,.049,-.349,-3.729,-2.64,2.374,-.535],ne=.6,re=200,oe={mean:1100,sd:1e3},ie=800,se=e=>{let t=(te(e)-1500)/1e3,n=ee;return{s:Math.exp(n[0]+n[1]*t+n[2]*t*t),c:Math.exp(n[3]+n[4]*t),other:n[5]+n[6]*t,clear:Math.exp(n[9]+n[10]*t),slip:1/(1+Math.exp(-(n[7]+n[8]*t)))}},We=w.map(se);var vt=e=>({v:1,start:e,ll:w.map(()=>0),n:0,lv:0,k:0}),ae=e=>e.k?e.lv/e.k:null;var pt=e=>!!e&&e.v===1&&Array.isArray(e.ll)&&e.ll.length===w.length&&e.ll.every(Number.isFinite)&&[e.n,e.lv,e.k].every(Number.isFinite);function Ot(e,t=oe,n=Zt){let r=e.filter(f=>pt(f.find)).slice(-n),o=w.map(f=>-.5*((f-t.mean)/t.sd)**2);for(let f of r){let p=ae(f.find),b={win:1,draw:.5,loss:0}[f.result];o=o.map((R,kt)=>{let gt=p===null?.5:1/(1+Math.pow(10,(p-w[kt])/ie));return R+ne*f.find.ll[kt]+(b===void 0||p===null?0:b*Math.log(gt)+(1-b)*Math.log(1-gt))})}let s=Math.max(...o),c=o.map(f=>Math.exp(f-s)),i=w.map(f=>w.reduce((p,b,R)=>p+c[R]*Math.exp(-.5*((f-b)/re)**2),0)),h=i.reduce((f,p)=>f+p,0),l=w.reduce((f,p,b)=>f+p*i[b],0)/h,A=Math.sqrt(w.reduce((f,p,b)=>f+(p-l)**2*i[b],0)/h),I=f=>{let p=0;for(let b=0;b<i.length;b++){let R=i[b]/h;if(p+R>=f)return w[b]-50+100*(f-p)/R;p+=R}return w[w.length-1]},tt=(f,p)=>Math.max(w[0],Math.min(w[w.length-1],Math.round(f/p)*p));return{elo:tt(l,10),lo:tt(I(.1),50),hi:tt(I(.9),50),sd:A,games:r.filter(f=>f.result).length}}var ce=[[100,100],[400,420],[1e3,1220],[1600,2070],[2200,2700]],en=[...ce.slice(0,-1),[1900,2385],[2200,2460],[2800,2900]];var dt=e=>Ct(e.toSetup()).split(" ").slice(0,3).join(" ");var X=5,he=30;var Tt=[100,2400],le={start:{name:"When you started",bot:"You, when you started"},half:{name:"Halfway",bot:"You, halfway to today"},now:{name:"You today",bot:"You, today"}};function ue(e){let t=e.filter(i=>i.level),n=t.filter(i=>!i.aided),r=n.length>=3?n:t;if(!r.length)return 800;let o=r.reduce((i,h)=>i+Math.min(1400,h.level),0)/r.length,s=r.map(i=>({result:i.result,find:pt(i.find)?i.find:{...vt(i.level),lv:i.level,k:1}})),{elo:c}=Ot(s,{mean:o,sd:400},s.length);return Math.max(Tt[0],Math.min(Tt[1],Math.round(c/100)*100))}function fe(e){let t=new Map;for(let n of e){let r=F.default();for(let o of n.moves.split(" ").slice(0,he)){let s=et(o),c=s&&ft(r,s);if(!c||!r.isLegal(c))break;if(r.turn===n.color){let i=dt(r),h=Et(r,c),l=t.get(i)||t.set(i,{}).get(i);l[h]=(l[h]||0)+1}r.play(c)}}return t}function Z(e,t){let n=F.default();for(let o of t)n.play(et(o));let r=e.get(dt(n));return r?Object.entries(r).sort((o,s)=>s[1]-o[1])[0][0]:null}var pe=e=>({...e,...le[e.who],level:ue(e.games),book:fe(e.games)});function Lt(e,t,n="en-GB"){let r=new Date(e),o=new Date(t),s=(h,l)=>h.toLocaleDateString(n,l),c={day:"numeric",month:"long",year:"numeric"},i=s(o,c);return s(r,c)===i?i:r.getFullYear()!==o.getFullYear()?`${s(r,c)} to ${i}`:`${s(r,r.getMonth()===o.getMonth()?{day:"numeric"}:{day:"numeric",month:"long"})} to ${i}`}async function Pt(){let e=await fetch("/api/past-self",{credentials:"same-origin"});if(e.status===401)return{member:!1,games:0,selves:[],met:{}};if(!e.ok)throw new Error("Something went wrong on the server.");let t=await e.json();return{member:!0,games:t.games,met:t.met,selves:t.selves.map(pe)}}var de='<path d="M9 39h27v-3H9zM12 36v-4h21v4zM11 14V9h4v2h5V9h5v2h5V9h4v5" stroke-linecap="butt"/><path d="M34 14l-3 3H14l-3-3"/><path d="M31 17v12.500H14V17" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M31 29.500l1.500 2.500h-20l1.500-2.500"/><path d="M11 14h23" fill="none" stroke-linejoin="miter"/>',me={start:["#e6d3b0","#c7a97c","#ad8c60","#ead9b9","#5b4128",-5,2.2],half:["#efe2ca","#b08a72","#8d6653","#f3e6d0","#40281f",3,2.65],now:["#fbf3e6","#7c2440","#571a2f","#ffffff","#1d0e15",0,3.1]};function mt(e,t){let[n,r,o,s,c,i,h]=me[e];return`<svg class="ps-pic" viewBox="0 0 200 200"${t?` width="${t}" height="${t}"`:""} aria-hidden="true"><g transform="rotate(${i} 100 100)"><rect x="20" y="10" width="160" height="180" rx="4" fill="${n}"/><path d="M32 22h136v134H32z" fill="${r}"/><path d="M32 128h136v28H32z" fill="${o}"/><g transform="translate(${100-22.5*h} ${148-39*h}) scale(${h})" fill="${s}" stroke="${c}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${de}</g></g></svg>`}var m=e=>document.getElementById(e),B=(e,t)=>`${e} ${t}${e===1?"":"s"}`;function ke(e){let t=Z(e.book,[]),n=Z(e.book,["e2e4"]),r=Z(e.book,["d2d4"]),o=[n&&`e4 with ${n}`,r&&`d4 with ${r}`].filter(Boolean).join(" and ");return[t&&`Opens with ${t}.`,o&&`Answers ${o}.`].filter(Boolean).join(" ")}function ge({member:e,games:t,selves:n,met:r}){if(!n.length){if(m("few").hidden=!1,!e){m("need").textContent="Your past self is made from your saved games, so you need an account first.",m("few-go").href="/login?signup=1&next=/legends/you",m("few-go").textContent="Make a free account",m("few-more").innerHTML='Already have one? <a href="/login?next=/legends/you">Log in</a>';return}m("dots").innerHTML=Array.from({length:X},(i,h)=>`<span${h<t?' class="on"':""}>${mt("now")}</span>`).join(""),m("need").innerHTML=`<b>${B(X-t,"more game")}</b> and your past self is ready to play.`,m("few-more").textContent="Games of normal chess count, against bots or friends, with at least 5 moves each.";return}m("selves").hidden=m("bar").hidden=!1;let o=i=>n.length===1?"You so far":i.name;m("selves").innerHTML=n.map(i=>`<button type="button" class="who" role="radio" data-who="${i.who}">${mt(i.who)}<b>${o(i)}</b><i>Level ${i.level}</i></button>`).join("");let s=[...document.querySelectorAll(".who")],c=i=>{for(let l of s){let A=l.dataset.who===i.who;l.setAttribute("aria-checked",A),l.tabIndex=A?0:-1}m("habits").textContent=ke(i),m("play").href="/board?past="+i.who,m("from").textContent=`Made from ${B(i.games.length,"game")}, ${Lt(i.from,i.to)}.${n.length===1?` After ${B(2*X-t,"more game")} you can also play the you of your first ones.`:""}`;let h=r[i.who];m("met").hidden=!h,m("met").textContent=h?`You against this you: ${B(h.win,"win")}, ${B(h.draw,"draw")}, ${h.loss} ${h.loss===1?"loss":"losses"}.`:""};s.forEach((i,h)=>{i.onclick=()=>c(n[h]),i.onkeydown=l=>{let A={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[l.key];if(!A)return;l.preventDefault();let I=s[(h+A+s.length)%s.length];I.click(),I.focus()}}),c(n[0])}Pt().then(ge,()=>{m("failed").hidden=!1,m("failed").innerHTML='Your games could not be loaded. Check your internet connection and <a href="/legends/you">try again</a>.'});})();
+</script>
+</body>
+</html>
