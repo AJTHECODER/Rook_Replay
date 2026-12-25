@@ -79,6 +79,7 @@ export const SIDES = {
         ['/report', '✉', 'Coach’s letter'],
         ['/profile', '👤', 'My profile'],
         ['/settings', '⚙', 'Settings'],
+        ['/whats-new', '✨', 'What’s new'],
       ]],
       ['Winners', [
         ['/leaderboard', '🏅', 'Leaderboards'],

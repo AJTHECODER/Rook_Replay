@@ -26,6 +26,7 @@ section { padding:14px 12px 12px; border-radius:8px; background:var(--panel); bo
 h2 { grid-column:1 / -1; font-size:22px; margin:0 10px 4px; }
 section a { display:flex; gap:10px; align-items:center; min-height:44px; padding:6px 10px; border-radius:8px; color:var(--text); font-weight:700; line-height:1.2; text-decoration:none; }
 section a:hover { background:var(--panel2); } section .ic { flex:none; width:26px; font-size:21px; line-height:1; text-align:center; }
+section .new { padding:0 7px; border-radius:99px; background:var(--sun); color:var(--on-sun); font-size:12px; line-height:1.6; }
 @media (max-width:760px) { main { padding:16px 12px; } header { margin-bottom:14px; } header .btn { width:100%; text-align:center; } .groups, .groups.three { grid-template-columns:1fr; gap:12px; } .three section { grid-template-columns:1fr 1fr; } section { padding:12px 6px 8px; } section a { gap:8px; padding:6px 8px; font-size:15px; } }
 </style>
 <script>
@@ -359,7 +360,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=f68f5c8e8d"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=3b3a12fbe0"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=93ccb1b96f"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=ca47843947"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=5e442b104f"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=b37a0ff42b"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=d72d16e2b7"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=80ef06d901"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -571,6 +572,8 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 #cb-nav .nv-right .nv-dd { left:auto; right:0; min-width:220px; }
 #cb-nav .nv-user { display:flex; align-items:center; gap:6px; padding:6px 10px; font-weight:600; max-width:170px; }
 #cb-nav .nv-face { position:relative; } #cb-nav .nv-dot { position:absolute; top:-2px; right:-4px; width:9px; height:9px; border-radius:50%; background:var(--accent); border:1.5px solid var(--nav); }
+/* Something new on /whats-new: a dot on Other. */
+#cb-nav .nv-switch a { position:relative; } #cb-nav .nv-switch .news:not(.on)::after { content:""; position:absolute; top:3px; right:3px; width:8px; height:8px; border-radius:50%; background:var(--accent); }
 #cb-nav .nv-user .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #cb-nav .clr-h { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:6px 8px 2px; }
 #cb-nav .clr-row { display:flex; flex-wrap:wrap; gap:4px; padding:4px 6px 8px; } #cb-nav .clr-row button { flex:1; justify-content:center; padding:7px 4px; font-size:13px; border:1px solid var(--line); }
@@ -733,7 +736,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on no side, such as friends, keep the side the player was on last.
-  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/two-minute-lesson","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database"],"play":["/playing","/board","/find-my-elo","/story","/quests","/legends","/ladder","/challenge","/bughouse","/play","/two-players","/clubs","/rooms","/tournaments","/holiday","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/won-game","/duel"],"other":["/other","/stats","/report","/profile","/settings","/leaderboard","/leagues","/game-of-the-week","/gif","/puzzle-maker","/clock"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/two-minute-lesson","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database"],"play":["/playing","/board","/find-my-elo","/story","/quests","/legends","/ladder","/challenge","/bughouse","/play","/two-players","/clubs","/rooms","/tournaments","/holiday","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/won-game","/duel"],"other":["/other","/stats","/report","/profile","/settings","/whats-new","/leaderboard","/leagues","/game-of-the-week","/gif","/puzzle-maker","/clock"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
   // The board also opens games that belong to Training: a coach, a stop on the training map, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
@@ -741,6 +744,19 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
     var n = p === path + q ? 1e3 : here === p || here.indexOf(p + '/') === 0 ? p.length : 0;
     if (n > best) { best = n; side = id; }
   });
+  // Updates (src/whats-new.mjs): how many there are and until when the newest is new, and how many this browser has seen.
+  // Someone who has only just arrived has nothing to catch up on. No pop-up: only a dot on Other and "New" in its list.
+  var news = window.cbNews = [44, 1799366400000], seen = null;
+  try {
+    seen = localStorage.getItem('cb-news'); seen = seen === null ? null : Math.min(+seen || 0, news[0]);
+    if (seen === null && !localStorage.getItem('cb-first-puzzle')) seen = news[0];
+    if (path === '/whats-new' || seen !== null) localStorage.setItem('cb-news', path === '/whats-new' ? news[0] : seen);
+  } catch (e) { seen = news[0]; }
+  window.cbNewsSeen = seen;
+  if (path !== '/whats-new' && (seen || 0) < news[0] && Date.now() < news[1]) {
+    var other = nav.querySelector('[data-to="other"]'); other.classList.add('news'); other.setAttribute('aria-label', 'Other: something is new');
+    document.addEventListener('DOMContentLoaded', function () { var a = document.querySelector('main section a[href="/whats-new"]'); if (a) a.insertAdjacentHTML('beforeend', '<span class="new">New</span>'); });
+  }
   try { localStorage.setItem('cb-first-puzzle', '1'); } catch (e) {} // no longer new here: see src/first-puzzle.js
   try { if (side) localStorage.setItem('cb-side', side); else side = localStorage.getItem('cb-side'); } catch (e) {}
   var to = nav.querySelector('[data-to="' + side + '"]');

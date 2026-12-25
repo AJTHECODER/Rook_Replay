@@ -84,6 +84,7 @@ const FEATURES = [
   { name: 'Stats & badges', pages: ['/stats', '/achievements'] },
   { name: 'Coach’s letter', pages: ['/report'], table: 'coach_letters', t: 'created_at', done: 'letter opened', plural: 'letters opened' },
   { name: 'Game of the week', pages: ['/game-of-the-week'] },
+  { name: 'What’s new', pages: ['/whats-new'] },
   { name: 'Profiles', pages: ['/profile'] },
   { name: 'Friends list', pages: ['/friends'] },
   { name: 'Rivals', pages: ['/rivals'] },
