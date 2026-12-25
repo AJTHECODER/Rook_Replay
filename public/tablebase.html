@@ -71,7 +71,7 @@ button.on { border-color:var(--accent); color:var(--accent); font-weight:700; }
 (function () {
   var owner = '', asked = 0;
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1', 'cb-board-others']; // only kept in the browser: the player's own copy comes back over a visitor's
-  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-won-game', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-won-game', 'cb-endgame-ladder', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
   // Returns true if another player's progress was put away.
   window.cbPlayer = function (id) {
@@ -774,7 +774,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
     <h1>Endgames</h1>
     
   </header>
-  <nav class="egtabs"><a href="/endgames">📚 Studies</a><a href="/endgames/tablebase" class="on">🔎 Tablebase (7 pieces, solved)</a></nav>
+  <nav class="egtabs"><a href="/endgames">📚 Studies</a><a href="/endgames/ladder">🪜 Endgame ladder</a><a href="/endgames/tablebase" class="on">🔎 Tablebase (7 pieces, solved)</a></nav>
   <div class="intro">Every chess position with <b>7 pieces or fewer</b> (kings included) has been solved completely. Set up a position and see the exact result, every move ranked, and how many moves to mate. Then play it against perfect play.</div>
 
   <div class="layout">

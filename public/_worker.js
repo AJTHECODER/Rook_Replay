@@ -5247,6 +5247,118 @@ function wonIn(day, moves) {
   return 0;
 }
 
+// ../src/endgame-ladder-core.js
+var STEPS = [
+  {
+    id: "race",
+    name: "The pawn race",
+    fen: "8/8/8/5k2/P7/8/8/7K w - - 0 1",
+    goal: "mate",
+    task: "Black\u2019s king is running after your pawn. Make a queen and give checkmate.",
+    hints: ["Your king is too far away to help. Can the pawn make it alone?", "Push the pawn on every move. Later your king has to walk over and help the queen."],
+    learn: "q-mate"
+  },
+  {
+    id: "two-pawns",
+    name: "Two pawns together",
+    fen: "8/8/8/3k4/3P4/2P5/8/7K w - - 0 1",
+    goal: "queen",
+    task: "Your two pawns look after each other. Turn one into a queen.",
+    hints: ["Leave the pawns alone for now. If Black takes the back one, the front one runs away.", "Walk your king all the way up to the pawns. Push only when it stands next to them."]
+  },
+  {
+    id: "right-bishop",
+    name: "The right bishop",
+    fen: "8/8/8/k7/P7/7B/5K2/8 w - - 0 1",
+    goal: "queen",
+    task: "Black\u2019s king wants your last pawn. Save it, and turn it into a queen.",
+    hints: ["Protect the pawn with your bishop, right now.", "The bishop guards the pawn from d7. Don\u2019t hurry the pawn: bring your king over first."],
+    learn: "wrong-bishop"
+  },
+  {
+    id: "king-first",
+    name: "King first",
+    fen: "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1",
+    goal: "queen",
+    task: "One pawn, and Black\u2019s king stands in its way. Make a queen.",
+    hints: ["Don\u2019t push the pawn yet. Your king has to walk in front of it.", "Face the black king with one square between you, when it is Black\u2019s move. Then it has to step aside."],
+    learn: "kp-win"
+  },
+  {
+    id: "stuck-pawns",
+    name: "The stuck pawns",
+    fen: "8/8/7k/2p5/2P5/8/6K1/8 w - - 0 1",
+    goal: "queen",
+    task: "The pawns block each other, so the kings decide. Win Black\u2019s pawn and make a queen.",
+    hints: ["It\u2019s a race to the pawn on c5. Not one step may be wasted.", "Walk over f3, e4 and d5. When the pawn is gone, put your king in front of your own pawn."],
+    learn: "kp-win"
+  },
+  {
+    id: "edge-pawn",
+    name: "Queen against the edge pawn",
+    fen: "8/8/8/3K4/8/8/pk6/6Q1 w - - 0 1",
+    goal: "mate",
+    task: "Black is one step from a queen. Win anyway, with checkmate.",
+    hints: ["Bring your king close, even if Black gets a queen.", "King to c4 first. Then check Black\u2019s king onto b1 and step to b3. The new queen can\u2019t stop the checkmate."],
+    learn: "q-pawn"
+  },
+  {
+    id: "lose-a-move",
+    name: "Lose a move",
+    fen: "2k5/8/p1P5/P2K4/8/8/8/8 w - - 0 1",
+    goal: "queen",
+    task: "If it were Black\u2019s move, you would win right away. But it is yours. Make a queen.",
+    hints: ["Reach this same position again, but with Black to move.", "Walk in a triangle: d5, c4, d4 and back to d5. Black can\u2019t copy that."]
+  },
+  {
+    id: "rook-knight",
+    name: "Rook against knight",
+    fen: "5k2/8/8/1n2K3/8/8/3R4/8 w - - 0 1",
+    goal: "bare",
+    task: "The knight has lost touch with its king. Catch it.",
+    hints: ["Keep the knight and its king apart.", "Start with the rook on d7 or c2: it takes squares away from the knight. A knight on the edge has almost none left."]
+  },
+  {
+    id: "cut-off",
+    name: "Cut the king off",
+    fen: "4r3/8/1k6/8/4P3/4K3/8/3R4 w - - 0 1",
+    goal: "bare",
+    task: "You are one pawn up in a rook endgame. Bring it home, until Black has only the king left.",
+    hints: ["Black\u2019s king must not get in front of your pawn. Your rook holds it back on the other side of a file.", "Walk your king up on the free side of the pawn, over f4 and g5. There it helps the pawn and gets away from the checks."],
+    learn: "lucena"
+  },
+  {
+    id: "queen-rook",
+    name: "Queen against rook",
+    fen: "3k4/2r5/8/4K3/8/8/8/Q7 w - - 0 1",
+    goal: "bare",
+    task: "The hardest one. Win the rook, or give checkmate.",
+    hints: ["Look for a check that also attacks the rook. Far from its king, the rook is soon lost.", "Bring your king close, until any move makes things worse for Black. Then the rook has to leave its king, and a check wins it."]
+  }
+];
+var stepById = (id) => STEPS.find((s) => s.id === id);
+function reached(pos, me, goal) {
+  if (goal === "mate" || pos.turn !== me) return false;
+  const b = pos.board, other2 = opposite(me), left = b[other2].size(), pawns = b.pieces(other2, "pawn").size();
+  const queen = b.pieces(me, "queen").nonEmpty();
+  return goal === "queen" ? queen && left === 1 + pawns : left === 1 && (queen || b.pieces(me, "rook").nonEmpty());
+}
+function climbed(id, moves) {
+  try {
+    const step = stepById(id), pos = setup(step.fen), me = pos.turn, seen = /* @__PURE__ */ new Map([[keyOf(pos), 1]]);
+    for (const [i, u] of moves.entries()) {
+      const m = normalizeMove(pos, parseUci(u));
+      if (!pos.isLegal(m)) return 0;
+      pos.play(m);
+      seen.set(keyOf(pos), (seen.get(keyOf(pos)) || 0) + 1);
+      const end = ending(pos, me, seen);
+      if (end || reached(pos, me, step.goal)) return (!end || end.won) && i === moves.length - 1 ? Math.ceil(moves.length / 2) : 0;
+    }
+  } catch (e) {
+  }
+  return 0;
+}
+
 // ../src/daily.js
 function addDays(key, n) {
   const d = /* @__PURE__ */ new Date(key + "T00:00:00Z");
@@ -6065,7 +6177,7 @@ var DAY7 = 864e5;
 var IST2 = 5.5 * 36e5;
 var indiaDay = (t) => new Date(t + IST2).toISOString().slice(0, 10);
 var COUNTS_TABLE = "CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))";
-var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "guest-won-game", "guest-friend", "watch", "sprint", "survival", "gif", "two-players", "win-picture", "year-picture", "first-puzzle-open", "first-puzzle"];
+var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "guest-won-game", "guest-endgame-ladder", "guest-friend", "watch", "sprint", "survival", "gif", "two-players", "win-picture", "year-picture", "first-puzzle-open", "first-puzzle"];
 async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -6117,6 +6229,7 @@ var FEATURES = [
   // before Famous games, which takes everything below /games/
   { name: "Famous games", pages: ["/games", "/games/*"] },
   { name: "Endgames", pages: ["/endgames"], table: "endgame_stars", t: "t", done: "challenge passed", plural: "challenges passed" },
+  { name: "Endgame ladder", pages: ["/endgames/ladder"], table: "endgame_ladder", t: "t", where: "won > 0", done: "step climbed", plural: "steps climbed", guests: "guest-endgame-ladder" },
   { name: "Endgame tablebase", pages: ["/endgames/tablebase"] },
   { name: "Opening repertoire", pages: ["/repertoire"] },
   { name: "Coordinates trainer", pages: ["/coords"] },
@@ -6164,7 +6277,8 @@ async function dashboardData(env, days, withAdmins) {
     ["guess_games", "t"],
     ["story", "updated_at"],
     ["player_puzzles", "created_at"],
-    ["won_games", "t"]
+    ["won_games", "t"],
+    ["endgame_ladder", "t"]
   ];
   const [signups, gameDays, visitDays, before1, before2, total, firsts, byFeature, pages, refs, counts2, adminGames, active, activity] = await Promise.all([
     rows(`SELECT ${dayOf3("created_at")} AS day, COUNT(*) AS n FROM users WHERE created_at >= ? AND ${players("id")} GROUP BY day`, from),
@@ -10950,6 +11064,23 @@ async function wonGame(request, env, user) {
   ]);
   return json({ day, days: mine.results, crowd: all.results[0] });
 }
+var ladderTable = false;
+async function endgameLadder(request, env, user) {
+  if (!ladderTable) {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS endgame_ladder (user_id INTEGER NOT NULL, step TEXT NOT NULL, tries INTEGER NOT NULL, won INTEGER NOT NULL, moves INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, step))").run();
+    ladderTable = true;
+  }
+  if (request.method === "POST") {
+    const b = await readJson(request), tries = Math.min(999, Math.floor(b.tries)), line = Array.isArray(b.line) && b.line.length <= 600 && b.line.every((m) => typeof m === "string") ? b.line : [];
+    if (!stepById(b.step)) return err("Bad step.");
+    if (!(tries >= 1)) return err("Bad tries.");
+    const moves = b.won >= 1 && line.length ? climbed(b.step, line) : 0, won = moves ? Math.min(tries, Math.floor(b.won)) : 0;
+    await env.DB.prepare(`INSERT INTO endgame_ladder (user_id, step, tries, won, moves, t) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (user_id, step) DO UPDATE SET tries = MAX(tries, ?3),
+      won = CASE WHEN won = 0 THEN ?4 WHEN ?4 = 0 THEN won ELSE MIN(won, ?4) END, moves = CASE WHEN moves = 0 THEN ?5 WHEN ?5 = 0 THEN moves ELSE MIN(moves, ?5) END, t = CASE WHEN won = 0 THEN ?6 ELSE t END`).bind(user.id, b.step, tries, won, moves, now()).run();
+  }
+  const { results } = await env.DB.prepare("SELECT step, tries, won, moves FROM endgame_ladder WHERE user_id = ?").bind(user.id).all();
+  return json({ steps: results.filter((r) => stepById(r.step)) });
+}
 var blindfoldTable = false;
 async function ensureBlindfold(env) {
   if (blindfoldTable) return;
@@ -11167,6 +11298,7 @@ async function handleApi(request, env, path, ctx) {
   if (path === "/api/traps" && method === "POST") return trapsDone(request, env, user);
   if (path === "/api/mates" && method === "GET") return json(await matesData(env, user));
   if (path === "/api/mates" && method === "POST") return matesDone(request, env, user);
+  if (path === "/api/endgame-ladder" && (method === "GET" || method === "POST")) return endgameLadder(request, env, user);
   if (path === "/api/won-game" && (method === "GET" || method === "POST")) return wonGame(request, env, user);
   if (path === "/api/training" && method === "GET") return json(await trainingData(env, user, new URL(request.url).searchParams.get("today")));
   if (path === "/api/training" && method === "POST") return trainingStart(request, env, user);
@@ -11293,7 +11425,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|legend|lichess|practice|review|school|story|strength)=/;
 var GUEST_COOKIE = "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure";
-var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/other", "/coach", "/ladder", "/find-my-elo", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/puzzle-maker", "/lessons", "/school", "/traps", "/mates", "/won-game", "/games/guess", "/story", "/quests", "/legends", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/two-players", "/analysis"]);
+var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/other", "/coach", "/ladder", "/find-my-elo", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/puzzle-maker", "/lessons", "/school", "/traps", "/mates", "/won-game", "/games/guess", "/story", "/quests", "/legends", "/endgames", "/endgames/ladder", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/two-players", "/analysis"]);
 var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
 var VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path TEXT NOT NULL, ref TEXT, vid TEXT NOT NULL, member INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL)";
 async function logVisit(request, env, url) {
@@ -12016,6 +12148,7 @@ Allow: /won-game$
 Allow: /story$
 Allow: /legends$
 Allow: /endgames$
+Allow: /endgames/ladder$
 Allow: /endgames/tablebase$
 Allow: /coords$
 Allow: /analysis$
@@ -12073,7 +12206,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
       return u ? res : invitePage(res, env, id, url.origin);
     }
     if (clean === "/holiday" && env.DB) return await currentUser(request, env) ? page(env, request, "/holiday") : publicPage(await page(env, request, "/holiday"), url.origin);
-    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/other" || clean === "/login" || clean === "/admin" || clean === "/admin/puzzle" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/two-players" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/traps" || clean === "/mates" || clean === "/won-game" || clean === "/puzzle-maker" || clean === "/story" || clean === "/quests" || clean === "/legends" || clean === "/games/guess" || clean === "/find-my-elo" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/clubs" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/other" || clean === "/login" || clean === "/admin" || clean === "/admin/puzzle" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/two-players" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/traps" || clean === "/mates" || clean === "/won-game" || clean === "/puzzle-maker" || clean === "/story" || clean === "/quests" || clean === "/legends" || clean === "/games/guess" || clean === "/find-my-elo" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/clubs" || clean === "/endgames/ladder" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -12110,6 +12243,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/bughouse") return page(env, request, "/bughouse");
     if (clean === "/puzzles") return page(env, request, "/puzzles");
     if (clean === "/puzzle-maker") return page(env, request, "/puzzle-maker");
+    if (clean === "/endgames/ladder") return page(env, request, "/endgame-ladder");
     if (clean === "/endgames/tablebase") return page(env, request, "/tablebase");
     if (clean === "/tablebase") return redirect("/endgames/tablebase" + new URL(request.url).search);
     if (clean === "/endgames") return page(env, request, "/endgames");

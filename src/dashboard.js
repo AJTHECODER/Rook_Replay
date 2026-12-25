@@ -6,7 +6,7 @@ export const indiaDay = t => new Date(t + IST).toISOString().slice(0, 10);
 // ------------------------------------------------------------ things the other tables don't record
 // How many times a day something was done, by everyone together: no name, account or visitor code is kept.
 const COUNTS_TABLE = 'CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))';
-const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'guest-won-game', 'guest-friend', 'watch', 'sprint', 'survival', 'gif', 'two-players', 'win-picture', 'year-picture', 'first-puzzle-open', 'first-puzzle']; // sent by countUse() in src/count-use.js, except guest-friend and watch, which src/worker.js counts itself
+const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'guest-won-game', 'guest-endgame-ladder', 'guest-friend', 'watch', 'sprint', 'survival', 'gif', 'two-players', 'win-picture', 'year-picture', 'first-puzzle-open', 'first-puzzle']; // sent by countUse() in src/count-use.js, except guest-friend and watch, which src/worker.js counts itself
 export async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -65,6 +65,7 @@ const FEATURES = [
   { name: 'Guess the move', pages: ['/games/guess'], table: 'guess_games', t: 't', done: 'game finished', plural: 'games finished' }, // before Famous games, which takes everything below /games/
   { name: 'Famous games', pages: ['/games', '/games/*'] },
   { name: 'Endgames', pages: ['/endgames'], table: 'endgame_stars', t: 't', done: 'challenge passed', plural: 'challenges passed' },
+  { name: 'Endgame ladder', pages: ['/endgames/ladder'], table: 'endgame_ladder', t: 't', where: 'won > 0', done: 'step climbed', plural: 'steps climbed', guests: 'guest-endgame-ladder' },
   { name: 'Endgame tablebase', pages: ['/endgames/tablebase'] },
   { name: 'Opening repertoire', pages: ['/repertoire'] },
   { name: 'Coordinates trainer', pages: ['/coords'] },
@@ -102,7 +103,7 @@ export async function dashboardData(env, days, withAdmins) {
   const seen = withAdmins ? '1' : 'member < 2';
   const dayOf = t => `date((${t} + ${IST}) / 1000, 'unixepoch')`;
   const ACTIVE = [['games', 'created_at'], ['puzzle_attempts', 'created_at'], ['daily_puzzle', 't'], ['lesson_done', 'created_at'], ['reviewed_games', 'reviewed_at'], ['endgame_stars', 't'], ['vision_best', 't'],
-    ['school', 'updated_at'], ['traps_done', 't'], ['training', 't'], ['guess_games', 't'], ['story', 'updated_at'], ['player_puzzles', 'created_at'], ['won_games', 't']];
+    ['school', 'updated_at'], ['traps_done', 't'], ['training', 't'], ['guess_games', 't'], ['story', 'updated_at'], ['player_puzzles', 'created_at'], ['won_games', 't'], ['endgame_ladder', 't']];
 
   const [signups, gameDays, visitDays, before1, before2, total, firsts, byFeature, pages, refs, counts, adminGames, active, activity] = await Promise.all([
     rows(`SELECT ${dayOf('created_at')} AS day, COUNT(*) AS n FROM users WHERE created_at >= ? AND ${players('id')} GROUP BY day`, from),

@@ -207,3 +207,5 @@ CREATE TABLE IF NOT EXISTS mates_done (user_id INTEGER NOT NULL, mate TEXT NOT N
 
 -- Win the won game: how each player did with the position of a day. won: on which try, 0 for not yet (also created automatically by the Worker).
 CREATE TABLE IF NOT EXISTS won_games (day TEXT NOT NULL, user_id INTEGER NOT NULL, tries INTEGER NOT NULL, won INTEGER NOT NULL, moves INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (day, user_id));
+-- The endgame ladder (/endgames/ladder): tries on each step, on which one it was won (0: not yet) and the fewest moves.
+CREATE TABLE IF NOT EXISTS endgame_ladder (user_id INTEGER NOT NULL, step TEXT NOT NULL, tries INTEGER NOT NULL, won INTEGER NOT NULL, moves INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, step));
