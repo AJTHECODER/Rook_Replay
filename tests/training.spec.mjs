@@ -103,6 +103,17 @@ test('the practice API refuses bad steps', async ({ page }) => {
   expect((await page.request.post('/api/training/step', { data: { today, i: 99, r: 1 } })).status()).toBe(400);
 });
 
+// A lesson is only in the practice on some days, so it is asked for here on every day.
+test('the practice API takes a lesson step, and only of a lesson that exists', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/training');
+  const today = await day(page), start = id => page.request.post('/api/training', { data: { today, items: [{ part: 'tactic', kind: 'lesson', id }] } });
+  expect((await start('no-such-lesson')).status()).toBe(400);
+  const r = await start('rook');
+  expect(r.status()).toBe(200);
+  expect((await r.json()).plan.items[0]).toMatchObject({ kind: 'lesson' });
+});
+
 test.describe('on a phone', () => {
   const { viewport, userAgent, deviceScaleFactor } = devices['iPhone 15'];
   test.use({ viewport, userAgent, deviceScaleFactor, hasTouch: true });
