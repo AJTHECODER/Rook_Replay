@@ -102,7 +102,7 @@ test('the daily limit of a free account also holds without internet', async ({ p
   await getReady(page);
   await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('cb-plan')); p.used.puzzle = p.limits.puzzle - 1; localStorage.setItem('cb-plan', JSON.stringify(p)); });
   await context.setOffline(true);
-  await page.reload();
+  await page.goto('/puzzles');
   await solve(page);
   await page.locator('#b-next').click();
   await expect(page.locator('#status-text')).toContainText('Daily limit reached');

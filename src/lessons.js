@@ -3,12 +3,12 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
-import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
+import { pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
 import { destsFor } from './moves.js';
 import LESSONS from './lesson-data.json';
 import { LESSONS as ENDGAME_LESSONS } from './endgame-lessons.js';
 import { loadPlan, proLockHtml } from './plan.js';
-import { audioContext } from './sound.js';
+import { moveSound, moveKind, tone } from './move-sounds.js';
 import { lessonOpenFor } from './lesson-access.js';
 import { boardKeys, promoKeys, saidMove, squareName } from './board-keys.js';
 
@@ -25,16 +25,7 @@ try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('rook-r
   const T = THEME_PAIRS[settings.theme];
   if (T) { document.documentElement.style.setProperty('--light', T[0]); document.documentElement.style.setProperty('--dark', T[1]); }
 }
-function tone(f, d, type = 'triangle', g = 0.1, delay = 0) {
-  if (!settings.sound || !volume()) return;
-  try {
-    const actx = audioContext();
-    const t = actx.currentTime + delay, o = actx.createOscillator(), gn = actx.createGain();
-    o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
-  } catch (e) {}
-}
-const sound = { move: () => tone(330, 0.06), good: () => { tone(523, 0.12, 'sine'); tone(784, 0.2, 'sine', 0.09, 0.1); }, bad: () => tone(140, 0.25, 'sawtooth', 0.05) };
+const sound = { good: () => { tone(523, 0.12, 'sine'); tone(784, 0.2, 'sine', 0.09, 0.1); }, bad: () => tone(140, 0.25, 'sawtooth', 0.05) };
 
 let done = {};
 try { done = JSON.parse(localStorage.getItem(DONE_KEY) || '{}') || {}; } catch (e) {}
@@ -135,7 +126,9 @@ function tryMove(move) {
     setTimeout(() => { if (S !== s) return; S.pos = keep; S.last = null; S.busy = false; render(); }, 1100);
     return;
   }
-  S.pos = after; S.last = n; S.step++; sound.move();
+  S.pos = after; S.last = n; S.step++;
+  const pieces = pos.board.occupied.size(), took = p => p.board.occupied.size() < pieces;
+  if (lineFinished() || e.mate) moveSound(took(after) ? 'capture' : 'move'); else moveSound(moveKind(after, took(after))); // the sound for solving it comes with the last move
   if (X.goal === 'line' && S.step < X.moves.length) {
     S.busy = true; render();
     setStatus('neutral', 'Good! Now watch the reply…');
@@ -143,7 +136,8 @@ function tryMove(move) {
     setTimeout(() => {
       if (S !== s) return;
       const r = parseUci(norm(S.pos, X.moves[S.step]));
-      S.pos.play(r); S.last = r; S.step++; S.busy = false; sound.move();
+      const before = S.pos.board.occupied.size();
+      S.pos.play(r); S.last = r; S.step++; S.busy = false; moveSound(moveKind(S.pos, S.pos.board.occupied.size() < before));
       if (lineFinished()) solved(); else { setStatus('neutral', 'Your move — keep going!'); render(); }
     }, 650);
     return;
