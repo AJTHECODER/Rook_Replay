@@ -72,7 +72,20 @@ function showPieceSet(name) {
   const credit = document.getElementById('piece-credit');
   if (credit && credit.firstChild) credit.firstChild.textContent = `Pieces: ${PIECE_SETS[pieceSet].label} by ${PIECE_SETS[pieceSet].credit}${credit.children.length ? ' · ' : ''}`;
 }
-if (typeof window !== 'undefined') window.addEventListener('cb-piece-set', e => showPieceSet(e.detail));
+if (typeof window !== 'undefined') {
+  let wanted = pieceSet;
+  // Pieces that aren't on this device can't come without internet: the Classic ones, which every page has, stand in for them.
+  const here = url => new Promise(ok => { const i = new Image(); i.onload = () => ok(true); i.onerror = () => ok(false); i.src = url; });
+  const standIn = async () => {
+    const set = pieceSet;
+    if (set === 'cburnett' || navigator.onLine) return;
+    const got = await Promise.all(['white', 'black'].flatMap(c => Object.keys(LETTER).map(r => here(pieceImg(c, r)))));
+    if (got.includes(false) && pieceSet === set) showPieceSet('cburnett');
+  };
+  window.addEventListener('cb-piece-set', e => { wanted = e.detail; showPieceSet(wanted); standIn(); });
+  window.addEventListener('online', () => { if (pieceSet !== wanted) showPieceSet(wanted); });
+  if (document.readyState === 'complete') standIn(); else window.addEventListener('load', standIn);
+}
 // Some piece sets don't say how big their pictures are, and Firefox then squashes them on a canvas: add a square size.
 export async function pieceSource(url) {
   if (url.startsWith('data:')) return url;

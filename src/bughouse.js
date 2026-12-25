@@ -225,6 +225,7 @@ const UNSAVED_KEY = 'cb-bughouse-unsaved';
 const owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } }; // see src/pwa-head.html
 const unsaved = () => { try { return JSON.parse(localStorage.getItem(UNSAVED_KEY) || '[]'); } catch (e) { return []; } };
 const keepUnsaved = list => { try { if (list.length) localStorage.setItem(UNSAVED_KEY, JSON.stringify(list.slice(-10))); else localStorage.removeItem(UNSAVED_KEY); } catch (e) {} };
+let notKept = []; // games there was no room for in this browser (its storage is full or off): tried again from here
 async function sendGames(list, who = owner()) {
   const box = $('b-save');
   let why = null;
@@ -232,14 +233,16 @@ async function sendGames(list, who = owner()) {
     let r = null;
     try { r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: data, keepalive: data.length < 60000 }); } catch (e) {} // keepalive: see saveGameToServer in app.js
     const rest = unsaved().filter(g => g.data !== data);
+    notKept = notKept.filter(g => g.data !== data);
     if (r && r.ok) { keepUnsaved(rest); continue; }
     keepUnsaved([...rest, { who, data, t: (unsaved().find(g => g.data === data) || { t: Date.now() }).t }]);
+    if (!unsaved().some(g => g.data === data)) notKept.push({ who, data });
     why = !r ? 'Check your internet connection.' : r.status === 401 ? 'You are logged out: <a href="/login?next=/bughouse">log in</a> and it will be saved.' : 'Something went wrong on the server.';
   }
   box.hidden = !why;
   if (!why) return;
   box.innerHTML = `Your game is not saved yet. ${why} <button id="b-save-again">Try again</button>`;
-  $('b-save-again').onclick = () => { box.hidden = true; sendGames(unsaved().filter(g => g.who === who).map(g => g.data), who); };
+  $('b-save-again').onclick = () => { box.hidden = true; sendGames([...unsaved(), ...notKept].filter(g => g.who === who).map(g => g.data), who); };
 }
 async function sendUnsaved() {
   if (!unsaved().length) return;
@@ -357,7 +360,7 @@ function askPromotion(color) {
     }
     $('promo-cancel').onclick = () => { $('promo').hidden = true; resolve(null); };
     $('promo').hidden = false;
-    if (from) resolve = promoKeys(from, $('promo'), done);
+    resolve = promoKeys(from || { active: () => false }, $('promo'), done);
   });
 }
 

@@ -31,7 +31,7 @@ td a { color:var(--text); text-decoration:none; } td a:hover { text-decoration:u
 // account it belongs to ('' for a visitor: their progress goes along when they log in or sign up). When someone else
 // comes, it is put away under cb-kept-<account>, and it is back when that player returns.
 (function () {
-  var owner = '', asked = 0;
+  var owner = '', asked = 0, unwritten = false;
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1', 'cb-board-others']; // only kept in the browser: the player's own copy comes back over a visitor's
   var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-opening-study', 'cb-traps', 'cb-mates', 'cb-two-minute', 'cb-won-game', 'cb-saved-draw', 'cb-school-waiting', 'cb-eg-stars-unsent', 'cb-endgame-ladder', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level', 'cb-rest', 'cb-rest-off',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
@@ -56,6 +56,7 @@ td a { color:var(--text); text-decoration:none; } td a:hover { text-decoration:u
       }
       return !!was;
     } catch (e) { return false; }
+    finally { unwritten = !!mine && mine() !== owner; }
   };
   // Just logged out (src/nav.html): done here, before anything on this page has read or written its copy.
   try { if (localStorage.getItem('cb-logged-out')) { localStorage.removeItem('cb-logged-out'); window.cbPlayer(''); } } catch (e) {}
@@ -65,9 +66,10 @@ td a { color:var(--text); text-decoration:none; } td a:hover { text-decoration:u
   owner = mine();
   function check() {
     if (!owner) { owner = mine(); return; }
-    if (mine() !== owner && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
+    // (With the browser's storage full, the new name can't be written down: opening the page again would then never end.)
+    if (mine() !== owner && !unwritten && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
   }
-  addEventListener('storage', function (e) { if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
+  addEventListener('storage', function (e) { unwritten = false; if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
   addEventListener('pageshow', check);
   document.addEventListener('visibilitychange', check);
   addEventListener('focus', check);

@@ -1,5 +1,5 @@
 // Bugs found by the checks in the night of 25 to 26 December 2026.
-import { test, expect, asGuest, newAccount, post, tap, PASSWORD } from './helpers.mjs';
+import { test, expect, asGuest, newAccount, post, tap, drag, PASSWORD } from './helpers.mjs';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ZH = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR/ w KQkq - 0 1';
 const get = async (page, url) => (await page.request.get(url)).json();
@@ -284,4 +284,185 @@ test('an unsent room message is not shown to the next player on the same compute
 test('a visitor who reports a shared game sends its address along', async ({ page }) => {
   await page.goto('/contact?topic=other&about=%2Fg%2FabcDEF1234');
   await expect(page.locator('#cf-msg')).toHaveValue(/About .*\/g\/abcDEF1234/);
+});
+
+// ---------------------------------------------------------------- check 8
+test('a move made in another tab during a review is there after the review', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/board');
+  await page.waitForFunction(() => window.__chessApp);
+  const setup = p => p.evaluate(() => { const A = window.__chessApp; A.settings.autoReview = false; });
+  await setup(page);
+  await page.evaluate(() => { const A = window.__chessApp; A.startGame('standard', 518, 'white', { tc: 'none', mode: 'human' }); A.applyMove('e2e4'); A.applyMove('e7e5'); });
+  const tab = await page.context().newPage(); await tab.goto('/board');
+  const moves = p => p.evaluate(() => window.__chessApp.state.moves.join(' '));
+  await expect.poll(() => moves(tab)).toBe('e2e4 e7e5');
+  await page.evaluate(() => { window.__chessApp.startReview({ variant: 'standard', startFen: window.__chessApp.state.startFen, moves: ['e2e4', 'e7e5'], player: 'white', tc: 'none' }); });
+  await expect(page.locator('#rv-exit').first()).toBeVisible();
+  await tab.evaluate(() => window.__chessApp.applyMove('g1f3'));
+  await page.waitForTimeout(300);
+  await page.locator('#rv-exit').first().click();
+  await expect.poll(() => moves(page)).toBe('e2e4 e7e5 g1f3');
+  expect(await moves(tab)).toBe('e2e4 e7e5 g1f3');
+});
+
+test('a resignation without internet is sent when it is back', async ({ page, friend }) => {
+  await newAccount(page); await newAccount(friend);
+  const { id } = await post(page, '/api/online', { minutes: 5, increment: 0, variant: 'standard', color: 'white' });
+  await post(friend, `/api/online/${id}/join`);
+  await page.goto('/play/' + id);
+  for (const [p, m, n] of [[page, 'e2e4', 0], [friend, 'e7e5', 1]]) { const { ver } = await (await p.request.get('/api/online/' + id)).json(); await post(p, `/api/online/${id}/move`, { uci: m, ver, ply: n }); }
+  await expect.poll(() => page.evaluate(() => window.__play.S.moves.length)).toBe(2);
+  page.on('dialog', d => d.accept());
+  await page.route('**/api/online/**', r => r.abort());
+  await page.locator('#b-resign').click();
+  await expect(page.locator('#status-text')).toContainText('No connection');
+  await page.unroute('**/api/online/**');
+  await expect.poll(async () => (await (await friend.request.get('/api/online/' + id)).json()).status, { timeout: 20_000 }).toBe('finished');
+});
+
+test('signing up again after a lost answer is explained in Hindi too', async ({ page }) => {
+  await page.goto('/login?signup=1');
+  await page.evaluate(() => localStorage.setItem('cb-lang', 'hi'));
+  await page.reload();
+  const name = 'lost' + Date.now().toString(36);
+  await page.route('**/api/signup', async r => { await r.fetch(); await r.abort(); });
+  await page.locator('#s-user').fill(name); await page.locator('#s-pass').fill(PASSWORD);
+  if (await page.locator('#s-code').count()) await page.evaluate(() => { document.getElementById('s-code').value = 'TESTPLAY'; });
+  await page.locator('#f-signup button[type=submit]').click();
+  await expect(page.locator('#msg')).toContainText('इंटरनेट');
+  await page.unroute('**/api/signup');
+  await page.locator('#f-signup button[type=submit]').click();
+  await expect(page.locator('#msg')).toContainText('शायद पिछली बार');
+});
+
+test('mistakes that could not be loaded are not called none', async ({ page }) => {
+  await newAccount(page);
+  await page.route('**/api/mistakes?*', r => r.abort());
+  await page.goto('/puzzles?mode=mistakes');
+  await expect(page.locator('#status')).toContainText('could not be loaded');
+  await page.unroute('**/api/mistakes?*');
+  await page.locator('#b-next').click();
+  await expect(page.locator('#status')).toContainText('No mistakes saved yet');
+});
+
+test('a daily puzzle keeps the streak on Stats', async ({ page }) => {
+  await newAccount(page);
+  const today = new Date().toISOString().slice(0, 10);
+  await post(page, '/api/puzzles/daily', { today, solved: true });
+  expect((await (await page.request.get('/api/progress?tz=0')).json()).streak).toBe(1);
+});
+
+test('a page whose browser storage is full is not opened again and again', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/whats-new');
+  await page.waitForLoadState('load');
+  let loads = 0; page.on('load', () => loads++);
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; window.cbPlayer('999999'); });
+  await page.waitForTimeout(5500);
+  expect(loads).toBe(0);
+});
+
+test('a battle result that got lost is sent again', async ({ page, friend }) => {
+  await newAccount(page); await newAccount(friend);
+  const { id } = await post(page, '/api/battles', { minutes: 3 });
+  await post(friend, `/api/battles/${id}/join`);
+  await page.goto('/puzzles?battle=' + id);
+  await page.waitForFunction(() => window.__pz && window.__pz.P && window.__pz.P.kind === 'battle', null, { timeout: 20_000 });
+  let lost = 0;
+  await page.route('**/api/battles/*/score', r => (lost++ ? r.continue() : r.abort()));
+  await page.evaluate(async () => { const pz = window.__pz; while (pz.P && pz.P.kind === 'battle' && !pz.P.done) { await pz.tryMove(pz.solutionMove()); await new Promise(r => setTimeout(r, 700)); if (document.querySelector('#battle-top .who b').textContent !== '0') break; } });
+  await expect.poll(async () => { const v = await (await friend.request.get('/api/battles/' + id)).json(); return v.c.score; }, { timeout: 15_000 }).toBeGreaterThan(0);
+});
+
+test('a piece set that is not on this device gives way to the Classic pieces without internet', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/board');
+  await page.waitForFunction(() => window.__chessApp);
+  await page.route('**/pieces/**', r => r.abort());
+  await page.evaluate(() => { Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true }); window.dispatchEvent(new CustomEvent('cb-piece-set', { detail: 'kiwen-suwi' })); });
+  await expect.poll(() => page.locator('#board .sq[data-sq="e1"] .pc').evaluate(el => el.style.backgroundImage)).toContain('data:image');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rook-replay-settings')).pieces)).toBe('kiwen-suwi');
+});
+
+// ---------------------------------------------------------------- check 9
+test('a game finished after the login ran out is kept until its player is back', async ({ page }) => {
+  const name = await newAccount(page);
+  await page.goto('/board');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('cb-owner'))).toBeTruthy();
+  await page.context().clearCookies();
+  await asGuest(page);
+  await page.goto('/board');
+  await page.waitForFunction(() => window.__chessApp);
+  await page.evaluate(() => { const A = window.__chessApp; A.settings.autoReview = false; A.startGame('standard', 518, 'black', { tc: 'none', mode: 'engine', odds: 'none' }); for (const m of ['f2f3', 'e7e5', 'g2g4', 'd8h4']) A.applyMove(m); });
+  await expect(page.locator('#flash')).toContainText('You are logged out');
+  await post(page, '/api/login', { username: name, password: PASSWORD });
+  await page.goto('/board');
+  await expect.poll(async () => (await (await page.request.get('/api/games')).json()).games.length).toBe(1);
+});
+
+test('practising an opening begins at once, and a named bot shows its strength', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/board?practice=italian');
+  await page.waitForFunction(() => window.__chessApp && window.__chessApp.state.opening);
+  expect(await page.evaluate(() => window.__chessApp.state.opening)).toBe('italian');
+  await page.evaluate(() => { const b = document.getElementById('bot'); b.value = 'pax'; if (b.value !== 'pax') b.selectedIndex = b.options.length - 1; b.dispatchEvent(new Event('change', { bubbles: true })); });
+  const elo = (await page.locator('#bot-card').textContent()).match(/\b\d{3,4}\b/);
+  if (elo) expect(await page.locator('#difficulty').inputValue()).toBe('e' + elo[0]);
+});
+
+test('a video puzzle asks which piece when the answer is not a queen, and pieces can be dragged', async ({ page }) => {
+  await newAccount(page, { admin: true });
+  const { id } = await post(page, '/api/admin/video-puzzles', { title: 'Small promotion', video: 'https://youtube.com/shorts/aaaaaaaaaab', fen: '8/8/8/8/8/2k5/5p2/K7 b - - 0 1', solution: 'f1=N' });
+  await page.goto('/v/' + id);
+  await drag(page, 'f2', 'f1');
+  await page.locator('.mp-promo [data-r="queen"]').click();
+  await expect(page.locator('#status')).toContainText('Not the best move');
+  await page.waitForTimeout(800);
+  await tap(page, 'f2', 'f1');
+  await page.locator('.mp-promo .cancel').click();
+  await expect(page.locator('.mp-promo')).toHaveCount(0);
+  await tap(page, 'f2', 'f1');
+  await page.locator('.mp-promo [data-r="knight"]').click();
+  await expect(page.locator('#status')).toContainText('not on the first try');
+});
+
+test('looking at the solution of a solved daily puzzle keeps it solved, and an early tap on a tab counts', async ({ page }) => {
+  await asGuest(page);
+  await page.route('**/api/puzzles/me', async r => { await new Promise(ok => setTimeout(ok, 1500)); await r.continue(); });
+  await page.goto('/puzzles', { waitUntil: 'commit' });
+  await page.locator('#t-daily').click();
+  await expect(page.locator('#side-daily')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__pz && window.__pz.P && window.__pz.P.kind)).toBe('daily');
+  await page.evaluate(async () => { const pz = window.__pz; while (!pz.P.done) { await pz.tryMove(pz.solutionMove()); await new Promise(r => setTimeout(r, 600)); } });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => window.__pz && window.__pz.P && window.__pz.P.kind)).toBe('rated');
+  await page.locator('#t-daily').click();
+  await expect(page.locator('#status')).toContainText('already solved');
+  await page.locator('#b-solution').click();
+  await expect(page.locator('#status')).toHaveText('That was the solution.', { timeout: 15_000 });
+  expect(await page.evaluate(() => Object.values(localStorage).some(v => /:solved$/.test(v)))).toBe(true);
+});
+
+// ---------------------------------------------------------------- check 10
+test('out of free reviews: nothing by itself after a game, but the Review button says why', async ({ page }) => {
+  await newAccount(page, { free: true });
+  for (let i = 0; i < 5; i++) await post(page, '/api/quota', { kind: 'review', ref: 'r' + i });
+  await page.goto('/board');
+  await page.waitForFunction(() => window.__chessApp);
+  await page.evaluate(() => { const A = window.__chessApp; A.startGame('standard', 518, 'black', { tc: 'none', mode: 'engine', odds: 'none' }); for (const m of ['f2f3', 'e7e5', 'g2g4', 'd8h4']) A.applyMove(m); });
+  await expect.poll(() => page.evaluate(() => window.__chessApp.state.savedId)).toBeTruthy();
+  await page.waitForTimeout(3000);
+  await expect(page.locator('#flash a[href="/pro"]')).toHaveCount(0);
+  await page.locator('#review-btn').click();
+  await expect(page.locator('#flash')).toContainText('game reviews');
+});
+
+test('a higher place in the course from before signing up is kept, also without homework', async ({ page, browserName }) => {
+  serverOnly(browserName);
+  await newAccount(page);
+  const today = new Date().toISOString().slice(0, 10), step = ev => post(page, '/api/school', { today, ev });
+  await step({ kind: 'start' });
+  const { state } = await step({ kind: 'adopt', state: { open: 1, cur: 1, placed: 1, lvl: 1500, hw: {}, test: {}, miss: [], days: { [today]: [5, 0] }, warm: null }, lessons: [] });
+  expect(state).toMatchObject({ open: 1, lvl: 1500, days: { [today]: [5, 0] } });
 });

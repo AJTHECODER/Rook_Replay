@@ -8338,10 +8338,12 @@ async function progressData(env, user, url) {
   let tz = parseInt(url.searchParams.get("tz") || "0", 10);
   if (!(tz >= -840 && tz <= 840)) tz = 0;
   const dayOf3 = (t2) => Math.floor((Number(t2) - tz * 6e4) / DAY10);
-  const [gm, pz, rated] = await Promise.all([
+  await env.DB.prepare(DAILY_TABLE).run();
+  const [gm, pz, rated, dailies] = await Promise.all([
     env.DB.prepare("SELECT created_at, result, variant, preset FROM games WHERE user_id = ?").bind(user.id).all(),
     env.DB.prepare("SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?").bind(user.id).all(),
-    env.DB.prepare(RATED_SQL + " AND user_id = ? ORDER BY created_at, id").bind(user.id).all()
+    env.DB.prepare(RATED_SQL + " AND user_id = ? ORDER BY created_at, id").bind(user.id).all(),
+    env.DB.prepare("SELECT day FROM daily_puzzle WHERE user_id = ?").bind(user.id).all()
   ]);
   const days = /* @__PURE__ */ new Map();
   const get = (d2) => {
@@ -8365,6 +8367,7 @@ async function progressData(env, user, url) {
       solved++;
     } else x.tried = (x.tried || 0) + 1;
   }
+  for (const p of dailies.results) get(dayNum(p.day));
   const today = dayOf3(Date.now());
   const active = (d2) => days.has(d2);
   let streak = 0, d = active(today) ? today : today - 1;
@@ -9052,7 +9055,7 @@ async function leaderboardsApi(env, user) {
   }
   const streaks = [];
   for (const [username, days] of byUser) {
-    let d = days.has(today) ? today : days.has(today - 1) ? today - 1 : today - 2, n = 0;
+    let d = days.has(today + 1) ? today + 1 : days.has(today) ? today : days.has(today - 1) ? today - 1 : today - 2, n = 0;
     while (days.has(d)) {
       n++;
       d--;
@@ -11928,7 +11931,7 @@ async function trainingData(env, user, today) {
   const row = await env.DB.prepare("SELECT plan, results FROM training WHERE user_id = ? AND day = ?").bind(user.id, today).first();
   if (row) {
     const plan = JSON.parse(row.plan), ids = plan.items.filter((x) => x.kind === "mistake").map((x) => Number(x.id));
-    return { pro, plan, results: JSON.parse(row.results), mistakes: pro && ids.length ? (await env.DB.prepare(`SELECT * FROM mistakes WHERE user_id = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(user.id, ...ids).all()).results.map(cardOf) : [] };
+    return { pro, plan, results: JSON.parse(row.results), waiting: pro ? 0 : ids.length, mistakes: pro && ids.length ? (await env.DB.prepare(`SELECT * FROM mistakes WHERE user_id = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(user.id, ...ids).all()).results.map(cardOf) : [] };
   }
   const t = now();
   const [st, themes, wrong, before, saved, reviewed] = await Promise.all([
@@ -12147,10 +12150,11 @@ async function schoolStep(request, env, user) {
     let made = await env.DB.prepare("INSERT OR IGNORE INTO school (user_id, data, ver, updated_at) VALUES (?, ?, 1, ?)").bind(user.id, JSON.stringify(S), now()).run();
     for (let i = 0; i < 4 && ev.kind === "adopt" && !made.meta.changes; i++) {
       const row = await env.DB.prepare("SELECT data, ver FROM school WHERE user_id = ?").bind(user.id).first(), J = JSON.parse(row.data);
-      if (Object.keys(J.hw || {}).length || Object.keys(J.test || {}).length || !Object.keys(S.hw).length) break;
+      if (Object.keys(J.hw || {}).length || Object.keys(J.test || {}).length) break;
+      if (!Object.keys(S.hw).length && !Object.keys(S.days).length && !S.warm && S.open <= J.open) break;
       const days = { ...S.days };
       for (const [d, m] of Object.entries(J.days || {})) days[d] = days[d] ? [days[d][0] + m[0], days[d][1] + m[1]] : m;
-      const more = J.open > S.open, T2 = { ...J, ...more ? {} : { open: S.open, cur: S.cur, placed: S.placed, lvl: S.lvl }, hw: S.hw, miss: [.../* @__PURE__ */ new Set([...J.miss || [], ...S.miss])], days, warm: J.warm || S.warm };
+      const more = J.open > S.open || J.open === S.open && S.lvl == null, warm = J.warm && !(S.warm && S.warm.day > J.warm.day) ? J.warm : S.warm, T2 = { ...J, ...more ? {} : { open: S.open, cur: S.cur, placed: S.placed, lvl: S.lvl }, hw: S.hw, miss: [.../* @__PURE__ */ new Set([...J.miss || [], ...S.miss])], days, warm };
       made = await env.DB.prepare("UPDATE school SET data = ?, ver = ver + 1, updated_at = ? WHERE user_id = ? AND ver = ?").bind(JSON.stringify(T2), now(), user.id, row.ver).run();
     }
     if (ev.kind === "adopt") await finished((Array.isArray(ev.lessons) ? ev.lessons : []).filter((id) => typeof id === "string" && mayRead(id)).slice(0, 60));

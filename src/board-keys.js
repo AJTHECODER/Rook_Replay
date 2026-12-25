@@ -63,8 +63,19 @@ export function stepWords(el, results) {
   el.setAttribute('role', 'img'); el.setAttribute('aria-label', got.length ? `So far: ${right} right, ${got.length - right} wrong` : 'None done yet');
 }
 
+// The window opens under the finger that moved the pawn. On an iPhone the end of that same tap would press the piece that
+// comes to lie there, so only taps that begin in the window count.
+export function onlyOwnTaps(win) {
+  win.dataset.fresh = '1';
+  if (win.ownTaps) return;
+  win.ownTaps = true;
+  win.addEventListener('pointerdown', () => { delete win.dataset.fresh; }, true);
+  win.addEventListener('click', e => { if (win.dataset.fresh && e.detail && e.isTrusted) { e.preventDefault(); e.stopPropagation(); } }, true);
+}
+
 // A pawn reaches the last row. Chosen with the keyboard: go to the window with it, and back to the board afterwards.
 export function promoKeys(keys, win, done) {
+  onlyOwnTaps(win);
   if (!keys.active()) return done;
   win.querySelector('.promo-btn, [data-promo]').focus();
   const list = [...win.querySelectorAll('.promo-btn, [data-promo]')];

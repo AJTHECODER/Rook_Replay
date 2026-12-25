@@ -136,6 +136,7 @@ function ready() {
 async function moved(u) {
   const p = pos.board.get(parseUci(u).from);
   if (p.role === 'pawn' && u.length === 5 && !(promo && promo.sure)) { promo = { u: u.slice(0, 4) }; show(); promo.close = promoKeys(bd.keys, $('promo'), () => {}); return; }
+  if (sure) say(); // they play on instead: the question goes
   promo = null; sure = false; if (!T.moves.length) goal();
   push(u); store(); show(); await answer();
 }

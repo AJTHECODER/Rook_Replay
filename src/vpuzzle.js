@@ -10,10 +10,10 @@ if (data) {
   const start = () => {
     $('after').hidden = true;
     ctl = mountPuzzle($('board'), { id: 'v' + V.id, fen: V.fen, moves: V.moves }, {
-      solverFirst: true, onStatus: status,
+      solverFirst: true, drag: true, onStatus: status,
       onDone: r => {
         const clean = r.solved && !r.helped;
-        status(clean ? '🎉 Solved! Now watch the Short to see the idea.' : 'That’s the solution. Watch the Short to see the idea explained.', clean ? 'good' : '');
+        status(clean ? '🎉 Solved! Now watch the Short to see the idea.' : r.solved ? 'Solved, with a hint. Now watch the Short to see the idea.' : !r.shown ? 'Solved, but not on the first try. Now watch the Short to see the idea.' : 'That’s the solution. Watch the Short to see the idea explained.', clean ? 'good' : '');
         if (clean && !counted) { counted = true; fetch(`/api/video-puzzles/${V.id}/solved`, { method: 'POST' }).catch(() => {}); }
         $('after').hidden = false;
         $('after').innerHTML = `<div class="after"><a href="${V.watch}" target="_blank" rel="noopener">▶ Watch the Short</a><a class="ghost" href="/puzzles">More puzzles</a><a class="ghost" href="/board">Play a bot</a></div>`;

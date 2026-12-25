@@ -15,6 +15,7 @@ a { color:var(--accent); }
 h1 { font-size:24px; margin:0 0 4px; line-height:1.25; }
 .sub { color:var(--muted); margin:0 0 14px; }
 .layout { display:grid; grid-template-columns:minmax(0, 520px) 1fr; gap:18px; align-items:start; }
+#board { max-width:calc(100vh - 160px); min-width:min(100%, 280px); }
 .card { background:var(--panel); border-radius:8px; padding:12px 14px; margin-bottom:14px; }
 h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
 .board { display:grid; grid-template-columns:repeat(8, 1fr); aspect-ratio:1; border-radius:8px; overflow:hidden; user-select:none; }
