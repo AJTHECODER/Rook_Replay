@@ -643,17 +643,24 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
     el.setAttribute('style', 'background:var(--good-bg);border-bottom:1px solid var(--good-line);color:var(--good-ink);padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:12px;align-items:center;justify-content:center');
     var tx = document.createElement('div'), t = document.createElement('b'), b = document.createElement('div');
     tx.setAttribute('style', 'min-width:0;max-width:720px;overflow-wrap:anywhere');
-    t.textContent = (n.kind === 'fixed' ? '🎉 ' : n.kind === 'league' ? '🏆 ' : '') + n.title;
+    t.textContent = (n.kind === 'fixed' ? '🎉 ' : n.kind === 'league' ? '🏆 ' : n.kind === 'letter' ? '✉ ' : '') + n.title;
     b.textContent = n.body || ''; b.setAttribute('style', 'font-size:13px;opacity:.85;white-space:pre-line');
     tx.appendChild(t); tx.appendChild(b);
     var x = document.createElement('button'); x.type = 'button'; x.textContent = 'OK'; x.setAttribute('aria-label', 'Close this message');
     x.setAttribute('style', 'flex:none;font:inherit;background:none;color:inherit;border:1px solid var(--good-line);border-radius:8px;padding:5px 14px;cursor:pointer');
-    el.appendChild(tx); el.appendChild(x); nav.insertAdjacentElement('afterend', el);
+    el.appendChild(tx);
+    if (n.kind === 'letter') {
+      var go = document.createElement('a'); go.href = '/report'; go.textContent = 'Read it'; go.onclick = function () { seen(); };
+      go.setAttribute('style', 'flex:none;font-weight:700;background:var(--go);color:var(--on-go);border-radius:8px;padding:6px 14px;text-decoration:none');
+      el.appendChild(go);
+    }
+    el.appendChild(x); nav.insertAdjacentElement('afterend', el);
     var told = false;
     function seen() {
       if (told) return; told = true;
       fetch('/api/notices/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', keepalive: true, body: JSON.stringify({ id: n.id }) }).catch(function () {});
     }
+    if (n.kind === 'letter' && path === '/report') { seen(); el.remove(); return; } // they are reading it
     x.onclick = function () { seen(); el.remove(); };
     setTimeout(function () { if (document.visibilityState === 'visible') seen(); }, 10000);
   }

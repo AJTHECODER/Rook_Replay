@@ -10,7 +10,7 @@ const CSS = `.wn { display:flex; gap:12px; padding:14px 0; border-top:1px solid 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = x => x.move ? ` It usually went wrong around move ${x.move}.` : '';
 // what: follows "In 8 of your last 18 lost games, ". tip: what to do in the next game. go: the page that helps, open on every plan.
-const STEPS = {
+export const STEPS = {
   hanging: { icon: '🛡', title: 'Keep your pieces safe', what: x => `a piece stood where your opponent could simply take it.${when(x)}`,
     tip: 'Before each move, look at what your opponent could take.', go: ['/vision?drill=safe', 'Practise: safe or not?'] },
   tactic: { icon: '🎯', title: 'Watch out for double threats', what: x => `your opponent won a piece with a check or by attacking two things at once.${when(x)}`,

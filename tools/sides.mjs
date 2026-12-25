@@ -75,7 +75,7 @@ export const SIDES = {
     groups: [
       ['Your account', [
         ['/stats', '📈', 'Stats and badges'],
-        ['/report', '📊', 'Weekly report'],
+        ['/report', '✉', 'Coach’s letter'],
         ['/profile', '👤', 'My profile'],
         ['/settings', '⚙', 'Settings'],
       ]],

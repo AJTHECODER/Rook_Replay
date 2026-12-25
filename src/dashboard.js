@@ -25,7 +25,7 @@ const games = (where, done = 'game') => ({ table: 'games', where, count: GAME, d
 // rows of a table that has a user_id (or `user`) and a time `t`, and `guests`, a name from COUNTED.
 // `everyone` and `tried` are names from COUNTED too: how often it was done, and opened if it has no page of its own.
 // "Play the bots" stays first: FEATURE_OF_VISIT below counts on that.
-// To add a feature, add a line here (each `table` is one database query, and Cloudflare allows 50 per page load; this uses about 35). Pages that aren't listed still show under "All pages".
+// To add a feature, add a line here (each `table` is one database query, and Cloudflare allows 50 per page load; this uses about 36). Pages that aren't listed still show under "All pages".
 const FEATURES = [
   { name: 'Play the bots', pages: ['/board'], ...games(`(extra IS NULL OR NOT (${ONLINE})) AND variant != 'bughouse' AND NOT COALESCE(${COACH}, 0)`), guests: 'guest-game' },
   { name: 'Chess variants', pages: [], ...games("variant NOT IN ('standard', 'bughouse')") },
@@ -77,7 +77,7 @@ const FEATURES = [
   { name: 'Year in chess', pages: ['/year'], everyone: 'year-picture', done: 'picture' },
   { name: 'Database', pages: ['/database'] },
   { name: 'Stats & badges', pages: ['/stats', '/achievements'] },
-  { name: 'Weekly report', pages: ['/report'] },
+  { name: 'Coach’s letter', pages: ['/report'], table: 'coach_letters', t: 'created_at', done: 'letter opened', plural: 'letters opened' },
   { name: 'Game of the week', pages: ['/game-of-the-week'] },
   { name: 'Profiles', pages: ['/profile'] },
   { name: 'Friends list', pages: ['/friends'] },
