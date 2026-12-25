@@ -561,7 +561,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
     <a class="nv-brand" href="/" aria-label="CheckBlitz"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="7" fill="#dba85a"/><path d="M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z" fill="#24121a"/></svg><span>CheckBlitz</span></a>
-    <div class="nv-switch"><a href="/learning" data-to="school">Training</a><a href="/playing" data-to="play">Just play</a><a href="/other" data-to="other">Other</a></div>
+    <div class="nv-switch" hidden><a href="/learning" data-to="school">Training</a><a href="/playing" data-to="play">Just play</a><a href="/other" data-to="other">Other</a></div>
     <div class="nv-right">
       <div id="cb-music" hidden>
 <button id="music-btn" type="button" aria-label="Music" title="Music" aria-pressed="false" aria-expanded="false" aria-controls="music-panel"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8.2 8.2 0 0 1 0 11.6"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
@@ -897,6 +897,9 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   } catch (e) {}
   fetch('/api/quests?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' }).then(function (r) { return r.json(); })
     .then(function (q) { if (q.chests && q.chests.length) document.getElementById('quest-chest').hidden = false; }).catch(function () {});
+  // An app or a tab can stay open for days. Coming back to it after half an hour loads the screen again, so it is never an old one.
+  var opened = Date.now();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && navigator.onLine && Date.now() - opened > 18e5) location.reload(); });
 })();
 </script>
 </body>
