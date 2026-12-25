@@ -8,17 +8,19 @@ import { pieceImg, readSettings, THEME_PAIRS } from './style.js';
 import { destsFor } from './moves.js';
 
 // ---------------------------------------------------------------- puzzle data (same files as the Puzzles page)
-const bandFiles = new Map();
+const bandFiles = new Map(), here = new Map(); // here: the files that have arrived
 export const puzzleBand = r => Math.min(2900, Math.max(400, Math.floor(r / 100) * 100));
 export function loadBand(b) {
   b = puzzleBand(b);
   if (!bandFiles.has(b)) bandFiles.set(b, fetch(`/data/puzzles/r${String(b).padStart(4, '0')}.json`).then(r => r.json())
-    .then(list => list.map(p => ({ id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4] ? p[4].split(' ') : [], band: b }))).catch(() => { bandFiles.delete(b); return []; })); // not loaded: try again next time
+    .then(list => list.map(p => ({ id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4] ? p[4].split(' ') : [], band: b }))).then(list => { here.set(b, list); return list; }).catch(() => { bandFiles.delete(b); return []; })); // not loaded: try again next time
   return bandFiles.get(b);
 }
 export async function pickNear(target, avoid = new Set()) {
-  // One file is enough to begin with, at a random place near the rating.
-  const one = (await loadBand(target + Math.random() * 200 - 100)).filter(p => !avoid.has(p.id) && Math.abs(p.rating - target) <= 100 && p.moves.length >= 2);
+  // The files that are here already are enough. If there are none, one is, at a random place near the rating.
+  const fits = p => !avoid.has(p.id) && Math.abs(p.rating - target) <= 100 && p.moves.length >= 2;
+  let one = [...here.values()].flat().filter(fits);
+  if (!one.length) one = (await loadBand(target + Math.random() * 200 - 100)).filter(fits);
   if (one.length) return one[Math.floor(Math.random() * one.length)];
   for (const spread of [100, 200, 400]) {
     const lists = await Promise.all([-spread, 0, spread].map(d => loadBand(target + d)));

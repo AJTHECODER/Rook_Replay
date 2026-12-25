@@ -64,11 +64,11 @@ const sound = {
 };
 
 // ---------------------------------------------------------------- data
-const bandFiles = new Map();
+const bandFiles = new Map(), here = new Map(); // here: the files that have arrived
 const puzzleBand = r => Math.min(2900, Math.max(400, Math.floor(r / 100) * 100));
 function loadBand(b) {
   b = puzzleBand(b);
-  if (!bandFiles.has(b)) bandFiles.set(b, fetch(`/data/puzzles/r${String(b).padStart(4, '0')}.json`).then(r => r.json()).then(list => list.map(p => ({ id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4] ? p[4].split(' ') : [], game: p[5], band: b }))).catch(() => { bandFiles.delete(b); return []; })); // not loaded: try again next time
+  if (!bandFiles.has(b)) bandFiles.set(b, fetch(`/data/puzzles/r${String(b).padStart(4, '0')}.json`).then(r => r.json()).then(list => list.map(p => ({ id: p[0], fen: p[1], moves: p[2].split(' '), rating: p[3], themes: p[4] ? p[4].split(' ') : [], game: p[5], band: b }))).then(list => { here.set(b, list); return list; }).catch(() => { bandFiles.delete(b); return []; })); // not loaded: try again next time
   return bandFiles.get(b);
 }
 // Puzzle files that will be wanted soon, fetched one at a time once the puzzle on the board has had time to appear.
@@ -149,10 +149,12 @@ let mkCounts = null;
 async function pickPuzzle(target, opts = {}) {
   const center = puzzleBand(target);
   const spread = opts.theme ? [0, -100, 100, -200, 200, -300, 300] : [0, -100, 100];
-  // One file of puzzles is enough to begin with: at a random place near the rating, so all of them get their turn. The
-  // files around it come later, one by one, for the puzzles after this one.
+  // The files that are here already are enough. If there are none, one is: at a random place near the rating. The files
+  // around it come later, one by one, for the puzzles after this one.
   const near = opts.near || (opts.theme ? 350 : 150);
-  const one = (await loadBand(target + (Math.random() * 2 - 1) * near)).filter(p => (!opts.theme || p.themes.includes(opts.theme)) && !(opts.avoid || recent).has(p.id) && Math.abs(p.rating - target) <= near);
+  const fits = p => (!opts.theme || p.themes.includes(opts.theme)) && !(opts.avoid || recent).has(p.id) && Math.abs(p.rating - target) <= near;
+  let one = [...here.values()].flat().filter(fits);
+  if (!one.length) one = (await loadBand(target + (Math.random() * 2 - 1) * near)).filter(fits);
   if (one.length) { fetchLater(spread.map(d => center + d)); return one[Math.floor(Math.random() * one.length)]; }
   for (let widen = 0; widen < 4; widen++) {
     const lists = await Promise.all(spread.concat(widen ? [-400 * widen, 400 * widen] : []).map(d => loadBand(center + d)));
