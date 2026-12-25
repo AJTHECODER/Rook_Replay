@@ -24,6 +24,9 @@ const PICTURES = {
   // On a phone the picture is narrow, so the rooks of Just play stand one above the other.
   'club-school-phone.webp': { width: 960, height: 1122, html: board({ size: 420, x: 270, y: 190, fade: '#24121a', things: [['wR', 0, 0]] }) },
   'club-play-phone.webp': { width: 720, height: 1122, html: board({ size: 380, x: 170, y: 570, fade: '#321722', things: [['wR', 0, 0], ['bR', 0, -1]] }) },
+  // Next to the log-in form, and above it on a phone.
+  'club-login.webp': { width: 960, height: 1280, html: board({ size: 440, x: 260, y: 400, fade: '#24121a', things: [['wR', 0, 0]] }) },
+  'club-login-phone.webp': { width: 1000, height: 260, html: board({ size: 220, x: 390, y: 16, fade: '#24121a', things: [['wR', 0, 0], ['bR', 1, 0], ['bR', -1, 0]] }) },
   'og.jpg': { width: 1200, height: 630, html: `<div style="position:absolute;left:560px;top:0;width:640px;height:630px;overflow:hidden">${board({ size: 270, x: 70, y: 180, fade: '#24121a', things: [['wR', 0, 0], ['bR', 1, 0]] })}</div>
     <div class="all" style="background:linear-gradient(90deg, #24121a 47%, #24121a00 62%)"></div>
     <div style="position:absolute;left:70px;top:70px;display:flex;align-items:center;gap:14px;font:36px Head"><img src="${data('src/icons/icon-192.png', 'image/png')}" style="width:54px;border-radius:10px">CheckBlitz</div>
@@ -34,6 +37,7 @@ const fonts = [['Head', 'gloock', 400], ['Body', 'hanken-grotesk', '100 900']].m
 const browser = await chromium.launch(process.env.CH ? { executablePath: process.env.CH } : {});
 const page = await browser.newPage();
 for (const [name, { width, height, html }] of Object.entries(PICTURES)) {
+  if (process.argv[2] && !name.startsWith(process.argv[2])) continue; // node tools/club-pictures/draw.mjs club-login: only those
   await page.setViewportSize({ width, height });
   await page.setContent(`<style>${fonts} body { margin:0; overflow:hidden; background:#24121a; color:#f8ecdc; } .all { position:absolute; inset:0; width:100%; height:100%; } .thing { position:absolute; } .thing > * { display:block; width:100%; }</style>${html}`);
   await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode())]));

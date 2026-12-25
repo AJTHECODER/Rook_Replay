@@ -5,7 +5,8 @@ const choice = (id, drawing, name, text, href, button, more = '') => `<div class
   <div class="say"><h2>${name}</h2><p>${text}</p><a class="btn primary" href="${href}">${button}</a>${more}</div></div>`;
 // Only while a chest of the daily quests is waiting to be opened (src/home.html).
 const questChest = '<a id="quest-chest" href="/quests" hidden>Open your chest</a>';
-export const choices = () => `<div class="choices">
-${choice('school', picture('club-school'), 'Training', 'Lessons, practice, and help with your mistakes.', '/learning', 'Start training')}
-${choice('play', picture('club-play'), 'Just play', 'Games against bots and friends, and puzzles for fun.', '/playing', 'Start playing', '<a id="last-game" href="/board" hidden>Back to your last game</a>' + questChest)}
+// Visitors log in or make an account first, and then go on to the side they picked (src/login.html).
+export const choices = visitor => `<div class="choices">
+${choice('school', picture('club-school'), 'Training', 'Lessons, practice, and help with your mistakes.', (visitor ? '/login?next=' : '') + '/learning', 'Start training')}
+${choice('play', picture('club-play'), 'Just play', 'Games against bots and friends, and puzzles for fun.', (visitor ? '/login?next=' : '') + '/playing', 'Start playing', '<a id="last-game" href="/board" hidden>Back to your last game</a>' + questChest)}
 </div>`;
