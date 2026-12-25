@@ -56,7 +56,7 @@ test('mistakes from your games and your openings are in it, and how they went is
   await newAccount(page);
   // 1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6: White played d3 and missed Qxf7 mate.
   const fen = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
-  await post(page, '/api/mistakes', { items: [{ fen, posKey: fen.split(' ').slice(0, 4).join(' '), moves: ['h5f7'], alt: 'c4f7', played: 'd2d3', playedSan: 'd3', bestSan: 'Qxf7#', cls: 'blunder', moveNo: 4, color: 'white', label: 'Test game', date: Date.now() }] });
+  await post(page, '/api/mistakes', { items: [{ fen, posKey: fen.split(' ').slice(0, 4).join(' '), moves: ['h5f7'], alt: 'c4f7', played: 'd2d3', playedSan: 'd3', bestSan: 'Qxf7#', cls: 'blunder', moveNo: 4, color: 'white', label: 'Test game', date: Date.now() }], today: new Date(Date.now() - 864e5).toISOString().slice(0, 10) });
   const r = await page.request.put('/api/repertoire', { data: { data: { white: [{ name: 'Italian Game', moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4'] }], black: [], cards: {} } } });
   expect(r.ok()).toBe(true);
   await page.goto('/training');
@@ -71,6 +71,7 @@ test('mistakes from your games and your openings are in it, and how they went is
   await drag(page, 'h5', 'f7');
   await expect(page.locator('#s-after')).toContainText('In the game you played d3. Best was Qxf7#.');
   await expect(page.locator('.mp-ghost')).toHaveCount(0);
+  await expect(page.locator('#s-back')).toHaveText('This one comes back tomorrow.');
   await page.locator('#b-next').click();
   await finishSession(page);
   await expect(page.locator('#overview')).toContainText('8 of 9 right first time');

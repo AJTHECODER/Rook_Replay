@@ -203,11 +203,12 @@ test('what a visitor did goes to the new account straight after sign-up', async 
 test('the weekly report: a solved mistake isn’t waiting, and a day of the streak is a day played', async ({ page }) => {
   await newAccount(page);
   const item = fen => ({ fen, posKey: fen.split(' ').slice(0, 4).join(' '), moves: ['h5f7'], cls: 'blunder', moveNo: 4, color: 'white' });
-  await post(page, '/api/mistakes', { items: [item('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'), item('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/P7/1PPP1PPP/RNB1K1NR w KQkq - 4 4')] });
+  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  await post(page, '/api/mistakes', { items: [item('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'), item('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/P7/1PPP1PPP/RNB1K1NR w KQkq - 4 4')], today: day(-1) });
   const waiting = async () => ((await get(page, '/api/report')).todo.find(t => t.link === '/puzzles?mode=mistakes') || {}).text;
-  expect(await waiting()).toContain('2 mistakes from your games this week are waiting');
-  await post(page, `/api/mistakes/${(await get(page, '/api/mistakes')).items[0].id}/result`, { ok: true });
-  expect(await waiting()).toContain('1 mistake from your games this week is waiting');
+  expect(await waiting()).toContain('2 mistakes from your games are ready to try again today');
+  await post(page, `/api/mistakes/${(await get(page, '/api/mistakes?today=' + day(0))).items[0].id}/result`, { ok: true, today: day(0) });
+  expect(await waiting()).toContain('1 mistake from your games is ready to try again today');
 
   const [id] = (await get(page, '/data/puzzles/r1200.json'))[0];
   await post(page, '/api/puzzles/result', { id, band: 1200, ok: false });
