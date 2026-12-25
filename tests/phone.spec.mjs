@@ -1,6 +1,6 @@
 // On a phone, dragging a piece must move the piece, not scroll the page.
 import { devices } from '@playwright/test';
-import { test, expect, asGuest, centre, pieceOn, square } from './helpers.mjs';
+import { test, expect, asGuest, centre, newAccount, pieceOn, post, square } from './helpers.mjs';
 import { boards } from './boards.mjs';
 
 const { viewport, userAgent, deviceScaleFactor } = devices['iPhone 15'];
@@ -58,10 +58,14 @@ test('puzzle maker: a finger drags pieces on the board and from the list to it',
 });
 
 // Boards where only the right answer stays on the board: check that the finger belongs to the board.
-for (const url of ['/board', '/analysis', '/lessons', '/puzzles', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz', '/puzzle-maker']) {
+for (const url of ['/board', '/analysis', '/lessons', '/puzzles', '/endgames', '/endgames/tablebase', '/coords', '/vision', '/opening-quiz', '/puzzle-maker', '/duel/']) {
   test(`${url}: the board keeps the finger`, async ({ page }) => {
-    await asGuest(page);
-    await page.goto(url);
+    if (url === '/duel/') { // a duel has a link of its own, and its board is there once the clock runs
+      await newAccount(page);
+      const { id } = await post(page, '/api/duels', { level: 'easy' });
+      await post(page, `/api/duels/${id}/start`);
+      await page.goto(url + id);
+    } else { await asGuest(page); await page.goto(url); }
     await expect(page.locator('#board')).toHaveCSS('touch-action', 'none');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'page wider than the phone').toBeLessThanOrEqual(0);
   });

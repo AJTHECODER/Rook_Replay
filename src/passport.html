@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d0e15">
+<title>Chess passport · CheckBlitz</title>
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+* { box-sizing:border-box; }
+body { margin:0; font:16px/1.4 var(--body); }
+main { max-width:1120px; margin:0 auto; padding:22px 20px 24px; }
+h1 { font-size:clamp(32px, 5vw, 44px); margin:0; } .lead { margin:2px 0 16px; font-size:18px; color:var(--muted); max-width:62ch; text-wrap:pretty; }
+[hidden] { display:none !important; }
+/* The open book: paper pages in a wine red cover. It is paper in the night colours too. */
+#book { position:relative; display:grid; grid-template-columns:1fr 1fr; padding:10px; border-radius:14px; background:#6b1f36; box-shadow:0 2px 0 #4a1425, 0 14px 34px rgba(0,0,0,.35); color:#3a1a22; }
+#book section { min-width:0; padding:16px 18px 18px; background-color:#f5ecda;
+  background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40' viewBox='0 0 80 40'><g fill='none' stroke='%239a6a4a' stroke-opacity='.16'><path d='M0 20Q20-8 40 20T80 20M0 20Q20 48 40 20T80 20M0 0Q20 28 40 0T80 0M0 40Q20 12 40 40T80 40'/></g></svg>"); }
+#book section:first-child { border-radius:7px 0 0 7px; box-shadow:inset -26px 0 26px -22px rgba(58,26,34,.5); } #book section:last-child { border-radius:0 7px 7px 0; box-shadow:inset 26px 0 26px -22px rgba(58,26,34,.5); }
+#book h2 { margin:0 0 10px; font-size:22px; }
+#book ul { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px 12px; }
+#book li button { display:flex; flex-direction:column; align-items:center; width:100%; height:100%; padding:6px 2px 4px; border:0; border-radius:8px; background:none; color:inherit; font:600 14px/1.2 var(--body); text-align:center; cursor:pointer; }
+#book li button:hover { background:rgba(107,31,54,.09); } #book li button:focus-visible { outline-color:#6b1f36; }
+.stamp { display:block; width:100%; max-width:158px; margin:0 auto 5px; overflow:visible; } .stamp text { font-family:var(--plain); } .pl { font-weight:800; letter-spacing:.05em; } .dt { font-weight:700; letter-spacing:.08em; }
+#book .no { color:#76555a; font-weight:500; } #book .no .stamp { color:#a98d84; }
+#book .new .stamp { animation:press .5s .35s cubic-bezier(.2, .9, .3, 1) backwards; } @keyframes press { from { transform:scale(2.2); opacity:0; } 60% { transform:scale(.95); opacity:1; } }
+@media (prefers-reduced-motion:reduce) { #book .new .stamp { animation:none; } }
+#state { margin:0 0 14px; font-size:17px; } #state b { font-size:20px; } #state .btn.primary { display:inline-block; margin:0 10px 0 0; padding:11px 20px; text-decoration:none; }
+.rules { margin:18px 2px 0; color:var(--muted); font-size:15px; max-width:80ch; } .rules p { margin:0 0 6px; }
+/* One stamp, up close. */
+#one { width:min(440px, calc(100vw - 24px)); padding:0; border:0; border-radius:12px; background:var(--panel); color:var(--text); } #one::backdrop { background:rgba(0,0,0,.6); }
+#one .top { padding:20px 20px 14px; background:#f5ecda; color:#a98d84; } #one .top .stamp { max-width:210px; margin:0 auto; }
+#one .in { padding:16px 20px 20px; } #one h2 { margin:0; font-size:26px; } #one p { margin:8px 0 0; } #one .mv { color:var(--muted); font-weight:600; }
+#one .do { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; } #one .do > * { min-height:44px; display:inline-flex; align-items:center; padding:0 18px; border-radius:6px; font:700 16px var(--body); text-decoration:none; cursor:pointer; }
+#one .close { border:1px solid var(--line); background:none; color:var(--text); }
+@media (max-width:760px) { main { padding:14px 10px 20px; } .lead { font-size:16px; } #book { grid-template-columns:minmax(0, 1fr); padding:7px; } #book section { padding:12px 8px 14px; }
+  #book section:first-child { border-radius:7px 7px 0 0; box-shadow:none; border-bottom:2px dashed #cbb39e; } #book section:last-child { border-radius:0 0 7px 7px; box-shadow:none; } #book ul { gap:8px 4px; } #book li button { font-size:13px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Chess passport</h1>
+  <p class="lead">Win a game with an opening and you get its stamp. Pick an empty place to play for it.</p>
+  <div id="state" role="status"></div>
+  <div id="book"><section><h2>Openings for White</h2><ul id="white"></ul></section><section><h2>Openings for Black</h2><ul id="black"></ul></section></div>
+  <div class="rules">
+    <p><b>Which wins count?</b> Normal chess from the start, against a bot or a friend with an account, without hints, take-backs, coach mode or odds. Games you won before count too.</p>
+    <p id="least"></p>
+    <p>You get one stamp for a game: the last of these openings that it went through. A game that ends before move 10 only counts if it was checkmate.</p>
+  </div>
+</main>
+<dialog id="one" aria-labelledby="one-name"></dialog>
+<script>/*__APP__*/</script>
+</body>
+</html>

@@ -46,6 +46,8 @@ export function mountPuzzle(el, pz, opts = {}) {
   // opts.solverFirst: the solver moves first (puzzles made from a position, like the video puzzles).
   // opts.alts: { index: [uci, ...] } other moves that also solve the puzzle at that point.
   // opts.goal: 'stalemate' when the puzzle asks for a stalemate: then any stalemate counts as correct, and a checkmate doesn't.
+  // opts.check: async uci => { right, reply } when the answers are only known to the server (puzzle duels). pz.moves then holds the other side's
+  // move alone, reply is their next one (none: solved), and null puts the piece back because the move could not be checked.
   // opts.drag: pieces can be dragged too (touching the board then moves pieces instead of scrolling the page).
   const S = { pos, idx: 0, color: opts.solverFirst ? pos.turn : opposite(pos.turn), sel: null, last: null, wrong: null, hint: null, done: false, failed: false, busy: !opts.solverFirst };
   const flip = S.color === 'black';
@@ -81,19 +83,21 @@ export function mountPuzzle(el, pz, opts = {}) {
   function opponent() {
     S.busy = true;
     setTimeout(() => {
+      if (S.done) return; // stopped meanwhile
       if (S.idx < pz.moves.length) { play(parseUci(pz.moves[S.idx]), true); S.idx++; }
       S.busy = false; render();
-      if (S.idx >= pz.moves.length) finish();
+      if (S.idx >= pz.moves.length && !opts.check) finish();
       else status(`Your move: find the best move for ${S.color === 'white' ? 'White' : 'Black'}.`);
     }, 450);
   }
   function finish() { S.done = true; render(); opts.onDone && opts.onDone({ solved: !S.failed, helped: S.helped || false }); }
   function tryMove(from, to) {
-    const expected = parseUci(pz.moves[S.idx]);
+    const expected = opts.check ? {} : parseUci(pz.moves[S.idx]);
     const p = S.pos.board.get(from);
     let m = { from, to };
     if (p && p.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0)) m.promotion = expected.from === from && expected.to === to && expected.promotion ? expected.promotion : 'queen';
     if (!S.pos.isLegal(m)) return false;
+    if (opts.check) { ask(m); return true; }
     const after = S.pos.clone(); after.play(m);
     const uci = u => makeUci(normalizeMove(S.pos, u)), mine = uci(m);
     const best = mine === uci(expected) || (opts.goal === 'stalemate' ? after.isStalemate() : after.isCheckmate());
@@ -109,6 +113,19 @@ export function mountPuzzle(el, pz, opts = {}) {
       setTimeout(() => { S.wrong = null; render(); }, 700);
     }
     return true;
+  }
+  async function ask(m) {
+    const before = S.pos, last = S.last;
+    S.pos = before.clone(); S.busy = true; S.sel = null; play(m); render();
+    const r = await opts.check(makeUci(normalizeMove(before, m)));
+    if (S.done) return; // stopped meanwhile
+    if (r && r.right) {
+      if (r.reply) { pz.moves.push(r.reply); S.idx = pz.moves.length - 1; status('Good move! Keep going…', 'good'); opponent(); } else finish();
+      return;
+    }
+    S.pos = before; S.last = last; S.busy = false; if (r) S.wrong = m.to;
+    render();
+    if (r) setTimeout(() => { S.wrong = null; render(); }, 700);
   }
   el.onpointerdown = el.onpointermove = el.onpointerup = el.onpointercancel = null;
   if (opts.drag) setupDrag();
@@ -160,6 +177,8 @@ export function mountPuzzle(el, pz, opts = {}) {
       status('That was the answer.', 'bad');
       if (S.idx >= pz.moves.length) finish(); else opponent();
     },
+    // Ends the puzzle, playing a last move if there is one (the answer).
+    stop(uci) { S.done = true; S.sel = S.wrong = null; if (uci) { play(parseUci(uci), true); } render(); },
     get state() { return S; },
   };
 }

@@ -6,7 +6,7 @@ export const indiaDay = t => new Date(t + IST).toISOString().slice(0, 10);
 // ------------------------------------------------------------ things the other tables don't record
 // How many times a day something was done, by everyone together: no name, account or visitor code is kept.
 const COUNTS_TABLE = 'CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))';
-const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'guest-won-game', 'guest-saved-draw', 'guest-friend', 'watch', 'sprint', 'survival', 'gif', 'two-players', 'win-picture', 'year-picture', 'first-puzzle-open', 'first-puzzle']; // sent by countUse() in src/count-use.js, except guest-friend and watch, which src/worker.js counts itself
+const COUNTED = ['guest-game', 'guest-puzzle', 'guest-daily', 'guest-won-game', 'guest-saved-draw', 'guest-endgame-ladder', 'guest-friend', 'watch', 'sprint', 'survival', 'gif', 'two-players', 'two-minute-lesson', 'win-picture', 'year-picture', 'first-puzzle-open', 'first-puzzle', 'fix-game-open', 'fix-game']; // sent by countUse() in src/count-use.js, except guest-friend and watch, which src/worker.js counts itself
 export async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -25,7 +25,7 @@ const games = (where, done = 'game') => ({ table: 'games', where, count: GAME, d
 // rows of a table that has a user_id (or `user`) and a time `t`, and `guests`, a name from COUNTED.
 // `everyone` and `tried` are names from COUNTED too: how often it was done, and opened if it has no page of its own.
 // "Play the bots" stays first: FEATURE_OF_VISIT below counts on that.
-// To add a feature, add a line here (each `table` is one database query, and Cloudflare allows 50 per page load; this uses about 36). Pages that aren't listed still show under "All pages".
+// To add a feature, add a line here (each `table` is one database query, and Cloudflare allows 50 per page load; this uses about 37). Pages that aren't listed still show under "All pages".
 const FEATURES = [
   { name: 'Play the bots', pages: ['/board'], ...games(`(extra IS NULL OR NOT (${ONLINE})) AND variant != 'bughouse' AND NOT COALESCE(${COACH}, 0)`), guests: 'guest-game' },
   { name: 'Chess variants', pages: [], ...games("variant NOT IN ('standard', 'bughouse')") },
@@ -33,6 +33,7 @@ const FEATURES = [
   { name: 'Bot ladder', pages: ['/ladder'] },
   { name: 'Story mode', pages: ['/story'], table: 'story', t: 'updated_at', done: 'player winning islands', plural: 'players winning islands' },
   { name: 'Daily quests', pages: ['/quests'], table: 'quest_days', t: 't', where: 'sticker IS NOT NULL', done: 'chest opened', plural: 'chests opened' },
+  { name: 'Chess passport', pages: ['/passport'] },
   { name: 'Play a legend', pages: ['/legends'] },
   { name: 'Find my Elo', pages: ['/find-my-elo'], ...games(`extra LIKE '%"find":{%'`) },
   { name: 'Play a friend', pages: ['/play', '/play/*'], ...games(ONLINE) },
@@ -53,19 +54,23 @@ const FEATURES = [
   { name: 'Daily puzzle', pages: [], table: 'daily_puzzle', t: 't', done: 'solved', plural: 'solved', guests: 'guest-daily' },
   { name: 'Win the won game', pages: ['/won-game'], table: 'won_games', t: 't', where: 'won > 0', done: 'game won', plural: 'games won', guests: 'guest-won-game' },
   { name: 'Save the draw', pages: [], table: 'saved_draws', t: 't', where: 'won > 0', done: 'draw saved', plural: 'draws saved', guests: 'guest-saved-draw' }, // on the page above
+  { name: 'Fix my game', pages: [], tried: 'fix-game-open', everyone: 'fix-game', done: 'game won', plural: 'games won' },
   { name: 'Puzzle Sprint', pages: [], everyone: 'sprint', done: 'run' },
   { name: 'Puzzle Survival', pages: [], everyone: 'survival', done: 'run' },
   { name: 'Puzzle battles', pages: [], table: 'puzzle_battles', t: 'created_at', user: 'creator_id', done: 'battle' },
+  { name: 'Puzzle duels', pages: ['/duel', '/duel/*'], table: 'puzzle_duels', done: 'duel made', plural: 'duels made' },
   { name: 'Puzzle maker', pages: ['/puzzle-maker', '/p/*'], table: 'player_puzzles', done: 'puzzle made', plural: 'puzzles made' },
   { name: 'What’s my level?', pages: ['/level'] },
   { name: 'Today’s practice', pages: ['/training'], table: 'training', t: 't', done: 'practice started', plural: 'practices started' },
   { name: 'Training map', pages: ['/school'], table: 'school', t: 'updated_at', done: 'player learning', plural: 'players learning' },
   { name: 'Opening traps', pages: ['/traps'], table: 'traps_done', t: 't', done: 'trap learned', plural: 'traps learned' },
   { name: 'Checkmate patterns', pages: ['/mates'], table: 'mates_done', t: 't', done: 'pattern learned', plural: 'patterns learned' },
+  { name: 'Two-minute lesson', pages: ['/two-minute-lesson'], everyone: 'two-minute-lesson', done: 'lesson finished', plural: 'lessons finished' },
   { name: 'Lessons', pages: ['/lessons'], table: 'lesson_done', t: 'created_at', done: 'lesson finished', plural: 'lessons finished' },
   { name: 'Guess the move', pages: ['/games/guess'], table: 'guess_games', t: 't', done: 'game finished', plural: 'games finished' }, // before Famous games, which takes everything below /games/
   { name: 'Famous games', pages: ['/games', '/games/*'] },
   { name: 'Endgames', pages: ['/endgames'], table: 'endgame_stars', t: 't', done: 'challenge passed', plural: 'challenges passed' },
+  { name: 'Endgame ladder', pages: ['/endgames/ladder'], table: 'endgame_ladder', t: 't', where: 'won > 0', done: 'step climbed', plural: 'steps climbed', guests: 'guest-endgame-ladder' },
   { name: 'Endgame tablebase', pages: ['/endgames/tablebase'] },
   { name: 'Opening repertoire', pages: ['/repertoire'] },
   { name: 'Coordinates trainer', pages: ['/coords'] },
@@ -78,10 +83,12 @@ const FEATURES = [
   { name: 'Year in chess', pages: ['/year'], everyone: 'year-picture', done: 'picture' },
   { name: 'Database', pages: ['/database'] },
   { name: 'Stats & badges', pages: ['/stats', '/achievements'] },
-  { name: 'Weekly report', pages: ['/report'] },
+  { name: 'Coach’s letter', pages: ['/report'], table: 'coach_letters', t: 'created_at', done: 'letter opened', plural: 'letters opened' },
   { name: 'Game of the week', pages: ['/game-of-the-week'] },
+  { name: 'What’s new', pages: ['/whats-new'] },
   { name: 'Profiles', pages: ['/profile'] },
   { name: 'Friends list', pages: ['/friends'] },
+  { name: 'Rivals', pages: ['/rivals'] },
   { name: 'Shared games', pages: ['/g/*'], table: 'game_shares', t: 'created_at', done: 'game shared', plural: 'games shared' },
 ];
 // SQL that turns a visit's page into its place in FEATURES. The home page is the board for players, and was
@@ -103,7 +110,7 @@ export async function dashboardData(env, days, withAdmins) {
   const seen = withAdmins ? '1' : 'member < 2';
   const dayOf = t => `date((${t} + ${IST}) / 1000, 'unixepoch')`;
   const ACTIVE = [['games', 'created_at'], ['puzzle_attempts', 'created_at'], ['daily_puzzle', 't'], ['lesson_done', 'created_at'], ['reviewed_games', 'reviewed_at'], ['endgame_stars', 't'], ['vision_best', 't'],
-    ['school', 'updated_at'], ['traps_done', 't'], ['training', 't'], ['guess_games', 't'], ['story', 'updated_at'], ['player_puzzles', 'created_at'], ['won_games', 't'], ['saved_draws', 't']];
+    ['school', 'updated_at'], ['traps_done', 't'], ['training', 't'], ['guess_games', 't'], ['story', 'updated_at'], ['player_puzzles', 'created_at'], ['won_games', 't'], ['saved_draws', 't'], ['endgame_ladder', 't']];
 
   const [signups, gameDays, visitDays, before1, before2, total, firsts, byFeature, pages, refs, counts, adminGames, active, activity] = await Promise.all([
     rows(`SELECT ${dayOf('created_at')} AS day, COUNT(*) AS n FROM users WHERE created_at >= ? AND ${players('id')} GROUP BY day`, from),

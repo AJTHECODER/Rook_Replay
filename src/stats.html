@@ -113,6 +113,11 @@ button.tile, button.mv-cell { font:inherit; color:inherit; text-align:left; bord
   </section>
 
   <section class="card">
+    <h2>Chess passport</h2>
+    <a class="btn" href="/passport" id="pass">See your stamps</a> <span class="muted">A stamp for each opening you win with.</span>
+  </section>
+
+  <section class="card">
     <h2>My results</h2>
     <div class="tiles" id="tiles"></div>
   </section>
@@ -269,6 +274,7 @@ async function api(url) {
   renderRating(stats.rating);
   $('vratings').innerHTML = (stats.variantRatings || []).map(v => `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><b>${v.rating}${v.provisional ? '?' : ''}</b></td><td>${v.games}</td><td>${v.peak || '—'}</td></tr>`).join('')
     || '<tr><td colspan="4" class="muted">Play a variant against Stockfish to get a rating for it.</td></tr>';
+  api('/api/passport').then(p => { $('pass').textContent = `See your stamps (${Object.keys(p.stamps).length})`; }).catch(() => {});
   api('/api/progress?tz=' + new Date().getTimezoneOffset()).then(renderProgress);
   $('board').innerHTML = lb.players.map((p, i) => `<tr class="${p.username === user.username ? 'me' : ''}"><td>${i + 1}</td><td><a href="/profile?u=${encodeURIComponent(p.username)}"><b>${esc(p.username)}</b></a></td>
     <td><b>${p.rating != null ? p.rating + (p.provisional ? '?' : '') : '<span class="muted">—</span>'}</b></td>

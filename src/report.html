@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1d0e15">
-<title>CheckBlitz · Weekly report</title>
+<title>CheckBlitz · Coach’s letter</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
 * { box-sizing:border-box; }
@@ -32,6 +32,18 @@ h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
 .todo:last-child { border-bottom:0; }
 .todo .ic { font-size:22px; line-height:1; } .todo p { margin:0 0 4px; }
 .todo a.go { display:inline-block; font-size:13px; font-weight:700; text-decoration:none; background:var(--good-bg); color:var(--good-ink); padding:5px 10px; border-radius:7px; }
+/* The letter: cream paper by day and by night. */
+.letter { --text:#2b141c; --muted:#6d4c52; --accent:#7c2440; --go:#7c2440; --on-go:#fff; --line:#d9c2a4; color:var(--text); background:#f8eedc; border:1px solid #d8bf94; border-radius:4px; box-shadow:0 10px 30px rgba(20,8,14,.28); max-width:680px; margin:6px auto 22px; padding:30px 38px 24px; font-size:17px; line-height:1.6; min-height:220px; }
+.wrap > header { max-width:680px; margin:0 auto 8px; }
+.letter p { margin:0 0 14px; } .letter h2 { color:var(--text); font-size:26px; line-height:1.2; margin:2px 0 0; overflow-wrap:anywhere; } .letter h3 { font-size:20px; margin:18px 0 6px; }
+.letter .top { display:flex; align-items:center; gap:18px; margin-bottom:18px; } .letter .top svg { flex:none; } .letter .top > div { min-width:0; }
+.letter .when { color:var(--muted); font-size:13px; line-height:1.4; } .letter ul { margin:0 0 14px; padding-left:22px; } .letter li { margin-bottom:4px; }
+.letter .goal { border:1px solid var(--line); border-left:4px solid #b98a45; border-radius:4px; background:#fdf7ea; padding:14px 18px 4px; margin:20px 0; } .letter .goal h3 { font-size:22px; line-height:1.25; margin:2px 0 6px; }
+.letter .do { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin-bottom:14px; } .letter .go { padding:9px 16px; border-radius:6px; background:var(--go); color:var(--on-go); font-weight:700; text-decoration:none; }
+.letter .got { font-weight:700; color:#1c6b45; } .letter .bye { margin-top:20px; } .letter .bye span { font-family:var(--head); font-size:25px; line-height:1.3; }
+.letter .foot { display:flex; flex-wrap:wrap; gap:4px 20px; font-size:14px; border-top:1px solid var(--line); padding-top:12px; }
+.numbers > summary { cursor:pointer; padding:10px 2px; margin-bottom:6px; font-weight:700; text-align:center; color:var(--accent); }
+@media (max-width:640px) { .letter { padding:20px 18px 16px; font-size:16px; } .letter .top { gap:12px; } .letter .top svg { width:64px; height:64px; } .letter h2 { font-size:22px; } }
 .muted { color:var(--muted); } .small { font-size:13px; }
 @media (max-width:640px) { .grid { grid-template-columns:1fr; } .stats { grid-template-columns:repeat(2, 1fr); } }
 </style>
@@ -39,9 +51,10 @@ h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
 <body>
 <div class="wrap">
   <header>
-    <h1>📊 Weekly report</h1>
-    
+    <h1>✉ Coach’s letter</h1>
   </header>
+  <article class="letter" id="letter"><p class="muted">Your coach is looking at your week…</p></article>
+  <details class="numbers" id="numbers"><summary>See your last 7 days in numbers</summary>
   <div class="intro" id="intro">Your last 7 days, and what to work on next.</div>
 
   <div class="card">
@@ -67,8 +80,11 @@ h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
     <h2>Other progress</h2>
     <div class="stats" id="other"></div>
   </div>
+  </details>
 </div>
+<script>/*__LETTER__*/</script>
 <script>
+CoachLetter.fill(document.getElementById('letter'));
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sign = n => n > 0 ? `<span class="up">+${n}</span>` : n < 0 ? `<span class="down">${n}</span>` : '0';
@@ -105,8 +121,9 @@ function render(R) {
     stat(R.rating.games, 'rated games in total'),
   ].join('');
 }
-fetch('/api/report?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : Promise.reject()).then(render)
-  .catch(() => { $('stats').innerHTML = '<div class="muted">Could not load your report. Are you logged in?</div>'; });
+// Only asked for when somebody wants to see them.
+$('numbers').addEventListener('toggle', () => fetch('/api/report?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : Promise.reject()).then(render)
+  .catch(() => { $('stats').innerHTML = '<div class="muted">Could not load your report. Are you logged in?</div>'; }), { once: true });
 </script>
 </body>
 </html>

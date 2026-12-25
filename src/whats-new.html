@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d0e15">
+<title>What’s new · CheckBlitz</title>
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+/* What's new. The list comes from src/whats-new.mjs: add new entries there. */
+* { box-sizing:border-box; }
+body { margin:0; font:16px/1.4 var(--body); }
+main { max-width:900px; margin:0 auto; padding:26px 20px 40px; }
+h1 { font-size:clamp(36px, 5vw, 48px); margin:0; } .lead { margin:0 0 6px; font-size:18px; color:var(--muted); }
+details { border-top:1px solid var(--line); } details:first-of-type { border-top:0; }
+summary { display:flex; align-items:center; gap:10px; min-height:52px; padding:8px 10px; border-radius:8px; cursor:pointer; list-style:none; } summary::-webkit-details-marker { display:none; }
+summary::after { content:""; width:9px; height:9px; margin:-4px 4px 0 auto; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(45deg); } details[open] summary::after { margin-top:4px; transform:rotate(225deg); }
+summary:hover { background:var(--panel); } h2 { font-size:22px; margin:0; }
+.list { display:grid; grid-template-columns:1fr 1fr; gap:2px 16px; padding-bottom:14px; }
+.list > * { display:flex; gap:12px; align-items:flex-start; min-width:0; padding:10px; border-radius:8px; color:var(--text); text-decoration:none; }
+.list a:hover { background:var(--panel); }
+.ic { flex:none; width:26px; font-size:21px; line-height:1.25; text-align:center; color:var(--accent); }
+.tx { min-width:0; } .tx b { margin-right:8px; } .list a b { color:var(--accent); } .tx > span:last-child { display:block; color:var(--muted); font-size:15px; }
+.new { display:inline-block; padding:0 7px; border-radius:99px; background:var(--sun); color:var(--on-sun); font-size:12px; font-weight:800; line-height:1.6; vertical-align:1px; }
+@media (max-width:640px) { main { padding:16px 12px 30px; } .list { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+<header><h1>What’s new</h1><p class="lead">Tap one to try it.</p></header>
+<!--NEWS-->
+</main>
+<script>
+(function () {
+  // Mark what was added since the last visit. src/nav.html has already read how many this browser had seen.
+  var fresh = window.cbNewsSeen === null ? 0 : Math.max(0, window.cbNews[0] - window.cbNewsSeen);
+  [].slice.call(document.querySelectorAll('.list > *'), 0, fresh).forEach(function (el) {
+    var mark = document.createElement('span'); mark.className = 'new'; mark.textContent = 'New';
+    el.querySelector('b').insertAdjacentElement('afterend', mark); el.closest('details').open = true;
+  });
+  document.querySelector('main').addEventListener('click', function (e) {
+    var a = e.target.closest('a[href="#colours"]'); if (!a) return;
+    e.preventDefault(); e.stopPropagation(); window.cbPickPieces(); // the menu closes on a click that reaches the page
+  });
+})();
+</script>
+</body>
+</html>

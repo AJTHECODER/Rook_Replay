@@ -66,7 +66,9 @@ let round = 0; // a new round, or stopDrill, ends the one before
 export const stopDrill = () => { round++; };
 
 // o: { items } or { pick(n, marks) } (may be a promise), count, from (start at this exercise), strict (one try and no
-// help), word, onMark(item, ok, n), onEnd(marks). Returns what the buttons do, by name.
+// help), word, onMark(item, ok, n), onEnd(marks), onIdea(ok): the first move of an exercise with a `why` was found,
+// near: the task stands right below the status already,
+// closing: the buttons after an exercise, in place of Next or Finish. Returns what the buttons do, by name.
 export function drill(o) {
   const my = ++round, here = () => my === round;
   let turnNo = 0; // starting a position again drops whatever was still about to happen on the board
@@ -84,7 +86,7 @@ export function drill(o) {
   const askText = () => esc(it.q || 'Find the best move. Tap a piece, then a square, or drag it.');
 
   // On a phone the card with the task is below the board, so the bar above the board says it.
-  const task = () => window.innerWidth < 820 && it.q;
+  const task = () => !o.near && window.innerWidth < 820 && it.q;
 
   function dots() {
     $('prog').innerHTML = `<b>${o.word || 'Puzzle'} ${Math.min(p + 1, count)} of ${count}</b><div class="dots">${Array.from({ length: count }, (_, i) => `<i class="${marks[i] === 1 || i < (o.from || 0) ? 'ok' : marks[i] === 0 ? 'no' : i === p ? 'now' : ''}"></i>`).join('')}</div>`;
@@ -116,7 +118,7 @@ export function drill(o) {
     if (o.onMark) o.onMark(it, marks[p], p);
     p++;
     if (it.themes) $('say').innerHTML = afterPuzzle(it); else if (it.after) $('say').innerHTML = `<p style="margin:0">${esc(it.after)}</p>`;
-    buttons([['next', p < count ? 'Next' : 'Finish', 1]]); bd.draw();
+    buttons(o.closing || [['next', p < count ? 'Next' : 'Finish', 1]]); bd.draw();
   }
   function solved() { status(missed ? 'Solved, with some help' : 'Correct!', 'good'); close(!missed); }
   const GOOD = ['Good eye.', 'Yes, that’s the move.', 'Well seen.', 'Exactly.'];
@@ -124,6 +126,7 @@ export function drill(o) {
     bd.S.live = false; bd.S.hint = null; bd.draw();
     status(missed ? 'Now you know the idea.' : GOOD[p % GOOD.length], 'good'); bd.arrows(it.arrows || []);
     $('say').innerHTML = `<h2>Why it works</h2><p style="margin:0">${esc(it.why)}</p>`;
+    if (o.onIdea) o.onIdea(!missed);
     if (over(it, pos, step)) close(!missed); else buttons([['goon', 'Play it out', 1]]);
   }
   function reply(ms) { // the other side answers inside a line
