@@ -25,6 +25,7 @@ import { closeSeasons, clubPoints, ensureLeagueTables, leagueOf, leaguePage } fr
 import { PUZZLE_ID, ensurePlayerPuzzles, playerPuzzles } from './player-puzzles.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
 import { nameProblem, roomTextProblem, tourNameProblem } from './text-check.js';
+import { usualStart } from './brilliant-count.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
 // Needs a D1 binding named DB (Pages project > Settings > Bindings).
 
@@ -3982,21 +3983,26 @@ async function reviewedMark(request, env, user) {
   const b = await readJson(request);
   const id = parseInt(b.id, 10);
   if (!(id > 0)) return err('Bad game.');
-  const g = await env.DB.prepare('SELECT ply_count FROM games WHERE id = ? AND user_id = ?').bind(id, user.id).first();
+  const g = await env.DB.prepare(`SELECT g.ply_count, g.variant, g.start_fen, g.player_color, rc.brilliant AS had
+    FROM games g LEFT JOIN review_counts rc ON rc.game_id = g.id AND rc.user_id = g.user_id WHERE g.id = ? AND g.user_id = ?`).bind(id, user.id).first();
   if (!g) return err('Not your game.', 404);
   const cap = Math.ceil((g.ply_count || 0) / 2);
-  const br = Math.max(0, Math.min(cap, parseInt(b.brilliant, 10) || 0)), gr = Math.max(0, Math.min(cap, parseInt(b.great, 10) || 0));
+  // From a set-up position a player can make as many brilliant moves as they like, so those don't count. (What a game
+  // got before this rule stays as it is.)
+  const counted = usualStart(g.variant, g.start_fen, g.player_color);
+  const br = counted ? Math.max(0, Math.min(cap, parseInt(b.brilliant, 10) || 0)) : g.had || 0, gr = Math.max(0, Math.min(cap, parseInt(b.great, 10) || 0));
   let counts = null;
   if (b.counts && typeof b.counts === 'object') {
     const c = {}; let total = 0;
     for (const k of MOVE_CLASSES) { c[k] = Math.max(0, Math.min(cap, parseInt(b.counts[k], 10) || 0)); total += c[k]; }
+    if (!counted) c.brilliant = br;
     if (total <= cap) counts = JSON.stringify(c);
   }
   await env.DB.batch([
     env.DB.prepare('INSERT OR REPLACE INTO reviewed_games (user_id, game_id, reviewed_at) VALUES (?, ?, ?)').bind(user.id, id, now()),
     env.DB.prepare('INSERT OR REPLACE INTO review_counts (user_id, game_id, brilliant, great, counts) VALUES (?, ?, ?, ?, ?)').bind(user.id, id, br, gr, counts),
   ]);
-  return json({ ok: true, totals: await brilliantTotals(env, user.id) });
+  return json({ ok: true, counted, totals: await brilliantTotals(env, user.id) });
 }
 
 // ------------------------------------------------------------ API: story mode (/story)
