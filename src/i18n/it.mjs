@@ -1,7 +1,7 @@
 // The Italian words: 'English': 'Italian', in the order of phrases.mjs, which explains the {1} and [ ] marks.
 export default {
   // Notes not shown in English
-  '(note on the School list)': 'Le pagine di questo elenco si aprono ancora in inglese.',
+  '(note on the Training list)': 'Le pagine di questo elenco si aprono ancora in inglese.',
   '(note on the Just play list)': '“Gioca contro un bot” è in italiano. Le altre pagine si aprono ancora in inglese.',
   '(note on the Other list)': 'Le pagine di questo elenco si aprono ancora in inglese.',
   '(note on parts that are still English)': 'Questa parte è ancora in inglese.',
@@ -9,9 +9,9 @@ export default {
   // Opening screen
   'CheckBlitz · Learn chess by playing it': 'CheckBlitz · Impara gli scacchi giocando',
   'What do you want to do?': 'Che cosa vuoi fare?',
-  'School': 'Scuola',
+  'Training': 'Allenamento',
   'Lessons, practice, and help with your mistakes.': 'Lezioni, esercizi e aiuto con i tuoi errori.',
-  'Go to school': 'Vai a scuola',
+  'Start training': 'Inizia ad allenarti',
   'Just play': 'Gioca e basta',
   'Games against bots and friends, and puzzles for fun.': 'Partite contro bot e amici, e problemi per divertirsi.',
   'Start playing': 'Inizia a giocare',
@@ -48,7 +48,7 @@ export default {
   'Your best moves are marked with a flag, and so are the places where you lost your way.': 'Le tue mosse migliori sono segnate con una bandierina, e così i punti in cui hai perso la strada.',
   'From Paul Morphy’s Opera game, Paris 1858.': 'Dalla “partita dell’Opera” di Paul Morphy, Parigi 1858.',
   'See CheckBlitz in 44 seconds': 'CheckBlitz in 44 secondi',
-  'A look at School and Just play, and a chess puzzle to solve on the way. With voice and captions. [Read what it says]': 'Uno sguardo a “Scuola” e “Gioca e basta”, con un problema da risolvere lungo la strada. Voce e sottotitoli sono in inglese. [Leggi il testo (in inglese)]',
+  'A look at Training and Just play, and a chess puzzle to solve on the way. With voice and captions. [Read what it says]': 'Uno sguardo a “Allenamento” e “Gioca e basta”, con un problema da risolvere lungo la strada. Voce e sottotitoli sono in inglese. [Leggi il testo (in inglese)]',
   'Everything you need to get better': 'Tutto quello che ti serve per migliorare',
   'One place to play, review, practise and train.': 'Un solo posto per giocare, analizzare, esercitarti e allenarti.',
   'Game review': 'Analisi della partita',
@@ -60,7 +60,7 @@ export default {
   'Practise the positions you got wrong': 'Ripassa le posizioni che hai sbagliato',
   'Rated puzzles that adapt to you, a Puzzle Sprint against the clock, a daily puzzle and puzzles by theme.': 'Problemi classificati che si adattano a te, uno sprint di problemi contro il tempo, il problema del giorno e problemi per tema.',
   'Morphy’s Opera game after 16.Qb8+: White gives up the queen, and mate follows': 'La partita dell’Opera di Morphy dopo 16.Qb8+: il Bianco sacrifica la donna e segue il matto',
-  'A narrated, captioned tour of CheckBlitz: the school map, a game against a bot, puzzles, rooms with friends and game review': 'Un tour di CheckBlitz con voce e sottotitoli: la mappa della scuola, una partita contro un bot, problemi, stanze con gli amici e l’analisi della partita',
+  'A narrated, captioned tour of CheckBlitz: the training map, a game against a bot, puzzles, rooms with friends and game review': 'Un tour di CheckBlitz con voce e sottotitoli: la mappa dell’allenamento, una partita contro un bot, problemi, stanze con gli amici e l’analisi della partita',
   'Game review showing accuracy, a move list rated by quality and a game report': 'Analisi della partita con precisione, elenco delle mosse valutate e resoconto',
   'A rated puzzle with the player\'s puzzle rating': 'Un problema classificato con il punteggio problemi del giocatore',
   'A lesson on the fork with an exercise board and the list of lessons': 'Una lezione sulla forchetta con la scacchiera per gli esercizi e l’elenco delle lezioni',
@@ -103,13 +103,13 @@ export default {
   'Contact': 'Contatti',
   'Credits': 'Crediti',
 
-  // School list
+  // Training list
   'Checkmate patterns': 'Schemi di matto',
   'Opening traps': 'Trappole d’apertura',
   'Learn chess: lessons, practice, openings and endgames · CheckBlitz': 'Impara gli scacchi: lezioni, esercizi, aperture e finali · CheckBlitz',
   'Pick something to learn or practise.': 'Scegli che cosa imparare o ripassare.',
   'Learn': 'Impara',
-  'School map': 'Mappa della scuola',
+  'Training map': 'Mappa dell’allenamento',
   'Lessons': 'Lezioni',
   'Your coach': 'Il tuo allenatore',
   'What’s my level?': 'Qual è il mio livello?',
@@ -212,7 +212,7 @@ export default {
   'You need a free account to save your games and see how you are doing.': 'Per salvare le tue partite e vedere i tuoi progressi ti serve un account gratis.',
   'You need a free account to search the big game database.': 'Per cercare nel grande database di partite ti serve un account gratis.',
   'You need a free account to make GIFs of your own games.': 'Per creare GIF delle tue partite ti serve un account gratis.',
-  'A free account saves your place in School.': 'Con un account gratis il tuo punto nella Scuola resta salvato.',
+  'A free account saves your place in Training.': 'Con un account gratis il tuo punto nell’Allenamento resta salvato.',
   'A free account gives you more puzzles and game reviews.': 'Con un account gratis hai più problemi e più analisi delle partite.',
   'You need a free account to open that page.': 'Per aprire quella pagina ti serve un account gratis.',
   'The new password must be at least 8 characters.': 'La nuova password deve avere almeno 8 caratteri.',

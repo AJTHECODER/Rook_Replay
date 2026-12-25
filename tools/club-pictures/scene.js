@@ -1,6 +1,6 @@
 // The 3D pictures of the opening screen (src/landing/club-*.webp), as a three.js scene. Not part of the build.
 // To draw them again: npm i three esbuild in an empty folder, bundle this file with esbuild, load it in a page in Chromium, and call
-// shot('pawn', 960, 1122) for School, shot('king', 960, 1122) for Just play and shot('clock', 960, 1122) for Other.
+// shot('pawn', 960, 1122) for Training, shot('king', 960, 1122) for Just play and shot('clock', 960, 1122) for Other.
 // Each returns a JPEG data URL; save it as WebP.
 import * as T from 'three';
 const W=1000,H=900;

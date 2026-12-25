@@ -13,7 +13,10 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 #cb-nav .cb-lang-row { width:auto; margin:4px 8px 8px; } #cb-nav .cb-lang-row select { flex:1; min-height:40px; }
 .cb-lang-note { padding:6px 14px; background:var(--panel2); color:var(--text); text-align:center; font:600 14px/1.5 var(--body); } .cb-lang-note[hidden] { display:none; }
 .cb-lang-about { font-size:15px !important; }
-/* The three sides in Tamil are long words for a phone's menu bar. */
+/* The three sides are long words for a phone's menu bar in Tamil, Italian and German. */
+@media (max-width:430px) { html:is([lang="de"], [lang="it"]) #cb-nav .nv-switch a { padding:6px 5px; font-size:13px; } }
+@media (max-width:389px) { html[lang="it"] #cb-nav .nv-switch a { padding:6px 4px; font-size:12px; } }
+@media (max-width:350px) { html[lang="de"] #cb-nav .nv-switch a { padding:6px 2px; font-size:12px; } html[lang="it"] #cb-nav .nv-switch a { padding:6px 1px; font-size:11px; } }
 @media (max-width:430px) { html[lang="ta"] #cb-nav .nv-switch a { font-size:12px; } }
 @media (max-width:350px) { html[lang="ta"] #cb-nav .nv-switch a { padding:6px 1px; font-size:10.5px; } }
 /* Small phones: the three pictures and this line fit on one screen. */

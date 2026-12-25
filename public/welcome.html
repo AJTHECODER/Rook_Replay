@@ -317,7 +317,7 @@ html:is([data-board="club"], [data-board="deck"], [data-board="storm"], [data-bo
 .badge[style*="background"] { min-width:26px; height:19px; }
 .bril, .tile .bril { width:auto; background:#b79cff; }
 #cb-nav { border-bottom:1px solid var(--line); }
-/* The choice between School, Just play and Other (tools/opening-screen.mjs): three pictures side by side, one above the other on a phone,
+/* The choice between Training, Just play and Other (tools/opening-screen.mjs): three pictures side by side, one above the other on a phone,
    where the words stand next to the picture.
    It is evening here in the day colours too. Sizes follow the height of the screen, so all of it is in view. */
 .choose { box-sizing:border-box; position:relative; overflow:hidden; --h:calc(100vh - 53px); min-height:var(--h); display:flex; flex-direction:column; background:#1d0e15; color:#f3e7da; }
@@ -374,7 +374,10 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 #cb-nav .cb-lang-row { width:auto; margin:4px 8px 8px; } #cb-nav .cb-lang-row select { flex:1; min-height:40px; }
 .cb-lang-note { padding:6px 14px; background:var(--panel2); color:var(--text); text-align:center; font:600 14px/1.5 var(--body); } .cb-lang-note[hidden] { display:none; }
 .cb-lang-about { font-size:15px !important; }
-/* The three sides in Tamil are long words for a phone's menu bar. */
+/* The three sides are long words for a phone's menu bar in Tamil, Italian and German. */
+@media (max-width:430px) { html:is([lang="de"], [lang="it"]) #cb-nav .nv-switch a { padding:6px 5px; font-size:13px; } }
+@media (max-width:389px) { html[lang="it"] #cb-nav .nv-switch a { padding:6px 4px; font-size:12px; } }
+@media (max-width:350px) { html[lang="de"] #cb-nav .nv-switch a { padding:6px 2px; font-size:12px; } html[lang="it"] #cb-nav .nv-switch a { padding:6px 1px; font-size:11px; } }
 @media (max-width:430px) { html[lang="ta"] #cb-nav .nv-switch a { font-size:12px; } }
 @media (max-width:350px) { html[lang="ta"] #cb-nav .nv-switch a { padding:6px 1px; font-size:10.5px; } }
 /* Small phones: the three pictures and this line fit on one screen. */
@@ -385,7 +388,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=922bd083bf"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=a7288de376"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=44c15eb94f"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=1398f4b123"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=cdf5ce16d9"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=9676ddc80d"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=15937710f8"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=8465385a41"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -682,7 +685,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   <h1>What do you want to do?</h1>
   <div class="choices">
 <div class="choice" id="to-school"><img src="/landing/club-school.webp" width="960" height="1122" alt="">
-  <div class="say"><h2>School</h2><p>Lessons, practice, and help with your mistakes.</p><a class="btn primary" href="/learning">Go to school</a></div></div>
+  <div class="say"><h2>Training</h2><p>Lessons, practice, and help with your mistakes.</p><a class="btn primary" href="/learning">Start training</a></div></div>
 <div class="choice" id="to-play"><img src="/landing/club-play.webp" width="960" height="1122" alt="">
   <div class="say"><h2>Just play</h2><p>Games against bots and friends, and puzzles for fun.</p><a class="btn primary" href="/playing">Start playing</a><a id="last-game" href="/board" hidden>Back to your last game</a><a id="quest-chest" href="/quests" hidden>Open your chest</a></div></div>
 <div class="choice" id="to-other"><img src="/landing/club-other.webp" width="960" height="1122" alt="">
@@ -716,8 +719,8 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 <section class="tour" id="tour">
 <div class="wrap">
   <h2>See CheckBlitz in 44 seconds</h2>
-  <p class="sub">A look at School and Just play, and a chess puzzle to solve on the way. With voice and captions. <a href="/tour">Read what it says</a></p>
-  <video controls playsinline preload="none" poster="/landing/islands-tour.webp" width="1920" height="1080" aria-label="A narrated, captioned tour of CheckBlitz: the school map, a game against a bot, puzzles, rooms with friends and game review">
+  <p class="sub">A look at Training and Just play, and a chess puzzle to solve on the way. With voice and captions. <a href="/tour">Read what it says</a></p>
+  <video controls playsinline preload="none" poster="/landing/islands-tour.webp" width="1920" height="1080" aria-label="A narrated, captioned tour of CheckBlitz: the training map, a game against a bot, puzzles, rooms with friends and game review">
     <source src="/video/islands-tour-720.mp4" type="video/mp4" media="(max-width: 860px)">
     <source src="/video/islands-tour-1080.mp4" type="video/mp4">
   </video>

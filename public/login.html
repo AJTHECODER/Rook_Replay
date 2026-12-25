@@ -259,7 +259,7 @@ html:is([data-board="club"], [data-board="deck"], [data-board="storm"], [data-bo
 .badge[style*="background"] { min-width:26px; height:19px; }
 .bril, .tile .bril { width:auto; background:#b79cff; }
 #cb-nav { border-bottom:1px solid var(--line); }
-/* The choice between School, Just play and Other (tools/opening-screen.mjs): three pictures side by side, one above the other on a phone,
+/* The choice between Training, Just play and Other (tools/opening-screen.mjs): three pictures side by side, one above the other on a phone,
    where the words stand next to the picture.
    It is evening here in the day colours too. Sizes follow the height of the screen, so all of it is in view. */
 .choose { box-sizing:border-box; position:relative; overflow:hidden; --h:calc(100vh - 53px); min-height:var(--h); display:flex; flex-direction:column; background:#1d0e15; color:#f3e7da; }
@@ -316,7 +316,10 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 #cb-nav .cb-lang-row { width:auto; margin:4px 8px 8px; } #cb-nav .cb-lang-row select { flex:1; min-height:40px; }
 .cb-lang-note { padding:6px 14px; background:var(--panel2); color:var(--text); text-align:center; font:600 14px/1.5 var(--body); } .cb-lang-note[hidden] { display:none; }
 .cb-lang-about { font-size:15px !important; }
-/* The three sides in Tamil are long words for a phone's menu bar. */
+/* The three sides are long words for a phone's menu bar in Tamil, Italian and German. */
+@media (max-width:430px) { html:is([lang="de"], [lang="it"]) #cb-nav .nv-switch a { padding:6px 5px; font-size:13px; } }
+@media (max-width:389px) { html[lang="it"] #cb-nav .nv-switch a { padding:6px 4px; font-size:12px; } }
+@media (max-width:350px) { html[lang="de"] #cb-nav .nv-switch a { padding:6px 2px; font-size:12px; } html[lang="it"] #cb-nav .nv-switch a { padding:6px 1px; font-size:11px; } }
 @media (max-width:430px) { html[lang="ta"] #cb-nav .nv-switch a { font-size:12px; } }
 @media (max-width:350px) { html[lang="ta"] #cb-nav .nv-switch a { padding:6px 1px; font-size:10.5px; } }
 /* Small phones: the three pictures and this line fit on one screen. */
@@ -327,7 +330,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=922bd083bf"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=a7288de376"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=44c15eb94f"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=1398f4b123"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=cdf5ce16d9"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=9676ddc80d"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=15937710f8"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=8465385a41"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -597,7 +600,7 @@ if (next) {
     [/^\/(stats|report|profile|achievements|year)/, 'You need a free account to save your games and see how you are doing.'],
     [/^\/database/, 'You need a free account to search the big game database.'],
     [/^\/gif/, 'You need a free account to make GIFs of your own games.'],
-    [/^\/school/, 'A free account saves your place in School.'],
+    [/^\/school/, 'A free account saves your place in Training.'],
     [/^\/pro/, 'A free account gives you more puzzles and game reviews.'],
   ];
   $('why').textContent = (WHY.find(([re]) => re.test(next)) || [, 'You need a free account to open that page.'])[1];
