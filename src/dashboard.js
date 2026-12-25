@@ -79,6 +79,7 @@ const FEATURES = [
   { name: 'Stats & badges', pages: ['/stats', '/achievements'] },
   { name: 'Weekly report', pages: ['/report'] },
   { name: 'Game of the week', pages: ['/game-of-the-week'] },
+  { name: 'What’s new', pages: ['/whats-new'] },
   { name: 'Profiles', pages: ['/profile'] },
   { name: 'Friends list', pages: ['/friends'] },
   { name: 'Shared games', pages: ['/g/*'], table: 'game_shares', t: 'created_at', done: 'game shared', plural: 'games shared' },
