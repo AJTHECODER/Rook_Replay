@@ -9,7 +9,7 @@ const box = page => page.getByRole('dialog');
 for (const [w, h] of [[1366, 650], [820, 1100], [390, 700], [360, 640]]) test(`a new visitor solves the first puzzle on a ${w} x ${h} screen`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: h });
   await page.goto('/');
-  await expect(page.locator('.choice')).toHaveCount(3);
+  await expect(page.locator('.choice')).toHaveCount(2);
   // It covers no other words or buttons, and is all on the screen.
   const b = await link(page).boundingBox();
   expect(b.x).toBeGreaterThanOrEqual(0);
@@ -35,7 +35,7 @@ for (const [w, h] of [[1366, 650], [820, 1100], [390, 700], [360, 640]]) test(`a
   await expect(link(page)).toBeHidden();
   // Asked once: it doesn't come back, and playing needs no account.
   await page.reload();
-  await expect(page.locator('.choice')).toHaveCount(3);
+  await expect(page.locator('.choice')).toHaveCount(2);
   await expect(link(page)).toBeHidden();
   await page.getByRole('link', { name: 'Start playing' }).click();
   await expect(page).toHaveURL('/playing');
@@ -60,15 +60,15 @@ test('two wrong moves bring a hint, and "Not now" leaves the link', async ({ pag
 test('players and guests don’t get the first puzzle, also after logging out', async ({ page }) => {
   await asGuest(page);
   await page.goto('/');
-  await expect(page.locator('.choice')).toHaveCount(3);
+  await expect(page.locator('.choice')).toHaveCount(2);
   await expect(page.locator('#boat')).toHaveCount(0);
   await newAccount(page);
   await page.goto('/');
-  await expect(page.locator('.choice')).toHaveCount(3);
+  await expect(page.locator('.choice')).toHaveCount(2);
   await expect(page.locator('#boat')).toHaveCount(0);
   await page.context().clearCookies();
   await page.goto('/');
-  await expect(page.locator('.choice')).toHaveCount(3);
+  await expect(page.locator('.choice')).toHaveCount(2);
   await expect(link(page)).toBeHidden();
 });
 
