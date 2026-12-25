@@ -22,4 +22,4 @@ function words(pos, line, x, bang) {
   }
   if (used.has(board(makeFen(pos.toSetup())))) bang('this position is used already'); used.add(board(makeFen(pos.toSetup())));
 }
-checkAll({ jobs: LESSONS.map((x, i) => [String(i + 1), x]).filter(([id]) => !only || id === only), only, file: 'short-lessons.json', more: words, extra: ({ title, idea }) => ({ title, idea }) });
+checkAll({ jobs: LESSONS.map((x, i) => [String(i + 1), x]).filter(([id]) => !only || id === only), only, file: 'short-lessons.json', more: words, extra: ({ title, idea, bad }) => ({ title, idea, ...(bad && { bad }) }) });

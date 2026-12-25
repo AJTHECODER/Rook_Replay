@@ -35,9 +35,9 @@ export async function pushOff(url) {
   if (!sub) return;
   await post(url, { endpoint: sub.endpoint });
   const left = await post('/api/push/state', { endpoint: sub.endpoint });
-  if (!left.daily && !left.turns) await sub.unsubscribe();
+  if (!left.daily && !left.turns && !left.other) await sub.unsubscribe();
 }
-export const turnsOn = () => pushOn('/api/push/turns-on');
+export async function turnsOn() { const on = await pushOn('/api/push/turns-on'); if (on) try { localStorage.removeItem(KEY); } catch (e) {} return on; }
 export const turnsOff = () => pushOff('/api/push/turns-off');
 export const BLOCKED = 'Notifications from CheckBlitz are blocked in this browser. Allow them in the browser’s settings for this site, then try again.';
 
@@ -45,10 +45,10 @@ export const BLOCKED = 'Notifications from CheckBlitz are blocked in this browse
 // Asked only in a game, while the player is waiting for a friend. "Not now" is for good: after that it is in Settings.
 const KEY = 'cb-turn-alerts';
 export async function turnQuestion() {
+  const can = canNotify(), on = can === 'yes' && (await pushState()).turns; // asked first: this also gives them back after logging in again
   try { if (localStorage.getItem(KEY) === 'no') return null; } catch (e) {}
-  const can = canNotify();
   if (can === 'home') return 'home';
-  if (can !== 'yes' || Notification.permission === 'denied' || (await pushState()).turns) return null;
+  if (can !== 'yes' || Notification.permission === 'denied' || on) return null;
   return 'ask';
 }
 export const noQuestion = () => { try { localStorage.setItem(KEY, 'no'); } catch (e) {} };

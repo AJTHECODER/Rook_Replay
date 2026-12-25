@@ -111,6 +111,7 @@ function apply(j) {
   if (j.same) { if (trouble) { trouble = false; render(); } return; } // the connection is back
   trouble = false;
   const prevMoves = S ? S.moves.length : 0, prevStatus = S ? S.status : null, prevYou = S ? S.you : null, prevChat = S ? S.chatN || 0 : null;
+  const prevSaid = S && S.chat && S.chat.length ? S.chat[S.chat.length - 1].t : 0;
   S = j; got = performance.now();
   rebuild();
   if (prevStatus !== null && S.status === 'active' && S.moves.length > prevMoves && (!S.you || pos().turn === S.you)) lastMoveSound();
@@ -119,7 +120,7 @@ function apply(j) {
   if (prevStatus === 'active' && S.status === 'finished' && S.you && gameEnded({ id: S.id, result: S.result === '1/2-1/2' ? 'draw' : (S.result === '1-0') === (S.you === 'white') ? 'win' : 'loss',
     termination: S.termination, moves: Math.floor((S.moves.length + (S.you === 'white' ? 1 : 0)) / 2) }, { later: !!S.tournament })) showRest($('rest-note'));
   if (prevStatus === 'waiting' && S.status === 'active') { tone(660, 0.2); startedAt = performance.now(); if (document.hidden) document.title = '♟ Your friend is here!'; }
-  if (prevChat !== null && S.chatN > prevChat) chatNew((S.chat || []).slice(prevChat - S.chatN));
+  if (prevChat !== null && S.chatN > prevChat) chatNew((S.chat || []).filter(c => c.t > prevSaid)); // not by counting: messages of a blocked player are counted but not in the list
   if (prevStatus === null || (!prevYou && S.you)) flipped = S.you ? S.you === 'black' : S.watching ? S.watching.side === 'black' : S.status === 'waiting' && !!S.white; // an invited friend sees the side they will play
   chatUpdate();
   if (S.status !== 'active') premoves = [];
@@ -301,7 +302,7 @@ function chatSetup() {
         const before = sends, j = await api(`/api/online/${S.id}/chat`, { m: +b.dataset.m });
         if (before === sends) apply(j);
         sayOpen(false);
-      } catch (err) { $('status-text').textContent = $('say-note').textContent = err.message; }
+      } catch (err) { $('status-text').textContent = $('say-note').textContent = err.message; setTimeout(render, 5000); } // then whose move it is again
       setTimeout(() => rest(false), PAUSE);
     });
   }

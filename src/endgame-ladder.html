@@ -20,6 +20,7 @@ h1 { font-size:clamp(28px, 4.4vw, 40px); margin:0; } h2 { font-size:22px; line-h
 #ladder button:hover:not(:disabled) { background:var(--panel2); } #ladder button:disabled { opacity:1; color:var(--muted); } #ladder .on button { background:var(--panel2); font-weight:800; }
 #ladder b { flex:none; display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:var(--panel2); font-size:14px; } #ladder .on b { background:var(--accent); color:var(--on-accent); } #ladder .ok b { background:var(--good); color:var(--panel); } #ladder span { margin-left:auto; font-weight:500; font-size:14px; color:var(--muted); }
 .play { display:grid; grid-template-columns:minmax(0, 540px) minmax(0, 1fr); gap:24px; align-items:start; } .mid { position:relative; width:100%; max-width:calc(100vh - 190px); min-width:min(100%, 280px); margin:0 auto; }
+@media (min-width:761px) and (max-width:920px) { .play { grid-template-columns:minmax(0, 1fr); } .play > .board, .play > .mid, .play > #board { max-width:min(540px, calc(100vh - 190px)); } } /* an upright tablet: no room for a panel next to the board */
 #moves { max-height:78px; overflow-y:auto; font-size:15px; color:var(--muted); margin-top:16px; } #moves i { font-style:normal; opacity:.75; } #moves:empty { display:none; }
 #promo { position:absolute; inset:0; z-index:8; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:16px; border-radius:8px; background:var(--panel); } .promo { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; width:min(100%, 380px); } .promo button { padding:4px; background:var(--light, #d9bd93); aspect-ratio:1; } .promo img { display:block; width:100%; }
 .muted { color:var(--muted); }
@@ -32,8 +33,9 @@ button.primary, .btn.primary { font-size:19px; padding:12px 26px; } button:disab
 .sq.sel { box-shadow:inset 0 0 0 4px var(--mark); } .sq.hint { box-shadow:inset 0 0 0 5px var(--hint); } .sq.wrong { box-shadow:inset 0 0 0 5px #e5432e; }
 .sq img { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; } .sq.drag { z-index:5; } .sq:focus-visible { outline-offset:-3px; }
 .sq.to::after { content:""; position:absolute; left:35%; top:35%; width:30%; height:30%; border-radius:50%; background:var(--mark); } .sq.to.cap::after { inset:4%; width:auto; height:auto; background:none; border:5px solid var(--mark); }
-.sq i { position:absolute; font:800 11px/1 var(--body); color:#17607a; pointer-events:none; } .sq.d i { color:#fff; } .sq i.r { left:3px; top:3px; } .sq i.f { right:3px; bottom:2px; }
+.sq i { position:absolute; font:800 11px/1 var(--body); color:#6b4a2f; pointer-events:none; } .sq.d i { color:#fff; } .sq i.r { left:3px; top:3px; } .sq i.f { right:3px; bottom:2px; }
 .arr { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+@media (max-width:920px) { .play > #st { margin:0; } } /* above the board there (endgame-ladder.js) */
 @media (max-width:760px) {
   main { padding:12px; } .top { margin-bottom:10px; } .top p { font-size:16px; } .play { grid-template-columns:minmax(0, 1fr); gap:14px; } .mid { max-width:none; }
   .panel { padding:16px; } #say { min-height:0; font-size:17px; } #st { margin-bottom:8px; }

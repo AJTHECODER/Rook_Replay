@@ -394,7 +394,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 }
 @media (max-width: 389px) { #cb-nav .nv-switch a { padding:6px 7px; font-size:14px; } }
 @media (max-width: 350px) { #cb-nav .nv-switch a { padding:6px 3px; font-size:13px; } }
-.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
+.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; flex:none; }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
@@ -775,7 +775,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
   <div id="state" role="status"></div>
   <div id="book"><section><h2>Openings for White</h2><ul id="white"></ul></section><section><h2>Openings for Black</h2><ul id="black"></ul></section></div>
   <div class="rules">
-    <p><b>Which wins count?</b> Normal chess from the start, against a bot or a friend with an account, without hints, take-backs, coach mode or odds. Games you won before count too.</p>
+    <p><b>Which wins count?</b> Normal chess from the start, against a bot or a friend with an account, without hints, take-backs, the evaluation, coach mode or odds. Games you won before count too.</p>
     <p id="least"></p>
     <p>You get one stamp for a game: the last of these openings that it went through. A game that ends before move 10 only counts if it was checkmate.</p>
   </div>

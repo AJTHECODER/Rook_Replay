@@ -136,6 +136,7 @@ async function post(url, body, form) {
     const code = data.recoveryCode || data.code;
     // A new account: what they did here without one goes to it now, not only when they open the ladder or the puzzles.
     if (data.recoveryCode && data.user) Visitor.carryOver();
+    if (data.user) await Visitor.alertsBack();
     if (code) { showCode(code, !!data.recoveryCode); return; }
     goOn();
   } catch (e) { $('msg').textContent = 'Network problem. Please try again.'; }

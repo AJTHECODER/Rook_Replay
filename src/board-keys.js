@@ -66,10 +66,31 @@ export function stepWords(el, results) {
 // A pawn reaches the last row. Chosen with the keyboard: go to the window with it, and back to the board afterwards.
 export function promoKeys(keys, win, done) {
   if (!keys.active()) return done;
-  win.querySelector('.promo-btn').focus();
-  win.onkeydown = e => { if (e.key === 'Escape') win.querySelector('#promo-cancel').click(); };
+  win.querySelector('.promo-btn, [data-promo]').focus();
+  const list = [...win.querySelectorAll('.promo-btn, [data-promo]')];
+  win.onkeydown = e => {
+    if (e.key === 'Escape') { const x = win.querySelector('#promo-cancel, [data-a="unpromo"], [data-act="unpromo"]'); if (x) x.click(); return; }
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], i = list.indexOf(document.activeElement);
+    if (!step) return;
+    e.preventDefault(); e.stopPropagation(); // from piece to piece, not through the game behind the window
+    list[(i + step + list.length) % list.length].focus();
+  };
   return r => { win.onkeydown = null; keys.focus(); done(r); };
 }
+
+// "Next puzzle", "Start" and the like go away when they are pressed. With a mouse or a finger that is fine, but someone who
+// uses the keyboard would be sent to the top of the page: put them on the board instead.
+const boards = [];
+if (typeof document !== 'undefined') document.addEventListener('click', e => {
+  if (e.detail || !e.isTrusted || !e.target.closest || !e.target.closest('button')) return;
+  const look = () => {
+    const on = document.activeElement;
+    if (on && on !== document.body && on.offsetParent !== null) return;
+    const b = boards.find(x => x.layer.isConnected && x.layer.offsetParent !== null);
+    if (b && !document.querySelector('dialog[open]')) b.focus();
+  };
+  for (const ms of [50, 400, 1200]) setTimeout(look, ms);
+});
 
 // board: the element that holds the squares. pick(sq): a square was chosen. how: what Enter does, for boards that don't move pieces.
 export function boardKeys(board, pick, how = 'Enter picks a piece up and puts it down.') {
@@ -99,6 +120,7 @@ export function boardKeys(board, pick, how = 'Enter picks a piece up and puts it
     else if (!e.repeat) pick(squareOf(at));
   });
   layer.addEventListener('click', e => { const i = cells.indexOf(e.target); if (i >= 0) { go(i); pick(squareOf(i)); } }); // a screen reader's own "press"
+  boards.push({ layer, focus: () => cells[at].focus({ preventScroll: true }) });
   return {
     // Puts the newly drawn squares (a fragment, or null if the page keeps its squares) under the layer. name(sq): what to call each square.
     draw(squares, flip, name) {

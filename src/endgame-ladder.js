@@ -7,6 +7,7 @@ import { makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
 import { Board } from './school-board.js';
+import { promoKeys } from './board-keys.js';
 import { pieceImg } from './style.js';
 import { countUse } from './count-use.js';
 import { setup, keyOf, ending } from './won-core.js';
@@ -140,7 +141,7 @@ function ready() {
 }
 async function moved(u) {
   const p = pos.board.get(parseUci(u).from);
-  if (p.role === 'pawn' && u.length === 5 && !(promo && promo.sure)) { promo = { u: u.slice(0, 4) }; show(); return; }
+  if (p.role === 'pawn' && u.length === 5 && !(promo && promo.sure)) { promo = { u: u.slice(0, 4) }; show(); promo.close = promoKeys(bd.keys, $('promo'), () => {}); return; }
   promo = null; push(u); store(); show(); await answer();
 }
 function store() { mine(S.id).now = T.end || !T.moves.length ? null : T.moves; keep(); }
@@ -189,11 +190,12 @@ const ACT = {
   restart() { const m = mine(S.id); if (!T.end && T.moves.length) { m.tries++; send(S.id); } m.now = null; keep(); put([]); ladder(); ready(); },
   next() { openStep(STEPS[place() + 1].id); },
   again: () => answer(),
-  unpromo() { promo = null; show(); },
+  unpromo() { promo.close(); promo = null; show(); },
 };
+if (matchMedia('(max-width:920px)').matches) document.querySelector('.mid').before($('st')); // one column: what to do stands above the board
 document.querySelector('main').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.promo) { const u = promo.u + d.promo; promo.sure = true; moved(u); }
+  if (d.promo) { const u = promo.u + d.promo; promo.sure = true; promo.close(); moved(u); }
   else if (d.step) { if (d.step !== S.id) { openStep(d.step); if (matchMedia('(max-width:760px)').matches) $('board').scrollIntoView({ block: 'center' }); } }
   else if (d.a) ACT[d.a]();
 };

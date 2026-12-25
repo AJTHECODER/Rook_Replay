@@ -27,7 +27,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 .opts { display:flex; gap:10px; margin:10px 0 6px; } .opts label { flex:1; margin:0; min-width:0; } select { width:100%; margin-top:5px; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:9px 10px; }
 .who button.yes { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:700; }
 [hidden] { display:none !important; }
-.msg { margin-top:10px; font-size:14px; color:var(--bad); } .msg.ok { color:var(--accent); } .msg:empty { display:none; }
+.msg { margin-top:10px; font-size:14px; color:var(--bad); } .msg.ok { color:var(--good); } .msg:empty { display:none; }
 </style>
 <script>
 // Whose progress this browser holds. Pages keep a copy of lessons, openings, the board and more in the browser, and send
@@ -387,7 +387,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 }
 @media (max-width: 389px) { #cb-nav .nv-switch a { padding:6px 7px; font-size:14px; } }
 @media (max-width: 350px) { #cb-nav .nv-switch a { padding:6px 3px; font-size:13px; } }
-.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
+.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; flex:none; }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">

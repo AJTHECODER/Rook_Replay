@@ -57,7 +57,7 @@ function board(title, sub, rows, value, link) {
     board('♥ Puzzle Survival', 'Most puzzles solved before three mistakes', d.survival, r => r.score, ['Survival', '/puzzles?mode=survival']),
   ].join('');
   const mine = [...(d.games || []), ...(d.puzzles || []), ...(d.streaks || [])].some(r => r.me);
-  if (mine) $('me-note').textContent = 'You’re on the board, highlighted in blue!';
+  if (mine) $('me-note').textContent = 'You’re on the board, highlighted below!';
   window.__lb = d;
 })();
 $('b-share').onclick = () => {

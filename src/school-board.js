@@ -83,7 +83,7 @@ export function Board(el, { onMove, onPick, how, quiet } = {}) {
   }
   const XY = s => { const f = s.charCodeAt(0) - 97, r = +s[1]; return S.flip ? [7.5 - f, r - .5] : [f + .5, 8.5 - r]; };
   return {
-    S, draw,
+    S, draw, keys,
     set(pos, flip) { S.pos = pos; S.flip = flip; S.sel = S.hint = S.wrong = null; S.last = []; draw(); },
     // list: arrows such as 'e2e4'. An empty list takes them away.
     arrows(list) {

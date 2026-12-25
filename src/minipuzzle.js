@@ -90,7 +90,7 @@ export function mountPuzzle(el, pz, opts = {}) {
       else status(`Your move: find the best move for ${S.color === 'white' ? 'White' : 'Black'}.`);
     }, 450);
   }
-  function finish() { S.done = true; render(); opts.onDone && opts.onDone({ solved: !S.failed, helped: S.helped || false }); }
+  function finish() { S.done = true; render(); opts.onDone && opts.onDone({ solved: !S.failed, helped: S.helped || false, shown: S.shown || false }); }
   function tryMove(from, to) {
     const expected = opts.check ? {} : parseUci(pz.moves[S.idx]);
     const p = S.pos.board.get(from);
@@ -173,7 +173,7 @@ export function mountPuzzle(el, pz, opts = {}) {
     hint() { if (S.done || S.busy) return; S.helped = true; S.hint = parseUci(pz.moves[S.idx]).from; render(); status('The marked square shows which piece to move.'); },
     showAnswer() {
       if (S.done || S.busy) return;
-      S.failed = true; S.helped = true; const m = parseUci(pz.moves[S.idx]); play(m); S.idx++; render();
+      S.failed = S.helped = S.shown = true; const m = parseUci(pz.moves[S.idx]); play(m); S.idx++; render();
       status('That was the answer.', 'bad');
       if (S.idx >= pz.moves.length) finish(); else opponent();
     },

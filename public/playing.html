@@ -360,7 +360,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=a20955e22b"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=baa0ade06c"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=ea44b04290"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=05b2498d0a"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=7645a43aaf"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=29b9eea116"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=9c2b0b7b46"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=b4037dd4dd"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -603,7 +603,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 }
 @media (max-width: 389px) { #cb-nav .nv-switch a { padding:6px 7px; font-size:14px; } }
 @media (max-width: 350px) { #cb-nav .nv-switch a { padding:6px 3px; font-size:13px; } }
-.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
+.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; flex:none; }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
