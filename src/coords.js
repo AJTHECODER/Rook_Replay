@@ -1,6 +1,7 @@
 // CheckBlitz coordinates trainer: find (or name) squares against the clock.
 import { pieceImg, readSettings, applyBoardTheme, volume } from './style.js';
 import { audioContext } from './sound.js';
+import { boardKeys } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'rook-replay-coords';
@@ -23,6 +24,9 @@ function beep(f, d, g = 0.08) {
     o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
   } catch (e) {}
 }
+let keys = null; // the board for the keyboard and screen readers (board-keys.js)
+// Where a square is, as the player sees the board. During a round its name would be the answer.
+const place = sq => `column ${(flipped ? 7 - (sq & 7) : sq & 7) + 1} from the left, row ${(flipped ? 7 - (sq >> 3) : sq >> 3) + 1} from the bottom`;
 function render() {
   const frag = document.createDocumentFragment();
   const showPieces = $('pieces-on').value === 'on', labels = $('labels').value === 'on';
@@ -45,7 +49,7 @@ function render() {
     }
     frag.appendChild(d);
   }
-  $('board').replaceChildren(frag);
+  keys.draw(frag, flipped, sq => R && Date.now() < R.end ? place(sq) : name(sq));
 }
 function renderBest() {
   const rows = [['find-white', 'Find · as White'], ['find-black', 'Find · as Black'], ['name-white', 'Name · as White'], ['name-black', 'Name · as Black']];
@@ -56,7 +60,7 @@ function nextTarget() {
   R.target = t;
   if (R.mode === 'find') $('target').textContent = name(t);
   else {
-    $('target').textContent = 'Which square?';
+    $('target').textContent = 'Which square?'; keys.say(`Which square is ${place(t)}?`);
     const opts = new Set([t]);
     while (opts.size < 4) opts.add(Math.floor(Math.random() * 64));
     $('choices').innerHTML = [...opts].sort(() => Math.random() - 0.5).map(s => `<button data-sq="${s}">${name(s)}</button>`).join('');
@@ -102,7 +106,9 @@ function finish() {
   beep(rec ? 1046 : 523, 0.3, 0.1);
   R.target = -1; render(); renderBest();
 }
+function choose(sq) { if (R && R.mode === 'find' && Date.now() < R.end) answer(sq); }
 function boot() {
+  keys = boardKeys($('board'), choose, 'Enter chooses a square.');
   render(); renderBest();
   $('start').onclick = start;
   for (const id of ['pieces-on', 'labels']) $(id).onchange = render;

@@ -1,6 +1,6 @@
 // The pictures of the puzzle to post (/admin/puzzle): 1080 × 1080, because YouTube shows pictures in posts as squares.
 // Always the Club board and the Classic pieces, whatever the owner plays with, so every post looks like CheckBlitz.
-import PIECES from './pieces.json';
+import { classicPiece } from './classic-piece.js';
 import { hook } from './post-text.js';
 
 const S = 1080, B = 752, X = (S - B) / 2, Y = 218, Q = B / 8;
@@ -22,7 +22,7 @@ function write(g, text, x, y, room, size, min = 34) {
 // p: from readPuzzle(), key: its day. answer: draw the solution instead of the question.
 export async function drawPost(p, key, { answer = false } = {}) {
   const C = answer ? ANSWER : DAY, flip = p.side === 'black';
-  const pieces = [...p.start.board].map(([s, q]) => [s, PIECES[q.color[0] + q.role]]);
+  const pieces = [...p.start.board].map(([s, q]) => [s, classicPiece(q.color[0] + q.role)]);
   await document.fonts.load(`800 60px Gloock`, 'Aa');
   const loaded = new Map(await Promise.all([...new Set(pieces.map(x => x[1]))].map(async u => [u, await image(u)])));
   const c = document.createElement('canvas'); c.width = c.height = S;

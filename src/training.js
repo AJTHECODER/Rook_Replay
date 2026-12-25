@@ -9,6 +9,7 @@ import { REPORT_THEMES } from './tactic-names.js';
 import { lessonOpenFor } from './lesson-access.js';
 import { answersIn, replay, nextCardState } from './repertoire-core.js';
 import LESSONS from './lesson-data.json';
+import { stepWords } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -201,6 +202,7 @@ const exerciseAlts = x => !x.accept ? null : { [x.goal === 'line' ? x.moves.leng
 function setStatus(t, kind = '') { $('status').textContent = t; $('status').className = 'status ' + kind; }
 function drawSteps(i) {
   $('steps').innerHTML = plan.items.map((_, k) => `<i class="${results[k] === 1 ? 'ok' : results[k] === 0 ? 'no' : k === i ? 'now' : ''}"></i>`).join('');
+  stepWords($('steps'), results);
   $('s-count').textContent = `Step ${i + 1} of ${plan.items.length}`;
 }
 async function next() {

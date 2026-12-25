@@ -53,7 +53,7 @@ test('puzzle maker: a finger drags pieces on the board and from the list to it',
   await send('touchStart', [a]);
   for (let i = 1; i <= 10; i++) await send('touchMove', [{ x: a.x + (to.x - a.x) * i / 10, y: a.y + (to.y - a.y) * i / 10 }]);
   await send('touchEnd', []);
-  await expect(square(page, 'f5')).toHaveAttribute('aria-label', 'f5, white rook');
+  await expect(page.locator('#board').getByRole('button', { name: 'f5 white rook', exact: true })).toHaveCount(1);
   expect(await page.evaluate(() => scrollY)).toBe(before);
 });
 

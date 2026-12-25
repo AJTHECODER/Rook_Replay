@@ -300,7 +300,7 @@ function flagOnBoard(ctx, S, cls, at, grow) {
   ctx.fillStyle = '#24121a'; ctx.fillRect(-6, -h, 6, h + 6);
   pennant(ctx, 0, -h, w, h, CLASSES[cls].color);
   const sym = CLASSES[cls].sym; ctx.fillStyle = '#24121a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = `900 ${cls === 'book' || cls === 'speculative' ? 24 : 31}px ${BODY}`; ctx.fillText(sym, w * 0.42, -h / 2 + 2);
+  ctx.font = `900 ${['book', 'speculative', 'good'].includes(cls) ? 24 : 31}px ${BODY}`; ctx.fillText(sym, w * 0.42, -h / 2 + 2);
   ctx.restore();
 }
 // The move that was just played, or the result.

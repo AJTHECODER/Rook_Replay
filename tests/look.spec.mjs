@@ -1,5 +1,5 @@
 // The Evening club look: what a new visitor gets, and that players keep the board, pieces and colours they picked.
-import { test, expect, newAccount, asGuest, pieceOn, square } from './helpers.mjs';
+import { test, expect, newAccount, asGuest, pieceFile, pieceOn, square } from './helpers.mjs';
 
 const colour = page => square(page, 'a1').evaluate(el => getComputedStyle(el).backgroundColor);
 const CLUB = 'rgb(138, 86, 56)', GREEN = 'rgb(118, 150, 86)', BLUE = /^(?!rgb\((138, 86, 56|118, 150, 86)\)).+/;
@@ -67,7 +67,7 @@ for (const [who, width] of [['guest', 390], ['guest', 1280], ['player', 390], ['
     await page.locator('#nv-user').click();
     await page.locator('#nv-colors-btn').click();
     await page.getByRole('button', { name: `${label} pieces` }).click();
-    const all = () => pieces.evaluateAll((l, set) => l.length > 0 && l.every(p => p.style.backgroundImage.includes(`/pieces/${set}/`)), set);
+    const all = async () => { const l = await pieces.evaluateAll(l => l.map(p => p.style.backgroundImage)); return l.length > 0 && l.every(url => pieceFile(url).includes(`/pieces/${set}/`)); };
     await expect.poll(all, `${path}: changed at once`).toBe(true);
     await page.reload();
     await expect.poll(all, `${path}: the same after a refresh`).toBe(true);

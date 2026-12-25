@@ -6,6 +6,7 @@ import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare, squareRank, squareFile, opposite } from 'chessops/util';
 import { SquareSet } from 'chessops/squareSet';
 import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
+import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -183,8 +184,8 @@ function renderMoves() {
   }).join('');
   for (const b of el.querySelectorAll('.mv')) b.onclick = () => { if (!busy && !computerTurn()) play(b.dataset.uci, false); };
 }
+let keys = null; // the board for the keyboard and screen readers (board-keys.js)
 function render() {
-  const board = $('board');
   const frag = document.createDocumentFragment();
   const checkSq = !editing && pos.isCheck() ? pos.board.kingOf(pos.turn) : undefined;
   const last = line.length ? normalizeMove(line[line.length - 1].before, parseUci(line[line.length - 1].uci)) : null;
@@ -203,7 +204,8 @@ function render() {
     if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
     frag.appendChild(d);
   }
-  board.replaceChildren(frag);
+  keys.draw(frag, flipped, sq => squareName(sq, pos.board.get(sq)) + (sq === selected ? ' · picked up' : targets.has(sq) ? ' · can move here' : ''));
+  keys.say(!editing && line.length ? `${pos.turn === 'white' ? 'Black' : 'White'}: ${spoken(line[line.length - 1].san)}` : '', line.length);
   // move list text
   let txt = '', n = parseInt(start.split(' ')[5], 10) || 1;
   line.forEach((x, i) => {
@@ -218,10 +220,11 @@ function render() {
 
 // ---------------------------------------------------------------- board input (tap to move, or tap to edit)
 function askPromotion(color) {
-  return new Promise(res => {
+  return new Promise(ok => {
     const row = $('promo-row');
     row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(color, r)}')" aria-label="${r}"></button>`).join('');
     $('promo').hidden = false;
+    const res = promoKeys(keys, $('promo'), ok);
     const done = r => { $('promo').hidden = true; res(r); };
     for (const b of row.querySelectorAll('button')) b.onclick = () => done(b.dataset.r);
     $('promo-cancel').onclick = () => done(null);
@@ -290,13 +293,14 @@ function finishEditor() {
 
 // ---------------------------------------------------------------- boot
 function boot() {
+  keys = boardKeys($('board'), onSquare);
   $('board').addEventListener('click', e => {
     const s = e.target.closest('.sq');
     if (s) onSquare(parseSquare(s.dataset.sq));
   });
   $('palette').innerHTML = ['wk', 'wq', 'wr', 'wb', 'wn', 'wp', 'x', 'bk', 'bq', 'br', 'bb', 'bn', 'bp'].map(k => k === 'x'
     ? '<button class="erase" data-k="x" title="Remove pieces">✕</button>'
-    : `<button data-k="${k}" style="background-image:url('${pieceImg(k[0] === 'w' ? 'white' : 'black', ROLE[k[1]])}')" aria-label="${k}"></button>`).join('');
+    : `<button data-k="${k}" style="background-image:url('${pieceImg(k[0] === 'w' ? 'white' : 'black', ROLE[k[1]])}')" aria-label="${k[0] === 'w' ? 'white' : 'black'} ${ROLE[k[1]]}"></button>`).join('');
   const syncPal = () => { for (const b of $('palette').querySelectorAll('button')) b.classList.toggle('on', b.dataset.k === pick); };
   for (const b of $('palette').querySelectorAll('button')) b.onclick = () => { pick = b.dataset.k; syncPal(); };
   syncPal();

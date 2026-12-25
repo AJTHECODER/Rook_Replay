@@ -1,5 +1,5 @@
 // CheckBlitz coach builder (/coach): design your coach, then play against it on the main page (/board?coach=<colour>).
-import { OPTIONS, PERSONALITIES, STYLES, TALK, DEFAULT_COACH, cleanCoach, loadCoach, saveCoachLocal, syncCoachFromServer, saveCoachToServer, waitingCoach, coachSvg, coachLine } from './coach-avatar.js';
+import { OPTIONS, PERSONALITIES, STYLES, TALK, DEFAULT_COACH, cleanCoach, loadCoach, saveCoachLocal, syncCoachFromServer, saveCoachToServer, waitingCoach, coachSvg, coachLine, tone } from './coach-avatar.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,7 +42,7 @@ function renderLook() {
     html += `<label class="fl">${LABEL[k]}${k === 'skin' && robot ? ' (metal)' : ''}</label><div class="opts">`;
     if (COLOUR_KEYS.includes(k)) {
       const list = k === 'skin' && robot ? OPTIONS.metal : OPTIONS[k];
-      html += list.map(c => `<button class="sw${coach.look[k] === c ? ' on' : ''}" data-k="${k}" data-v="${c}" style="background:${c}" aria-label="${LABEL[k]} ${c}"></button>`).join('');
+      html += list.map(c => `<button class="sw${coach.look[k] === c ? ' on' : ''}" data-k="${k}" data-v="${c}" style="background:${tone(c)}" aria-label="${LABEL[k]} ${c}"></button>`).join('');
     } else {
       html += OPTIONS[k].map(([v, name]) => {
         const look = Object.assign({}, coach.look, { [k]: v });

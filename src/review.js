@@ -13,7 +13,7 @@ export const CLASSES = {
   speculative: { label: 'Speculative', sym: '🎲', color: '#f29fc8' },
   best:       { label: 'Best',       sym: '★',  color: '#45c49a' },
   excellent:  { label: 'Excellent',  sym: '✓',  color: '#8ddcb4' },
-  good:       { label: 'Good',       sym: '✓',  color: '#c3e6c9' },
+  good:       { label: 'Good',       sym: '👍', color: '#c3e6c9' },
   book:       { label: 'Book',       sym: '📖', color: '#dcb98a' },
   forced:     { label: 'Forced',     sym: '→',  color: '#bccad3' },
   inaccuracy: { label: 'Inaccuracy', sym: '?!', color: '#ffdd70' },

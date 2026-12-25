@@ -1,7 +1,7 @@
 // CheckBlitz service worker: lets the site install as an app and keeps working without internet.
-// Pages: network first (so logins and updates always win), saved copy when offline.
-// Engines and puzzle data: kept after the first download. API calls: never cached.
-const VERSION = '131bee3d8342';
+// Pages: network first (so logins and updates always win), saved copy when it is still the same or when offline.
+// Engines, pieces and puzzle data: kept after the first download. API calls: never cached.
+const VERSION = '3012965e3f8b';
 const PAGES = 'rr-pages-v1';
 const ASSETS = 'rr-assets-' + VERSION;
 const PRECACHE = [
@@ -32,11 +32,22 @@ const OFFLINE = `<!doctype html><meta charset="utf-8"><meta name="viewport" cont
 <h2>♜ You're offline</h2><p>This page hasn't been opened on this device yet, so there's no saved copy.
 Open it once while you're online and it will work offline next time.</p><p><a href="/board" style="color:#0e6f82">Go to the board</a></p></body>`;
 
+// The page as it is on the site now. With a saved copy, only its version is sent along: the site answers "still the same"
+// (see samePage in src/worker.js) and the copy is used, instead of sending the whole page again.
+const version = res => res && res.headers.get('x-page-version');
+async function freshPage(request, saved) {
+  // Coming from another website: that visit is counted by where it came from, which only the browser itself can send.
+  if (!version(saved) || request.method !== 'GET' || (request.referrer && !request.referrer.startsWith(self.location.origin + '/'))) return fetch(request);
+  const res = await fetch(request.url, { headers: { accept: 'text/html', 'x-have-page': version(saved) }, credentials: 'same-origin', mode: 'same-origin', redirect: 'manual', referrer: request.referrer, cache: 'no-store' });
+  return res.headers.get('x-page-same') ? new Response(saved.body, saved) : res; // a new one, so the page has the address that was asked for
+}
 async function pageFirst(request) {
   const url = new URL(request.url);
   const key = url.origin + (url.pathname.replace(/\.html$/, '').replace(/\/index$/, '/') || '/');
+  const saved = await caches.open(PAGES).then(c => c.match(key)).catch(() => null);
   try {
-    const res = await fetch(request);
+    const res = await freshPage(request, saved);
+    if (version(res) && version(res) === version(saved)) return res; // already kept
     // Only keep real pages, not the login redirect or the logged-out landing page.
     if (res.ok && !res.redirected && res.type === 'basic' && !res.headers.get('x-public-page')) {
       const copy = res.clone();
@@ -46,7 +57,7 @@ async function pageFirst(request) {
   } catch (e) {
     const c = await caches.open(PAGES);
     if (url.pathname === '/' && await c.match(url.origin + '/board')) return Response.redirect('/board'); // the opening screen isn't kept, but the board works offline
-    return (await c.match(key)) ||
+    return saved ||
       new Response(OFFLINE, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } });
   }
 }
@@ -65,7 +76,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   if (req.mode === 'navigate') { e.respondWith(pageFirst(req)); return; }
-  if (url.pathname.startsWith('/engine/') || url.pathname.startsWith('/data/') || url.pathname.startsWith('/icons/') || url.pathname === '/manifest.webmanifest') {
+  if (url.pathname.startsWith('/engine/') || url.pathname.startsWith('/data/') || url.pathname.startsWith('/icons/') || url.pathname.startsWith('/pieces/') || url.pathname === '/manifest.webmanifest') {
     e.respondWith(cacheFirst(req));
   }
 });

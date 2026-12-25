@@ -17,6 +17,7 @@ import { attacks } from 'chessops/attacks';
 import { loadFairy, loadSimpleVariantEngine } from './fairy-loader.js';
 import { weakParams, pickWeakMove, pickHumanMove, pickEchoMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
 import { BOTS, bookMove, pickStyled } from './bots.js';
+import { followOpening, openingReply } from './opening-play.js';
 import { STORY, bossElo, easierBy, localStory, setLocalStory } from './story-data.js';
 import { boss } from './story-bosses.js';
 import { LEGENDS, LEVELS, BOOK_PLIES, legendBookMove, pickLegendMove, saveLegend } from './legends.js';
@@ -34,7 +35,7 @@ import { newSaveKey } from './save-key.js';
 import { offeredBefore } from './brilliant-count.js';
 import { keepBoard, readBoard, watchTabs, otherGame, forgetOther, goOnWith } from './board-tabs.js';
 import { keepGame, dropGame, sending, countLadderWin, sendUnsaved } from './unsaved.js';
-import { boardKeys, squareName } from './board-keys.js';
+import { boardKeys, spoken, squareName } from './board-keys.js';
 import { pgnLetters } from './pgn-letters.js';
 import { boardAfter, premoveTargets, makePremove, promotes, playable, markPremoves, premoveNote } from './premoves.js';
 
@@ -614,7 +615,7 @@ const state = {
   gid: newSaveKey(),
   variant: 'standard', posId: 518, startFen: STANDARD_FEN, moves: [], player: 'white',
   preset: 'e1200', variety: 'balanced', showEval: true, flipped: false,
-  tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false,
+  tc: 'none', clock: null, flag: null, resigned: null, opening: null, openingHow: 'strict', bookMistakes: 0, saved: false,
   mode: 'engine', customOpening: null, explore: null, odds: 'none', think: 'human', customTc: { min: 10, inc: 5 }, humanOpenings: true, bf: null,
 };
 // Explorer: state.explore = { names, event, result, game: [uci], notes: [text], line: [uci], idx }
@@ -639,8 +640,8 @@ let meUnknown = true;    // not known yet: still loading, or the page was opened
 
 // The game as it is kept in the browser (board-tabs.js). gid: which game it is, so two tabs can tell theirs apart.
 function boardGame() {
-  const { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings } = state;
-  return { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings };
+  const { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, openingHow, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings } = state;
+  return { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, openingHow, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings };
 }
 const save = () => keepBoard(boardGame());
 function load() {
@@ -661,6 +662,7 @@ function load() {
       flag: s.flag === 'white' || s.flag === 'black' ? s.flag : null,
       resigned: s.resigned === 'white' || s.resigned === 'black' ? s.resigned : null,
       opening: openingById(s.opening) ? s.opening : null,
+      openingHow: s.openingHow === 'play' ? 'play' : 'strict',
       bookMistakes: s.bookMistakes | 0,
       saved: !!s.saved, savedId: Number.isInteger(s.savedId) ? s.savedId : null, saveKey: typeof s.saveKey === 'string' ? s.saveKey : null, saveFailed: !!s.saveFailed, endedAs: s.endedAs || null, resumedAt: s.resumedAt | 0, bookOff: !!s.bookOff,
       mode: s.mode === 'human' ? 'human' : s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? 'explore' : 'engine',
@@ -702,7 +704,8 @@ function recompute() {
       : { winner: other, termination: 'Time out' };
   }
   const book = state.opening ? bookNode(state.opening, r.history.map(h => h.san)) : null;
-  derived = { ...r, outcome, book };
+  const open = openingPlay() && humanBookTried ? followOpening(state.opening, r.history.map(h => h.san), r.positions, humanBook) : null;
+  derived = { ...r, outcome, book, open };
 }
 
 // Another tab played on in the game that is on this board too: show it as it is there. That tab asks for the bot's move,
@@ -746,7 +749,10 @@ function afterChange() {
     if (!human() && better) { saveGameToServer(); bfRecord(); } // two-player games aren't added to stats
   }
 }
-const inPractice = () => !human() && !state.bookOff && !!(state.opening && derived.book && derived.book.children.size);
+// Two ways to play an opening against a bot. 'strict': only the book move is accepted. 'play': you may play anything, and hear
+// when somebody leaves the opening (opening-play.js; derived.open says how the game stands in it).
+const openingPlay = () => !human() && !!state.opening && state.openingHow === 'play';
+const inPractice = () => !human() && state.openingHow !== 'play' && !state.bookOff && !!(state.opening && derived.book && derived.book.children.size);
 
 // ---------------------------------------------------------------- clocks
 const clockOn = () => !!(state.clock && TIME_CONTROLS[state.tc] && TIME_CONTROLS[state.tc].base);
@@ -818,13 +824,17 @@ function renderClocks() {
 // In normal chess, Stockfish opens like real people of its rating: for the first moves it plays a move
 // that players at that level actually chose, weighted by how often (2.5 million rated blitz, rapid and
 // classical games from September 2025; bullet left out). Once the game leaves those lines, Stockfish takes over.
-let humanBook = null, humanBookLoading = null;
+let humanBook = null, humanBookLoading = null, humanBookTried = false;
 function loadHumanBook() {
-  if (!humanBookLoading) humanBookLoading = fetch('/data/human-book.json').then(r => r.json()).then(j => (humanBook = j)).catch(() => null);
+  if (!humanBookLoading) humanBookLoading = fetch('/data/human-book.json').then(r => r.json()).then(j => (humanBook = j)).catch(() => null).then(j => {
+    humanBookTried = true;
+    if (openingPlay()) { recompute(); render(); }
+    return j;
+  });
   return humanBookLoading;
 }
 const humanBookApplies = () => state.humanOpenings && state.variant === 'standard' && state.startFen === STANDARD_FEN &&
-  !state.opening && (!state.odds || state.odds === 'none') && derived.history.length < 16;
+  (!state.opening || openingPlay()) && (!state.odds || state.odds === 'none') && derived.history.length < 16;
 function humanBookMove() {
   if (!humanBook || !humanBookApplies() || derived.history.length >= humanBook.maxPly) return null;
   const entry = humanBook.pos[derived.history.map(h => h.san).join(' ')];
@@ -868,6 +878,18 @@ async function maybeEngineMove() {
     await new Promise(r => setTimeout(r, 450));
     thinking = false;
     if (token !== moveToken || state.moves.length !== ply || review || derived.outcome) { render(); return; }
+    if (m) { applyMove(makeUci(m)); return; }
+  }
+  // The opening you picked: the bot goes into it and answers like players of its level, until somebody leaves it.
+  if (openingPlay() && (!humanBookTried || derived.open.now === 'in')) {
+    const ply = state.moves.length, token = moveToken, now = () => token === moveToken && state.moves.length === ply && !review && !derived.outcome;
+    thinking = true; render();
+    await loadHumanBook();
+    const san = now() && openingReply(derived.open, derived.history.map(h => h.san), humanBook, state.preset === 'max' ? 3500 : DIFFICULTY[state.preset].elo, state.variety === 'strict');
+    const m = san ? parseSan(derived.pos, san) : null;
+    if (m) await new Promise(r => setTimeout(r, botThink() === 'instant' ? 120 : 350 + Math.random() * (clockOn() ? Math.min(1500, timeLeft(pos.turn) / 60) : 900)));
+    thinking = false;
+    if (!now()) { render(); return; }
     if (m) { applyMove(makeUci(m)); return; }
   }
   // Bot personality: favourite openings first.
@@ -1088,6 +1110,15 @@ function applyMove(uci) {
   kick();
 }
 
+// The line above the board while you play an opening ('play'). It stays all game, so the board doesn't move under your finger.
+function openingWords(name) {
+  const at = derived.open;
+  if (!at || at.now === 'in') return `${name}: play on, you are in the opening.`;
+  if (at.now === 'done') { const n = Math.ceil(at.ply / 2); return `✓ You stayed in the ${name} for ${n} ${n === 1 ? 'move' : 'moves'}. Now play on with your own ideas.`; }
+  const no = `${(at.ply >> 1) + 1}${at.ply % 2 ? '…' : '.'}`;
+  if ((at.ply % 2 ? 'black' : 'white') !== state.player) return `${currentBot() ? currentBot().name : 'Stockfish'} left the ${name} with ${no}${at.san}. Now play on with your own ideas.`;
+  return `You left the ${name} with ${no}${at.san}. The usual move is ${no}${at.usual}.`;
+}
 // Your move: in opening practice it must be a book move.
 function tryPlayerMove(move) {
   if (inPractice()) {
@@ -1480,7 +1511,8 @@ function syncNew() {
   $('tc-row').hidden = own === 'Find my Elo'; // Echo needs its time to judge your moves
   $('tc-custom-row').hidden = $('tc-row').hidden || $('tc').value !== 'custom';
   $('color-row').hidden = two;
-  $('opening-row').hidden = two || !!legend;
+  $('opening-row').hidden = two || !!own || !!legend;
+  $('opening-how-row').hidden = !op;
   $('more-opts').hidden = !!own;
   $('autoflip-row').hidden = !two;
 }
@@ -1720,7 +1752,7 @@ function startGame(variant, id, color, opts = {}) {
   Object.assign(state, {
     gid: newSaveKey(), variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
-    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveKey: null, saveFailed: false, endedAs: null, resumedAt: 0, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) && !opts.find || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, legend: LEGENDS[opts.legend] ? opts.legend : null, find: opts.find || null, evalUsed: false,
+    flag: null, resigned: null, opening: opts.opening || null, openingHow: opts.openingHow === 'play' ? 'play' : 'strict', bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveKey: null, saveFailed: false, endedAs: null, resumedAt: 0, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) && !opts.find || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, legend: LEGENDS[opts.legend] ? opts.legend : null, find: opts.find || null, evalUsed: false,
     showEval: opts.mode === 'human' ? state.showEval : false, // hidden at the start of every game against the bots
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds, bot: opts.bot || null,
     bf: opts.bf ? { level: opts.bf, peeks: BF_LEVELS[opts.bf].peeks, recorded: false } : null,
@@ -1730,6 +1762,7 @@ function startGame(variant, id, color, opts = {}) {
   if (state.mode === 'human') { state.player = 'white'; state.flipped = false; state.opening = null; }
   analysis = null; hintMove = null; clearSelection();
   if (state.bot === 'coach') coachHello();
+  if (openingPlay()) loadHumanBook();
   if (state.mode === 'engine') showOpponent(); else fillBots($('bot').value);
   recompute(); save(); render();
   ensureEngine(variant);
@@ -1776,8 +1809,8 @@ function newGame() {
     else startFind(state.find.rec.start, { color });
     return;
   }
-  if (mode === 'engine' && !opening && $('bot').value === 'coach' && !myCoach) { location.href = '/coach'; return; }
-  const botId = mode === 'engine' && !opening && (BOTS[$('bot').value] || $('bot').value === 'coach') ? $('bot').value : null;
+  if (mode === 'engine' && $('bot').value === 'coach' && !myCoach) { location.href = '/coach'; return; }
+  const botId = mode === 'engine' && (BOTS[$('bot').value] || $('bot').value === 'coach') ? $('bot').value : null;
   if (botId) { state.preset = 'e' + (botId === 'coach' ? myCoach.elo : BOTS[botId].elo); $('difficulty').value = state.preset; }
   else state.preset = $('difficulty').value;
   const fenText = $('start-fen') ? $('start-fen').value.trim() : '';
@@ -1790,7 +1823,7 @@ function newGame() {
     return;
   }
   if (legend) { startLegend(legend, DIFFICULTY[state.preset].elo, { color, tc: $('tc').value, odds: $('odds').value }); return; }
-  startGame(variant, id, color, { tc: $('tc').value, opening: opening ? opening.id : null, mode, odds: opening ? 'none' : $('odds').value, bot: botId });
+  startGame(variant, id, color, { tc: $('tc').value, opening: opening ? opening.id : null, openingHow: $('opening-how').value, mode, odds: opening ? 'none' : $('odds').value, bot: botId });
 }
 
 function undo() {
@@ -1889,6 +1922,7 @@ async function hint() {
     if (m) { hintMove = makeUci(m); hintStage = 1; render(); }
     return;
   }
+  if (derived.open && derived.open.now === 'in') { hintMove = makeUci(parseSan(derived.pos, derived.open.moves[0].san)); hintStage = 1; render(); return; }
   if (analysis && analysis.forPly === state.moves.length && analysis.best) { hintMove = analysis.best; hintStage = 1; render(); return; }
   hintMove = 'pending'; render();
   stopEngines();
@@ -2783,7 +2817,7 @@ async function startReview(g, opts = {}) {
   const useBook = (g.variant === 'standard' || g.variant === 'chess960') && g.startFen === STANDARD_FEN;
   const myGen = Math.random();
   const R = {
-    ...g, rules, positions: r.positions, history: r.history, outcome, idx: r.history.length,
+    ...g, rules, positions: r.positions, history: r.history, outcome, idx: g.at > 0 ? Math.min(g.at, r.history.length) : r.history.length,
     flipped: g.player === 'black', results: [], moves: [], targets: [], captured: [], lineSac: [], unreal: null, done: false, gen: myGen, progress: 0,
     useBook, pgn: pgnFor({ ...g, outcome, history: r.history, you: g.you || (me ? me.username : 'You') }),
     noteMap: Object.fromEntries((g.notes || []).map(n => [n.ply, n.text])),
@@ -2917,6 +2951,11 @@ async function startReview(g, opts = {}) {
   // Opened from the list of brilliant moves: go to the first one, unless the player is already looking around.
   const firstBrilliant = R.showBrilliant ? R.moves.findIndex((m, i) => m.cls === 'brilliant' && r.history[i].color === R.player) : -1;
   if (firstBrilliant >= 0 && R.idx === r.history.length) R.idx = firstBrilliant + 1;
+  // Opened where a lost game went wrong (Stats): now Stockfish knows which of the player's last three moves up to there was the bad one.
+  if (R.at > 0 && R.idx === R.at) {
+    const bad = [1, 2, 3, 4, 5, 6].map(d => R.at - d).filter(i => i >= 0 && r.history[i] && r.history[i].color === R.player && ['mistake', 'miss', 'blunder'].includes(R.moves[i].cls));
+    if (bad.length) R.idx = bad.reduce((a, b) => R.moves[b].loss > R.moves[a].loss ? b : a) + 1;
+  }
   const lostBrilliant = R.showBrilliant && firstBrilliant < 0;
   if (headless) return finishBackgroundReview(R);
   render();
@@ -3276,7 +3315,8 @@ function gifHandoff(rv) {
   try { localStorage.setItem('cb-gif-review', JSON.stringify(data)); } catch (e) { flash('Could not pass the game to the GIF maker (storage is full or blocked).'); return; }
   location.href = '/gif?from=review';
 }
-async function openSavedGame(id, showBrilliant = false) {
+// at: the move to start at (how many half-moves have been played), instead of the end of the game.
+async function openSavedGame(id, showBrilliant = false, at = null) {
   try {
     const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
     if (!r.ok) { flash('Could not open that game.'); ensureEngine(); return; }
@@ -3286,7 +3326,7 @@ async function openSavedGame(id, showBrilliant = false) {
     const ex = parseExtra(g.extra);
     startReview({ variant: VARIANTS[g.variant] ? g.variant : 'standard', startFen: g.start_fen, moves: g.moves, player: g.player_color, names: ex.names || null,
       preset: g.preset, tc: g.time_control || 'none', opening: g.opening, outcome: ending, you: g.username,
-      gameId: g.id, date: Number(g.created_at), mine: !!g.mine, notes: g.notes || [], share: g.share || null, name: g.name || null, extra: ex, showBrilliant: showBrilliant && !!g.mine });
+      gameId: g.id, date: Number(g.created_at), mine: !!g.mine, notes: g.notes || [], share: g.share || null, name: g.name || null, extra: ex, showBrilliant: showBrilliant && !!g.mine, at });
   } catch (e) { flash('Could not open that game.'); }
 }
 
@@ -3347,7 +3387,7 @@ function renderReviewPanel() {
     const who = rv.names ? rv.names[h.color] : h.color === rv.player ? 'You' : 'Stockfish';
     const c = CLASSES[m.cls];
     note = `<b>${h.moveNumber}${h.color === 'black' ? '…' : '.'} ${h.san}</b> <span class="badge" style="background:${c.color}">${c.sym}</span> ${who}: <b>${c.label}</b>`;
-    if (m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) note += ` · Best was <b>${m.bestSan}</b> (shown in blue)`;
+    if (m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) note += ` · Best was <b>${m.bestSan}</b> (marked on the board)`;
     if (m.why) note += `<div class="why">${m.why.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]))}</div>`;
     if (m.idea) note += me && me.pro ? `<div class="why idea">💡 ${escH(m.idea)}</div>`
       : `<div class="why idea locked">💡 There’s a tactic behind this move. <a href="/pro">⭐ Pro</a> explains it.</div>`;
@@ -3455,7 +3495,7 @@ function render() {
     status = 'Explorer · ' + status;
   }
   $('status').textContent = status;
-  keys.say(rv || human() ? '' : outcome ? status : last && last.color !== player ? `${currentBot() ? currentBot().name : 'Stockfish'} played ${last.san}` : '');
+  keys.say(rv || human() ? '' : outcome ? status : last && last.color !== player ? `${currentBot() ? currentBot().name : 'Stockfish'} played ${/^en/.test(document.documentElement.lang) ? spoken(last.san) : last.san}` : '', history.length);
   $('status').classList.toggle('over', !!outcome && !rv);
   let label = (rv ? 'Reviewing: ' : '') + (variantKey === 'chess960' && !rv && state.posId >= 0 ? `Chess960 #${state.posId} · ${chess960BackRank(state.posId).toUpperCase()}`
     : v.c960 && !rv && state.posId >= 0 ? `${v.label} #${state.posId}` : v.label);
@@ -3478,7 +3518,8 @@ function render() {
     : twoNames ? ' · Two players' : ` · You play ${player}`);
   const op = !rv && openingById(state.opening);
   let goalText = v.goal || '';
-  if (op) {
+  if (op && state.openingHow === 'play') goalText = openingWords(op.name);
+  else if (op) {
     goalText = state.bookOff ? `Book moves stopped${state.moves.length ? ` after ${Math.ceil(state.moves.length / 2)} ${Math.ceil(state.moves.length / 2) === 1 ? 'move' : 'moves'} of the ${op.name}` : ''}. Now play on against Stockfish.`
       : derived.book && derived.book.children.size
       ? `Opening practice: ${op.name} — find the book move for ${op.side === 'white' ? 'White' : 'Black'}. Mistakes: ${state.bookMistakes}`
@@ -3486,6 +3527,7 @@ function render() {
   }
   $('goal').hidden = !goalText || !!rv;
   $('goal').textContent = goalText;
+  $('goal').classList.toggle('two', !!op && state.openingHow === 'play');
   $('stop-book').hidden = !(!rv && inPractice() && !derived.outcome);
 
   // captured pieces / crazyhouse pockets
@@ -3782,8 +3824,10 @@ function boot() {
   fillSelect($('variant'), VARIANTS, state.variant);
   fillSelect($('tc'), TIME_CONTROLS, state.tc);
   const og = side => OPENINGS.filter(o => o.side === side).map(o => `<option value="${o.id}">${o.name}</option>`).join('');
-  $('opening').innerHTML = `<option value="">— No opening practice —</option><optgroup label="As White">${og('white')}</optgroup><optgroup label="As Black">${og('black')}</optgroup>`;
+  $('opening').innerHTML = `<option value="">Any opening</option><optgroup label="As White">${og('white')}</optgroup><optgroup label="As Black">${og('black')}</optgroup>`;
   $('opening').value = state.opening || '';
+  $('opening-how').value = state.opening ? state.openingHow : 'play';
+  if (openingPlay()) loadHumanBook();
   $('show-eval').checked = state.showEval;
   $('color').value = state.player;
   fillSelect($('odds'), ODDS, state.odds);
@@ -3851,7 +3895,7 @@ function boot() {
   // ?practice=<opening id> (from an opening page): pick that opening for the next game.
   { const pr = new URLSearchParams(location.search).get('practice');
     if (pr && openingById(pr)) { $('mode').value = 'engine'; $('bot').value = ''; $('opening').value = pr; fillStrengths(state.preset); syncNew(); history.replaceState(null, '', '/board'); flash(`Press New game to practise the ${openingById(pr).name}.`); } }
-  if ($('more-opts') && ($('opening').selectedIndex > 0 || $('odds').selectedIndex > 0)) $('more-opts').open = true;
+  if ($('more-opts') && $('odds').selectedIndex > 0) $('more-opts').open = true;
   if (new URLSearchParams(location.search).get('explorer')) { history.replaceState(null, '', '/board'); setTimeout(showExplorerDialog, 300); }
   $('ex-cancel').onclick = closeExplorerDialog;
   document.addEventListener('keydown', e => { if (!$('ex-dialog').hidden) explorerKeys(e); });
@@ -3977,7 +4021,7 @@ function boot() {
       startGame('standard', 518, color, { tc: 'none', mode: 'engine', bot: 'coach' });
     }
   }
-  else if (q.get('review')) { if (q.get('win') === '1') winAfterReview = true; if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞 Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } const bril = q.get('show') === 'brilliant'; if (bril) flash('Finding your brilliant move. The review takes a moment.', false, 6000); openSavedGame(q.get('review'), bril); }
+  else if (q.get('review')) { if (q.get('win') === '1') winAfterReview = true; if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞 Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } const bril = q.get('show') === 'brilliant'; if (bril) flash('Finding your brilliant move. The review takes a moment.', false, 6000); openSavedGame(q.get('review'), bril, parseInt(q.get('at'), 10)); }
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
   else if (q.get('explore')) exploreDbGame(q.get('explore'));
   else if (q.get('lichess')) exploreLichessGame(q.get('lichess'), q.get('db'));

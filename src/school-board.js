@@ -1,21 +1,25 @@
-// The chess school's board: tap a piece and then a square, drag it, or use the keyboard. It only shows a position and
+// The chess school's board: tap a piece and then a square, drag it, or use the keyboard (board-keys.js). It only shows a position and
 // says which move was made; school.js decides what the move means.
 import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
 import { normalizeMove } from 'chessops/chess';
 import { pieceImg, readSettings, THEME_PAIRS } from './style.js';
 import { destsFor } from './moves.js';
+import { boardImage, boardKeys, saidMove, squareName } from './board-keys.js';
 
 // The same move written the same way, whichever way castling was written.
 export const sameMove = (pos, a, b) => makeUci(normalizeMove(pos, parseUci(a))) === makeUci(normalizeMove(pos, parseUci(b)));
 const isLast = s => s >> 3 === 0 || s >> 3 === 7;
 
-export function Board(el, { onMove } = {}) {
+// onPick: gets the squares chosen with the keyboard, on a board that doesn't move pieces (with how: what Enter does there).
+// quiet: the page itself says the moves to a screen reader.
+export function Board(el, { onMove, onPick, how, quiet } = {}) {
   // upside: the colour whose pieces stand the other way up, for a player on the far side (two-players.js).
   // sel, hint and wrong are square names; last is a list of them. live: the player may move.
   const S = { pos: null, flip: false, upside: null, sel: null, last: [], hint: null, wrong: null, live: false };
   el.className = 'board' + (onMove ? ' live' : '');
-  el.innerHTML = Array.from({ length: 64 }, () => onMove ? '<button type="button" class="sq"></button>' : '<div class="sq"></div>').join('');
-  const cells = [...el.children];
+  el.innerHTML = Array.from({ length: 64 }, () => onMove ? '<span class="sq"></span>' : '<div class="sq"></div>').join('');
+  const cells = [...el.children], drawn = [], keys = onMove && boardKeys(el, n => (onPick ? onPick(n) : S.live && choose(makeSquare(n))), how);
+  let own = null, before = null, told = ''; // the player's own move, the pieces before the last move, and that move
   const colours = () => { const [light, dark] = THEME_PAIRS[readSettings().theme] || THEME_PAIRS.club; el.style.setProperty('--light', light); el.style.setProperty('--dark', dark); };
   colours();
   const at = i => { const r = i >> 3, f = i & 7; return makeSquare(S.flip ? r * 8 + 7 - f : (7 - r) * 8 + f); };
@@ -28,15 +32,28 @@ export function Board(el, { onMove } = {}) {
       const s = at(i), n = parseSquare(s), p = S.pos.board.get(n), f = i & 7, r = i >> 3;
       c.className = 'sq' + ((f + r) % 2 ? ' d' : '') + (S.last.includes(s) ? ' last' : '') + (S.sel === s ? ' sel' : '') + (S.hint === s ? ' hint' : '') + (S.wrong === s ? ' wrong' : '') + (to.has(n) ? ' to' + (p ? ' cap' : '') : '');
       c.dataset.sq = s;
-      if (onMove) c.setAttribute('aria-label', s + (p ? `, ${p.color} ${p.role}` : ''));
-      c.innerHTML = (p ? `<img alt=""${p.color === S.upside ? ' class="upside"' : ''} draggable="false" src="${pieceImg(p.color, p.role)}">` : '') + (f === 0 ? `<i class="r">${s[1]}</i>` : '') + (r === 7 ? `<i class="f">${s[0]}</i>` : '');
+      const h = (p ? `<img alt=""${p.color === S.upside ? ' class="upside"' : ''} draggable="false" src="${pieceImg(p.color, p.role)}">` : '') + (f === 0 ? `<i class="r">${s[1]}</i>` : '') + (r === 7 ? `<i class="f">${s[0]}</i>` : '');
+      // Only what changed is written, so pieces that stay don't blink.
+      if (drawn[i] !== h) c.innerHTML = drawn[i] = h;
+      else if (p) c.firstChild.style.transform = ''; // it may have been dragged
     });
+    if (!keys) { boardImage(el, S.pos.board); return; }
+    keys.draw(null, S.flip, n => { const s = makeSquare(n); return squareName(n, S.pos.board.get(n)) + (S.sel === s ? ' · picked up' : to.has(n) ? ' · can move here' : S.hint === s ? ' · hint' : S.wrong === s ? ' · wrong' : ''); });
+    // The other side's move is read out; the player's own isn't.
+    const [from, last] = S.last, move = S.last.join('');
+    if (quiet || move === told) return;
+    if (S.last.length === 2 && from !== own) keys.say(saidMove(S.pos, parseSquare(from), parseSquare(last), before), {});
+    told = move; own = null; before = S.pos.board.clone();
   }
   const mine = s => { const p = S.pos.board.get(parseSquare(s)); return !!p && p.color === S.pos.turn; };
   // onMove gets the move as people write it: castling is the king's two steps (e1g1), a pawn becomes a queen.
   function go(from, to) {
     const p = S.pos.board.get(parseSquare(from)), last = parseSquare(to);
-    S.sel = null; onMove(from + to + (p.role === 'pawn' && isLast(last) ? 'q' : '')); draw();
+    S.sel = null; own = from; onMove(from + to + (p.role === 'pawn' && isLast(last) ? 'q' : '')); draw();
+  }
+  // A square chosen with the keyboard.
+  function choose(s) {
+    if (S.sel && S.sel !== s && canGo(S.sel, s)) go(S.sel, s); else { S.sel = mine(s) && S.sel !== s ? s : null; S.hint = null; draw(); }
   }
   if (onMove) {
     let down = null;
@@ -59,10 +76,6 @@ export function Board(el, { onMove } = {}) {
       if (e.type === 'pointerup' && S.live && d.moved && s && s !== d.s && canGo(d.s, s)) { go(d.s, s); return; }
       if (d.again && !d.moved) S.sel = null;
       draw();
-    };
-    el.onclick = e => { // the keyboard: the pointer events above did the rest
-      if (e.detail !== 0 || !S.live) return; const c = cell(e); if (!c) return; const s = c.dataset.sq;
-      if (S.sel && S.sel !== s && canGo(S.sel, s)) go(S.sel, s); else { S.sel = mine(s) && S.sel !== s ? s : null; S.hint = null; draw(); }
     };
     // The colour menu at the top of the page changes the board straight away.
     const recolour = () => { if (el.isConnected) colours(); else window.removeEventListener('cb-board-theme', recolour); };
