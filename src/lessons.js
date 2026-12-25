@@ -10,6 +10,7 @@ import { LESSONS as ENDGAME_LESSONS } from './endgame-lessons.js';
 import { loadPlan, proLockHtml } from './plan.js';
 import { audioContext } from './sound.js';
 import { lessonOpenFor } from './lesson-access.js';
+import { boardKeys, promoKeys, saidMove, squareName } from './board-keys.js';
 
 let tier = 'pro'; // until the plan has loaded
 const lessonOpen = l => lessonOpenFor(l, tier);
@@ -176,6 +177,7 @@ function showAnswer() {
 }
 
 function setStatus(kind, text) { $('status').className = 'status' + (kind === 'good' ? ' good' : kind === 'bad' ? ' bad' : ''); $('status-text').textContent = text; }
+let before = null; // the pieces before the other side's move
 function render() {
   const frag = document.createDocumentFragment();
   const pos = S.pos, last = S.last;
@@ -196,7 +198,9 @@ function render() {
     if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
     frag.appendChild(d);
   }
-  $('board').replaceChildren(frag);
+  keys.draw(frag, flipped, sq => squareName(sq, pos.board.get(sq)) + (sq === selected ? ' · picked up' : targets.has(sq) ? ' · can move here' : sq === hintSq ? ' · hint' : ''));
+  keys.say(last && pos.turn === S.me ? saidMove(pos, last.from, last.to, before) : '', makeFen(pos.toSetup()));
+  if (!last || pos.turn !== S.me) before = pos.board.clone();
   maybeAnimate($('board'), last, flipped, makeFen(pos.toSetup()));
   $('side-dot').style.background = S.me === 'white' ? '#f2f2f2' : '#222';
   $('b-hint').disabled = S.solved;
@@ -311,10 +315,11 @@ function renderList() {
   try { renderMateTable(); } catch (e) { console.warn(e); }
 }
 function askPromotion(color) {
-  return new Promise(res => {
+  return new Promise(ok => {
     const row = $('promo-row');
     row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(color, r)}')" aria-label="${r}"></button>`).join('');
     $('promo').hidden = false;
+    const res = promoKeys(keys, $('promo'), ok);
     const fin = r => { $('promo').hidden = true; res(r); };
     for (const b of row.querySelectorAll('button')) b.onclick = () => fin(b.dataset.r);
     $('promo-cancel').onclick = () => fin(null);
@@ -331,17 +336,23 @@ async function moveTo(from, to) {
 const canMove = () => S && !S.solved && !S.busy && S.pos.turn === S.me;
 function squareAt(x, y) { const el = document.elementFromPoint(x, y); const s = el && el.closest && el.closest('#board .sq'); return s ? parseSquare(s.dataset.sq) : undefined; }
 let press = null;
+let keys = null; // the board for the keyboard and screen readers (board-keys.js)
+// A square was tapped or chosen with the keyboard. Returns true if it picked a piece up.
+function choose(sq) {
+  if (selected !== null && targets.has(sq)) { moveTo(selected, targets.get(sq)); return false; }
+  const p = S.pos.board.get(sq), mine = !!p && p.color === S.me;
+  selected = mine ? sq : null; targets = mine ? destsFor(S.pos, sq) : new Map(); render();
+  return mine;
+}
 function setupInput() {
   const board = $('board');
+  keys = boardKeys(board, sq => { if (canMove()) choose(sq); });
   board.addEventListener('pointerdown', e => {
     if (!canMove()) return;
     const sq = squareAt(e.clientX, e.clientY);
     if (sq === undefined) return;
-    if (selected !== null && targets.has(sq)) { e.preventDefault(); moveTo(selected, targets.get(sq)); return; }
-    const p = S.pos.board.get(sq);
-    if (!p || p.color !== S.me) { selected = null; targets = new Map(); render(); return; }
-    e.preventDefault();
-    selected = sq; targets = destsFor(S.pos, sq); render();
+    if (targets.has(sq) || (S.pos.board.get(sq) || {}).color === S.me) e.preventDefault();
+    if (!choose(sq)) return;
     const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
     press = { sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
     board.setPointerCapture && board.setPointerCapture(e.pointerId);

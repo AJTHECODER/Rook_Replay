@@ -107,3 +107,16 @@ export function pieceFile(url) {
   const inside = url.match(/data:image\/svg\+xml,([^"]*)/);
   return inside ? CLASSIC.get(decodeURIComponent(inside[1])) || url : url;
 }
+
+// Goes to a square with the arrow keys and chooses it. at: the square the keyboard is on.
+export async function pickSquare(page, board, to) {
+  await page.evaluate(b => document.querySelector(b + ' .bk [tabindex="0"]').focus(), board);
+  for (let i = 0; i < 16; i++) {
+    const at = await page.evaluate(() => document.activeElement.getAttribute('aria-label').slice(0, 2));
+    if (at === to) break;
+    const flipped = await page.evaluate(b => document.querySelector(b + ' .bk').firstChild.getAttribute('aria-label').startsWith('h1'), board);
+    const dx = to.charCodeAt(0) - at.charCodeAt(0), dy = to[1] - at[1], s = flipped ? -1 : 1;
+    await page.keyboard.press(dx ? (dx * s > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy * s > 0 ? 'ArrowUp' : 'ArrowDown'));
+  }
+  await page.keyboard.press('Enter');
+}

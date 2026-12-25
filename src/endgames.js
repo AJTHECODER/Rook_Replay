@@ -6,6 +6,7 @@ import { parseUci, makeUci, makeSquare, parseSquare, squareFile, squareRank, opp
 import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
 import { LESSONS, CHALLENGES, GOAL_NAME } from './endgame-lessons.js';
 import { audioContext } from './sound.js';
+import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
 // Challenges borrow the explanation of the lesson they practise; their own "solution" is that lesson.
 const CH = CHALLENGES.map(c => { const l = LESSONS.find(x => x.id === c.learn); return { ...c, group: '⭐ Challenges', explain: l ? l.explain : { idea: c.text, steps: [] }, demo: null, notes: [] }; });
 const ALL = [...LESSONS, ...CH];
@@ -216,7 +217,7 @@ async function hint() {
   let m = res.best ? parseUci(res.best) : null;
   if (m && m.from !== undefined) m = normalizeMove(G.pos, m);
   hintMove = m;
-  setStatus('neutral', m ? `Hint: ${makeSan(G.pos, m)} (shown in blue).` : 'No hint available.');
+  setStatus('neutral', m ? `Hint: ${makeSan(G.pos, m)} (marked on the board).` : 'No hint available.');
   render();
 }
 function undo() {
@@ -319,7 +320,8 @@ function render() {
     if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
     frag.appendChild(d);
   }
-  $('board').replaceChildren(frag);
+  keys.draw(frag, flipped, sq => squareName(sq, pos && pos.board.get(sq)) + (sq === selected ? ' · picked up' : targets.has(sq) ? ' · can move here' : hintMove && (sq === hintMove.from || sq === hintMove.to) ? ' · hint' : ''));
+  keys.say(D ? (D.idx ? spoken(D.sans[D.idx - 1]) : '') : last && pos.turn === G.me ? 'Stockfish played ' + spoken(G.history[G.history.length - 1].san) : '', D ? D.idx : G && G.history.length);
   if (pos) maybeAnimate($('board'), last, flipped, makeFen(pos.toSetup()) + (D ? 'd' + D.idx : ''));
   $('side-dot').style.background = G ? (G.me === 'white' ? '#f2f2f2' : '#222') : 'transparent';
   $('play-btns').hidden = !!D;
@@ -367,10 +369,11 @@ function renderList() {
   $('done-bar').style.width = (100 * n / LESSONS.length) + '%';
 }
 function askPromotion(color) {
-  return new Promise(res => {
+  return new Promise(ok => {
     const row = $('promo-row');
     row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(color, r)}')" aria-label="${r}"></button>`).join('');
     $('promo').hidden = false;
+    const res = promoKeys(keys, $('promo'), ok);
     const fin = r => { $('promo').hidden = true; res(r); };
     for (const b of row.querySelectorAll('button')) b.onclick = () => fin(b.dataset.r);
     $('promo-cancel').onclick = () => fin(null);
@@ -386,17 +389,23 @@ function computeTargets(sq) {
 const canMove = () => !D && G && !G.done && !busy && G.pos.turn === G.me;
 function squareAt(x, y) { const el = document.elementFromPoint(x, y); const s = el && el.closest && el.closest('#board .sq'); return s ? parseSquare(s.dataset.sq) : undefined; }
 let press = null;
+let keys = null; // the board for the keyboard and screen readers (board-keys.js)
+// A square was tapped or chosen with the keyboard. Returns true if it picked a piece up.
+function choose(sq) {
+  if (selected !== null && targets.has(sq)) { tryMove(targets.get(sq)); return false; }
+  const p = G.pos.board.get(sq), mine = !!p && p.color === G.me;
+  selected = mine ? sq : null; targets = mine ? computeTargets(sq) : new Map(); render();
+  return mine;
+}
 function setupInput() {
   const board = $('board');
+  keys = boardKeys(board, sq => { if (canMove()) choose(sq); });
   board.addEventListener('pointerdown', e => {
     if (!canMove()) return;
     const sq = squareAt(e.clientX, e.clientY);
     if (sq === undefined) return;
-    if (selected !== null && targets.has(sq)) { e.preventDefault(); tryMove(targets.get(sq)); return; }
-    const p = G.pos.board.get(sq);
-    if (!p || p.color !== G.me) { selected = null; targets = new Map(); render(); return; }
-    e.preventDefault();
-    selected = sq; targets = computeTargets(sq); render();
+    if (targets.has(sq) || (G.pos.board.get(sq) || {}).color === G.me) e.preventDefault();
+    if (!choose(sq)) return;
     const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
     press = { sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
     board.setPointerCapture && board.setPointerCapture(e.pointerId);

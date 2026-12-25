@@ -89,10 +89,10 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
   <div class="layout">
     <div>
       <div class="hud" id="hud" hidden><span>Score <span class="big" id="h-score">0</span></span><span class="clk" id="h-clock">1:00</span><span id="h-streak" class="muted small"></span></div>
-      <p class="q" id="question">Pick a drill and press Start.</p>
+      <p class="q" id="question" role="status">Pick a drill and press Start.</p>
       <div class="board" id="board"></div>
       <div class="answers" id="answers" hidden></div>
-      <div class="status" id="status" style="margin-top:10px"><span id="status-text">Tap the board to answer. A wrong answer costs 5 seconds.</span></div>
+      <div class="status" id="status" style="margin-top:10px"><span id="status-text" role="status">Tap the board to answer. A wrong answer costs 5 seconds.</span></div>
     </div>
     <div>
       <section class="card">

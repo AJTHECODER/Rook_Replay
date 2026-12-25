@@ -15,7 +15,7 @@ test('making a puzzle: two answers are refused, one is accepted, and a friend wi
   const maker = await newAccount(page);
   await page.goto('/puzzle-maker');
   await drag(page, 'e8', 'g8');
-  await expect(square(page, 'g8')).toHaveAttribute('aria-label', 'g8, black king');
+  await expect(page.locator('#board').getByRole('button', { name: 'g8 black king', exact: true })).toHaveCount(1);
   await place(page, 'black pawn', 'f7', 'g7', 'h7');
   await place(page, 'white rook', 'a1', 'b1');
   await check(page);

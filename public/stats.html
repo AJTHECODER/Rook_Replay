@@ -117,6 +117,7 @@ button.tile, button.mv-cell { font:inherit; color:inherit; text-align:left; bord
   var t = 'dark'; try { t = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
   if (t === 'auto') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', t);
+  try { if (localStorage.getItem('cb-signs')) document.documentElement.setAttribute('data-signs', ''); } catch (e) {} // signs as well as colours: see "Signs" in src/look.css
   var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'light') m.setAttribute('content', '#fdf8f4');
   // Once per browser: the earlier starting boards and pieces (Green, then Islands) were saved without being picked,
   // so they move to the Club board and the Classic pieces. Any other choice stays, and all can be picked again: `club`
@@ -295,11 +296,29 @@ html[data-board="beach"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http:/
 html[data-board="storm"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M8 44h34a8 8 0 0 0 1-16 12 12 0 0 0-23-3 9.500 9.500 0 0 0-12 19z' fill='%23fff' opacity='.5'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M12 4 7 16M30 2l-5 12M50 6l-5 12M20 24l-5 12M40 22l-5 12M57 28l-5 12M9 44 4 56M30 42l-5 12M48 44l-5 12' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' opacity='.2'/></svg>"); }
 html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:not(.dark, .d, .check) { background-image:var(--sq-light); }
 html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:is(.dark, .d):not(.check) { background-image:var(--sq-dark); }
+/* The squares of the small boards that can be played on. */
+:where(.board.live) .sq { cursor:pointer; }
 /* The marks on a board (where a piece can go, the picked piece, a hint) stand out from every square: at least 3 to 1.
    The darkest boards need light marks on their dark squares, but not on a yellow one. A hint is a dark line with a white one inside it. */
-html:is([data-board="club"], [data-board="deck"], [data-board="storm"], [data-board="night"], [data-board="wood"], [data-board="contrast"]) .sq:is(.dark, .d):not(.last) { --mark:rgba(255,255,255,.85); }
+html:is([data-board="club"], [data-board="deck"], [data-board="storm"], [data-board="night"], [data-board="wood"], [data-board="contrast"]) :is(.sq:is(.dark, .d), .mp-sq.dark):not(.last) { --mark:rgba(255,255,255,.85); }
 .sq.sel:not(.hint, .wrong) { box-shadow:inset 0 0 0 4px var(--mark); }
 .sq:is(.hint, .pick, .ask):not(.wrong), .sq.best::after { box-shadow:inset 0 0 0 5px #4c12c0, inset 0 0 0 7px #fff; }
+/* Signs. A square that is only marked green or red also gets a tick or a cross (! for one that was missed), and so do the small bars of a set. */
+.sq:is(.ok, .right, .bad, .wrong, .missed)::after, .mp-sq.wrong::after { content:""; position:absolute; z-index:3; left:auto; top:3%; right:3%; width:36%; height:36%; border:0; background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='11' fill='%23b3311c' stroke='%23fff' stroke-width='1.5'/><path d='M8 8l8 8M16 8l-8 8' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>") center/contain no-repeat; pointer-events:none; }
+.sq:is(.ok, .right)::after { background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='11' fill='%231c6b45' stroke='%23fff' stroke-width='1.5'/><path d='M7 12.500l3.500 3.500L17 8.500' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>"); }
+.sq.missed::after { background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='11' fill='%23b3311c' stroke='%23fff' stroke-width='1.5'/><path d='M12 6v7M12 17.500v.1' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>"); }
+.steps i.no, .dots i.no { background-image:repeating-linear-gradient(135deg, transparent 0 4px, var(--panel) 4px 7px) !important; }
+/* "Colours and signs", a choice in the account menu for people who don't see every colour: the two squares of the last move get a dashed
+   line, a king in check an exclamation mark, pre-moves a dotted line, and good and bad become blue and orange on the whole site. */
+html[data-signs] { --good:#1b5a9c; --good-bg:#d6e5f6; --good-ink:#123f70; --good-line:#7ba5d3; --bad:#9c4400; --bad-bg:#fbe0c8; --bad-ink:#753300; --win:#1b5a9c; --loss:#9c4400; }
+html[data-signs][data-theme="dark"] { --good:#8cc4ff; --good-bg:#23425f; --good-ink:#d8eaff; --good-line:#4f7faf; --bad:#ffa35c; --bad-bg:#5f3816; --bad-ink:#ffe0c4; --win:#8cc4ff; --loss:#ffa35c; }
+html[data-signs] :is(.sq.last, .mp-sq.last, .sq.hl)::before { content:""; position:absolute; z-index:1; inset:0; border:3px dashed #24121a; background:none; pointer-events:none; }
+html[data-signs] .sq.pre::before { box-sizing:border-box; border:4px dotted #fff; }
+html[data-signs] .sq.check::after { content:""; position:absolute; z-index:3; left:auto; top:3%; right:3%; width:36%; height:36%; border:0; background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='11' fill='%2324121a' stroke='%23fff' stroke-width='1.5'/><path d='M12 6v7M12 17.500v.1' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>") center/contain no-repeat; pointer-events:none; }
+html[data-signs] .sq.check { box-shadow:inset 0 0 0 5px #24121a, inset 0 0 0 7px #fff; }
+html[data-signs] .sq:is(.ok, .right)::after { background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='11' fill='%231b5a9c' stroke='%23fff' stroke-width='1.5'/><path d='M7 12.500l3.500 3.500L17 8.500' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>"); }
+html[data-signs] .sq:is(.ok, .right) { box-shadow:inset 0 0 0 5px #1b5a9c, inset 0 0 0 7px #fff; } html[data-signs] .sq:is(.bad, .wrong, .missed) { box-shadow:inset 0 0 0 5px #9c4400, inset 0 0 0 7px #fff; }
+html[data-signs] .bar .bw { background:var(--good); } html[data-signs] .bar .bd { background:var(--muted); }
 /* Move ratings are little flags. */
 .badge[style*="background"], .mvb[style*="background"], .sq .sq-rate, .bril, .tile .bril { border-radius:0; border-left:3px solid #24121a; color:#0b2338 !important; padding:0 9px 0 5px; clip-path:polygon(0 0,100% 0,82% 50%,100% 100%,0 100%); box-shadow:none; }
 .badge[style*="background"] { min-width:26px; height:19px; }
@@ -667,15 +686,17 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
   function readSet() { try { return JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}; } catch (e) { return {}; } }
   function drawColors() {
     var site = 'dark'; try { site = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
-    var board = readSet().theme || 'club';
+    var board = readSet().theme || 'club', signs = document.documentElement.hasAttribute('data-signs') ? '1' : '';
     var dd = document.getElementById('nv-colors-dd');
     var pieces = readSet().pieces || 'cburnett', focus = dd.contains(document.activeElement) && document.activeElement.title;
     dd.innerHTML = '<div class="clr-h">Pieces</div><div class="clr-sw clr-pc">'
       + PIECES.map(function (p) { return '<button type="button" title="' + p[1] + '" aria-label="' + p[1] + ' pieces" aria-pressed="' + (pieces === p[0]) + '" data-pieces="' + p[0] + '" class="' + (pieces === p[0] ? 'on' : '') + '"><img src="/pieces/' + p[0] + '/wR.svg" width="40" height="40" alt=""></button>'; }).join('')
       + '</div><div class="clr-h">Board</div><div class="clr-sw">'
       + BOARDS.map(function (b) { return '<button type="button" title="' + b[3] + '" aria-label="' + b[3] + ' board" aria-pressed="' + (board === b[0]) + '" data-board="' + b[0] + '" class="' + (board === b[0] ? 'on' : '') + '"><i style="background:' + b[1] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[1] + '"></i></button>'; }).join('')
+      + '</div><div class="clr-h">Right, wrong, check and last move</div><div class="clr-row">'
+      + [['', 'Colours'], ['1', 'Colours and signs']].map(function (o) { var on = signs === o[0]; return '<button type="button" title="' + o[1] + '" aria-pressed="' + on + '" data-signs-pick="' + o[0] + '" class="' + (on ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
       + '</div><div class="clr-h">Site</div><div class="clr-row">'
-      + [['dark', '🌙 Night'], ['light', '☀ Day'], ['auto', '📱 Auto']].map(function (o) { return '<button type="button" data-site="' + o[0] + '" class="' + (site === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
+      + [['dark', '🌙 Night'], ['light', '☀ Day'], ['auto', '📱 Auto']].map(function (o) { return '<button type="button" title="' + o[1].slice(o[1].indexOf(' ') + 1) + '" aria-pressed="' + (site === o[0]) + '" data-site="' + o[0] + '" class="' + (site === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
       + '</div>';
     if (focus) dd.querySelector('[title="' + focus + '"]').focus();
   }
@@ -689,6 +710,10 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
       var t = b.dataset.site === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : b.dataset.site;
       document.documentElement.setAttribute('data-theme', t);
       var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#fdf8f4' : '#1d0e15');
+    }
+    if (b.dataset.signsPick !== undefined) {
+      var sg = b.dataset.signsPick; document.documentElement.toggleAttribute('data-signs', !!sg);
+      try { if (sg) localStorage.setItem('cb-signs', sg); else localStorage.removeItem('cb-signs'); } catch (er) {}
     }
     if (b.dataset.pieces) {
       var sp = readSet(); sp.pieces = b.dataset.pieces;

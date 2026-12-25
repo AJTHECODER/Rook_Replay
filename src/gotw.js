@@ -4,6 +4,7 @@ import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci } from 'chessops/util';
 import { pieceImg, readSettings, applyBoardTheme } from './style.js';
+import { boardImage, spoken } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -39,6 +40,7 @@ function render() {
     frag.appendChild(d);
   }
   $('board').replaceChildren(frag);
+  boardImage($('board'), pos.board, idx && !timer ? spoken(sans[idx - 1]) : '');
   const start = positions[0]; let num = start.fullmoves, html = '';
   sans.forEach((s, i) => {
     const white = (start.turn === 'white') ? i % 2 === 0 : i % 2 === 1;

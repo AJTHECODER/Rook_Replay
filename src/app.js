@@ -35,7 +35,7 @@ import { newSaveKey } from './save-key.js';
 import { offeredBefore } from './brilliant-count.js';
 import { keepBoard, readBoard, watchTabs, otherGame, forgetOther, goOnWith } from './board-tabs.js';
 import { keepGame, dropGame, sending, countLadderWin, sendUnsaved } from './unsaved.js';
-import { boardKeys, squareName } from './board-keys.js';
+import { boardKeys, spoken, squareName } from './board-keys.js';
 import { pgnLetters } from './pgn-letters.js';
 import { boardAfter, premoveTargets, makePremove, promotes, playable, markPremoves, premoveNote } from './premoves.js';
 
@@ -3387,7 +3387,7 @@ function renderReviewPanel() {
     const who = rv.names ? rv.names[h.color] : h.color === rv.player ? 'You' : 'Stockfish';
     const c = CLASSES[m.cls];
     note = `<b>${h.moveNumber}${h.color === 'black' ? '…' : '.'} ${h.san}</b> <span class="badge" style="background:${c.color}">${c.sym}</span> ${who}: <b>${c.label}</b>`;
-    if (m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) note += ` · Best was <b>${m.bestSan}</b> (shown in blue)`;
+    if (m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) note += ` · Best was <b>${m.bestSan}</b> (marked on the board)`;
     if (m.why) note += `<div class="why">${m.why.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]))}</div>`;
     if (m.idea) note += me && me.pro ? `<div class="why idea">💡 ${escH(m.idea)}</div>`
       : `<div class="why idea locked">💡 There’s a tactic behind this move. <a href="/pro">⭐ Pro</a> explains it.</div>`;
@@ -3495,7 +3495,7 @@ function render() {
     status = 'Explorer · ' + status;
   }
   $('status').textContent = status;
-  keys.say(rv || human() ? '' : outcome ? status : last && last.color !== player ? `${currentBot() ? currentBot().name : 'Stockfish'} played ${last.san}` : '');
+  keys.say(rv || human() ? '' : outcome ? status : last && last.color !== player ? `${currentBot() ? currentBot().name : 'Stockfish'} played ${/^en/.test(document.documentElement.lang) ? spoken(last.san) : last.san}` : '', history.length);
   $('status').classList.toggle('over', !!outcome && !rv);
   let label = (rv ? 'Reviewing: ' : '') + (variantKey === 'chess960' && !rv && state.posId >= 0 ? `Chess960 #${state.posId} · ${chess960BackRank(state.posId).toUpperCase()}`
     : v.c960 && !rv && state.posId >= 0 ? `${v.label} #${state.posId}` : v.label);

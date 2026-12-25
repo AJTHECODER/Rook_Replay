@@ -125,6 +125,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 .ex-card textarea { width: 100%; box-sizing: border-box; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 13px/1.4 ui-monospace, Menlo, monospace; resize: vertical; }
 .ex-row { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin: 8px 0; flex-wrap: wrap; }
 .filebtn { display: inline-block; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 14px; }
+.filebtn { position: relative; } .filein { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; } .filebtn:focus-within { outline: 3px solid var(--hint); outline-offset: 2px; }
 #ex-msg { font-size: 13px; margin: 4px 0; }
 #ex-games { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; margin: 6px 0; }
 .exg { text-align: left; display: flex; flex-direction: column; gap: 2px; }
@@ -366,7 +367,7 @@ details.fold[open] > summary { margin-bottom:10px; }
   <div class="muted" style="font-size:13px;margin-bottom:8px">Paste a PGN or choose a .pgn file. You can step through the game, play your own moves from any position, see Stockfish's evaluation and review it.</div>
   <textarea id="ex-text" aria-label="PGN" rows="7" placeholder='[White "Carlsen"]&#10;[Black "Nepomniachtchi"]&#10;&#10;1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 …'></textarea>
   <div class="ex-row">
-    <label class="filebtn">Choose .pgn file<input type="file" id="ex-file" accept=".pgn,.txt,text/plain,application/x-chess-pgn" hidden></label>
+    <label class="filebtn">Choose .pgn file<input type="file" id="ex-file" accept=".pgn,.txt,text/plain,application/x-chess-pgn" class="filein"></label>
     <button id="ex-open" class="primary">Open</button>
   </div>
   <div id="ex-msg" class="muted"></div>

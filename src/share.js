@@ -5,6 +5,7 @@ import { makeSan } from 'chessops/san';
 import { setupPosition } from 'chessops/variant';
 import { parseUci, makeSquare } from 'chessops/util';
 import { pieceImg, readSettings, applyBoardTheme } from './style.js';
+import { boardImage } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,6 +34,7 @@ function render() {
     frag.appendChild(d);
   }
   $('board').replaceChildren(frag);
+  boardImage($('board'), pos.board);
   const start = positions[0];
   let html = '', num = start.fullmoves; const blackFirst = start.turn === 'black';
   sans.forEach((s, i) => {
