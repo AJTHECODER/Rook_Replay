@@ -4090,7 +4090,7 @@ async function schoolStep(request, env, user) {
   // Two windows can be open: when the other one saved first, take its progress and add this step to it.
   for (let i = 0; i < 4; i++) {
     const row = await env.DB.prepare('SELECT data, ver FROM school WHERE user_id = ?').bind(user.id).first();
-    if (!row) return err('Start the school first.');
+    if (!row) return err('Start your training first.');
     const S = JSON.parse(row.data);
     if (ev.kind === 'lesson') {
       const p = placeOfLesson(ev.id);
@@ -4451,7 +4451,7 @@ async function logVisit(request, env, url) {
   // 0: not logged in, 1: a player, 2: an admin (the dashboard leaves those out).
   const user = await currentUser(request, env), member = !user ? 0 : user.role === 'admin' ? 2 : 1;
   // "/" is counted for new visitors only: the dashboard reads a player's "/" as the board, which was there until
-  // the board got its own address. For players and guests it is now the choice between School, Just play and Other.
+  // the board got its own address. For players and guests it is now the choice between Training, Just play and Other.
   if (path === '/' && (user || getCookie(request, 'cb_guest') === '1')) path = '/home';
   await env.DB.prepare(VISITS_TABLE).run();
   await env.DB.prepare('INSERT INTO visits (day, path, ref, vid, member, t) VALUES (?, ?, ?, ?, ?, ?)').bind(day, path, ref || null, vid, member, t).run();
@@ -5172,7 +5172,7 @@ async function handle(request, env, ctx) {
     if (inv) return new Response(null, { status: 302, headers: { location: user ? '/' : '/login?signup=1&ref=' + inv[1], 'set-cookie': `cb_ref=${inv[1]}; Path=/; Max-Age=2592000; SameSite=Lax; Secure` } });
     const guest = !user && getCookie(request, 'cb_guest') === '1';
     if (!user && clean === '/' && !guest) return publicPage(await page(env, request, '/welcome'), url.origin);
-    // The board was at "/" until the home page became the choice between School, Just play and Other. Old links still open it.
+    // The board was at "/" until the home page became the choice between Training, Just play and Other. Old links still open it.
     if (clean === '/' && BOARD_LINK.test(url.search)) return redirect('/board' + url.search);
     if (clean === '/gif') return page(env, request, '/gif');
     if (!user && !GUEST_PAGES.has(clean)) return redirect('/login?next=' + encodeURIComponent(clean + url.search));
