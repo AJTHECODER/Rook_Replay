@@ -10,7 +10,7 @@
 <meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz">
 <meta property="og:title" content="Weekly Beat-the-bot challenge · CheckBlitz"><meta property="og:description" content="Beat this week's bot in as few moves as you can.">
 <meta property="og:url" content="https://checkblitz.com/challenge"><meta property="og:image" content="https://checkblitz.com/landing/og.jpg"><meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<link rel="icon" href="/icons/favicon-32.png?v=5deb8b7e" type="image/png">
 <style>
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 var(--body); }
@@ -140,7 +140,7 @@ tr.me td { background:var(--good-bg); } tr:last-child td { border-bottom:0; }
 }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=5deb8b7e">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CheckBlitz">
@@ -186,7 +186,7 @@ tr.me td { background:var(--good-bg); } tr:last-child td { border-bottom:0; }
     var el = document.getElementById('install-sheet');
     if (!el) {
       el = document.createElement('dialog'); el.id = 'install-sheet'; el.setAttribute('aria-label', 'Install CheckBlitz'); // a dialog closes with Escape and keeps the keyboard inside it
-      el.innerHTML = '<div class="box"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+      el.innerHTML = '<div class="box"><h3><img src="/icons/icon-192.png?v=5deb8b7e" alt="">Install CheckBlitz</h3>' +
         '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
         steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
       el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.close(); });

@@ -1,12 +1,12 @@
 // CheckBlitz service worker: lets the site install as an app and keeps working without internet.
 // Pages: network first (so logins and updates always win), saved copy when it is still the same or when offline.
 // Engines, pieces and puzzle data: kept after the first download. API calls: never cached.
-const VERSION = '05468f612345';
+const VERSION = '3012965e3f8b';
 const PAGES = 'rr-pages-v1';
 const ASSETS = 'rr-assets-' + VERSION;
 const PRECACHE = [
   '/engine/stockfish-19-lite-single.js', '/engine/stockfish-19-lite-single.wasm',
-  '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png',
+  '/manifest.webmanifest', '/icons/icon-192.png?v=5deb8b7e', '/icons/apple-touch-icon.png?v=5deb8b7e',
 ];
 
 self.addEventListener('install', e => {
@@ -86,7 +86,7 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification('♟️ Your daily puzzle is ready', {
     body: 'A new CheckBlitz puzzle is waiting for you. Can you solve it?',
-    icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png', tag: 'daily-puzzle', renotify: false,
+    icon: '/icons/icon-192.png?v=5deb8b7e', badge: '/icons/favicon-32.png?v=5deb8b7e', tag: 'daily-puzzle', renotify: false,
     data: { url: '/puzzles?mode=daily' },
   }));
 });
