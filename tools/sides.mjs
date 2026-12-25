@@ -3,6 +3,7 @@
 // This list makes the three pages that show a whole side (/learning, /playing and /other, from src/side.html), and tells the menu
 // bar (src/nav.html) which side a page is on. To add a page to the site, add it here, once, on one side.
 // Each item: [address, icon, name]. The first one of a side is its big button.
+// Training and Just play: most used first, in the groups and inside each group (visits and saved games up to 25 Dec 2026, a judgement where few people had been).
 // The account menu in src/nav.html has the player's own pages too, and the ones that are on no side, such as friends.
 export const SIDES = {
   school: {
@@ -10,26 +11,10 @@ export const SIDES = {
     groups: [
       ['Learn', [
         ['/school', '🏫', 'Pawn to Queen'],
-        ['/lessons', '🎓', 'Lessons'],
-        ['/mates', '♚', 'Checkmate patterns'],
-        ['/coach', '🧑', 'Your coach'],
         ['/level', '📏', 'What’s my level?'],
-      ]],
-      ['Practise', [
-        ['/two-minute-lesson', '💡', 'Two-minute lesson'],
-        ['/training', '🗓', 'Today’s practice'],
-        ['/puzzles?mode=mistakes', '🧠', 'My mistakes'],
-        ['/puzzles?mode=themes', '🎯', 'Puzzles by theme'],
-        ['/blindfold', '🙈', 'Blindfold training'],
-        ['/vision', '👀', 'Vision trainer'],
-        ['/coords', '📍', 'Coordinates trainer'],
-      ]],
-      ['Openings and endgames', [
-        ['/traps', '🪤', 'Opening traps'],
-        ['/repertoire', '📚', 'Opening repertoire'],
-        ['/opening-quiz', '❓', 'Opening quiz'],
-        ['/endgames', '♔', 'Endgames'],
-        ['/endgames/tablebase', '📖', 'Perfect endgames'],
+        ['/lessons', '🎓', 'Lessons'],
+        ['/coach', '🧑', 'Your coach'],
+        ['/mates', '♚', 'Checkmate patterns'],
       ]],
       ['Study', [
         ['/analysis', '🔬', 'Analysis board'],
@@ -37,6 +22,22 @@ export const SIDES = {
         ['/games', '🏛', 'Famous games'],
         ['/games/guess', '🤔', 'Guess the move'],
         ['/database', '🗄', 'Database'],
+      ]],
+      ['Practise', [
+        ['/puzzles?mode=mistakes', '🧠', 'My mistakes'],
+        ['/puzzles?mode=themes', '🎯', 'Puzzles by theme'],
+        ['/training', '🗓', 'Today’s practice'],
+        ['/two-minute-lesson', '💡', 'Two-minute lesson'],
+        ['/coords', '📍', 'Coordinates trainer'],
+        ['/vision', '👀', 'Vision trainer'],
+        ['/blindfold', '🙈', 'Blindfold training'],
+      ]],
+      ['Openings and endgames', [
+        ['/traps', '🪤', 'Opening traps'],
+        ['/endgames', '♔', 'Endgames'],
+        ['/opening-quiz', '❓', 'Opening quiz'],
+        ['/endgames/tablebase', '📖', 'Perfect endgames'],
+        ['/repertoire', '📚', 'Opening repertoire'],
       ]],
     ],
   },
@@ -47,27 +48,27 @@ export const SIDES = {
         ['/board?pick', '🤖', 'Play a bot'],
         ['/find-my-elo', '🪞', 'Find my Elo'],
         ['/story', '⛵', 'Story mode'],
-        ['/quests', '🧰', 'Daily quests'],
         ['/legends', '🎩', 'Play a legend'],
-        ['/ladder', '🪜', 'Bot ladder'],
         ['/challenge', '🏁', 'Weekly challenge'],
+        ['/ladder', '🪜', 'Bot ladder'],
+        ['/quests', '🧰', 'Daily quests'],
         ['/bughouse', '♞', 'Bughouse'],
+      ]],
+      ['Puzzles', [
+        ['/puzzles', '🧩', 'Rated puzzles'],
+        ['/puzzles?mode=daily', '📅', 'Daily puzzle'],
+        ['/won-game', '💪', 'Win the won game'],
+        ['/puzzles?mode=rush', '⚡', 'Puzzle Sprint'],
+        ['/puzzles?mode=survival', '♥', 'Puzzle Survival'],
+        ['/puzzles?mode=battle', '⚔', 'Puzzle battle'],
       ]],
       ['Friends', [
         ['/play', '👥', 'Play a friend online'],
         ['/two-players', '📱', 'Two players, one device'],
-        ['/clubs', '🛡', 'Clubs'],
         ['/rooms', '💬', 'Rooms'],
+        ['/clubs', '🛡', 'Clubs'],
         ['/tournaments', '🏆', 'Friend tournaments'],
         ['/holiday', '⛄', 'Holiday tournament'],
-      ]],
-      ['Puzzles', [
-        ['/puzzles', '🧩', 'Rated puzzles'],
-        ['/puzzles?mode=rush', '⚡', 'Puzzle Sprint'],
-        ['/puzzles?mode=survival', '♥', 'Puzzle Survival'],
-        ['/puzzles?mode=battle', '⚔', 'Puzzle battle'],
-        ['/puzzles?mode=daily', '📅', 'Daily puzzle'],
-        ['/won-game', '💪', 'Win the won game'],
       ]],
     ],
   },
