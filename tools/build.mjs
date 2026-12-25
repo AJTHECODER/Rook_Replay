@@ -14,7 +14,8 @@ const NO_NAV = ['login.html', 'welcome.html', 'privacy.html', 'credits.html', 't
 // The opening screen is itself the choice between the sides, so there the switch is hidden from the start: hidden by a script
 // only, it shows for a moment while the page is still loading.
 const navFor = name => name === 'home.html' ? NAV.replace('class="nv-switch"', 'class="nv-switch" hidden') : NAV;
-const withNav = (html, name) => NO_NAV.includes(name) ? html : html.replace(/<body[^>]*>/, m => m + '\n' + navFor(name));
+const withBack = html => html.replace('/*__BACK_ONLINE__*/', () => BACK_ONLINE);
+const withNav = (html, name) => NO_NAV.includes(name) ? html : withBack(html.replace(/<body[^>]*>/, m => m + '\n' + navFor(name)));
 // The colours and letters of the whole site (src/look.css), after each page's own styles.
 const LOOK = `<style>\n${readFileSync('../src/look.css', 'utf8')}</style>\n`;
 const withLook = html => html.replace('</head>', () => LOOK + '</head>');
@@ -62,6 +63,9 @@ const withSeo = (html, name) => {
 <meta property="og:image" content="https://checkblitz.com/landing/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">`);
 };
+// For the pages with plain scripts: a script of the site as one text, with what it exports under a name.
+const windowScript = async (file, globalName) => (await build({ entryPoints: ['../src/' + file], bundle: true, format: 'iife', globalName, minify: true, write: false, target: ['es2020'], nodePaths: [new URL('./node_modules', import.meta.url).pathname] })).outputFiles[0].text;
+const BACK_ONLINE = await windowScript('back-online.js', 'BackOnline'); // in the menu bar of every page
 async function page(entry, template, out) {
   const res = await build({
     entryPoints: ['../src/' + entry], bundle: true, format: 'iife', minify: true, write: false,
@@ -93,6 +97,7 @@ await page('endgames.js', 'endgames.html', 'endgames.html');
 await page('lessons.js', 'lessons.html', 'lessons.html');
 await page('clock.js', 'clock.html', 'clock.html');
 await page('two-players.js', 'two-players.html', 'two-players.html');
+await page('offline.js', 'offline.html', 'offline.html');
 await page('share.js', 'share.html', 'share.html');
 await page('coords.js', 'coords.html', 'coords.html');
 await page('analysis.js', 'analysis.html', 'analysis.html');
@@ -137,7 +142,6 @@ await page('post.js', 'post.html', 'post.html'); // /admin/puzzle
 await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
 await page('first-puzzle.js', 'welcome.html', 'welcome.html');
 // For the pages with plain scripts: the windows "Name this game" and the games with brilliant moves, "What to work on next", and the alerts in Settings.
-const windowScript = async (file, globalName) => (await build({ entryPoints: ['../src/' + file], bundle: true, format: 'iife', globalName, minify: true, write: false, target: ['es2020'], nodePaths: [new URL('./node_modules', import.meta.url).pathname] })).outputFiles[0].text;
 const RENAME = await windowScript('rename-game.js', 'RenameGame'), BRILLIANT = await windowScript('brilliant-games.js', 'BrilliantGames'), VISITOR = await windowScript('visitor.js', 'Visitor'), NEXT_STEPS = await windowScript('next-steps.js', 'NextSteps'), TURN_ALERTS = await windowScript('turn-alerts.js', 'TurnAlerts');
 for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME).replace('/*__BRILLIANT__*/', () => BRILLIANT).replace('/*__VISITOR__*/', () => VISITOR).replace('/*__NEXT_STEPS__*/', () => NEXT_STEPS).replace('/*__TURN_ALERTS__*/', () => TURN_ALERTS))), f)));
 for (const [id, s] of Object.entries(SIDES)) { const f = s.path.slice(1) + '.html'; writeFileSync('../public/' + f, withSeo(withNav(withLook(withPwa(readFileSync('../src/side.html', 'utf8').replace('<!--SIDE-->', () => sidePage(id)))), f), f)); }
@@ -207,7 +211,12 @@ for (const f of readdirSync('../src/landing')) copyFileSync('../src/landing/' + 
   const walk = d => { for (const f of readdirSync(d).sort()) { const p = d + '/' + f; if (statSync(p).isDirectory()) walk(p); else h.update(p).update(readFileSync(p)); } };
   walk('../public/engine'); walk('../public/data'); walk('../public/icons'); walk('../public/pieces');
   h.update(readFileSync('../src/sw.js'));
-  writeFileSync('../public/sw.js', readFileSync('../src/sw.js', 'utf8').replace('__VERSION__', h.digest('hex').slice(0, 12)));
+  // For playing without internet: a mark and the size of each file that can be kept, and one mark for each set of pieces.
+  const files = {}, mark = data => createHash('sha256').update(data).digest('hex').slice(0, 10), kb = (p, data) => Math.ceil(data.length / 1024 * (p.endsWith('.woff2') ? 1 : p.endsWith('.wasm') ? .66 : .33)); // about what is left of it on the way
+  for (const p of ['engine/stockfish-19-lite-single.js', 'engine/stockfish-19-lite-single.wasm', 'data/openings.json', 'data/human-book.json', 'data/legend-openings.json',
+    ...['data/puzzles', 'data/lang', 'data/fonts'].flatMap(d => readdirSync('../public/' + d).sort().map(f => d + '/' + f)).filter(f => !f.endsWith('.txt'))]) { const data = readFileSync('../public/' + p); files['/' + p] = [mark(data), kb(p, data)]; }
+  for (const set of readdirSync('../public/pieces').sort()) files[`/pieces/${set}/`] = [mark(readdirSync('../public/pieces/' + set).sort().map(f => f + readFileSync(`../public/pieces/${set}/${f}`)).join()), 0];
+  writeFileSync('../public/sw.js', readFileSync('../src/sw.js', 'utf8').replace('__VERSION__', h.digest('hex').slice(0, 12)).replace('__FILES__', () => JSON.stringify(files)));
 }
 {
   const mark = file => { const before = readFileSync(file, 'utf8'), after = markIcons(before); if (after !== before) writeFileSync(file, after); };

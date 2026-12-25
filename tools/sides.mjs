@@ -88,6 +88,7 @@ export const SIDES = {
         ['/gif', '🎞', 'GIF maker'],
         ['/puzzle-maker', '✏', 'Make a puzzle'],
         ['/clock', '⏱', 'Chess clock'],
+        ['/offline', '📲', 'Play without internet'],
       ]],
     ],
   },

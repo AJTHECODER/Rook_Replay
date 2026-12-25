@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { LANGUAGES, PHRASES } from '../src/i18n/phrases.mjs';
 
 // index.html is the board. A page belongs here only when all of it is translated.
-export const LANGUAGE_PAGES = ['home.html', 'welcome.html', 'learning.html', 'playing.html', 'other.html', 'login.html', 'index.html'];
+export const LANGUAGE_PAGES = ['home.html', 'welcome.html', 'learning.html', 'playing.html', 'other.html', 'login.html', 'index.html', 'offline.html'];
 const NOTES = { '/learning': '(note on the Training list)', '/playing': '(note on the Just play list)', '/other': '(note on the Other list)', part: '(note on parts that are still English)' };
 
 const OPEN = '\u0001', SHUT = '\u0002';
