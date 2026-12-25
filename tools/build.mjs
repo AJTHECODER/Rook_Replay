@@ -45,6 +45,7 @@ const SEO = {
   'story.html': ['/story', 'Chess story mode: beat six pirate bosses · CheckBlitz', 'Sail from island to island, beat a chess boss on each one and win your crew back from the Storm King. Free, no account needed.'],
   'legends.html': ['/legends', 'Play a legend: chess bots that play like Tal, Capablanca and Morphy · CheckBlitz', 'Play chess against bots in the style of Mikhail Tal, José Raúl Capablanca and Paul Morphy, at a level you can beat. Free, no account needed.'],
   'endgames.html': ['/endgames', 'Endgame studies · CheckBlitz', 'Practise key chess endgame positions against full-strength Stockfish, each with a goal to reach. Free, no account needed.'],
+  'endgame-ladder.html': ['/endgames/ladder', 'Endgame ladder: win ten chess endgames, from easy to hard · CheckBlitz', 'Ten chess endgames, from a simple pawn race to queen against rook. Each one is a proven win, and the computer defends as well as it can. Win one to climb to the next. Free, no account needed.'],
   'tablebase.html': ['/endgames/tablebase', 'Endgame tablebase · CheckBlitz', 'Set up any chess endgame with up to 7 pieces and see the perfect result and best moves from the tablebase.'],
   'coords.html': ['/coords', 'Coordinates trainer · CheckBlitz', 'Learn the chessboard squares fast: a free coordinates trainer for beginners.'],
   'level.html': ['/level', 'What’s your chess level? Free 2-minute test · CheckBlitz', 'Solve up to 8 puzzles that adapt to you and find your chess level in about 2 minutes. Get the right bot, puzzles and lessons for you. Free.'],
@@ -138,6 +139,7 @@ await page('traps.js', 'traps.html', 'traps.html');
 await page('mates.js', 'mates.html', 'mates.html');
 await page('two-minute-lesson.js', 'two-minute-lesson.html', 'two-minute-lesson.html');
 await page('won-game.js', 'won-game.html', 'won-game.html');
+await page('endgame-ladder.js', 'endgame-ladder.html', 'endgame-ladder.html');
 await page('puzzle-maker.js', 'puzzle-maker.html', 'puzzle-maker.html');
 await page('player-puzzle.js', 'player-puzzle.html', 'player-puzzle.html'); // /p/<id>
 await page('duel.js', 'duel.html', 'duel.html'); // /duel and /duel/<id>
