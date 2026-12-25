@@ -1,9 +1,9 @@
-// The two sides of the site: School (everything that teaches) and Just play (everything that is a game or a contest).
-// This list makes the two pages that show a whole side (/learning and /playing, from src/side.html), and tells the menu
+// The three sides of the site: School (everything that teaches), Just play (everything that is a game or a contest) and
+// Other (the player's own pages, the winners and the tools).
+// This list makes the three pages that show a whole side (/learning, /playing and /other, from src/side.html), and tells the menu
 // bar (src/nav.html) which side a page is on. To add a page to the site, add it here, once, on one side.
 // Each item: [address, icon, name]. The first one of a side is its big button.
-// Things that belong to the player (profile, stats, friends, settings) are on neither side: they are in the account
-// menu in src/nav.html.
+// The account menu in src/nav.html has the player's own pages too, and the ones that are on no side, such as friends.
 export const SIDES = {
   school: {
     path: '/learning', name: 'School', text: 'Pick something to learn or practise.',
@@ -36,7 +36,6 @@ export const SIDES = {
         ['/games', '🏛', 'Famous games'],
         ['/games/guess', '🤔', 'Guess the move'],
         ['/database', '🗄', 'Database'],
-        ['/report', '📊', 'Weekly report'],
       ]],
     ],
   },
@@ -60,7 +59,6 @@ export const SIDES = {
         ['/rooms', '💬', 'Rooms'],
         ['/tournaments', '🏆', 'Friend tournaments'],
         ['/holiday', '⛄', 'Holiday tournament'],
-        ['/clock', '⏱', 'Chess clock'],
       ]],
       ['Puzzles', [
         ['/puzzles', '🧩', 'Rated puzzles'],
@@ -68,20 +66,34 @@ export const SIDES = {
         ['/puzzles?mode=survival', '♥', 'Puzzle Survival'],
         ['/puzzles?mode=battle', '⚔', 'Puzzle battle'],
         ['/puzzles?mode=daily', '📅', 'Daily puzzle'],
-        ['/puzzle-maker', '✏', 'Make a puzzle'],
+      ]],
+    ],
+  },
+  other: {
+    path: '/other', name: 'Other', text: 'Your stats, the winners and handy tools.',
+    groups: [
+      ['Your account', [
+        ['/stats', '📈', 'Stats and badges'],
+        ['/report', '📊', 'Weekly report'],
+        ['/profile', '👤', 'My profile'],
+        ['/settings', '⚙', 'Settings'],
       ]],
       ['Winners', [
         ['/leaderboard', '🏅', 'Leaderboards'],
         ['/leagues', '🎖', 'Season leagues'],
         ['/game-of-the-week', '🌟', 'Game of the week'],
+      ]],
+      ['Tools', [
         ['/gif', '🎞', 'GIF maker'],
+        ['/puzzle-maker', '✏', 'Make a puzzle'],
+        ['/clock', '⏱', 'Chess clock'],
       ]],
     ],
   },
 };
 const link = ([href, icon, name]) => `<a href="${href}"><span class="ic">${icon}</span>${name}</a>`;
 
-// For src/nav.html: the School / Just play switch, and which side each page is on.
+// For src/nav.html: the School / Just play / Other switch, and which side each page is on.
 export const sideSwitch = () => `<div class="nv-switch">${Object.entries(SIDES).map(([id, s]) => `<a href="${s.path}" data-to="${id}">${s.name}</a>`).join('')}</div>`;
 // A page below /games/ is on the side of /games already, so it isn't listed again (this list is in every page of the site).
 export const sidePages = () => JSON.stringify(Object.fromEntries(Object.entries(SIDES).map(([id, s]) => [id, [s.path, ...s.groups.flatMap(g => g[1].map(i => i[0])).filter(p => !p.startsWith('/games/'))]])));
@@ -89,5 +101,5 @@ export const sidePages = () => JSON.stringify(Object.fromEntries(Object.entries(
 export const sidePage = id => {
   const { name, text, groups: [[first, [big, ...rest]], ...more] } = SIDES[id];
   return `<header><div><h1>${name}</h1><p class="lead">${text}</p></div><a class="btn primary ${id}" href="${big[0]}">${big[1]} ${big[2]}</a></header>
-<div class="groups">${[[first, rest], ...more].map(([name, items]) => `<section><h2>${name}</h2>${items.map(link).join('')}</section>`).join('\n')}</div>`;
+<div class="groups${more.length === 2 ? ' three' : ''}">${[[first, rest], ...more].map(([name, items]) => `<section><h2>${name}</h2>${items.map(link).join('')}</section>`).join('\n')}</div>`;
 };

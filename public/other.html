@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d0e15">
+<title>Stats, leaderboards and chess tools · CheckBlitz</title>
+<meta name="description" content="Your chess stats and settings, the CheckBlitz leaderboards and season leagues, a video and GIF maker for your games, and a chess clock.">
+<link rel="canonical" href="https://checkblitz.com/other">
+<meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz">
+<meta property="og:title" content="Stats, leaderboards and chess tools · CheckBlitz"><meta property="og:description" content="Your chess stats and settings, the CheckBlitz leaderboards and season leagues, a video and GIF maker for your games, and a chess clock."><meta property="og:url" content="https://checkblitz.com/other">
+<meta property="og:image" content="https://checkblitz.com/landing/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+/* One side of the site, School, Just play or Other. tools/build.mjs makes the three pages from this file and tools/sides.mjs. */
+* { box-sizing:border-box; }
+body { margin:0; font:16px/1.4 var(--body); }
+main { max-width:1000px; margin:0 auto; padding:26px 20px 20px; }
+header { display:flex; align-items:center; justify-content:space-between; gap:12px 20px; flex-wrap:wrap; margin-bottom:20px; }
+h1 { font-size:clamp(36px, 5vw, 48px); margin:0; } .lead { margin:0; font-size:18px; color:var(--muted); }
+header .btn { padding:13px 30px; font-size:21px; text-decoration:none; } header .btn.school { background:var(--sun); border-color:var(--sun); color:var(--on-sun); box-shadow:none; }
+.groups { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.groups.three { grid-template-columns:repeat(3, 1fr); } .three section { grid-template-columns:1fr; }
+section { padding:14px 12px 12px; border-radius:8px; background:var(--panel); box-shadow:0 5px 0 var(--edge); display:grid; grid-template-columns:1fr 1fr; align-content:start; }
+h2 { grid-column:1 / -1; font-size:22px; margin:0 10px 4px; }
+section a { display:flex; gap:10px; align-items:center; min-height:44px; padding:6px 10px; border-radius:8px; color:var(--text); font-weight:700; line-height:1.2; text-decoration:none; }
+section a:hover { background:var(--panel2); } section .ic { flex:none; width:26px; font-size:21px; line-height:1; text-align:center; }
+@media (max-width:760px) { main { padding:16px 12px; } header { margin-bottom:14px; } header .btn { width:100%; text-align:center; } .groups, .groups.three { grid-template-columns:1fr; gap:12px; } .three section { grid-template-columns:1fr 1fr; } section { padding:12px 6px 8px; } section a { gap:8px; padding:6px 8px; font-size:15px; } }
+</style>
+<script>
+// Whose progress this browser holds. Pages keep a copy of lessons, openings, the board and more in the browser, and send
+// it to whoever is logged in, so on a shared phone or computer it must not reach the next player. cb-owner is the
+// account it belongs to ('' for a visitor: their progress goes along when they log in or sign up). When someone else
+// comes, it is put away under cb-kept-<account>, and it is back when that player returns.
+(function () {
+  var owner = '', asked = 0;
+  var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1', 'cb-board-others']; // only kept in the browser: the player's own copy comes back over a visitor's
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+    'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
+  // Returns true if another player's progress was put away.
+  window.cbPlayer = function (id) {
+    try {
+      var L = localStorage, was = L.getItem('cb-owner') || '', kept = {}, i, k, v;
+      id = String(id || '');
+      owner = id; // whose page this is now, see below
+      if (was === id) return false;
+      if (was) {
+        for (i = 0; i < ALL.length; i++) { v = L.getItem(ALL[i]); if (v !== null) kept[ALL[i]] = v; }
+        L.setItem('cb-kept-' + was, JSON.stringify(kept));
+        for (i = 0; i < ALL.length; i++) L.removeItem(ALL[i]);
+      }
+      L.setItem('cb-owner', id);
+      if (id && (v = L.getItem('cb-kept-' + id))) {
+        kept = JSON.parse(v);
+        if (/"moves":\[\]/.test(kept['chess960-vs-stockfish-v1'] || '') && L.getItem('chess960-vs-stockfish-v1')) delete kept['chess960-vs-stockfish-v1']; // no game to go back to
+        for (k in kept) if (FIRST.indexOf(k) >= 0 || L.getItem(k) === null) L.setItem(k, kept[k]);
+        L.removeItem('cb-kept-' + id);
+      }
+      return !!was;
+    } catch (e) { return false; }
+  };
+  // Just logged out (src/nav.html): done here, before anything on this page has read or written its copy.
+  try { if (localStorage.getItem('cb-logged-out')) { localStorage.removeItem('cb-logged-out'); window.cbPlayer(''); } } catch (e) {}
+  // A page still open from the last player (another tab, or the Back button) has their progress in memory and would send it
+  // to whoever is logged in now: open it afresh. A visitor's page that becomes a player's is fine as it is.
+  var mine = function () { try { return localStorage.getItem('cb-logged-out') ? '' : localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
+  owner = mine();
+  function check() {
+    if (!owner) { owner = mine(); return; }
+    if (mine() !== owner && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
+  }
+  addEventListener('storage', function (e) { if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
+  addEventListener('pageshow', check);
+  document.addEventListener('visibilitychange', check);
+  addEventListener('focus', check);
+  setInterval(check, 5000);
+})();
+// Site colours: night (default), day, or follow the device. Set from the 🎨 menu; saved in this browser.
+(function () {
+  var t = 'dark'; try { t = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
+  if (t === 'auto') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'light') m.setAttribute('content', '#fdf8f4');
+  // Once per browser: the earlier starting boards and pieces (Green, then Islands) were saved without being picked,
+  // so they move to the Club board and the Classic pieces. Any other choice stays, and all can be picked again: `club`
+  // marks a browser that has been through this, new ones too.
+  try {
+    var K = 'rook-replay-settings', s = JSON.parse(localStorage.getItem(K) || '{}') || {};
+    if (!s.club) {
+      if (s.theme === 'islands' || (s.theme === 'green' && !s.islands)) s.theme = 'club';
+      if (s.pieces === 'islands') s.pieces = 'cburnett';
+      s.club = 1; localStorage.setItem(K, JSON.stringify(s));
+    }
+  } catch (e) {}
+})();
+</script>
+<link rel="preload" href="/data/fonts/gloock.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/data/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/data/fonts/icons.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
+(function () {
+  var sent = 0, seen = {};
+  function report(message, source, stack) {
+    try {
+      message = String(message || '');
+      if (!message || sent >= 5 || seen[message] || /ResizeObserver loop|Script error\.?$|AbortError|Load failed|NetworkError|Failed to fetch/i.test(message)) return;
+      if (source && source.indexOf(location.origin) !== 0) return;
+      seen[message] = 1; sent++;
+      fetch('/api/errors', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: location.pathname, message: message.slice(0, 300), source: source ? String(source).replace(location.origin, '') : '', stack: String(stack || '').slice(0, 1500) }) }).catch(function () {});
+    } catch (e) {}
+  }
+  addEventListener('error', function (e) { if (e && e.message) report(e.message, e.filename ? e.filename + ':' + e.lineno + ':' + e.colno : '', e.error && e.error.stack); });
+  addEventListener('unhandledrejection', function (e) { var r = e && e.reason; report(r && r.message ? r.message : String(r), location.href, r && r.stack); });
+})();
+</script>
+<style>
+/* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
+   and drop-downs tall enough to tap easily. */
+@media (max-width: 600px), (max-height: 500px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size:16px !important; }
+  /* Drawn by the site, not the phone: Safari's own drop-downs can ignore the site's colours and push the page wider than the screen. */
+  select { min-height:40px; max-width:100%; -webkit-appearance:none; appearance:none; background-color:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px;
+    padding:8px 30px 8px 12px; padding-right:30px !important; overflow:hidden; text-overflow:ellipsis; background-repeat:no-repeat !important; background-position:right 10px center !important; background-size:12px 8px !important;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238a919b' stroke-width='2'/%3E%3C/svg%3E") !important; }
+}
+/* A phone on its side: the whole board has to fit under the menu bar. */
+@media (orientation: landscape) and (max-height: 500px) {
+  :where(.board, #board) { width:100%; } /* with automatic margins and no width of its own, a board has no size at all */
+  .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
+  .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
+}
+</style>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CheckBlitz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+#install-sheet { box-sizing:border-box; width:100%; max-width:none; height:100%; max-height:none; border:0; background:rgba(0,0,0,.6); padding:16px; }
+#install-sheet[open] { display:flex; align-items:center; justify-content:center; }
+#install-sheet .box { background:var(--panel); color:var(--text); border-radius:18px; padding:18px; max-width:420px; width:100%; font:15px/1.45 var(--body); box-shadow:0 10px 40px rgba(0,0,0,.5); }
+#install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
+#install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
+#install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
+#install-sheet .muted { color:var(--muted); font-size:13px; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:6px; border:0; background:var(--go); color:var(--on-go); font-weight:800; cursor:pointer; }
+.install-app[hidden] { display:none !important; }
+</style>
+<script>
+(function () {
+  // Install as an app: service worker (offline + installable) and the "Install app" button.
+  if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+  var promptEvent = null;
+  var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
+  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  function steps() {
+    var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
+    var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
+    if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
+  }
+  function sheet() {
+    var el = document.getElementById('install-sheet');
+    if (!el) {
+      el = document.createElement('dialog'); el.id = 'install-sheet'; el.setAttribute('aria-label', 'Install CheckBlitz'); // a dialog closes with Escape and keeps the keyboard inside it
+      el.innerHTML = '<div class="box"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+        '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
+        steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.close(); });
+      document.body.appendChild(el);
+    }
+    el.showModal();
+  }
+  window.rrInstall = function () {
+    if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
+    sheet();
+  };
+  addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.install-app').forEach(function (b) {
+      if (standalone()) { b.hidden = true; return; }
+      b.hidden = false;
+      b.addEventListener('click', function (e) { e.preventDefault(); window.rrInstall(); });
+    });
+  });
+})();
+</script>
+<style>
+/* The Evening club look: every colour and letter shape of the site, in one place.
+   tools/build.mjs puts this file into every page, after the page's own styles. Pages use the names below, never plain colours.
+   Night (html[data-theme="dark"]) is the default; day, the club with the curtains open, is a choice in the account menu. */
+@font-face { font-family:Gloock; src:url(/data/fonts/gloock.woff2) format("woff2"); font-weight:400 900; font-display:swap; }
+@font-face { font-family:"Hanken Grotesk"; src:url(/data/fonts/hanken-grotesk.woff2) format("woff2"); font-weight:100 900; font-display:swap; }
+/* Emoji written in a page show as line icons (tools/icon-font.py). What players write themselves uses --plain, without them. */
+@font-face { font-family:"CheckBlitz Icons"; src:url(/data/fonts/icons.woff2) format("woff2"); font-weight:100 900; font-display:swap; unicode-range:U+23E9,U+23ED,U+23EE,U+23F1,U+23F3,U+23F8,U+23F9,U+2600,U+2620,U+2694,U+2699,U+26A0,U+26A1,U+26C4,U+26F5,U+2705,U+2709,U+270F,U+2728,U+2753,U+2B06,U+2B07,U+2B50,U+FE0F,U+1F310,U+1F319,U+1F31F,U+1F320,U+1F331,U+1F340,U+1F374,U+1F386,U+1F389,U+1F393,U+1F396,U+1F39E,U+1F3A0,U+1F3A3,U+1F3A8,U+1F3A9,U+1F3AA,U+1F3AC,U+1F3AF,U+1F3B2,U+1F3C1,U+1F3C5,U+1F3C6,U+1F3DB,U+1F3EB,U+1F3F0,U+1F409,U+1F41B,U+1F41C,U+1F422,U+1F423,U+1F434,U+1F43A,U+1F440,U+1F441,U+1F44B,U+1F44D,U+1F44F,U+1F451,U+1F455,U+1F464,U+1F465,U+1F478,U+1F483,U+1F487,U+1F4A1,U+1F4A5,U+1F4AA,U+1F4AC,U+1F4AF,U+1F4BE,U+1F4C2,U+1F4C5,U+1F4C8,U+1F4CA,U+1F4CB,U+1F4CC,U+1F4CD,U+1F4CF,U+1F4D6,U+1F4D8,U+1F4DA,U+1F4DD,U+1F4E3,U+1F4E4,U+1F4F1,U+1F4F2,U+1F4F8,U+1F500,U+1F501,U+1F507,U+1F508,U+1F50D,U+1F50E,U+1F511,U+1F512,U+1F514,U+1F515,U+1F517,U+1F525,U+1F52C,U+1F5A5,U+1F5C4,U+1F5D1,U+1F5D3,U+1F5E1,U+1F5FC,U+1F602,U+1F604,U+1F605,U+1F60A,U+1F642,U+1F648,U+1F680,U+1F6A9,U+1F6AA,U+1F6B6,U+1F6D6,U+1F6E0,U+1F6E1,U+1F914,U+1F916,U+1F91D,U+1F934,U+1F985,U+1F989,U+1F98A,U+1F9D0,U+1F9D1,U+1F9D8,U+1F9E0,U+1F9E9,U+1F9F0,U+1F9F1,U+1F9FE,U+1FA9C,U+1FA9E,U+1FAA4; }
+:root {
+  color-scheme:light;
+  --bg:#f1e6e0; --panel:#fdf8f4; --panel2:#ecdcd5; --text:#2b141c; --muted:#6d4c52; --line:#d9c2ba; --edge:transparent;
+  --nav:#fdf8f4; --accent:#7c2440; --on-accent:#ffffff;
+  --go:#7c2440; --on-go:#ffffff; --go-edge:transparent;
+  --good:#1c6b45; --good-bg:#d5eadd; --good-ink:#125038; --good-line:#7fb99b;
+  --bad:#b3311c; --bad-bg:#f9dcd4; --bad-ink:#86260f;
+  --warn:#805000; --gold:#805000; --warn-bg:#f8e6bf; --warn-ink:#5f3d00; --warn-line:#d6ad5a;
+  --blue-bg:#dbe4ee; --blue-ink:#28496b; --purple-bg:#e8dcef; --purple-ink:#54308a;
+  --sun:#dba85a; --on-sun:#24121a;
+  --win:#1c6b45; --draw:#6d4c52; --loss:#b3311c; --blue:#7c2440;
+  --light:#d9bd93; --dark:#8a5638; --last-light:#ecd06a; --last-dark:#c99a37; --hint:#7a3ff2; --mark:rgba(36,18,26,.8);
+  --sky-1:#c98f86; --sky-2:#f0d5bd; --sea-1:#9a5a62; --sea-2:#7c4050; --sea-3:#5b2a3a; --cloud:#f8e9de; --sun-moon:#f6d38a; --far-land:#b57a76; --on-sea:#ffffff; --note:#2b141c; --pop:#2b141c; --on-pop:#f8eee6; --pop-link:#e9bd76;
+  --icons:"CheckBlitz Icons"; --plain:"Hanken Grotesk",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --head:var(--icons),Gloock,"Hanken Grotesk",Georgia,serif; --body:var(--icons),var(--plain);
+}
+html[data-theme="dark"] {
+  color-scheme:dark;
+  --bg:#24121a; --panel:#331c25; --panel2:#432731; --text:#f3e7da; --muted:#c9b0aa; --line:#5b3843;
+  --nav:#1d0e15; --accent:#dba85a; --on-accent:#24121a;
+  --go:#dba85a; --on-go:#24121a;
+  --good:#8fd3a8; --good-bg:#24483a; --good-ink:#d2f2de; --good-line:#4b8a6c;
+  --bad:#ff9a84; --bad-bg:#612a26; --bad-ink:#ffd9cf;
+  --warn:#f0c675; --gold:#f0c675; --warn-bg:#4f3a1c; --warn-ink:#fbe4b4; --warn-line:#94713a;
+  --blue-bg:#2f4259; --blue-ink:#d3e3f5; --purple-bg:#4b3063; --purple-ink:#ecdcfa;
+  --sky-1:#180b12; --sky-2:#4d2432; --sea-1:#41222f; --sea-2:#301822; --sea-3:#1d0e15; --cloud:#5b3843; --sun-moon:#f0c983; --far-land:#351a25; --on-sea:#f3e7da; --note:#f3e7da; --pop:#f3e7da; --on-pop:#24121a; --pop-link:#7c2440;
+  --win:#8fd3a8; --draw:#c9b0aa; --loss:#ff9a84; --blue:#dba85a;
+}
+html, body { background:var(--bg); color:var(--text); }
+body { font-family:var(--body); font-weight:500; }
+b, strong { font-weight:700; }
+h1, h2, h3, .brand, .nv-brand { font-family:var(--head); font-weight:400; letter-spacing:0; text-transform:none; }
+button.primary, .btn.primary { font-family:var(--body); font-weight:700; }
+h1 { line-height:1.1; }
+a { color:var(--accent); }
+input, select, textarea { color:var(--text); }
+button.primary:not([class*="nv-"]), .btn.primary { background:var(--go); border-color:var(--go); color:var(--on-go); border-radius:6px; }
+button.primary:not(:disabled):is(:hover, :active), .btn.primary:is(:hover, :active) { filter:brightness(1.08); }
+/* Boxes and drop-downs that a page gives no style of its own. */
+:where(select, textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file])) { font:inherit; background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
+:where(input[type=checkbox], input[type=radio], input[type=range]) { accent-color:var(--accent); }
+:focus-visible { outline:3px solid var(--hint); outline-offset:2px; }
+.card { border-radius:8px; }
+.sq.last.light { background:var(--last-light); } .sq.last.dark { background:var(--last-dark); }
+/* Boards with a pattern. src/style.js puts the picked board on <html>; its colours are in BOARD_THEMES there. */
+html[data-board="deck"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><g fill='none' stroke='%237a4a1c' opacity='.4'><path d='M0 .8h60M0 30h60' stroke-width='1.8'/><path d='M0 9q18-5 34 0t26-1M0 21q10 4 26 1t34 1M0 40q14 4 30 0t30 1M0 51q20-5 36 0t24-1' opacity='.55'/><ellipse cx='44' cy='15' rx='5' ry='2.200' opacity='.6'/></g><path d='M4 15v.1M4 45v.1' stroke='%237a4a1c' stroke-width='2.800' stroke-linecap='round' opacity='.4'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><g fill='none' stroke='%232e0f06' opacity='.42'><path d='M0 .8h60M0 30h60' stroke-width='1.8'/><path d='M0 9q18-5 34 0t26-1M0 21q10 4 26 1t34 1M0 40q14 4 30 0t30 1M0 51q20-5 36 0t24-1' opacity='.55'/><ellipse cx='44' cy='15' rx='5' ry='2.200' opacity='.6'/></g><path d='M4 15v.1M4 45v.1' stroke='%232e0f06' stroke-width='2.800' stroke-linecap='round' opacity='.42'/></svg>"); --last-light:#ffd84a; --last-dark:#f0a92b; }
+html[data-board="beach"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M7 9v.1M22 5v.1M41 12v.1M54 6v.1M13 25v.1M31 21v.1M50 28v.1M6 41v.1M24 38v.1M43 44v.1M55 51v.1M16 54v.1M34 55v.1' stroke='%23b98a45' stroke-width='2' stroke-linecap='round' opacity='.45'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M-2 13q8-7 16 0t16 0 16 0 16 0M-10 31q8-7 16 0t16 0 16 0 16 0 16 0M-2 49q8-7 16 0t16 0 16 0 16 0' fill='none' stroke='%23fff' stroke-width='2' opacity='.28'/></svg>"); }
+html[data-board="storm"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M8 44h34a8 8 0 0 0 1-16 12 12 0 0 0-23-3 9.500 9.500 0 0 0-12 19z' fill='%23fff' opacity='.5'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M12 4 7 16M30 2l-5 12M50 6l-5 12M20 24l-5 12M40 22l-5 12M57 28l-5 12M9 44 4 56M30 42l-5 12M48 44l-5 12' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' opacity='.2'/></svg>"); }
+html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:not(.dark, .d, .check) { background-image:var(--sq-light); }
+html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:is(.dark, .d):not(.check) { background-image:var(--sq-dark); }
+/* The marks on a board (where a piece can go, the picked piece, a hint) stand out from every square: at least 3 to 1.
+   The darkest boards need light marks on their dark squares, but not on a yellow one. A hint is a dark line with a white one inside it. */
+html:is([data-board="club"], [data-board="deck"], [data-board="storm"], [data-board="night"], [data-board="wood"], [data-board="contrast"]) .sq:is(.dark, .d):not(.last) { --mark:rgba(255,255,255,.85); }
+.sq.sel:not(.hint, .wrong) { box-shadow:inset 0 0 0 4px var(--mark); }
+.sq:is(.hint, .pick, .ask):not(.wrong), .sq.best::after { box-shadow:inset 0 0 0 5px #4c12c0, inset 0 0 0 7px #fff; }
+/* Move ratings are little flags. */
+.badge[style*="background"], .mvb[style*="background"], .sq .sq-rate, .bril, .tile .bril { border-radius:0; border-left:3px solid #24121a; color:#0b2338 !important; padding:0 9px 0 5px; clip-path:polygon(0 0,100% 0,82% 50%,100% 100%,0 100%); box-shadow:none; }
+.badge[style*="background"] { min-width:26px; height:19px; }
+.bril, .tile .bril { width:auto; background:#b79cff; }
+#cb-nav { border-bottom:1px solid var(--line); }
+/* The choice between School, Just play and Other (tools/opening-screen.mjs): three pictures side by side, one above the other on a phone,
+   where the words stand next to the picture.
+   It is evening here in the day colours too. Sizes follow the height of the screen, so all of it is in view. */
+.choose { box-sizing:border-box; position:relative; overflow:hidden; --h:calc(100vh - 53px); min-height:var(--h); display:flex; flex-direction:column; background:#1d0e15; color:#f3e7da; }
+@supports (height:1dvh) { .choose { --h:calc(100dvh - 53px); } }
+.choose > h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.choose .choices { flex:1; display:grid; grid-template-columns:repeat(3, 1fr); }
+.choose .choice { --fade:#24121a; position:relative; min-width:0; min-height:0; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; overflow:hidden; background:var(--fade); text-align:center; } #to-play { --fade:#321722; } #to-other { --fade:#2b1a14; }
+.choose .choice > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 30%; transition:scale .4s; } .choose .choice:hover picture img { scale:1.02; }
+.choose .choice::before { content:""; position:absolute; z-index:1; inset:0; background:linear-gradient(transparent 44%, var(--fade) 74%); pointer-events:none; }
+.choose .choice .say { position:relative; z-index:2; box-sizing:border-box; width:100%; max-width:460px; padding:0 20px min(4.500vh, 40px); }
+.choose .choice h2 { margin:0 0 8px; font-size:clamp(30px, min(6.500vh, 4.600vw), 60px); line-height:1.05; } .choose .choice p { max-width:330px; margin:0 auto min(2.400vh, 20px); font-size:18px; line-height:1.4; text-wrap:balance; }
+.choose > .cb-langs { color:var(--text); } .choose .btn.primary { background:#dba85a; border-color:#dba85a; color:#24121a; }
+.choose .choice .btn.primary { display:inline-flex; justify-content:center; align-items:center; min-height:48px; box-sizing:border-box; padding:0 28px; font-size:17px; text-decoration:none; }
+/* The whole picture can be clicked, not only its button. */
+.choose .choice .btn.primary::after { content:""; position:absolute; inset:-100vh 0 0; } #last-game { position:relative; z-index:3; display:block; width:max-content; max-width:100%; margin:10px auto 0; padding:4px 8px; color:#f0c983; font-weight:600; } #last-game[hidden] { display:none; }
+@media (prefers-reduced-motion:reduce) { .choose .choice > img { transition:none; } }
+/* The speaker button and the music's volume (tools/music.mjs). */
+header.top { position:relative; }
+#cb-music[hidden], #music-panel[hidden] { display:none !important; }
+#music-btn { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:none; color:var(--text); cursor:pointer; } #music-btn:hover { background:var(--panel); }
+#music-btn .on, #music-btn[aria-pressed="true"] .off { display:none; } #music-btn[aria-pressed="true"] .on { display:inline; }
+#music-panel { position:absolute; z-index:60; right:0; max-width:100%; top:calc(100% + 4px); width:270px; padding:12px 14px; border:1px solid var(--line); border-radius:16px; background:var(--panel); color:var(--text); box-shadow:0 12px 32px rgba(0,0,0,.25); text-align:left; font:600 15px/1.35 var(--body); } #cb-nav #music-panel { right:8px; }
+#music-panel .vol { display:flex; align-items:center; gap:8px; } #music-panel .vol button { flex:none; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:var(--panel2); color:var(--text); font:800 24px/1 var(--body); cursor:pointer; }
+#music-panel input { accent-color:var(--accent); margin:0; } #music-vol { flex:1; min-width:0; width:100%; height:44px; padding:0; }
+#music-panel label { display:flex; align-items:center; gap:10px; min-height:44px; margin:4px 0 0; color:var(--text); font:inherit; cursor:pointer; } #music-all { flex:none; width:22px; height:22px; } #music-panel p { margin:-6px 0 2px 32px; color:var(--muted); font-size:13px; }
+@media (max-width:640px), (max-width:1000px) and (orientation:portrait) {
+  .choose .choices { grid-template-columns:1fr; grid-template-rows:repeat(3, auto); }
+  .choose .choice { align-items:flex-start; justify-content:center; text-align:left; } .choose .choice + .choice { border-top:1px solid #4a2b33; }
+  .choose .choice > img { left:auto; right:0; width:52%; object-position:50% 10%; } .choose .choice::before { background:linear-gradient(90deg, var(--fade) 48%, transparent 68%); }
+  .choose .choice .say { width:58%; padding:6px 0 6px clamp(16px, 5vw, 48px); } .choose .choice p { max-width:none; margin:0 0 min(1.200vh, 12px); font-size:clamp(14px, 2.300vw, 18px); line-height:1.3; } .choose .choice h2 { font-size:clamp(24px, 4vh, 44px); margin-bottom:2px; }
+  .choose .choice .btn.primary { min-height:44px; padding:0 22px; font-size:16px; } #last-game { margin:2px 0 0; padding:2px 0; font-size:15px; }
+}
+/* A phone on its side: the words lie over the pictures, so those step back. */
+@media (max-height:480px) and (orientation:landscape) { .choose .choice > img { opacity:.3; } }
+/* Taken pieces under the board: black ones get a pale edge, or they would vanish at night. */
+html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0 0 .7px #f3e7da); }
+</style>
+<style>
+/* Choosing a language, and the letters of the languages that need their own (src/i18n). The letters are only downloaded when a page uses them. */
+@font-face { font-family:"Baloo 2 Devanagari"; src:url(/data/fonts/baloo-2-devanagari.woff2) format("woff2"); font-weight:400 800; font-display:swap; unicode-range:U+0900-097F,U+200C-200D,U+25CC; }
+[lang="hi"]:not(button) { --head:var(--icons),Gloock,"Baloo 2 Devanagari",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; --body:var(--icons),"Hanken Grotesk","Baloo 2 Devanagari",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+@font-face { font-family:"Baloo Thambi 2"; src:url(/data/fonts/baloo-thambi-2.woff2) format("woff2"); font-weight:400 800; font-display:swap; unicode-range:U+0B80-0BFF,U+0964-0965,U+200C-200D,U+25CC; }
+[lang="ta"]:not(button) { --head:var(--icons),Gloock,"Baloo Thambi 2",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; --body:var(--icons),"Hanken Grotesk","Baloo Thambi 2",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+/* The joining line of Hindi letters breaks when letters are spread, and both scripts need more height than English. */
+html:is([lang="hi"], [lang="ta"]) body, html:is([lang="hi"], [lang="ta"]) body * { letter-spacing:0 !important; }
+html:is([lang="hi"], [lang="ta"]) :is(h1, h2, h3) { line-height:1.3; }
+/* Words are often longer than in English. */
+html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:1.3; } html:not([lang="en"]) .top .btn { display:inline-flex; align-items:center; }
+.cb-lang-wait body { visibility:hidden; animation:cb-lang-show 0s 4s forwards; }
+@keyframes cb-lang-show { to { visibility:visible; } }
+.cb-langs { display:flex; align-items:center; width:max-content; margin:0 auto; padding-left:12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); font-size:17px; }
+.cb-langs select { font:700 15px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif; min-height:44px; width:auto; padding:4px 10px 4px 6px; border:0; border-radius:12px; background:var(--panel); color:var(--text); cursor:pointer; }
+.cb-langs-line { position:relative; z-index:1; margin-top:10px; } .choose > .cb-langs { margin:10px auto; }
+#cb-nav .cb-lang-row { width:auto; margin:4px 8px 8px; } #cb-nav .cb-lang-row select { flex:1; min-height:40px; }
+.cb-lang-note { padding:6px 14px; background:var(--panel2); color:var(--text); text-align:center; font:600 14px/1.5 var(--body); } .cb-lang-note[hidden] { display:none; }
+.cb-lang-about { font-size:15px !important; }
+/* The three sides in Tamil are long words for a phone's menu bar. */
+@media (max-width:430px) { html[lang="ta"] #cb-nav .nv-switch a { font-size:12px; } }
+@media (max-width:350px) { html[lang="ta"] #cb-nav .nv-switch a { padding:6px 1px; font-size:10.5px; } }
+/* Small phones: the three pictures and this line fit on one screen. */
+@media (max-width:480px) and (max-height:700px) { .choose > .cb-langs { margin-top:2px; } .choose > .cb-langs select { min-height:28px; padding:0 10px 0 6px; } .choose:has(> .cb-langs) > .note { margin-top:4px !important; } }
+</style>
+<script>
+// Other languages. tools/languages.mjs puts this at the top of the pages in LANGUAGE_PAGES and nowhere else.
+// The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
+// so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
+(function () {
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=922bd083bf"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=a7288de376"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=44c15eb94f"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=1398f4b123"}}, KEY = 'cb-lang';
+  var lang = 'en', root = document.documentElement;
+  try {
+    // ?lang=hi in a link picks the language, so a page can be shared in it.
+    var q = new URLSearchParams(location.search), asked = q.get('lang');
+    if (asked === 'en' || LANGS[asked]) {
+      localStorage.setItem(KEY, asked); q.delete('lang');
+      history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+      lang = asked;
+    } else lang = localStorage.getItem(KEY) || 'en';
+  } catch (e) {}
+  if (!LANGS[lang]) lang = 'en';
+
+  // ------------------------------------------------ choosing: a small line on the opening screen and the log-in page, and the account menu
+  function pick(code) { try { localStorage.setItem(KEY, code); } catch (e) {} location.reload(); }
+  function choices(cls) {
+    var box = document.createElement('label'), list = document.createElement('select'); box.className = 'cb-langs ' + cls; box.setAttribute('data-own-words', '');
+    box.textContent = '🌐 '; list.setAttribute('aria-label', 'Language'); box.appendChild(list);
+    [['en', 'English']].concat(Object.keys(LANGS).map(function (c) { return [c, LANGS[c].name]; })).forEach(function (l) {
+      var o = document.createElement('option'); o.value = o.lang = l[0]; o.textContent = l[1]; o.selected = l[0] === lang; list.appendChild(o);
+    });
+    list.onchange = function () { pick(list.value); };
+    return box;
+  }
+  function addChoices() {
+    var choose = document.querySelector('.choose'), box = document.querySelector('.box > .msg'), menu = document.getElementById('nv-colors-dd');
+    if (choose) choose.appendChild(choices('cb-langs-line'));
+    if (box) box.parentNode.appendChild(choices('cb-langs-line'));
+    if (menu) {
+      menu.insertAdjacentElement('afterend', choices('cb-lang-row'));
+    }
+  }
+  if (lang === 'en') { document.addEventListener('DOMContentLoaded', addChoices); return; }
+
+  // The words, and nothing on the screen until they are in place, so the page doesn't flash in English.
+  // (look.css of this feature shows the page after 4 seconds whatever happens.)
+  root.classList.add('cb-lang-wait');
+  document.write('<script src="' + LANGS[lang].words + '"><\/script>');
+
+  // ------------------------------------------------ finding the words for a text
+  var exact, patterns, notes, found = new Map();
+  var OPEN = '\u0001', SHUT = '\u0002'; // around the words inside a link, button or bold letters
+  function setUp(W) {
+    exact = new Map(W.exact); notes = W.notes;
+    patterns = W.patterns.map(function (p) { return { re: new RegExp(p[0]), raw: p[1], out: p[2] }; });
+  }
+  function find(s) {
+    if (exact.has(s)) return exact.get(s);
+    for (var i = 0; i < patterns.length; i++) {
+      var p = patterns[i], m = p.re.exec(s);
+      if (m) return p.out.replace(/\{(\d)=?\}/g, function (_, n) { return p.raw[n - 1] ? m[n] : words(m[n]); });
+    }
+    // A picture in front ("🎓 Coach"), a rating behind ("Rookie Rio (400)"), or several parts ("Normal chess · Rated").
+    var m2 = /^([^\p{L}\p{N}"“(\[{\u0001]+)(.+)$/u.exec(s), t;
+    if (m2 && (t = find(m2[2])) !== null) return m2[1] + t;
+    if ((m2 = /^(.+) (\(\d+\))$/.exec(s)) && (t = find(m2[1])) !== null) return t + ' ' + m2[2];
+    if (s.indexOf(' · ') > 0) { var parts = s.split(' · '), out = parts.map(words); if (out.join() !== parts.join()) return out.join(' · '); }
+    return null;
+  }
+  function look(s) { // null when there are no words for it
+    if (!/[A-Za-z]{2}/.test(s)) return null;
+    if (!found.has(s)) { if (found.size > 3000) found.clear(); found.set(s, find(s)); }
+    return found.get(s);
+  }
+  function words(s) {
+    var k = s.replace(/\s+/g, ' ').trim(), t = k ? look(k) : null;
+    return t === null ? s : (/^\s/.test(s) ? ' ' : '') + t + (/\s$/.test(s) ? ' ' : '');
+  }
+
+  // ------------------------------------------------ putting them on the page, and taking them off again
+  // What was changed is remembered with the English, so any part can go back to it.
+  var texts = new WeakMap(), groups = new WeakMap(), attrs = new WeakMap();
+  var SKIP = 'script,style,svg,textarea,[data-own-words],#ub-name,#rc-code,#rv-share-out,#moves .mv,#board .coord';
+  var ATTRS = ['label', 'title', 'placeholder', 'aria-label', 'alt'];
+  var english = false; // true while a part of the page that is only in English is open
+  function en(n) { var r = texts.get(n); return r && r.out === n.data ? r.en : n.data; }
+  function done(n) { var r = texts.get(n); return !!r && r.out === n.data; } // this may be the words of a whole sentence around it
+  function setText(n, out) { var was = en(n); if (out !== n.data) { n.data = out; texts.set(n, { en: was, out: out }); } }
+  var isText = function (n) { return n.nodeType === 3; }, isEl = function (n) { return n.nodeType === 1; };
+  var BLOCK = /^(BR|DIV|P|UL|OL|LI|SECTION|TABLE|H[1-6]|FORM|SELECT|INPUT|SVG|VIDEO|IMG|DETAILS|SUMMARY)$/i;
+  var only = function (el) { var c = el.childNodes; return c.length === 1 && isText(c[0]) ? c[0] : null; };
+
+  // A sentence with links or bold letters in it: its words can come in another order than in English.
+  function sentence(run) {
+    var els = run.filter(isEl);
+    if (!els.length || !run.some(function (n) { return isText(n) && /[A-Za-z]{2}/.test(en(n)); })) return null;
+    var key = function (inside) { return run.map(function (n) { return isText(n) ? en(n) : OPEN + (inside && only(n) ? en(only(n)).trim() : '') + SHUT; }).join('').replace(/\s+/g, ' ').trim(); };
+    var t = look(key(true)), inside = t !== null;
+    if (!inside) t = look(key(false));
+    if (t === null || t.indexOf(OPEN) < 0) return null;
+    var out = [], at = 0, first = run[0], lead = isText(first) && /^\s/.test(en(first)) ? ' ' : '';
+    t.split(/\u0001(\d)([^\u0002]*)\u0002/).forEach(function (part, i, all) {
+      if (i % 3 === 0) { if (part || (!i && lead)) out.push((i ? '' : lead) + part); }
+      else if (i % 3 === 1) { var el = els[part - 1]; out.push(el); if (inside && all[i + 1]) setText(only(el), all[i + 1]); }
+    });
+    return out.map(function (n) { return typeof n === 'string' ? document.createTextNode(n) : n; });
+  }
+  function one(el) { // the texts directly inside el
+    if (el.closest(SKIP)) return;
+    var g = groups.get(el), now = [].slice.call(el.childNodes);
+    if (g) { if (same(g.out, now)) return; groups.delete(el); }
+    var out = [], run = [], changed = false;
+    function close() {
+      var s = run.length > 1 ? sentence(run) : null;
+      if (s) { changed = true; out = out.concat(s); }
+      else { run.forEach(function (n) { if (isText(n) && !done(n)) setText(n, words(en(n))); }); out = out.concat(run); }
+      run = [];
+    }
+    now.forEach(function (n) { if (isEl(n) && BLOCK.test(n.tagName)) { close(); out.push(n); } else if (isText(n) || isEl(n)) run.push(n); else out.push(n); });
+    close();
+    if (changed) { el.replaceChildren.apply(el, out); groups.set(el, { en: now, out: out }); }
+  }
+  function same(a, b) { return a.length === b.length && a.every(function (n, i) { return n === b[i]; }); }
+  function attr(el) {
+    if (el.closest(SKIP)) return;
+    ATTRS.forEach(function (a) {
+      var v = el.getAttribute(a); if (!v) return;
+      var r = attrs.get(el) || {}, was = r[a] && r[a].out === v ? r[a].en : v, out = words(was);
+      if (out !== v) { el.setAttribute(a, out); r[a] = { en: was, out: out }; attrs.set(el, r); }
+    });
+  }
+  function all(top) {
+    if (top.closest(SKIP)) return;
+    [top].concat([].slice.call(top.querySelectorAll('*'))).forEach(function (el) { if (!el.closest('script,style,svg')) { one(el); attr(el); } });
+  }
+  function back(top) {
+    [top].concat([].slice.call(top.querySelectorAll('*'))).forEach(function (el) {
+      var g = groups.get(el), r = attrs.get(el);
+      if (g) { if (same(g.out, [].slice.call(el.childNodes))) el.replaceChildren.apply(el, g.en); groups.delete(el); }
+      el.childNodes.forEach(function (n) { if (isText(n)) { n.data = en(n); texts.delete(n); } });
+      if (r) { for (var a in r) if (el.getAttribute(a) === r[a].out) el.setAttribute(a, r[a].en); attrs.delete(el); }
+    });
+  }
+
+  // Game review, imported games, your own coach, the ladder, the story and blindfold training share the board page but are
+  // only in English. While one is open the whole page is in English, with a note: never two languages mixed.
+  var ONLY_ENGLISH = ['#review-wrap', '#ex-nav', '#ex-dialog', '#coach-talk', '#ladder-note'];
+  function onlyEnglish() {
+    if (ONLY_ENGLISH.some(function (s) { var el = document.querySelector(s); return el && !el.hidden; })) return true;
+    var bar = document.getElementById('blind-bar'), label = document.getElementById('blind-label');
+    return !!bar && !bar.hidden && /^🙈 Level/.test(label.textContent);
+  }
+  var note;
+  function check() {
+    var now = onlyEnglish(); if (now === english) return;
+    english = now; root.lang = english ? 'en' : lang;
+    if (english) back(document.body); else all(document.body);
+    if (!note) {
+      note = document.createElement('div'); note.className = 'cb-lang-note'; note.lang = lang; note.textContent = notes.part; note.setAttribute('data-own-words', '');
+      var nav = document.getElementById('cb-nav'); if (nav) nav.insertAdjacentElement('afterend', note);
+    }
+    note.hidden = !english;
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    try {
+      addChoices();
+      if (!window.CB_WORDS) return; // the words could not be loaded: the page stays in English
+      setUp(window.CB_WORDS);
+      root.lang = lang; document.title = words(document.title);
+      var lead = document.querySelector('main > header .lead'), about = notes[location.pathname];
+      if (lead && about) { var p = document.createElement('p'); p.className = 'lead cb-lang-about'; p.textContent = about; lead.insertAdjacentElement('afterend', p); }
+      ['confirm', 'alert', 'prompt'].forEach(function (f) { var real = window[f]; window[f] = function (m) { if (!english) arguments[0] = words(String(m)); return real.apply(window, arguments); }; });
+      all(document.body); check();
+      var seen = new MutationObserver(function (list) {
+        check();
+        if (!english) {
+          var once = new Set();
+          list.forEach(function (m) {
+            var el = isText(m.target) ? m.target.parentElement : m.target;
+            if (!el || !el.isConnected) return;
+            if (m.type === 'attributes') { if (m.attributeName !== 'hidden') attr(el); return; }
+            if (!once.has(el)) { once.add(el); one(el); }
+            m.addedNodes.forEach(function (n) { if (isEl(n) && n.isConnected && !once.has(n)) { once.add(n); all(n); } });
+          });
+        }
+        seen.takeRecords(); // what was just changed here
+      });
+      seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS.concat('hidden') });
+    } finally { root.classList.remove('cb-lang-wait'); }
+  });
+})();
+</script>
+</head>
+<body>
+<!-- CheckBlitz: the menu bar shown at the top of every page (added by tools/build.mjs). -->
+<style>
+#cb-nav { position:sticky; top:0; z-index:50; background:var(--nav); border-bottom:1px solid var(--line); font:15px/1.3 var(--body); color:var(--text); }
+#cb-nav * { box-sizing:border-box; }
+#cb-nav .nv-in { max-width:1320px; margin:0 auto; padding:0 12px; height:52px; display:flex; align-items:center; gap:4px; }
+#cb-nav a, #cb-nav button { font:inherit; color:inherit; text-decoration:none; background:none; border:0; border-radius:8px; cursor:pointer; margin:0; }
+#cb-nav .nv-brand { font-family:var(--head); font-size:20px; padding:6px 8px; margin-right:6px; white-space:nowrap; }
+#cb-nav .nv-brand svg { width:28px; height:28px; vertical-align:-8px; margin-right:7px; }
+#cb-nav .nv-grp { position:relative; }
+#cb-nav .nv-top { display:flex; align-items:center; gap:6px; padding:8px 11px; font-weight:600; color:var(--muted); white-space:nowrap; }
+#cb-nav .nv-top:hover, #cb-nav .nv-grp.open > .nv-top { background:var(--panel); color:var(--text); }
+#cb-nav .nv-top.on { color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); border-radius:8px 8px 0 0; }
+#cb-nav .nv-caret { font-size:10px; opacity:.7; }
+#cb-nav .nv-dd { display:none; position:absolute; top:calc(100% + 4px); left:0; min-width:260px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.25); }
+#cb-nav .nv-grp.open > .nv-dd { display:block; }
+#cb-nav .nv-dd a, #cb-nav .nv-dd button { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; padding:8px 10px; }
+#cb-nav .nv-dd a:hover, #cb-nav .nv-dd button:hover { background:var(--panel2); }
+#cb-nav .nv-dd .ic { width:22px; text-align:center; flex:none; }
+#cb-nav .nv-dd b { display:block; font-weight:600; font-size:14px; } #cb-nav .nv-dd span.d { display:block; font-size:12px; color:var(--muted); }
+#cb-nav .nv-dd a.on b { color:var(--accent); }
+#cb-nav .nv-dd hr { border:0; border-top:1px solid var(--line); margin:6px 4px; }
+#cb-nav .nv-right { margin-left:auto; display:flex; align-items:center; gap:6px; }
+#cb-nav .nv-chip { padding:5px 10px; border-radius:999px; background:var(--panel); font-weight:700; font-size:13px; white-space:nowrap; }
+#cb-nav .nv-chip.cold { color:var(--muted); filter:grayscale(1); }
+#cb-nav .nv-right .nv-dd { left:auto; right:0; min-width:220px; }
+#cb-nav .nv-user { display:flex; align-items:center; gap:6px; padding:6px 10px; font-weight:600; max-width:170px; }
+#cb-nav .nv-face { position:relative; } #cb-nav .nv-dot { position:absolute; top:-2px; right:-4px; width:9px; height:9px; border-radius:50%; background:var(--accent); border:1.5px solid var(--nav); }
+#cb-nav .nv-user .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#cb-nav .clr-h { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:6px 8px 2px; }
+#cb-nav .clr-row { display:flex; gap:4px; padding:4px 6px 8px; } #cb-nav .clr-row button { flex:1; justify-content:center; padding:7px 4px; font-size:13px; border:1px solid var(--line); }
+#cb-nav .clr-row button.on, #cb-nav .clr-sw button.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
+#cb-nav .clr-sw { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; padding:4px 8px 8px; }
+#cb-nav .clr-sw button { width:100%; aspect-ratio:1; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; display:block; }
+#cb-nav .clr-pc button { aspect-ratio:1; background:var(--panel2); padding:3px; } #cb-nav .clr-pc img { display:block; width:100%; height:100%; }
+#cb-nav .clr-sw i { display:block; width:50%; height:50%; float:left; }
+#cb-nav [hidden] { display:none !important; }
+/* School, Just play or Other. */
+#cb-nav .nv-switch { display:flex; margin:0 auto 0 4px; padding:3px; border-radius:99px; background:var(--panel2); }
+#cb-nav .nv-switch a { padding:6px 14px; border-radius:99px; font:600 15px/1.4 var(--body); white-space:nowrap; } #cb-nav .nv-switch a:hover { background:var(--panel); }
+#cb-nav .nv-switch a.on { background:var(--go); color:var(--on-go); } #cb-nav .nv-switch a.on[data-to="school"] { background:var(--sun); color:var(--on-sun); }
+/* The account menu hangs from the bar, so it always fits on the screen, and scrolls when that is short. */
+#cb-nav .nv-right .nv-grp { position:static; } #cb-nav .nv-in { position:relative; }
+#cb-nav .nv-right .nv-dd { right:8px; width:290px; max-width:calc(100vw - 16px); max-height:calc(100vh - 64px); max-height:calc(100dvh - 64px); overflow-y:auto; overscroll-behavior:contain; }
+#cb-nav .nv-chips { display:flex; gap:6px; padding:2px 10px 6px 42px; } #cb-nav .nv-dd .nv-chips a { width:auto; padding:4px 10px; border-radius:99px; background:var(--panel2); }
+@media (max-width: 760px) {
+  #cb-nav .nv-user .nm, #cb-nav .nv-user .nv-pro, #cb-nav .nv-user .nv-caret { display:none; }
+  #cb-nav .nv-user { min-width:44px; min-height:44px; justify-content:center; }
+}
+@media (max-width: 600px) { #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) span { display:none; } }
+@media (max-width: 440px) {
+  #cb-nav .nv-in { padding:0 6px; gap:2px; } #cb-nav .nv-right { gap:0; } #cb-nav .nv-brand { padding:6px 4px; margin-right:0; } #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) svg { margin-right:0; }
+  #cb-nav .nv-switch { margin-left:2px; } #cb-nav .nv-switch a { padding:6px 10px; } #cb-nav .nv-user { padding:6px 4px; }
+}
+@media (max-width: 389px) { #cb-nav .nv-switch a { padding:6px 7px; font-size:14px; } }
+@media (max-width: 350px) { #cb-nav .nv-switch a { padding:6px 3px; font-size:13px; } }
+.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
+</style>
+<nav id="cb-nav" aria-label="Main menu">
+  <div class="nv-in">
+    <a class="nv-brand" href="/" aria-label="CheckBlitz"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="7" fill="#dba85a"/><path d="M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z" fill="#24121a"/></svg><span>CheckBlitz</span></a>
+    <div class="nv-switch"><a href="/learning" data-to="school">School</a><a href="/playing" data-to="play">Just play</a><a href="/other" data-to="other">Other</a></div>
+    <div class="nv-right">
+      <div id="cb-music" hidden>
+<button id="music-btn" type="button" aria-label="Music" title="Music" aria-pressed="false" aria-expanded="false" aria-controls="music-panel"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8.2 8.2 0 0 1 0 11.6"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+<div id="music-panel" hidden><div class="vol"><button id="music-less" type="button" aria-label="Quieter" title="Quieter">−</button><input id="music-vol" type="range" min="0" max="100" step="5" aria-label="Music volume"><button id="music-more" type="button" aria-label="Louder" title="Louder">+</button></div>
+<label><input id="music-all" type="checkbox"><span>Play music all the time</span></label><p>Also during games and puzzles</p></div>
+</div>
+<script>
+// The music of the site and the speaker button at the top of every page (tools/music.mjs puts both in).
+// It is on from the start and goes round without an end. Browsers keep a page silent until the first tap, so that is when
+// it begins, and only then the file is fetched. The button turns it off and on again and opens the volume.
+// It is quiet by itself on the pages for games and puzzles (QUIET), unless the player presses the button there or
+// chooses "Play music all the time". The choices are kept in this browser.
+// The tune is made by tools/music/make_music.py. Its file starts LEAD seconds before the loop and ends LEAD seconds after
+// it, because browsers add a little silence at the edges of an mp3. For another tune, change the file and SECONDS.
+(function () {
+  var FILE = '/data/music/home.mp3?v=b01bf40797', LEAD = 0.25, SECONDS = 1440 / 28; // Sneaky Knight: 96 beats, 112 a minute
+  var QUIET = /^\/(board|two-players|play\/.+|p\/.+|puzzles|bughouse|find-my-elo|blindfold|vision|coords|opening-quiz|level|training|lessons|mates|school|traps|repertoire|endgames|games\/guess|clock)(\/|$)/;
+  var box = document.getElementById('cb-music'), Audio = window.AudioContext || window.webkitAudioContext;
+  if (!box || !Audio) return;
+  var button = document.getElementById('music-btn'), panel = document.getElementById('music-panel'), slider = document.getElementById('music-vol'), all = document.getElementById('music-all');
+  function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function keep(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var on = read('cb-music') !== 'off', always = read('cb-music-always') === '1', volume = read('cb-music-volume') === null ? 60 : Math.max(0, Math.min(100, +read('cb-music-volume') || 0));
+  var quiet = QUIET.test(location.pathname), pressed = false, film = null, first = null;
+  var ctx, tune, source, gain, from = 0, since = 0;
+  box.hidden = false;
+
+  function wanted() { return on && !film && (always || pressed || !(quiet || (first && first.open))); }
+  function level() { var v = volume / 100; return v * v * 1.6; } // steps that sound even; 1 is the file as it is, at about 80
+  function show() { button.setAttribute('aria-pressed', String(!!source)); slider.value = volume; all.checked = always; }
+  function load() {
+    if (!tune) {
+      tune = fetch(FILE, { priority: 'low' }).then(function (r) { if (!r.ok) throw new Error('music ' + r.status); return r.arrayBuffer(); })
+        .then(function (data) { return new Promise(function (yes, no) { ctx.decodeAudioData(data, yes, no); }); });
+      tune.catch(function () { tune = null; });
+    }
+    return tune;
+  }
+  function place() { return source ? (from + ctx.currentTime - since) % SECONDS : from; }
+  function start() {
+    if (source) return;
+    if (!ctx) ctx = new Audio();
+    // Before the first tap resume() doesn't finish; the tap tries again.
+    ctx.resume().then(function () { if (wanted()) return load(); }).then(function (sound) {
+      if (!sound || source || !wanted()) return;
+      gain = ctx.createGain(); gain.gain.setValueAtTime(0, ctx.currentTime); gain.gain.linearRampToValueAtTime(level(), ctx.currentTime + 0.8);
+      source = ctx.createBufferSource(); source.buffer = sound; source.loop = true; source.loopStart = LEAD; source.loopEnd = LEAD + SECONDS;
+      source.connect(gain); gain.connect(ctx.destination); since = ctx.currentTime; source.start(0, LEAD + from); show();
+      if (document.hidden) ctx.suspend();
+    }).catch(function () {});
+  }
+  function stop() {
+    if (!source) return;
+    from = place(); gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setTargetAtTime(0, ctx.currentTime, 0.08); source.stop(ctx.currentTime + 0.5);
+    source = null; show();
+  }
+  function update() { if (wanted()) start(); else stop(); show(); }
+
+  function open(yes) { panel.hidden = !yes; button.setAttribute('aria-expanded', String(yes)); }
+  button.addEventListener('click', function () {
+    on = !source; if (on) pressed = true;
+    keep('cb-music', on ? 'on' : 'off'); update(); open(true);
+  });
+  function setVolume(v) {
+    volume = Math.max(0, Math.min(100, v)); keep('cb-music-volume', volume); slider.value = volume;
+    if (source) { gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setTargetAtTime(level(), ctx.currentTime, 0.05); }
+  }
+  slider.addEventListener('input', function () { setVolume(+slider.value); });
+  document.getElementById('music-less').addEventListener('click', function () { setVolume(volume - 10); });
+  document.getElementById('music-more').addEventListener('click', function () { setVolume(volume + 10); });
+  function setAlways(yes) { always = yes; keep('cb-music-always', yes ? '1' : '0'); if (!yes) pressed = false; update(); }
+  all.addEventListener('change', function () { setAlways(all.checked); });
+  window.cbMusic = { always: function (yes) { if (yes !== undefined) setAlways(yes); return always; } }; // for the Settings page
+  addEventListener('click', function (e) { if (!box.contains(e.target)) open(false); }, true);
+  addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { open(false); button.focus(); } });
+
+  // The first tap on the page starts it, unless that tap opens another page.
+  ['click', 'keydown'].forEach(function (ev) {
+    addEventListener(ev, function (e) {
+      if (e.target.closest && e.target.closest('a, #cb-music')) return;
+      if (source) { if (ctx.state !== 'running' && !document.hidden) ctx.resume(); } // stopped by a phone call
+      else if (wanted()) start();
+    }, true);
+  });
+  // Silent while the page is out of sight, and while a video with sound plays.
+  document.addEventListener('visibilitychange', function () { if (ctx && source) { if (document.hidden) ctx.suspend(); else ctx.resume(); } });
+  addEventListener('play', function (e) { if (e.target.tagName === 'VIDEO' && !e.target.muted) { film = e.target; update(); } }, true);
+  ['pause', 'ended'].forEach(function (ev) { addEventListener(ev, function (e) { if (film && e.target === film) { film = null; update(); } }, true); });
+  // The first puzzle of new visitors is in a box further down the page (src/welcome.html).
+  document.addEventListener('DOMContentLoaded', function () {
+    first = document.getElementById('first-puzzle');
+    if (first && window.MutationObserver) new MutationObserver(update).observe(first, { attributes: true, attributeFilter: ['open'] });
+  });
+  // The next page goes on where this one stopped.
+  try { from = (+sessionStorage.getItem('cb-music-at') || 0) % SECONDS; } catch (e) {}
+  addEventListener('pagehide', function () { try { sessionStorage.setItem('cb-music-at', place().toFixed(2)); } catch (e) {} });
+  show();
+  if (wanted()) start();
+})();
+</script>
+      <div class="nv-grp" id="nv-account">
+        <button class="nv-top nv-user" id="nv-user" aria-label="Account" aria-expanded="false"><span class="nv-face">👤<i class="nv-dot" id="nv-dot" hidden></i></span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/login?signup=1" id="nv-login" hidden><span class="ic">👋</span><span><b>Sign up free or log in</b><span class="d">Save your games and rating</span></span></a>
+          <button id="nv-colors-btn" aria-expanded="false"><span class="ic">🎨</span><span><b>Pieces and colours</b><span class="d">The pieces, the board, day or night</span></span></button>
+          <div id="nv-colors-dd" hidden></div>
+          <div id="nv-member" hidden>
+          <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
+          <a href="/friends"><span class="ic">👥</span><span><b>Friends</b><span class="d" id="ub-friends-d">Your friends and requests</span></span></a>
+          <a href="/stats"><span class="ic">📈</span><span><b>Stats and badges</b></span></a>
+          <div class="nv-chips"><a href="/stats" class="nv-chip" id="ub-rating" hidden></a><a href="/stats#goals" class="nv-chip" id="ub-streak" hidden></a></div>
+          <a href="/pro" id="ub-pro"><span class="ic">⭐</span><span><b id="ub-pro-t">Get Pro</b><span class="d" id="ub-pro-d">No daily limits</span></span></a>
+          <a href="/profile#invite"><span class="ic">🤝</span><span><b>Invite friends</b></span></a>
+          <a href="/settings"><span class="ic">⚙</span><span><b>Settings</b></span></a>
+          <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
+          </div>
+          <a href="#" class="install-app" hidden><span class="ic">📲</span><span><b>Install as an app</b></span></a>
+          <button id="ub-logout" hidden><span class="ic">🚪</span><span><b>Log out</b><span class="d" id="ub-logout-d" role="alert"></span></span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</nav>
+<script>
+(function () {
+  var nav = document.getElementById('cb-nav');
+  var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
+  // Which side of the site this page is on. Pages on no side, such as friends, keep the side the player was on last.
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database"],"play":["/playing","/board","/find-my-elo","/story","/quests","/legends","/ladder","/challenge","/bughouse","/play","/two-players","/clubs","/rooms","/tournaments","/holiday","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily"],"other":["/other","/stats","/report","/profile","/settings","/leaderboard","/leagues","/game-of-the-week","/gif","/puzzle-maker","/clock"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
+  // The board also opens games that belong to School: a coach, a stop on the school map, an imported game.
+  if (path === '/board' && /[?&]review=/.test(q)) best = -1;
+  else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
+  else for (var id in SIDE_PAGES) SIDE_PAGES[id].forEach(function (p) {
+    var n = p === path + q ? 1e3 : here === p || here.indexOf(p + '/') === 0 ? p.length : 0;
+    if (n > best) { best = n; side = id; }
+  });
+  try { localStorage.setItem('cb-first-puzzle', '1'); } catch (e) {} // no longer new here: see src/first-puzzle.js
+  try { if (side) localStorage.setItem('cb-side', side); else side = localStorage.getItem('cb-side'); } catch (e) {}
+  var to = nav.querySelector('[data-to="' + side + '"]');
+  if (path === '/') nav.querySelector('.nv-switch').hidden = true; // the page itself is the choice
+  else if (to) { to.classList.add('on'); to.setAttribute('aria-current', 'true'); }
+  // Open and close the account menu.
+  var account = document.getElementById('nv-account');
+  function openMenu(on) {
+    if (!on && account.contains(document.activeElement)) document.getElementById('nv-user').focus(); // not lost inside the closed menu
+    account.classList.toggle('open', on); document.getElementById('nv-user').setAttribute('aria-expanded', on);
+  }
+  document.getElementById('nv-user').addEventListener('click', function () { openMenu(!account.classList.contains('open')); });
+  document.addEventListener('click', function (e) { if (!account.contains(e.target)) openMenu(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) openMenu(false); });
+  // Account: on the main page the app fills these in itself; elsewhere the menu does it.
+  function api(u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }); }
+  function setup(me) {
+    if (window.cbPlayer && window.cbPlayer(me.id)) { location.reload(); return; } // this page has read another player's progress (src/pwa-head.html)
+    document.getElementById('nv-member').hidden = document.getElementById('ub-logout').hidden = false;
+    document.getElementById('ub-name').textContent = me.username;
+    var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
+    document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
+    document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
+    document.getElementById('ub-admin').hidden = me.role !== 'admin';
+    // Friend requests are only mentioned here, inside the menu: no pop-ups and nothing on the bar.
+    if (me.friendRequests) friendsLine = me.friendRequests === 1 ? '1 friend request' : me.friendRequests + ' friend requests';
+    showNews(me.friendNews);
+    // On pages left open, look again every 2 minutes, and when you come back to the tab. Only for players with friends,
+    // because each look is a request (the free plan allows 100,000 a day). The friends page looks more often itself.
+    if (me.friendNews && me.friendNews.friends && path !== '/friends') {
+      setInterval(function () { if (!document.hidden) lookForNews(); }, 120000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - newsAt > 20000) lookForNews(); });
+    }
+    // No recovery code yet (accounts made before codes existed): suggest making one, at most once a week.
+    var later = 0; try { later = +localStorage.getItem('cb-rc-later') || 0; } catch (e) {}
+    if (me.recovery === false && Date.now() - later > 7 * 86400000 && !document.getElementById('rc-banner')) {
+      var bn = document.createElement('div'); bn.id = 'rc-banner';
+      bn.setAttribute('style', 'background:var(--warn-bg);border-bottom:1px solid var(--warn-line);color:var(--warn-ink);padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap');
+      bn.innerHTML = '<span>🔑 Make a <b>recovery code</b>, so you can get back into your account if you forget your password.</span>'
+        + '<button type="button" id="rc-make" style="font:inherit;font-weight:700;background:var(--go);color:var(--on-go);border:0;border-radius:8px;padding:5px 12px;cursor:pointer">Make one</button>'
+        + '<button type="button" id="rc-later" style="font:inherit;background:none;color:inherit;border:1px solid var(--warn-line);border-radius:8px;padding:5px 12px;cursor:pointer">Later</button>';
+      var nv = document.querySelector('nav.cb-nav, #cb-nav, header'); (nv && nv.parentNode === document.body ? nv : document.body.firstChild).insertAdjacentElement('afterend', bn);
+      document.getElementById('rc-make').onclick = makeRecovery;
+      document.getElementById('rc-later').onclick = function () { try { localStorage.setItem('cb-rc-later', String(Date.now())); } catch (e) {} bn.remove(); };
+    }
+    if (me.notice) showNotice(me.notice);
+  }
+  // A friend who wants to play: a small dot on the account button and a line in its menu. No pop-up, no sound.
+  var friendsLine = 'Your friends and requests', newsAt = Date.now();
+  function lookForNews() { newsAt = Date.now(); api('/api/friends/news').then(showNews).catch(function () {}); }
+  function showNews(n) {
+    if (!n) n = { waiting: [] };
+    var ready = n.ready && path !== '/play/' + n.ready.id ? n.ready : null, w = n.waiting;
+    var line = ready ? ready.name + ' is ready to play you' : w.length === 1 ? w[0] + ' wants to play' : w.length ? w.length + ' friends want to play' : '';
+    document.getElementById('ub-friends-d').textContent = line || friendsLine;
+    document.getElementById('nv-dot').hidden = !line;
+    document.getElementById('nv-user').setAttribute('aria-label', line ? 'Account: ' + line : 'Account');
+  }
+  window.cbFriends = function (line, news) { friendsLine = line; showNews(news); }; // the friends page keeps this up to date itself
+  // A short message for this player, such as "the problem you wrote about is fixed". It is shown once: it counts as
+  // seen when they close it, or after 10 seconds on screen.
+  function showNotice(n) {
+    var rc = document.getElementById('rc-banner'); if (rc) rc.remove(); // one bar at a time; that one comes back on the next page
+    var el = document.createElement('div'); el.id = 'cb-notice'; el.setAttribute('role', 'status');
+    el.setAttribute('style', 'background:var(--good-bg);border-bottom:1px solid var(--good-line);color:var(--good-ink);padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:12px;align-items:center;justify-content:center');
+    var tx = document.createElement('div'), t = document.createElement('b'), b = document.createElement('div');
+    tx.setAttribute('style', 'min-width:0;max-width:720px;overflow-wrap:anywhere');
+    t.textContent = (n.kind === 'fixed' ? '🎉 ' : n.kind === 'league' ? '🏆 ' : '') + n.title;
+    b.textContent = n.body || ''; b.setAttribute('style', 'font-size:13px;opacity:.85;white-space:pre-line');
+    tx.appendChild(t); tx.appendChild(b);
+    var x = document.createElement('button'); x.type = 'button'; x.textContent = 'OK'; x.setAttribute('aria-label', 'Close this message');
+    x.setAttribute('style', 'flex:none;font:inherit;background:none;color:inherit;border:1px solid var(--good-line);border-radius:8px;padding:5px 14px;cursor:pointer');
+    el.appendChild(tx); el.appendChild(x); nav.insertAdjacentElement('afterend', el);
+    var told = false;
+    function seen() {
+      if (told) return; told = true;
+      fetch('/api/notices/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', keepalive: true, body: JSON.stringify({ id: n.id }) }).catch(function () {});
+    }
+    x.onclick = function () { seen(); el.remove(); };
+    setTimeout(function () { if (document.visibilityState === 'visible') seen(); }, 10000);
+  }
+  window.cbNavReady = function (me) { setup(me); };
+  document.getElementById('ub-logout').addEventListener('click', function () {
+    var note = document.getElementById('ub-logout-d'); note.textContent = '';
+    api('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(function () {
+      try { localStorage.setItem('cb-logged-out', '1'); } catch (e) {}
+      location.href = '/login';
+    }, function () { note.textContent = 'That didn’t work: you are still logged in. Check your internet and try again.'; });
+  });
+  function showRecovery(code) {
+    var ov = document.createElement('dialog'); // closes with Escape and keeps the keyboard inside it
+    ov.setAttribute('aria-labelledby', 'rc-title');
+    ov.setAttribute('style', 'box-sizing:border-box;width:100%;max-width:none;height:100%;max-height:none;border:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px');
+    ov.innerHTML = '<div style="background:var(--panel);color:var(--text);border-radius:14px;padding:20px;max-width:420px;width:100%;font:15px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif">'
+      + '<h3 id="rc-title" style="margin:0 0 6px;font-size:19px">🧾 Your recovery code</h3>'
+      + '<p style="margin:0 0 10px">If you ever forget your password, use this code with your username on the log-in page ("Forgot password?"). <b>Write it down or take a photo</b>, and keep it private. It is shown only now.</p>'
+      + '<div id="rc-code" style="font:700 22px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;background:var(--bg);border-radius:10px;padding:12px;text-align:center;user-select:all">' + code + '</div>'
+      + '<div style="display:flex;gap:8px;margin-top:12px"><button type="button" id="rc-copy" style="flex:1;font:inherit;background:var(--panel2);color:inherit;border:1px solid var(--line);border-radius:8px;padding:9px;cursor:pointer">Copy</button>'
+      + '<button type="button" id="rc-done" style="flex:1;font:inherit;font-weight:700;background:var(--go);color:var(--on-go);border:0;border-radius:8px;padding:9px;cursor:pointer">I\'ve saved it</button></div></div>';
+    document.body.appendChild(ov); ov.showModal();
+    ov.addEventListener('close', function () { ov.remove(); });
+    document.getElementById('rc-copy').onclick = function () { try { navigator.clipboard.writeText(code); this.textContent = 'Copied ✓'; } catch (e) {} };
+    document.getElementById('rc-done').onclick = function () { ov.close(); };
+  }
+  function makeRecovery() {
+    var pw = prompt('To make a recovery code, type your password:'); if (!pw) return;
+    fetch('/api/recovery', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ password: pw }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) { alert(d.error || 'Could not make a code.'); return; }
+        var bn = document.getElementById('rc-banner'); if (bn) bn.remove();
+        showRecovery(d.code);
+      }); });
+  }
+  window.cbShowRecovery = showRecovery; // the Settings page makes codes too
+
+  // ---- 🎨 colours: site theme + board colours (the board list matches BOARD_THEMES in src/style.js)
+  var BOARDS = [['club','#d9bd93','#8a5638','Club'],['islands','#e3f5f1','#4fb0bf','Islands'],['deck','#f2d6a2','#8a4f2d','Ship deck'],['beach','#fdf1d6','#35a3b3','Beach'],['storm','#d5dcee','#6674a8','Storm'],['green','#eeeed2','#769656','Green'],['brown','#f0d9b5','#b58863','Brown'],['blue','#dee3e6','#8ca2ad','Blue'],['grey','#e3e3e3','#a3a3a3','Grey'],
+    ['purple','#ece4f7','#9f87c4','Purple'],['coral','#f6e4d8','#d58a6e','Coral'],['night','#a5adb8','#4f5966','Night'],['sand','#f3e6c4','#c9a46b','Sand'],
+    ['wood','#e9cc9e','#a5703f','Wood'],['ocean','#d8eaf4','#4f8db8','Ocean'],['mint','#e4f4ea','#6fae8f','Mint'],['rose','#f6dfe5','#c47a8e','Rose'],['contrast','#ffffff','#5e5e5e','High contrast']];
+  // The piece sets, as in PIECE_SETS in src/style.js.
+  var PIECES = [['cburnett','Classic'],['brass','Brass'],['islands','Islands'],['pirates','Pirates'],['reef','Reef'],['origami','Origami'],['merida','Merida'],['chessnut','Chessnut'],['fantasy','Fantasy'],['spatial','Spatial'],['celtic','Celtic'],['shapes','Shapes'],
+    ['papercut','Papercut'],['totoy','Totoy'],['firi','Firi'],['rhosgfx','Pixel art'],['kiwen-suwi','Kiwen Suwi']];
+  function readSet() { try { return JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}; } catch (e) { return {}; } }
+  function drawColors() {
+    var site = 'dark'; try { site = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
+    var board = readSet().theme || 'club';
+    var dd = document.getElementById('nv-colors-dd');
+    var pieces = readSet().pieces || 'cburnett', focus = dd.contains(document.activeElement) && document.activeElement.title;
+    dd.innerHTML = '<div class="clr-h">Pieces</div><div class="clr-sw clr-pc">'
+      + PIECES.map(function (p) { return '<button type="button" title="' + p[1] + '" aria-label="' + p[1] + ' pieces" aria-pressed="' + (pieces === p[0]) + '" data-pieces="' + p[0] + '" class="' + (pieces === p[0] ? 'on' : '') + '"><img src="/pieces/' + p[0] + '/wR.svg" width="40" height="40" alt=""></button>'; }).join('')
+      + '</div><div class="clr-h">Board</div><div class="clr-sw">'
+      + BOARDS.map(function (b) { return '<button type="button" title="' + b[3] + '" aria-label="' + b[3] + ' board" aria-pressed="' + (board === b[0]) + '" data-board="' + b[0] + '" class="' + (board === b[0] ? 'on' : '') + '"><i style="background:' + b[1] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[1] + '"></i></button>'; }).join('')
+      + '</div><div class="clr-h">Site</div><div class="clr-row">'
+      + [['dark', '🌙 Night'], ['light', '☀ Day'], ['auto', '📱 Auto']].map(function (o) { return '<button type="button" data-site="' + o[0] + '" class="' + (site === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
+      + '</div>';
+    if (focus) dd.querySelector('[title="' + focus + '"]').focus();
+  }
+  document.getElementById('nv-colors-btn').addEventListener('click', function () {
+    var dd = document.getElementById('nv-colors-dd'); dd.hidden = !dd.hidden; this.setAttribute('aria-expanded', !dd.hidden); drawColors();
+  });
+  document.getElementById('nv-colors-dd').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+    if (b.dataset.site) {
+      try { localStorage.setItem('cb-theme', b.dataset.site); } catch (er) {}
+      var t = b.dataset.site === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : b.dataset.site;
+      document.documentElement.setAttribute('data-theme', t);
+      var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#fdf8f4' : '#1d0e15');
+    }
+    if (b.dataset.pieces) {
+      var sp = readSet(); sp.pieces = b.dataset.pieces;
+      try { localStorage.setItem('rook-replay-settings', JSON.stringify(sp)); } catch (er) {}
+      window.dispatchEvent(new CustomEvent('cb-piece-set', { detail: b.dataset.pieces })); // src/style.js changes the pieces on the page
+    }
+    if (b.dataset.board) {
+      var st = readSet(); st.theme = b.dataset.board;
+      try { localStorage.setItem('rook-replay-settings', JSON.stringify(st)); } catch (er) {}
+      var bd = BOARDS.filter(function (x) { return x[0] === b.dataset.board; })[0];
+      document.documentElement.style.setProperty('--light', bd[1]); document.documentElement.style.setProperty('--dark', bd[2]);
+      window.dispatchEvent(new CustomEvent('cb-board-theme', { detail: b.dataset.board }));
+    }
+    drawColors();
+  });
+  // Settings has a button for this too.
+  window.cbPickPieces = function () { openMenu(true); drawColors(); document.getElementById('nv-colors-dd').hidden = false; document.getElementById('nv-colors-btn').setAttribute('aria-expanded', true); document.getElementById('nv-colors-btn').focus(); };
+  if (document.body.dataset.app === 'main') return;
+  api('/api/me').then(function (d) {
+    setup(d.user);
+    api('/api/rating').then(function (r) {
+      var el = document.getElementById('ub-rating'); el.hidden = false;
+      el.textContent = r.games ? r.rating + (r.provisional ? '?' : '') : 'Unrated';
+      el.title = r.games ? 'Your CheckBlitz rating against the bots' : 'Play a rated game against Stockfish to get a rating';
+    }).catch(function () {});
+    api('/api/progress?tz=' + new Date().getTimezoneOffset()).then(function (p) {
+      var el = document.getElementById('ub-streak'); el.hidden = false;
+      el.textContent = '🔥 ' + p.streak; el.classList.toggle('cold', !p.todayDone);
+      el.title = p.streak + '-day streak' + (p.todayDone ? '' : ', play today to keep it going');
+    }).catch(function () {});
+  }).catch(function (status) { if (status === 401) document.getElementById('nv-login').hidden = false; }); // not when the internet is away: they may be logged in
+})();
+</script>
+
+<main>
+<header><div><h1>Other</h1><p class="lead">Your stats, the winners and handy tools.</p></div><a class="btn primary other" href="/stats">📈 Stats and badges</a></header>
+<div class="groups three"><section><h2>Your account</h2><a href="/report"><span class="ic">📊</span>Weekly report</a><a href="/profile"><span class="ic">👤</span>My profile</a><a href="/settings"><span class="ic">⚙</span>Settings</a></section>
+<section><h2>Winners</h2><a href="/leaderboard"><span class="ic">🏅</span>Leaderboards</a><a href="/leagues"><span class="ic">🎖</span>Season leagues</a><a href="/game-of-the-week"><span class="ic">🌟</span>Game of the week</a></section>
+<section><h2>Tools</h2><a href="/gif"><span class="ic">🎞</span>GIF maker</a><a href="/puzzle-maker"><span class="ic">✏</span>Make a puzzle</a><a href="/clock"><span class="ic">⏱</span>Chess clock</a></section></div>
+</main>
+</body>
+</html>
