@@ -8,18 +8,6 @@
 // Leave out: anything that isn't live yet, security, cheating, small repairs and the owner's pages.
 // Taking an update off the site: delete its entry too.
 export const NEWS = [
-  { date: '2026-12-25', icon: '🤖', to: '/board?pick',
-    en: ['Pick the bot’s Elo first', 'Press “Play a bot”, choose how strong it is, and the board opens.'],
-    hi: ['पहले कंप्यूटर का Elo चुनें', '“कंप्यूटर के साथ खेलें” दबाएँ, उसकी ताकत चुनें, और बोर्ड खुल जाएगा।'],
-    ta: ['முதலில் கணினியின் Elo', '“கணினியுடன் விளையாடு” என்பதை அழுத்தி, அதன் பலத்தைத் தேர்ந்தெடுங்கள்; பலகை திறக்கும்.'],
-    de: ['Zuerst die Elo des Bots', 'Drück auf „Gegen einen Bot spielen“, wähle seine Stärke, und das Brett öffnet sich.'],
-    it: ['Prima scegli l’Elo del bot', 'Premi “Gioca contro un bot”, scegli quanto è forte, e si apre la scacchiera.'] },
-  { date: '2026-12-25', icon: '🏰', to: '/',
-    en: ['A new opening page', 'Dark green, with two buttons: Training and Play.'],
-    hi: ['नया पहला पेज', 'गहरा हरा, और दो बटन: ट्रेनिंग और खेलें।'],
-    ta: ['புதிய தொடக்கப் பக்கம்', 'அடர் பச்சை நிறம், இரண்டு பொத்தான்கள்: பயிற்சி, விளையாட.'],
-    de: ['Eine neue Startseite', 'Dunkelgrün, mit zwei Knöpfen: Training und Spielen.'],
-    it: ['Una nuova pagina iniziale', 'Verde scuro, con due pulsanti: Allenamento e Gioca.'] },
   { date: '2026-12-25', icon: '🎞', to: '/gif',
     en: ['Smoother videos', 'Pieces glide in videos and GIFs, the evaluation bar stands beside the board, and videos can be 4K.'],
     hi: ['और सहज वीडियो', 'वीडियो और GIF में मोहरे सहजता से चलते हैं, मूल्यांकन पट्टी बोर्ड के बगल में है, और वीडियो 4K में भी बन सकते हैं।'],
