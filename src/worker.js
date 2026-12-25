@@ -5508,7 +5508,9 @@ async function handle(request, env, ctx) {
     if (clean === '/guest') {
       const keep = new URLSearchParams();
       for (const k of ['practice', 'fen', 'side', 'strength', 'coach', 'ladder', 'findelo']) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
-      const to = '/board' + (keep.toString() ? '?' + keep.toString() : '');
+      // to: the side they picked on the opening page before they came to the log-in page (src/login.html).
+      const side = ['/learning', '/playing'].find(p => p === url.searchParams.get('to'));
+      const to = side || '/board' + (keep.toString() ? '?' + keep.toString() : '');
       return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, 'set-cookie': GUEST_COOKIE } });
     }
     // A friend's invite link: remember who sent it (30 days) and open sign-up.

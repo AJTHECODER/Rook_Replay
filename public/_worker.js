@@ -13318,7 +13318,8 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/guest") {
       const keep = new URLSearchParams();
       for (const k of ["practice", "fen", "side", "strength", "coach", "ladder", "findelo"]) if (url.searchParams.get(k)) keep.set(k, url.searchParams.get(k).slice(0, 120));
-      const to = "/board" + (keep.toString() ? "?" + keep.toString() : "");
+      const side = ["/learning", "/playing"].find((p) => p === url.searchParams.get("to"));
+      const to = side || "/board" + (keep.toString() ? "?" + keep.toString() : "");
       return user ? redirect(to) : new Response(null, { status: 302, headers: { location: to, "set-cookie": GUEST_COOKIE } });
     }
     const inv = clean.match(/^\/invite\/([A-Za-z0-9_-]{3,20})$/);

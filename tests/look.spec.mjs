@@ -137,8 +137,8 @@ test('the opening screen asks for its pictures at an address that changes with t
   for (const guest of [false, true]) {
     if (guest) await asGuest(page);
     await page.goto('/');
-    const pictures = await page.locator('.choose .choice picture > *').evaluateAll(l => l.map(el => el.getAttribute(el.tagName === 'IMG' ? 'src' : 'srcset')));
-    expect(pictures).toHaveLength(4);
+    const pictures = await page.locator('.choose picture > *').evaluateAll(l => l.map(el => el.getAttribute(el.tagName === 'IMG' ? 'src' : 'srcset')));
+    expect(pictures).toHaveLength(2); // one for computers, one for phones
     for (const src of pictures) {
       expect(src).toMatch(/^\/landing\/[\w-]+\.webp\?v=[0-9a-f]{8}$/);
       const answer = await page.request.get(src);
@@ -154,7 +154,7 @@ for (const [width, height] of [[1470, 836], [1190, 676], [1280, 480], [1280, 360
   await page.goto('/');
   await page.evaluate(() => { for (const id of ['last-game', 'quest-chest']) document.getElementById(id).hidden = false; });
   const cut = await page.locator('.choose').evaluate(el => {
-    const last = document.documentElement.scrollHeight - scrollY, seen = [...el.querySelectorAll('h2, p, a, select')].filter(x => x.getClientRects().length);
+    const last = document.documentElement.scrollHeight - scrollY, seen = [...el.querySelectorAll('h1, p, a, select')].filter(x => x.getClientRects().length);
     return seen.filter(x => { const r = x.getBoundingClientRect(), box = (x.closest('.choice') || el).getBoundingClientRect(); return r.top < box.top || r.bottom > box.bottom + 1 || r.bottom > last + 1; }).map(x => x.textContent.trim());
   });
   expect(cut).toEqual([]);
