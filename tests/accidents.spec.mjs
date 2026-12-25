@@ -114,15 +114,16 @@ test('reviewing the same game again keeps what was practised', async ({ page }) 
   await newAccount(page);
   const fen = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
   const items = [{ fen, posKey: fen.split(' ').slice(0, 4).join(' '), moves: ['h5f7'], played: 'd2d3', playedSan: 'd3', bestSan: 'Qxf7#', cls: 'blunder', moveNo: 4, color: 'white', label: 'Test game', date: Date.now() }];
-  const due = async () => (await (await page.request.get('/api/mistakes')).json()).counts.due;
-  expect(await post(page, '/api/mistakes', { items, game: 'g1' })).toMatchObject({ added: 1 });
-  const { items: [m] } = await (await page.request.get('/api/mistakes')).json();
-  await post(page, `/api/mistakes/${m.id}/result`, { ok: true });
+  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const due = async () => (await (await page.request.get('/api/mistakes?today=' + day(0))).json()).counts.due;
+  expect(await post(page, '/api/mistakes', { items, game: 'g1', today: day(-1) })).toMatchObject({ added: 1 });
+  const { items: [m] } = await (await page.request.get('/api/mistakes?today=' + day(0))).json();
+  await post(page, `/api/mistakes/${m.id}/result`, { ok: true, today: day(0) });
   expect(await due()).toBe(0);
-  expect(await post(page, '/api/mistakes', { items, game: 'g1' })).toMatchObject({ added: 0, repeated: 0 });
+  expect(await post(page, '/api/mistakes', { items, game: 'g1', today: day(-1) })).toMatchObject({ added: 0, repeated: 0 });
   expect(await due()).toBe(0);
   // The same mistake in another game does come back.
-  expect(await post(page, '/api/mistakes', { items, game: 'g2' })).toMatchObject({ added: 0, repeated: 1 });
+  expect(await post(page, '/api/mistakes', { items, game: 'g2', today: day(-1) })).toMatchObject({ added: 0, repeated: 1 });
   expect(await due()).toBe(1);
 });
 

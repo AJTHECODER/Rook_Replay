@@ -5,6 +5,7 @@ import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare, squareFile, squareRank, opposite } from 'chessops/util';
 import { pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
 import { useQuota, limitHtml, proLockHtml } from './plan.js';
+import { CARDS_A_DAY, cardQuestion, comesBack, inDays } from './mistake-cards.js';
 import { setupReminder } from './remind.js';
 import { moveSound, moveKind, tone } from './move-sounds.js';
 import { countUse } from './count-use.js';
@@ -211,7 +212,7 @@ function startPuzzle(pz, kind) {
   selected = null; targets = new Map(); wrongSqs = null; hintSq = null; busy = false;
   $('my-delta').textContent = '';
   const yourTurn = kind === 'mistake'
-    ? `You went wrong here in your game. Find a better move for ${P.color === 'white' ? 'White' : 'Black'}.`
+    ? cardQuestion(P, P.color === 'white' ? 'White' : 'Black')
     : `Your turn: find the best move for ${P.color === 'white' ? 'White' : 'Black'}.`;
   if (pz.noSetup) { setStatus('neutral', yourTurn); render(); return; }
   setStatus('neutral', `${P.color === 'white' ? 'White' : 'Black'} to play after the opponent's move…`);
@@ -252,10 +253,9 @@ async function tryMove(move) {
   const expected = normalizeMove(P.pos, parseUci(P.moves[P.idx]));
   const after = P.pos.clone(); after.play(move);
   selected = null; targets = new Map(); hintSq = null; wrongSqs = null;
-  // In your mistakes, a second move that is about as good as the best also counts.
-  if (P.kind === 'mistake' && P.alt && P.idx === (P.noSetup ? 0 : 1) && !after.isCheckmate()) {
-    const alt = normalizeMove(P.pos, parseUci(P.alt));
-    if (sameMove(move, alt)) { playUci(makeUci(move)); P.idx = P.moves.length; P.viaAlt = true; return solved(); }
+  // In your mistakes, another move that is about as good as the best also counts.
+  if (P.kind === 'mistake' && P.idx === (P.noSetup ? 0 : 1) && !after.isCheckmate()) {
+    if (P.alts.some(u => sameMove(move, normalizeMove(P.pos, parseUci(u))))) { playUci(makeUci(move)); P.idx = P.moves.length; P.viaAlt = true; return solved(); }
   }
   if (sameMove(move, expected) || after.isCheckmate()) {
     playUci(makeUci(move)); P.idx++;
@@ -295,7 +295,7 @@ function solved() {
   if (P.kind === 'survival') { survivalHit(); render(); return; }
   if (P.kind === 'mistake') {
     if (!P.failed) mistakeReport(true);
-    else setStatus('good', "Solved, but it counted as a miss. You'll see it again in a few minutes.");
+    else setStatus('good', 'That’s the move. It counted as a miss, so you’ll see it again tomorrow.');
     render(); return;
   }
   if (!P.failed) report(true);
@@ -360,44 +360,40 @@ async function showSolution() {
 }
 // ---------------------------------------------------------------- learn from your mistakes
 function mistakePuzzle(it) {
-  return { ...it, src: it, moves: it.setup ? [it.setup, ...it.moves] : it.moves.slice(), noSetup: !it.setup, themes: [], rating: null, viaAlt: false };
+  return { ...it, moves: it.setup ? [it.setup, ...it.moves] : it.moves.slice(), noSetup: !it.setup, themes: [], rating: null, viaAlt: false };
 }
-async function loadMistakes() {
+async function loadMistakes(more) {
   try {
-    const r = await api('/api/mistakes');
+    const r = await api(`/api/mistakes?today=${todayKey()}${more ? '&more=1' : ''}`);
     const j = await r.json();
-    if (r.status === 402) { mkLocked = true; mkCounts = mkCounts || { total: 0, due: 0, learned: 0 }; renderMistakeCounts(); return; }
+    if (r.status === 402) { mkLocked = true; mkCounts = mkCounts || { total: 0, due: 0, today: 0, learned: 0 }; renderMistakeCounts(); return; }
     mkCounts = j.counts;
     const seen = new Set(mkQueue.map(x => x.id).concat(P && P.kind === 'mistake' ? [P.id] : []));
     for (const it of j.items || []) if (!seen.has(it.id)) mkQueue.push(it);
-  } catch (e) { mkCounts = mkCounts || { total: 0, due: 0, learned: 0 }; }
+  } catch (e) { mkCounts = mkCounts || { total: 0, due: 0, today: 0, learned: 0 }; }
   renderMistakeCounts();
 }
 function renderMistakeCounts() {
-  const c = mkCounts || { total: 0, due: 0, learned: 0 };
-  $('mk-due').textContent = c.due; $('mk-total').textContent = c.total; $('mk-learned').textContent = c.learned;
-  $('mk-tabcount').hidden = !c.due; $('mk-tabcount').textContent = c.due;
-}
-function whenText(ms) {
-  const m = Math.max(1, Math.round((ms - Date.now()) / 60000));
-  if (m < 60) return `in ${m} minute${m === 1 ? '' : 's'}`;
-  const h = Math.round(m / 60); if (h < 36) return `in ${h} hour${h === 1 ? '' : 's'}`;
-  const d = Math.round(h / 24); return `in ${d} day${d === 1 ? '' : 's'}`;
+  const c = mkCounts || { total: 0, due: 0, today: 0, learned: 0 };
+  $('mk-due').textContent = c.today || 0; $('mk-total').textContent = c.total; $('mk-learned').textContent = c.learned;
+  $('mk-tabcount').hidden = !c.today; $('mk-tabcount').textContent = c.today;
 }
 let mkLocked = false; // Free plan: your mistakes as puzzles is a Pro feature
+let mkMore = false; // today's cards are done, and there are others for a player who wants them
 async function mistakeNext() {
   if (guest) { showLimit(limitHtml('mistakes', { signup: true }), true); return; }
   const n = ++asked;
-  if (!mkQueue.length) await loadMistakes();
+  if (!mkQueue.length) await loadMistakes(mkMore);
   if (n !== asked) return;
-  if (mkLocked) { showLimit(proLockHtml('Your mistakes as puzzles', 'After each game, the mistakes you made come back as puzzles until you’ve learned them. Your mistakes are still being saved, so they’ll be waiting for you.')); setStatus('neutral', 'A Pro feature.'); return; }
+  if (mkLocked) { showLimit(proLockHtml('Your mistakes as puzzles', 'The mistakes you made in your games come back as puzzles after a day, a week and a month, until you get them right. Your mistakes are still being saved, so they’ll be waiting for you.')); setStatus('neutral', 'A Pro feature.'); return; }
   const it = mkQueue.shift();
+  mkMore = !it && !!(mkCounts && mkCounts.due);
   if (!it) {
     P = null; render();
     const c = mkCounts || {};
-    if (!c.total) setStatus('neutral', 'No mistakes saved yet. Play a game against Stockfish, then tap "Review game": your mistakes and blunders will show up here.');
-    else setStatus('good', `All caught up! 🎉 ${c.nextDue ? 'The next one comes back ' + whenText(c.nextDue) + '.' : 'Every saved mistake is learned.'}`);
-    $('b-next').hidden = true;
+    if (!c.total) setStatus('neutral', 'No mistakes saved yet. Play a game against Stockfish, then tap "Review game": your mistakes and blunders will show up here, starting the next day.');
+    else setStatus('good', mkMore ? 'That’s all for today. 🎉 The next ones come tomorrow.'
+      : c.nextDays ? `Nothing to practise right now. The next one comes back ${inDays(c.nextDays)}.` : 'Every saved mistake is learned. 🎓');
     return;
   }
   startPuzzle(mistakePuzzle(it), 'mistake');
@@ -406,15 +402,12 @@ async function mistakeReport(ok) {
   if (!P || P.kind !== 'mistake' || P.reported) return;
   P.reported = true;
   const pz = P;
-  if (!ok && !mkQueue.some(x => x.id === pz.id)) mkQueue.push(pz.src); // try it again later in this session
   try {
-    const j = await (await post(`/api/mistakes/${pz.id}/result`, { ok })).json();
-    if (mkCounts) { if (mkCounts.due > 0) mkCounts.due--; if (j.learned) mkCounts.learned++; }
-    if (!ok && mkCounts) mkCounts.due++;
+    const j = await (await post(`/api/mistakes/${pz.id}/result`, { ok, today: todayKey() })).json();
+    if (mkCounts) { mkCounts.due = Math.max(0, mkCounts.due - 1); mkCounts.today = Math.max(0, mkCounts.today - 1); if (j.learned) mkCounts.learned++; }
     renderMistakeCounts();
     if (ok && P === pz) {
-      setStatus('good', (pz.viaAlt ? `That works too! (Stockfish's top move was ${pz.bestSan}.) ` : 'Correct! ') +
-        (j.learned ? 'Five in a row: this one is learned. 🎓' : `You'll see it again in ${j.days} day${j.days === 1 ? '' : 's'}.`));
+      setStatus('good', (pz.viaAlt ? `That works too! (Stockfish's top move was ${pz.bestSan}.) ` : 'Correct! ') + comesBack(j));
     }
   } catch (e) {}
 }
@@ -423,7 +416,7 @@ async function mistakeDelete() {
   const id = P.id;
   try { await api(`/api/mistakes/${id}`, { method: 'DELETE' }); } catch (e) {}
   mkQueue = mkQueue.filter(x => x.id !== id);
-  if (mkCounts) { mkCounts.total = Math.max(0, mkCounts.total - 1); if (!P.reported && mkCounts.due > 0) mkCounts.due--; }
+  if (mkCounts) { mkCounts.total = Math.max(0, mkCounts.total - 1); if (!P.reported) { mkCounts.due = Math.max(0, mkCounts.due - 1); mkCounts.today = Math.min(mkCounts.today, mkCounts.due); } }
   renderMistakeCounts();
   mistakeNext();
 }
@@ -947,6 +940,7 @@ function render() {
     $('b-next').hidden = !!P && !P.failed;
     $('b-next').textContent = P ? (on ? 'Next puzzle →' : 'Play again') : on ? 'Carry on →' : 'Start';
   }
+  if (mode === 'mistakes' && !P && mkMore) { $('b-next').hidden = false; $('b-next').textContent = `${Math.min(CARDS_A_DAY, mkCounts.due)} more →`; }
   $('mk-delete').hidden = !P || P.kind !== 'mistake';
   $('b-analyse').hidden = !P || !P.done || (run && !(P.kind === 'survival' && P.failed));
   $('rush-start').textContent = rushAsk ? 'Tap again to restart' : rush && !rush.over ? 'Restart' : 'Start';

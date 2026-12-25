@@ -26,6 +26,8 @@ export function keepBoard(game) {
     last = game.gid;
   } catch (e) { /* storage unavailable */ }
 }
+// The game on this board isn't over yet and another one is about to start for some other reason than "Start new game": keep it on the list.
+export function keepForLater() { last = null; }
 export function readBoard() {
   const shared = parse(localStorage.getItem(KEY));
   let mine = null; try { mine = parse(sessionStorage.getItem(MINE)); } catch (e) {}

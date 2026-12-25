@@ -4,6 +4,7 @@ import { createHash } from 'crypto';
 import { choices } from './opening-screen.mjs';
 import { withMusic } from './music.mjs';
 import { SIDES, sidePage, sidePages, sideSwitch } from './sides.mjs';
+import { newsList, newsMark } from '../src/whats-new.mjs';
 import { LANGUAGE_PAGES, buildLanguages, withLanguages } from './languages.mjs';
 
 // Install-as-app tags (manifest, icons, service worker, Install button), added to every page.
@@ -14,7 +15,7 @@ const SOUNDS = (await build({ entryPoints: ['../src/sound-menu.js'], bundle: tru
 mkdirSync('../public/data', { recursive: true });
 writeFileSync('../public/data/move-sounds.js', SOUNDS);
 const SOUNDS_FILE = '/data/move-sounds.js?v=' + createHash('sha256').update(SOUNDS).digest('hex').slice(0, 10);
-const NAV = withMusic(readFileSync('../src/nav.html', 'utf8')).replace('<!--SWITCH-->', sideSwitch).replace('/*SIDE_PAGES*/{}', sidePages).replace('__SOUNDS__', SOUNDS_FILE);
+const NAV = withMusic(readFileSync('../src/nav.html', 'utf8')).replace('<!--SWITCH-->', sideSwitch).replace('/*SIDE_PAGES*/{}', sidePages).replace('/*NEWS*/0, 0', newsMark).replace('__SOUNDS__', SOUNDS_FILE);
 const NO_NAV = ['login.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'clock.html', 'share.html', 'embed.html', 'tour.html'];
 // The opening screen is itself the choice between the sides, so there the switch is hidden from the start: hidden by a script
 // only, it shows for a moment while the page is still loading.
@@ -34,16 +35,19 @@ const SEO = {
   'learning.html': ['/learning', 'Learn chess: lessons, practice, openings and endgames · CheckBlitz', 'Everything on CheckBlitz that teaches you chess: a step-by-step training map, lessons, puzzles by theme, openings, endgames and an analysis board. Free to start.'],
   'playing.html': ['/playing', 'Play chess: bots, friends and puzzle games · CheckBlitz', 'Every way to play on CheckBlitz: bots at every level, friends online, tournaments, Chess960, bughouse, Puzzle Sprint and more. Free to start.'],
   'other.html': ['/other', 'Stats, leaderboards and chess tools · CheckBlitz', 'Your chess stats and settings, the CheckBlitz leaderboards and season leagues, a video and GIF maker for your games, and a chess clock.'],
+  'whats-new.html': ['/whats-new', 'What’s new · CheckBlitz', 'Every update to CheckBlitz, newest first: new ways to play, new training, new pieces and more, with a link to try each one.'],
   'puzzles.html': ['/puzzles', 'Chess puzzles · CheckBlitz', 'Free chess puzzles rated to your level: forks, pins, skewers, mates and more, plus Puzzle Sprint. No account needed.'],
   'lessons.html': ['/lessons', 'Chess lessons · CheckBlitz', 'Free interactive chess lessons: checkmate patterns, tactics like forks and pins, zugzwang, zwischenzug and more. Learn by playing the moves.'],
   'school.html': ['/school', 'Chess training: learn chess step by step · CheckBlitz', 'Learn chess on your own: short lessons, exercises that explain why a move is good, a daily grade and a report card. Free to start, no account needed.'],
   'guess.html': ['/games/guess', 'Guess the move: play famous chess games as the winner · CheckBlitz', 'Sit in the winner’s chair in 10 famous chess games by Morphy, Fischer, Kasparov, Anand, Carlsen and more. Guess the big moves and learn why they work.'],
   'mates.html': ['/mates', 'Checkmate patterns: learn 12 and find them yourself · CheckBlitz', '12 famous chess checkmate patterns, from the ladder and the back rank to the smothered mate: see why each one works, then find it in positions from real games. No account needed.'],
+  'two-minute-lesson.html': ['/two-minute-lesson', 'Two-minute chess lesson: one small idea every day · CheckBlitz', 'Learn chess two minutes a day: every day one small idea in plain words, one board and one move to find, with the reason why it works. No account needed.'],
   'won-game.html': ['/won-game', 'Win the won game: finish off a winning chess position every day · CheckBlitz', 'Every day a new chess position that is already winning. Can you finish it off against Stockfish? See which move let the win slip and try again. No account needed.'],
   'traps.html': ['/traps', 'Chess opening traps to learn and try on a bot · CheckBlitz', '20 chess opening traps, 10 with White and 10 with Black: why each move works, and a bot to try them on. 10 are free without an account, and Pro opens all 20.'],
   'story.html': ['/story', 'Chess story mode: beat six pirate bosses · CheckBlitz', 'Sail from island to island, beat a chess boss on each one and win your crew back from the Storm King. Free, no account needed.'],
   'legends.html': ['/legends', 'Play a legend: chess bots that play like Tal, Capablanca and Morphy · CheckBlitz', 'Play chess against bots in the style of Mikhail Tal, José Raúl Capablanca and Paul Morphy, at a level you can beat. Free, no account needed.'],
   'endgames.html': ['/endgames', 'Endgame studies · CheckBlitz', 'Practise key chess endgame positions against full-strength Stockfish, each with a goal to reach. Free, no account needed.'],
+  'endgame-ladder.html': ['/endgames/ladder', 'Endgame ladder: win ten chess endgames, from easy to hard · CheckBlitz', 'Ten chess endgames, from a simple pawn race to queen against rook. Each one is a proven win, and the computer defends as well as it can. Win one to climb to the next. Free, no account needed.'],
   'tablebase.html': ['/endgames/tablebase', 'Endgame tablebase · CheckBlitz', 'Set up any chess endgame with up to 7 pieces and see the perfect result and best moves from the tablebase.'],
   'coords.html': ['/coords', 'Coordinates trainer · CheckBlitz', 'Learn the chessboard squares fast: a free coordinates trainer for beginners.'],
   'level.html': ['/level', 'What’s your chess level? Free 2-minute test · CheckBlitz', 'Solve up to 8 puzzles that adapt to you and find your chess level in about 2 minutes. Get the right bot, puzzles and lessons for you. Free.'],
@@ -103,6 +107,7 @@ await page('coords.js', 'coords.html', 'coords.html');
 await page('analysis.js', 'analysis.html', 'analysis.html');
 await page('repertoire.js', 'repertoire.html', 'repertoire.html');
 await page('play.js', 'play.html', 'play.html');
+await page('rivals.js', 'rivals.html', 'rivals.html');
 await page('tournaments.js', 'tournaments.html', 'tournaments.html');
 await page('holiday.js', 'holiday.html', 'holiday.html');
 await page('rooms.js', 'rooms.html', 'rooms.html');
@@ -111,6 +116,7 @@ await page('coach.js', 'coach.html', 'coach.html');
 await page('ladder.js', 'ladder.html', 'ladder.html');
 await page('story.js', 'story.html', 'story.html');
 await page('quests.js', 'quests.html', 'quests.html');
+await page('passport.js', 'passport.html', 'passport.html');
 await page('elo.js', 'elo.html', 'find-my-elo.html');
 await page('legends-page.js', 'legends.html', 'legends.html');
 await page('quiz.js', 'quiz.html', 'quiz.html');
@@ -133,19 +139,23 @@ await page('school.js', 'school.html', 'school.html');
 await page('guess.js', 'guess.html', 'guess.html');
 await page('traps.js', 'traps.html', 'traps.html');
 await page('mates.js', 'mates.html', 'mates.html');
+await page('two-minute-lesson.js', 'two-minute-lesson.html', 'two-minute-lesson.html');
 await page('won-game.js', 'won-game.html', 'won-game.html');
+await page('endgame-ladder.js', 'endgame-ladder.html', 'endgame-ladder.html');
 await page('puzzle-maker.js', 'puzzle-maker.html', 'puzzle-maker.html');
 await page('player-puzzle.js', 'player-puzzle.html', 'player-puzzle.html'); // /p/<id>
+await page('duel.js', 'duel.html', 'duel.html'); // /duel and /duel/<id>
 await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');
 await page('post.js', 'post.html', 'post.html'); // /admin/puzzle
 await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
 await page('first-puzzle.js', 'welcome.html', 'welcome.html');
-// For the pages with plain scripts: the windows "Name this game" and the games with brilliant moves, "What to work on next", and the alerts in Settings.
+// For the pages with plain scripts: the windows "Name this game" and the games with brilliant moves, "What to work on next", the coach's letter, and the alerts and break suggestions in Settings.
 const windowScript = async (file, globalName) => (await build({ entryPoints: ['../src/' + file], bundle: true, format: 'iife', globalName, minify: true, write: false, target: ['es2020'], nodePaths: [new URL('./node_modules', import.meta.url).pathname] })).outputFiles[0].text;
-const RENAME = await windowScript('rename-game.js', 'RenameGame'), BRILLIANT = await windowScript('brilliant-games.js', 'BrilliantGames'), VISITOR = await windowScript('visitor.js', 'Visitor'), NEXT_STEPS = await windowScript('next-steps.js', 'NextSteps'), TURN_ALERTS = await windowScript('turn-alerts.js', 'TurnAlerts');
-for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME).replace('/*__BRILLIANT__*/', () => BRILLIANT).replace('/*__VISITOR__*/', () => VISITOR).replace('/*__NEXT_STEPS__*/', () => NEXT_STEPS).replace('/*__TURN_ALERTS__*/', () => TURN_ALERTS))), f)));
+const RENAME = await windowScript('rename-game.js', 'RenameGame'), BRILLIANT = await windowScript('brilliant-games.js', 'BrilliantGames'), VISITOR = await windowScript('visitor.js', 'Visitor'), NEXT_STEPS = await windowScript('next-steps.js', 'NextSteps'), LETTER = await windowScript('coach-letter.js', 'CoachLetter'), TURN_ALERTS = await windowScript('turn-alerts.js', 'TurnAlerts'), REST_NOTE = await windowScript('rest-note.js', 'RestNote');
+for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME).replace('/*__BRILLIANT__*/', () => BRILLIANT).replace('/*__VISITOR__*/', () => VISITOR).replace('/*__NEXT_STEPS__*/', () => NEXT_STEPS).replace('/*__LETTER__*/', () => LETTER).replace('/*__TURN_ALERTS__*/', () => TURN_ALERTS).replace('/*__REST_NOTE__*/', () => REST_NOTE))), f)));
 for (const [id, s] of Object.entries(SIDES)) { const f = s.path.slice(1) + '.html'; writeFileSync('../public/' + f, withSeo(withNav(withLook(withPwa(readFileSync('../src/side.html', 'utf8').replace('<!--SIDE-->', () => sidePage(id)))), f), f)); }
+writeFileSync('../public/whats-new.html', withSeo(withNav(withLook(withPwa(readFileSync('../src/whats-new.html', 'utf8').replace('<!--NEWS-->', newsList))), 'whats-new.html'), 'whats-new.html'));
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',
@@ -153,7 +163,7 @@ await build({
 });
 // Other languages for the pages that come in them (src/i18n).
 buildLanguages();
-for (const f of LANGUAGE_PAGES) writeFileSync('../public/' + f, withLanguages(readFileSync('../public/' + f, 'utf8')));
+for (const f of LANGUAGE_PAGES) writeFileSync('../public/' + f, withLanguages(readFileSync('../public/' + f, 'utf8'), f));
 mkdirSync('../public/engine', { recursive: true });
 for (const f of ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm']) copyFileSync('node_modules/stockfish/bin/' + f, '../public/engine/' + f);
 mkdirSync('../public/engine/fairy', { recursive: true });
