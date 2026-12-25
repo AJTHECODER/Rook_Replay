@@ -95,7 +95,7 @@ footer a { color:var(--muted); }
 (function () {
   var owner = '', asked = 0;
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1', 'cb-board-others']; // only kept in the browser: the player's own copy comes back over a visitor's
-  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-won-game', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-two-minute', 'cb-won-game', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
   // Returns true if another player's progress was put away.
   window.cbPlayer = function (id) {
@@ -418,7 +418,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=d6d45764a5"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=cacc911332"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=66a671a4f6"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=0b99619dad"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=ca72a2a7ba"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=d95d3a6e7f"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=fca31e0c48"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=8ce044b40e"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.

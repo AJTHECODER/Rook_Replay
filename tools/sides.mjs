@@ -16,6 +16,7 @@ export const SIDES = {
         ['/level', '📏', 'What’s my level?'],
       ]],
       ['Practise', [
+        ['/two-minute-lesson', '💡', 'Two-minute lesson'],
         ['/training', '🗓', 'Today’s practice'],
         ['/puzzles?mode=mistakes', '🧠', 'My mistakes'],
         ['/puzzles?mode=themes', '🎯', 'Puzzles by theme'],

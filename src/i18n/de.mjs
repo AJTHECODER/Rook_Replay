@@ -112,6 +112,7 @@ export default {
   'Your coach': 'Dein Trainer',
   'What’s my level?': 'Wie gut bin ich?',
   'Practise': 'Üben',
+  'Two-minute lesson': 'Zwei-Minuten-Lektion',
   'Today’s practice': 'Übung des Tages',
   'My mistakes': 'Meine Fehler',
   'Puzzles by theme': 'Aufgaben nach Thema',

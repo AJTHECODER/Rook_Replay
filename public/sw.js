@@ -1,7 +1,7 @@
 // CheckBlitz service worker: lets the site install as an app and keeps working without internet.
 // Pages: network first (so logins and updates always win), saved copy when it is still the same or when offline.
 // Engines, pieces and puzzle data: kept after the first download. API calls: never cached.
-const VERSION = '9034c21cd290';
+const VERSION = 'ca259ad15fa4';
 const PAGES = 'rr-pages-v1';
 const ASSETS = 'rr-assets-' + VERSION;
 const PRECACHE = [
