@@ -56,6 +56,7 @@ button { background:var(--go); color:var(--on-go); border:0; border-radius:6px; 
         <tr><td>Rated puzzles</td><td class="c">3 a day</td><td class="c">15 a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Puzzle Sprint</td><td class="c">3 runs a day</td><td class="c">5 runs a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Puzzle Survival</td><td class="c">3 runs a day</td><td class="c">5 runs a day</td><td class="c pro yes">Unlimited</td></tr>
+        <tr><td>GIFs and videos of games</td><td class="c">3 a day</td><td class="c">3 a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Weak-tactic training (forks, pins…)</td><td class="c no">—</td><td class="c">1 tactic a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Your own mistakes as puzzles</td><td class="c no">—</td><td class="c no">—</td><td class="c pro yes">✓</td></tr>
         <tr><td>Lessons</td><td class="c">First of each section</td><td class="c">Basics + first tactics and mates</td><td class="c pro yes">All lessons</td></tr>
@@ -74,7 +75,7 @@ button { background:var(--go); color:var(--on-go); border:0; border-radius:6px; 
     </table>
     <p class="muted small" style="margin:10px 0 0"><b>New accounts get ⭐ Pro free for their first 7 days.</b> Nothing is charged, and it simply goes back to Free afterwards.</p>
     <p class="muted small" style="margin:6px 0 0"><a href="/terms">Terms</a> · <a href="/refunds">Refunds and cancellation</a> · <a href="/contact?topic=payment">Contact</a></p>
-    <p class="muted small" style="margin:10px 0 0">Daily limits reset at midnight (India time). Opening the same game or puzzle again on the same day doesn’t use up another one.</p>
+    <p class="muted small" style="margin:10px 0 0">Daily limits reset at midnight (India time). Opening the same game or puzzle again on the same day, or making the same GIF or video again, doesn’t use up another one.</p>
   </div>
 
   <div class="card" id="buy-card" hidden>
@@ -98,7 +99,7 @@ button { background:var(--go); color:var(--on-go); border:0; border-radius:6px; 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-const NAMES = { review: 'Game reviews', puzzle: 'Rated puzzles', rush: 'Puzzle Sprint runs', survival: 'Puzzle Survival runs', weak: 'Tactic training' };
+const NAMES = { review: 'Game reviews', puzzle: 'Rated puzzles', rush: 'Puzzle Sprint runs', survival: 'Puzzle Survival runs', weak: 'Tactic training', gif: 'GIFs and videos' };
 async function load() {
   const r = await fetch('/api/plan', { credentials: 'same-origin' });
   if (r.status === 401) { $('redeem-card').hidden = true; $('guest-card').hidden = false; return; }

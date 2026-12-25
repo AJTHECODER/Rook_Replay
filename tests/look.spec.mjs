@@ -131,3 +131,31 @@ test('the browser tab, the installed app and an iPhone get the icons at an addre
     expect([answer.status(), answer.headers()['content-type']], src).toEqual([200, 'image/png']);
   }
 });
+
+// Ganesh's Mac kept the pictures of an earlier design for a day and showed them in the new page, cropped far too close.
+test('the opening screen asks for its pictures at an address that changes with the picture', async ({ page }) => {
+  for (const guest of [false, true]) {
+    if (guest) await asGuest(page);
+    await page.goto('/');
+    const pictures = await page.locator('.choose .choice picture > *').evaluateAll(l => l.map(el => el.getAttribute(el.tagName === 'IMG' ? 'src' : 'srcset')));
+    expect(pictures).toHaveLength(4);
+    for (const src of pictures) {
+      expect(src).toMatch(/^\/landing\/[\w-]+\.webp\?v=[0-9a-f]{8}$/);
+      const answer = await page.request.get(src);
+      expect([answer.status(), answer.headers()['content-type']], src).toEqual([200, 'image/webp']);
+    }
+  }
+});
+
+// Low windows on a MacBook, also with both of the links that are only there sometimes. What doesn't fit can be scrolled to.
+for (const [width, height] of [[1470, 836], [1190, 676], [1280, 480], [1280, 360]]) test(`the opening screen in a window of ${width} x ${height}: nothing is cut off or out of reach`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await asGuest(page);
+  await page.goto('/');
+  await page.evaluate(() => { for (const id of ['last-game', 'quest-chest']) document.getElementById(id).hidden = false; });
+  const cut = await page.locator('.choose').evaluate(el => {
+    const last = document.documentElement.scrollHeight - scrollY, seen = [...el.querySelectorAll('h2, p, a, select')].filter(x => x.getClientRects().length);
+    return seen.filter(x => { const r = x.getBoundingClientRect(), box = (x.closest('.choice') || el).getBoundingClientRect(); return r.top < box.top || r.bottom > box.bottom + 1 || r.bottom > last + 1; }).map(x => x.textContent.trim());
+  });
+  expect(cut).toEqual([]);
+});

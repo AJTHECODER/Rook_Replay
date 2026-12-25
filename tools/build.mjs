@@ -223,6 +223,10 @@ const ICON_VERSION = iconMark.digest('hex').slice(0, 8);
 const markIcons = text => text.replace(/(["'(]\/icons\/[\w-]+\.png)(?=["')])/g, `$1?v=${ICON_VERSION}`);
 mkdirSync('../public/landing', { recursive: true });
 for (const f of readdirSync('../src/landing')) copyFileSync('../src/landing/' + f, '../public/landing/' + f);
+// The same for the pictures in landing/, each with its own mark: a browser that kept an old one for a day showed it in the new page,
+// cropped for the new one, so the opening screen looked zoomed in. Pages that build an address in a script (src/leagues.html) don't get a mark.
+const pictureMarks = Object.fromEntries(readdirSync('../src/landing').map(f => [f, createHash('sha256').update(readFileSync('../src/landing/' + f)).digest('hex').slice(0, 8)]));
+const markPictures = text => text.replace(/(["' ]\/landing\/)([\w-]+\.webp)(?=["' ])/g, (all, before, f) => { if (!pictureMarks[f]) throw new Error('no picture ' + f); return `${before}${f}?v=${pictureMarks[f]}`; });
 {
   const h = createHash('sha256');
   const walk = d => { for (const f of readdirSync(d).sort()) { const p = d + '/' + f; if (statSync(p).isDirectory()) walk(p); else h.update(p).update(readFileSync(p)); } };
@@ -236,7 +240,7 @@ for (const f of readdirSync('../src/landing')) copyFileSync('../src/landing/' + 
   writeFileSync('../public/sw.js', readFileSync('../src/sw.js', 'utf8').replace('__VERSION__', h.digest('hex').slice(0, 12)).replace('__FILES__', () => JSON.stringify(files)));
 }
 {
-  const mark = file => { const before = readFileSync(file, 'utf8'), after = markIcons(before); if (after !== before) writeFileSync(file, after); };
+  const mark = file => { const before = readFileSync(file, 'utf8'), after = markPictures(markIcons(before)); if (after !== before) writeFileSync(file, after); };
   const walk = d => { for (const f of readdirSync(d)) { const p = d + '/' + f; if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.html')) mark(p); } };
   walk('../public'); mark('../public/manifest.webmanifest'); mark('../public/sw.js');
 }

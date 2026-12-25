@@ -9037,7 +9037,7 @@ var PP_API = new RegExp(`^/api/player-puzzles/(${PUZZLE_ID})(?:/(tried|report))?
 var DU = () => duels({ json, err, readJson, newToken, htmlEsc, fillTemplate, page, blockedApart, ensureSocialTables, friendGuest, newFriendGuest });
 var DU_PAGE = new RegExp(`^/duel(?:/(${DUEL_ID}))?$`);
 var DU_API = new RegExp(`^/api/duels/(${DUEL_ID})(?:/(start|move|giveup))?$`);
-var FREE_LIMITS = { review: 5, puzzle: 15, rush: 5, survival: 5, weak: 1 };
+var FREE_LIMITS = { review: 5, puzzle: 15, rush: 5, survival: 5, weak: 1, gif: 3 };
 var FREE_REPERTOIRE_LINES = 3;
 var dayKey = (t = Date.now()) => new Date(t + 5.5 * 36e5).toISOString().slice(0, 10);
 var planTables = false;
