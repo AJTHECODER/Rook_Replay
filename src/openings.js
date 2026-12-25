@@ -93,7 +93,7 @@ const trees = new Map(OPENINGS.map(o => [o.id, buildTree(o.lines)]));
 const custom = new Map();
 // Practise any single named line (from the openings database).
 export function addCustomOpening(o) {
-  const op = { id: o.id, name: o.name, side: o.side, lines: [o.line], custom: true };
+  const op = { id: o.id, name: o.name, side: o.side, lines: o.lines || [o.line], start: o.start, custom: true };
   custom.set(o.id, op);
   trees.set(o.id, buildTree(op.lines));
   return op;

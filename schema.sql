@@ -206,6 +206,8 @@ CREATE TABLE IF NOT EXISTS arena_waiting (t_id TEXT NOT NULL, user_id INTEGER NO
 
 -- Daily quests: one row per player and day (src/quests-server.js).
 CREATE TABLE IF NOT EXISTS quest_days (user_id INTEGER NOT NULL, day INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, sticker INTEGER, t INTEGER NOT NULL, PRIMARY KEY (user_id, day));
+-- Lines of the opening study a player knows (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS opening_study (user_id INTEGER NOT NULL, part TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, part));
 -- Opening traps a player has tried on the bot (also created automatically by the Worker).
 CREATE TABLE IF NOT EXISTS traps_done (user_id INTEGER NOT NULL, trap TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, trap));
 

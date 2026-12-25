@@ -33,6 +33,7 @@ export const SIDES = {
         ['/blindfold', '🙈', 'Blindfold training'],
       ]],
       ['Openings and endgames', [
+        ['/opening-study', '📘', 'Opening study'],
         ['/traps', '🪤', 'Opening traps'],
         ['/endgames', '♔', 'Endgames'],
         ['/opening-quiz', '❓', 'Opening quiz'],

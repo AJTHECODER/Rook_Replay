@@ -8,6 +8,7 @@ import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squar
 import { BOARD_THEMES, PIECE_SETS, ANIM_SPEEDS, pieceImg, setPieceSet, currentPieceSet, readSettings, showBoardPattern, maybeAnimate, markDragDrop } from './style.js';
 import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './openings.js';
 import { STAMPS, stampById } from './passport-core.js';
+import STUDY_LINES from './opening-study-lines.json';
 import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
 import { useQuota, limitHtml } from './plan.js';
@@ -3424,6 +3425,12 @@ function startForStamp(s, least) {
   startGame('standard', 518, s.side, { opening: id, openingHow: 'play', customOpening: custom });
   flash(`Win with the ${name} to get its stamp, without hints, take-backs, evaluation or coach mode.`, false, 6000);
 }
+// ?study=<id> (from the opening study): a game that goes into the opening the player has learned. Any move is allowed.
+function startForStudy(s) {
+  const custom = { id: 'study-' + s.id, name: s.name, side: s.side, start: s.start, lines: s.lines };
+  addCustomOpening(custom);
+  startGame('standard', 518, s.side, { opening: custom.id, openingHow: 'play', customOpening: custom });
+}
 // ---------------------------------------------------------------- share a win as a picture (win-card.js)
 // The other player in a review, for its pictures and films: a named bot by its name.
 const rivalName = rv => rivalOf(rv.preset, rv.extra);
@@ -4180,6 +4187,11 @@ function boot() {
     history.replaceState(null, '', '/board');
     const s = stampById(q.get('stamp'));
     if (goOn((state.opening === s.opening || state.opening === 'stamp-' + s.id) && openingPlay() && state.player === s.side && !state.takebacks && !state.hintsUsed && !state.coached && !state.evalUsed)) carryOn(); else startForStamp(s, +q.get('least'));
+  }
+  else if (STUDY_LINES.some(s => s.id === q.get('study'))) {
+    history.replaceState(null, '', '/board');
+    const s = STUDY_LINES.find(x => x.id === q.get('study'));
+    if (goOn(state.opening === 'study-' + s.id && openingPlay())) carryOn(); else startForStudy(s);
   }
   else if (LEGENDS[q.get('legend')]) {
     history.replaceState(null, '', '/board');

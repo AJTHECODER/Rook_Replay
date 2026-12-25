@@ -38,7 +38,7 @@ summary:hover { background:var(--panel); } h2 { font-size:22px; margin:0; }
 (function () {
   var owner = '', asked = 0;
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1', 'cb-board-others']; // only kept in the browser: the player's own copy comes back over a visitor's
-  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-two-minute', 'cb-won-game', 'cb-endgame-ladder', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level', 'cb-rest', 'cb-rest-off',
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-opening-study', 'cb-traps', 'cb-mates', 'cb-two-minute', 'cb-won-game', 'cb-endgame-ladder', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level', 'cb-rest', 'cb-rest-off',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
   // Returns true if another player's progress was put away.
   window.cbPlayer = function (id) {
@@ -366,7 +366,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/whats-new-hi.js?v=e48020798e"},"ta":{"name":"தமிழ்","words":"/data/lang/whats-new-ta.js?v=81dd2d33af"},"de":{"name":"Deutsch","words":"/data/lang/whats-new-de.js?v=c630aa63af"},"it":{"name":"Italiano","words":"/data/lang/whats-new-it.js?v=df09e7ccd0"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/whats-new-hi.js?v=e6485b007d"},"ta":{"name":"தமிழ்","words":"/data/lang/whats-new-ta.js?v=cb9859318a"},"de":{"name":"Deutsch","words":"/data/lang/whats-new-de.js?v=91f80ecb9e"},"it":{"name":"Italiano","words":"/data/lang/whats-new-it.js?v=422b466ecf"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -632,7 +632,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // it, because browsers add a little silence at the edges of an mp3. For another tune, change the file and SECONDS.
 (function () {
   var FILE = '/data/music/home.mp3?v=b01bf40797', LEAD = 0.25, SECONDS = 1440 / 28; // Sneaky Knight: 96 beats, 112 a minute
-  var QUIET = /^\/(board|two-players|play\/.+|p\/.+|puzzles|bughouse|find-my-elo|blindfold|vision|coords|opening-quiz|level|training|lessons|mates|school|traps|repertoire|endgames|games\/guess|clock)(\/|$)/;
+  var QUIET = /^\/(board|two-players|play\/.+|p\/.+|puzzles|bughouse|find-my-elo|blindfold|vision|coords|opening-quiz|level|training|lessons|mates|school|opening-study|traps|repertoire|endgames|games\/guess|clock)(\/|$)/;
   var box = document.getElementById('cb-music'), Audio = window.AudioContext || window.webkitAudioContext;
   if (!box || !Audio) return;
   var button = document.getElementById('music-btn'), panel = document.getElementById('music-panel'), slider = document.getElementById('music-vol'), all = document.getElementById('music-all');
@@ -746,7 +746,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   var nav = document.getElementById('cb-nav');
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on no side, such as friends, keep the side the player was on last.
-  var SIDE_PAGES = {"school":["/learning","/school","/level","/lessons","/coach","/mates","/analysis","/board?explorer=1","/games","/database","/puzzles?mode=mistakes","/puzzles?mode=themes","/training","/two-minute-lesson","/coords","/vision","/blindfold","/traps","/endgames","/opening-quiz","/endgames/tablebase","/repertoire"],"play":["/playing","/board","/find-my-elo","/story","/legends","/challenge","/ladder","/quests","/bughouse","/puzzles","/puzzles?mode=daily","/won-game","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/play","/two-players","/rooms","/clubs","/tournaments","/holiday","/duel"],"other":["/other","/stats","/report","/profile","/settings","/whats-new","/leaderboard","/leagues","/game-of-the-week","/gif","/puzzle-maker","/clock","/offline"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
+  var SIDE_PAGES = {"school":["/learning","/school","/level","/lessons","/coach","/mates","/analysis","/board?explorer=1","/games","/database","/puzzles?mode=mistakes","/puzzles?mode=themes","/training","/two-minute-lesson","/coords","/vision","/blindfold","/opening-study","/traps","/endgames","/opening-quiz","/endgames/tablebase","/repertoire"],"play":["/playing","/board","/find-my-elo","/story","/legends","/challenge","/ladder","/quests","/bughouse","/puzzles","/puzzles?mode=daily","/won-game","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/play","/two-players","/rooms","/clubs","/tournaments","/holiday","/duel"],"other":["/other","/stats","/report","/profile","/settings","/whats-new","/leaderboard","/leagues","/game-of-the-week","/gif","/puzzle-maker","/clock","/offline"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
   // The board also opens games that belong to Training: a coach, a stop in Pawn to Queen, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
@@ -756,11 +756,12 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   });
   // Updates (src/whats-new.mjs): how many there are and until when the newest is new, and how many this browser has seen.
   // Someone who has only just arrived has nothing to catch up on. No pop-up: only a dot on Other and "New" in its list.
-  var news = window.cbNews = [56, 1799366400000], seen = null;
+  // The 2 is for the list that was emptied on 25 December 2026: what a browser had seen of the old one no longer counts.
+  var news = window.cbNews = [1, 1799366400000], seen = null;
   try {
-    seen = localStorage.getItem('cb-news'); seen = seen === null ? null : Math.min(+seen || 0, news[0]);
+    seen = localStorage.getItem('cb-news-2'); seen = seen === null ? null : Math.min(+seen || 0, news[0]);
     if (seen === null && !localStorage.getItem('cb-first-puzzle')) seen = news[0];
-    if (path === '/whats-new' || seen !== null) localStorage.setItem('cb-news', path === '/whats-new' ? news[0] : seen);
+    if (path === '/whats-new' || seen !== null) localStorage.setItem('cb-news-2', path === '/whats-new' ? news[0] : seen);
   } catch (e) { seen = news[0]; }
   window.cbNewsSeen = seen;
   if (path !== '/whats-new' && (seen || 0) < news[0] && Date.now() < news[1]) {
@@ -986,62 +987,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 
 <main>
 <header><h1>What’s new</h1><p class="lead">Tap one to try it.</p></header>
-<details open><summary><h2>25 December</h2></summary><div class="list"><a href="/gif"><span class="ic" aria-hidden="true">🎞</span><span class="tx"><b>Smoother videos</b><span>Pieces glide in videos and GIFs, the evaluation bar stands beside the board, and videos can be 4K.</span></span></a>
-<a href="/won-game?save"><span class="ic" aria-hidden="true">🛡</span><span class="tx"><b>Save the draw</b><span>Every day a position that looks lost. Can you escape with a draw?</span></span></a>
-<a href="/offline"><span class="ic" aria-hidden="true">📲</span><span class="tx"><b>Play without internet</b><span>Get your device ready, then play the bots and solve puzzles on a plane or a train.</span></span></a>
-<a href="/duel"><span class="ic" aria-hidden="true">⚔</span><span class="tx"><b>Puzzle duel</b><span>Send a friend a link: the same five puzzles, and the fastest one wins.</span></span></a>
-<a href="/board"><span class="ic" aria-hidden="true">🛠</span><span class="tx"><b>Fix my game</b><span>After a loss, go back to the move that lost the game and play on from there.</span></span></a>
-<a href="/two-minute-lesson"><span class="ic" aria-hidden="true">💡</span><span class="tx"><b>Two-minute lesson</b><span>One small idea every day, with one move to find.</span></span></a>
-<a href="/passport"><span class="ic" aria-hidden="true">📘</span><span class="tx"><b>Chess passport</b><span>Win with an opening and get its stamp. There are 24 to collect.</span></span></a>
-<div><span class="ic" aria-hidden="true">🧘</span><span class="tx"><b>Time for a break</b><span>After three quick losses in a row, the board suggests a short break or a puzzle.</span></span></div>
-<a href="/report"><span class="ic" aria-hidden="true">✉</span><span class="tx"><b>Coach’s letter</b><span>Every Sunday your coach writes to you about your week.</span></span></a>
-<a href="/friends"><span class="ic" aria-hidden="true">🤝</span><span class="tx"><b>Rivals</b><span>Tap “Rivals” under a friend’s name to see the score between you two.</span></span></a>
-<a href="/puzzles?mode=mistakes"><span class="ic" aria-hidden="true">🔁</span><span class="tx"><b>Mistake cards</b><span>With Pro, your own mistakes come back after a day, a week and a month, until you get them right.</span></span></a>
-<a href="/endgames/ladder"><span class="ic" aria-hidden="true">🪜</span><span class="tx"><b>Endgame ladder</b><span>Ten endgames you can win, each a little harder than the last.</span></span></a>
-<a href="#colours"><span class="ic" aria-hidden="true">🔈</span><span class="tx"><b>Move sounds</b><span>Pick how the moves sound: wood, marble, soft or classic.</span></span></a>
-<a href="/play"><span class="ic" aria-hidden="true">🔔</span><span class="tx"><b>It’s your move</b><span>Get an alert when a friend has moved and it’s your turn.</span></span></a>
-<a href="/won-game"><span class="ic" aria-hidden="true">💪</span><span class="tx"><b>Win the won game</b><span>A new winning position every day. Can you finish it off?</span></span></a>
-<a href="/board"><span class="ic" aria-hidden="true">📖</span><span class="tx"><b>Pick an opening</b><span>Choose one of 13 openings under New game, and any bot plays it with you.</span></span></a>
-<a href="/stats"><span class="ic" aria-hidden="true">🎯</span><span class="tx"><b>What to work on next</b><span>Your stats show what costs you the most games, and what helps.</span></span></a>
-<a href="/play"><span class="ic" aria-hidden="true">💬</span><span class="tx"><b>Quick messages</b><span>Say “Good game!” right next to the board when you play a friend.</span></span></a>
-<a href="#colours"><span class="ic" aria-hidden="true">👁</span><span class="tx"><b>Boards for everyone</b><span>Play with only a keyboard or a screen reader, and add signs to the colours.</span></span></a>
-<div><span class="ic" aria-hidden="true">⚡</span><span class="tx"><b>Faster on phones</b><span>Pages open sooner, also on a slow phone.</span></span></div>
-<a href="/story"><span class="ic" aria-hidden="true">✏</span><span class="tx"><b>New drawings</b><span>The story bosses, the coaches, the stickers and the legends are drawn again.</span></span></a>
-<a href="#colours"><span class="ic" aria-hidden="true">🎨</span><span class="tx"><b>Evening club</b><span>A new look for the whole site, with Classic pieces and a new set, Brass.</span></span></a></div></details>
-<details><summary><h2>24 December</h2></summary><div class="list"><a href="/"><span class="ic" aria-hidden="true">🌐</span><span class="tx"><b>Five languages</b><span>The main pages also come in Hindi, Tamil, German and Italian.</span></span></a>
-<a href="/two-players"><span class="ic" aria-hidden="true">📱</span><span class="tx"><b>Two players, one device</b><span>Play someone next to you on one phone, tablet or computer.</span></span></a>
-<div><span class="ic" aria-hidden="true">🔈</span><span class="tx"><b>Music</b><span>A tune while you look around. The speaker at the top turns it off.</span></span></div>
-<a href="/gif"><span class="ic" aria-hidden="true">🎞</span><span class="tx"><b>Videos of your games</b><span>The GIF maker now makes sharp videos too, with a live preview.</span></span></a>
-<a href="/quests"><span class="ic" aria-hidden="true">🧰</span><span class="tx"><b>Daily quests</b><span>Three small quests a day, and a treasure chest with a sticker.</span></span></a>
-<a href="/friends"><span class="ic" aria-hidden="true">👀</span><span class="tx"><b>Watch your friends</b><span>See a friend’s game live, move by move.</span></span></a>
-<a href="/stats"><span class="ic" aria-hidden="true">💡</span><span class="tx"><b>Explain this move</b><span>Open a game review and ask why a move was bad and what was better.</span></span></a>
-<a href="/mates"><span class="ic" aria-hidden="true">♚</span><span class="tx"><b>Checkmate patterns</b><span>12 famous checkmates: see why they work, then find them.</span></span></a>
-<a href="/puzzle-maker"><span class="ic" aria-hidden="true">✏</span><span class="tx"><b>Make a puzzle</b><span>Build your own puzzle and send it to a friend with a link.</span></span></a>
-<a href="/board"><span class="ic" aria-hidden="true">🤖</span><span class="tx"><b>Fairer easy bots</b><span>The easy bots now make the mistakes real players of their level make.</span></span></a>
-<a href="/clubs"><span class="ic" aria-hidden="true">🛡</span><span class="tx"><b>Clubs</b><span>A lasting place for your group, with its own name and badge.</span></span></a>
-<a href="/play"><span class="ic" aria-hidden="true">🔗</span><span class="tx"><b>Play with just a link</b><span>Send a friend a link. They can play you without an account.</span></span></a>
-<a href="/stats"><span class="ic" aria-hidden="true">✨</span><span class="tx"><b>Your brilliant moves</b><span>Tap the number on your stats to see the games they came from.</span></span></a>
-<a href="/legends"><span class="ic" aria-hidden="true">🎩</span><span class="tx"><b>Play a legend</b><span>Bots in the style of Tal, Capablanca and Morphy.</span></span></a>
-<a href="/games/guess"><span class="ic" aria-hidden="true">🤔</span><span class="tx"><b>Guess the move</b><span>Sit in the winner’s chair in 10 famous games.</span></span></a>
-<a href="/find-my-elo"><span class="ic" aria-hidden="true">🪞</span><span class="tx"><b>Find my Elo</b><span>Play Echo, a bot that follows your level and works out your Elo.</span></span></a>
-<a href="/year"><span class="ic" aria-hidden="true">📅</span><span class="tx"><b>Your year in chess</b><span>Your 2026 on one page, and a picture to share.</span></span></a>
-<a href="/stats"><span class="ic" aria-hidden="true">📝</span><span class="tx"><b>Name your games</b><span>Give a saved game a name, so you can find it again.</span></span></a>
-<a href="#colours"><span class="ic" aria-hidden="true">🎨</span><span class="tx"><b>New pieces and boards</b><span>Pirates, Reef and Origami pieces, and three boards with a pattern.</span></span></a></div></details>
-<details><summary><h2>23 December</h2></summary><div class="list"><a href="/traps"><span class="ic" aria-hidden="true">🪤</span><span class="tx"><b>Opening traps</b><span>20 traps to learn and try on a bot.</span></span></a>
-<a href="/story"><span class="ic" aria-hidden="true">⛵</span><span class="tx"><b>Story mode</b><span>Six islands, and a boss to beat on each one.</span></span></a>
-<a href="/school"><span class="ic" aria-hidden="true">🏫</span><span class="tx"><b>Pawn to Queen</b><span>Learn chess step by step, with lessons, homework and tests.</span></span></a>
-<a href="/board"><span class="ic" aria-hidden="true">⏩</span><span class="tx"><b>Several pre-moves</b><span>Plan a few moves ahead while the other side thinks.</span></span></a>
-<a href="/coach"><span class="ic" aria-hidden="true">🧑</span><span class="tx"><b>Your coach rates the moves</b><span>In a coach game every move gets a rating, yours and the coach’s.</span></span></a>
-<a href="/training"><span class="ic" aria-hidden="true">🗓</span><span class="tx"><b>Today’s practice</b><span>10 minutes a day, made from your own mistakes.</span></span></a>
-<a href="/rooms"><span class="ic" aria-hidden="true">🏆</span><span class="tx"><b>Tournaments in rooms</b><span>Play a tournament in your room, or a team battle against another room.</span></span></a>
-<a href="/board"><span class="ic" aria-hidden="true">📸</span><span class="tx"><b>Share a win</b><span>Turn a game you won into a picture for your friends.</span></span></a>
-<a href="/leagues"><span class="ic" aria-hidden="true">🎖</span><span class="tx"><b>Season leagues</b><span>Collect points every month and climb from Bronze to Silver and Gold.</span></span></a>
-<a href="/puzzles?mode=survival"><span class="ic" aria-hidden="true">♥</span><span class="tx"><b>Puzzle Survival</b><span>The puzzles get harder until you make three mistakes.</span></span></a>
-<a href="/friends"><span class="ic" aria-hidden="true">⚔</span><span class="tx"><b>Challenge a friend</b><span>One tap in your friends list starts a game.</span></span></a></div></details>
-<details><summary><h2>22 December</h2></summary><div class="list"><a href="/profile#invite"><span class="ic" aria-hidden="true">🤝</span><span class="tx"><b>Invite friends, get Pro</b><span>7 days of Pro when 5 friends join and play, and 7 more after another 10.</span></span></a>
-<a href="/rooms"><span class="ic" aria-hidden="true">💬</span><span class="tx"><b>Rooms</b><span>A group chat where you can challenge each other.</span></span></a>
-<a href="/friends"><span class="ic" aria-hidden="true">👥</span><span class="tx"><b>Friends</b><span>Add friends and see them all in one list.</span></span></a>
-<a href="/settings"><span class="ic" aria-hidden="true">⚙</span><span class="tx"><b>Settings</b><span>Your choices for the site on one page.</span></span></a></div></details>
+<details open><summary><h2>25 December</h2></summary><div class="list"><a href="/opening-study"><span class="ic" aria-hidden="true">📘</span><span class="tx"><b>Opening study</b><span>20 openings to learn move by move, and then to play from memory.</span></span></a></div></details>
 </main>
 <script>
 (function () {

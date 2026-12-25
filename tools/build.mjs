@@ -4,7 +4,7 @@ import { createHash } from 'crypto';
 import { choices } from './opening-screen.mjs';
 import { withMusic } from './music.mjs';
 import { SIDES, sidePage, sidePages, sideSwitch } from './sides.mjs';
-import { newsList, newsMark } from '../src/whats-new.mjs';
+import { newsLead, newsList, newsMark } from '../src/whats-new.mjs';
 import { LANGUAGE_PAGES, buildLanguages, withLanguages } from './languages.mjs';
 
 // Install-as-app tags (manifest, icons, service worker, Install button), added to every page.
@@ -44,6 +44,7 @@ const SEO = {
   'mates.html': ['/mates', 'Checkmate patterns: learn 12 and find them yourself · CheckBlitz', '12 famous chess checkmate patterns, from the ladder and the back rank to the smothered mate: see why each one works, then find it in positions from real games. No account needed.'],
   'two-minute-lesson.html': ['/two-minute-lesson', 'Two-minute chess lesson: one small idea every day · CheckBlitz', 'Learn chess two minutes a day: every day one small idea in plain words, one board and one move to find, with the reason why it works. No account needed.'],
   'won-game.html': ['/won-game', 'Win the won game: finish off a winning chess position every day · CheckBlitz', 'Every day a new chess position that is already winning. Can you finish it off against Stockfish? See which move let the win slip and try again. Or save the draw in a position that looks lost. No account needed.'],
+  'opening-study.html': ['/opening-study', 'Opening study: learn 20 chess openings move by move · CheckBlitz', 'Pick one of 20 chess openings, 10 with White and 10 with Black: see why each move is played, play it yourself, then use it against a bot. 10 are free without an account.'],
   'traps.html': ['/traps', 'Chess opening traps to learn and try on a bot · CheckBlitz', '20 chess opening traps, 10 with White and 10 with Black: why each move works, and a bot to try them on. 10 are free without an account, and Pro opens all 20.'],
   'story.html': ['/story', 'Chess story mode: beat six pirate bosses · CheckBlitz', 'Sail from island to island, beat a chess boss on each one and win your crew back from the Storm King. Free, no account needed.'],
   'legends.html': ['/legends', 'Play a legend: chess bots that play like Tal, Capablanca and Morphy · CheckBlitz', 'Play chess against bots in the style of Mikhail Tal, José Raúl Capablanca and Paul Morphy, at a level you can beat. Free, no account needed.'],
@@ -142,6 +143,7 @@ await page('training.js', 'training.html', 'training.html');
 await page('year.js', 'year.html', 'year.html');
 await page('school.js', 'school.html', 'school.html');
 await page('guess.js', 'guess.html', 'guess.html');
+await page('opening-study.js', 'opening-study.html', 'opening-study.html');
 await page('traps.js', 'traps.html', 'traps.html');
 await page('mates.js', 'mates.html', 'mates.html');
 await page('two-minute-lesson.js', 'two-minute-lesson.html', 'two-minute-lesson.html');
@@ -159,7 +161,7 @@ await page('first-puzzle.js', 'welcome.html', 'welcome.html');
 const RENAME = await windowScript('rename-game.js', 'RenameGame'), BRILLIANT = await windowScript('brilliant-games.js', 'BrilliantGames'), VISITOR = await windowScript('visitor.js', 'Visitor'), NEXT_STEPS = await windowScript('next-steps.js', 'NextSteps'), LETTER = await windowScript('coach-letter.js', 'CoachLetter'), TURN_ALERTS = await windowScript('turn-alerts.js', 'TurnAlerts'), REST_NOTE = await windowScript('rest-note.js', 'RestNote');
 for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME).replace('/*__BRILLIANT__*/', () => BRILLIANT).replace('/*__VISITOR__*/', () => VISITOR).replace('/*__NEXT_STEPS__*/', () => NEXT_STEPS).replace('/*__LETTER__*/', () => LETTER).replace('/*__TURN_ALERTS__*/', () => TURN_ALERTS).replace('/*__REST_NOTE__*/', () => REST_NOTE))), f)));
 for (const [id, s] of Object.entries(SIDES)) { const f = s.path.slice(1) + '.html'; writeFileSync('../public/' + f, withSeo(withNav(withLook(withPwa(readFileSync('../src/side.html', 'utf8').replace('<!--SIDE-->', () => sidePage(id)))), f), f)); }
-writeFileSync('../public/whats-new.html', withSeo(withNav(withLook(withPwa(readFileSync('../src/whats-new.html', 'utf8').replace('<!--NEWS-->', newsList))), 'whats-new.html'), 'whats-new.html'));
+writeFileSync('../public/whats-new.html', withSeo(withNav(withLook(withPwa(readFileSync('../src/whats-new.html', 'utf8').replace('<!--LEAD-->', newsLead).replace('<!--NEWS-->', newsList))), 'whats-new.html'), 'whats-new.html'));
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',
