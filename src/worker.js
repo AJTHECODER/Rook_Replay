@@ -3915,7 +3915,7 @@ function cleanTraining(b) {
   const items = (Array.isArray(b.items) ? b.items : []).slice(0, 12).map(x => {
     if (!x || !TRAINING_KINDS.includes(x.kind) || !TRAINING_PARTS.includes(x.part)) return null;
     const id = String(x.id || ''), n = parseInt(x.n, 10) || 0;
-    if (!(x.kind === 'opening' ? /^(white|black):[\w\/ -]{15,100}$/ : x.kind === 'mistake' ? /^\d{1,12}$/ : x.kind === 'lesson' ? LESSON_ID : /^[A-Za-z0-9]{5,8}$/).test(id)) return null;
+    if (x.kind === 'lesson' ? !LESSON_IDS.has(id) : !(x.kind === 'opening' ? /^(white|black):[\w\/ -]{15,100}$/ : x.kind === 'mistake' ? /^\d{1,12}$/ : /^[A-Za-z0-9]{5,8}$/).test(id)) return null;
     return { kind: x.kind, part: x.part, id, n: Math.max(0, Math.min(2900, n)) }; // n: the puzzle's file, or which exercise of the lesson
   });
   if (!items.length || items.includes(null)) return null;
