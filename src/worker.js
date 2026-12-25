@@ -1625,7 +1625,7 @@ const DU_PAGE = new RegExp(`^/duel(?:/(${DUEL_ID}))?$`), DU_API = new RegExp(`^/
 // Free accounts get daily limits on some features; Pro (and admins) have none. Days reset at midnight India time.
 // Pro is given with codes that an admin creates (until online payments are set up).
 // Guests have no account, so their (smaller) limits are kept in their browser by the pages themselves.
-const FREE_LIMITS = { review: 5, puzzle: 15, rush: 5, survival: 5, weak: 1 };
+const FREE_LIMITS = { review: 5, puzzle: 15, rush: 5, survival: 5, weak: 1, gif: 3 }; // gif: GIFs and videos together
 const FREE_REPERTOIRE_LINES = 3; // per colour
 const dayKey = (t = Date.now()) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10);
 let planTables = false;

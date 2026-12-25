@@ -8,6 +8,8 @@ import { setupPosition } from 'chessops/variant';
 import { CLASSES } from './review.js';
 import { rivalOf } from './bot-name.js';
 import { countUse } from './count-use.js';
+import { limitHtml, useQuota } from './plan.js';
+import { readSettings } from './style.js';
 import { pgnLetters } from './pgn-letters.js';
 import { loadArt, makeFilm } from './film.js';
 import { filmToGif } from './film-gif.js';
@@ -145,6 +147,24 @@ async function refresh() {
 }
 function backToPreview() { $('preview').hidden = false; $('result').hidden = true; $('step3').textContent = 'Preview'; $('video-row').hidden = false; }
 
+// ---------------------------------------------------------------- how many files a day
+// Without Pro: 3 GIFs and videos a day (src/plan.js, and FREE_LIMITS in src/worker.js). Only a finished file counts, and
+// making exactly the same one again is free: its name for the count is made from everything that decides how it looks.
+function fileRef(kind, G, o) {
+  const st = readSettings(), size = $(kind === 'gif' ? 'size' : 'video-size').value;
+  const text = JSON.stringify([kind, size, o, G.white, G.black, G.result, st.theme, st.pieces, G.frames.map(f => [f.label, f.cls || '', f.ev ? f.ev.txt : ''])]);
+  let a = 0x811c9dc5, b = 0x1b873593;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x5bd1e995) ^ b >>> 15; }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+function showLeft(q) {
+  const counted = !q.pro && q.limit != null && q.used != null, left = counted ? Math.max(0, q.limit - q.used) : 0;
+  $('left').hidden = !counted || !left;
+  $('left').textContent = `${left} of today’s ${q.limit} free GIFs and videos left.`;
+  $('limit-box').innerHTML = counted && !left ? limitHtml('gif', q) : '';
+}
+const checkLeft = async () => showLeft(await useQuota('gif', 'look', true));
+
 // ---------------------------------------------------------------- making the file
 let busy = false, stop = false, lastUrl = null;
 const fileName = (G, ext) => (`${G.white}-vs-${G.black}${G.year ? '-' + G.year : ''}`).replace(/[^A-Za-z0-9 _.-]+/g, '').replace(/\s+/g, '-').slice(0, 60) + '.' + ext;
@@ -154,7 +174,10 @@ async function make(kind) {
   if (G.error) { say($('pgn').value.trim() ? G.error : 'Paste a game first, or pick one of your games.', true); $('pgn').focus(); return; }
   const o = options(G);
   if (o.from >= o.to) { say('Those move numbers leave nothing to show.', true); return; }
-  busy = true; stop = false; say(kind === 'gif' ? 'Making your GIF…' : 'Making your video… keep this page open.');
+  busy = true; stop = false;
+  const ref = fileRef(kind, G, o), room = await useQuota('gif', ref, true);
+  if (!room.ok) { busy = false; say(''); showLeft(room); $('limit-box').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  say(kind === 'gif' ? 'Making your GIF…' : 'Making your video… keep this page open.');
   for (const id of ['make', 'make-video']) $(id).disabled = true;
   $('bar').hidden = $('stop').hidden = false; $('bar-i').style.width = '0';
   const work = { progress: p => { $('bar-i').style.width = Math.round(100 * p) + '%'; }, stopped: () => stop };
@@ -166,7 +189,7 @@ async function make(kind) {
       const uhd = $('video-size').value === '4k', video = await filmToVideo(film, { ...work, uhd });
       if (video) { blob = video.blob; note = uhd && !video.uhd ? 'This device could not make a 4K video, so this one is Full HD.' : ''; }
     }
-    if (blob) { finished(blob, kind, G, film); say(G.bad ? `Stopped at “${G.bad}”: I couldn’t read that move.` : note, !!G.bad); } else say('');
+    if (blob) { useQuota('gif', ref).then(showLeft); finished(blob, kind, G, film); say(G.bad ? `Stopped at “${G.bad}”: I couldn’t read that move.` : note, !!G.bad); } else say('');
   } catch (e) {
     console.warn(e);
     say(kind === 'gif' ? 'Something went wrong while making the GIF. A smaller size may work.' : 'This browser could not make the video. Try Chrome or Safari, or make a GIF instead.', true);
@@ -229,6 +252,7 @@ const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&a
 let videoWorks = true;
 async function boot() {
   $('make').onclick = () => make('gif'); $('make-video').onclick = () => make('video');
+  checkLeft();
   $('stop').onclick = () => { stop = true; };
   $('again').onclick = backToPreview;
   $('play').onclick = stage.onclick = () => play(!show.playing);
