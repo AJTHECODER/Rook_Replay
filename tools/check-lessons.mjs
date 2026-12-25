@@ -2,7 +2,7 @@
 //   node check-lessons.mjs       checks all of them (a few minutes) and writes the file
 //   node check-lessons.mjs 12    checks one, shows more, and writes nothing
 // What Stockfish checks is in check-exercises.mjs. On top of that: a text that says "your rook on d1" is only right if that
-// piece stands there at some point of the lesson, and no position may be in the training map or the lessons already.
+// piece stands there at some point of the lesson, and no position may be in Pawn to Queen or the lessons already.
 import { readFileSync } from 'fs';
 import { parseSquare } from 'chessops/util';
 import LESSONS from './short-lessons.mjs';

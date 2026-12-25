@@ -33,7 +33,7 @@ const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </h
 // Pages that visitors without an account (and search engines) can open: a description, canonical address
 // and link-preview tags, so Google and chat apps show something useful.
 const SEO = {
-  'learning.html': ['/learning', 'Learn chess: lessons, practice, openings and endgames · CheckBlitz', 'Everything on CheckBlitz that teaches you chess: a step-by-step training map, lessons, puzzles by theme, openings, endgames and an analysis board. Free to start.'],
+  'learning.html': ['/learning', 'Learn chess: lessons, practice, openings and endgames · CheckBlitz', 'Everything on CheckBlitz that teaches you chess: the step-by-step Pawn to Queen course, lessons, puzzles by theme, openings, endgames and an analysis board. Free to start.'],
   'playing.html': ['/playing', 'Play chess: bots, friends and puzzle games · CheckBlitz', 'Every way to play on CheckBlitz: bots at every level, friends online, tournaments, Chess960, bughouse, Puzzle Sprint and more. Free to start.'],
   'other.html': ['/other', 'Stats, leaderboards and chess tools · CheckBlitz', 'Your chess stats and settings, the CheckBlitz leaderboards and season leagues, a video and GIF maker for your games, and a chess clock.'],
   'whats-new.html': ['/whats-new', 'What’s new · CheckBlitz', 'Every update to CheckBlitz, newest first: new ways to play, new training, new pieces and more, with a link to try each one.'],

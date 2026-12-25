@@ -361,7 +361,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/whats-new-hi.js?v=5962776cac"},"ta":{"name":"தமிழ்","words":"/data/lang/whats-new-ta.js?v=d9d25d819f"},"de":{"name":"Deutsch","words":"/data/lang/whats-new-de.js?v=7f0d1b003f"},"it":{"name":"Italiano","words":"/data/lang/whats-new-it.js?v=8a9abfa7ff"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/whats-new-hi.js?v=339a57c164"},"ta":{"name":"தமிழ்","words":"/data/lang/whats-new-ta.js?v=0f570123d4"},"de":{"name":"Deutsch","words":"/data/lang/whats-new-de.js?v=ec76ffae99"},"it":{"name":"Italiano","words":"/data/lang/whats-new-it.js?v=5bfabc682a"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -742,7 +742,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on no side, such as friends, keep the side the player was on last.
   var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/two-minute-lesson","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database"],"play":["/playing","/board","/find-my-elo","/story","/quests","/legends","/ladder","/challenge","/bughouse","/play","/two-players","/clubs","/rooms","/tournaments","/holiday","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/won-game","/duel"],"other":["/other","/stats","/report","/profile","/settings","/whats-new","/leaderboard","/leagues","/game-of-the-week","/gif","/puzzle-maker","/clock","/offline"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
-  // The board also opens games that belong to Training: a coach, a stop on the training map, an imported game.
+  // The board also opens games that belong to Training: a coach, a stop in Pawn to Queen, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
   else for (var id in SIDE_PAGES) SIDE_PAGES[id].forEach(function (p) {
@@ -1022,7 +1022,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 <a href="#colours"><span class="ic" aria-hidden="true">🎨</span><span class="tx"><b>New pieces and boards</b><span>Pirates, Reef and Origami pieces, and three boards with a pattern.</span></span></a></div></details>
 <details><summary><h2>23 December</h2></summary><div class="list"><a href="/traps"><span class="ic" aria-hidden="true">🪤</span><span class="tx"><b>Opening traps</b><span>20 traps to learn and try on a bot.</span></span></a>
 <a href="/story"><span class="ic" aria-hidden="true">⛵</span><span class="tx"><b>Story mode</b><span>Six islands, and a boss to beat on each one.</span></span></a>
-<a href="/school"><span class="ic" aria-hidden="true">🏫</span><span class="tx"><b>Training map</b><span>Learn chess step by step, with lessons, homework and tests.</span></span></a>
+<a href="/school"><span class="ic" aria-hidden="true">🏫</span><span class="tx"><b>Pawn to Queen</b><span>Learn chess step by step, with lessons, homework and tests.</span></span></a>
 <a href="/board"><span class="ic" aria-hidden="true">⏩</span><span class="tx"><b>Several pre-moves</b><span>Plan a few moves ahead while the other side thinks.</span></span></a>
 <a href="/coach"><span class="ic" aria-hidden="true">🧑</span><span class="tx"><b>Your coach rates the moves</b><span>In a coach game every move gets a rating, yours and the coach’s.</span></span></a>
 <a href="/training"><span class="ic" aria-hidden="true">🗓</span><span class="tx"><b>Today’s practice</b><span>10 minutes a day, made from your own mistakes.</span></span></a>

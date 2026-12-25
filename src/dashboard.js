@@ -61,7 +61,7 @@ const FEATURES = [
   { name: 'Puzzle maker', pages: ['/puzzle-maker', '/p/*'], table: 'player_puzzles', done: 'puzzle made', plural: 'puzzles made' },
   { name: 'What’s my level?', pages: ['/level'] },
   { name: 'Today’s practice', pages: ['/training'], table: 'training', t: 't', done: 'practice started', plural: 'practices started' },
-  { name: 'Training map', pages: ['/school'], table: 'school', t: 'updated_at', done: 'player learning', plural: 'players learning' },
+  { name: 'Pawn to Queen', pages: ['/school'], table: 'school', t: 'updated_at', done: 'player learning', plural: 'players learning' },
   { name: 'Opening traps', pages: ['/traps'], table: 'traps_done', t: 't', done: 'trap learned', plural: 'traps learned' },
   { name: 'Checkmate patterns', pages: ['/mates'], table: 'mates_done', t: 't', done: 'pattern learned', plural: 'patterns learned' },
   { name: 'Two-minute lesson', pages: ['/two-minute-lesson'], everyone: 'two-minute-lesson', done: 'lesson finished', plural: 'lessons finished' },
