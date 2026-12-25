@@ -1,5 +1,6 @@
 import { Chess, normalizeMove } from 'chessops/chess';
 import { REPORT_THEMES } from './tactic-names.js';
+import { LOOK_AT } from './lost-games.js';
 import { parseFen, makeFen } from 'chessops/fen';
 import { parseUci, makeUci } from 'chessops/util';
 import { parseSan, makeSan } from 'chessops/san';
@@ -3975,6 +3976,15 @@ async function brilliantGames(env, user) {
      WHERE rc.user_id = ? AND rc.brilliant > 0 ORDER BY g.created_at DESC, g.id DESC`).bind(user.id).all();
   return json({ games: results.map(({ extra, ...g }) => ({ ...g, opponent: opponentOf(extra) })) });
 }
+// The player's latest lost games with their moves, newest first, for "What to work on next" on Stats (src/lost-games.js).
+// Blindfold games are left out: pieces are lost in them for another reason.
+async function lostGames(env, user) {
+  const { results } = await env.DB.prepare(
+    `SELECT id, start_fen, moves, player_color, termination, opening FROM games
+     WHERE user_id = ? AND result = 'loss' AND variant IN ('standard', 'chess960') AND COALESCE(extra, '') NOT LIKE '%"bf":%'
+     ORDER BY created_at DESC, id DESC LIMIT ?`).bind(user.id, LOOK_AT).all();
+  return json({ games: results.map(g => ({ ...g, moves: g.moves ? g.moves.split(' ') : [] })) });
+}
 async function reviewedMark(request, env, user) {
   await ensureReviewed(env);
   const b = await readJson(request);
@@ -4221,6 +4231,7 @@ async function handleApi(request, env, path) {
   if (path === '/api/reviewed' && method === 'GET') return reviewedList(env, user);
   if (path === '/api/reviewed' && method === 'POST') return reviewedMark(request, env, user);
   if (path === '/api/brilliant-games' && method === 'GET') return brilliantGames(env, user);
+  if (path === '/api/lost-games' && method === 'GET') return lostGames(env, user);
   if (path === '/api/games' && method === 'GET') return listGames(env, user);
   const gm = path.match(/^\/api\/games\/(\d+)$/);
   if (gm && method === 'GET') return getGame(env, user, gm[1]);

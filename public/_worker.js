@@ -1501,6 +1501,9 @@ var makeFen = (setup, opts) => [
   ...(opts === null || opts === void 0 ? void 0 : opts.epd) ? [] : [Math.max(0, Math.min(setup.halfmoves, 9999)), Math.max(1, Math.min(setup.fullmoves, 9999))]
 ].join(" ");
 
+// ../src/lost-games.js
+var LOOK_AT = 30;
+
 // node_modules/chessops/dist/san.js
 var makeSanWithoutSuffix = (pos, move) => {
   let san = "";
@@ -10344,6 +10347,14 @@ async function brilliantGames(env, user) {
   ).bind(user.id).all();
   return json({ games: results.map(({ extra, ...g }) => ({ ...g, opponent: opponentOf(extra) })) });
 }
+async function lostGames(env, user) {
+  const { results } = await env.DB.prepare(
+    `SELECT id, start_fen, moves, player_color, termination, opening FROM games
+     WHERE user_id = ? AND result = 'loss' AND variant IN ('standard', 'chess960') AND COALESCE(extra, '') NOT LIKE '%"bf":%'
+     ORDER BY created_at DESC, id DESC LIMIT ?`
+  ).bind(user.id, LOOK_AT).all();
+  return json({ games: results.map((g) => ({ ...g, moves: g.moves ? g.moves.split(" ") : [] })) });
+}
 async function reviewedMark(request, env, user) {
   await ensureReviewed(env);
   const b = await readJson(request);
@@ -10589,6 +10600,7 @@ async function handleApi(request, env, path) {
   if (path === "/api/reviewed" && method === "GET") return reviewedList(env, user);
   if (path === "/api/reviewed" && method === "POST") return reviewedMark(request, env, user);
   if (path === "/api/brilliant-games" && method === "GET") return brilliantGames(env, user);
+  if (path === "/api/lost-games" && method === "GET") return lostGames(env, user);
   if (path === "/api/games" && method === "GET") return listGames(env, user);
   const gm = path.match(/^\/api\/games\/(\d+)$/);
   if (gm && method === "GET") return getGame(env, user, gm[1]);

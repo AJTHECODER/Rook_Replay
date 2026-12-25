@@ -2772,7 +2772,7 @@ async function startReview(g, opts = {}) {
   const useBook = (g.variant === 'standard' || g.variant === 'chess960') && g.startFen === STANDARD_FEN;
   const myGen = Math.random();
   const R = {
-    ...g, rules, positions: r.positions, history: r.history, outcome, idx: r.history.length,
+    ...g, rules, positions: r.positions, history: r.history, outcome, idx: g.at > 0 ? Math.min(g.at, r.history.length) : r.history.length,
     flipped: g.player === 'black', results: [], moves: [], targets: [], captured: [], lineSac: [], unreal: null, done: false, gen: myGen, progress: 0,
     useBook, pgn: pgnFor({ ...g, outcome, history: r.history, you: g.you || (me ? me.username : 'You') }),
     noteMap: Object.fromEntries((g.notes || []).map(n => [n.ply, n.text])),
@@ -2900,6 +2900,11 @@ async function startReview(g, opts = {}) {
   // Opened from the list of brilliant moves: go to the first one, unless the player is already looking around.
   const firstBrilliant = R.showBrilliant ? R.moves.findIndex((m, i) => m.cls === 'brilliant' && r.history[i].color === R.player) : -1;
   if (firstBrilliant >= 0 && R.idx === r.history.length) R.idx = firstBrilliant + 1;
+  // Opened where a lost game went wrong (Stats): now Stockfish knows which of the player's last three moves up to there was the bad one.
+  if (R.at > 0 && R.idx === R.at) {
+    const bad = [1, 2, 3, 4, 5, 6].map(d => R.at - d).filter(i => i >= 0 && r.history[i] && r.history[i].color === R.player && ['mistake', 'miss', 'blunder'].includes(R.moves[i].cls));
+    if (bad.length) R.idx = bad.reduce((a, b) => R.moves[b].loss > R.moves[a].loss ? b : a) + 1;
+  }
   const lostBrilliant = R.showBrilliant && firstBrilliant < 0;
   if (headless) return finishBackgroundReview(R);
   render();
@@ -3259,7 +3264,8 @@ function gifHandoff(rv) {
   try { localStorage.setItem('cb-gif-review', JSON.stringify(data)); } catch (e) { flash('Could not pass the game to the GIF maker (storage is full or blocked).'); return; }
   location.href = '/gif?from=review';
 }
-async function openSavedGame(id, showBrilliant = false) {
+// at: the move to start at (how many half-moves have been played), instead of the end of the game.
+async function openSavedGame(id, showBrilliant = false, at = null) {
   try {
     const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
     if (!r.ok) { flash('Could not open that game.'); ensureEngine(); return; }
@@ -3269,7 +3275,7 @@ async function openSavedGame(id, showBrilliant = false) {
     let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
     startReview({ variant: VARIANTS[g.variant] ? g.variant : 'standard', startFen: g.start_fen, moves: g.moves, player: g.player_color, names: ex.names || null,
       preset: g.preset, tc: g.time_control || 'none', opening: g.opening, outcome: ending, you: g.username,
-      gameId: g.id, date: Number(g.created_at), mine: !!g.mine, notes: g.notes || [], share: g.share || null, name: g.name || null, extra: ex, showBrilliant: showBrilliant && !!g.mine });
+      gameId: g.id, date: Number(g.created_at), mine: !!g.mine, notes: g.notes || [], share: g.share || null, name: g.name || null, extra: ex, showBrilliant: showBrilliant && !!g.mine, at });
   } catch (e) { flash('Could not open that game.'); }
 }
 
@@ -3960,7 +3966,7 @@ function boot() {
       startGame('standard', 518, color, { tc: 'none', mode: 'engine', bot: 'coach' });
     }
   }
-  else if (q.get('review')) { if (q.get('win') === '1') winAfterReview = true; if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞 Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } const bril = q.get('show') === 'brilliant'; if (bril) flash('Finding your brilliant move. The review takes a moment.', false, 6000); openSavedGame(q.get('review'), bril); }
+  else if (q.get('review')) { if (q.get('win') === '1') winAfterReview = true; if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞 Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } const bril = q.get('show') === 'brilliant'; if (bril) flash('Finding your brilliant move. The review takes a moment.', false, 6000); openSavedGame(q.get('review'), bril, parseInt(q.get('at'), 10)); }
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
   else if (q.get('explore')) exploreDbGame(q.get('explore'));
   else if (q.get('lichess')) exploreLichessGame(q.get('lichess'), q.get('db'));

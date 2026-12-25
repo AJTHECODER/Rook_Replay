@@ -19,7 +19,8 @@ const DRILLS = {
 };
 const BEST_KEY = 'cb-vision-best';
 let best = {}; try { best = JSON.parse(localStorage.getItem(BEST_KEY) || '{}') || {}; } catch (e) {}
-let drill = 'hanging', R = null; // round: { pos, me, answer:Set, picked:Set, ask, done }
+const wanted = new URLSearchParams(location.search).get('drill'); // a link can pick the drill: /vision?drill=safe
+let drill = Object.hasOwn(DRILLS, wanted) ? wanted : 'hanging', R = null; // round: { pos, me, answer:Set, picked:Set, ask, done }
 let run = null; // { score, ends, timer, streak }
 let loggedIn = false;
 const ROLE = { pawn: 'pawn', knight: 'knight', bishop: 'bishop', rook: 'rook', queen: 'queen', king: 'king' };
