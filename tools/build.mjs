@@ -98,6 +98,7 @@ await page('coords.js', 'coords.html', 'coords.html');
 await page('analysis.js', 'analysis.html', 'analysis.html');
 await page('repertoire.js', 'repertoire.html', 'repertoire.html');
 await page('play.js', 'play.html', 'play.html');
+await page('rivals.js', 'rivals.html', 'rivals.html');
 await page('tournaments.js', 'tournaments.html', 'tournaments.html');
 await page('holiday.js', 'holiday.html', 'holiday.html');
 await page('rooms.js', 'rooms.html', 'rooms.html');

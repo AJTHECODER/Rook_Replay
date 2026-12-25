@@ -26,6 +26,7 @@ import { closeSeasons, clubPoints, ensureLeagueTables, leagueOf, leaguePage } fr
 import { PUZZLE_ID, ensurePlayerPuzzles, playerPuzzles } from './player-puzzles.js';
 import { BURST, BURST_TIME, IN_A_GAME, PAUSE, REACTIONS } from './reactions.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
+import { rivalry } from './rivals-core.js';
 import { b64u, encryptPush, goodKeys } from './web-push.js';
 import { nameProblem, roomTextProblem, tourNameProblem } from './text-check.js';
 import { usualStart } from './brilliant-count.js';
@@ -546,6 +547,31 @@ async function friendChallengeEnd(request, env, user) {
   await cancelChallenges(env, 'game_id = ?2 AND from_id = ?3', id, user.id);
   await env.DB.prepare('UPDATE friend_challenges SET declined_at = ? WHERE game_id = ? AND to_id = ? AND declined_at IS NULL').bind(now(), id, user.id).run();
   return json({ ok: true, ...(await friendsData(env, user)) });
+}
+// ------------------------------------------------------------ rivals: two friends' games against each other (/rivals)
+// Only for two players who are friends right now. Everyone else gets the same answer, whether they were removed or blocked,
+// or the account is gone or never existed. Friends again later: their games are still there, so the score is too.
+async function rival(env, user, name) {
+  await ensureSocialTables(env);
+  await ensureExtraTables(env);
+  const other = await playerByName(env, String(name || '').trim().slice(0, 40));
+  if (!other || other.id === user.id || (await relationTo(env, user.id, other.id)) !== 'friend') return json({ error: 'This page is for you and someone in your friends list.', gone: true }, 403);
+  // The same games as in Stats: finished ones in which both players moved.
+  const [{ results }, now] = await Promise.all([
+    env.DB.prepare(`SELECT id, white_id = ?1 AS white, result, termination, length(moves) - length(replace(moves, ' ', '')) + 1 AS plies, updated_at AS t FROM online_games
+      WHERE ((white_id = ?1 AND black_id = ?2) OR (white_id = ?2 AND black_id = ?1)) AND status = 'finished' AND instr(moves, ' ') > 0 ORDER BY updated_at, created_at`).bind(user.id, other.id).all(),
+    friendGames(env, user.id),
+  ]);
+  const score = rivalry(results.map(g => ({ ...g, white: !!g.white }))), best = score.best;
+  if (best) {
+    const [g, copy] = await Promise.all([
+      env.DB.prepare('SELECT moves, start_fen FROM online_games WHERE id = ?').bind(best.id).first(),
+      env.DB.prepare("SELECT id FROM games WHERE user_id = ? AND CASE WHEN json_valid(extra) THEN json_extract(extra, '$.online') END = ? LIMIT 1").bind(user.id, best.id).first(),
+    ]);
+    Object.assign(best, { moves: g.moves, startFen: g.start_fen, saved: copy ? copy.id : null });
+  }
+  const between = list => list.find(g => g.name === other.username) || null, on = between(now.playing);
+  return json({ name: other.username, ...score, playing: on && on.id, challenge: between(now.challenges) });
 }
 async function challengeOf(env, gameId) {
   await ensureSocialTables(env);
@@ -4402,6 +4428,7 @@ async function handleApi(request, env, path, ctx) {
   if (path === '/api/friends' && method === 'GET') return json(await friendsData(env, user));
   if (path === '/api/friends' && method === 'POST') return friendsAction(request, env, user);
   if (path === '/api/watching' && (method === 'GET' || method === 'POST')) return watchSetting(request, env, user);
+  if (path === '/api/friends/rival' && method === 'GET') return rival(env, user, new URL(request.url).searchParams.get('u'));
   if (path === '/api/friends/news' && method === 'GET') return json(await friendNews(env, user.id));
   if (path === '/api/friends/challenge' && method === 'POST') {
     const res = await friendChallenge(request, env, user), j = res.ok ? await res.clone().json() : {};
@@ -5319,7 +5346,7 @@ async function handle(request, env, ctx) {
     }
     // Open to visitors too: they are asked to log in when they join.
     if (clean === '/holiday' && env.DB) return await currentUser(request, env) ? page(env, request, '/holiday') : publicPage(await page(env, request, '/holiday'), url.origin);
-    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/other' || clean === '/login' || clean === '/admin' || clean === '/admin/puzzle' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/two-players' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/traps' || clean === '/mates' || clean === '/won-game' || clean === '/puzzle-maker' || clean === '/story' || clean === '/quests' || clean === '/legends' || clean === '/games/guess' || clean === '/find-my-elo' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/clubs' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/other' || clean === '/login' || clean === '/admin' || clean === '/admin/puzzle' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/two-players' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/rivals' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/traps' || clean === '/mates' || clean === '/won-game' || clean === '/puzzle-maker' || clean === '/story' || clean === '/quests' || clean === '/legends' || clean === '/games/guess' || clean === '/find-my-elo' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/clubs' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -5369,6 +5396,7 @@ async function handle(request, env, ctx) {
     if (clean === '/profile') return page(env, request, '/profile');
     if (clean === '/settings') return page(env, request, '/settings');
     if (clean === '/friends') return page(env, request, '/friends');
+    if (clean === '/rivals') return page(env, request, '/rivals');
     if (clean === '/coords') return page(env, request, '/coords');
     if (clean === '/vision') return page(env, request, '/vision');
     if (clean === '/coach') return page(env, request, '/coach');
