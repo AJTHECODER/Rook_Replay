@@ -1747,10 +1747,10 @@ function startGame(variant, id, color, opts = {}) {
   if (review) exitReview(true);
   stopEngines();
   thinking = false;
-  let startFen = variant === 'standard' || variant === 'chess960' ? chess960Fen(id) : VARIANTS[variant].c960 ? variant960Fen(variant, id) : variantStartFen(variant);
+  let startFen = opts.fen || (variant === 'standard' || variant === 'chess960' ? chess960Fen(id) : VARIANTS[variant].c960 ? variant960Fen(variant, id) : variantStartFen(variant)); // opts.fen: a custom position (already checked by customFen)
   const odds = variant === 'standard' && opts.mode !== 'human' && ODDS[opts.odds] && opts.odds !== 'none' ? opts.odds : 'none';
   if (odds !== 'none') startFen = oddsFen(odds, color === 'white' ? 'black' : 'white');
-  if (opts.fen) startFen = opts.fen; // a custom position (already checked by customFen)
+  if (opts.fen) startFen = opts.fen;
   const tc = TIME_CONTROLS[opts.tc] ? opts.tc : 'none';
   const base = TIME_CONTROLS[tc].base;
   Object.assign(state, {

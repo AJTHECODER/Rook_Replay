@@ -124,3 +124,18 @@ for (const lang of ['hi', 'ta', 'de', 'it']) test(`it is translated (${lang})`, 
   await play(page, ['f1c4', 'g8f6', 'h5f7']);
   await expect(page.locator('#fix-note')).toContainText(say('You fixed it!') + ' ' + say('This time you won.'));
 });
+
+test('a lost game against a friend goes on against a bot, also in Chess960 and as Black', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/board'); await ready(page);
+  const key = 'fix-friend-game', fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const moves = ['e2e4', 'e7e5', 'g1f3', 'd8h4', 'f3h4', 'b8c6', 'h4f3', 'g8f6', 'b1c3', 'f8b4'];
+  const { id } = await (await page.request.post('/api/games', { data: { key, variant: 'chess960', pos_id: 518, start_fen: fen, moves, player_color: 'black', result: 'loss', termination: 'Resignation', extra: '{}' } })).json();
+  await page.evaluate(([id, fen, moves]) => { window.__chessApp.startReview({ variant: 'chess960', startFen: fen, moves, player: 'black', preset: null, tc: 'none', outcome: { winner: 'white', termination: 'Resignation' }, names: { white: 'Friend', black: 'Me' }, gameId: id, mine: true, notes: [], extra: { online: 'x' } }); }, [id, fen, moves]);
+  await expect(page.locator('#rv-fix')).toContainText('It went wrong with 2… Qh4.', { timeout: 40_000 });
+  await page.locator('#rv-fix-go').click();
+  expect(await board(page)).toMatchObject({ moves: 0, player: 'black', preset: 'e1000', fix: { move: '2… Qh4' } });
+  await expect(page.locator('#pos-label')).toContainText('Unrated (fixing a lost game)');
+  await play(page, ['b8c6']);
+  await expect.poll(async () => (await board(page)).moves, { message: 'the bot answers' }).toBeGreaterThan(1);
+});
