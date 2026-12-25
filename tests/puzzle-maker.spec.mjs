@@ -5,6 +5,7 @@ const tool = (page, name) => page.getByRole('button', { name, exact: true }).cli
 const place = async (page, name, ...squares) => { await tool(page, name); for (const s of squares) await square(page, s).click(); };
 const check = page => page.getByRole('button', { name: 'Check my puzzle' }).click();
 const change = page => page.getByRole('button', { name: 'Change the board' }).click();
+const goal = (page, name) => page.getByRole('button', { name, exact: true }).click();
 const panel = page => page.locator('#panel');
 const PUZZLE = { title: 'Back row trouble', fen: '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', moves: ['a1a8'], goal: 'mate' };
 const make = async (page, more = {}) => (await post(page, '/api/player-puzzles', { ...PUZZLE, ...more })).id;
@@ -51,22 +52,57 @@ test('making a puzzle: two answers are refused, one is accepted, and a friend wi
   expect((await mine(page))[0]).toMatchObject({ tries: 1, solves: 1 });
 });
 
-test('the engine finds a win that is not mate, and says when nothing wins', async ({ page }) => {
+test('the goal can be to win material, and the engine says when a goal is not possible', async ({ page, friend }) => {
   test.slow();
-  await asGuest(page);
+  await newAccount(page);
   await page.goto('/puzzle-maker');
   await place(page, 'black queen', 'a8');
   await place(page, 'white knight', 'b5');
   await drag(page, 'e1', 'g1');
   await place(page, 'white pawn', 'f2', 'g2', 'h2');
+  await expect(page.locator('#goal')).toHaveText('White plays first and has to give checkmate.');
+  await check(page);
+  await expect(panel(page)).toContainText('The engine found no checkmate for White here', { timeout: 30_000 });
+  await change(page);
+  await goal(page, 'win material');
+  await page.reload(); // the goal is kept with the board
+  await expect(page.getByRole('button', { name: 'win material' })).toHaveAttribute('aria-pressed', 'true');
   await check(page);
   await expect(panel(page)).toContainText('It works!', { timeout: 50_000 });
-  await expect(panel(page)).toContainText('White to play and win');
+  await expect(panel(page)).toContainText('White to play and win material');
   await expect(panel(page)).toContainText('1. Nc7+');
-  await change(page);
-  await place(page, 'white knight', 'b5');
+  await page.getByRole('button', { name: 'Get the link' }).click();
+  await friend.goto(await page.getByLabel('Link to your puzzle').inputValue());
+  await expect(friend.locator('.task')).toHaveText('White to play and win material');
+});
+
+test('the goal can be a stalemate, also for Black', async ({ page, friend }) => {
+  test.slow();
+  await newAccount(page);
+  // White gives the rook away, and has no move left when the king takes it.
+  await page.goto('/puzzle-maker');
+  await page.evaluate(() => localStorage.setItem('cb-puzzle-draft', JSON.stringify({ fen: '8/5k2/8/8/8/6Rp/5q1P/7K w - - 0 1', goal: 'stalemate', title: 'Save White', result: null })));
+  await page.reload();
   await check(page);
-  await expect(panel(page)).toContainText('White is losing here', { timeout: 30_000 });
+  await expect(panel(page)).toContainText('White to play and get a stalemate', { timeout: 60_000 });
+  await expect(panel(page)).toContainText('1. Rg7+ Kxg7');
+  await page.getByRole('button', { name: 'Get the link' }).click();
+  await friend.goto(await page.getByLabel('Link to your puzzle').inputValue());
+  await tap(friend, 'g3', 'g7');
+  await expect(friend.locator('#status')).toHaveText('🎉 You solved it!');
+
+  // Black leaves White's king without a move. Checkmate is the wrong answer here.
+  await page.getByRole('button', { name: 'Make another' }).click();
+  await page.evaluate(() => localStorage.setItem('cb-puzzle-draft', JSON.stringify({ fen: '8/8/8/8/8/2k5/7q/K7 w - - 0 1', goal: 'stalemate', title: '', result: null })));
+  await page.reload();
+  await goal(page, 'Black to…');
+  await check(page);
+  await expect(panel(page)).toContainText('It works!', { timeout: 60_000 });
+  await expect(panel(page)).toContainText('Black to play and get a stalemate');
+  await page.getByRole('button', { name: 'Get the link' }).click();
+  await friend.goto(await page.getByLabel('Link to your puzzle').inputValue());
+  await tap(friend, 'h2', 'b2');
+  await expect(friend.locator('#status')).toContainText('Not the best move');
 });
 
 test('mistakes on the board are explained in plain words', async ({ page }) => {
@@ -144,6 +180,9 @@ test('the server refuses bad puzzles and bad names, and only the maker can delet
   expect(await bad({ moves: 'a1a8' })).toBe(400);
   expect(await bad({ fen: 'nonsense' })).toBe(400);
   expect(await bad({ goal: 'x' })).toBe(400);
+  expect(await bad({ goal: 'stalemate' })).toBe(400);
+  expect(await bad({ goal: 'material' })).toBe(400); // nothing is won
+  expect(await bad({ goal: 'toString' })).toBe(400);
   expect(await bad({ title: 'f u c k' })).toBe(400);
   const id = await make(page);
   expect((await friend.request.delete('/api/player-puzzles/' + id)).status()).toBe(404);
