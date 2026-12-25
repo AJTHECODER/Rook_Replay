@@ -16,8 +16,6 @@ export default {
   'Games against bots and friends, and puzzles for fun.': 'Partien gegen Bots und Freunde, dazu Aufgaben zum Spaß.',
   'Start playing': 'Losspielen',
   'Other': 'Mehr',
-  'Your stats, settings, leaderboards and the GIF maker.': 'Deine Statistik, Einstellungen, Bestenlisten und der GIF-Maker.',
-  'Take a look': 'Ansehen',
   'Music': 'Musik',
   'Quieter': 'Leiser',
   'Louder': 'Lauter',
