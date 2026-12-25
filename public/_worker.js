@@ -4975,6 +4975,26 @@ var PARAMS = GRID.map(paramsFor);
 var validRecord = (r) => !!r && r.v === 1 && Array.isArray(r.ll) && r.ll.length === GRID.length && r.ll.every(Number.isFinite) && [r.n, r.lv, r.k].every(Number.isFinite);
 var counts = (record, termination) => validRecord(record) && record.k > 0 && (record.n >= MIN_MOVES || termination === "Checkmate");
 
+// ../src/weak-play.js
+var AIM = [[100, 100], [400, 420], [1e3, 1220], [1600, 2070], [2200, 2700]];
+var ECHO_AIM = [...AIM.slice(0, -1), [1900, 2385], [2200, 2460], [2800, 2900]];
+
+// ../src/past-self.js
+var PAST_MIN = 5;
+var PAST_PLIES = 30;
+var PAST_MIN_PLIES = 10;
+var PAST = {
+  start: { name: "When you started", bot: "You, when you started" },
+  half: { name: "Halfway", bot: "You, halfway to today" },
+  now: { name: "You today", bot: "You, today" }
+};
+function pastRanges(n) {
+  if (n < PAST_MIN) return [];
+  if (n < 2 * PAST_MIN) return [{ who: "now", from: 0, n }];
+  const first = Math.min(20, Math.floor(n / 2)), last = Math.min(30, n - first);
+  return [{ who: "start", from: 0, n: first }, ...n >= 80 ? [{ who: "half", from: Math.floor(n / 2) - 10, n: 20 }] : [], { who: "now", from: n - last, n: last }];
+}
+
 // ../src/traps-data.json
 var traps_data_default = [
   { id: "damiano", name: "The f-pawn trap", opening: "Damiano Defence", side: "white", fell: 73, idea: "Black protects a pawn with the wrong pawn, and you chase the king.", moves: "e2e4 e7e5 g1f3 f7f6 f3e5 f6e5 d1h5 e8e7 h5e5 e7f7 f1c4 d7d5 c4d5 f7g6", mistake: 5, steps: [[3, "You attack the pawn on e5."], [4, "Black protects it with the f-pawn. That is a weak move. It opens a road to Black\u2019s own king."], [5, "You take anyway and offer your knight. You want the f-pawn to leave, so that your queen can use that road."], [6, "Black takes the knight. It looks free, but now the line from h5 to the king on e8 is wide open."], [8, "Check. If Black blocks with the g-pawn, you take on e5 with check, and then the rook on h8."], [10, "You take a pawn with check. The king has to run again."], [12, "Your bishop joins in with another check. Black gives up a pawn to slow you down."], [14, "Every check brings a piece closer. That is why the king never gets time to hide."]], won: "You have three pawns for your knight, and Black\u2019s king stands in the open with no pieces to help it. You are winning.", dodge: "d8e7 e5f3", dodgeText: "Black attacks your knight and leaves it alone. Just step back. If the queen takes on e4, play Be2 and castle. She came out too early, and you will win time by chasing her.", also: { "10": ["e5d5"], d1: ["e5c4", "e5g4"] } },
@@ -5831,6 +5851,7 @@ var FEATURES = [
   { name: "Story mode", pages: ["/story"], table: "story", t: "updated_at", done: "player winning islands", plural: "players winning islands" },
   { name: "Daily quests", pages: ["/quests"], table: "quest_days", t: "t", where: "sticker IS NOT NULL", done: "chest opened", plural: "chests opened" },
   { name: "Play a legend", pages: ["/legends"] },
+  { name: "Play your past self", pages: ["/legends/you"], ...games(`extra LIKE '%"past":"%'`) },
   { name: "Find my Elo", pages: ["/find-my-elo"], ...games(`extra LIKE '%"find":{%'`) },
   { name: "Play a friend", pages: ["/play", "/play/*"], ...games(ONLINE) },
   { name: "Clubs", pages: ["/clubs", "/clubs/*", "/club/*"] },
@@ -6711,6 +6732,7 @@ function realResult(b) {
     return false;
   }
 }
+var STANDARD_START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w ";
 var normalStart = (b) => (b.variant === "standard" ? /^rnbqkbnr\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/RNBQKBNR w / : b.variant === "chess960" ? /^[nbrqk]{8}\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/[NBRQK]{8} w / : /./).test(b.start_fen);
 var NOT_REAL = '"unproven":true';
 var GAMES_A_DAY = 500;
@@ -7981,6 +8003,36 @@ async function findElo(env, user) {
   }
   const r = await userRating(env, user.id);
   return json({ games: games2.reverse(), rating: r.games ? { rating: r.rating, games: r.games, provisional: r.provisional } : null });
+}
+async function pastSelf(env, user) {
+  const own = `FROM games WHERE user_id = ? AND variant = 'standard' AND start_fen LIKE '${STANDARD_START}%' AND ply_count >= ${PAST_MIN_PLIES}`;
+  const field = (name) => `CASE WHEN json_valid(extra) THEN json_extract(extra, '$.${name}') END`;
+  const [{ n }, met] = await Promise.all([
+    env.DB.prepare(`SELECT COUNT(*) AS n ${own}`).bind(user.id).first(),
+    env.DB.prepare(`SELECT ${field("past")} AS who, result, COUNT(*) AS n FROM games WHERE user_id = ? AND extra LIKE '%"past":"%' GROUP BY 1, 2`).bind(user.id).all()
+  ]);
+  const ranges = pastRanges(n), games2 = {};
+  const rows = ranges.length ? await env.DB.batch(ranges.map((r) => env.DB.prepare(`SELECT moves, player_color AS color, result, preset, extra, created_at AS t ${own} ORDER BY created_at, id LIMIT ? OFFSET ?`).bind(user.id, r.n, r.from))) : [];
+  for (const m of met.results) if (PAST[m.who]) (games2[m.who] = games2[m.who] || { win: 0, draw: 0, loss: 0 })[m.result] = m.n;
+  return json({ games: n, met: games2, selves: ranges.map(({ who }, i) => {
+    const list = rows[i].results;
+    return { who, from: list[0].t, to: list[list.length - 1].t, games: list.map((g) => {
+      let ex = {};
+      try {
+        ex = JSON.parse(g.extra || "{}") || {};
+      } catch (e) {
+      }
+      const moves = g.moves.split(" ").slice(0, PAST_PLIES).join(" ");
+      return {
+        moves,
+        color: g.color,
+        result: g.result,
+        level: ex.past || ex.unproven ? null : botElo(g.preset),
+        aided: !!(ex.takebacks || ex.hints || ex.coach || ex.evalShown || ex.bf),
+        find: counts(ex.find, "") ? ex.find : void 0
+      };
+    }) };
+  }) });
 }
 var COACH_TABLE = "CREATE TABLE IF NOT EXISTS coaches (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)";
 async function getCoach(env, user) {
@@ -10630,6 +10682,7 @@ async function handleApi(request, env, path) {
   if (tr && (tr[2] ? method === "POST" : method === "GET")) return tourAction(request, env, user, tr[1], tr[2] || "view");
   if (path === "/api/coach" && method === "GET") return getCoach(env, user);
   if (path === "/api/find-elo" && method === "GET") return findElo(env, user);
+  if (path === "/api/past-self" && method === "GET") return pastSelf(env, user);
   if (path === "/api/ladder" && method === "GET") return json({ beaten: await ladderBeaten(env, user.id) });
   if (path === "/api/ladder/win" && method === "POST") return ladderWin(request, env, user);
   if (path === "/api/visitor" && method === "POST") return visitorAdopt(request, env, user);
@@ -10802,9 +10855,9 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
     { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
   );
 }
-var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|legend|lichess|practice|review|school|story|strength)=/;
+var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|legend|lichess|past|practice|review|school|story|strength)=/;
 var GUEST_COOKIE = "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure";
-var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/other", "/coach", "/ladder", "/find-my-elo", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/puzzle-maker", "/lessons", "/school", "/traps", "/mates", "/games/guess", "/story", "/quests", "/legends", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/two-players", "/analysis"]);
+var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/other", "/coach", "/ladder", "/find-my-elo", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/puzzle-maker", "/lessons", "/school", "/traps", "/mates", "/games/guess", "/story", "/quests", "/legends", "/legends/you", "/endgames", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/two-players", "/analysis"]);
 var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
 var VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path TEXT NOT NULL, ref TEXT, vid TEXT NOT NULL, member INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL)";
 async function logVisit(request, env, url) {
@@ -11582,7 +11635,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
       return u ? res : invitePage(res, env, id, url.origin);
     }
     if (clean === "/holiday" && env.DB) return await currentUser(request, env) ? page(env, request, "/holiday") : publicPage(await page(env, request, "/holiday"), url.origin);
-    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/other" || clean === "/login" || clean === "/admin" || clean === "/admin/puzzle" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/two-players" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/traps" || clean === "/mates" || clean === "/puzzle-maker" || clean === "/story" || clean === "/quests" || clean === "/legends" || clean === "/games/guess" || clean === "/find-my-elo" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/clubs" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/other" || clean === "/login" || clean === "/admin" || clean === "/admin/puzzle" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/two-players" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/traps" || clean === "/mates" || clean === "/puzzle-maker" || clean === "/story" || clean === "/quests" || clean === "/legends" || clean === "/legends/you" || clean === "/games/guess" || clean === "/find-my-elo" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/clubs" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return new Response("Not found", { status: 404 });
@@ -11635,6 +11688,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/story") return page(env, request, "/story");
     if (clean === "/quests") return page(env, request, "/quests");
     if (clean === "/legends") return page(env, request, "/legends");
+    if (clean === "/legends/you") return page(env, request, "/past-self");
     if (clean === "/games/guess") return page(env, request, "/guess");
     if (clean === "/find-my-elo") return page(env, request, "/find-my-elo");
     if (clean === "/opening-quiz") return page(env, request, "/quiz");

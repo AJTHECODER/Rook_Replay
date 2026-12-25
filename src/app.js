@@ -21,6 +21,8 @@ import { STORY, bossElo, easierBy, localStory, setLocalStory } from './story-dat
 import { boss } from './story-bosses.js';
 import { LEGENDS, LEVELS, BOOK_PLIES, legendBookMove, pickLegendMove, saveLegend } from './legends.js';
 import { legendPicture } from './legend-art.js';
+import { PAST, PAST_PLIES, loadPast, pastDates, pastMove } from './past-self.js';
+import { pastPicture } from './past-art.js';
 import { RUNGS, localLadder, setLocalLadder } from './ladder-data.js';
 import { SCAN, SKIP_MOVES, START_LEVELS, judgeMove, newRecord, addMove, averageLevel, validRecord, counts, estimate, aim, nextLevel, loadGames, addLocalGame } from './elo-find.js';
 import { COURSE } from './school-core.js';
@@ -638,8 +640,8 @@ let meUnknown = true;    // not known yet: still loading, or the page was opened
 
 // The game as it is kept in the browser (board-tabs.js). gid: which game it is, so two tabs can tell theirs apart.
 function boardGame() {
-  const { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, ratings } = state;
-  return { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, ratings };
+  const { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, past, find, bookOff, savedId, saveKey, saveFailed, endedAs, ratings } = state;
+  return { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, past, find, bookOff, savedId, saveKey, saveFailed, endedAs, ratings };
 }
 const save = () => keepBoard(boardGame());
 function load() {
@@ -671,6 +673,7 @@ function load() {
       school: s.school === true,
       story: STORY[s.story] ? s.story : null,
       legend: LEGENDS[s.legend] ? s.legend : null,
+      past: PAST[s.past] ? s.past : null,
       find: s.find && validRecord(s.find.rec) ? s.find : null,
       think: s.think === 'instant' ? 'instant' : 'human',
       ratings: s.ratings && typeof s.ratings === 'object' ? s.ratings : {},
@@ -849,6 +852,10 @@ function humanBookMove() {
 let legendBook = null;
 const loadLegendBook = () => fetch('/data/legend-openings.json').then(r => r.json()).then(j => (legendBook = j)).catch(() => null);
 
+// The moves of your past selves (past-self.js), from your own saved games.
+let pastSelves = null;
+const loadPastSelves = () => loadPast().then(j => (pastSelves = j), () => null);
+
 // ---------------------------------------------------------------- engine turns
 async function maybeEngineMove() {
   const { pos, outcome } = derived;
@@ -884,11 +891,13 @@ async function maybeEngineMove() {
     }
   }
   const legend = legendOn();
-  // Human openings: a move real players at this rating play here. A legend plays its own.
-  if (legend ? derived.history.length < BOOK_PLIES : humanBookApplies()) {
+  // Human openings: a move real players at this rating play here. A legend plays its own, and your past self what you played.
+  const past = pastOn() && derived.history.length < PAST_PLIES;
+  if (legend ? derived.history.length < BOOK_PLIES : past || humanBookApplies()) {
     const ply = state.moves.length, token = moveToken;
     if (legend ? !legendBook : !humanBook) { thinking = true; render(); await (legend ? loadLegendBook() : loadHumanBook()); thinking = false; }
-    const san = legend ? legendBookMove(legendBook, legend, derived.pos, derived.history.length) : humanBookMove();
+    if (past && !pastSelves) { thinking = true; render(); await loadPastSelves(); thinking = false; }
+    const san = legend ? legendBookMove(legendBook, legend, derived.pos, derived.history.length) : past && pastBookMove() || humanBookMove();
     const m = san && state.moves.length === ply && token === moveToken ? parseSan(derived.pos, san) : null;
     if (m) {
       thinking = true; render();
@@ -1427,7 +1436,7 @@ function computeDropTargets(role) {
 function myTurn() { return !review && !derived.outcome && !thinking && (human() || derived.pos.turn === state.player); }
 
 // ---------------------------------------------------------------- bot personalities
-const currentBot = () => (human() ? null : state.bot === 'coach' ? coachBot() : (state.bot && BOTS[state.bot]) || ladderBot() || storyBot() || legendBot() || echoBot());
+const currentBot = () => (human() ? null : state.bot === 'coach' ? coachBot() : (state.bot && BOTS[state.bot]) || ladderBot() || storyBot() || legendBot() || pastBot() || echoBot());
 // A ladder rung with its own name (not one of the personality bots): plays like the normal bot of that rating.
 const ladderBot = () => { const r = Number.isInteger(state.ladder) ? RUNGS[state.ladder] : null; return r && !r.bot ? { name: r.name, icon: r.icon, elo: r.elo, style: 'none', desc: r.desc } : null; };
 // A boss of story mode (/story). The strength is the game's own, because the player can ask for an easier game.
@@ -1436,12 +1445,17 @@ const storyBot = () => { const s = STORY[state.story]; return s ? { name: s.name
 // A bot in the style of a great player (/legends), at the level the player picked.
 const legendOn = () => (!human() && LEGENDS[state.legend] && state.variant === 'standard' ? state.legend : null);
 const legendBot = () => { const id = legendOn(), l = LEGENDS[id]; return l ? { name: l.bot, icon: `<span class="mini-av boss">${legendPicture(id, 24)}</span>`, elo: DIFFICULTY[state.preset].elo, style: 'none', desc: l.style } : null; };
+// You, some time ago (/legends/you): plays your own first moves, at the strength you had.
+const pastOn = () => (!human() && PAST[state.past] && state.variant === 'standard' ? state.past : null);
+const pastBot = () => { const id = pastOn(); return id ? { name: PAST[id].bot, icon: `<span class="mini-av boss">${pastPicture(id, 24)}</span>`, elo: DIFFICULTY[state.preset].elo, style: 'none', desc: 'Opens like you did, at your strength of that time.' } : null; };
+const pastSelfNow = () => { const id = pastOn(); return pastSelves && pastSelves.selves.find(s => s.who === id); };
+const pastBookMove = () => { const s = pastSelfNow(); return s ? pastMove(s.book, derived.pos, derived.history.length) : null; };
 const coachOption = () => `<option value="coach">🧑 Your coach${myCoach ? ': ' + escHtml(myCoach.name) + ' (' + myCoach.elo + ')' : ' (build one)'}</option>`;
 const botThink = () => { const b = currentBot(); return b && b.think ? b.think : state.think; };
 // ---- the choice of opponent in "New game"
 // A game that belongs to a page of its own (story mode, the ladder, the school, find my Elo): the same opponent again is a choice too.
 const OWN = 'same';
-const ownGame = () => (human() ? null : STORY[state.story] ? 'Story mode' : Number.isInteger(state.ladder) ? 'Bot ladder' : state.school && BOTS[state.bot] ? 'Chess school' : state.find ? 'Find my Elo' : null);
+const ownGame = () => (human() ? null : STORY[state.story] ? 'Story mode' : Number.isInteger(state.ladder) ? 'Bot ladder' : state.school && BOTS[state.bot] ? 'Chess school' : state.find ? 'Find my Elo' : pastOn() ? 'Past self' : null);
 const pickedLegend = () => { const id = $('bot').value.replace('legend:', ''); return $('mode').value === 'engine' && $('bot').value === 'legend:' + id && LEGENDS[id] ? id : null; };
 const pickedOwn = () => ($('mode').value === 'engine' && $('bot').value === OWN ? ownGame() : null);
 const opponentNow = () => (ownGame() ? OWN : legendOn() ? 'legend:' + legendOn() : state.bot && (BOTS[state.bot] || state.bot === 'coach') ? state.bot : '');
@@ -1719,7 +1733,7 @@ function startGame(variant, id, color, opts = {}) {
   Object.assign(state, {
     gid: newSaveKey(), variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
-    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveKey: null, saveFailed: false, endedAs: null, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) && !opts.find || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, legend: LEGENDS[opts.legend] ? opts.legend : null, find: opts.find || null, evalUsed: false,
+    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveKey: null, saveFailed: false, endedAs: null, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) && !opts.find || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, legend: LEGENDS[opts.legend] ? opts.legend : null, past: PAST[opts.past] ? opts.past : null, find: opts.find || null, evalUsed: false,
     showEval: opts.mode === 'human' ? state.showEval : false, // hidden at the start of every game against the bots
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds, bot: opts.bot || null,
     bf: opts.bf ? { level: opts.bf, peeks: BF_LEVELS[opts.bf].peeks, recorded: false } : null,
@@ -1772,7 +1786,8 @@ function newGame() {
     if (STORY[state.story]) startStory(state.story, easierBy(state.story, DIFFICULTY[state.preset].elo), opts);
     else if (Number.isInteger(state.ladder)) startLadder(state.ladder, opts);
     else if (state.school) startSchool(COURSE.findIndex(k => k.bot === state.bot), opts);
-    else startFind(state.find.rec.start, { color });
+    else if (state.find) startFind(state.find.rec.start, { color });
+    else startPast(state.past, opts);
     return;
   }
   if (mode === 'engine' && !opening && $('bot').value === 'coach' && !myCoach) { location.href = '/coach'; return; }
@@ -1949,19 +1964,20 @@ async function copyPgn() {
 
 // A game counts for your CheckBlitz rating when it's a fair game against a Stockfish level.
 function ratedGame() {
-  return !human() && !state.find && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed && !state.coached && !state.evalUsed &&
+  return !human() && !state.find && !pastOn() && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed && !state.coached && !state.evalUsed &&
     (state.preset === 'max' || !!DIFFICULTY[state.preset]) &&
     ((state.variant === 'standard' && state.startFen === STANDARD_FEN) || state.variant === 'chess960');
 }
 // Fair games in any variant count for that variant's own rating.
 function variantRatedGame() {
-  return !human() && !state.find && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed && !state.coached && !state.evalUsed &&
+  return !human() && !state.find && !pastOn() && !state.opening && (!state.odds || state.odds === 'none') && !state.takebacks && !state.hintsUsed && !state.coached && !state.evalUsed &&
     (state.preset === 'max' || !!DIFFICULTY[state.preset]) &&
     (state.variant !== 'standard' || state.startFen === STANDARD_FEN); // not from a set-up position
 }
 function unratedReason() {
   if (human() || review) return null;
   if (state.find) return 'finding your Elo';
+  if (pastOn()) return 'playing your past self';
   if (state.opening) return 'opening practice';
   if (state.odds && state.odds !== 'none') return 'odds game';
   if (state.variant === 'standard' && state.startFen !== STANDARD_FEN) return 'custom position';
@@ -2091,7 +2107,7 @@ async function saveGameToServer() {
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op ? op.name : null, pgn: pgnText(),
-    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, find: state.find ? state.find.rec : undefined, bf: state.bf ? state.bf.level : undefined }),
+    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, past: pastOn() || undefined, find: state.find ? state.find.rec : undefined, bf: state.bf ? state.bf.level : undefined }),
   });
   let body = gameNow();
   sending.add(key);
@@ -2195,7 +2211,7 @@ function openExplorer(g) {
   Object.assign(state, {
     gid: newSaveKey(), variant: g.variant, posId: g.variant === 'chess960' ? -1 : 518, startFen: g.startFen, moves: [], player: 'white', flipped: false,
     tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: true, savedId: null, saveKey: null, saveFailed: false, endedAs: null, mode: 'explore', customOpening: null,
-    bf: null, odds: 'none', bot: null, ladder: null, school: false, story: null, legend: null, find: null,
+    bf: null, odds: 'none', bot: null, ladder: null, school: false, story: null, legend: null, past: null, find: null,
     explore: { names: g.names, event: g.event || '', date: g.date || null, result: g.result || null, game: g.moves.slice(), notes: (g.notes || []).slice(), intro: g.intro || '', line: g.moves.slice(), idx: 0 },
   });
   gameNo++; coachPending = null; $('coach').hidden = true;
@@ -2934,10 +2950,11 @@ function renderLadderNote() {
   const el = $('ladder-note'); if (!el) return;
   el.classList.remove('story');
   const i = state.ladder;
-  const show = (Number.isInteger(i) || state.school && !!BOTS[state.bot] || !!STORY[state.story] || !!legendOn() || !!state.find) && !human() && !review && !exploring();
+  const show = (Number.isInteger(i) || state.school && !!BOTS[state.bot] || !!STORY[state.story] || !!legendOn() || !!pastOn() || !!state.find) && !human() && !review && !exploring();
   el.hidden = !show; if (!show) return;
   if (STORY[state.story]) return renderStoryNote(el);
   if (legendOn()) return renderLegendNote(el);
+  if (pastOn()) return renderPastNote(el);
   if (state.find) return renderFindNote(el);
   if (!Number.isInteger(i)) return renderSchoolNote(el);
   const r = RUNGS[i], next = RUNGS[i + 1];
@@ -3003,6 +3020,27 @@ function startLegend(id, level, { color = randomSide(), ...opts } = {}) {
   state.preset = 'e' + level;
   saveLegend(id, level); loadLegendBook();
   startGame('standard', 518, color, { tc: 'none', ...opts, mode: 'engine', legend: id });
+}
+// And for a game against your past self: which one it is, and after the game another go or another time.
+function renderPastNote(el) {
+  const id = pastOn(), s = pastSelfNow(), o = derived.outcome, won = !!o && o.winner === state.player;
+  const next = pastSelves && pastSelves.selves[pastSelves.selves.findIndex(x => x.who === id) + 1];
+  const says = !o ? 'Opens like you did, at about the strength you had. What would you do differently?'
+    : won ? (id === 'now' ? 'You beat yourself!' : 'You beat your old self. That is progress!') : o.winner ? 'Your past self wins this one.' : 'A draw. You know each other too well.';
+  const then = !o ? '' : `<a href="/board?past=${id}">Play again →</a>${won && next && next.who !== id ? `<a href="/board?past=${next.who}">Now try: ${PAST[next.who].name.toLowerCase()}</a>` : ''}<a href="/legends/you">All your past selves</a>`;
+  const html = `${pastPicture(id, 52)}<div><b>${PAST[id].bot} · level ${DIFFICULTY[state.preset].elo}</b><br>${s && !o ? `From ${s.games.length} of your games, ${pastDates(s.from, s.to)}. ` : ''}${says}${then ? `<div class="then">${then}</div>` : ''}</div>`;
+  el.classList.toggle('win', won); el.classList.add('story');
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+}
+async function startPast(id, { color = randomSide(), ...opts } = {}) {
+  const j = await loadPastSelves(), s = j && j.selves.find(x => x.who === id); // again for every game: the last one counts too
+  if (!s) {
+    if (j) { location.href = '/legends/you'; return; } // logged out, or not enough games yet
+    flash('Your games could not be loaded. Check your internet connection and try again.'); ensureEngine(); if (engineIsReady()) kick();
+    return;
+  }
+  state.preset = 'e' + s.level;
+  startGame('standard', 518, color, { tc: 'none', ...opts, mode: 'engine', past: id });
 }
 // Without an account the browser counts the islands; with one, the server does, from the saved games.
 function storyOnEnd() {
@@ -3202,13 +3240,14 @@ async function startPracticeFromDb(index, side) {
 // Who was beaten, from what a saved game remembers (its extra field) or the game on the board.
 function beatenName(preset, ex = {}) {
   if (ex.find) return `Echo${DIFFICULTY[preset] ? ` (${DIFFICULTY[preset].elo})` : ''}`;
+  if (PAST[ex.past]) return `my past self${DIFFICULTY[preset] ? ` (${DIFFICULTY[preset].elo})` : ''}`;
   if (ex.opponent) return 'a friend'; // a picture can go anywhere, so it doesn't name the other player
   const rung = Number.isInteger(ex.ladder) ? RUNGS[ex.ladder] : null;
   const elo = DIFFICULTY[preset] && preset !== 'max' ? ` (${DIFFICULTY[preset].elo})` : '';
   const name = ex.bot === 'coach' ? ex.coachName : BOTS[ex.bot] ? BOTS[ex.bot].name : rung && !rung.bot ? rung.name : STORY[ex.story] ? STORY[ex.story].name : LEGENDS[ex.legend] ? 'the ' + LEGENDS[ex.legend].bot : null;
   return name ? name + elo : preset === 'max' ? 'Stockfish Max' : elo ? 'Stockfish' + elo : 'Stockfish';
 }
-const gameExtra = () => ({ bot: state.bot, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, ladder: state.ladder, story: state.story, legend: state.legend, odds: state.odds, find: !!state.find });
+const gameExtra = () => ({ bot: state.bot, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, ladder: state.ladder, story: state.story, legend: state.legend, past: state.past, odds: state.odds, find: !!state.find });
 let lastWin = null; // the reviewed game on the board, so its accuracy is still there after closing the review
 let winAfterReview = false;
 const wonReview = rv => !!(rv && rv.done && rv.mine && (rv.gameId || !rv.names) && rv.outcome && rv.outcome.winner === rv.player);
@@ -3941,6 +3980,10 @@ function boot() {
     history.replaceState(null, '', '/board');
     const level = LEVELS.includes(+q.get('level')) ? +q.get('level') : 600;
     if (goOn(state.legend === q.get('legend') && state.preset === 'e' + level)) carryOn(); else startLegend(q.get('legend'), level);
+  }
+  else if (PAST[q.get('past')]) {
+    history.replaceState(null, '', '/board');
+    if (goOn(state.past === q.get('past'))) carryOn(); else startPast(q.get('past'));
   }
   else if (START_LEVELS.includes(+q.get('findelo')) || q.get('findelo') === 'next') {
     history.replaceState(null, '', '/board');
