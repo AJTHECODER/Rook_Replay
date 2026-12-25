@@ -155,6 +155,7 @@ export default {
   'Puzzle Survival': 'Sopravvivenza',
   'Puzzle battle': 'Duello di problemi',
   'Daily puzzle': 'Problema del giorno',
+  'Win the won game': 'Vinci la partita vinta',
 
   // Other list
   'Stats, leaderboards and chess tools · CheckBlitz': 'Statistiche, classifiche e strumenti per gli scacchi · CheckBlitz',

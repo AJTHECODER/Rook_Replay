@@ -1,0 +1,219 @@
+// Win the won game (/won-game): every day the same winning position for everybody, to be played to checkmate against
+// Stockfish. When the win slips away, the page shows which move did it and what was better.
+// Nothing here is saved as a game, so it never touches ratings, badges or the count of brilliant moves.
+import { normalizeMove } from 'chessops/chess';
+import { makeSan } from 'chessops/san';
+import { parseUci } from 'chessops/util';
+import { Board } from './school-board.js';
+import { pieceImg } from './style.js';
+import { winPct } from './review.js';
+import { dayKey, addDays } from './daily.js';
+import { countUse } from './count-use.js';
+import { wonGameOf, weekday, setup, keyOf, ending, aheadText } from './won-core.js';
+
+const $ = id => document.getElementById(id);
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], WEEK = 7;
+const REPLY = 250000, LOOK = 700000; // positions Stockfish looks at: for its own move, and to find what was better
+const GONE = 60; // the win is gone when Stockfish sees less than this for the player (in hundredths of a pawn), twice in a row
+
+// ---------------------------------------------------------------- Stockfish
+// It gets a fixed number of positions to look at, not a time, so that everyone meets the same defender on any device.
+const engine = {
+  w: null, waiting: null, queue: Promise.resolve(),
+  start() {
+    this.w = new Worker('/engine/stockfish-19-lite-single.js');
+    this.w.onerror = () => this.fail();
+    this.w.onmessage = e => {
+      const l = String(e.data), x = this.waiting; if (!x) return;
+      const m = l.match(/ score (cp|mate) (-?\d+) (?!lowerbound|upperbound)/); if (m) x.cp = m[1] === 'cp' ? +m[2] : m[2] > 0 ? 10000 - m[2] : -10000 - m[2];
+      if (l.startsWith('bestmove')) { this.waiting = null; clearTimeout(x.timer); x.ok({ move: l.split(' ')[1], cp: x.cp }); }
+    };
+    this.w.postMessage('uci');
+  },
+  fail() { const x = this.waiting; this.waiting = null; if (this.w) this.w.terminate(); this.w = null; if (x) { clearTimeout(x.timer); x.no(new Error('Stockfish stopped')); } },
+  // The best move after these moves, and its score for the side to move.
+  ask(fen, moves, nodes) {
+    const run = () => new Promise((ok, no) => {
+      if (!this.w) this.start();
+      this.waiting = { ok, no, cp: 0, timer: setTimeout(() => this.fail(), 60000) }; // the first time it also has to load
+      this.w.postMessage('ucinewgame'); this.w.postMessage(`position fen ${fen}${moves.length ? ' moves ' + moves.join(' ') : ''}`); this.w.postMessage(`go nodes ${nodes}`);
+    });
+    const p = this.queue.then(run, run); this.queue = p.catch(() => {}); return p;
+  },
+};
+
+// ---------------------------------------------------------------- what a player has done
+// P[day]: { tries, won (which try, 0: not yet), moves (the shortest win), line (that win), now: { moves, cps }, sent }
+const LOCAL = 'cb-won-game', today = dayKey(), week = Array.from({ length: WEEK }, (_, i) => addDays(today, i - WEEK + 1));
+let P = {}, guest = true, crowd = null;
+try { const x = JSON.parse(localStorage.getItem(LOCAL) || '{}'); for (const d of week) if (x && x[d] && x[d].tries >= 0) P[d] = x[d]; } catch (e) {}
+const mine = d => P[d] || (P[d] = { tries: 0, won: 0, moves: 0, line: null, now: null, sent: true });
+const keep = () => { try { localStorage.setItem(LOCAL, JSON.stringify(P)); } catch (e) {} };
+async function api(d, body) {
+  const r = await fetch('/api/won-game?day=' + d, { credentials: 'same-origin', ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+  if (r.status === 401) return null;
+  if (!r.ok) throw new Error('not saved');
+  return r.json();
+}
+// The server's days and the ones in this browser: the most tries, the earliest win and the shortest one count.
+function take(j) {
+  if (!j) return;
+  guest = false; if (j.day === D) crowd = j.crowd;
+  for (const s of j.days) if (week.includes(s.day)) {
+    const m = mine(s.day); m.tries = Math.max(m.tries, s.tries);
+    if (s.won) { m.won = m.won ? Math.min(m.won, s.won) : s.won; m.moves = m.moves ? Math.min(m.moves, s.moves) : s.moves; }
+  }
+}
+// A result that couldn't be sent (no internet, no account yet) goes the next time the page opens.
+async function send(d) {
+  const m = mine(d); m.sent = false; keep();
+  try { const j = await api(d, { tries: m.tries, won: m.won, line: m.line || [] }); if (j) { m.sent = true; take(j); keep(); crowdText(); } } catch (e) {}
+}
+
+// ---------------------------------------------------------------- the game
+// T: the try that is being played. moves: like "e2e4"; sans; cps: how good each of the player's moves was, for the player.
+let D = today, T = null, pos, start, me, seen, bd, turn = 0, promo = null, sure = false;
+const side = c => (c === 'white' ? 'White' : 'Black');
+const status = (text, kind = '') => { $('st').textContent = text; $('st').className = kind; };
+const later = ms => new Promise(ok => setTimeout(ok, ms));
+const number = i => { const n = start.fullmoves + Math.floor((i + (me === 'black' ? 1 : 0)) / 2); return `${n}${(i % 2 === 0) === (me === 'white') ? '.' : '…'}`; };
+
+function push(u) {
+  const m = normalizeMove(pos, parseUci(u)), san = makeSan(pos, m);
+  pos.play(m); seen.set(keyOf(pos), (seen.get(keyOf(pos)) || 0) + 1);
+  T.moves.push(u); T.sans.push(san);
+}
+function put(moves, cps) {
+  turn++; promo = null; sure = false;
+  pos = start.clone(); seen = new Map([[keyOf(pos), 1]]); T = { moves: [], sans: [], cps: cps.slice(), end: null };
+  for (const u of moves) push(u);
+  bd.set(pos, me === 'black'); show();
+}
+function show() {
+  const last = T.moves[T.moves.length - 1]; bd.S.pos = pos; bd.S.last = last ? [last.slice(0, 2), last.slice(2, 4)] : [];
+  bd.S.live = !T.end && pos.turn === me && !promo; bd.draw(); bd.arrows([]);
+  $('moves').innerHTML = T.sans.map((s, i) => `${i % 2 === 0 || i === 0 ? `<i>${number(i)}</i> ` : ''}${s}`).join(' '); $('moves').scrollTop = 1e6;
+  $('promo').hidden = !promo;
+  if (promo) $('promo').innerHTML = `<h2>Turn the pawn into a</h2><div class="promo">${['queen', 'rook', 'bishop', 'knight'].map(r => `<button data-promo="${r === 'knight' ? 'n' : r[0]}" aria-label="${r}"><img alt="" src="${pieceImg(me, r)}"></button>`).join('')}</div><button data-a="unpromo">Cancel</button>`;
+}
+const say = (...texts) => { $('say').replaceChildren(...texts.filter(Boolean).map((t, i) => Object.assign(document.createElement('p'), { textContent: t, className: i ? 'muted' : '' }))); };
+const buttons = list => { $('btns').innerHTML = list.filter(Boolean).map(([k, name, first]) => k.startsWith('/') ? `<a class="btn" href="${k}">${name}</a>` : `<button data-a="${k}" class="${first ? 'primary' : ''}">${name}</button>`).join(''); };
+
+function open(d) {
+  D = d; crowd = null; const g = wonGameOf(d), m = mine(d); start = setup(g.fen); me = start.turn;
+  $('day').textContent = d === today ? 'Today' : DAYS[weekday(d)];
+  put(m.now ? m.now.moves : [], m.now ? m.now.cps : []);
+  if (T.moves.length) goal();
+  chips(); ready(); if (pos.turn !== me) answer(); // the page was closed before Stockfish's move
+}
+function chips() {
+  $('week').innerHTML = week.map(d => { const m = P[d] || {}, name = DAYS[weekday(d)]; return `<button data-day="${d}" class="${d === D ? 'on ' : ''}${m.won ? 'ok' : m.tries ? 'try' : ''}" aria-label="${d === today ? 'Today' : name}${m.won ? ', won' : m.tries ? ', not won yet' : ''}"${d === D ? ' aria-current="true"' : ''}><b>${m.won ? '✓' : m.tries ? '–' : ''}</b>${name.slice(0, 3)}</button>`; }).join('');
+}
+const goal = () => say('Finish it with checkmate.', 'Take your time, there is no clock.');
+function ready() {
+  const m = mine(D);
+  status(pos.turn === me ? `Your move. You are ${side(me)}.` : 'Stockfish is thinking…');
+  if (!T.moves.length) say(`${aheadText(start, me)}, and this game is won. Finish it with checkmate.`, m.won ? `You won this one on try ${m.won}, in ${m.moves} moves.` : m.tries ? `Try ${m.tries + 1}.` : 'Stockfish defends as well as it can. Everyone gets the same position.');
+  buttons([T.moves.length > 0 && ['restart', 'Start again'], m.tries > 0 && ['hint', 'Hint']]);
+}
+
+async function moved(u) {
+  const p = pos.board.get(parseUci(u).from);
+  if (p.role === 'pawn' && u.length === 5 && !(promo && promo.sure)) { promo = { u: u.slice(0, 4) }; show(); return; }
+  promo = null; sure = false; if (!T.moves.length) goal();
+  push(u); store(); show(); await answer();
+}
+function store() { mine(D).now = T.end ? null : { moves: T.moves, cps: T.cps }; keep(); }
+async function answer() {
+  const my = turn, over = ending(pos, me, seen);
+  if (over) { T.cps.push(over.won ? 10000 : 0); return finish(over); }
+  ready(); const t = performance.now(); let r;
+  try { r = await engine.ask(wonGameOf(D).fen, T.moves, REPLY); } catch (e) {
+    if (my === turn) { status('Stockfish didn’t answer.', 'bad'); buttons([['again', 'Ask it again', 1]]); } return;
+  }
+  await later(Math.max(0, 550 - (performance.now() - t))); if (my !== turn) return;
+  T.cps.push(-r.cp); push(r.move);
+  const end = ending(pos, me, seen), n = T.cps.length;
+  if (end) { show(); return finish(end); }
+  if (n > 1 && T.cps[n - 1] < GONE && T.cps[n - 2] < GONE) { show(); return finish({ won: false, why: 'gone' }); }
+  store(); show(); ready();
+}
+
+// ---------------------------------------------------------------- the end of a try
+const WHY = {
+  checkmate: 'Stockfish checkmated you.', stalemate: 'Stalemate: a draw. The king has no move, but it isn’t in check.', material: 'A draw: there aren’t enough pieces left for checkmate.',
+  repetition: 'A draw: the same position came up three times.', fifty: 'A draw: 50 moves without a capture or a pawn move.', gone: 'The win is gone. Stockfish can hold this now.',
+};
+// The player's move that cost the most, if one cost a lot: { i: its place in T.moves, k: which of the player's moves }.
+// In a game that was won all the same, only one that nearly spoiled it.
+function slip() {
+  let worst = null;
+  T.cps.forEach((cp, k) => { if (T.end.won && cp > 200) return; const drop = winPct({ type: 'cp', value: k ? T.cps[k - 1] : 400 }) - winPct({ type: 'cp', value: cp }); if (drop > (worst ? worst.drop : 12)) worst = { drop, k, i: k * 2 }; });
+  return worst;
+}
+async function finish(end) {
+  T.end = end; const m = mine(D), my = turn, first = !m.tries && !m.won; m.tries++;
+  const n = (T.moves.length + 1) >> 1, par = wonGameOf(D).length, bad = slip();
+  if (end.won) { if (!m.won) m.won = m.tries; if (!m.moves || n < m.moves) { m.moves = n; m.line = T.moves.slice(); } }
+  store(); show(); chips();
+  status(end.won ? 'Checkmate. You won the won game!' : WHY[end.why], end.won ? 'good' : 'bad');
+  const well = end.won ? `${n} moves, ${m.tries === 1 ? 'on your first try' : `on try ${m.tries}`}. ${n <= par ? `Stockfish needed ${par} itself.` : `Stockfish can do it in ${par}.`}` : '';
+  const choices = back => buttons([back && ['back', `Try again from move ${parseInt(number(back.i), 10)}`, 1], ['restart', 'Start again', !back && !end.won], ['review', 'Review the game']]);
+  say(well || 'Looking for the move that let it slip…'); choices(null); T.bad = null;
+  if (end.won && guest && first) countUse('guest-won-game');
+  send(D);
+  if (!bad) { if (!end.won) say('Be patient: swap pieces when you are ahead, and keep your king safe.'); return; }
+  // What was better there?
+  let better = ''; const before = start.clone(); for (const u of T.moves.slice(0, bad.i)) before.play(normalizeMove(before, parseUci(u)));
+  try { const r = await engine.ask(wonGameOf(D).fen, T.moves.slice(0, bad.i), LOOK); if (r.move !== T.moves[bad.i]) better = makeSan(before, normalizeMove(before, parseUci(r.move))); } catch (e) {}
+  if (my !== turn) return;
+  const played = `${number(bad.i)} ${T.sans[bad.i]}`;
+  if (end.won) { say(well, `It nearly slipped with ${played}${better ? `. ${better} was safer` : ''}.`); return; }
+  T.bad = bad; say(`The win slipped with ${played}.${better ? ` ${better} kept it.` : ''}`); choices(bad);
+}
+// How everyone else did. Only once the player's own try is over, and only when there are a few players to talk about.
+function crowdText() {
+  const old = $('crowd'); old.hidden = !(T && T.end && crowd && crowd.players >= 3);
+  if (!old.hidden) old.textContent = `${crowd.players} players tried this one. ${crowd.won} won it, ${crowd.first} on the first try.`;
+}
+
+const ACT = {
+  restart() {
+    // Leaving a game that is still going counts as a try, so ask once.
+    if (!T.end && T.moves.length && !sure) { sure = true; say('Start again? This one then counts as a try.'); buttons([['restart', 'Yes, start again', 1], ['stay', 'Keep playing']]); return; }
+    const m = mine(D); if (!T.end && T.moves.length) { m.tries++; send(D); }
+    m.now = null; keep(); $('crowd').hidden = true; put([], []); chips(); ready();
+  },
+  stay() { sure = false; goal(); ready(); },
+  back() { const { i, k } = T.bad; $('crowd').hidden = true; put(T.moves.slice(0, i), T.cps.slice(0, k)); store(); ready(); say('Same position, one more chance. Take your time here.'); },
+  again: () => answer(),
+  unpromo() { promo = null; show(); },
+  async hint() {
+    const my = turn, n = T.moves.length; if (T.end || pos.turn !== me) return; status('Looking for a good move…');
+    try { const r = await engine.ask(wonGameOf(D).fen, T.moves, LOOK); if (my !== turn || n !== T.moves.length || T.end) return; bd.arrows([r.move]); status(`Hint: ${makeSan(pos, normalizeMove(pos, parseUci(r.move)))}`); } catch (e) { status('No hint this time.'); }
+  },
+  review() {
+    const s = c => (c === me ? 'You' : 'Stockfish'), result = T.end.won ? (me === 'white' ? '1-0' : '0-1') : T.end.why === 'checkmate' ? (me === 'white' ? '0-1' : '1-0') : T.end.why === 'gone' ? '*' : '1/2-1/2';
+    const text = T.sans.map((x, i) => `${(i % 2 === 0) === (me === 'white') || !i ? number(i).replace('…', '...') + ' ' : ''}${x}`).join(' ');
+    try { localStorage.setItem('rook-replay-import-pgn', `[Event "Win the won game"]\n[White "${s('white')}"]\n[Black "${s('black')}"]\n[Result "${result}"]\n[SetUp "1"]\n[FEN "${wonGameOf(D).fen}"]\n\n${text} ${result}\n`); } catch (e) { return; }
+    location.href = '/board?import=review';
+  },
+};
+document.querySelector('main').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.promo) { const u = promo.u + d.promo; promo.sure = true; moved(u); }
+  else if (d.day) { if (d.day !== D) { $('crowd').hidden = true; open(d.day); if (!guest) api(d.day).then(take, () => {}); } }
+  else if (d.a) ACT[d.a]();
+};
+
+bd = Board($('board'), { onMove: moved });
+open(D);
+(async () => {
+  try {
+    const j = await api(D); if (!j) return;
+    take(j); for (const d of week) if (P[d] && P[d].tries && !P[d].sent) await send(d);
+    keep(); chips(); if (!T.moves.length && !T.end) ready();
+  } catch (e) { /* no internet: go on with what the browser knows */ }
+})();
+// For the tests.
+window.__won = { act: ACT, engine, get now() { return { day: D, turn: pos.turn, me, moves: [...T.moves], cps: [...T.cps], end: T.end, bad: T.bad, mine: { ...mine(D) }, fen: wonGameOf(D).fen }; }, load(moves, cps) { put(moves, cps); store(); ready(); } };
