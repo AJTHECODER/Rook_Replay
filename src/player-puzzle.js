@@ -21,7 +21,7 @@ if (V) {
   const start = () => {
     $('after').hidden = true; $('help').hidden = false;
     ctl = mountPuzzle($('board'), { id: V.id, fen: V.fen, moves: V.moves }, {
-      solverFirst: true, drag: true, onStatus: (t, kind) => status(t.replace(/^(White|Black) to play\. /, ''), kind),
+      solverFirst: true, drag: true, goal: V.goal, onStatus: (t, kind) => status(t.replace(/^(White|Black) to play\. /, ''), kind),
       onDone: r => {
         const clean = r.solved && !r.helped; count(clean);
         status(clean ? '🎉 You solved it!' : r.solved ? 'Solved, with a hint.' : 'That’s the answer. Want to try it again?', clean ? 'good' : '');
