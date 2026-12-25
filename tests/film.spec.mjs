@@ -165,7 +165,7 @@ test.describe('3 GIFs and videos a day without Pro', () => {
   test('a free account, and the Pro page shows the same count', async ({ page }) => {
     await newAccount(page, { free: true });
     await open(page); await useAll(page);
-    await expect(page.locator('#limit-box')).toContainText('reset at midnight');
+    await expect(page.locator('#limit-box')).toContainText(/They reset at (midnight|\d+:\d\d)/);
     await page.goto('/pro');
     await expect(page.locator('#me-used .u', { hasText: 'GIFs and videos left today' })).toContainText('0 / 3');
   });

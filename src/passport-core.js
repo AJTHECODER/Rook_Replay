@@ -40,7 +40,7 @@ export const STAMPS = [
   // ---------------- as Black
   { id: 'open', name: 'Open Game', side: 'black', place: 'Salamanca', opening: 'e5black', line: 'e4 e5',
     why: 'Lucena’s chess book, printed in Salamanca in Spain in 1497, already shows openings that begin this way.' },
-  { id: 'sicilian', name: 'Sicilian Defence', side: 'black', place: 'Sicily', opening: 'najdorf', line: 'e4 c5',
+  { id: 'sicilian', name: 'Sicilian Defence', side: 'black', place: 'Sicily', line: 'e4 c5',
     why: 'Pietro Carrera, a priest from Sicily, wrote about it in 1617.' },
   { id: 'french', name: 'French Defence', side: 'black', place: 'Paris', opening: 'french', line: 'e4 e6', also: ['e4 e6 d4'],
     why: 'Paris played it against London in a match by post in 1834, and won.' },

@@ -20,6 +20,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .status.over { background:var(--warn-bg); color:var(--warn-ink); }
 .goal { font-size:13px; color:var(--muted); background:var(--panel); border-left:3px solid var(--accent); padding:7px 10px; border-radius:6px; margin-bottom:10px; }
 .boards { display:grid; gap:18px; grid-template-columns:minmax(0,1fr); }
+@media (min-width: 700px) and (max-width: 859px) { .boards { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; align-items:start; } } /* a tablet upright: both boards, both clocks */
 @media (min-width: 860px) { .boards { grid-template-columns:minmax(0,1fr) minmax(0,0.75fr); align-items:start; } }
 .bw h2 { font-size:17px;   color:var(--muted); margin:0 0 6px; }
 .pline { display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:34px; }

@@ -40,7 +40,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 (function () {
   var owner = '', asked = 0;
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1', 'cb-board-others']; // only kept in the browser: the player's own copy comes back over a visitor's
-  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-opening-study', 'cb-traps', 'cb-mates', 'cb-two-minute', 'cb-won-game', 'cb-endgame-ladder', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level', 'cb-rest', 'cb-rest-off',
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-opening-study', 'cb-traps', 'cb-mates', 'cb-two-minute', 'cb-won-game', 'cb-saved-draw', 'cb-school-waiting', 'cb-eg-stars-unsent', 'cb-endgame-ladder', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level', 'cb-rest', 'cb-rest-off',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
   // Returns true if another player's progress was put away.
   window.cbPlayer = function (id) {
@@ -560,7 +560,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   <div class="by">by Rook_Replay</div>
   <div class="sub" id="sub">Learn chess by playing it</div>
   <p class="why" id="why" hidden></p>
-  <div class="tabs"><button id="t-login" class="on" type="button">Log in</button><button id="t-signup" type="button">Create account</button></div>
+  <div class="tabs"><button id="t-login" class="on" type="button" aria-pressed="true">Log in</button><button id="t-signup" type="button" aria-pressed="false">Create account</button></div>
 
   <form id="f-login" autocomplete="on">
     <label for="l-user">Username</label><input id="l-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false">
@@ -603,7 +603,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   <div style="text-align:center;margin-top:14px"><a href="#" class="install-app" hidden style="color:var(--accent);font-size:14px">📲 Install CheckBlitz as an app</a></div>
 </div>
 </main>
-<script>var Visitor=(()=>{var c=Object.defineProperty;var p=Object.getOwnPropertyDescriptor;var y=Object.getOwnPropertyNames;var m=Object.prototype.hasOwnProperty;var w=(e,t)=>{for(var n in t)c(e,n,{get:t[n],enumerable:!0})},b=(e,t,n,a)=>{if(t&&typeof t=="object"||typeof t=="function")for(let o of y(t))!m.call(e,o)&&o!==n&&c(e,o,{get:()=>t[o],enumerable:!(a=p(t,o))||a.enumerable});return e};var S=e=>b(c({},"__esModule",{value:!0}),e);var C={};w(C,{alertsBack:()=>N,carryOver:()=>P});var g=(e=new Date)=>`${e.getFullYear()}-${String(e.getMonth()+1).padStart(2,"0")}-${String(e.getDate()).padStart(2,"0")}`;var v=()=>"serviceWorker"in navigator&&"PushManager"in window&&"Notification"in window;var x=async(e,t)=>{let n=await fetch(e,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(t)}),a=await n.json().catch(()=>({}));if(!n.ok)throw new Error(a.error||"Something went wrong. Please try again.");return a},O=async()=>{let e=await navigator.serviceWorker.getRegistration();return e?e.pushManager.getSubscription():null};async function f(){let e=v()&&Notification.permission==="granted"?await O():null;return e?x("/api/push/state",{endpoint:e.endpoint}):{daily:!1,turns:!1}}var k=[{elo:200,icon:"\u{1F41B}",name:"Wiggly Worm",desc:"Still learning how the pieces move."},{elo:400,bot:"rio",desc:"Often leaves pieces hanging. Punish every mistake!"},{elo:600,icon:"\u{1F422}",name:"Steady Shelly",desc:"Slow and careful, but misses tactics."},{elo:800,icon:"\u{1F98A}",name:"Foxy Finn",desc:"Sets little traps. Watch for forks."},{elo:1e3,bot:"sam",desc:"Moves instantly. Keep your nerve."},{elo:1200,icon:"\u{1F989}",name:"Wise Willow",desc:"Knows the openings and develops well."},{elo:1300,bot:"gabi",desc:"Loves gambits and sacrifices."},{elo:1500,bot:"fio",desc:"Castles early and waits for your mistakes."},{elo:1700,bot:"ash",desc:"Throws everything at your king."},{elo:1800,bot:"edie",desc:"Trades down and grinds endgames."},{elo:2e3,icon:"\u{1F43A}",name:"Lone Wolf",desc:"A strong club player. Few mistakes."},{elo:2200,icon:"\u{1F985}",name:"Eagle Eye",desc:"Sees tactics from far away."},{elo:2400,bot:"pax",desc:"Very strong, calm and principled."},{elo:2600,icon:"\u{1F409}",name:"The Dragon",desc:"Grandmaster strength."},{elo:2800,icon:"\u{1F451}",name:"The Champion",desc:"The top of the ladder. Beat this and you\u2019ve climbed it all."}],l="cb-ladder";function u(){try{let e=parseInt(localStorage.getItem(l),10);return Number.isFinite(e)?Math.max(-1,Math.min(k.length-1,e)):-1}catch{return-1}}var d=e=>{try{return JSON.parse(localStorage.getItem(e)||"null")}catch{return null}};async function T(){let e=d("cb-school");if(!e||!e.state)return;(await fetch("/api/school",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({today:g(),ev:{kind:"adopt",state:e.state,lessons:Array.isArray(e.lessons)?e.lessons:[]}})})).ok&&localStorage.removeItem("cb-school")}var N=()=>Promise.race([f().catch(()=>{}),new Promise(e=>setTimeout(e,1500))]);async function P(){await T().catch(()=>{});let e=d("cb-guest-daily"),t=d("cb-guest-puzzles")||{},n={};u()>=0&&(n.ladder=u()),Array.isArray(e)&&e.length&&(n.days=e.slice(-10)),t.rating&&(n.rating=t.rating,n.survival=t.survival_best||0);let a=["3","5"].filter(o=>t[`rush${o}_best`]>0);if(!Object.keys(n).length&&!a.length)return!1;try{n.owner=localStorage.getItem("cb-owner")||"";let o=await fetch("/api/visitor",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(n)});if(!o.ok||!(await o.json()).ok)return!1;let s={};for(let r of a){let h=t[`rush${r}_best`],i=await fetch("/api/puzzles/rush",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({mode:r,score:h})}).catch(()=>null);(!i||i.status>=500||i.status===429)&&(s[`rush${r}_best`]=h)}for(let r of[l,"cb-guest-daily","cb-guest-puzzles"])localStorage.removeItem(r);return Object.keys(s).length&&localStorage.setItem("cb-guest-puzzles",JSON.stringify(s)),!0}catch{return!1}}return S(C);})();
+<script>var Visitor=(()=>{var c=Object.defineProperty;var p=Object.getOwnPropertyDescriptor;var y=Object.getOwnPropertyNames;var m=Object.prototype.hasOwnProperty;var w=(e,t)=>{for(var n in t)c(e,n,{get:t[n],enumerable:!0})},b=(e,t,n,a)=>{if(t&&typeof t=="object"||typeof t=="function")for(let o of y(t))!m.call(e,o)&&o!==n&&c(e,o,{get:()=>t[o],enumerable:!(a=p(t,o))||a.enumerable});return e};var S=e=>b(c({},"__esModule",{value:!0}),e);var C={};w(C,{alertsBack:()=>N,carryOver:()=>P});var g=(e=new Date)=>`${e.getFullYear()}-${String(e.getMonth()+1).padStart(2,"0")}-${String(e.getDate()).padStart(2,"0")}`;var v=()=>"serviceWorker"in navigator&&"PushManager"in window&&"Notification"in window;var x=async(e,t)=>{let n=await fetch(e,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(t)}),a=await n.json().catch(()=>({}));if(!n.ok)throw new Error(a.error||"Something went wrong. Please try again.");return a},k=async()=>{let e=await navigator.serviceWorker.getRegistration();return e?e.pushManager.getSubscription():null};async function f(){let e=v()&&Notification.permission==="granted"?await k():null;return e?x("/api/push/state",{endpoint:e.endpoint}):{daily:!1,turns:!1}}var O=[{elo:200,icon:"\u{1F41B}",name:"Wiggly Worm",desc:"Still learning how the pieces move."},{elo:400,bot:"rio",desc:"Often leaves pieces hanging. Punish every mistake!"},{elo:600,icon:"\u{1F422}",name:"Steady Shelly",desc:"Slow and careful, but misses tactics."},{elo:800,icon:"\u{1F98A}",name:"Foxy Finn",desc:"Sets little traps. Watch for forks."},{elo:1e3,bot:"sam",desc:"Moves instantly. Keep your nerve."},{elo:1200,icon:"\u{1F989}",name:"Wise Willow",desc:"Knows the openings and develops well."},{elo:1300,bot:"gabi",desc:"Loves gambits and sacrifices."},{elo:1500,bot:"fio",desc:"Castles early and waits for your mistakes."},{elo:1700,bot:"ash",desc:"Throws everything at your king."},{elo:1800,bot:"edie",desc:"Trades down and grinds endgames."},{elo:2e3,icon:"\u{1F43A}",name:"Lone Wolf",desc:"A strong club player. Few mistakes."},{elo:2200,icon:"\u{1F985}",name:"Eagle Eye",desc:"Sees tactics from far away."},{elo:2400,bot:"pax",desc:"Very strong, calm and principled."},{elo:2600,icon:"\u{1F409}",name:"The Dragon",desc:"Grandmaster strength."},{elo:2800,icon:"\u{1F451}",name:"The Champion",desc:"The top of the ladder. Beat this and you\u2019ve climbed it all."}],l="cb-ladder";function u(){try{let e=parseInt(localStorage.getItem(l),10);return Number.isFinite(e)?Math.max(-1,Math.min(O.length-1,e)):-1}catch{return-1}}var d=e=>{try{return JSON.parse(localStorage.getItem(e)||"null")}catch{return null}};async function T(){let e=d("cb-school");if(!e||!e.state)return;(await fetch("/api/school",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({today:g(),ev:{kind:"adopt",state:e.state,lessons:Array.isArray(e.lessons)?e.lessons:[]}})})).ok&&localStorage.removeItem("cb-school")}var N=()=>Promise.race([f().catch(()=>{}),new Promise(e=>setTimeout(e,1500))]);async function P(){await T().catch(()=>{});let e=d("cb-guest-daily"),t=d("cb-guest-puzzles")||{},n={};u()>=0&&(n.ladder=u()),Array.isArray(e)&&e.length&&(n.days=e.slice(-10)),t.rating&&(n.rating=t.rating,n.survival=t.survival_best||0);let a=["3","5"].filter(o=>t[`rush${o}_best`]>0);if(!Object.keys(n).length&&!a.length)return!1;try{n.owner=localStorage.getItem("cb-owner")||"";let o=await fetch("/api/visitor",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(n)});if(!o.ok||!(await o.json()).ok)return!1;let s={};for(let r of a){let h=t[`rush${r}_best`],i=await fetch("/api/puzzles/rush",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({mode:r,score:h})}).catch(()=>null);(!i||i.status>=500||i.status===429)&&(s[`rush${r}_best`]=h)}for(let r of[l,"cb-guest-daily","cb-guest-puzzles"])localStorage.removeItem(r);return Object.keys(s).length&&localStorage.setItem("cb-guest-puzzles",JSON.stringify(s)),!0}catch{return!1}}return S(C);})();
 </script>
 <script>
 const $ = id => document.getElementById(id);
@@ -614,10 +614,11 @@ function tab(which) {
   $('f-signup').hidden = which !== 'signup';
   $('f-forgot').hidden = which !== 'forgot';
   $('msg').textContent = '';
+  for (const t of ['login', 'signup']) $('t-' + t).setAttribute('aria-pressed', which === t);
 }
 $('t-login').onclick = () => tab('login');
 $('forgot-link').onclick = e => { e.preventDefault(); tab('forgot'); };
-$('back-login').onclick = e => { e.preventDefault(); tab('login'); };
+$('back-login').onclick = e => { e.preventDefault(); tab('login'); $('l-user').focus(); };
 $('t-signup').onclick = () => tab('signup');
 const params = new URLSearchParams(location.search);
 if (params.get('code')) { tab('signup'); $('s-code').value = params.get('code'); $('s-code-box').open = true; }
@@ -644,6 +645,7 @@ if (next) {
     [/^\/(school|learning)/, 'A free account saves your place in Training.'],
     [/^\/pro/, 'A free account gives you more puzzles and game reviews.'],
   ];
+  if (params.get('signup')) WHY.push([/^\/(puzzles|board|endgames|ladder|mates|traps|games|won-game|learn|story|vision|quests|passport)\b/, 'A free account saves your games and your rating.']); // these open without one too
   $('why').textContent = (WHY.find(([re]) => re.test(next)) || [, 'You need a free account to open that page.'])[1];
   $('why').hidden = false; $('sub').hidden = true;
   // They picked a side on the opening page: looking around without an account goes there too.
@@ -672,6 +674,14 @@ async function post(url, body, form) {
   } catch (e) { $('msg').textContent = 'Network problem. Please try again.'; }
   finally { btn.disabled = false; }
 }
+// The answer to a sign-up can get lost on the way: the account is there, and trying again says that the name is taken.
+let lostSignup = '';
+async function signup(form) {
+  const who = $('s-user').value.trim();
+  await post('/api/signup', { code: $('s-code').value, username: who, password: $('s-pass').value, website: $('s-web').value, ref: params.get('ref') || '' }, form);
+  if (/^Network problem/.test($('msg').textContent)) lostSignup = who;
+  else if (lostSignup === who && /already taken/.test($('msg').textContent)) $('msg').textContent = 'Your account may already be there from your last try. Press “Log in” and use the same name and password.';
+}
 function safeNext() { const nx = params.get('next'); return nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith('//') ? nx : ''; }
 function goOn() { location.href = safeNext() || '/'; }
 // After sign-up (or after using a recovery code): show the (new) recovery code once before going on.
@@ -679,13 +689,20 @@ function showCode(code, isNew) {
   for (const id of ['f-login', 'f-signup', 'f-forgot']) $(id).hidden = true;
   document.querySelector('.tabs').hidden = $('why').hidden = true;
   if (!isNew) $('rc-why').innerHTML = '✅ Your password has been changed and you are logged in. Your old recovery code is used up; <b>here is your new one</b>. Write it down and keep it private.';
-  $('rc-code').textContent = code; $('rc-show').hidden = false;
+  $('rc-code').textContent = code; $('rc-show').hidden = false; $('rc-show').tabIndex = -1; $('rc-show').focus();
   $('rc-copy').onclick = async () => { try { await navigator.clipboard.writeText(code); $('rc-copy').textContent = 'Copied ✓'; } catch (e) {} };
   $('rc-done').onclick = goOn;
 }
-$('f-forgot').onsubmit = e => { e.preventDefault(); post('/api/recover', { username: $('r-user').value, code: $('r-code').value, password: $('r-pass').value }, e.target); };
+// The same for a new password: if the answer got lost, the code is used up and the password may be the new one already.
+let lostRecover = false;
+$('f-forgot').onsubmit = async e => {
+  e.preventDefault();
+  await post('/api/recover', { username: $('r-user').value, code: $('r-code').value, password: $('r-pass').value }, e.target);
+  if (/^Network problem/.test($('msg').textContent)) lostRecover = true;
+  else if (lostRecover && /don.t match/.test($('msg').textContent)) $('msg').textContent = 'Your password may already be changed from your last try. Press “Log in” and use the new password. Then make a new recovery code in Settings.';
+};
 $('f-login').onsubmit = e => { e.preventDefault(); post('/api/login', { username: $('l-user').value, password: $('l-pass').value }, e.target); };
-$('f-signup').onsubmit = e => { e.preventDefault(); post('/api/signup', { code: $('s-code').value, username: $('s-user').value, password: $('s-pass').value, website: $('s-web').value, ref: params.get('ref') || '' }, e.target); };
+$('f-signup').onsubmit = e => { e.preventDefault(); signup(e.target); };
 </script>
 </body>
 </html>

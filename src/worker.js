@@ -8,6 +8,8 @@ import { parsePgn, startingPosition } from 'chessops/pgn';
 import { cleanCoach } from './coach-avatar.js';
 import { RUNGS } from './ladder-data.js';
 import LESSONS from './lesson-data.json';
+import { lessonOpenFor } from './lesson-access.js';
+import { rivalOf } from './bot-name.js';
 import { CHALLENGES } from './endgame-lessons.js';
 import { OPENINGS } from './openings.js';
 import { LAST_GAMES, counts as findCounts } from './elo-find.js';
@@ -96,7 +98,9 @@ function sessionCookie(token, maxAgeSec) {
 async function readJson(request) {
   const ct = request.headers.get('content-type') || '';
   if (!ct.includes('application/json')) throw new Error('Expected JSON');
-  return await request.json();
+  let b; try { b = await request.json(); } catch (e) { throw new Error('Expected JSON'); }
+  if (!b || typeof b !== 'object') throw new Error('Expected JSON');
+  return b;
 }
 // Blocks cross-site form posts: JSON content type + same-origin check.
 function sameOrigin(request) {
@@ -109,16 +113,13 @@ function sameOrigin(request) {
 // Asks for the password again before a sensitive change. Ten wrong tries lock these changes for a while, so a device left
 // logged in can't be used to guess the password. Returns an error response, or null if it's right.
 async function confirmPassword(env, userId, password, wrong) {
-  const u = await env.DB.prepare('SELECT password_hash, password_salt, failed_logins, locked_until FROM users WHERE id = ?').bind(userId).first();
-  const t = now();
-  if (u.locked_until && u.locked_until > t) return err('Too many attempts. Try again in a few minutes.', 429);
-  if (await checkPassword(password, u.password_hash, u.password_salt)) {
-    if (u.failed_logins) await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?').bind(userId).run();
-    return null;
-  }
-  const fails = u.failed_logins + 1, lock = fails >= MAX_FAILED;
-  await env.DB.prepare('UPDATE users SET failed_logins = ?, locked_until = ? WHERE id = ?').bind(lock ? 0 : fails, lock ? t + LOCK_MINUTES * 60000 : null, userId).run();
-  return err(wrong, 403);
+  // The try is counted before the password is looked at, so many at the same moment don't get past the limit.
+  const t = now(), key = 'p:' + userId, [tries] = await countTry(env, [key], t, LOCK_MINUTES * 60000);
+  if (tries > MAX_FAILED) { await uncount(env, [key], t); return err('Too many attempts. Try again in a few minutes.', 429); }
+  const u = await env.DB.prepare('SELECT password_hash, password_salt FROM users WHERE id = ?').bind(userId).first();
+  if (!(await checkPassword(password, u.password_hash, u.password_salt))) return err(wrong, 403);
+  await env.DB.prepare('DELETE FROM recover_log WHERE k = ?').bind(key).run();
+  return null;
 }
 async function currentUser(request, env) {
   const token = getCookie(request, SESSION_COOKIE);
@@ -169,6 +170,8 @@ async function countTry(env, keys, t, ms) {
   ]);
   return keys.map(k => (results.find(r => r.k === k) || { n: 0 }).n);
 }
+// Takes one try back. One row for each key: others may have tried in the same millisecond, and theirs still count.
+const uncount = (env, keys, t) => env.DB.prepare('DELETE FROM recover_log WHERE rowid IN (SELECT MAX(rowid) FROM recover_log WHERE t = ? AND k IN (SELECT value FROM json_each(?)) GROUP BY k)').bind(t, JSON.stringify(keys)).run();
 
 // ------------------------------------------------------------ API: accounts
 async function signup(request, env) {
@@ -177,7 +180,8 @@ async function signup(request, env) {
   const password = String(body.password || '');
   const code = normCode(body.code);
   if (!/^[A-Za-z0-9_-]{3,20}$/.test(username)) return err('Username must be 3–20 letters, numbers, _ or -.');
-  if (password.length < 8 || password.length > 200) return err('Password must be at least 8 characters.');
+  if (password.length < 8) return err('Password must be at least 8 characters.');
+  if (password.length > 200) return err('Password can’t be longer than 200 characters.');
   if (body.website) return err('Sign-up failed.'); // a hidden field only bots fill in
   const invite = code ? await env.DB.prepare('SELECT role FROM invite_codes WHERE code = ?').bind(code).first() : null;
   const bad = nameProblem(username, !!invite && invite.role === 'admin');
@@ -192,10 +196,12 @@ async function signup(request, env) {
     await env.DB.prepare('CREATE TABLE IF NOT EXISTS signup_log (ip_hash TEXT NOT NULL, t INTEGER NOT NULL)').run();
     const ip = request.headers.get('cf-connecting-ip') || 'unknown';
     const ipHash = (await sha256('signup:' + ip)).slice(0, 32);
-    const hour = await env.DB.prepare('SELECT COUNT(*) AS n FROM signup_log WHERE ip_hash = ? AND t > ?').bind(ipHash, t - 3600 * 1000).first();
-    if (hour && hour.n >= 3) return err('Too many new accounts from your network. Please try again in an hour.', 429);
+    // The place is taken first and counted at the same moment, so several requests at once can't all slip through.
+    const took = await env.DB.prepare('INSERT INTO signup_log (ip_hash, t) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM signup_log WHERE ip_hash = ?1 AND t > ?3) < 3').bind(ipHash, t, t - 3600 * 1000).run();
+    const giveBack = () => env.DB.prepare('DELETE FROM signup_log WHERE rowid = ?').bind(took.meta.last_row_id).run();
+    if (!took.meta.changes) return err('Too many new accounts from your network. Please try again in an hour.', 429);
     const day = await env.DB.prepare('SELECT COUNT(*) AS n FROM signup_log WHERE t > ?').bind(t - 86400 * 1000).first();
-    if (day && day.n >= 300) return err('Lots of people are signing up today. Please try again tomorrow.', 429);
+    if (day && day.n > 300) { await giveBack(); return err('Lots of people are signing up today. Please try again tomorrow.', 429); }
     const { hash, salt } = await hashPassword(password);
     let userId;
     try {
@@ -203,11 +209,8 @@ async function signup(request, env) {
         'INSERT INTO users (username, password_hash, password_salt, role, invite_code, created_at, last_login_at) VALUES (?, ?, ?, ?, NULL, ?, ?)'
       ).bind(username, hash, salt, 'player', t, t).run();
       userId = res.meta.last_row_id;
-    } catch (e) { return err('That username is already taken.'); }
-    await env.DB.batch([
-      env.DB.prepare('INSERT INTO signup_log (ip_hash, t) VALUES (?, ?)').bind(ipHash, t),
-      env.DB.prepare('DELETE FROM signup_log WHERE t < ?').bind(t - 2 * 86400 * 1000),
-    ]);
+    } catch (e) { await giveBack(); return err('That username is already taken.'); }
+    await env.DB.prepare('DELETE FROM signup_log WHERE t < ?').bind(t - 2 * 86400 * 1000).run();
     await startTrial(env, userId);
     await afterSignup(env, request, body, userId);
     await adoptFriendGames(env, request, userId);
@@ -251,13 +254,13 @@ async function login(request, env) {
   const [tries, netTries, nameTries] = await countTry(env, [here, ...all], t, LOCK_MINUTES * 60000);
   if (tries > (nameTries > 60 ? 3 : MAX_FAILED) || netTries > 60) {
     // A try that is turned away doesn't count: the wait ends however often its owner tries, and one name can't use up the whole network's 60.
-    await env.DB.prepare('DELETE FROM recover_log WHERE t = ?1 AND k IN (?2, ?3, ?4)').bind(t, here, ...all).run();
+    await uncount(env, [here, ...all], t);
     return err('Too many attempts. Try again in a few minutes.', 429);
   }
   const u = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
   if (!u) { await hashPassword(password); return err(generic, 401); }
   if (!(await checkPassword(password, u.password_hash, u.password_salt))) return err(generic, 401);
-  await env.DB.prepare('DELETE FROM recover_log WHERE k = ?1 OR (t = ?2 AND k IN (?3, ?4))').bind(here, t, ...all).run(); // it was right, so it doesn't count
+  await env.DB.prepare('DELETE FROM recover_log WHERE k IN (?, ?)').bind(here, 'p:' + u.id).run(); await uncount(env, all, t); // it was right, so it doesn't count
   if (u.disabled) return err('This account has been disabled.', 403);
   await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?').bind(t, u.id).run();
   await adoptFriendGames(env, request, u.id);
@@ -422,7 +425,8 @@ async function blockPlayer(env, user, other) {
   await env.DB.batch([
     env.DB.prepare('INSERT OR IGNORE INTO blocks (user_id, blocked_id, t) VALUES (?, ?, ?)').bind(user.id, other.id, now()),
     env.DB.prepare('DELETE FROM friends WHERE a_id = MIN(?1, ?2) AND b_id = MAX(?1, ?2)').bind(user.id, other.id),
-    env.DB.prepare('DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?').bind(user.id, other.id),
+    // Kept as cancelled: blocking and unblocking is no way round a "no" or the daily limit.
+    env.DB.prepare('UPDATE friend_requests SET cancelled = 1 WHERE from_id = ? AND to_id = ?').bind(user.id, other.id),
   ]);
   await cancelChallenges(env, BETWEEN_SQL, user.id, other.id);
   return null;
@@ -765,18 +769,28 @@ async function adminDeleteUser(env, admin, id) {
 const VARIANT_IDS = ['standard', 'chess960', 'crazyhouse', 'kingofthehill', 'threecheck', 'atomic', 'antichess', 'horde', 'racingkings', 'bughouse',
   'crazyhouse960', 'threecheck960', 'kingofthehill960', 'atomic960', 'antichess960', 'pawnsonly', 'noqueens', 'rooksonly', 'minorsonly', 'nocastling'];
 const PRESET_IDS = ['beginner', 'casual', 'intermediate', 'club', 'master', 'grandmaster', 'max'];
+const REAL_PRESET = /^e([1-9]|[12]\d|3[01])00$/; // e100 to e3100, as in src/app.js
 const str = (v, max) => (v == null ? null : String(v).slice(0, max));
 
 // Can this result be real? Checked for normal chess and Chess960, by playing the moves again: a win needs a won position or
 // a clock that can have run out. A game that fails is still saved, but it doesn't count for a rating, the weekly boards or the game of the week.
 function realResult(b) {
-  if (b.variant !== 'standard' && b.variant !== 'chess960') return b.result !== 'win' || b.moves.length > 1;
+  const timed = /^\d{1,3}(\.\d+)?\+\d{1,3}$/.test(b.time_control || '') && b.moves.length >= 10;
+  if (b.variant !== 'standard' && b.variant !== 'chess960') return b.result === 'loss' || b.moves.length > 1;
   try {
-    const pos = Chess.fromSetup(parseFen(b.start_fen).unwrap()).unwrap();
-    for (const u of b.moves) { const m = normalizeMove(pos, parseUci(u)); if (!pos.isLegal(m)) return false; pos.play(m); }
+    const pos = Chess.fromSetup(parseFen(b.start_fen).unwrap()).unwrap(), seen = new Map(), key = () => makeFen(pos.toSetup()).split(' ').slice(0, 4).join(' ');
+    let three = false;
+    seen.set(key(), 1);
+    for (const u of b.moves) {
+      const m = normalizeMove(pos, parseUci(u)); if (!pos.isLegal(m)) return false;
+      pos.play(m); const k = key(), n = (seen.get(k) || 0) + 1; seen.set(k, n); if (n >= 3) three = true;
+    }
     const out = pos.outcome();
     if (out) return b.result === (!out.winner ? 'draw' : out.winner === b.player_color ? 'win' : 'loss');
-    return b.result !== 'win' || (/^\d{1,3}(\.\d+)?\+\d{1,3}$/.test(b.time_control || '') && b.moves.length >= 10);
+    if (b.result === 'loss') return true; // resigned, or out of time
+    // A draw: the same position three times, fifty moves, or the time ran out against a side that can't mate.
+    if (b.result === 'draw') return three || pos.halfmoves >= 100 || timed && ['white', 'black'].some(c => pos.hasInsufficientMaterial(c));
+    return timed;
   } catch (e) { return false; }
 }
 // Rated games start from the normal position (the page never sends a rated game from another one).
@@ -817,7 +831,10 @@ async function saveGame(request, env, user) {
   } catch (e) { /* unreadable: saved as it is */ }
   const real = realResult(b);
   if (!real && b.preset) try { extra = JSON.stringify({ ...JSON.parse(extra || '{}'), unproven: true }); } catch (e) { /* the same */ }
-  if (extra && (!real || !normalStart(b))) extra = String(extra).replace(/"(v?rated)":true/g, '"$1":false');
+  // Only normal chess and Chess960 count for the main rating, and only the other games for their own. LIKE (RATED_SQL) doesn't see
+  // capitals, so neither does this.
+  const main = b.variant === 'standard' || b.variant === 'chess960', counts = real && normalStart(b);
+  if (extra) extra = String(extra).replace(/"(v?rated)":true/gi, (all, k) => counts && (k === 'rated' ? main : k === 'vrated' && !main) ? all : `"${k.toLowerCase()}":false`);
   const today = await env.DB.prepare('SELECT COUNT(*) AS n FROM games WHERE user_id = ? AND created_at > ?').bind(user.id, now() - DAY).first();
   if (today.n >= GAMES_A_DAY && !(mark && await env.DB.prepare('SELECT 1 FROM games WHERE user_id = ? AND created_at > ? AND instr(extra, ?)').bind(user.id, now() - SAVE_AGAIN, mark).first()))
     return err(`You can save ${GAMES_A_DAY} games a day. Please come back tomorrow.`, 429);
@@ -825,7 +842,7 @@ async function saveGame(request, env, user) {
     `INSERT INTO games (user_id, variant, pos_id, start_fen, moves, player_color, preset, variety, result, termination, time_control, opening, pgn, ply_count, created_at, extra)
      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ?17 IS NULL OR NOT EXISTS (SELECT 1 FROM games WHERE user_id = ?1 AND created_at > ?18 AND instr(extra, ?17))`
   ).bind(user.id, b.variant, Number.isInteger(b.pos_id) ? b.pos_id : null, startFen, b.moves.join(' '), b.player_color,
-    PRESET_IDS.includes(b.preset) || /^e[1-9]\d{2,3}$/.test(b.preset || '') ? b.preset : null, str(b.variety, 20), b.result, str(b.termination == null ? null : String(b.termination).replace(/[<>&"]/g, ''), 60),
+    PRESET_IDS.includes(b.preset) || REAL_PRESET.test(b.preset || '') ? b.preset : null, str(b.variety, 20), b.result, str(b.termination == null ? null : String(b.termination).replace(/[<>&"]/g, ''), 60),
     str(b.time_control, 12), str(b.opening, 60), str(b.pgn, 30000), b.moves.length, now(), str(extra, 60000), mark, now() - SAVE_AGAIN).run();
   const blind = res.meta.changes && /"bf":([1-5])[,}]/.exec(b.extra || ''); // a blindfold training game, counted once: when it is first saved
   if (blind) await addBlindfold(env, user, +blind[1], b.result);
@@ -1051,8 +1068,10 @@ async function lessonDone(request, env, user) {
   const b = await readJson(request);
   const ids = (Array.isArray(b.ids) ? b.ids : [b.id]).map(String).slice(0, 200).filter(x => LESSON_IDS.has(x));
   if (!ids.length) return json({ ok: true }); // nothing here is a lesson (any more)
+  const tier = (await planOf(env, user)).pro ? 'pro' : 'free', open = ids.filter(id => lessonOpenFor(LESSONS.find(l => l.id === id), tier));
+  if (!open.length) return json({ ok: true });
   await ensureFeatureTables(env);
-  await env.DB.batch(ids.map(id => env.DB.prepare('INSERT OR IGNORE INTO lesson_done (user_id, lesson_id, created_at) VALUES (?, ?, ?)').bind(user.id, id, now())));
+  await env.DB.batch(open.map(id => env.DB.prepare('INSERT OR IGNORE INTO lesson_done (user_id, lesson_id, created_at) VALUES (?, ?, ?)').bind(user.id, id, now())));
   return json({ ok: true });
 }
 // Extra numbers for the newer badges (lessons, tactics, blindfold, reviews).
@@ -1133,6 +1152,10 @@ async function profile(env, viewer, name, url) {
     env.DB.prepare('SELECT rating, solved, best_streak FROM puzzle_stats WHERE user_id = ?').bind(u.id).first(),
   ]);
   const bestWins = R.history.filter(h => h.res === 'win').sort((a, b) => b.opp - a.opp || b.t - a.t).slice(0, 5).map(h => ({ opp: h.opp, t: h.t, id: h.id }));
+  if (bestWins.length) {
+    const { results } = await env.DB.prepare('SELECT id, preset, extra FROM games WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(bestWins.map(w => w.id))).all();
+    for (const w of bestWins) { const g = results.find(x => x.id === w.id); if (g) w.against = botNameOf(g.preset, g.extra, viewer.id === u.id); }
+  }
   await ensureExtraTables(env);
   const shares = await env.DB.prepare('SELECT game_id, token FROM game_shares WHERE user_id = ?').bind(u.id).all();
   const shareOf = Object.fromEntries(shares.results.map(x => [x.game_id, shareToken(x)]));
@@ -1147,10 +1170,15 @@ async function profile(env, viewer, name, url) {
     puzzles: pz ? { rating: Math.round(pz.rating), solved: pz.solved, bestStreak: pz.best_streak } : null,
     streak: P.streak, bestStreak: P.bestStreak, daily: P.daily, badges: P.badges.filter(b => b.earned).map(({ id, icon, name, desc }) => ({ id, icon, name, desc })), badgeTotal: P.badges.length,
     moves: await brilliantTotals(env, u.id), league: await leagueOf(env, u.id),
-    bestWins: bestWins.map(w => ({ ...w, name: nameOf[w.id] || null })), recent: recent.results.map(({ extra, ...g }) => ({ ...g, name: nameOf[g.id] || null, opponent: opponentOf(extra) && (isMe ? opponentOf(extra) : 'a friend'), ...(isMe ? {} : { termination: publicEnding(g.termination), opening: publicOpening(g.opening) }), share: shareOf[g.id] || null, id: isMe || viewer.role === 'admin' ? g.id : null })),
+    bestWins: bestWins.map(w => ({ ...w, name: nameOf[w.id] || null })), recent: recent.results.map(({ extra, ...g }) => ({ ...g, name: nameOf[g.id] || null, against: botNameOf(g.preset, extra, isMe), opponent: opponentOf(extra) && (isMe ? opponentOf(extra) : 'a friend'), ...(isMe ? {} : { termination: publicEnding(g.termination), opening: publicOpening(g.opening) }), share: shareOf[g.id] || null, id: isMe || viewer.role === 'admin' ? g.id : null })),
   });
 }
 // The friend's name, for a game played against a person (null for games against Stockfish).
+// The name of the bot in a saved game. A coach's name was typed by the player, so only they see it.
+function botNameOf(preset, extra, own) {
+  let ex = {}; try { ex = JSON.parse(extra || '{}') || {}; } catch (e) {}
+  return rivalOf(preset, own ? ex : { ...ex, coachName: ex.bot === 'coach' ? 'Coach' : undefined });
+}
 function opponentOf(extra) { try { return (JSON.parse(extra || '{}') || {}).opponent || null; } catch (e) { return null; } }
 async function listGames(env, user) {
   await ensureExtraTables(env);
@@ -1159,7 +1187,7 @@ async function listGames(env, user) {
      FROM games g LEFT JOIN game_names n ON n.game_id = g.id WHERE g.user_id = ? ORDER BY g.created_at DESC LIMIT 100`
   ).bind(user.id).all();
   for (const g of results) {
-    g.opponent = opponentOf(g.extra);
+    g.opponent = opponentOf(g.extra); g.against = botNameOf(g.preset, g.extra, true);
     let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
     g.bot = { bot: ex.bot, coachName: ex.coachName, ladder: ex.ladder, story: ex.story, legend: ex.legend, find: !!ex.find }; // which bot, for its name (src/bot-name.js)
     delete g.extra;
@@ -1225,7 +1253,7 @@ async function gamePage(env, request, id) {
   </div>
   <div>
     <div class="card"><div class="acts">
-      <a class="main" href="/?dbgame=${g.id}">🔍 Review with Stockfish</a>
+      <a class="main" href="/board?dbgame=${g.id}">🔍 Review with Stockfish</a>
       <a href="/gif?game=${g.id}">🎞 Make a video or GIF</a>
       <a href="/board">♟️ Play a bot</a>
     </div><p class="muted small" style="margin:8px 0 0">Reviewing needs a free account (new accounts get 7 days of Pro).</p></div>
@@ -1513,7 +1541,8 @@ async function leaderboardsApi(env, user) {
   for (const r of daily.results) { if (!byUser.has(r.username)) byUser.set(r.username, new Set()); byUser.get(r.username).add(dayNum(r.day)); }
   const streaks = [];
   for (const [username, days] of byUser) {
-    let d = days.has(today) ? today : today - 1, n = 0;
+    // The days are the players' own dates: west of India it can still be yesterday, so the day before that counts too.
+    let d = days.has(today) ? today : days.has(today - 1) ? today - 1 : today - 2, n = 0;
     while (days.has(d)) { n++; d--; }
     if (n > 0) streaks.push({ username, streak: n });
   }
@@ -1673,7 +1702,7 @@ const INVITE_REWARDS = [
   { table: 'referral_rewards', friends: 5, days: 7, title: '🤝 You got 7 days of Pro' },
   { table: 'ambassador_rewards', friends: 15, days: 7, title: '🤝 You got 7 more days of Pro' },
 ];
-const FRIENDS_PLAYED_SQL = 'SELECT COUNT(*) FROM referrals r JOIN users u ON u.id = r.user_id WHERE r.referrer_id = ?1 AND u.disabled = 0 AND EXISTS (SELECT 1 FROM games g WHERE g.user_id = r.user_id)';
+const FRIENDS_PLAYED_SQL = 'SELECT COUNT(*) FROM referrals r JOIN users u ON u.id = r.user_id WHERE r.referrer_id = ?1 AND u.disabled = 0 AND EXISTS (SELECT 1 FROM games g WHERE g.user_id = r.user_id AND g.moves != \'\')';
 // Gives each reward that is due. The three writes happen together or not at all, and the last two only when this call's
 // own row went in, so two games ending at the same moment can't pay twice.
 async function rewardInviter(env, userId) {
@@ -1747,7 +1776,9 @@ async function useQuota(env, user, kind, ref, look, at = now()) {
   if (had) return { ok: true, used: n, limit };
   if (n >= limit) return { ok: false, used: n, limit };
   if (look) return { ok: true, used: n, limit };
-  await env.DB.prepare('INSERT OR IGNORE INTO usage (user_id, day, kind, ref, created_at) VALUES (?, ?, ?, ?, ?)').bind(user.id, day, kind, ref, now()).run();
+  // Counted again in the same step, for uses sent at the same moment.
+  const took = await env.DB.prepare('INSERT OR IGNORE INTO usage (user_id, day, kind, ref, created_at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM usage WHERE user_id = ?1 AND day = ?2 AND kind = ?3) < ?6').bind(user.id, day, kind, ref, now(), limit).run();
+  if (!took.meta.changes && !(await env.DB.prepare('SELECT 1 FROM usage WHERE user_id = ? AND day = ? AND kind = ? AND ref = ?').bind(user.id, day, kind, ref).first())) return { ok: false, used: limit, limit };
   return { ok: true, used: n + 1, limit };
 }
 const limitErr = (kind, q) => json({ error: 'Daily limit reached.', limit: true, kind, used: q.used, max: q.limit }, 402);
@@ -1757,7 +1788,7 @@ async function planInfo(env, user) {
   const { results } = await env.DB.prepare('SELECT kind, COUNT(*) AS n FROM usage WHERE user_id = ? AND day = ? GROUP BY kind').bind(user.id, dayKey()).all();
   const used = Object.fromEntries(Object.keys(FREE_LIMITS).map(k => [k, 0]));
   for (const r of results) used[r.kind] = r.n;
-  return json({ ...plan, limits: FREE_LIMITS, repertoireLines: FREE_REPERTOIRE_LINES, used, payments: paymentsOn(env) ? { month: PRO_PLANS.month.amount, year: PRO_PLANS.year.amount } : null });
+  return json({ ...plan, who: user.id, limits: FREE_LIMITS, repertoireLines: FREE_REPERTOIRE_LINES, used, payments: paymentsOn(env) ? { month: PRO_PLANS.month.amount, year: PRO_PLANS.year.amount } : null });
 }
 const usedAt = late => endedAt(late) || now(); // when nobody knows, today's allowance
 async function quotaApi(request, env, user) {
@@ -1966,7 +1997,7 @@ async function sharePageWithPreview(res, env, token, origin) {
     await ensureExtraTables(env);
     const g = await env.DB.prepare(
       `SELECT g.id, g.user_id, g.player_color, g.preset, g.result, g.termination, g.opening, g.ply_count, g.extra, u.username, n.name
-       FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.game_id = g.id WHERE s.token = ?`).bind(token).first();
+       FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id AND u.disabled = 0 LEFT JOIN game_names n ON n.game_id = g.id WHERE s.token = ?`).bind(token).first();
     if (g) {
       let extra = {}; try { extra = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
       Object.assign(g, { name: publicWords(g.name), termination: publicEnding(g.termination), opening: publicOpening(g.opening) });
@@ -2316,11 +2347,12 @@ async function friendGuest(request, env) {
   const r = await env.DB.prepare('SELECT id FROM online_guests WHERE token_hash = ? AND created_at > ?').bind(await sha256(token), now() - FRIEND_DAYS * DAY).first();
   return r ? { id: -r.id, username: GUEST_NAME, guest: true } : null;
 }
+const friendCookie = token => `${FRIEND_COOKIE}=${token}; Path=/; Max-Age=${FRIEND_DAYS * 86400}; HttpOnly; SameSite=Lax; Secure`;
 async function newFriendGuest(env) {
   await ensureExtraTables(env);
   const token = b64(randomBytes(32)).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
   const r = await env.DB.prepare('INSERT INTO online_guests (token_hash, created_at) VALUES (?, ?)').bind(await sha256(token), now()).run();
-  return { guest: { id: -r.meta.last_row_id, username: GUEST_NAME, guest: true }, cookie: `${FRIEND_COOKIE}=${token}; Path=/; Max-Age=${FRIEND_DAYS * 86400}; HttpOnly; SameSite=Lax; Secure` };
+  return { guest: { id: -r.meta.last_row_id, username: GUEST_NAME, guest: true }, cookie: friendCookie(token) };
 }
 // Only games made with an invite link are open to guests, not those of a room, a tournament or the friends list.
 async function isLinkGame(env, id) {
@@ -2342,6 +2374,10 @@ async function guestOnline(request, env, id, action) {
   if (action === 'view') return onlineAction(request, env, { id: 0, username: GUEST_NAME, guest: true }, id, action);
   let cookie = null;
   if (!guest) ({ guest, cookie } = await newFriendGuest(env));
+  else { // the 30 days run from the latest game, not from the first
+    await env.DB.prepare('UPDATE online_guests SET created_at = ? WHERE id = ?').bind(now(), -guest.id).run();
+    cookie = friendCookie(getCookie(request, FRIEND_COOKIE));
+  }
   const res = await onlineAction(request, env, guest, id, action);
   if (cookie && res.ok) res.headers.append('set-cookie', cookie);
   return res;
@@ -2463,7 +2499,7 @@ async function onlineList(env, user) {
   const { results } = await env.DB.prepare(`SELECT o.id, o.status, o.variant, o.base_ms, o.inc_ms, o.white_id, o.black_id, o.updated_at, w.username AS white, b.username AS black
     FROM online_games o LEFT JOIN users w ON w.id = o.white_id LEFT JOIN users b ON b.id = o.black_id
     WHERE (o.white_id = ? OR o.black_id = ? OR o.creator_id = ?) AND (o.status = 'active' OR (o.status = 'waiting' AND o.created_at > ?)) ORDER BY o.status = 'active' DESC, o.updated_at DESC LIMIT 20`).bind(user.id, user.id, user.id, now() - 7 * DAY).all();
-  return json({ games: results.map(g => ({ id: g.id, status: g.status, variant: g.variant, base: g.base_ms, inc: g.inc_ms, white: g.white, black: g.black, you: g.white_id === user.id ? 'white' : 'black' })) });
+  return json({ games: results.map(g => ({ id: g.id, status: g.status, variant: g.variant, base: g.base_ms, inc: g.inc_ms, white: g.white || (g.white_id < 0 ? 'Guest' : null), black: g.black || (g.black_id < 0 ? 'Guest' : null), you: g.white_id === user.id ? 'white' : 'black' })) });
 }
 // ------------------------------------------------------------ quick chat in friend games
 // Only ready-made messages (no typing), so nothing rude can be sent. They are listed in reactions.js.
@@ -2576,6 +2612,11 @@ async function onlineAction(request, env, user, id, action) {
     await touchGameRoom(env, id);
     return json({ ok: true });
   }
+  // Out of time before anyone looked: the flag counts, not the resignation or the draw that comes after it.
+  if ((action === 'resign' || action === 'draw') && g.status === 'active' && g.base_ms && g.turn_since) {
+    const c = clocksNow(g, now());
+    if (c[c.turn] <= 0) { await onlineTimeout(env, g, c.turn); return json(await onlineView(env, await onlineLoad(env, id), user)); }
+  }
   if (action === 'chat') return onlineChat(env, g, user, you, b);
   if (action === 'watch') return watchSet(env, g, you, !!b.on);
   if (action === 'move') {
@@ -2678,7 +2719,7 @@ async function ensureRoomTables(env) {
   for (const q of ['ALTER TABLE rooms ADD COLUMN club TEXT', 'ALTER TABLE room_members ADD COLUMN helper INTEGER NOT NULL DEFAULT 0']) try { await env.DB.prepare(q).run(); } catch (e) { /* already there */ }
   roomsReady = true;
 }
-const cleanLine = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const cleanLine = (v, max) => String(v == null ? '' : v).replace(/[\u00ad\u034f\u061c\u115f\u1160\u180e\u3164\uffa0]/g, '').replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 function roomName(v, what = 'room') {
   const name = cleanLine(v, 40);
   if (name.length < 2) return { bad: err(`Please give the ${what} a name.`) };
@@ -2746,7 +2787,7 @@ async function roomLook(env, user, code) {
   await ensureRoomTables(env);
   const { bad, r, inRoom } = await roomByCode(env, user, code);
   if (bad) return bad;
-  return json({ name: r.name, creator: r.creator, members: r.members, expires: r.expires_at, open: roomOpen(r), club: clubOf(r), waiting: r.my_removed > 1, id: inRoom ? r.id : null });
+  return json({ name: r.name, creator: r.creator, members: r.members, expires: r.expires_at, open: roomOpen(r), club: clubOf(r), waiting: r.my_removed === 3 || (r.my_removed === 2 && !!clubOf(r).ask), id: inRoom ? r.id : null });
 }
 async function roomJoin(request, env, user) {
   await ensureRoomTables(env);
@@ -2783,6 +2824,9 @@ async function roomCreate(request, env, user) {
   const nm = roomName(b.name, b.club ? 'club' : 'room'); if (nm.bad) return nm.bad;
   const end = b.club ? { at: CLUB_END } : roomEnd(b.expires); if (end.bad) return end.bad;
   const cl = b.club ? clubDetails(b.club) : { club: null }; if (cl.bad) return cl.bad;
+  // Pressed again because the answer got lost: the one that was made a moment ago is it.
+  const had = b.again && await env.DB.prepare('SELECT id FROM rooms WHERE creator_id = ? AND name = ? AND (club IS NOT NULL) = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1').bind(user.id, nm.name, b.club ? 1 : 0, t - 600000).first();
+  if (had) return json({ id: had.id });
   const n = await env.DB.prepare('SELECT COALESCE(SUM(expires_at > ?2 AND club IS NULL), 0) AS open, COALESCE(SUM(club IS NOT NULL), 0) AS clubs, COALESCE(SUM(created_at > ?3), 0) AS today FROM rooms WHERE creator_id = ?1').bind(user.id, t, t - DAY).first();
   if (b.club ? n.clubs >= CLUBS_MADE_MAX : n.open >= ROOMS_OPEN_MAX) return err(b.club ? `You already have ${CLUBS_MADE_MAX} clubs. Delete one first.` : `You already have ${ROOMS_OPEN_MAX} rooms open. Delete one first.`, 409);
   if (n.today >= ROOMS_A_DAY) return err('You’ve made a lot of rooms and clubs today. Please try again tomorrow.', 429);
@@ -2841,10 +2885,13 @@ async function roomSay(env, r, user, b) {
   if (b.again && mine.some(m => m.room_id === r.id && m.id > Number(b.after) && m.text === text)) return null;
   if (mine.length >= 40 || mine.filter(m => m.t > t - 10000).length >= 5) return err('Slow down a little!', 429);
   if (mine.filter(m => m.t > t - 60000 && m.room_id === r.id && m.text.toLowerCase() === text.toLowerCase()).length >= 2) return err('You already said that.', 429);
-  await env.DB.batch([
-    env.DB.prepare('INSERT INTO room_messages (room_id, user_id, t, text) VALUES (?, ?, ?, ?)').bind(r.id, user.id, t, text),
+  // The count again in the same step, for messages sent at the same moment.
+  const [said] = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO room_messages (room_id, user_id, t, text) SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM room_messages WHERE user_id = ?2 AND t > ?3 - 10000) < 5
+      AND (SELECT COUNT(*) FROM room_messages WHERE user_id = ?2 AND t > ?3 - 300000) < 40`).bind(r.id, user.id, t, text),
     roomTouch(env, r.id),
   ]);
+  if (!said.meta.changes) return err('Slow down a little!', 429);
   return null;
 }
 async function roomChallenge(env, r, user, b) {
@@ -2907,7 +2954,7 @@ async function roomReport(env, r, user, b) {
   if (!m) return err('That message is no longer there.', 404);
   if (m.user_id === user.id) return err('You can’t report yourself.');
   const t = now();
-  const n = await env.DB.prepare('SELECT COALESCE(SUM(t > ?2), 0) AS today, COALESCE(SUM(msg_id = ?3), 0) AS same FROM player_reports WHERE reporter_id = ?1').bind(user.id, t - DAY, id).first();
+  const n = await env.DB.prepare('SELECT COALESCE(SUM(t > ?2), 0) AS today, COALESCE(SUM(msg_id = ?3 AND done = 0), 0) AS same FROM player_reports WHERE reporter_id = ?1').bind(user.id, t - DAY, id).first();
   if (n.same) return err('You already reported this message. It’s waiting to be looked at.', 409);
   if (n.today >= REPORTS_A_DAY) return err('You’ve sent a lot of reports today. Please try again tomorrow.', 429);
   // The admin sees the message and the few before it, copied now, so they are still there if the room goes.
@@ -2981,6 +3028,7 @@ async function roomAction(request, env, user, id, action) {
       const gone = p.removed === 1 || p.removed === 3;
       if (action === 'accept' || action === 'decline') {
         if (p.removed !== 2) return err('That player isn’t waiting any more.', 409);
+        if (action === 'accept' && (await env.DB.prepare('SELECT COUNT(*) AS n FROM room_members m JOIN rooms r ON r.id = m.room_id WHERE m.user_id = ? AND m.removed = 0 AND r.club IS NOT NULL').bind(p.id).first()).n >= CLUBS_IN_MAX) return err(`This player is in ${CLUBS_IN_MAX} clubs already, and that is the most.`, 409);
         const ok = action === 'decline' ? await env.DB.prepare('UPDATE room_members SET removed = 3 WHERE room_id = ? AND user_id = ? AND removed = 2').bind(id, p.id).run()
           : await env.DB.prepare('UPDATE room_members SET removed = 0, joined_at = ?3 WHERE room_id = ?1 AND user_id = ?2 AND removed = 2 AND (SELECT COUNT(*) FROM room_members WHERE room_id = ?1 AND removed = 0) < ?4').bind(id, p.id, now(), CLUB_MEMBERS_MAX).run();
         if (ok.meta.changes !== 1) return err(`This club is full (${CLUB_MEMBERS_MAX} people).`, 409);
@@ -2992,6 +3040,7 @@ async function roomAction(request, env, user, id, action) {
         await roomTouch(env, id).run();
       } else if (action === 'lead') {
         if (p.removed || !p.helper) return err('Make that player a helper first.', 409);
+        if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM rooms WHERE creator_id = ? AND club IS NOT NULL').bind(p.id).first()).n >= CLUBS_MADE_MAX) return err(`This player leads ${CLUBS_MADE_MAX} clubs already, and that is the most.`, 409);
         await env.DB.batch([env.DB.prepare('UPDATE rooms SET creator_id = ? WHERE id = ? AND creator_id = ?').bind(p.id, id, user.id),
           env.DB.prepare('UPDATE room_members SET helper = (user_id = ?2) WHERE room_id = ?1 AND user_id IN (?2, ?3)').bind(id, user.id, p.id), roomTouch(env, id)]);
       } else if (action === 'remove' && (p.id === r.creator_id || (p.helper && !isCreator))) return err('Only the club’s leader can do that.', 403);
@@ -3270,7 +3319,7 @@ async function roomBattle(env, r, user, b) {
   if (r.creator_id !== user.id) return err(`Only the ${r.club ? 'club’s leader' : 'person who made the room'} can start a team battle.`, 403);
   if (await env.DB.prepare(ROOM_BATTLE_SQL + " AND t.status != 'finished'").bind(r.id).first()) return err(`This ${word(r)} already has a team battle.`, 409);
   const pick = (v, from, dflt) => from.includes(Number(v)) ? Number(v) : dflt;
-  const minutes = Number(b.minutes) > 0 ? b.minutes : 10; // always with a clock, so that every game ends
+  const minutes = Number(b.minutes) > 0 ? Math.max(1, Number(b.minutes)) : 10; // always with a clock, so that every game ends
   const { bad, id } = await makeTour(env, user, { ...b, minutes, double: false }, `${r.name} team battle`, r.id);
   if (bad) return bad;
   await env.DB.batch([
@@ -3471,15 +3520,29 @@ async function arenaState(env, t) {
 const arenaPhase = t => t.status === 'finished' ? 'done' : t.starts_at > now() ? 'soon' : t.ends_at > now() ? 'live' : 'ending';
 const arenaGame = (env, tId, userId) => env.DB.prepare(`SELECT o.id FROM tournament_games g JOIN online_games o ON o.id = g.game_id
   WHERE g.t_id = ?1 AND (g.white_id = ?2 OR g.black_id = ?2) AND o.status = 'active' LIMIT 1`).bind(tId, userId).first();
+// Which games this player may watch: the rules of watchAccess, for all of them at once.
+async function arenaWatch(env, live, user, players) {
+  if (!live.length) return () => false;
+  await ensureSocialTables(env);
+  const ids = JSON.stringify(live.flatMap(g => [g.white_id, g.black_id])), games = JSON.stringify(live.map(g => g.game_id)), all = (sql, ...a) => env.DB.prepare(sql).bind(...a).all().then(r => new Set(r.results.map(x => x.id)));
+  const [off, apart, friends, shut] = await Promise.all([
+    all('SELECT user_id AS id FROM watch_off WHERE user_id IN (SELECT value FROM json_each(?))', ids),
+    all('SELECT CASE WHEN user_id = ?1 THEN blocked_id ELSE user_id END AS id FROM blocks WHERE user_id = ?1 OR blocked_id = ?1', user.id),
+    all('SELECT CASE WHEN a_id = ?1 THEN b_id ELSE a_id END AS id FROM friends WHERE a_id = ?1 OR b_id = ?1', user.id),
+    all('SELECT id FROM online_games WHERE no_watch = 1 AND id IN (SELECT value FROM json_each(?))', games),
+  ]);
+  const inside = players.some(p => p.user_id === user.id);
+  return g => { const both = [g.white_id, g.black_id]; return both.includes(user.id) || (!shut.has(g.game_id) && !both.some(x => off.has(x) || apart.has(x)) && (inside || both.some(x => friends.has(x)))); };
+}
 async function arenaView(env, t0, user) {
   const you = user ? { name: user.username, admin: user.role === 'admin' } : null;
   if (!t0) return json({ phase: 'none', now: now(), you });
   const { t, players, games } = await arenaState(env, t0);
   if (user) Object.assign(you, { joined: players.some(p => p.user_id === user.id), game: ((await arenaGame(env, t.id, user.id)) || {}).id || null });
-  const nm = Object.fromEntries(players.map(p => [p.user_id, p.username]));
+  const nm = Object.fromEntries(players.map(p => [p.user_id, p.username])), live = games.filter(g => g.status === 'active'), see = user ? await arenaWatch(env, live, user, players) : () => false;
   return json({ id: t.id, phase: arenaPhase(t), now: now(), starts: t.starts_at, ends: t.ends_at, base: t.base_ms, inc: t.inc_ms, you, players: players.map(p => p.username),
     standings: tourStandings(players, games).filter(p => p.played).map(({ name, rank, played, w, d, l, pts }) => ({ name, rank, played, w, d, l, pts })),
-    playing: games.filter(g => g.status === 'active').map(g => ({ id: g.game_id, white: nm[g.white_id] || '?', black: nm[g.black_id] || '?', begun: !!g.turn_since })) });
+    playing: live.map(g => ({ id: g.game_id, watch: see(g), white: nm[g.white_id] || '?', black: nm[g.black_id] || '?', begun: !!g.turn_since })) });
 }
 // Looking for a game: called every few seconds while the player waits. Answers with the game once there is one.
 async function arenaReady(env, t, user) {
@@ -3604,12 +3667,12 @@ async function sharedGame(env, token) {
   if (!/^[A-Za-z0-9_-]{8,20}$/.test(token)) return err('Not found.', 404);
   const g = await env.DB.prepare(
     `SELECT g.id, g.variant, g.start_fen, g.moves, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.created_at, g.extra, u.username, n.name
-     FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id LEFT JOIN game_names n ON n.game_id = g.id WHERE s.token = ?`).bind(token).first();
+     FROM game_shares s JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id AND u.disabled = 0 LEFT JOIN game_names n ON n.game_id = g.id WHERE s.token = ?`).bind(token).first();
   if (!g) return err('This link is not shared any more.', 404);
   g.moves = g.moves ? g.moves.split(' ') : [];
   g.notes = (await notesFor(env, g.id)).filter(n => publicWords(n.text));
   delete g.id;
-  g.opponent = opponentOf(g.extra) ? 'Friend' : null; delete g.extra;
+  g.opponent = opponentOf(g.extra) ? 'Friend' : null; g.against = botNameOf(g.preset, g.extra, false); delete g.extra;
   g.name = publicWords(g.name); g.termination = publicEnding(g.termination); g.opening = publicOpening(g.opening); g.time_control = publicClock(g.time_control);
   return json({ game: g });
 }
@@ -4023,10 +4086,11 @@ async function mistakesSave(request, env, user) {
   let added = 0, repeated = 0;
   for (const it of items) {
     const ex = await env.DB.prepare('SELECT id, data FROM mistakes WHERE user_id = ? AND pos_key = ?').bind(user.id, it.posKey).first();
-    if (ex && game && JSON.parse(ex.data).game === game) continue; // the same game reviewed again: what was practised stays
+    const old = ex && JSON.parse(ex.data), games = old ? (old.games || [old.game]).filter(Boolean) : [];
+    if (ex && game && games.includes(game)) continue; // the same game reviewed again: what was practised stays
     if (ex) {
       // The same mistake again in a new game: back to the start of the queue.
-      await env.DB.prepare('UPDATE mistakes SET data = ?, box = 0, due_at = ?, repeats = repeats + 1 WHERE id = ?').bind(it.data, due, ex.id).run();
+      await env.DB.prepare('UPDATE mistakes SET data = ?, box = 0, due_at = ?, repeats = repeats + 1 WHERE id = ?').bind(JSON.stringify({ ...JSON.parse(it.data), games: [...games, game].filter(Boolean).slice(-20) }), due, ex.id).run();
       repeated++;
     } else if (total0 + added < MISTAKES_MAX) {
       await env.DB.prepare('INSERT INTO mistakes (user_id, pos_key, data, box, due_at, created_at) VALUES (?, ?, ?, 0, ?, ?)').bind(user.id, it.posKey, it.data, due, now()).run();
@@ -4302,7 +4366,14 @@ async function schoolStep(request, env, user) {
     if (!S) return err('Bad progress.');
     let made = await env.DB.prepare('INSERT OR IGNORE INTO school (user_id, data, ver, updated_at) VALUES (?, ?, 1, ?)').bind(user.id, JSON.stringify(S), now()).run();
     // Started on another device, but nothing done there yet: what they did before signing up takes its place.
-    if (ev.kind === 'adopt' && !made.meta.changes && (Object.keys(S.hw).length || (Array.isArray(ev.lessons) && ev.lessons.length))) made = await env.DB.prepare("UPDATE school SET data = ?, ver = ver + 1, updated_at = ? WHERE user_id = ? AND json_extract(data, '$.hw') = '{}' AND json_extract(data, '$.test') = '{}'").bind(JSON.stringify(S), now(), user.id).run();
+    // Nothing that is there gets lost by it: the higher land stays open, and so do the days, the grades and today's warm-up.
+    for (let i = 0; i < 4 && ev.kind === 'adopt' && !made.meta.changes; i++) {
+      const row = await env.DB.prepare('SELECT data, ver FROM school WHERE user_id = ?').bind(user.id).first(), J = JSON.parse(row.data);
+      if (Object.keys(J.hw || {}).length || Object.keys(J.test || {}).length || !Object.keys(S.hw).length) break;
+      const days = { ...S.days }; for (const [d, m] of Object.entries(J.days || {})) days[d] = days[d] ? [days[d][0] + m[0], days[d][1] + m[1]] : m;
+      const more = J.open > S.open, T = { ...J, ...(more ? {} : { open: S.open, cur: S.cur, placed: S.placed, lvl: S.lvl }), hw: S.hw, miss: [...new Set([...(J.miss || []), ...S.miss])], days, warm: J.warm || S.warm };
+      made = await env.DB.prepare('UPDATE school SET data = ?, ver = ver + 1, updated_at = ? WHERE user_id = ? AND ver = ?').bind(JSON.stringify(T), now(), user.id, row.ver).run();
+    }
     if (ev.kind === 'adopt') await finished((Array.isArray(ev.lessons) ? ev.lessons : []).filter(id => typeof id === 'string' && mayRead(id)).slice(0, 60));
     return json(await schoolData(env, user));
   }
@@ -4502,6 +4573,8 @@ async function handleApi(request, env, path, ctx) {
   if (path === '/api/push/turns-off' && method === 'POST') return turnAlertsOff(request, env);
   if (path === '/api/me' && method === 'GET') return user ? json({ user: { ...user, ...(await planOf(env, user)), recovery: await hasRecovery(env, user.id), friendRequests: await requestCount(env, user.id).catch(() => 0), friendNews: await friendNews(env, user.id).catch(() => null), notice: await nextNotice(env, user.id).catch(() => null) } }) : err('Not logged in.', 401);
   const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat|saved|cancel|watch|away))?$/);
+  // Only a press on the site acts on a game. A link somebody sends, opened in the address bar, must not resign it or take a seat.
+  if (ol && ol[2] && !['saved', 'away'].includes(ol[2]) && method !== 'POST') return err('Not found.', 404);
   // After a move, or when a friend has joined: tell the other player, if they asked for that and aren't here.
   const thenAlert = (res, id, actorId) => { if (res.ok && ctx) ctx.waitUntil(turnAlert(env, id, actorId).catch(e => logError(env, 'server', 'turn alert', e && e.message, e && e.stack))); return res; };
   const moves = !!ol && method === 'POST' && ['move', 'join', 'rematch'].includes(ol[2]);
@@ -4542,7 +4615,7 @@ async function handleApi(request, env, path, ctx) {
   if (gname && method === 'PUT') return nameGame(request, env, user, gname[1]);
   if (path === '/api/stats' && method === 'GET') return myStats(env, user);
   const pf = path.match(/^\/api\/profile\/([^/]+)$/);
-  if (pf && method === 'GET') return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));
+  if (pf && method === 'GET') { let name; try { name = decodeURIComponent(pf[1]); } catch (e) { return err('No player with that name.', 404); } return profile(env, user, name, new URL(request.url)); }
   if (path === '/api/player-puzzles' && method === 'GET') return PP().mine(env, user);
   if (path === '/api/player-puzzles' && method === 'POST') return PP().make(request, env, user);
   if (path === '/api/duels' && method === 'GET') return DU().mine(env, user);
@@ -4890,7 +4963,8 @@ async function recoveryCreate(request, env, user) {
 async function recover(request, env) {
   const b = await readJson(request);
   const username = String(b.username || '').trim(), code = normRecovery(b.code), password = String(b.password || '');
-  if (password.length < 8 || password.length > 200) return err('The new password must be at least 8 characters.');
+  if (password.length < 8) return err('The new password must be at least 8 characters.');
+  if (password.length > 200) return err('The new password can’t be longer than 200 characters.');
   // Only by network: a code is far too long to guess, and a limit for each name would let anyone keep its owner out.
   const t = now(), net = await shortHash('recover:' + networkOf(request));
   const [netTries, tries] = await countTry(env, [`r:${net}`, `r:${net}:${await shortHash('name:' + username.toLowerCase())}`], t, 3600000);
@@ -4907,6 +4981,7 @@ async function recover(request, env) {
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
   ]);
   const next = await newRecoveryCode(env, u.id);
+  await adoptFriendGames(env, request, u.id);
   const cookie = await startSession(env, u.id);
   return json({ ok: true, code: next, user: { id: u.id, username: u.username, role: u.role } }, 200, { 'set-cookie': cookie });
 }
@@ -5281,7 +5356,7 @@ async function contactSend(request, env) {
   const replyTo = String(b.email || '').trim().slice(0, 120);
   if (replyTo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(replyTo)) return err('That email address doesn’t look right.');
   await env.DB.prepare(CONTACT_TABLE).run();
-  const ipHash = (await sha256('contact:' + (request.headers.get('cf-connecting-ip') || 'unknown'))).slice(0, 32), t = now();
+  const ipHash = (await sha256('contact:' + networkOf(request))).slice(0, 32), t = now();
   const topic = ['help', 'payment', 'refund', 'bug', 'idea', 'other'].includes(b.topic) ? b.topic : 'other';
   // The same message again is a re-send after a lost answer (its Turnstile token is used up by then): it's already here.
   const same = 'SELECT 1 FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ?', sameIs = [ipHash, t - 86400000, topic, message, replyTo || null];
@@ -5401,7 +5476,7 @@ async function handle(request, env, ctx) {
       try { return await handleApi(request, env, path, ctx); }
       catch (e) {
         if (!(e && e.message === 'Expected JSON')) { const p = logError(env, 'server', path, e && e.message, e && e.stack, request.headers.get('user-agent')); if (ctx) ctx.waitUntil(p); else await p; }
-        return err(e && e.message === 'Expected JSON' ? 'Expected JSON.' : 'Something went wrong.', 500); }
+        return e && e.message === 'Expected JSON' ? err('Expected JSON.') : err('Something went wrong.', 500); }
     }
 
     // Engine files (public). Served with cross-origin isolation so the variant engine can use threads.
@@ -5517,9 +5592,9 @@ async function handle(request, env, ctx) {
     const inv = clean.match(/^\/invite\/([A-Za-z0-9_-]{3,20})$/);
     if (inv) return new Response(null, { status: 302, headers: { location: user ? '/' : '/login?signup=1&ref=' + inv[1], 'set-cookie': `cb_ref=${inv[1]}; Path=/; Max-Age=2592000; SameSite=Lax; Secure` } });
     const guest = !user && getCookie(request, 'cb_guest') === '1';
-    if (!user && clean === '/' && !guest) return publicPage(await page(env, request, '/welcome'), url.origin);
     // The board was at "/" until the home page became the choice between Training, Just play and Other. Old links still open it.
     if (clean === '/' && BOARD_LINK.test(url.search)) return redirect('/board' + url.search);
+    if (!user && clean === '/' && !guest) return publicPage(await page(env, request, '/welcome'), url.origin);
     if (clean === '/gif') return page(env, request, '/gif');
     if (!user && !GUEST_PAGES.has(clean)) return redirect('/login?next=' + encodeURIComponent(clean + url.search));
     if (clean === '/admin') return user.role === 'admin' ? page(env, request, '/admin') : redirect('/');

@@ -7,6 +7,7 @@ import { makeSan, makeSanAndPlay } from 'chessops/san';
 import { Board, sameMove } from './school-board.js';
 import { esc } from './school-drill.js';
 import { lockIcon, pax } from './school-art.js';
+import { lastPlan } from './plan.js';
 import { STUDIES, FREE_PER_SIDE, partsOf, studiesOf, studyById, studyOfPart, studyOpen } from './opening-study-core.js';
 
 const $ = id => document.getElementById(id), main = $('main');
@@ -35,7 +36,7 @@ async function start() {
     if (more.length) j = await api(more) || j;
     me = { guest: false, pro: j.pro }; done = new Set(j.done);
     try { localStorage.removeItem(LOCAL); } catch (e) {}
-  } catch (e) { /* no internet: go on with what the browser knows */ }
+  } catch (e) { const p = lastPlan(); if (p) me = { guest: false, pro: p.pro }; } // no answer: go on with what the browser knows
 }
 let saving = 0;
 function learned(...parts) {
@@ -135,15 +136,16 @@ function step() { // whoever has to move
   bd.S.live = false; status(''); buttons(HELP);
   later(() => { play(all[game.i++]); step(); }, game.i ? 700 : 500);
 }
+let told = false; // the text says what was wrong with the last move
 function moved(u) {
   if (!game || game.over) return;
   const want = uci(line().moves)[game.i], san = makeSan(pos, parseUci(u));
   if (sameMove(pos, u, want)) {
     play(want); game.i++; progress();
-    const s = line().steps.find(x => x[0] === game.i); if (s && !game.memory) say(s[1]);
+    const s = line().steps.find(x => x[0] === game.i); if (s && !game.memory) say(s[1]); else if (told) say(''); told = false;
     step(); return;
   }
-  game.slips++;
+  game.slips++; told = true;
   const also = (line().also[game.i] || []).some(a => sameMove(pos, a, u));
   bd.S.live = false; bd.S.wrong = u.slice(2, 4); bd.draw();
   status(also ? 'Good, but look for another move.' : 'Not that one. Try again.', also ? '' : 'bad');
@@ -167,7 +169,7 @@ const free = () => game && !game.over && bd.S.live && !bd.S.wrong;
 const ACT = {
   next: () => learn(at + 1), prev: () => learn(at - 1), try: () => practise(false), again: () => practise(false), memory: () => practise(true), more: () => begin(''),
   learn() { if (!(game && game.over && game.slips)) L = Math.max(0, todo()); learn(0); },
-  hint() { if (!free()) return; game.slips++; bd.S.sel = null; bd.S.hint = uci(line().moves)[game.i].slice(0, 2); bd.draw(); status('Move the piece on the marked square.'); },
+  hint() { if (!free()) return; game.slips++; bd.S.sel = null; bd.S.hint = uci(line().moves)[game.i].slice(0, 2); bd.draw(); status(`Move the piece on ${bd.S.hint}, the marked square.`); },
   show() { if (!free()) return; game.slips++; moved(uci(line().moves)[game.i]); },
   bot: () => { location.href = '/board?study=' + S.id; },
   other: () => { location.hash = nextOf(S.side).id; },
@@ -188,8 +190,12 @@ main.onclick = e => {
   else if (d.line) { if (d.line === 'all') practise(true); else { L = +d.line; learn(0); } }
   else if ('back' in d) { if (inside) overview(); else { picked = null; history.pushState(null, '', '/opening-study'); route(); } }
   else if (d.a && ACT[d.a]) ACT[d.a]();
+  if (!b.isConnected) { const again = d.side ? `[data-side="${d.side}"]` : d.pick ? `[data-pick="${d.pick}"]` : ''; if (again && main.querySelector(again)) main.querySelector(again).focus({ preventScroll: true }); }
 };
 window.addEventListener('hashchange', route); window.addEventListener('popstate', () => { if (!location.hash) route(); });
-start().then(() => { side = known(nextOf('white')) ? 'black' : 'white'; route(); });
+let begun = false;
+const openPage = () => { if (begun) return; begun = true; side = known(nextOf('white')) ? 'black' : 'white'; route(); };
+setTimeout(openPage, 5000); // the openings are in the page: a slow answer doesn't keep it shut
+start().then(() => { if (!begun) openPage(); else if (!S) { if (studyById(location.hash.slice(1))) route(); else list(); } });
 // For the tests.
 window.__study = { STUDIES, act: ACT, right: () => { if (free()) moved(uci(line().moves)[game.i]); }, get now() { return { id: S && S.id, line: L, live: !!(bd && bd.S.live), want: game && !game.over && bd.S.live ? uci(line().moves)[game.i] : null, over: !!(game && game.over), saving: !!saving, done: [...done] }; } };

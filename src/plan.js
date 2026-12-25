@@ -7,14 +7,15 @@ const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 1
 // The plan and today's use, as last heard from the server: without internet the daily limits stay what they are, or going
 // offline would be a way round them. What is used in the meantime is told to the server later (src/waiting.js).
 const PLAN_KEY = 'cb-plan', owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
-function lastPlan() {
+export function lastPlan() {
   try {
     const p = JSON.parse(localStorage.getItem(PLAN_KEY) || 'null');
     if (!p || !p.limits || p.who !== owner()) return null;
     return { ...p, pro: p.pro && !(p.pro_until && p.pro_until < Date.now()), used: p.day === today() ? p.used : {}, remembered: true };
   } catch (e) { return null; }
 }
-function rememberPlan(p) { try { localStorage.setItem(PLAN_KEY, JSON.stringify({ who: owner(), day: today(), pro: p.pro, pro_until: p.pro_until, limits: p.limits, used: p.used, refs: p.refs })); } catch (e) {} }
+// who: from the server's answer, which can come before the page has set cb-owner (the first page after signing up).
+function rememberPlan(p) { try { localStorage.setItem(PLAN_KEY, JSON.stringify({ who: p.who ? String(p.who) : owner(), day: today(), pro: p.pro, pro_until: p.pro_until, limits: p.limits, used: p.used, refs: p.refs })); } catch (e) {} }
 function useOffline(kind, ref, look) {
   const p = lastPlan();
   if (!p || p.pro || !p.limits[kind]) return { ok: true };
@@ -28,10 +29,13 @@ function useOffline(kind, ref, look) {
 }
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-let planP = null;
+// The plan is asked for again when a new day has begun or the trial has ended while the page was open.
+let planP = null, planDay = '', planEnds = 0;
+const planOld = () => planP && planDay && (planDay !== today() || (planEnds && planEnds < Date.now()));
 export function loadPlan() {
+  if (planOld()) planP = null;
   if (!planP) planP = ask('/api/plan')
-    .then(r => r.status === 401 ? { guest: true, pro: false } : r.ok ? r.json().then(p => { rememberPlan(p); return p; }) : { pro: false, error: true })
+    .then(r => r.status === 401 ? { guest: true, pro: false } : r.ok ? r.json().then(p => { planDay = today(); planEnds = p.pro && p.pro_until || 0; rememberPlan(p); return p; }) : Promise.reject(new Error('plan')))
     .catch(() => { planP = null; return lastPlan() || { pro: false, error: true }; }); // asked again next time
   return planP;
 }
@@ -44,12 +48,12 @@ function guestUse(kind, ref, look) {
   if (s.day !== today()) s = { day: today(), items: {} };
   const list = s.items[kind] || (s.items[kind] = []);
   ref = String(ref);
-  if (list.includes(ref)) return { ok: true, used: list.length, limit };
+  if (list.includes(ref)) return { ok: true, guest: true, used: list.length, limit };
   if (list.length >= limit) return { ok: false, guest: true, used: list.length, limit };
-  if (look) return { ok: true, used: list.length, limit };
+  if (look) return { ok: true, guest: true, used: list.length, limit };
   list.push(ref);
   try { localStorage.setItem('cb-guest-use', JSON.stringify(s)); } catch (e) {}
-  return { ok: true, used: list.length, limit };
+  return { ok: true, guest: true, used: list.length, limit };
 }
 
 // Use one of today's allowance for `kind` (review, puzzle, rush, survival, weak, gif). Opening the same `ref` again is free.
@@ -82,12 +86,17 @@ const BOX = 'background:var(--warn-bg);border:1px solid var(--warn-line);border-
 const BTN = 'display:inline-block;margin-top:10px;background:var(--sun);color:var(--on-sun);font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px';
 const BTN2 = 'display:inline-block;margin-top:10px;background:var(--go);color:var(--on-go);font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px';
 
+// A new day begins at midnight in India. Elsewhere that is another time of the day.
+function resetTime() {
+  const day = 864e5, india = 5.5 * 3600e3, next = new Date((Math.floor((Date.now() + india) / day) + 1) * day - india);
+  return next.getHours() === 0 && next.getMinutes() === 0 ? 'midnight' : next.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
 // The message shown when a daily limit is reached (or a guest needs an account).
 export function limitHtml(kind, q = {}) {
   const [name, pro] = WHAT[kind] || ['this feature', 'No daily limits'];
   if (q.signup) return `<div style="${BOX}"><b>Create a free account</b> to use ${name}.<br><a href="/login?signup=1" style="${BTN2}">Sign up free</a></div>`;
   if (q.guest) return `<div style="${BOX}"><b>You’ve used today’s ${q.limit} free ${name}.</b><br>${GUEST_MORE[kind] || 'Create a free account to get more every day, or come back tomorrow.'}<br><a href="/login?signup=1" style="${BTN2}">Sign up free</a></div>`;
-  return `<div style="${BOX}"><b>You’ve used today’s ${q.limit || ''} ${name}.</b> They reset at midnight.<br>${pro} with ⭐ Pro.<br><a href="/pro" style="${BTN}">⭐ Get Pro</a></div>`;
+  return `<div style="${BOX}"><b>You’ve used today’s ${q.limit === 1 ? 'free' : q.limit || ''} ${name}.</b> ${q.limit === 1 ? 'It comes back' : 'They reset'} at ${resetTime()}.<br>${pro} with ⭐ Pro.<br><a href="/pro" style="${BTN}">⭐ Get Pro</a></div>`;
 }
 // A feature that only Pro has.
 export function proLockHtml(name, why = '') {

@@ -347,7 +347,7 @@ function alertBadge() { const n = alertCounts.msgs + alertCounts.errs + alertCou
 const TOPIC = { help: 'Help', payment: 'Payment', refund: 'Refund', bug: 'Bug report', idea: 'Idea', other: 'Other' };
 function showMessages(d) {
   alertCounts.msgs = d.open; alertBadge();
-  $('msg-list').innerHTML = d.messages.length ? d.messages.map(m => `<div class="msg ${m.done ? 'done' : ''}"><div class="meta">${esc(TOPIC[m.topic] || m.topic)} · ${ago(m.t)} · ${esc(m.username ? m.username + ' (account)' : m.name || 'Visitor')}${m.reply_to ? ` · reply to <a href="mailto:${esc(m.reply_to)}">${esc(m.reply_to)}</a>` : ''}</div>
+  $('msg-list').innerHTML = d.messages.length ? d.messages.map(m => `<div class="msg ${m.done ? 'done' : ''}"><div class="meta">${esc(TOPIC[m.topic] || m.topic)} · ${ago(m.t)} · ${esc(m.username ? m.username + ' (account)' : m.name || 'Visitor')}${m.reply_to ? ` · reply to <a href="mailto:${encodeURIComponent(m.reply_to).replace('%40', '@')}">${esc(m.reply_to)}</a>` : ''}</div>
     <p>${esc(m.message)}</p><div class="actions">${m.done === 2 ? '<span class="tag ok">Fixed, thank-you sent</span>' : `${m.username || m.reply_to ? `<button class="small" data-mfix="${m.id}">Fixed, say thanks</button>` : ''}${m.done ? '<span class="tag">Closed</span>' : `<button class="small" data-mdone="${m.id}" title="Nothing is sent to the player">Close</button>`}`}<button class="small danger" data-mdel="${m.id}">Delete</button></div><div class="thank" hidden></div></div>`).join('') : 'No messages yet.';
   msgs = Object.fromEntries(d.messages.map(m => [m.id, m]));
 }

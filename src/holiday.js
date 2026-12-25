@@ -73,7 +73,7 @@ function render() {
   $('table').hidden = before || !D.standings || !D.standings.length;
   if (!$('table').hidden) put('rows', D.standings.map(p => `<tr${p.name === mine ? ' class="me"' : ''}><td><span class="pl p${p.rank}">${p.rank}</span></td><td class="u">${person(p.name)}</td><td class="n">${p.played}</td><td class="n pts">${half(p.pts)}</td></tr>`).join(''));
   $('now').hidden = !(D.playing && D.playing.length);
-  if (!$('now').hidden) put('now-l', D.playing.map(g => `<li><span><b>${esc(g.white)}</b> and <b>${esc(g.black)}</b></span>${D.you ? `<a class="btn" href="/play/${g.id}"${looking ? ' target="_blank"' : ''}>Watch</a>` : ''}</li>`).join(''));
+  if (!$('now').hidden) put('now-l', D.playing.map(g => `<li><span><b>${esc(g.white)}</b> and <b>${esc(g.black)}</b></span>${g.watch ? `<a class="btn" href="/play/${g.id}"${looking ? ' target="_blank"' : ''}>Watch</a>` : ''}</li>`).join(''));
   $('how').hidden = D.phase === 'none' || D.phase === 'done' || D.phase === 'ending';
   owner();
 }

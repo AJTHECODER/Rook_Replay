@@ -59,9 +59,9 @@ export function cleanCoach(c) {
   }
   return {
     v: 1, name, elo,
-    personality: PERSONALITIES[c.personality] ? c.personality : D.personality,
-    style: STYLES[c.style] ? c.style : D.style,
-    talk: TALK[c.talk] ? c.talk : D.talk,
+    personality: Object.hasOwn(PERSONALITIES, c.personality) ? c.personality : D.personality,
+    style: Object.hasOwn(STYLES, c.style) ? c.style : D.style,
+    talk: Object.hasOwn(TALK, c.talk) ? c.talk : D.talk,
     help: { warn: h.warn !== false, rate: h.rate !== false, explain: h.explain !== false, praise: h.praise !== false, after: h.after !== false },
     look,
   };

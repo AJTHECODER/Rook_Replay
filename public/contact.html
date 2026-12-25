@@ -31,7 +31,7 @@ button { margin-top:16px; font:inherit; font-weight:700; border:0; border-radius
 (function () {
   var owner = '', asked = 0;
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1', 'cb-board-others']; // only kept in the browser: the player's own copy comes back over a visitor's
-  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-opening-study', 'cb-traps', 'cb-mates', 'cb-two-minute', 'cb-won-game', 'cb-endgame-ladder', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level', 'cb-rest', 'cb-rest-off',
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-opening-study', 'cb-traps', 'cb-mates', 'cb-two-minute', 'cb-won-game', 'cb-saved-draw', 'cb-school-waiting', 'cb-eg-stars-unsent', 'cb-endgame-ladder', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level', 'cb-rest', 'cb-rest-off',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
   // Returns true if another player's progress was put away.
   window.cbPlayer = function (id) {
@@ -360,6 +360,9 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
   var $ = function (id) { return document.getElementById(id); };
   var q = new URLSearchParams(location.search).get('topic');
   if (q && $('cf-topic').querySelector('option[value="' + q + '"]')) $('cf-topic').value = q;
+  // Reporting a shared game or puzzle without an account: the message says which one it is about.
+  var about = new URLSearchParams(location.search).get('about');
+  if (about && /^\/(g|p)\/[A-Za-z0-9_-]{4,24}$/.test(about) && !$('cf-msg').value) $('cf-msg').value = 'About ' + location.origin + about + '\n\n';
   // The spam check (Cloudflare Turnstile). The site key is only filled in when the check is switched on.
   var key = $('cf-check').getAttribute('data-sitekey'), widget = null, token = '';
   function note(t) { var n = $('cf-check-note'); if (n) { n.textContent = t; n.hidden = !t; } }

@@ -8,11 +8,11 @@ const unleet = w => w.replace(/[013457@$!]/g, c => LEET[c]);
 // Digits of other scripts (Hindi, Tamil, Arabic, Bengali…) as 0 to 9. The numbers are where each script's zero is.
 const ZEROS = [0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xed0, 0xf20, 0x1040];
 const plainDigits = t => t.replace(/[^\x00-\u065f]/g, c => { const n = c.charCodeAt(0), z = ZEROS.find(z => n >= z && n < z + 10); return z ? String(n - z) : c; });
-// Long numbers that are not phone numbers: a date (24.12.2026), and two chess ratings next to each other (1200 1350).
-const A_DATE = /(?<![\d.-])(?:(?:0?[1-9]|[12]\d|3[01])([.-])(?:0?[1-9]|1[0-2])\1(?:19|20)?\d\d|(?:19|20)\d\d-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01]))(?!\d|[.-]\d)/g;
+// Long numbers that are not phone numbers: a date (24.12.2026, or 2026.12.24 as in a PGN), and two chess ratings next to each other (1200 1350).
+const A_DATE = /(?<![\d.-])(?:(?:0?[1-9]|[12]\d|3[01])([.-])(?:0?[1-9]|1[0-2])\1(?:19|20)?\d\d|(?:19|20)\d\d([-.])(?:0?[1-9]|1[0-2])\2(?:0?[1-9]|[12]\d|3[01]))(?!\d|[.-]\d)/g;
 const twoRatings = n => { const m = n.trim().match(/^([1-9]\d{2,3})[\s-]+([1-9]\d{2,3})\D*$/); return (!!m && m[1] <= 3500 && m[2] <= 3500) || /^[12]\d{3}(?:[\s-]+[12]\d{3})+\D*$/.test(n.trim()); };
-// Chess with many digits in it: castling written 0-0, evaluations (+0.5, -1.3, 0.2), and a day written "Dec 24 2026".
-const CHESS_NUMBERS = /(?<![\d-])0-0(?:-0)?(?![\d-])|(?<![\d.])(?:[+-]\d{1,2}|0)\.\d{1,2}(?![\d.])|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? 20\d\d\b/g;
+// Chess with many digits in it: castling written 0-0, results (1-0), evaluations (+0.5, -1.3, 0.2), and a day written "Dec 24 2026".
+const CHESS_NUMBERS = /(?<![\d-])(?:1-0|0-1|1\/2-1\/2)(?![\d-])|(?<![\d-])0-0(?:-0)?(?![\d-])|(?<![\d.])(?:[+-]\d{1,2}|0)\.\d{1,2}(?![\d.])|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? 20\d\d\b/g;
 const DIGIT_WORDS = /(?:\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\b[\s,.-]*){7,}/;
 // "name at gmail dot com", "name (at) example [dot] com", "name@gmail dot com", "my gmail is…"
 const DOT = String.raw`\s*[([{]?\s*\bdot\b\s*[)\]}]?\s*`, MAIL = 'gmail|yahoo|hotmail|outlook|icloud|rediffmail|protonmail';

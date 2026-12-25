@@ -573,6 +573,7 @@ async function openViewer(id) {
   renderViewer();
   opener = from && from.classList.contains('rowgo') ? id : 0;
   if (opener) $('v-prev').focus({ preventScroll: true });
+  $('viewer').style.scrollMarginTop = '64px'; // the menu bar stays on top
   $('viewer').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function renderViewer() {

@@ -96,7 +96,7 @@ test('a visitor who reports a shared game is sent to the contact page', async ({
   const { id } = await post(page, '/api/games', game()), { token } = await post(page, `/api/games/${id}/share`);
   await friend.goto('/g/' + token);
   await friend.getByRole('button', { name: 'Report this game' }).click();
-  await friend.waitForURL('**/contact?topic=other');
+  await friend.waitForURL(/\/contact\?topic=other&about=/);
 });
 
 test('pages can’t be shown inside other sites, except the daily puzzle', async ({ page }) => {

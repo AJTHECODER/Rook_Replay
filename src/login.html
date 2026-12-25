@@ -41,7 +41,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
   <div class="by">by Rook_Replay</div>
   <div class="sub" id="sub">Learn chess by playing it</div>
   <p class="why" id="why" hidden></p>
-  <div class="tabs"><button id="t-login" class="on" type="button">Log in</button><button id="t-signup" type="button">Create account</button></div>
+  <div class="tabs"><button id="t-login" class="on" type="button" aria-pressed="true">Log in</button><button id="t-signup" type="button" aria-pressed="false">Create account</button></div>
 
   <form id="f-login" autocomplete="on">
     <label for="l-user">Username</label><input id="l-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false">
@@ -94,10 +94,11 @@ function tab(which) {
   $('f-signup').hidden = which !== 'signup';
   $('f-forgot').hidden = which !== 'forgot';
   $('msg').textContent = '';
+  for (const t of ['login', 'signup']) $('t-' + t).setAttribute('aria-pressed', which === t);
 }
 $('t-login').onclick = () => tab('login');
 $('forgot-link').onclick = e => { e.preventDefault(); tab('forgot'); };
-$('back-login').onclick = e => { e.preventDefault(); tab('login'); };
+$('back-login').onclick = e => { e.preventDefault(); tab('login'); $('l-user').focus(); };
 $('t-signup').onclick = () => tab('signup');
 const params = new URLSearchParams(location.search);
 if (params.get('code')) { tab('signup'); $('s-code').value = params.get('code'); $('s-code-box').open = true; }
@@ -124,6 +125,7 @@ if (next) {
     [/^\/(school|learning)/, 'A free account saves your place in Training.'],
     [/^\/pro/, 'A free account gives you more puzzles and game reviews.'],
   ];
+  if (params.get('signup')) WHY.push([/^\/(puzzles|board|endgames|ladder|mates|traps|games|won-game|learn|story|vision|quests|passport)\b/, 'A free account saves your games and your rating.']); // these open without one too
   $('why').textContent = (WHY.find(([re]) => re.test(next)) || [, 'You need a free account to open that page.'])[1];
   $('why').hidden = false; $('sub').hidden = true;
   // They picked a side on the opening page: looking around without an account goes there too.
@@ -152,6 +154,14 @@ async function post(url, body, form) {
   } catch (e) { $('msg').textContent = 'Network problem. Please try again.'; }
   finally { btn.disabled = false; }
 }
+// The answer to a sign-up can get lost on the way: the account is there, and trying again says that the name is taken.
+let lostSignup = '';
+async function signup(form) {
+  const who = $('s-user').value.trim();
+  await post('/api/signup', { code: $('s-code').value, username: who, password: $('s-pass').value, website: $('s-web').value, ref: params.get('ref') || '' }, form);
+  if (/^Network problem/.test($('msg').textContent)) lostSignup = who;
+  else if (lostSignup === who && /already taken/.test($('msg').textContent)) $('msg').textContent = 'Your account may already be there from your last try. Press “Log in” and use the same name and password.';
+}
 function safeNext() { const nx = params.get('next'); return nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith('//') ? nx : ''; }
 function goOn() { location.href = safeNext() || '/'; }
 // After sign-up (or after using a recovery code): show the (new) recovery code once before going on.
@@ -159,13 +169,20 @@ function showCode(code, isNew) {
   for (const id of ['f-login', 'f-signup', 'f-forgot']) $(id).hidden = true;
   document.querySelector('.tabs').hidden = $('why').hidden = true;
   if (!isNew) $('rc-why').innerHTML = '✅ Your password has been changed and you are logged in. Your old recovery code is used up; <b>here is your new one</b>. Write it down and keep it private.';
-  $('rc-code').textContent = code; $('rc-show').hidden = false;
+  $('rc-code').textContent = code; $('rc-show').hidden = false; $('rc-show').tabIndex = -1; $('rc-show').focus();
   $('rc-copy').onclick = async () => { try { await navigator.clipboard.writeText(code); $('rc-copy').textContent = 'Copied ✓'; } catch (e) {} };
   $('rc-done').onclick = goOn;
 }
-$('f-forgot').onsubmit = e => { e.preventDefault(); post('/api/recover', { username: $('r-user').value, code: $('r-code').value, password: $('r-pass').value }, e.target); };
+// The same for a new password: if the answer got lost, the code is used up and the password may be the new one already.
+let lostRecover = false;
+$('f-forgot').onsubmit = async e => {
+  e.preventDefault();
+  await post('/api/recover', { username: $('r-user').value, code: $('r-code').value, password: $('r-pass').value }, e.target);
+  if (/^Network problem/.test($('msg').textContent)) lostRecover = true;
+  else if (lostRecover && /don.t match/.test($('msg').textContent)) $('msg').textContent = 'Your password may already be changed from your last try. Press “Log in” and use the new password. Then make a new recovery code in Settings.';
+};
 $('f-login').onsubmit = e => { e.preventDefault(); post('/api/login', { username: $('l-user').value, password: $('l-pass').value }, e.target); };
-$('f-signup').onsubmit = e => { e.preventDefault(); post('/api/signup', { code: $('s-code').value, username: $('s-user').value, password: $('s-pass').value, website: $('s-web').value, ref: params.get('ref') || '' }, e.target); };
+$('f-signup').onsubmit = e => { e.preventDefault(); signup(e.target); };
 </script>
 </body>
 </html>

@@ -72,6 +72,8 @@ export function cleanState(x) {
   for (const c of COURSE) for (const t of c.topics) { const m = obj(x.hw)[t.key]; if (t.kind && Array.isArray(m)) S.hw[t.key] = Array.from({ length: PER_TOPIC }, (_, i) => int(m[i], 0, 1, null)); }
   S.miss = (Array.isArray(x.miss) ? x.miss : []).filter(id => typeof id === 'string' && topicOfExercise(id)).slice(0, 90);
   for (const d of Object.keys(obj(x.days)).filter(d => DAY.test(d)).sort().slice(-KEEP_DAYS)) { const m = x.days[d]; if (Array.isArray(m)) S.days[d] = [int(m[0], 0, 999, 0), int(m[1], 0, 999, 0)]; }
+  const w = obj(x.warm); // today's warm-up
+  if (DAY.test(w.day) && int(w.n, 1, WARM_UP, 0)) S.warm = { day: w.day, n: w.n, right: int(w.right, 0, w.n, 0), marks: (Array.isArray(w.marks) ? w.marks : []).slice(0, w.n).map(m => (m === 1 ? 1 : 0)) };
   return S;
 }
 function mark(S, today, ok) {
@@ -104,8 +106,8 @@ export function applyEvent(S, ev, who, today) {
     S.miss = S.miss.filter(id => id !== ev.id); if (!ok) S.miss.push(ev.id);
     mark(S, today, ok);
   } else if (ev.kind === 'warm') {
-    if (!S.warm || S.warm.day !== today || S.warm.n >= WARM_UP) S.warm = { day: today, n: 0, right: 0 };
-    S.warm.n++; S.warm.right += ok;
+    if (!S.warm || S.warm.day !== today || S.warm.n >= WARM_UP) S.warm = { day: today, n: 0, right: 0, marks: [] };
+    S.warm.n++; S.warm.right += ok; if (S.warm.marks) S.warm.marks.push(ok);
     if (ok && ev.id) S.miss = S.miss.filter(id => id !== ev.id);
     mark(S, today, ok);
   } else if (ev.kind === 'test') {

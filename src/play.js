@@ -93,7 +93,7 @@ function rebuild() {
   for (const u of S.moves) { const n = normalizeMove(pos, parseUci(u)); if (!pos.isLegal(n)) break; sans.push(makeSan(pos, n)); mvs.push(n); pos.play(n); positions.push(pos.clone()); }
 }
 // trouble: the status line says there is no connection.
-let trouble = false, startedAt = 0;
+let trouble = false, startedAt = 0, acceptedAt = -1e9;
 const them = () => (S.you === 'white' ? 'black' : 'white');
 const seat = c => (S.you !== c ? S[c] || 'Waiting…' : S.guest ? 'You' : S[c] + ' (you)');
 const loginLink = extra => '/login?' + extra + 'next=' + encodeURIComponent(location.pathname);
@@ -193,7 +193,9 @@ function render() {
   $('join-text').textContent = `${S.white || S.black || 'A friend'} wants to play chess with you`;
   $('join-how').textContent = [S.variant === 'chess960' ? 'Chess960' : '', `You play ${S.white ? 'black' : 'white'}`, S.base ? `${S.base / 60000} min each${S.inc ? ` + ${S.inc / 1000} sec a move` : ''}` : 'No clock'].filter(Boolean).join(' · ');
   $('join-login').hidden = !S.guest; $('join-login-a').href = loginLink('login=1&');
+  const offered = $('offer').hidden;
   $('offer').hidden = !(S.status === 'active' && S.drawOffer && S.you && S.drawOffer !== S.you);
+  if (offered && !$('offer').hidden) setTimeout(() => $('offer').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50); // on a small phone it is below the screen
   const over = S.status === 'finished' || S.status === 'aborted';
   $('over').hidden = !over;
   $('tour-link').hidden = !S.tournament;
@@ -232,6 +234,8 @@ function render() {
   $('status-text').textContent = st;
   // On a phone the result of a game that just ended would come up below the screen.
   if (over && wasOn && window.innerWidth < 860) $('over').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (!wasOn && S.status === 'active' && S.you && innerHeight < 480) window.scrollTo(0, $('board').getBoundingClientRect().top + scrollY - 56); // a phone on its side: the board just fits
+  if (over) closePromotion();
   wasOn = S.status === 'active';
   let html = '', num = 1;
   sans.forEach((s, i) => { if (i % 2 === 0) html += `<span class="num">${num}.</span>${esc(s)} `; else { html += esc(s) + ' '; num++; } });
@@ -373,8 +377,9 @@ async function poll() {
   try {
     if (!sending) { const j = await api(`/api/online/${S ? S.id : gameId()}?ver=${S ? S.ver : -1}&chat=${S ? S.chatN || 0 : 0}${(!S || S.you) && performance.now() - watchAt > 10000 ? '&w=1' : ''}${seenNow()}`); if (before === sends) apply(j); } // an answer from before your move is out of date
   } catch (e) {
+    if (e.gone && !e.why && S && !S.guest && (S.you || S.watching)) { location.href = loginLink(''); return; } // the login ran out during the game
     if (e.gone && !(S && S.you)) { showGone(e.message, e.why); return; }
-    if (e.message !== 'login') { trouble = !!e.offline; $('status-text').textContent = e.message; }
+    if (e.message !== 'login') { trouble = true; $('status-text').textContent = e.message; }
   }
   nudge(); drawAlerts();
   // How often to check for the other player's move. Each check is one request to the server, and the free
@@ -406,14 +411,15 @@ function nudge() {
 const gameId = () => location.pathname.split('/')[2];
 async function send(action, body = {}) {
   sending = true; sends++;
+  let oops = ''; // what went wrong, so that drawing the board again doesn't wipe it
   let known = true; // whether the server has said how the game stands
   try { apply(await api(`/api/online/${S.id}/${action}`, body)); } catch (e) {
     if (action === 'move' && e.offline && sent && sent.tries < 5) unsent = { ...sent, before: S.moves.slice(0, -1).join(' ') };
-    try { apply(await api(`/api/online/${S.id}`)); } catch (e2) { if (e2.gone) { sending = false; showGone(e2.message); return; } known = false; S.ver = -1; if (!unsent) premoves = []; sent = null; } trouble = !!e.offline; $('status-text').textContent = e.message;
+    try { apply(await api(`/api/online/${S.id}`)); } catch (e2) { if (e2.gone) { sending = false; showGone(e2.message); return; } known = false; S.ver = -1; if (!unsent) premoves = []; sent = null; } trouble = !!e.offline; oops = e.message; $('status-text').textContent = e.message;
   }
   sending = false;
   if (known && sendAgain()) return;
-  if (action === 'move') moveAnswered();
+  if (action === 'move') { moveAnswered(); if (oops && S.status === 'active') $('status-text').textContent = oops; }
   playPremove();
   poll();
 }
@@ -451,13 +457,15 @@ function commit(n, premove, tries = 0) {
   sent = { plies: S.moves.length, move: n, premove, turned: premove && premove.tries || 0, tries }; // turned: times turned down
   send('move', { uci: u, ver, ply });
 }
+let closePromotion = () => {}; // when the game ends while choosing
 function askPromotion(c) {
   return new Promise(ok => {
     const row = $('promo-row');
     row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(c, r)}')" aria-label="${r}"></button>`).join('');
     $('promo').hidden = false;
     const res = promoKeys(keys, $('promo'), ok);
-    const fin = r => { $('promo').hidden = true; res(r); };
+    const fin = r => { $('promo').hidden = true; closePromotion = () => {}; res(r); };
+    closePromotion = () => fin(null);
     for (const b of row.querySelectorAll('button')) b.onclick = () => fin(b.dataset.r);
     $('promo-cancel').onclick = () => fin(null);
   });
@@ -519,7 +527,7 @@ function game() {
   $('b-flip').onclick = () => { flipped = !flipped; render(); };
   $('b-resign').onclick = () => { if (confirm(canAbort() ? 'Abort this game?' : 'Resign this game?' + (inCup() ? ` It counts as a loss in the ${S.tournament.battle ? 'team battle' : 'tournament'}.` : ''))) send('resign'); };
   $('b-draw').onclick = () => send('draw', { action: 'offer' });
-  $('b-accept').onclick = () => send('draw', { action: 'accept' });
+  $('b-accept').onclick = async () => { $('b-accept').disabled = true; acceptedAt = performance.now(); await send('draw', { action: 'accept' }); $('b-accept').disabled = false; };
   $('b-decline').onclick = () => send('draw', { action: 'decline' });
   $('b-join').onclick = async () => { $('b-join').disabled = true; await send('join'); $('b-join').disabled = false; };
   $('b-copy').onclick = async () => { try { await navigator.clipboard.writeText($('invite-url').value); $('b-copy').textContent = 'Copied!'; } catch (e) { $('invite-url').select(); } };
@@ -528,7 +536,7 @@ function game() {
   $('b-win').onclick = shareWin;
   $('alerts-yes').onclick = alertsYes; $('alerts-no').onclick = alertsNo; gameShown();
   $('b-watch').onclick = watchToggle;
-  $('b-rematch').onclick = async () => { try { const j = S.rematch ? { id: S.rematch } : await api(`/api/online/${S.id}/rematch`, {}); location.href = '/play/' + j.id; } catch (e) { alert(e.message); } };
+  $('b-rematch').onclick = async () => { if (performance.now() - acceptedAt < 900) return; /* the second half of a double click on Accept, which stood here */ try { const j = S.rematch ? { id: S.rematch } : await api(`/api/online/${S.id}/rematch`, {}); location.href = '/play/' + j.id; } catch (e) { alert(e.message); } };
   setInterval(renderClocks, 100);
   const title = document.title;
   document.addEventListener('visibilitychange', () => { gameShown(); if (!document.hidden) { document.title = title; quiet = 0; poll(); } });

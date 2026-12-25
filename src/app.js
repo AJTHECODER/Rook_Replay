@@ -11,7 +11,7 @@ import { STAMPS, stampById } from './passport-core.js';
 import STUDY_LINES from './opening-study-lines.json';
 import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
-import { useQuota, limitHtml } from './plan.js';
+import { isPro, useQuota, limitHtml } from './plan.js';
 import { clearAnswer } from './mistake-cards.js';
 import { showExplain } from './explain.js';
 import { describeTactic } from './tactics.js';
@@ -453,7 +453,12 @@ class Engine {
         if (line.startsWith('uciok')) { this.listener = null; res(); }
       };
     });
-    this.post('uci'); await ok;
+    this.post('uci');
+    // A worker says nothing when its .wasm can't be loaded: ask now and then whether that file is there at all.
+    const file = this.cfg.kind === 'worker' && this.cfg.url.replace(/\.js(\?.*)?$/, '.wasm');
+    let watch = 0;
+    const gone = new Promise((_, no) => { if (file) watch = setInterval(() => fetch(file, { method: 'HEAD' }).then(r => { if (!r.ok) throw new Error(); }).catch(() => no(new Error('engine file'))), 15000); });
+    try { await Promise.race([ok, gone]); } catch (e) { if (this.worker) this.worker.terminate(); throw e; } finally { clearInterval(watch); }
     this.post('setoption name UCI_Chess960 value ' + (this.cfg.chess960 ? 'true' : 'false'));
     await this.isReady();
     this.ready = true;
@@ -654,7 +659,7 @@ function load() {
       opening: openingById(s.opening) ? s.opening : null,
       openingHow: s.openingHow === 'play' ? 'play' : 'strict',
       bookMistakes: s.bookMistakes | 0,
-      saved: !!s.saved, savedId: Number.isInteger(s.savedId) ? s.savedId : null, saveKey: typeof s.saveKey === 'string' ? s.saveKey : null, saveFailed: !!s.saveFailed, endedAs: s.endedAs || null, resumedAt: s.resumedAt | 0, bookOff: !!s.bookOff,
+      saved: !!s.saved, savedId: Number.isInteger(s.savedId) ? s.savedId : null, saveKey: typeof s.saveKey === 'string' ? s.saveKey : null, ladderNo: typeof s.ladderNo === 'string' ? s.ladderNo : null, saveFailed: !!s.saveFailed, endedAs: s.endedAs || null, resumedAt: s.resumedAt | 0, bookOff: !!s.bookOff,
       mode: s.mode === 'human' ? 'human' : s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? 'explore' : 'engine',
       customOpening: s.customOpening || null,
       explore: s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? s.explore : null,
@@ -796,7 +801,7 @@ function tick() {
   if (run && timeLeft(run) <= 0) {
     state.clock[run] = 0;
     state.flag = run;
-    stopEngines(); thinking = false;
+    stopEngines(); thinking = false; dropWarning(); closePromotion();
     recompute(); afterChange(); save(); render(); runAnalysis();
     return;
   }
@@ -1609,6 +1614,7 @@ function bfPeek() {
     state.bf.peeks--; save();
   }
   peek = true; render();
+  if ($('board').getBoundingClientRect().top < $('cb-nav').getBoundingClientRect().bottom) window.scrollTo(0, $('board').getBoundingClientRect().top + scrollY - $('cb-nav').getBoundingClientRect().height - 4); // on a phone the button is far below it
   clearTimeout(peekTimer);
   peekTimer = setTimeout(() => { peek = false; render(); }, PEEK_MS);
 }
@@ -1710,6 +1716,7 @@ function onPocket(role) {
   render();
 }
 
+let closePromotion = () => {}; // when the time runs out while choosing
 function askPromotion(color, allowKing) {
   return new Promise(done => {
     let resolve = done;
@@ -1725,7 +1732,7 @@ function askPromotion(color, allowKing) {
       b.onclick = () => { box.hidden = true; resolve(role); };
       row.appendChild(b);
     }
-    $('promo-cancel').onclick = () => { box.hidden = true; resolve(null); };
+    $('promo-cancel').onclick = closePromotion = () => { box.hidden = true; closePromotion = () => {}; resolve(null); };
     box.hidden = false;
     resolve = promoKeys(keys, box, done);
   });
@@ -1777,7 +1784,10 @@ function startGame(variant, id, color, opts = {}) {
 
 // On a phone the board is far above the New game form: go to it, so the new game is seen (its clock may be running).
 function showBoard() {
-  if ($('status').getBoundingClientRect().top < $('cb-nav').getBoundingClientRect().bottom) window.scrollTo({ top: 0, behavior: 'smooth' });
+  const nav = $('cb-nav').getBoundingClientRect(), b = $('board').getBoundingClientRect();
+  // A phone on its side: the board just fits under the menu bar, so the words above it have to go.
+  if (innerHeight < 480) { window.scrollTo({ top: b.top + scrollY - nav.height - 4, behavior: 'smooth' }); return; }
+  if ($('status').getBoundingClientRect().top < nav.bottom) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 // "Play a bot" opens the board with ?pick: first the bot's Elo, then a new game against it. Closing it leaves the board as it was.
 const PICK_LEVELS = [['Easy', [200, 400, 600, 800]], ['Medium', [1000, 1200, 1400, 1600]], ['Hard', [1800, 2000, 2300, 2600]]];
@@ -1819,6 +1829,10 @@ function newGame() {
     if (raw === '') id = Math.floor(Math.random() * 960);
     else { id = parseInt(raw, 10); if (!(id >= 0 && id <= 959)) { flash('Position number must be between 0 and 959.'); return; } }
   }
+  // Checked before anything changes: the game on the board goes on when a new one is refused.
+  const fenText = $('start-fen') && !own && !opening ? $('start-fen').value.trim() : '', fromFen = fenText ? customFen(fenText) : null;
+  if (fromFen && fromFen.error) { flash(fromFen.error); return; }
+  if (!own && mode === 'engine' && $('bot').value === 'coach' && !myCoach) { location.href = '/coach'; return; }
   if ($('tc').value === 'custom') {
     const min = parseFloat($('tc-min').value), inc = parseInt($('tc-inc').value, 10) || 0;
     if (!(min >= 0.5 && min <= 180) || inc < 0 || inc > 60) { flash('Custom clock: 0.5–180 minutes and 0–60 seconds increment.'); return; }
@@ -1834,14 +1848,11 @@ function newGame() {
     else startFind(state.find.rec.start, { color });
     return;
   }
-  if (mode === 'engine' && $('bot').value === 'coach' && !myCoach) { location.href = '/coach'; return; }
   const botId = mode === 'engine' && (BOTS[$('bot').value] || $('bot').value === 'coach') ? $('bot').value : null;
   if (botId) { state.preset = 'e' + (botId === 'coach' ? myCoach.elo : BOTS[botId].elo); $('difficulty').value = state.preset; }
   else state.preset = $('difficulty').value;
-  const fenText = $('start-fen') ? $('start-fen').value.trim() : '';
-  if (fenText && !opening) {
-    const c = customFen(fenText);
-    if (c.error) { flash(c.error); return; }
+  if (fromFen) {
+    const c = fromFen;
     if ($('color').value === 'random' || mode === 'human') color = c.turn; // play the side to move unless a colour was picked
     if (legend) startLegend(legend, DIFFICULTY[state.preset].elo, { color, tc: $('tc').value, fen: c.fen });
     else startGame('standard', 518, color, { tc: $('tc').value, mode, odds: 'none', bot: botId, fen: c.fen });
@@ -1851,9 +1862,13 @@ function newGame() {
   startGame(variant, id, color, { tc: $('tc').value, opening: opening ? opening.id : null, openingHow: $('opening-how').value, mode, odds: opening ? 'none' : $('odds').value, bot: botId });
 }
 
+// The coach's question about a move belongs to the position it was asked in.
+function dropWarning() { if (coachPending) { coachPending = null; $('coach').hidden = true; } }
 function undo() {
   clearPremoves();
   if (!state.moves.length || clockOn() || state.resigned || state.flag || state.find) return;
+  if (!human() && !derived.history.some(h => h.color === state.player)) return; // only the bot has moved
+  dropWarning();
   stopEngines();
   thinking = false;
   // Going on after a loss or a draw: if it ends better now, that is saved as a game of its own (not rated, a move was taken back).
@@ -1887,7 +1902,8 @@ function resign() {
   if (derived.outcome || review || !state.moves.length) return;
   const who = human() ? derived.pos.turn : state.player;
   if (!confirm(human() ? `${sideName(who)} resigns?` : 'Resign this game?')) return;
-  stopEngines(); thinking = false;
+  stopEngines(); thinking = false; dropWarning();
+  const run = clockRunning(); if (run) { state.clock[run] = Math.max(0, timeLeft(run)); state.clock.lastTs = Date.now(); } // the clock stops where it is
   state.resigned = who;
   recompute(); afterChange(); save(); render(); runAnalysis();
 }
@@ -1943,6 +1959,7 @@ async function hint() {
   if (!myTurn() || state.find) return;
   if (hintMove && hintMove !== 'pending' && hintStage === 1) { hintStage = 2; render(); return; }
   if (!human()) { state.hintsUsed = (state.hintsUsed || 0) + 1; save(); }
+  setTimeout(() => { if (!$('coach').hidden && innerHeight > 480) $('coach').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 400); // on a small phone it is below the screen
   if (inPractice()) {
     const san = [...derived.book.children.values()][0].san;
     const m = parseSan(derived.pos, san);
@@ -1985,7 +2002,7 @@ function pgnFor(g) {
     else if (i === 0) body += `${h.moveNumber}... `;
     body += h.san + ' ';
   });
-  return headers.map(([k, v]) => `[${k} "${v}"]`).join('\n') + '\n\n' + (body + res).trim() + '\n';
+  return headers.map(([k, v]) => `[${k} "${String(v).replace(/["\\]/g, '\\$&')}"]`).join('\n') + '\n\n' + (body + res).trim() + '\n';
 }
 function pgnText() {
   if (exploring()) {
@@ -2247,7 +2264,7 @@ function gamesFromPgn(text) {
     const h = game.headers;
     const names = { white: h.get('White') && h.get('White') !== '?' ? h.get('White') : 'White', black: h.get('Black') && h.get('Black') !== '?' ? h.get('Black') : 'Black' };
     const date = (h.get('UTCDate') || h.get('Date') || '').replace(/\?/g, '').replace(/\.+$/, '');
-    const event = [h.get('Event') && h.get('Event') !== '?' ? h.get('Event') : '', date.slice(0, 4)].filter(Boolean).join(' ');
+    const event = [h.get('Event') && h.get('Event') !== '?' ? h.get('Event') : '', (h.get('Event') || '').includes(date.slice(0, 4)) ? '' : date.slice(0, 4)].filter(Boolean).join(' ');
     const result = ['1-0', '0-1', '1/2-1/2'].includes(h.get('Result')) ? h.get('Result') : null;
     const start = startingPosition(h);
     if (start.isErr) { out.push({ names, event, error: 'this variant or starting position is not supported' }); continue; }
@@ -2675,7 +2692,7 @@ async function uploadShareImage(rv) {
   const names = rv.names ? (rv.player === 'black' ? ['Friend', rv.names.black] : [rv.names.white, 'Friend']) : rv.player === 'black' ? [bot, you] : [you, bot];
   g.fillText(String(names[0]).slice(0, 18), tx, 190); g.font = '400 28px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillStyle = '#c9b0aa'; g.fillText('vs', tx, 240);
   g.fillStyle = '#f3e7da'; g.font = '700 46px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText(String(names[1]).slice(0, 18), tx, 300);
-  g.font = '600 34px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText(result + (o && o.termination ? ' · ' + o.termination : ''), tx, 380);
+  g.font = '600 34px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText(result + (o && o.termination ? ' · ' + o.termination : ''), tx, 380, 1200 - tx - 30);
   if (brilliant) {
     g.fillStyle = '#b79cff'; g.beginPath(); g.arc(tx + 28, 450, 28, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#1d1440'; g.font = '900 28px Gloock, "Hanken Grotesk", Georgia, serif'; g.textAlign = 'center'; g.fillText('!!', tx + 28, 460); g.textAlign = 'left';
@@ -2702,11 +2719,11 @@ function noteInput() {
   if (text.trim()) rv.noteMap[ply] = text.trim(); else delete rv.noteMap[ply];
   clearTimeout(noteTimer);
   if (notePending && (notePending.rv !== rv || notePending.ply !== ply)) notePending.save(); // a note on another move is still waiting: save it first
-  const send = async () => {
+  const send = async leaving => {
     notePending = null;
     let hidden = false;
     try {
-      const r = await fetch(`/api/games/${rv.gameId}/notes`, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ply, text }) });
+      const r = await fetch(`/api/games/${rv.gameId}/notes`, { method: 'PUT', credentials: 'same-origin', keepalive: leaving === true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ply, text }) });
       hidden = r.ok && (await r.json()).hidden;
       $('rv-notes-status').textContent = hidden ? 'Saved for you. If you share this game, others won’t see this note: it looks like it has a rude word, a link or a phone number in it.' : r.ok ? 'Saved' : 'Could not save';
     } catch (e) { $('rv-notes-status').textContent = 'Offline — not saved'; }
@@ -2715,6 +2732,7 @@ function noteInput() {
   notePending = { rv, ply, save: send };
   noteTimer = setTimeout(send, 600);
 }
+addEventListener('pagehide', () => { if (notePending) { clearTimeout(noteTimer); notePending.save(true); } });
 const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function renderReport(rv) {
   const el = $('rv-report');
@@ -2858,7 +2876,7 @@ async function startReview(g, opts = {}) {
   const headless = !!opts.headless;
   if (!headless) {
     const q = await useQuota('review', reviewRef(g));
-    if (!q.ok) { winAfterReview = false; flash(limitHtml('review', q), true, 12000); return; }
+    if (!q.ok) { winAfterReview = false; flash(limitHtml('review', q), true, 60000); return; }
   }
   if (!headless) { cancelBackgroundReview(); clearPremoves(); stopEngines(); thinking = false; clearSelection(); hintMove = null; }
   const rules = VARIANTS[g.variant].rules;
@@ -3146,9 +3164,12 @@ function renderLadderNote() {
   if (state.find) return renderFindNote(el);
   if (!Number.isInteger(i)) return renderSchoolNote(el);
   const r = RUNGS[i], next = RUNGS[i + 1];
-  const res = ladderResult && ladderResult.ply === state.moves.length && derived.outcome ? ladderResult.kind : null;
+  // After a reload the result is worked out again from the game.
+  const known = !derived.outcome ? null : ladderCleanWin() ? (state.ladderNo && state.ladderNo === state.saveKey ? 'refused' : !me && !meUnknown ? (localLadder() >= i ? 'won' : 'refused') : state.savedId && !sending.has(state.saveKey) ? 'won' : null) : derived.outcome.winner === state.player ? 'unclean' : 'lost';
+  const res = ladderResult && ladderResult.ply === state.moves.length && derived.outcome ? ladderResult.kind : ladderResult ? null : known;
   let html;
   if (res === 'climbed') html = `🎉 <b>You beat ${escHtml(ladderName(i))}!</b> ${escHtml(ladderName(i + 1))} (${next.elo}) is unlocked. <a href="/board?ladder=${i + 1}">Play the next bot →</a>`;
+  else if (res === 'won') html = `🎉 <b>You beat ${escHtml(ladderName(i))}!</b> <a href="/ladder">See the ladder →</a>`;
   else if (res === 'top') html = `🏆 <b>You beat ${escHtml(ladderName(i))} and climbed the whole ladder!</b> <a href="/ladder">See the ladder →</a>`;
   else if (res === 'unclean') html = `🪜 You won, but take-backs, hints, the coach or the evaluation were used, so it doesn’t count for the ladder. <a href="/board?ladder=${i}">Try again →</a>`;
   else if (res === 'refused') html = `🪜 You won, but this win doesn’t count for the ladder. <a href="/ladder">Ladder</a>`;
@@ -3156,7 +3177,7 @@ function renderLadderNote() {
   else if (res === 'lost') html = `🪜 Not this time. <a href="/board?ladder=${i}">Try ${escHtml(ladderName(i))} again →</a> <a href="/ladder">Ladder</a>`;
   else if (derived.outcome) html = `🪜 Checking your win…`;
   else html = `🪜 <b>Ladder rung ${i + 1} of ${RUNGS.length}:</b> beat ${escHtml(ladderName(i))} (${r.elo})${next ? ` to unlock ${escHtml(ladderName(i + 1))}` : ''}. No take-backs, hints, coach or evaluation. <a href="/ladder">Ladder</a>`;
-  el.classList.toggle('win', res === 'climbed' || res === 'top');
+  el.classList.toggle('win', res === 'climbed' || res === 'top' || res === 'won');
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
 const savingNow = () => (state.saveFailed ? 'It is not saved yet: this device keeps it and sends it again later.' : 'Saving your game…');
@@ -3184,6 +3205,7 @@ function renderStoryNote(el) {
   const i = state.story, s = STORY[i], elo = DIFFICULTY[state.preset].elo, easier = easierBy(i, elo), o = derived.outcome, won = !!o && o.winner === state.player;
   const again = (n, t) => `<a href="/board?story=${i + 1}${n ? '&easier=' + n : ''}">${t}</a>`;
   const [says, then] = !o ? [s.hi, '']
+    : won && !me && !meUnknown && i > localStory() ? ['You won! But this island isn’t open yet, so the win doesn’t count.', '<a href="/story">See the map →</a>']
     : won ? [s.won, me && !state.savedId ? savingNow() : `<a href="/story">${i + 1 < STORY.length ? `Bring your ${s.piece} on board →` : 'Bring your king home →'}</a>`]
     : [o.winner ? s.lost : 'A draw? Nobody sails away with a draw.', again(easier, 'Play again →') + (elo > 100 ? again(easier + 1, 'Play an easier game') : '')];
   const html = `${bossPicture(i, 52)}<div><b>${escHtml(s.name)}</b><br>${says}${then ? `<div class="then">${then}</div>` : ''}</div>`;
@@ -3221,6 +3243,7 @@ function ladderOnEnd() {
   if (!Number.isInteger(state.ladder)) return;
   const i = state.ladder;
   if (!ladderCleanWin()) { ladderResult = { ply: state.moves.length, kind: derived.outcome.winner === state.player ? 'unclean' : 'lost' }; return; }
+  if (!me && i > localLadder() + 1) { ladderResult = { ply: state.moves.length, kind: 'refused' }; return; } // a rung that isn't open yet
   if (!me) { if (i > localLadder()) setLocalLadder(i); ladderClimbed(i); }
 }
 // here(): is that game still on the board?
@@ -3230,7 +3253,7 @@ async function ladderReport(key, id, here) {
   try {
     const j = await countLadderWin(key, id);
     if (j.ok) { if (here() && derived.outcome) ladderClimbed(i); }
-    else { say(j.error ? 'refused' : 'unclean'); if (j.error) flash('🪜 ' + j.error); }
+    else { if (j.error && here()) { state.ladderNo = key; save(); } say(j.error ? 'refused' : 'unclean'); if (j.error) flash('🪜 ' + j.error); }
   } catch (e) { say('waiting'); }
   sending.delete(key);
 }
@@ -3292,7 +3315,11 @@ async function findJudge() {
 function setEcho(elo) { state.preset = 'e' + elo; if (pickedOwn()) renderBotCard(); }
 async function startFind(level, { color = randomSide() } = {}) {
   findResult = null;
-  await findLoad();
+  // It can take a while: the board waits, so no move gets lost when the game starts.
+  thinking = true; flash('Looking at your earlier games…', false, 60000);
+  await findLoad(); if (!findGames && navigator.onLine) await findLoad();
+  thinking = false; $('flash').hidden = true;
+  if (!findGames && me) flash('Your earlier games could not be loaded, so Echo doesn’t know your level yet. To try again, press “Start new game”.', false, 9000);
   const past = findPast(), start = past.length ? past[past.length - 1].find.start : level || START_LEVELS[1];
   setEcho(past.length ? Math.round(aim(past) / 100) * 100 : start);
   startGame('standard', 518, color, { tc: 'none', mode: 'engine', find: { rec: newRecord(start), seen: 0 } });
@@ -3325,7 +3352,7 @@ function renderFindNote(el) {
 // After reviewing one of your own games, your mistakes and blunders come back as cards (Puzzles → My mistakes, and
 // Today's practice). Only those with one clear answer: see mistake-cards.js.
 const CARDS_A_GAME = 6; // the worst ones
-const reviewIsMine = rv => !!rv && !rv.names && (!rv.you || (me && rv.you === me.username));
+const reviewIsMine = rv => !!rv && (rv.gameId || !rv.names) && (!rv.you || (me && rv.you === me.username));
 const isCardMistake = (rv, i) => rv.history[i].color === rv.player && ['mistake', 'miss', 'blunder'].includes(rv.moves[i].cls);
 // What a card asks for, from a search with three lines: { moves, alts, bestSan }, or null when there is no clear answer.
 function cardFrom(pos, res, played) {
@@ -3483,7 +3510,8 @@ function gifHandoff(rv) {
     labels: rv.history.map(h => `${h.moveNumber}${h.color === 'black' ? '…' : '.'} ${h.san}`), sans: rv.history.map(h => h.san),
     cls: rv.moves.map(m => m ? m.cls : null), evals };
   try { localStorage.setItem('cb-gif-review', JSON.stringify(data)); } catch (e) { flash('Could not pass the game to the GIF maker (storage is full or blocked).'); return; }
-  location.href = '/gif?from=review';
+  // From "With review" on /gif: Back goes to the GIF maker again, not to this review, which would send them here once more.
+  if (new URLSearchParams(location.search).get('gif') === '1') location.replace('/gif?from=review'); else location.href = '/gif?from=review';
 }
 // at: the move to start at (how many half-moves have been played), instead of the end of the game.
 async function openSavedGame(id, showBrilliant = false, at = null) {
@@ -3945,7 +3973,7 @@ function fillSelect(sel, obj, value) {
   sel.value = value;
 }
 
-function boot() {
+async function boot() {
   loadSettings();
   applyTheme();
   load();
@@ -4191,7 +4219,9 @@ function boot() {
   else if (STUDY_LINES.some(s => s.id === q.get('study'))) {
     history.replaceState(null, '', '/board');
     const s = STUDY_LINES.find(x => x.id === q.get('study'));
-    if (goOn(state.opening === 'study-' + s.id && openingPlay())) carryOn(); else startForStudy(s);
+    if (goOn(state.opening === 'study-' + s.id && openingPlay())) carryOn();
+    else if (STUDY_LINES.filter(x => x.side === s.side).indexOf(s) >= 5 /* FREE_PER_SIDE in opening-study-core.js */ && !(await isPro())) location.replace('/opening-study#' + s.id);
+    else startForStudy(s);
   }
   else if (LEGENDS[q.get('legend')]) {
     history.replaceState(null, '', '/board');
@@ -4209,7 +4239,9 @@ function boot() {
   else if (q.get('coach') !== null) {
     // From the coach builder: play your coach.
     history.replaceState(null, '', '/board');
+    if (!myCoach) myCoach = await syncCoachFromServer().catch(() => null) || null; // made on another device
     if (!myCoach) location.href = '/coach';
+    else if (goOn(state.bot === 'coach')) carryOn();
     else {
       let color = q.get('coach'); if (color !== 'white' && color !== 'black') color = Math.random() < 0.5 ? 'white' : 'black';
       state.preset = 'e' + myCoach.elo; $('difficulty').value = state.preset;
@@ -4243,6 +4275,7 @@ function boot() {
     if (state.find && !derived.outcome) findLoad(); ensureEngine(); if (engineIsReady()) kick();
     if (q.get('pick') !== null) { history.replaceState(null, '', '/board'); if (!review) pickElo(); }
   }
+  if (innerHeight < 480 && ['strength', 'challenge', 'ladder', 'story', 'stamp', 'study', 'legend', 'findelo', 'school', 'coach', 'odds', 'fen'].some(k => q.has(k))) showBoard(); // a phone on its side: the game that was opened is in view
 
   // Test/automation hooks.
   const setPosition = (fen, player, variant) => {

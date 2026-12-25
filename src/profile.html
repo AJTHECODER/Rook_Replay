@@ -148,7 +148,8 @@ async function showFeature() {
 // Friend, block and report buttons on someone else's profile.
 function showPeople(name, relation) {
   const post = async (url, data) => {
-    const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, ...data }) });
+    const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, ...data }) }).catch(() => { throw new Error('No internet connection. Please check it and try again.'); });
+    if (r.status === 401) throw new Error('You are logged out. Please log in again in another tab, then press the button once more.');
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
     return j;
@@ -255,9 +256,9 @@ async function showInvite() {
   const nameLine = g => g.name ? `<span class="gname">${esc(g.name)}</span><br>` : '';
   const pen = g => P.me ? `<button class="pen" data-name="${g.id}" title="Name this game" aria-label="${g.name ? 'Rename ' + esc(g.name) : 'Name this game'}">✏</button>` : '';
   const drawGames = () => {
-  $('pf-wins').innerHTML = P.bestWins.map(w => `<tr><td>${pen(w)}${nameLine(w)}🏆 Beat <b>${w.opp === 3200 ? 'Stockfish Max' : 'Stockfish ' + w.opp}</b></td><td class="muted">${day(w.t)}</td><td>${P.me ? rvBtn('/board?review=' + w.id, w.id) : ''}</td></tr>`).join('') || '<tr><td class="muted">No rated wins yet.</td></tr>';
+  $('pf-wins').innerHTML = P.bestWins.map(w => `<tr><td>${pen(w)}${nameLine(w)}🏆 Beat <b>${w.against && !/^Stockfish/.test(w.against) ? esc(w.against) : w.opp === 3200 ? 'Stockfish Max' : 'Stockfish ' + w.opp}</b></td><td class="muted">${day(w.t)}</td><td>${P.me ? rvBtn('/board?review=' + w.id, w.id) : ''}</td></tr>`).join('') || '<tr><td class="muted">No rated wins yet.</td></tr>';
   $('pf-games').innerHTML = P.recent.map(g => `<tr><td>${day(g.created_at)}</td><td>${pen(g)}${nameLine(g)}${esc(VARIANTS[g.variant] || g.variant)}</td>
-    <td class="res ${g.result}">${g.result === 'win' ? 'Won' : g.result === 'loss' ? 'Lost' : 'Draw'}</td><td>${esc(g.variant === 'bughouse' ? 'Stockfish team' : g.opponent ? '👥 ' + g.opponent : bot(g.preset))}</td><td>${Math.ceil(g.ply_count / 2)}</td>
+    <td class="res ${g.result}">${g.result === 'win' ? 'Won' : g.result === 'loss' ? 'Lost' : 'Draw'}</td><td>${esc(g.variant === 'bughouse' ? 'Stockfish team' : g.opponent ? '👥 ' + g.opponent : g.against || bot(g.preset))}</td><td>${Math.ceil(g.ply_count / 2)}</td>
     <td>${g.share ? `<a class="btn" href="/g/${g.share}">Replay</a>` : g.id ? rvBtn((g.variant === 'bughouse' ? '/bughouse?review=' : '/board?review=') + g.id, g.id) : ''}</td></tr>`).join('') || '<tr><td class="muted" colspan="6">No games yet.</td></tr>';
   };
   drawGames();
@@ -272,5 +273,6 @@ async function showInvite() {
   document.querySelector('h1').after(p);
 });
 </script>
+<script>addEventListener('cb-all-sent', function (e) { if (e.detail) location.reload(); }); // a game that waited in this browser is saved now: show it</script>
 </body>
 </html>

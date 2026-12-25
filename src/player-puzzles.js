@@ -39,7 +39,10 @@ export function playerPuzzles({ json, err, readJson, cleanLine, roomTextProblem,
     if (n.today >= A_DAY) return err(`You can make ${A_DAY} puzzles a day. Please come back tomorrow.`, 429);
     if (n.n >= IN_ALL) return err(`You can keep ${IN_ALL} puzzles. Delete one to make room.`, 409);
     const id = newToken();
-    await env.DB.prepare('INSERT INTO player_puzzles (id, user_id, title, fen, moves, goal, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, user.id, title, line.fen, moves, b.goal, t).run();
+    // Counted again while saving: several requests at once would all have seen the old number.
+    const made = await env.DB.prepare(`INSERT INTO player_puzzles (id, user_id, title, fen, moves, goal, created_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+      WHERE (SELECT COUNT(*) FROM player_puzzles WHERE user_id = ?2 AND created_at > ?8) < ${A_DAY} AND (SELECT COUNT(*) FROM player_puzzles WHERE user_id = ?2) < ${IN_ALL}`).bind(id, user.id, title, line.fen, moves, b.goal, t, t - DAY).run();
+    if (!made.meta.changes) return err(`You can make ${A_DAY} puzzles a day. Please come back tomorrow.`, 429);
     return json({ ok: true, id, title });
   }
   // A puzzle an admin took off stays in the table, so deleting it can't hide it from the admin page.
