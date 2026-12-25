@@ -8,6 +8,12 @@
 // Leave out: anything that isn't live yet, security, cheating, small repairs and the owner's pages.
 // Taking an update off the site: delete its entry too.
 export const NEWS = [
+  { date: '2026-12-25', icon: '📘', to: '/opening-study',
+    en: ['Opening study', '20 openings to learn move by move, and then to play from memory.'],
+    hi: ['ओपनिंग की पढ़ाई', '20 ओपनिंग एक-एक चाल करके सीखें, फिर याद से खेलें।'],
+    ta: ['தொடக்கங்களைப் படிக்க', '20 தொடக்கங்களை ஒவ்வொரு நகர்த்தலாகக் கற்று, பிறகு நினைவிலிருந்து விளையாடுங்கள்.'],
+    de: ['Eröffnungen lernen', '20 Eröffnungen Zug für Zug lernen und dann aus dem Kopf spielen.'],
+    it: ['Studia le aperture', '20 aperture da imparare mossa per mossa e poi da giocare a memoria.'] },
   { date: '2026-12-25', icon: '🎞', to: '/gif',
     en: ['Smoother videos', 'Pieces glide in videos and GIFs, the evaluation bar stands beside the board, and videos can be 4K.'],
     hi: ['और सहज वीडियो', 'वीडियो और GIF में मोहरे सहजता से चलते हैं, मूल्यांकन पट्टी बोर्ड के बगल में है, और वीडियो 4K में भी बन सकते हैं।'],
