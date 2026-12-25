@@ -646,12 +646,12 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
   var PIECES = [['cburnett','Classic'],['brass','Brass'],['islands','Islands'],['pirates','Pirates'],['reef','Reef'],['origami','Origami'],['merida','Merida'],['chessnut','Chessnut'],['fantasy','Fantasy'],['spatial','Spatial'],['celtic','Celtic'],['shapes','Shapes'],
     ['papercut','Papercut'],['totoy','Totoy'],['firi','Firi'],['rhosgfx','Pixel art'],['kiwen-suwi','Kiwen Suwi']];
   // The sets of move sounds, as in SOUND_SETS in src/sound-sets.js.
-  var SOUNDS = [['classic','Classic'],['wood','Wood'],['marble','Marble'],['soft','Soft'],['off','Off']], soundFile = null;
+  var SOUNDS = [['wood','Wood'],['marble','Marble'],['soft','Soft'],['classic','Classic'],['off','Off']], soundFile = null;
   function readSet() { try { return JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}; } catch (e) { return {}; } }
   // The sounds are only fetched when the menu is open, so that a set can be heard as soon as it is picked.
   function loadSounds() {
     if (!soundFile) soundFile = new Promise(function (yes, no) {
-      var s = document.createElement('script'); s.src = '/data/move-sounds.js?v=672d6f313b'; s.onload = function () { yes(window.cbSounds); }; s.onerror = function () { soundFile = null; no(); };
+      var s = document.createElement('script'); s.src = '/data/move-sounds.js?v=c9970bfde3'; s.onload = function () { yes(window.cbSounds); }; s.onerror = function () { soundFile = null; no(); };
       document.head.appendChild(s);
     });
     return soundFile;
@@ -669,7 +669,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
     var board = readSet().theme || 'club', signs = document.documentElement.hasAttribute('data-signs') ? '1' : '';
     var dd = document.getElementById('nv-colors-dd');
     var pieces = readSet().pieces || 'cburnett', at = [].indexOf.call(dd.querySelectorAll('button'), document.activeElement);
-    var set = readSet(), sounds = set.sound === false || +set.volume === 0 ? 'off' : set.soundSet || 'classic';
+    var set = readSet(), sounds = set.sound === false || +set.volume === 0 ? 'off' : set.soundSet || 'wood';
     dd.innerHTML = '<div class="clr-h">Pieces</div><div class="clr-sw clr-pc">'
       + PIECES.map(function (p) { return '<button type="button" title="' + p[1] + '" aria-label="' + p[1] + ' pieces" aria-pressed="' + (pieces === p[0]) + '" data-pieces="' + p[0] + '" class="' + (pieces === p[0] ? 'on' : '') + '"><img src="/pieces/' + p[0] + '/wR.svg" width="40" height="40" alt=""></button>'; }).join('')
       + '</div><div class="clr-h">Board</div><div class="clr-sw">'
