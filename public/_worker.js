@@ -5875,7 +5875,7 @@ var FEATURES = [
   { name: "Puzzle maker", pages: ["/puzzle-maker", "/p/*"], table: "player_puzzles", done: "puzzle made", plural: "puzzles made" },
   { name: "What\u2019s my level?", pages: ["/level"] },
   { name: "Today\u2019s practice", pages: ["/training"], table: "training", t: "t", done: "practice started", plural: "practices started" },
-  { name: "Chess school", pages: ["/school"], table: "school", t: "updated_at", done: "player learning", plural: "players learning" },
+  { name: "Training map", pages: ["/school"], table: "school", t: "updated_at", done: "player learning", plural: "players learning" },
   { name: "Opening traps", pages: ["/traps"], table: "traps_done", t: "t", done: "trap learned", plural: "traps learned" },
   { name: "Checkmate patterns", pages: ["/mates"], table: "mates_done", t: "t", done: "pattern learned", plural: "patterns learned" },
   { name: "Lessons", pages: ["/lessons"], table: "lesson_done", t: "created_at", done: "lesson finished", plural: "lessons finished" },
@@ -10498,7 +10498,7 @@ async function schoolStep(request, env, user) {
   }
   for (let i = 0; i < 4; i++) {
     const row = await env.DB.prepare("SELECT data, ver FROM school WHERE user_id = ?").bind(user.id).first();
-    if (!row) return err("Start the school first.");
+    if (!row) return err("Start your training first.");
     const S = JSON.parse(row.data);
     if (ev.kind === "lesson") {
       const p = placeOfLesson(ev.id);
