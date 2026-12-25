@@ -69,7 +69,7 @@ export function promoKeys(keys, win, done) {
   win.querySelector('.promo-btn, [data-promo]').focus();
   const list = [...win.querySelectorAll('.promo-btn, [data-promo]')];
   win.onkeydown = e => {
-    if (e.key === 'Escape') { win.querySelector('#promo-cancel, [data-a="unpromo"], [data-act="unpromo"]').click(); return; }
+    if (e.key === 'Escape') { const x = win.querySelector('#promo-cancel, [data-a="unpromo"], [data-act="unpromo"]'); if (x) x.click(); return; }
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], i = list.indexOf(document.activeElement);
     if (!step) return;
     e.preventDefault(); e.stopPropagation(); // from piece to piece, not through the game behind the window

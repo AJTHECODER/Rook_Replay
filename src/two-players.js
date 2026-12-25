@@ -111,6 +111,7 @@ function over() {
 }
 function finish(winner, why) {
   if (G.result) return;
+  if (promo) promoClose();
   G.result = { winner, why }; ask = promo = null; clearTimeout(turning); turning = 0;
   const w = winner && playerOf(winner);
   if (winner) G.wins[w]++; else { G.wins[0] += .5; G.wins[1] += .5; }
@@ -143,7 +144,7 @@ function times() {
     el.classList.toggle('low', G.left[i] < 10000);
   }
 }
-function pause(from) { tick(); if (G.result || G.paused) return; G.paused = true; ask = promo = null; facingUp = from; keepAwake(false); save(); draw(); }
+function pause(from) { tick(); if (G.result || G.paused) return; if (promo) promoClose(); G.paused = true; ask = promo = null; facingUp = from; keepAwake(false); save(); draw(); }
 function resume() { G.paused = false; since = performance.now(); keepAwake(true); save(); draw(); }
 
 // The screen stays on during a game, where the browser can do that.
@@ -175,9 +176,11 @@ function seat(el, i) {
     const off = G.paused;
     row = btn('back', 'Take back', '', off || lastPly(i) < 0) + btn('draw', 'Draw', '', off || !G.moves.length) + btn('resign', 'Resign', '', off || !G.moves.length) + btn('pause', 'Pause', '', off);
   }
+  const on = el.contains(document.activeElement) && document.activeElement.dataset.act; // drawn again under someone who uses the keyboard: they stay on their button
   el.dataset.player = i; el.classList.toggle('on', mine);
   el.innerHTML = `<div class="who"><i class="dot ${c}"></i><div><b>${esc(name(i))}</b>${G.wins[0] + G.wins[1] ? `<em aria-label="Points: ${G.wins[i]}">${points(G.wins[i])}</em>` : ''}<span class="say">${esc(say)}</span></div></div>
     ${G.left ? '<div class="time"></div>' : ''}<div class="acts">${row}</div>`;
+  const same = on && el.querySelector(`[data-act="${on}"]:enabled`); if (same) same.focus();
 }
 function draw() {
   const top = other(bottom), p = pos(), last = G.moves[G.moves.length - 1];
@@ -247,7 +250,9 @@ document.addEventListener('DOMContentLoaded', () => {
   $('game').addEventListener('click', e => {
     const p = e.target.closest('[data-promo]'); if (p && promo) { promoClose(); play(promo + p.dataset.promo); return; }
     const b = e.target.closest('[data-act]'); if (!b) return;
-    const s = b.closest('.seat'); act(b.dataset.act, s && +s.dataset.player, s && s.id === 'seat-top' ? 'top' : 'bottom');
+    const s = b.closest('.seat'), what = b.dataset.act; act(what, s && +s.dataset.player, s && s.id === 'seat-top' ? 'top' : 'bottom');
+    // With the keyboard: on to the question that took the button's place.
+    if (!e.detail) { const next = $('game').querySelector({ resign: '[data-act="resign-yes"]', draw: '[data-act="yes"]', back: '[data-act="yes"]', pause: '[data-act="resume"]' }[what] || 'none'); if (next) next.focus(); }
   });
   setInterval(tick, 100);
   // Nobody can play while the page is out of sight (a call, a locked phone), so the clocks wait.

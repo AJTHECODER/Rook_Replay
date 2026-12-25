@@ -6577,9 +6577,10 @@ function duels({ json: json2, err: err2, readJson: readJson2, newToken: newToken
   }
   async function mine(env, user) {
     await ensureDuels(env);
+    await ensureSocialTables2(env);
     const { results } = await env.DB.prepare(`SELECT d.id, d.level, d.created_at AS t, d.user_id = ?1 AS own, u.username AS maker, (SELECT COUNT(*) FROM puzzle_duel_players p WHERE p.duel_id = d.id AND p.done_at IS NOT NULL AND p.user_id != ?1) AS others,
       EXISTS (SELECT 1 FROM puzzle_duel_players p WHERE p.duel_id = d.id AND p.user_id = ?1 AND p.done_at IS NOT NULL) AS played
-      FROM puzzle_duels d JOIN users u ON u.id = d.user_id AND u.disabled = 0 WHERE d.created_at > ?2 AND (d.user_id = ?1 OR d.id IN (SELECT duel_id FROM puzzle_duel_players WHERE user_id = ?1)) ORDER BY d.created_at DESC LIMIT 20`).bind(user.id, Date.now() - DAYS * DAY7).all();
+      FROM puzzle_duels d JOIN users u ON u.id = d.user_id AND u.disabled = 0 WHERE d.created_at > ?2 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ?1 AND b.blocked_id = d.user_id) OR (b.user_id = d.user_id AND b.blocked_id = ?1)) AND (d.user_id = ?1 OR d.id IN (SELECT duel_id FROM puzzle_duel_players WHERE user_id = ?1)) ORDER BY d.created_at DESC LIMIT 20`).bind(user.id, Date.now() - DAYS * DAY7).all();
     return json2({ duels: results.map((d) => ({ ...d, own: !!d.own, played: !!d.played })) });
   }
   async function make(request, env, user) {
@@ -6639,6 +6640,7 @@ function duels({ json: json2, err: err2, readJson: readJson2, newToken: newToken
   async function action(request, env, user, id, what) {
     const d = await find(env, id);
     if (!d) return err2("This duel isn\u2019t here any more.", 404);
+    if (user && what !== "start" && await blockedApart2(env, user, [d.user_id], "")) return err2("This duel isn\u2019t here any more.", 404);
     const who = user || await friendGuest2(request, env);
     if (what === "start") return start(env, d, who);
     if (what) return answerWith(request, env, d, who, what === "giveup");
@@ -8320,6 +8322,12 @@ async function listGames(env, user) {
   ).bind(user.id).all();
   for (const g of results) {
     g.opponent = opponentOf(g.extra);
+    let ex = {};
+    try {
+      ex = JSON.parse(g.extra || "{}") || {};
+    } catch (e) {
+    }
+    g.bot = { bot: ex.bot, coachName: ex.coachName, ladder: ex.ladder, story: ex.story, legend: ex.legend, find: !!ex.find };
     delete g.extra;
   }
   return json({ games: results });
@@ -11739,8 +11747,8 @@ async function schoolStep(request, env, user) {
     const lvl = Number.isInteger(ev.lvl) && ev.lvl >= 100 && ev.lvl <= 3e3 ? ev.lvl : null, S = ev.kind === "start" ? newState(landFor(lvl), lvl) : cleanState(ev.state);
     if (!S) return err("Bad progress.");
     let made = await env.DB.prepare("INSERT OR IGNORE INTO school (user_id, data, ver, updated_at) VALUES (?, ?, 1, ?)").bind(user.id, JSON.stringify(S), now()).run();
-    if (ev.kind === "adopt" && !made.meta.changes && Object.keys(S.hw).length) made = await env.DB.prepare("UPDATE school SET data = ?, ver = ver + 1, updated_at = ? WHERE user_id = ? AND json_extract(data, '$.hw') = '{}' AND json_extract(data, '$.test') = '{}'").bind(JSON.stringify(S), now(), user.id).run();
-    if (ev.kind === "adopt" && made.meta.changes) await finished((Array.isArray(ev.lessons) ? ev.lessons : []).filter((id) => typeof id === "string" && mayRead(id)).slice(0, 60));
+    if (ev.kind === "adopt" && !made.meta.changes && (Object.keys(S.hw).length || Array.isArray(ev.lessons) && ev.lessons.length)) made = await env.DB.prepare("UPDATE school SET data = ?, ver = ver + 1, updated_at = ? WHERE user_id = ? AND json_extract(data, '$.hw') = '{}' AND json_extract(data, '$.test') = '{}'").bind(JSON.stringify(S), now(), user.id).run();
+    if (ev.kind === "adopt") await finished((Array.isArray(ev.lessons) ? ev.lessons : []).filter((id) => typeof id === "string" && mayRead(id)).slice(0, 60));
     return json(await schoolData(env, user));
   }
   for (let i = 0; i < 4; i++) {

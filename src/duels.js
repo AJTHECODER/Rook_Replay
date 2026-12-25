@@ -129,10 +129,10 @@ export function duels({ json, err, readJson, newToken, htmlEsc, fillTemplate, pa
   }
 
   async function mine(env, user) {
-    await ensureDuels(env);
+    await ensureDuels(env); await ensureSocialTables(env);
     const { results } = await env.DB.prepare(`SELECT d.id, d.level, d.created_at AS t, d.user_id = ?1 AS own, u.username AS maker, (SELECT COUNT(*) FROM puzzle_duel_players p WHERE p.duel_id = d.id AND p.done_at IS NOT NULL AND p.user_id != ?1) AS others,
       EXISTS (SELECT 1 FROM puzzle_duel_players p WHERE p.duel_id = d.id AND p.user_id = ?1 AND p.done_at IS NOT NULL) AS played
-      FROM puzzle_duels d JOIN users u ON u.id = d.user_id AND u.disabled = 0 WHERE d.created_at > ?2 AND (d.user_id = ?1 OR d.id IN (SELECT duel_id FROM puzzle_duel_players WHERE user_id = ?1)) ORDER BY d.created_at DESC LIMIT 20`).bind(user.id, Date.now() - DAYS * DAY).all();
+      FROM puzzle_duels d JOIN users u ON u.id = d.user_id AND u.disabled = 0 WHERE d.created_at > ?2 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ?1 AND b.blocked_id = d.user_id) OR (b.user_id = d.user_id AND b.blocked_id = ?1)) AND (d.user_id = ?1 OR d.id IN (SELECT duel_id FROM puzzle_duel_players WHERE user_id = ?1)) ORDER BY d.created_at DESC LIMIT 20`).bind(user.id, Date.now() - DAYS * DAY).all();
     return json({ duels: results.map(d => ({ ...d, own: !!d.own, played: !!d.played })) });
   }
   async function make(request, env, user) {
@@ -189,6 +189,7 @@ export function duels({ json, err, readJson, newToken, htmlEsc, fillTemplate, pa
   async function action(request, env, user, id, what) {
     const d = await find(env, id);
     if (!d) return err('This duel isn’t here any more.', 404);
+    if (user && what !== 'start' && await blockedApart(env, user, [d.user_id], '')) return err('This duel isn’t here any more.', 404); // one of them blocked the other
     const who = user || await friendGuest(request, env);
     if (what === 'start') return start(env, d, who);
     if (what) return answerWith(request, env, d, who, what === 'giveup');

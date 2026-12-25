@@ -25,6 +25,7 @@ import { boss } from './story-bosses.js';
 import { LEGENDS, LEVELS, BOOK_PLIES, legendBookMove, pickLegendMove, saveLegend } from './legends.js';
 import { legendPicture } from './legend-art.js';
 import { RUNGS, localLadder, setLocalLadder } from './ladder-data.js';
+import { beatenName, rivalOf } from './bot-name.js';
 import { SCAN, SKIP_MOVES, START_LEVELS, judgeMove, newRecord, addMove, averageLevel, validRecord, counts, estimate, aim, nextLevel, loadGames, addLocalGame } from './elo-find.js';
 import { COURSE } from './school-core.js';
 import { loadCoach, syncCoachFromServer, coachSvg, coachLine, PERSONALITIES, STYLES } from './coach-avatar.js';
@@ -1762,6 +1763,7 @@ function startGame(variant, id, color, opts = {}) {
   });
   gameNo++; coachPending = null; $('coach').hidden = true;
   closeExplorerDialog();
+  $('show-eval').checked = state.showEval;
   if (state.mode === 'human') { state.player = 'white'; state.flipped = false; state.opening = null; }
   analysis = null; hintMove = null; clearSelection();
   if (state.bot === 'coach') coachHello();
@@ -2250,6 +2252,7 @@ function gamesFromPgn(text) {
   return out;
 }
 function openExplorer(g) {
+  if (!exploring() && state.moves.length && !derived.outcome) keepForLater(); // a game that isn't over yet: offered again next to the board
   if (review) exitReview(true);
   stopEngines(); thinking = false;
   Object.assign(state, {
@@ -2261,7 +2264,7 @@ function openExplorer(g) {
   gameNo++; coachPending = null; $('coach').hidden = true;
   fillBots($('bot').value); syncNew(); // the game that was on is gone, and with it the choice to play the same boss again
   analysis = null; hintMove = null; clearSelection();
-  recompute(); save();
+  recompute(); save(); offerOther();
   closeExplorerDialog();
   render();
   ensureEngine(g.variant);
@@ -3397,20 +3400,11 @@ function startForStamp(s, least) {
   }
   if (settings.coach) { settings.coach = false; saveSettings(); } // a stamp is won without help
   startGame('standard', 518, s.side, { opening: id, openingHow: 'play', customOpening: custom });
-  flash(`Win with the ${name} to get its stamp, without hints, take-backs or coach mode.`, false, 6000);
+  flash(`Win with the ${name} to get its stamp, without hints, take-backs, evaluation or coach mode.`, false, 6000);
 }
 // ---------------------------------------------------------------- share a win as a picture (win-card.js)
 // The other player in a review, for its pictures and films: a named bot by its name.
-const rivalName = rv => { const s = beatenName(rv.preset, rv.extra || {}).replace(/^the /, ''); return /^Stockfish/.test(s) ? s.replace(/[()]/g, '') : s; };
-// Who was beaten, from what a saved game remembers (its extra field) or the game on the board.
-function beatenName(preset, ex = {}) {
-  if (ex.find) return `Echo${DIFFICULTY[preset] ? ` (${DIFFICULTY[preset].elo})` : ''}`;
-  if (ex.opponent) return 'a friend'; // a picture can go anywhere, so it doesn't name the other player
-  const rung = Number.isInteger(ex.ladder) ? RUNGS[ex.ladder] : null;
-  const elo = DIFFICULTY[preset] && preset !== 'max' ? ` (${DIFFICULTY[preset].elo})` : '';
-  const name = ex.bot === 'coach' ? ex.coachName : BOTS[ex.bot] ? BOTS[ex.bot].name : rung && !rung.bot ? rung.name : STORY[ex.story] ? STORY[ex.story].name : LEGENDS[ex.legend] ? 'the ' + LEGENDS[ex.legend].bot : null;
-  return name ? name + elo : preset === 'max' ? 'Stockfish Max' : elo ? 'Stockfish' + elo : 'Stockfish';
-}
+const rivalName = rv => rivalOf(rv.preset, rv.extra);
 const gameExtra = () => ({ resumedAt: state.resumedAt || undefined, bot: state.bot, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, ladder: state.ladder, story: state.story, legend: state.legend, odds: state.odds, find: !!state.find });
 let lastWin = null; // the reviewed game on the board, so its accuracy is still there after closing the review
 let winAfterReview = false;
@@ -4163,7 +4157,7 @@ function boot() {
   else if (stampById(q.get('stamp'))) {
     history.replaceState(null, '', '/board');
     const s = stampById(q.get('stamp'));
-    if (goOn((state.opening === s.opening || state.opening === 'stamp-' + s.id) && openingPlay() && state.player === s.side && !state.takebacks && !state.hintsUsed)) carryOn(); else startForStamp(s, +q.get('least'));
+    if (goOn((state.opening === s.opening || state.opening === 'stamp-' + s.id) && openingPlay() && state.player === s.side && !state.takebacks && !state.hintsUsed && !state.coached && !state.evalUsed)) carryOn(); else startForStamp(s, +q.get('least'));
   }
   else if (LEGENDS[q.get('legend')]) {
     history.replaceState(null, '', '/board');
@@ -4198,8 +4192,7 @@ function boot() {
     history.replaceState(null, '', '/board');
     const list = gamesFromPgn(text).filter(g => !g.error);
     if (list.length) {
-      if (!exploring() && state.moves.length && !derived.outcome) keepForLater(); // a game that isn't over yet: offered again next to the board
-      openExplorer(list[0]); offerOther(); if (q.get('import') === 'review') $('ex-review').click(); } else { flash('Nothing to open.'); ensureEngine(); }
+      openExplorer(list[0]); if (q.get('import') === 'review') $('ex-review').click(); } else { flash('Nothing to open.'); ensureEngine(); }
   }
   else if (q.get('practice') !== null && q.get('practice') !== '') startPracticeFromDb(parseInt(q.get('practice'), 10), q.get('side'));
   else if (q.get('fen')) {

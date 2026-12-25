@@ -79,7 +79,9 @@ engine.variant = 'bughouse';
 let G = null;
 const startPos = () => defaultPosition('crazyhouse');
 // keep: false for the empty boards behind a review, which must not take the place of the game in this tab.
+let keeping = true;
 function newGame(keep = true) {
+  keeping = keep;
   const tsel = $('b-time').value;
   let color = $('b-color').value;
   if (color === 'random') color = Math.random() < 0.5 ? 'white' : 'black';
@@ -686,7 +688,7 @@ function boot() {
   sendUnsaved();
   const rid = new URLSearchParams(location.search).get('review');
   if (rid) newGame(false); else if (!bringBack()) newGame();
-  addEventListener('pagehide', keepGame); // with the clocks as they are now
+  addEventListener('pagehide', () => { if (keeping) keepGame(); }); // with the clocks as they are now
   if (rid) { G.over = { winnerTeam: null, reason: '' }; G.saved = true; }
   engine.readyPromise = engine.start();
   engine.readyPromise.then(() => { render(); schedule(); }).catch(() => { engine.failed = true; render(); });

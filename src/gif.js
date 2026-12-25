@@ -6,6 +6,7 @@ import { parseUci } from 'chessops/util';
 import { normalizeMove } from 'chessops/chess';
 import { setupPosition } from 'chessops/variant';
 import { CLASSES } from './review.js';
+import { rivalOf } from './bot-name.js';
 import { countUse } from './count-use.js';
 import { pgnLetters } from './pgn-letters.js';
 import { loadArt, makeFilm } from './film.js';
@@ -70,7 +71,7 @@ async function loadPlain(id) {
     pos.play(m); frames.push({ pos: pos.clone(), last: m.from === undefined ? m : raw, label });
   }
   let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
-  const bot = ex.opponent || (g.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(g.preset || '') ? 'Stockfish ' + g.preset.slice(1) : 'Stockfish');
+  const bot = ex.opponent || rivalOf(g.preset, ex);
   const names = ex.names ? [ex.names.white, ex.names.black] : g.player_color === 'black' ? [bot, g.username] : [g.username, bot];
   const winner = g.result === 'draw' ? null : g.result === 'win' ? g.player_color : g.player_color === 'white' ? 'black' : 'white';
   return { frames, white: names[0], black: names[1], result: winner ? (winner === 'white' ? '1-0' : '0-1') : '½-½', event: '', year: new Date(g.created_at).getFullYear() + '',
@@ -202,7 +203,7 @@ async function loadMyGames() {
   if (!r.ok) { box.innerHTML = '<p class="muted small">Could not load your games.</p>'; return; }
   const games = ((await r.json()).games || []).filter(g => g.variant !== 'bughouse' && g.ply_count >= 2).slice(0, 20);
   if (!games.length) { box.innerHTML = '<p class="muted small">You have no saved games yet. <a href="/board">Play a game</a> and it will show up here.</p>'; return; }
-  const opp = g => g.opponent ? g.opponent : g.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(g.preset || '') ? 'Stockfish ' + g.preset.slice(1) : 'Stockfish';
+  const opp = g => g.opponent || rivalOf(g.preset, g.bot);
   const res = { win: '🏆 Win', loss: 'Loss', draw: 'Draw' };
   const day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   box.innerHTML = games.map(g => `<div class="mg"><span><b>${esc(g.name || 'vs ' + opp(g))}</b><span class="muted small">${g.name ? ' · vs ' + esc(opp(g)) : ''} · ${res[g.result] || g.result} · ${Math.ceil(g.ply_count / 2)} moves${g.variant !== 'standard' ? ' · ' + esc(g.variant) : ''} · ${day(g.created_at)}</span></span>

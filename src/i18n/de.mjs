@@ -678,7 +678,7 @@ export default {
   '{1} — all goals done today!': '{1} – alle Ziele für heute geschafft!',
   'Quest done! [See your quests]': 'Mission geschafft! [Deine Missionen ansehen]',
   'New stamp in your passport: {1=}! [See your passport]': 'Neuer Stempel in deinem Pass: {1=}! [Deinen Pass ansehen]',
-  'Win with the {1=} to get its stamp, without hints, take-backs or coach mode.': 'Gewinne mit dieser Eröffnung, um ihren Stempel zu bekommen: {1=}. Ohne Tipps, Zurücknehmen oder Trainermodus.',
+  'Win with the {1=} to get its stamp, without hints, take-backs, evaluation or coach mode.': 'Gewinne mit dieser Eröffnung, um ihren Stempel zu bekommen: {1=}. Ohne Tipps, Zurücknehmen, Bewertung oder Trainermodus.',
   'Finish a game': 'Eine Partie beenden',
   'Solve 5 puzzles': '5 Aufgaben lösen',
   'Win a game': 'Eine Partie gewinnen',

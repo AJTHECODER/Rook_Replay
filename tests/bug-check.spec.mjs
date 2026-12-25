@@ -1,5 +1,6 @@
 // Bugs found by the check of 25 December 2026 that fit in no other file.
 import { test, expect, asGuest, newAccount, post, tap, pickSquare, PASSWORD } from './helpers.mjs';
+import { loadSrc } from './load-src.mjs';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const get = async (page, url) => (await page.request.get(url)).json();
@@ -132,4 +133,58 @@ test('a link that leads nowhere shows the way back', async ({ page }) => {
   await page.goto('/no-such-page');
   await page.getByRole('link', { name: 'Go to CheckBlitz' }).click();
   await expect(page).toHaveURL('/');
+});
+
+test('the lesson and the endgame ladder on small screens: a whole board, and what to do in sight', async ({ page }) => {
+  await asGuest(page);
+  for (const [width, height] of [[768, 1024], [390, 664]]) {
+    await page.setViewportSize({ width, height });
+    for (const url of ['/two-minute-lesson', '/endgames/ladder']) {
+      await page.goto(url);
+      await expect(page.locator('#board img').first()).toBeVisible();
+      const at = `${url} at ${width}`, box = await page.locator('#board').boundingBox(), say = await page.locator('#st').boundingBox();
+      expect(box.width, at).toBeGreaterThan(300); expect(box.width, at).toBeLessThanOrEqual(width);
+      expect(say.y + say.height, at).toBeLessThanOrEqual(box.y + 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), at).toBe(true);
+    }
+  }
+});
+
+test('Two players by keyboard: Resign goes on to its question, and Escape is safe after a pause', async ({ page }) => {
+  await page.goto('/two-players');
+  await page.locator('#start').click();
+  await page.locator('#board [data-sq="e2"]').click(); await page.locator('#board [data-sq="e4"]').click();
+  await page.waitForTimeout(600); // the board goes round to the other player
+  const low = page.locator('#seat-bottom');
+  await low.locator('[data-act="resign"]').focus(); await page.keyboard.press('Enter');
+  await expect(page.locator('[data-act="resign-yes"]')).toBeFocused();
+  await page.waitForTimeout(500); // the board doesn't take the focus later either
+  await expect(page.locator('[data-act="resign-yes"]')).toBeFocused();
+  await page.locator('[data-act="no"]').press('Enter');
+  await low.locator('[data-act="pause"]').focus(); await page.keyboard.press('Enter');
+  await expect(page.locator('[data-act="resume"]').first()).toBeFocused();
+  await page.keyboard.press('Enter');
+  // The question which piece a pawn becomes goes away with the pause, and so do its keys.
+  for (const m of ['b7b5', 'e4e5', 'b5b4', 'e5e6', 'b4b3', 'e6f7', 'e8f7', 'a2b3', 'a7a5', 'b3b4', 'a5b4', 'h2h4', 'b4b3', 'h4h5', 'b3c2', 'h5h6']) { await tap(page, m.slice(0, 2), m.slice(2)); await page.waitForTimeout(550); }
+  await tap(page, 'c2', 'b1');
+  await expect(page.locator('[data-promo]').first()).toBeVisible();
+  await page.locator('[data-act="pause"]:enabled').first().click();
+  await expect(page.locator('[data-promo]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-act="resume"]').first()).toBeVisible();
+});
+
+test('lessons read before signing up are kept when the account already has a training map', async ({ page, friend, browserName }) => {
+  serverOnly(browserName);
+  const name = await newAccount(page), today = new Date().toISOString().slice(0, 10), empty = { open: 0, cur: 0, placed: 0, lvl: null, hw: {}, test: {}, miss: [], days: {}, warm: null };
+  await post(page, '/api/school', { today, ev: { kind: 'start', lvl: null } });
+  await post(friend, '/api/login', { username: name, password: PASSWORD });
+  await post(friend, '/api/school', { today, ev: { kind: 'adopt', state: empty, lessons: ['board-king'] } });
+  expect((await get(page, '/api/school')).lessons).toContain('board-king');
+});
+
+test('a saved game against a named bot carries its name in the film maker', async ({ page, browserName }) => {
+  serverOnly(browserName);
+  const { rivalOf } = await loadSrc('bot-name.js');
+  expect([rivalOf('e1200', {}), rivalOf('max', null), rivalOf('e900', { find: true }), rivalOf('e600', { story: 0 })]).toEqual(['Stockfish 1200', 'Stockfish Max', 'Echo (900)', expect.stringMatching(/ \(600\)$/)]);
 });

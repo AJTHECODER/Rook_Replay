@@ -35,6 +35,7 @@ button.primary, .btn.primary { font-size:19px; padding:12px 26px; } button:disab
 .sq.to::after { content:""; position:absolute; left:35%; top:35%; width:30%; height:30%; border-radius:50%; background:var(--mark); } .sq.to.cap::after { inset:4%; width:auto; height:auto; background:none; border:5px solid var(--mark); }
 .sq i { position:absolute; font:800 11px/1 var(--body); color:#6b4a2f; pointer-events:none; } .sq.d i { color:#fff; } .sq i.r { left:3px; top:3px; } .sq i.f { right:3px; bottom:2px; }
 .arr { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+@media (max-width:920px) { .play > #st { margin:0; } } /* above the board there (endgame-ladder.js) */
 @media (max-width:760px) {
   main { padding:12px; } .top { margin-bottom:10px; } .top p { font-size:16px; } .play { grid-template-columns:minmax(0, 1fr); gap:14px; } .mid { max-width:none; }
   .panel { padding:16px; } #say { min-height:0; font-size:17px; } #st { margin-bottom:8px; }

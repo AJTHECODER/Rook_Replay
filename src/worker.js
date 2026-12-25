@@ -1140,7 +1140,12 @@ async function listGames(env, user) {
     `SELECT g.id, g.variant, g.pos_id, g.player_color, g.preset, g.result, g.termination, g.time_control, g.opening, g.ply_count, g.created_at, g.extra, n.name
      FROM games g LEFT JOIN game_names n ON n.game_id = g.id WHERE g.user_id = ? ORDER BY g.created_at DESC LIMIT 100`
   ).bind(user.id).all();
-  for (const g of results) { g.opponent = opponentOf(g.extra); delete g.extra; }
+  for (const g of results) {
+    g.opponent = opponentOf(g.extra);
+    let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
+    g.bot = { bot: ex.bot, coachName: ex.coachName, ladder: ex.ladder, story: ex.story, legend: ex.legend, find: !!ex.find }; // which bot, for its name (src/bot-name.js)
+    delete g.extra;
+  }
   return json({ games: results });
 }
 // ------------------------------------------------------------ public pages for famous games (for search engines)
@@ -4273,8 +4278,8 @@ async function schoolStep(request, env, user) {
     if (!S) return err('Bad progress.');
     let made = await env.DB.prepare('INSERT OR IGNORE INTO school (user_id, data, ver, updated_at) VALUES (?, ?, 1, ?)').bind(user.id, JSON.stringify(S), now()).run();
     // Started on another device, but nothing done there yet: what they did before signing up takes its place.
-    if (ev.kind === 'adopt' && !made.meta.changes && Object.keys(S.hw).length) made = await env.DB.prepare("UPDATE school SET data = ?, ver = ver + 1, updated_at = ? WHERE user_id = ? AND json_extract(data, '$.hw') = '{}' AND json_extract(data, '$.test') = '{}'").bind(JSON.stringify(S), now(), user.id).run();
-    if (ev.kind === 'adopt' && made.meta.changes) await finished((Array.isArray(ev.lessons) ? ev.lessons : []).filter(id => typeof id === 'string' && mayRead(id)).slice(0, 60));
+    if (ev.kind === 'adopt' && !made.meta.changes && (Object.keys(S.hw).length || (Array.isArray(ev.lessons) && ev.lessons.length))) made = await env.DB.prepare("UPDATE school SET data = ?, ver = ver + 1, updated_at = ? WHERE user_id = ? AND json_extract(data, '$.hw') = '{}' AND json_extract(data, '$.test') = '{}'").bind(JSON.stringify(S), now(), user.id).run();
+    if (ev.kind === 'adopt') await finished((Array.isArray(ev.lessons) ? ev.lessons : []).filter(id => typeof id === 'string' && mayRead(id)).slice(0, 60));
     return json(await schoolData(env, user));
   }
   // Two windows can be open: when the other one saved first, take its progress and add this step to it.
