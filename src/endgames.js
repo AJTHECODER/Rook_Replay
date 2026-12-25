@@ -3,9 +3,9 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare, squareFile, squareRank, opposite } from 'chessops/util';
-import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
+import { pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
 import { LESSONS, CHALLENGES, GOAL_NAME } from './endgame-lessons.js';
-import { audioContext } from './sound.js';
+import { moveSound, moveKind, tone } from './move-sounds.js';
 import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
 // Challenges borrow the explanation of the lesson they practise; their own "solution" is that lesson.
 const CH = CHALLENGES.map(c => { const l = LESSONS.find(x => x.id === c.learn); return { ...c, group: '⭐ Challenges', explain: l ? l.explain : { idea: c.text, steps: [] }, demo: null, notes: [] }; });
@@ -27,16 +27,7 @@ try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('rook-r
   const T = THEME_PAIRS[settings.theme];
   if (T) { document.documentElement.style.setProperty('--light', T[0]); document.documentElement.style.setProperty('--dark', T[1]); }
 }
-function tone(f, d, type = 'triangle', g = 0.1, delay = 0) {
-  if (!settings.sound || !volume()) return;
-  try {
-    const actx = audioContext();
-    const t = actx.currentTime + delay, o = actx.createOscillator(), gn = actx.createGain();
-    o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
-  } catch (e) {}
-}
-const sound = { move: () => tone(330, 0.06), capture: () => tone(160, 0.1, 'square', 0.07), good: () => { tone(523, 0.12, 'sine'); tone(784, 0.2, 'sine', 0.09, 0.1); }, bad: () => tone(140, 0.25, 'sawtooth', 0.05) };
+const sound = { good: () => { tone(523, 0.12, 'sine'); tone(784, 0.2, 'sine', 0.09, 0.1); }, bad: () => tone(140, 0.25, 'sawtooth', 0.05) };
 
 // ---------------------------------------------------------------- engine (Stockfish 19, full strength)
 const engine = {
@@ -121,7 +112,7 @@ function play(move) {
   G.history.push({ fen: makeFen(before.toSetup()), move, san, reps: new Map(G.reps), promoted: G.promoted, myMoves: G.myMoves, slip: G.slip });
   G.pos.play(move);
   G.reps.set(repKey(G.pos), (G.reps.get(repKey(G.pos)) || 0) + 1);
-  (cap ? sound.capture : sound.move)();
+  moveSound(moveKind(G.pos, cap));
 }
 function isCastle(pos, m) { const p = pos.board.get(m.from), t = pos.board.get(m.to); return !!(p && p.role === 'king' && t && t.role === 'rook' && t.color === p.color); }
 function finish(success, text) {
@@ -274,7 +265,7 @@ function demoGo(i) {
   if (!D) return;
   const n = Math.max(0, Math.min(D.moves.length, i));
   if (n === D.idx) return;
-  if (n === D.idx + 1) { const before = D.positions[D.idx]; const m = D.moves[D.idx]; (before.board.get(m.to) ? sound.capture : sound.move)(); }
+  if (n === D.idx + 1) { const before = D.positions[D.idx]; const m = D.moves[D.idx]; moveSound(moveKind(D.positions[n], before.board.get(m.to) && !isCastle(before, m))); }
   D.idx = n;
   render();
 }
