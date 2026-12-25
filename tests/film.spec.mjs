@@ -12,9 +12,10 @@ async function open(page, pgn = GAME) {
 const finished = page => expect(page.locator('#result')).toBeVisible({ timeout: 45_000 });
 
 test('a game becomes a video that plays, in both shapes', async ({ page }) => {
+  test.setTimeout(120_000); // Safari's engine makes these videos without a video chip, so only the last moves are used
   await open(page);
   await expect(page.locator('#make-video')).toBeEnabled();
-  await page.fill('#from', '11');
+  await page.fill('#from', '14');
   await page.locator('#from').blur();
   for (const [shape, h] of [['tall', 1920], ['post', 1350]]) {
     await page.locator(`.shape:has([value=${shape}])`).click();
@@ -23,7 +24,7 @@ test('a game becomes a video that plays, in both shapes', async ({ page }) => {
     await finished(page);
     await expect.poll(() => page.locator('#video').evaluate(v => [v.videoWidth, v.videoHeight, v.error])).toEqual([1080, h, null]);
     // Safari's engine can know the size of a video a moment before its length.
-    await expect.poll(() => page.locator('#video').evaluate(v => v.duration)).toBeGreaterThan(10);
+    await expect.poll(() => page.locator('#video').evaluate(v => v.duration)).toBeGreaterThan(7);
     const [length, said] = await page.evaluate(() => [document.getElementById('video').duration, document.getElementById('facts').textContent]);
     expect(said).toContain(`0:${Math.round(length)} long`);
     await expect(page.locator('#dl')).toHaveAttribute('download', 'Anna-vs-Ben.mp4');

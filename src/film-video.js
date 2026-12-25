@@ -61,6 +61,7 @@ async function encode(film, config, progress, stopped) {
   const canvas = document.createElement('canvas'); canvas.width = config.width; canvas.height = config.height;
   const ctx = canvas.getContext('2d', { alpha: false });
   const fps = config.framerate, pictures = schedule(film, fps), chunks = [], queue = config.width > 1080 ? 3 : 6;
+  let shown = null; // the canvas as a video picture: used again while nothing changes, which saves reading the canvas
   let failed = null, meta = null, heard = performance.now(), lastKey = -Infinity;
   const encoder = new VideoEncoder({
     output(chunk, m) {
@@ -73,8 +74,8 @@ async function encode(film, config, progress, stopped) {
     encoder.configure(config);
     for (let i = 0; i < pictures.length; i++) {
       const p = pictures[i];
-      if (p.changed) film.draw(ctx, p.t);
-      const picture = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+      if (p.changed || !shown) { film.draw(ctx, p.t); if (shown) shown.close(); shown = new VideoFrame(canvas, { timestamp: 0 }); }
+      const picture = new VideoFrame(shown, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
       const key = p.whole || i - lastKey >= fps * 2; if (key) lastKey = i;
       try { encoder.encode(picture, { keyFrame: key }); } finally { picture.close(); }
       // Let the encoder keep up, so that a long game doesn't fill the phone's memory.
@@ -88,7 +89,7 @@ async function encode(film, config, progress, stopped) {
     }
     await within(20000, encoder.flush(), 'the video encoder stopped answering');
     if (failed) throw failed;
-  } finally { if (encoder.state !== 'closed') encoder.close(); }
+  } finally { if (shown) shown.close(); if (encoder.state !== 'closed') encoder.close(); }
   if (chunks.length !== pictures.length || !meta) throw new Error('the video encoder lost pictures');
 
   // Firefox moves the time of each picture by one: when they come in order, go by our own list.
