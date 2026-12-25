@@ -648,6 +648,8 @@ export default {
   'Daily goal done: {1}': 'Obiettivo del giorno raggiunto: {1}',
   '{1} — all goals done today!': '{1}. Tutti gli obiettivi di oggi raggiunti!',
   'Quest done! [See your quests]': 'Missione compiuta! [Vedi le tue missioni]',
+  'New stamp in your passport: {1=}! [See your passport]': 'Nuovo timbro sul tuo passaporto: {1=}! [Vedi il tuo passaporto]',
+  'Win with the {1=} to get its stamp, without hints, take-backs or coach mode.': 'Vinci con questa apertura per avere il suo timbro: {1=}. Senza aiuti, mosse ritirate o modalità allenatore.',
   'Finish a game': 'Finisci una partita',
   'Solve 5 puzzles': 'Risolvi 5 problemi',
   'Win a game': 'Vinci una partita',

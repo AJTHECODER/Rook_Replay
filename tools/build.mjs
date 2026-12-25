@@ -106,6 +106,7 @@ await page('coach.js', 'coach.html', 'coach.html');
 await page('ladder.js', 'ladder.html', 'ladder.html');
 await page('story.js', 'story.html', 'story.html');
 await page('quests.js', 'quests.html', 'quests.html');
+await page('passport.js', 'passport.html', 'passport.html');
 await page('elo.js', 'elo.html', 'find-my-elo.html');
 await page('legends-page.js', 'legends.html', 'legends.html');
 await page('quiz.js', 'quiz.html', 'quiz.html');
