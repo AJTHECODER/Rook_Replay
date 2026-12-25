@@ -3,7 +3,7 @@
 import { createHash } from 'crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { LANGUAGES, PHRASES } from '../src/i18n/phrases.mjs';
-import { newsPhrases } from '../src/whats-new.mjs';
+import { NEWS, newsPhrases } from '../src/whats-new.mjs';
 
 // index.html is the board. A page belongs here only when all of it is translated.
 export const LANGUAGE_PAGES = ['home.html', 'welcome.html', 'learning.html', 'playing.html', 'other.html', 'login.html', 'index.html', 'whats-new.html', 'offline.html'];
@@ -42,7 +42,7 @@ export function wordsFor(lang, phrases) {
       exact.set(k, marked(t));
     }
   }
-  notes['/whats-new'] = notes['/other']; // its links open English pages too
+  if (NEWS.length) notes['/whats-new'] = notes['/other']; // its links open English pages too
   patterns.sort((a, b) => b[3] - a[3]); // the most exact pattern first
   return { exact: [...exact], patterns: patterns.map(p => p.slice(0, 3)), notes };
 }

@@ -4,7 +4,7 @@ import { createHash } from 'crypto';
 import { choices } from './opening-screen.mjs';
 import { withMusic } from './music.mjs';
 import { SIDES, sidePage, sidePages, sideSwitch } from './sides.mjs';
-import { newsList, newsMark } from '../src/whats-new.mjs';
+import { newsLead, newsList, newsMark } from '../src/whats-new.mjs';
 import { LANGUAGE_PAGES, buildLanguages, withLanguages } from './languages.mjs';
 
 // Install-as-app tags (manifest, icons, service worker, Install button), added to every page.
@@ -161,7 +161,7 @@ await page('first-puzzle.js', 'welcome.html', 'welcome.html');
 const RENAME = await windowScript('rename-game.js', 'RenameGame'), BRILLIANT = await windowScript('brilliant-games.js', 'BrilliantGames'), VISITOR = await windowScript('visitor.js', 'Visitor'), NEXT_STEPS = await windowScript('next-steps.js', 'NextSteps'), LETTER = await windowScript('coach-letter.js', 'CoachLetter'), TURN_ALERTS = await windowScript('turn-alerts.js', 'TurnAlerts'), REST_NOTE = await windowScript('rest-note.js', 'RestNote');
 for (const f of ['login.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME).replace('/*__BRILLIANT__*/', () => BRILLIANT).replace('/*__VISITOR__*/', () => VISITOR).replace('/*__NEXT_STEPS__*/', () => NEXT_STEPS).replace('/*__LETTER__*/', () => LETTER).replace('/*__TURN_ALERTS__*/', () => TURN_ALERTS).replace('/*__REST_NOTE__*/', () => REST_NOTE))), f)));
 for (const [id, s] of Object.entries(SIDES)) { const f = s.path.slice(1) + '.html'; writeFileSync('../public/' + f, withSeo(withNav(withLook(withPwa(readFileSync('../src/side.html', 'utf8').replace('<!--SIDE-->', () => sidePage(id)))), f), f)); }
-writeFileSync('../public/whats-new.html', withSeo(withNav(withLook(withPwa(readFileSync('../src/whats-new.html', 'utf8').replace('<!--NEWS-->', newsList))), 'whats-new.html'), 'whats-new.html'));
+writeFileSync('../public/whats-new.html', withSeo(withNav(withLook(withPwa(readFileSync('../src/whats-new.html', 'utf8').replace('<!--LEAD-->', newsLead).replace('<!--NEWS-->', newsList))), 'whats-new.html'), 'whats-new.html'));
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',
