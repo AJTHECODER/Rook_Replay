@@ -678,59 +678,45 @@ async function adminUpdateUser(request, env, admin, id) {
 async function adminDeleteUser(env, admin, id) {
   const uid = parseInt(id, 10);
   if (uid === admin.id) return err("You can't delete your own account.");
-  await ensureNameTable(env);
   await ensureRoomTables(env);
-  await ensureNotices(env);
-  await ensurePlanTables(env);
   await ensureSocialTables(env);
-  await ensureLeagueTables(env);
-  await ensureTraining(env);
-  await ensureSchool(env);
-  await ensureTraps(env);
-  await ensureMates(env);
-  await ensureStory(env);
-  await ensureGuess(env);
-  await ensureQuests(env);
-  await ensureSurvival(env);
-  await ensurePlayerPuzzles(env);
   await cancelChallenges(env, 'from_id = ?2 OR to_id = ?2', uid);
+  // Everything a player saves is in a table with a user_id, so all of those are cleared, also ones added later.
+  // Payments stay: they are the record of money received.
+  const { results } = await env.DB.prepare(`SELECT m.name, EXISTS (SELECT 1 FROM pragma_table_info(m.name) WHERE name = 'user_id') AS theirs
+    FROM sqlite_master m WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND m.name NOT LIKE '\\_cf%' ESCAPE '\\'`).all();
+  const tables = new Set(results.map(r => r.name)), theirs = results.filter(r => r.theirs && !['pro_orders', 'errors'].includes(r.name)).map(r => r.name);
+  const clear = (table, sql) => (tables.has(table) ? [env.DB.prepare(sql).bind(uid)] : []);
+  const GAMES = 'SELECT id FROM games WHERE user_id = ?1';
   await env.DB.batch([
     // Their games still going are called off, so nobody waits for a move and tournaments can finish.
     env.DB.prepare("UPDATE online_games SET status = 'aborted', termination = 'Cancelled', updated_at = ?1, ver = ver + 1 WHERE status IN ('waiting', 'active') AND (white_id = ?2 OR black_id = ?2)").bind(now(), uid),
-    ...INVITE_REWARDS.map(w => env.DB.prepare(`DELETE FROM ${w.table} WHERE user_id = ?`).bind(uid)),
     env.DB.prepare('UPDATE rooms SET ver = ver + 1, redo = redo + 1 WHERE id IN (SELECT room_id FROM room_members WHERE user_id = ?)').bind(uid),
     // A club goes on with its longest-serving helper, if it has one.
     env.DB.prepare(`UPDATE rooms SET creator_id = (${CLUB_HEIR}) WHERE creator_id = ?1 AND club IS NOT NULL AND EXISTS (${CLUB_HEIR})`).bind(uid),
     ...deleteRooms(env, 'creator_id = ?2', uid),
     cancelRoomGames(env, 'from_id = ?2 OR to_id = ?2').bind(now(), uid),
-    env.DB.prepare('DELETE FROM room_messages WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM room_members WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM tournament_players WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM arena_waiting WHERE user_id = ?').bind(uid),
+    // What hangs on their saved games goes before the games do.
+    ...clear('game_notes', `DELETE FROM game_notes WHERE game_id IN (${GAMES})`),
+    ...clear('share_images', 'DELETE FROM share_images WHERE token IN (SELECT token FROM game_shares WHERE user_id = ?1)'),
+    ...clear('gotw', `DELETE FROM gotw WHERE game_id IN (${GAMES})`),
+    ...theirs.map(t => env.DB.prepare(`DELETE FROM "${t}" WHERE user_id = ?`).bind(uid)),
     env.DB.prepare('DELETE FROM friends WHERE a_id = ?1 OR b_id = ?1').bind(uid),
     env.DB.prepare('DELETE FROM friend_challenges WHERE from_id = ?1 OR to_id = ?1').bind(uid),
     env.DB.prepare('DELETE FROM friend_requests WHERE from_id = ?1 OR to_id = ?1').bind(uid),
-    env.DB.prepare('DELETE FROM blocks WHERE user_id = ?1 OR blocked_id = ?1').bind(uid),
-    env.DB.prepare('DELETE FROM watch_off WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM game_watchers WHERE user_id = ?').bind(uid),
+    env.DB.prepare('DELETE FROM blocks WHERE blocked_id = ?').bind(uid),
     env.DB.prepare('DELETE FROM player_reports WHERE target_id = ?').bind(uid),
     env.DB.prepare('UPDATE player_reports SET reporter_id = NULL WHERE reporter_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM notices WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM league_results WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM training WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM school WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM traps_done WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM mates_done WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM story WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM guess_games WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM quest_days WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM game_names WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM games WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM puzzle_survival WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM player_puzzles WHERE user_id = ?').bind(uid),
-    env.DB.prepare('DELETE FROM username_changes WHERE user_id = ?').bind(uid),
+    ...clear('errors', 'UPDATE errors SET user_id = NULL WHERE user_id = ?'),
+    ...clear('referrals', 'DELETE FROM referrals WHERE referrer_id = ?'),
+    ...clear('pro_orders', "DELETE FROM pro_orders WHERE user_id = ? AND status != 'paid'"),
     env.DB.prepare('DELETE FROM users WHERE id = ?').bind(uid),
+    // Games and puzzle battles against someone who is still here are theirs too, so those stay, without this player's name.
+    // So do games against a guest, who may still be looking at one, and those that count in a tournament.
+    env.DB.prepare(`DELETE FROM online_games WHERE (white_id = ?1 OR black_id = ?1) AND COALESCE(white_id, 0) >= 0 AND COALESCE(black_id, 0) >= 0
+      AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id IN (white_id, black_id)) ${tables.has('tournament_games') ? 'AND id NOT IN (SELECT game_id FROM tournament_games)' : ''}`).bind(uid),
+    env.DB.prepare('DELETE FROM room_games WHERE (from_id = ?1 OR to_id = ?1) AND game_id NOT IN (SELECT id FROM online_games)').bind(uid),
+    ...clear('puzzle_battles', 'DELETE FROM puzzle_battles WHERE (creator_id = ?1 OR opponent_id = ?1) AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id IN (creator_id, opponent_id))'),
   ]);
   return json({ ok: true });
 }

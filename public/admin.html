@@ -978,7 +978,7 @@ document.addEventListener('click', async e => {
     const pw = prompt('New password for ' + b.dataset.name + ' (at least 8 characters):'); if (!pw) return;
     await api('/api/admin/users/' + b.dataset.reset, 'POST', { new_password: pw }); flash('Password changed — tell ' + b.dataset.name); return;
   }
-  if (b.dataset.del) { if (!confirm('Delete the account ' + b.dataset.name + '? This cannot be undone.')) return; await api('/api/admin/users/' + b.dataset.del, 'DELETE'); flash('Account deleted'); return loadUsers(); }
+  if (b.dataset.del) { if (!confirm('Delete the account ' + b.dataset.name + '? Everything it saved is erased too: games, puzzles, openings and the messages it sent you. If you still want to answer one, do that first. This cannot be undone.')) return; await api('/api/admin/users/' + b.dataset.del, 'DELETE'); flash('Account deleted'); return loadUsers(); }
 });
 
 // ---- alerts: contact messages and errors
