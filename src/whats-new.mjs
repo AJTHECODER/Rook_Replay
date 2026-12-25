@@ -8,6 +8,18 @@
 // Leave out: anything that isn't live yet, security, cheating, small repairs and the owner's pages.
 // Taking an update off the site: delete its entry too.
 export const NEWS = [
+  { date: '2026-12-25', icon: '🛡', to: '/won-game?save',
+    en: ['Save the draw', 'Every day a position that looks lost. Can you escape with a draw?'],
+    hi: ['ड्रॉ बचाएँ', 'हर दिन एक स्थिति जो हारी हुई लगती है। क्या आप ड्रॉ करके बच सकते हैं?'],
+    ta: ['டிராவைக் காப்பாற்றுங்கள்', 'தினமும் தோற்றுவிட்டது போல் தெரியும் ஒரு நிலை. டிரா செய்து தப்பிக்க முடியுமா?'],
+    de: ['Rette das Remis', 'Jeden Tag eine Stellung, die verloren aussieht. Rettest du dich ins Remis?'],
+    it: ['Salva la patta', 'Ogni giorno una posizione che sembra persa. Riesci a salvarti con la patta?'] },
+  { date: '2026-12-25', icon: '📲', to: '/offline',
+    en: ['Play without internet', 'Get your device ready, then play the bots and solve puzzles on a plane or a train.'],
+    hi: ['बिना इंटरनेट के खेलें', 'अपना डिवाइस तैयार करें, फिर हवाई जहाज़ या ट्रेन में बॉट से खेलें और पहेलियाँ हल करें।'],
+    ta: ['இணையம் இல்லாமல் விளையாட', 'சாதனத்தைத் தயார் செய்து, விமானத்திலோ ரயிலிலோ கணினியுடன் விளையாடுங்கள், புதிர்களைத் தீருங்கள்.'],
+    de: ['Ohne Internet spielen', 'Mach dein Gerät bereit und spiel im Flugzeug oder im Zug gegen die Bots und löse Aufgaben.'],
+    it: ['Gioca senza internet', 'Prepara il dispositivo, poi gioca contro i bot e risolvi problemi in aereo o in treno.'] },
   { date: '2026-12-25', icon: '⚔', to: '/duel',
     en: ['Puzzle duel', 'Send a friend a link: the same five puzzles, and the fastest one wins.'],
     hi: ['पज़ल मुक़ाबला', 'दोस्त को लिंक भेजें: वही पाँच पहेलियाँ, और जो सबसे तेज़, वही जीतता है।'],

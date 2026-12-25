@@ -7,6 +7,7 @@ import { pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
 import { useQuota, limitHtml, proLockHtml } from './plan.js';
 import { CARDS_A_DAY, cardQuestion, comesBack, inDays } from './mistake-cards.js';
 import { setupReminder } from './remind.js';
+import { addWaiting, ask, dropWaiting, oneTab, rememberMe, rememberedMe, waiting, withAge } from './waiting.js';
 import { moveSound, moveKind, tone } from './move-sounds.js';
 import { countUse } from './count-use.js';
 import { addDays, dayKey, hasBegun, puzzleOf } from './daily.js';
@@ -69,29 +70,27 @@ function fetchLater(bands) {
   if (!fetching && later.length) fetching = setTimeout(async () => { while (later.length) await loadBand(later.shift()); fetching = 0; }, 1500);
 }
 async function api(url, opt) {
-  const r = await fetch(url, Object.assign({ credentials: 'same-origin' }, opt || {}));
+  const r = await ask(url, opt);
   if (r.status === 401) throw new Error('login'); // playing as a guest: nothing is saved
   return r;
 }
 const post = (url, body) => api(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-// Results wait in this browser until the server has them, so one failed save doesn't lose a puzzle or a best score. The
-// server counts each of them once, also when it gets one twice. Returns the answer, or null when it is still waiting.
-const waitKey = () => 'cb-puzzles-unsaved-' + stats.user_id;
-const waiting = () => { try { return JSON.parse(localStorage.getItem(waitKey()) || '[]') || []; } catch (e) { return []; } };
-function keepWaiting(list) {
-  try { if (list.length) localStorage.setItem(waitKey(), JSON.stringify(list.slice(-100))); else localStorage.removeItem(waitKey()); } catch (e) {}
-}
+// Results wait in this browser (src/waiting.js) until the server has them, so one failed save doesn't lose a puzzle or a best
+// score. save() returns the answer, or null when it is still waiting.
 let waitTimer = 0, sending = false, waitWhy = '';
 let stale = false; // the account could not be loaded: the numbers on the page are not the player's
+let lastKnown = false; // ... or they are the player's, from the last time it could be
 const onTheWay = new Set();
 function showWaiting() {
-  const n = guest ? 0 : waiting().filter(x => !onTheWay.has(x.id)).length;
+  const n = guest ? 0 : waiting(stats.user_id).filter(x => !onTheWay.has(x.id) && x.url !== '/api/quota').length;
   $('unsaved').hidden = !n;
-  if (n) $('unsaved').textContent = `Your last ${n === 1 ? 'result is' : n + ' results are'} not saved yet. ${waitWhy}`;
+  if (n) $('unsaved').textContent = navigator.onLine
+    ? `Your last ${n === 1 ? 'result is' : n + ' results are'} not saved yet. ${waitWhy}`
+    : `No internet: your last ${n === 1 ? 'result is' : n + ' results are'} kept on this device and saved when you’re back online.`;
 }
 async function save(url, body) {
-  const item = { url, body, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };
-  keepWaiting([...waiting(), item]);
+  const item = { url, body, t: Date.now(), id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };
+  addWaiting(stats.user_id, item);
   const r = await sendItem(item);
   if (r) sendWaiting(); // it works again: also the ones from before
   showWaiting();
@@ -100,10 +99,10 @@ async function save(url, body) {
 async function sendItem(item) {
   let r = null;
   onTheWay.add(item.id);
-  try { r = await post(item.url, item.body); } catch (e) { waitWhy = e.message === 'login' ? 'You are logged out: log in again and it will be saved.' : 'Check your internet connection. Trying again…'; }
+  try { r = await post(item.url, withAge(item.body, item.t)); } catch (e) { waitWhy = e.message === 'login' ? 'You are logged out: log in again and it will be saved.' : 'Check your internet connection. Trying again…'; }
   onTheWay.delete(item.id);
   if (r && r.status >= 500) { r = null; waitWhy = 'Something went wrong on the server. Trying again…'; }
-  if (r) keepWaiting(waiting().filter(x => x.id !== item.id));
+  if (r) dropWaiting(stats.user_id, item.id);
   else if (!waitWhy.startsWith('You are logged out')) { clearTimeout(waitTimer); waitTimer = setTimeout(sendWaiting, 10000); }
   return r;
 }
@@ -111,17 +110,26 @@ async function sendWaiting() {
   if (sending || guest) return;
   sending = true;
   let some = stale;
-  try { for (const item of waiting()) if (!onTheWay.has(item.id)) { if (!await sendItem(item)) break; some = true; } } finally { sending = false; }
+  try { await oneTab('cb-results', async () => { for (const item of waiting(stats.user_id)) if (!onTheWay.has(item.id)) { if (!await sendItem(item)) break; some = true; } }); } finally { sending = false; }
   showWaiting();
   if (some && $('my-delta').textContent === 'not saved yet') $('my-delta').textContent = '';
   if (some) try { await loadMe(); renderStats(); survivalTop(); loadDailyStreak(); } catch (e) { if (stale) { clearTimeout(waitTimer); waitTimer = setTimeout(sendWaiting, 10000); } }
 }
-window.addEventListener('online', () => { if (stats && !guest) sendWaiting(); });
+for (const back of ['online', 'cb-back-online']) window.addEventListener(back, () => { if (stats && !guest) sendWaiting(); });
+window.addEventListener('offline', () => { if (stats) showWaiting(); });
 async function loadMe() {
   const r = await api('/api/puzzles/me'); if (!r.ok) throw new Error('not loaded');
   const j = await r.json();
   stats = j.stats; stale = false; for (const r of j.recent || []) recent.add(r.id);
+  rememberMe(j);
 }
+// The player as the server last knew them, for opening the page without internet: puzzles near their rating, none they have done.
+function lastMe(id) {
+  const j = rememberedMe(id); if (!j) return null;
+  for (const p of j.recent.concat(waiting(id).map(x => x.body.id))) if (p) recent.add(p);
+  return j.stats;
+}
+
 
 // ---------------------------------------------------------------- state
 let mode = 'rated';
@@ -147,12 +155,13 @@ async function pickPuzzle(target, opts = {}) {
   let one = [...here.values()].flat().filter(fits);
   if (!one.length) one = (await loadBand(target + (Math.random() * 2 - 1) * near)).filter(fits);
   if (one.length) { fetchLater(spread.map(d => center + d)); return one[Math.floor(Math.random() * one.length)]; }
-  for (let widen = 0; widen < 4; widen++) {
+  for (let widen = 0; widen < (opts.avoid ? 2 : 4); widen++) {
     const lists = await Promise.all(spread.concat(widen ? [-400 * widen, 400 * widen] : []).map(d => loadBand(center + d)));
     const pool = lists.flat().filter(p => (!opts.theme || p.themes.includes(opts.theme)) && !(opts.avoid || recent).has(p.id)
       && Math.abs(p.rating - target) <= near + widen * 250);
     if (pool.length) return pool[Math.floor(Math.random() * pool.length)];
   }
+  if (opts.avoid) return null; // Sprint and Survival: never one that is much too easy because the right file isn't here
   const any = (await loadBand(center)).filter(p => !opts.theme || p.themes.includes(opts.theme));
   return any.length ? any[Math.floor(Math.random() * any.length)] : (await loadBand(center))[0];
 }
@@ -189,6 +198,13 @@ function keepOpen(name, pz) {
 async function openOrNew(name, opts) {
   const [id, band] = openPuzzles()[name] || [];
   return (id && !recent.has(id) && (await loadBand(band)).find(p => p.id === id)) || pickPuzzle(stats.rating + (Math.random() * 160 - 70), opts);
+}
+// These runs go from easy to very hard puzzles, and their scores are on the leaderboard. Without internet only some of the
+// puzzle files are there, so a run would be easier than everybody else's: a new one waits for the internet.
+function needsInternet(what) {
+  if (navigator.onLine) return false;
+  setStatus('neutral', `${what} needs internet. Rated puzzles work without it.`);
+  return true;
 }
 // Goes up whenever another puzzle or tab is asked for, so a puzzle that loads slowly isn't put over it.
 let asked = 0;
@@ -441,13 +457,13 @@ async function nextPuzzle() {
   else if (mode === 'daily') startDaily();
   else if (mode === 'rush') rushStart();
   else if (mode === 'survival') { if (survival && !survival.over) survivalNext(); else survivalStart(); }
-  else if (mode === 'mistakes') mistakeNext();
+  else if (mode === 'mistakes') { if (mkQueue.length || !needsInternet('This')) mistakeNext(); }
 }
 
 // ---------------------------------------------------------------- Puzzle Sprint
 let rushBusy = false, rushAsk = 0, rushBegan = 0;
 async function rushStart() {
-  if (rushBusy || Date.now() - rushBegan < 700) return; // the second tap of a double tap would use another of today's goes
+  if (rushBusy || Date.now() - rushBegan < 700 || (!(rush && !rush.over) && needsInternet('Puzzle Sprint'))) return; // the second tap of a double tap would use another of today's goes
   // "Restart" ends a run, so it asks for a second tap.
   if (rush && !rush.over && !rushAsk) { rushAsk = setTimeout(() => { rushAsk = 0; render(); }, 4000); rushBegan = Date.now(); render(); return; }
   rushBusy = true;
@@ -569,7 +585,7 @@ function survivalOpen() {
   render(); survivalTop();
 }
 async function survivalStart() {
-  if (survivalBusy) return;
+  if (survivalBusy || needsInternet('Puzzle Survival')) return;
   survivalBusy = true;
   try {
     if (!await gate('survival', Date.now().toString(36) + Math.random().toString(36).slice(2, 6))) return;
@@ -961,7 +977,7 @@ function render() {
 }
 function renderStats() {
   if (!stats) return;
-  $('my-rating').textContent = stale ? '—' : Math.round(stats.rating);
+  $('my-rating').textContent = stale && !lastKnown ? '—' : Math.round(stats.rating);
   $('s-played').textContent = stats.played;
   $('s-solved').textContent = stats.played ? Math.round(100 * stats.solved / stats.played) + '%' : '—';
   $('s-streak').textContent = stats.streak;
@@ -1099,7 +1115,7 @@ async function boot() {
     let me = ''; try { me = localStorage.getItem('cb-owner') || ''; } catch (e2) {}
     guest = e.message === 'login' || !me;
     stats = { rating: 1200, played: 0, solved: 0, streak: 0, best_streak: 0, rush3_best: 0, rush5_best: 0, survival_best: 0 };
-    if (!guest) { stats.user_id = +me; stale = true; waitTimer = setTimeout(sendWaiting, 10000); }
+    if (!guest) { const last = lastMe(me); if (last) stats = last; lastKnown = !!last; stats.user_id = +me; stale = true; waitTimer = setTimeout(sendWaiting, 10000); }
     else try { Object.assign(stats, JSON.parse(localStorage.getItem('cb-guest-puzzles') || '{}')); } catch (e2) {}
     const l = document.getElementById('nv-login'); if (l && e.message === 'login') l.hidden = false;
   }
