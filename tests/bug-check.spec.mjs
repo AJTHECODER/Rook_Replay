@@ -49,7 +49,8 @@ test('the training map done before signing up is not lost when another device op
 test('a Bughouse game goes on after a refresh, and after a look at another page', async ({ page }) => {
   await newAccount(page);
   await page.goto('/bughouse');
-  await page.waitForFunction(() => window.__bug.engine.ready, null, { timeout: 45_000 });
+  const ready = () => page.waitForFunction(() => window.__bug.engine.ready, null, { timeout: 45_000 }); // Safari reports an engine that is left while it loads
+  await ready();
   await page.locator('#b-color').selectOption('white'); await page.locator('#b-time').selectOption('5'); await page.locator('#b-pace').selectOption('fast');
   await page.locator('#b-new').click();
   for (const [a, b] of [['e2', 'e4'], ['d2', 'd3']]) {
@@ -60,14 +61,16 @@ test('a Bughouse game goes on after a refresh, and after a look at another page'
   await page.reload();
   const one = await game();
   expect(one.a.slice(0, 1)).toEqual(['e2e4']); expect(one.a).toContain('d2d3'); expect(one.ms).toBeLessThan(300_000);
-  await page.goto('/quests'); await page.goBack();
+  await ready(); await page.goto('/quests'); await page.goBack();
   const two = await game();
+  await ready();
   expect(two.a.slice(0, one.a.length)).toEqual(one.a); expect(two.b.slice(0, one.b.length)).toEqual(one.b);
   await expect(page.locator('#b-status')).toContainText('Your move on board A'); // and the bots go on
   page.on('dialog', d => d.accept());
   await page.locator('#b-resign').click();
   await page.reload();
   expect((await game()).a).toHaveLength(0);
+  await ready();
 });
 
 test('looking at another game from a page keeps the unfinished bot game', async ({ page }) => {
