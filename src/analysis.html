@@ -19,7 +19,7 @@ button { font:inherit; color:var(--text); background:var(--panel2); border:1px s
 button:disabled { opacity:.45; cursor:default; }
 button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:700; }
 .layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
-@media (min-width: 860px) { .layout { grid-template-columns:minmax(0,1fr) 360px; align-items:start; } }
+@media (min-width: 860px) { .layout { grid-template-columns:minmax(0, clamp(340px, 100vh - 180px, 680px)) minmax(300px, 1fr); align-items:start; } } /* the whole board fits on a small laptop's screen */
 .card { background:var(--panel); border-radius:8px; padding:12px; margin-bottom:12px; }
 .card h2 { font-size:17px;   color:var(--muted); margin:0 0 8px; }
 .lesson-title { font-size:18px; font-weight:800; margin:0 0 4px; }

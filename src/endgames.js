@@ -428,7 +428,7 @@ async function boot() {
   $('b-next').onclick = () => { const i = ALL.indexOf(L); startLesson(ALL[(i + 1) % ALL.length]); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   $('b-flip').onclick = () => { flipped = !flipped; render(); };
   $('b-analyse').onclick = analyse;
-  $('b-explain').onclick = () => { explainOpen = !explainOpen; try { localStorage.setItem('rook-replay-eg-explain', explainOpen ? 'open' : 'closed'); } catch (e) {} renderExplain(); };
+  $('b-explain').onclick = () => { explainOpen = !explainOpen; try { localStorage.setItem('rook-replay-eg-explain', explainOpen ? 'open' : 'closed'); } catch (e) {} renderExplain(); if (explainOpen) $('explain').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   $('b-demo').onclick = () => { startDemo(); window.scrollTo({ top: $('status').offsetTop - 10, behavior: 'smooth' }); };
   $('d-first').onclick = () => demoGo(0);
   $('d-prev').onclick = () => D && demoGo(D.idx - 1);

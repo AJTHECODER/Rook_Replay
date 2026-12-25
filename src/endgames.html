@@ -43,7 +43,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
 .muted { color:var(--muted); } .small { font-size:13px; }
 .moves { font-size:14px; line-height:1.9; max-height:120px; overflow-y:auto; margin-top:8px; } .moves .num { color:var(--muted); margin:0 3px 0 6px; }
-.explain { margin-top:10px; background:var(--panel2); border-radius:10px; padding:10px 12px; font-size:14px; }
+.explain { margin-top:10px; scroll-margin-bottom:16px; background:var(--panel2); border-radius:10px; padding:10px 12px; font-size:14px; }
 .explain h3 { font-size:16px;   color:var(--accent); margin:10px 0 4px; } .explain h3:first-child { margin-top:0; }
 .explain p { margin:0; } .explain ol, .explain ul { margin:0; padding-left:20px; } .explain li { margin:3px 0; }
 .demo-note { background:var(--panel); border-left:3px solid var(--accent); border-radius:6px; padding:8px 10px; margin-top:8px; font-size:14px; min-height:20px; }
@@ -76,7 +76,6 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
         <div id="l-stars" class="stars-box" hidden></div>
         <div id="l-text" style="margin-top:8px"></div>
         <div class="row"><button id="b-explain">📖 How it works</button><button id="b-demo">▶ Show me the solution</button></div>
-        <div class="explain" id="explain"></div>
       </div>
       <div class="status" id="status"><span class="dot" id="side-dot"></span><span id="status-text" role="status">Starting Stockfish…</span></div>
       <div class="board" id="board"></div>
@@ -94,6 +93,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
         <button id="b-flip">Flip</button>
         <button id="b-analyse">Analyse in Explorer</button>
       </div>
+      <div class="explain" id="explain"></div>
       <div class="moves" id="moves"></div>
     </div>
     <aside>

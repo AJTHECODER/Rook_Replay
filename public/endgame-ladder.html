@@ -25,7 +25,7 @@ h1 { font-size:clamp(28px, 4.4vw, 40px); margin:0; } h2 { font-size:22px; line-h
 #ladder li { border-bottom:3px solid var(--accent); } #ladder button { width:100%; justify-content:flex-start; gap:10px; min-height:40px; padding:5px 12px; border-radius:0; background:none; font:600 16px/1.2 var(--body); text-align:left; }
 #ladder button:hover:not(:disabled) { background:var(--panel2); } #ladder button:disabled { opacity:1; color:var(--muted); } #ladder .on button { background:var(--panel2); font-weight:800; }
 #ladder b { flex:none; display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:var(--panel2); font-size:14px; } #ladder .on b { background:var(--accent); color:var(--on-accent); } #ladder .ok b { background:var(--good); color:var(--panel); } #ladder span { margin-left:auto; font-weight:500; font-size:14px; color:var(--muted); }
-.play { display:grid; grid-template-columns:minmax(0, 540px) minmax(0, 1fr); gap:24px; align-items:start; } .mid { position:relative; width:100%; max-width:calc(100vh - 190px); min-width:min(100%, 280px); margin:0 auto; }
+.play { display:grid; grid-template-columns:minmax(0, 540px) minmax(0, 1fr); gap:24px; align-items:start; } .mid { position:relative; width:100%; max-width:calc(100vh - 222px); min-width:min(100%, 280px); margin:0 auto; }
 @media (min-width:761px) and (max-width:920px) { .play { grid-template-columns:minmax(0, 1fr); } .play > .board, .play > .mid, .play > #board { max-width:min(540px, calc(100vh - 190px)); } } /* an upright tablet: no room for a panel next to the board */
 #moves { max-height:78px; overflow-y:auto; font-size:15px; color:var(--muted); margin-top:16px; } #moves i { font-style:normal; opacity:.75; } #moves:empty { display:none; }
 #promo { position:absolute; inset:0; z-index:8; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:16px; border-radius:8px; background:var(--panel); } .promo { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; width:min(100%, 380px); } .promo button { padding:4px; background:var(--light, #d9bd93); aspect-ratio:1; } .promo img { display:block; width:100%; }
@@ -152,6 +152,8 @@ button.primary, .btn.primary { font-size:19px; padding:12px 26px; } button:disab
   .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
   .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
 }
+/* The little square that says who is to move: black on a dark page needs a light edge. */
+.status .dot, .dotc { border-color:var(--muted) !important; }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=5deb8b7e">
@@ -194,6 +196,7 @@ button.primary, .btn.primary { font-size:19px; padding:12px 26px; } button:disab
     if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
     if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
     if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    if (/Android/.test(ua)) return '<ol><li>Open the browser menu (⋮ or ☰).</li><li>Tap <b>Add to Home screen</b> or <b>Install app</b>. In Samsung Internet, tap <b>Add page to</b> → <b>Home screen</b>.</li><li>Tap <b>Install</b> or <b>Add</b>.</li></ol>';
     return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
   }
   function sheet() {

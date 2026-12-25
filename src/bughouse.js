@@ -672,7 +672,7 @@ function boot() {
     keys[b] = boardKeys(el, sq => { if (!R) onSquare(b, sq); });
     el.querySelector('.bk').setAttribute('aria-label', b === 0 ? 'Board A' : 'Board B');
   }
-  $('b-new').onclick = () => { exitReview(); newGame(); };
+  $('b-new').onclick = () => { exitReview(); newGame(); if ($('board-a').getBoundingClientRect().bottom > innerHeight) $('a-top').scrollIntoView({ block: 'start' }); };
   $('b-review').onclick = () => { if (G && G.over) startReview({ timeline: G.timeline, you: G.you, partnerHuman: G.partnerHuman, result: G.over }); };
   $('rv-first').onclick = () => { R.idx = 0; render(); };
   $('rv-prev').onclick = () => { R.idx = Math.max(0, R.idx - 1); render(); };

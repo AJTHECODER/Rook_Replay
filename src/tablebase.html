@@ -30,7 +30,7 @@ button.on { border-color:var(--accent); color:var(--accent); font-weight:700; }
 .verdict.win { background:var(--good-bg); } .verdict.win .big { color:var(--good-ink); }
 .verdict.loss { background:var(--bad-bg); } .verdict.loss .big { color:var(--bad-ink); }
 .verdict.bad { background:var(--bad-bg); }
-.board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; box-shadow:0 6px 24px rgba(0,0,0,.35); }
+.board { display:grid; grid-template-columns:repeat(8,1fr); width:100%; max-width:calc(100vh - 190px); min-width:min(100%, 280px); margin:0 auto; aspect-ratio:1; border-radius:6px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; box-shadow:0 6px 24px rgba(0,0,0,.35); }
 .sq { position:relative; cursor:pointer; } .sq.light { background:var(--light); } .sq.dark { background:var(--dark); }
 .sq.last.light { background:var(--last-light); } .sq.last.dark { background:var(--last-dark); }
 .sq.sel { box-shadow:inset 0 0 0 4px rgba(12,47,77,.75); }
