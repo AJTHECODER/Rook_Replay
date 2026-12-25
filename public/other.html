@@ -359,7 +359,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=33b2a7f990"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=e12d9fe5d6"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=d2d02f8f14"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=523c211cac"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=f68f5c8e8d"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=3b3a12fbe0"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=93ccb1b96f"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=ca47843947"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -808,17 +808,24 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
     el.setAttribute('style', 'background:var(--good-bg);border-bottom:1px solid var(--good-line);color:var(--good-ink);padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:12px;align-items:center;justify-content:center');
     var tx = document.createElement('div'), t = document.createElement('b'), b = document.createElement('div');
     tx.setAttribute('style', 'min-width:0;max-width:720px;overflow-wrap:anywhere');
-    t.textContent = (n.kind === 'fixed' ? '🎉 ' : n.kind === 'league' ? '🏆 ' : '') + n.title;
+    t.textContent = (n.kind === 'fixed' ? '🎉 ' : n.kind === 'league' ? '🏆 ' : n.kind === 'letter' ? '✉ ' : '') + n.title;
     b.textContent = n.body || ''; b.setAttribute('style', 'font-size:13px;opacity:.85;white-space:pre-line');
     tx.appendChild(t); tx.appendChild(b);
     var x = document.createElement('button'); x.type = 'button'; x.textContent = 'OK'; x.setAttribute('aria-label', 'Close this message');
     x.setAttribute('style', 'flex:none;font:inherit;background:none;color:inherit;border:1px solid var(--good-line);border-radius:8px;padding:5px 14px;cursor:pointer');
-    el.appendChild(tx); el.appendChild(x); nav.insertAdjacentElement('afterend', el);
+    el.appendChild(tx);
+    if (n.kind === 'letter') {
+      var go = document.createElement('a'); go.href = '/report'; go.textContent = 'Read it'; go.onclick = function () { seen(); };
+      go.setAttribute('style', 'flex:none;font-weight:700;background:var(--go);color:var(--on-go);border-radius:8px;padding:6px 14px;text-decoration:none');
+      el.appendChild(go);
+    }
+    el.appendChild(x); nav.insertAdjacentElement('afterend', el);
     var told = false;
     function seen() {
       if (told) return; told = true;
       fetch('/api/notices/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', keepalive: true, body: JSON.stringify({ id: n.id }) }).catch(function () {});
     }
+    if (n.kind === 'letter' && path === '/report') { seen(); el.remove(); return; } // they are reading it
     x.onclick = function () { seen(); el.remove(); };
     setTimeout(function () { if (document.visibilityState === 'visible') seen(); }, 10000);
   }
@@ -952,7 +959,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 
 <main>
 <header><div><h1>Other</h1><p class="lead">Your stats, the winners and handy tools.</p></div><a class="btn primary other" href="/stats">📈 Stats and badges</a></header>
-<div class="groups three"><section><h2>Your account</h2><a href="/report"><span class="ic">📊</span>Weekly report</a><a href="/profile"><span class="ic">👤</span>My profile</a><a href="/settings"><span class="ic">⚙</span>Settings</a></section>
+<div class="groups three"><section><h2>Your account</h2><a href="/report"><span class="ic">✉</span>Coach’s letter</a><a href="/profile"><span class="ic">👤</span>My profile</a><a href="/settings"><span class="ic">⚙</span>Settings</a></section>
 <section><h2>Winners</h2><a href="/leaderboard"><span class="ic">🏅</span>Leaderboards</a><a href="/leagues"><span class="ic">🎖</span>Season leagues</a><a href="/game-of-the-week"><span class="ic">🌟</span>Game of the week</a></section>
 <section><h2>Tools</h2><a href="/gif"><span class="ic">🎞</span>GIF maker</a><a href="/puzzle-maker"><span class="ic">✏</span>Make a puzzle</a><a href="/clock"><span class="ic">⏱</span>Chess clock</a></section></div>
 </main>

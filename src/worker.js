@@ -27,6 +27,7 @@ import { closeSeasons, clubPoints, ensureLeagueTables, leagueOf, leaguePage } fr
 import { PUZZLE_ID, ensurePlayerPuzzles, playerPuzzles } from './player-puzzles.js';
 import { DUEL_ID, adoptDuels, duelCleanup, duels } from './duels.js';
 import { BURST, BURST_TIME, IN_A_GAME, PAUSE, REACTIONS } from './reactions.js';
+import { getLetter, tellAboutLetters, writeLetter } from './letter-server.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
 import { b64u, encryptPush, goodKeys } from './web-push.js';
 import { nameProblem, roomTextProblem, tourNameProblem } from './text-check.js';
@@ -1067,6 +1068,13 @@ async function report(env, user, url) {
     reviews: rv.n, mistakes: { new: mk.n, fixed: mk.fixed },
     badges: P.badges.filter(b => b.earned).length, badgeTotal: P.badges.length, todo: todo.slice(0, 4),
   });
+}
+// The coach's Sunday letter: read it, or have it written (src/letter-server.js). It comes with the player's own coach.
+async function letter(request, env, user) {
+  const got = request.method === 'POST'
+    ? await writeLetter(env, user, now(), await readJson(request), (await planOf(env, user)).pro, { RATED_SQL, ratingFrom, tacticScores })
+    : await getLetter(env, user, now(), new URL(request.url).searchParams.get('week'));
+  return got ? json({ ...got, coach: (await (await getCoach(env, user)).json()).coach }) : err('There is no letter from that week.', 404);
 }
 // ------------------------------------------------------------ profile page
 async function profile(env, viewer, name, url) {
@@ -4447,6 +4455,7 @@ async function handleApi(request, env, path, ctx) {
   if (path === '/api/progress' && method === 'GET') return progress(env, user, new URL(request.url));
   if (path === '/api/lessons/done' && method === 'GET') return lessonsDone(env, user);
   if (path === '/api/lessons/done' && method === 'POST') return lessonDone(request, env, user);
+  if (path === '/api/letter' && (method === 'GET' || method === 'POST')) return letter(request, env, user);
   if (path === '/api/report' && method === 'GET') return report(env, user, new URL(request.url));
   if (path === '/api/year' && method === 'GET') {
     const q = new URL(request.url).searchParams, year = Number(q.get('year')), tz = parseInt(q.get('tz') || '0', 10);
@@ -5194,6 +5203,7 @@ export default {
     ctx.waitUntil(turnCleanup(env).catch(e => logError(env, 'server', 'cron: alerts', e && e.message, e && e.stack)));
     ctx.waitUntil(roomCleanup(env).catch(e => logError(env, 'server', 'cron: rooms', e && e.message, e && e.stack)));
     ctx.waitUntil(ensureNotices(env).then(() => closeSeasons(env, now())).catch(e => logError(env, 'server', 'cron: leagues', e && e.message, e && e.stack)));
+    ctx.waitUntil(ensureNotices(env).then(() => tellAboutLetters(env, now())).catch(e => logError(env, 'server', 'cron: letters', e && e.message, e && e.stack)));
     ctx.waitUntil(backupStep(env).catch(e => logError(env, 'backup', 'cron', e && e.message, e && e.stack)));
   },
   async fetch(request, env, ctx) {

@@ -214,3 +214,6 @@ CREATE TABLE IF NOT EXISTS mates_done (user_id INTEGER NOT NULL, mate TEXT NOT N
 
 -- Win the won game: how each player did with the position of a day. won: on which try, 0 for not yet (also created automatically by the Worker).
 CREATE TABLE IF NOT EXISTS won_games (day TEXT NOT NULL, user_id INTEGER NOT NULL, tries INTEGER NOT NULL, won INTEGER NOT NULL, moves INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (day, user_id));
+
+-- The coach's Sunday letters: one row per player and Sunday, the facts as JSON (src/letter-server.js; also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS coach_letters (user_id INTEGER NOT NULL, week TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, week));
