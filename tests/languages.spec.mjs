@@ -107,7 +107,7 @@ for (const lang of LANGS) test(`${lang} words fit a small phone`, async ({ page 
     await page.goto(path);
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(360);
-    if (path === '/' && LATIN.includes(lang)) expect(await page.evaluate(() => document.querySelector('.choose').getBoundingClientRect().bottom), 'the three choices fit').toBeLessThanOrEqual(641);
+    if (path === '/' && LATIN.includes(lang)) expect(await page.evaluate(() => document.querySelector('.choose').getBoundingClientRect().bottom), 'the two choices fit').toBeLessThanOrEqual(641);
     expect(await page.locator('button, .btn, h1, h2').evaluateAll(l => l.filter(e => e.checkVisibility() && e.clientWidth > 1 && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)), path).toEqual([]);
   }
 });
