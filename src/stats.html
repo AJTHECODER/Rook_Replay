@@ -79,6 +79,11 @@ button.tile, button.mv-cell { font:inherit; color:inherit; text-align:left; bord
     <div class="muted" style="font-size:12px;margin-top:8px" id="rt-note">Your rating goes up when you beat a Stockfish level and down when you lose — more for an upset, less for an expected result. It starts at 1000 and settles after 10 games (until then it shows a <b>?</b>). Only fair games count: normal chess or Chess960 against a Stockfish level, with no take-backs, hints, odds or opening practice.</div>
   </section>
 
+  <section class="card" id="next" hidden>
+    <h2>What to work on next</h2>
+    <div></div>
+  </section>
+
   <section class="card pro-only" id="moves-card">
     <h2>My moves</h2>
     <div id="mv-totals"></div>
@@ -142,6 +147,7 @@ button.tile, button.mv-cell { font:inherit; color:inherit; text-align:left; bord
 </div>
 <script>/*__RENAME__*/</script>
 <script>/*__BRILLIANT__*/</script>
+<script>/*__NEXT_STEPS__*/</script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -257,6 +263,7 @@ async function api(url) {
     const g = list.games.find(x => x.id === +b.dataset.name);
     RenameGame.renameGame(g.id, g.name, name => { g.name = name; drawGames(); });
   };
+  NextSteps.fill($('next')).catch(() => {});
   MOVES = stats.moves || null;
   $('mv-totals').innerHTML = moveTotalsHtml(MOVES);
   renderRating(stats.rating);
