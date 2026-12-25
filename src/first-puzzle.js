@@ -22,6 +22,7 @@ if (!done && box.showModal) {
       board = mountPuzzle($('fp-board'), PUZZLE, { solverFirst: true, drag: true, onMiss, onDone });
     }
     box.showModal();
+    box.focus(); // not on the first square of the board: a frame there looks like a hint
   };
   const onMiss = () => {
     misses++;

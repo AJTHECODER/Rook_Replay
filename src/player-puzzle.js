@@ -24,7 +24,7 @@ if (V) {
       solverFirst: true, drag: true, goal: V.goal, onStatus: (t, kind) => status(t.replace(/^(White|Black) to play\. /, ''), kind),
       onDone: r => {
         const clean = r.solved && !r.helped; count(clean);
-        status(clean ? '🎉 You solved it!' : r.solved ? 'Solved, with a hint.' : 'That’s the answer. Want to try it again?', clean ? 'good' : '');
+        status(clean ? '🎉 You solved it!' : r.solved ? 'Solved, with a hint.' : r.shown ? 'That’s the answer. Want to try it again?' : 'Solved, but not on the first try. Well done for finding it!', clean ? 'good' : '');
         $('help').hidden = true; $('after').hidden = false;
         $('after').innerHTML = `<a class="btn primary" href="/puzzle-maker">${V.own ? 'Make another puzzle' : 'Make your own puzzle'}</a><button type="button" id="b-again">Again</button>`;
         $('b-again').onclick = start;

@@ -40,7 +40,7 @@ async function start() {
   }
   // Someone who tried the school first and then made an account keeps what they did.
   const x = localCopy();
-  if (!S && x) take(await api({ today: today(), ev: { kind: 'adopt', ...x } }));
+  if (x && (!S || (!Object.keys(S.hw).length && (Object.keys(x.state.hw || {}).length || x.lessons.length)))) take(await api({ today: today(), ev: { kind: 'adopt', ...x } }));
   if (x) localStorage.removeItem(LOCAL);
 }
 // Everything the player does goes through here: it changes the page at once and is then saved, in order.

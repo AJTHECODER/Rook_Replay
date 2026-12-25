@@ -79,7 +79,7 @@ export function followOpening(id, sans, positions, book) {
     else if (at.now === 'in' && !moves.length) at = { now: 'done', ply: i };
     else if (at.now === 'in' && !moves.some(m => cleanSan(m.san) === cleanSan(sans[i]))) {
       // The bot may answer as weaker players do. While there are games to go by, that is still the opening.
-      at = { now: 'out', ply: i, san: sans[i], usual: moves[0].san };
+      at = { now: 'out', ply: i, san: sans[i], usual: moves[0].san, begun }; // begun: the opening was on the board before that
       if (begun && positions[i].turn !== openingById(id).side && chosen(book, sans.slice(0, i + 1), GOOD_PLAYERS).length) at = { now: 'in' };
     }
     if (map.starts.has(key)) begun = true;

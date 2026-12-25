@@ -19,10 +19,10 @@ h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
 .stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
 .stat { background:var(--panel2); border-radius:10px; padding:10px; }
 .stat .v { font-size:22px; font-weight:800; } .stat .l { color:var(--muted); font-size:12px; }
-.up { color:var(--accent); } .down { color:var(--bad); }
+.up { color:var(--good); } .down { color:var(--bad); }
 .days { display:grid; grid-template-columns:repeat(7, 1fr); gap:6px; align-items:end; height:110px; margin-top:6px; }
 .day { display:flex; flex-direction:column; justify-content:flex-end; height:100%; gap:2px; text-align:center; }
-.day i { display:block; border-radius:4px 4px 0 0; } .day .g { background:var(--accent); } .day .p { background:var(--go); }
+.day i { display:block; border-radius:4px 4px 0 0; } .day .g { background:var(--accent); } .day .p { background:var(--hint); } .key { display:inline-block; width:10px; height:10px; border-radius:3px; margin:0 4px 0 0; }
 .day span { font-size:11px; color:var(--muted); margin-top:3px; }
 .tac { display:grid; grid-template-columns:1fr 90px 44px; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; }
 .tac:last-child { border-bottom:0; }
@@ -152,6 +152,8 @@ h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
   .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
   .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
 }
+/* The little square that says who is to move: black on a dark page needs a light edge. */
+.status .dot, .dotc { border-color:var(--muted) !important; }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=5deb8b7e">
@@ -194,6 +196,7 @@ h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
     if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
     if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
     if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    if (/Android/.test(ua)) return '<ol><li>Open the browser menu (⋮ or ☰).</li><li>Tap <b>Add to Home screen</b> or <b>Install app</b>. In Samsung Internet, tap <b>Add page to</b> → <b>Home screen</b>.</li><li>Tap <b>Install</b> or <b>Add</b>.</li></ol>';
     return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
   }
   function sheet() {
@@ -405,7 +408,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 }
 @media (max-width: 389px) { #cb-nav .nv-switch a { padding:6px 7px; font-size:14px; } }
 @media (max-width: 350px) { #cb-nav .nv-switch a { padding:6px 3px; font-size:13px; } }
-.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
+.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; flex:none; }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
@@ -792,7 +795,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
     <h2>This week</h2>
     <div class="stats" id="stats"><div class="muted">Loading…</div></div>
     <div class="days" id="days"></div>
-    <div class="muted small" style="margin-top:6px">Blue = games, coral = puzzles solved.</div>
+    <div class="muted small" style="margin-top:6px"><i class="key" style="background:var(--accent)"></i>games &nbsp; <i class="key" style="background:var(--hint)"></i>puzzles solved</div>
   </div>
 
   <div class="card">
@@ -834,7 +837,7 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function tacRows(list, good) {
   if (!list.length) return `<div class="muted small">${good ? 'None yet.' : 'No weak spots right now. 👍'} Tactics show up here once you've done at least 5 puzzles of a kind (fork, pin and so on).</div>`;
   return list.map(t => `<div class="tac"><div>${t.lesson ? `<a href="/lessons?l=${esc(t.lesson)}">${esc(t.name)}</a>` : esc(t.name)} <span class="muted small">${t.solved}/${t.played}</span></div>
-    <div class="bar"><i style="width:${t.pct}%;background:${good ? 'var(--accent)' : 'var(--bad)'}"></i></div><div class="pct">${t.pct}%</div></div>`).join('');
+    <div class="bar"><i style="width:${t.pct}%;background:${good ? 'var(--good)' : 'var(--bad)'}"></i></div><div class="pct">${t.pct}%</div></div>`).join('');
 }
 function render(R) {
   const W = R.week;

@@ -25,6 +25,8 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .pline { display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:34px; }
 .pinfo { display:flex; align-items:center; gap:3px; flex-wrap:wrap; }
 .who { font-weight:700; margin-right:8px; font-size:14px; } .who.us { color:var(--accent); } .who.them { color:var(--bad); }
+#a-top { scroll-margin-top:62px; }
+@media (min-width:860px) { .bw { max-width:max(300px, calc(100vh - 150px)); } } /* a whole board with both clocks fits on a small laptop's screen */
 .bwrap { display:flex; gap:6px; align-items:stretch; }
 .bwrap > .bd { flex:1; min-width:0; width:auto !important; }
 .evbar { width:22px; flex:none; border-radius:5px; overflow:hidden; background:#3a3a3a; position:relative; display:flex; flex-direction:column-reverse; }
@@ -92,7 +94,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
   </div>
   <div class="status" id="b-status">Loading…</div>
   <div class="goal" id="b-save" role="status" hidden></div>
-  <div class="goal" id="b-goal">You and your Stockfish partner (blue) play as a team against two Stockfish opponents. Pieces you capture go to your partner; pieces your partner captures come to you — tap one in your pocket, then a square, to drop it. Checkmate or flag anyone on the other team to win.</div>
+  <div class="goal" id="b-goal">You and your Stockfish partner play as a team against two Stockfish opponents. Pieces you capture go to your partner; pieces your partner captures come to you — tap one in your pocket, then a square, to drop it. Checkmate or flag anyone on the other team to win.</div>
   <div class="boards">
     <div class="bw">
       <h2>Board A — you</h2>

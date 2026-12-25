@@ -7,6 +7,7 @@ import { makeSanAndPlay } from 'chessops/san';
 import { parseUci, makeUci } from 'chessops/util';
 import { Board } from './school-board.js';
 import { pieceImg } from './style.js';
+import { promoKeys } from './board-keys.js';
 import { moveSound, moveKind } from './move-sounds.js';
 import { countUse } from './count-use.js';
 import { spoken } from './board-keys.js';
@@ -60,7 +61,7 @@ function readChoices() {
 
 // ---------------------------------------------------------------- the game
 // G is saved after every move: { names, mins, extra, seat, white (player), wins, moves (uci), left (ms, or null without a clock), result, paused }
-let G = null, line = [], board = null, bottom = 'white', turning = 0, ask = null, promo = null, facingUp = 'bottom', since = 0;
+let G = null, line = [], board = null, bottom = 'white', turning = 0, ask = null, promo = null, promoClose = null, facingUp = 'bottom', since = 0;
 const colourOf = i => (i === G.white ? 'white' : 'black'), playerOf = c => (c === 'white' ? G.white : 1 - G.white);
 const name = i => G.names[i] || label(colourOf(i));
 const pos = () => line[line.length - 1].pos;
@@ -87,7 +88,7 @@ const seatView = () => (G.seat === 'facing' ? colourOf(0) : G.seat === 'turn' ? 
 const save = () => store(GAME, G);
 
 function onMove(uci) {
-  if (uci.length === 5) { promo = uci.slice(0, 4); draw(); return; }
+  if (uci.length === 5) { promo = uci.slice(0, 4); draw(); promoClose = promoKeys(board.keys, $('over'), () => {}); return; }
   play(uci);
 }
 function play(uci) {
@@ -110,6 +111,7 @@ function over() {
 }
 function finish(winner, why) {
   if (G.result) return;
+  if (promo) promoClose();
   G.result = { winner, why }; ask = promo = null; clearTimeout(turning); turning = 0;
   const w = winner && playerOf(winner);
   if (winner) G.wins[w]++; else { G.wins[0] += .5; G.wins[1] += .5; }
@@ -142,7 +144,7 @@ function times() {
     el.classList.toggle('low', G.left[i] < 10000);
   }
 }
-function pause(from) { tick(); if (G.result || G.paused) return; G.paused = true; ask = promo = null; facingUp = from; keepAwake(false); save(); draw(); }
+function pause(from) { tick(); if (G.result || G.paused) return; if (promo) promoClose(); G.paused = true; ask = promo = null; facingUp = from; keepAwake(false); save(); draw(); }
 function resume() { G.paused = false; since = performance.now(); keepAwake(true); save(); draw(); }
 
 // The screen stays on during a game, where the browser can do that.
@@ -174,9 +176,11 @@ function seat(el, i) {
     const off = G.paused;
     row = btn('back', 'Take back', '', off || lastPly(i) < 0) + btn('draw', 'Draw', '', off || !G.moves.length) + btn('resign', 'Resign', '', off || !G.moves.length) + btn('pause', 'Pause', '', off);
   }
+  const on = el.contains(document.activeElement) && document.activeElement.dataset.act; // drawn again under someone who uses the keyboard: they stay on their button
   el.dataset.player = i; el.classList.toggle('on', mine);
   el.innerHTML = `<div class="who"><i class="dot ${c}"></i><div><b>${esc(name(i))}</b>${G.wins[0] + G.wins[1] ? `<em aria-label="Points: ${G.wins[i]}">${points(G.wins[i])}</em>` : ''}<span class="say">${esc(say)}</span></div></div>
     ${G.left ? '<div class="time"></div>' : ''}<div class="acts">${row}</div>`;
+  const same = on && el.querySelector(`[data-act="${on}"]:enabled`); if (same) same.focus();
 }
 function draw() {
   const top = other(bottom), p = pos(), last = G.moves[G.moves.length - 1];
@@ -223,7 +227,7 @@ const ACTS = {
     if (ask.kind === 'draw') { finish(null, 'you both agreed'); return; }
     G.moves.length = lastPly(ask.from); ask = promo = null; replay(); clearTimeout(turning); turning = 0; bottom = seatView(); save();
   },
-  unpromo: () => { promo = null; },
+  unpromo: () => { promoClose(); promo = null; },
 };
 function act(what, i, from) {
   if (what === 'pause') return pause(from);
@@ -244,9 +248,11 @@ document.addEventListener('DOMContentLoaded', () => {
   $('carry-on').onclick = () => { open(); resume(); };
   $('played-list').onclick = e => { const b = e.target.closest('[data-game]'); if (b) review(load(PLAYED, [])[+b.dataset.game]); };
   $('game').addEventListener('click', e => {
-    const p = e.target.closest('[data-promo]'); if (p && promo) { play(promo + p.dataset.promo); return; }
+    const p = e.target.closest('[data-promo]'); if (p && promo) { promoClose(); play(promo + p.dataset.promo); return; }
     const b = e.target.closest('[data-act]'); if (!b) return;
-    const s = b.closest('.seat'); act(b.dataset.act, s && +s.dataset.player, s && s.id === 'seat-top' ? 'top' : 'bottom');
+    const s = b.closest('.seat'), what = b.dataset.act; act(what, s && +s.dataset.player, s && s.id === 'seat-top' ? 'top' : 'bottom');
+    // With the keyboard: on to the question that took the button's place.
+    if (!e.detail) { const next = $('game').querySelector({ resign: '[data-act="resign-yes"]', draw: '[data-act="yes"]', back: '[data-act="yes"]', pause: '[data-act="resume"]' }[what] || 'none'); if (next) next.focus(); }
   });
   setInterval(tick, 100);
   // Nobody can play while the page is out of sight (a call, a locked phone), so the clocks wait.

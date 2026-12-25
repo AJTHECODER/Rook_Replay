@@ -335,7 +335,7 @@ function boot() {
     const head = A.start !== INITIAL_FEN ? `[SetUp "1"]\n[FEN "${A.start}"]\n\n` : '';
     navigator.clipboard && navigator.clipboard.writeText(head + out.trim());
   };
-  document.addEventListener('keydown', e => { if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return; if (e.key === 'ArrowRight') go(A.idx + 1); if (e.key === 'ArrowLeft') go(A.idx - 1); });
+  document.addEventListener('keydown', e => { if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' || !$('promo').hidden) return; if (e.key === 'ArrowRight') go(A.idx + 1); if (e.key === 'ArrowLeft') go(A.idx - 1); });
   window.__an = { get A() { return A; }, play: u => play(parseUci(u)), go, toggleMark, openEditor, edTap, edDone, get eng() { return eng; }, setPiece: k => { edPiece = k; } };
 }
 document.addEventListener('DOMContentLoaded', boot);

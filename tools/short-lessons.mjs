@@ -97,7 +97,7 @@ export default [
     why: 'Your pawn on f6 attacks the queen and also closes her road to d4. Black can’t save both the queen and the bishop. Even if the bishop takes your pawn, your bishop on g5 takes it back, and you have won a piece.', soft: 'the queen keeps protecting the bishop', arrows: ['f6g7', 'g4d4'] },
   { title: 'Save the draw with a wrong bishop', idea: 'A bishop and a pawn on the edge can’t always win. If the bishop never touches the corner where the pawn becomes a queen, run your king into that corner.',
     fen: '8/5k2/8/5K1P/8/3B4/8/8 b - - 0 1', any: 'Kg8 Kg7 Kf8', q: 'You are Black and a piece behind. How do you save the draw?', hint: 'The corner h8 is dark. White’s bishop is on light squares.',
-    why: 'Your king reaches the corner h8, and nobody can push it out: White’s bishop only controls light squares, and h8 is dark. If your king stays near that corner, White can never make a queen.', soft: 'your king has to hurry', arrows: ['g8h8'] },
+    why: 'Your king reaches the corner h8, and nobody can push it out: White’s bishop only controls light squares, and h8 is dark. If your king stays near that corner, White can never make a queen.', soft: 'your king has to hurry', bad: 'f7e7:lose:d3c4 f7e8:lose:f5f6', /* these lose: from the tablebase, a short look by Stockfish doesn't see it */ arrows: ['g8h8'] },
 
   { title: 'Two attackers, one guard', idea: 'The pawn on f2 or f7 is weak at the start, because only the king protects it. Look out for two pieces that aim at it.',
     from: 'GGyMi', fen: 'r1b2rk1/pppp2pp/5q2/3PN3/8/8/PP3PPP/R2QKB1R b KQ - 0 12', line: 'Qxf2#', q: 'White has just taken on e5. Checkmate in one move.', hint: 'Your queen and your rook stand on the same file.',

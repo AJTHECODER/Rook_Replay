@@ -8,6 +8,7 @@ import { lessonOf } from './short-lessons-core.js';
 
 const $ = id => document.getElementById(id);
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], WEEK = 7, LOCAL = 'cb-two-minute';
+const small = matchMedia('(max-width:920px)').matches; // one column: the text is below the board
 const today = dayKey(), week = Array.from({ length: WEEK }, (_, i) => addDays(today, i - WEEK + 1)), name = d => DAYS[new Date(d + 'T00:00:00Z').getUTCDay()];
 
 let done = [], D = today, ctl = null;
@@ -23,13 +24,20 @@ function finished() {
 function open(d) {
   D = d; const l = lessonOf(d);
   $('day').textContent = d === today ? 'Today' : name(d); $('title').textContent = l.title; $('idea').textContent = l.idea; $('end').hidden = true;
-  chips(); ctl = drill({ items: [l], near: true, onIdea: finished, closing: [['again', 'Play it again']], onEnd() {} });
+  chips(); ctl = drill({ items: [l], near: !small, onIdea: finished, closing: [['again', 'Play it again']], onEnd() {} });
 }
 const ACT = { again: () => open(D) };
 document.querySelector('main').onclick = e => {
   const b = e.target.closest('button'); if (!b || secondTap(e)) return; const { day, a } = b.dataset;
   if (day) { if (day !== D) open(day); } else if (a) (ACT[a] || ctl[a])();
 };
+// On a phone the line that says what to do stands above the board, and what came of a move is scrolled to.
+if (small) {
+  document.querySelector('.mid').before($('st'));
+  new MutationObserver(() => { if ($('st').className.trim() !== 'status') setTimeout(() => $('btns').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50); }).observe($('st'), { attributes: true, childList: true });
+}
+// Left open overnight: the new day has a new lesson.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && dayKey() !== today) location.reload(); });
 open(D);
 // For the tests.
 window.__lesson = { open, get now() { return { day: D, done: [...done], ...ctl.now }; } };

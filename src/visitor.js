@@ -1,10 +1,21 @@
 // Someone who played without an account and then made one: their bot ladder, daily puzzle streak and puzzle rating, kept
 // in the browser until then, go to the new account. The server decides what counts (visitorAdopt in worker.js).
+import { dayKey } from './daily.js';
+import { pushState } from './turn-alerts.js';
 import { LADDER_KEY, localLadder } from './ladder-data.js';
 
 const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+// The training map (school.js): it goes along at once, before the map is started from zero on another device.
+async function carrySchool() {
+  const x = read('cb-school'); if (!x || !x.state) return;
+  const r = await fetch('/api/school', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ today: dayKey(), ev: { kind: 'adopt', state: x.state, lessons: Array.isArray(x.lessons) ? x.lessons : [] } }) });
+  if (r.ok) localStorage.removeItem('cb-school');
+}
+// "It's your move" alerts belong to one login: after a new one, this device gets its alerts back.
+export const alertsBack = () => Promise.race([pushState().catch(() => {}), new Promise(ok => setTimeout(ok, 1500))]);
 // Call it for a player who is logged in. Returns true if the account got something.
 export async function carryOver() {
+  await carrySchool().catch(() => {}); // not sent: it goes when they open the map
   const days = read('cb-guest-daily'), puzzles = read('cb-guest-puzzles') || {}, send = {};
   if (localLadder() >= 0) send.ladder = localLadder();
   if (Array.isArray(days) && days.length) send.days = days.slice(-10);

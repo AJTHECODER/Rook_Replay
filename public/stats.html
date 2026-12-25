@@ -24,7 +24,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .tbl td { padding:8px; border-bottom:1px solid var(--line); white-space:nowrap; }
 .tbl tr.me td { background:rgba(43,169,191,.08); }
 .scroll { overflow-x:auto; }
-.res { font-weight:700; } .res.win { color:var(--accent); } .res.loss { color:var(--bad); } .res.draw { color:var(--warn); }
+.res { font-weight:700; } .res.win { color:var(--good); } .res.loss { color:var(--bad); } .res.draw { color:var(--warn); }
 .btn.done { background:var(--good-bg); border-color:var(--good-line); color:var(--good-ink); }
 .btn { display:inline-block; padding:5px 10px; border-radius:8px; background:var(--panel2); border:1px solid var(--line); color:var(--text); text-decoration:none; font-size:13px; }
 .muted { color:var(--muted); }
@@ -37,7 +37,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .rt-big.streak { color:var(--warn); }
 .goal { display:flex; align-items:center; gap:10px; padding:6px 0; }
 .goal .gb { flex:1; height:8px; border-radius:4px; background:var(--panel2); overflow:hidden; } .goal .gb i { display:block; height:100%; background:var(--accent); }
-.goal .gl { min-width:200px; } .goal.done .gl { color:var(--accent); }
+.goal .gl { min-width:200px; } .goal.done .gl { color:var(--good); }
 .badges { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
 .mv-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
 .mv-cell { display:flex; align-items:center; gap:10px; background:var(--panel2); border-radius:10px; padding:9px 11px; }
@@ -53,7 +53,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 #rt-graph[hidden] { display:none; }
 #rt-graph { width:100%; height:160px; display:block; background:var(--panel2); border-radius:10px; }
 .bar { height:8px; border-radius:4px; background:var(--panel2); overflow:hidden; display:flex; min-width:80px; }
-.bar i { display:block; height:100%; } .bar .bw { background:var(--accent); } .bar .bd { background:var(--warn); } .bar .bl { background:var(--bad); }
+.bar i { display:block; height:100%; } .bar .bw { background:var(--good); } .bar .bd { background:var(--warn); } .bar .bl { background:var(--bad); }
 .pro-only.locked { position:relative; }
 .pro-only.locked > :not(h2):not(.lockbox) { filter:blur(6px); opacity:.5; pointer-events:none; user-select:none; }
 .lockbox { position:absolute; left:50%; top:50%; transform:translate(-50%,-30%); z-index:2; background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:8px; padding:12px 16px; text-align:center; width:min(90%,340px); }
@@ -169,6 +169,8 @@ button.tile, button.mv-cell { font:inherit; color:inherit; text-align:left; bord
   .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
   .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
 }
+/* The little square that says who is to move: black on a dark page needs a light edge. */
+.status .dot, .dotc { border-color:var(--muted) !important; }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=5deb8b7e">
@@ -211,6 +213,7 @@ button.tile, button.mv-cell { font:inherit; color:inherit; text-align:left; bord
     if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
     if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
     if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    if (/Android/.test(ua)) return '<ol><li>Open the browser menu (⋮ or ☰).</li><li>Tap <b>Add to Home screen</b> or <b>Install app</b>. In Samsung Internet, tap <b>Add page to</b> → <b>Home screen</b>.</li><li>Tap <b>Install</b> or <b>Add</b>.</li></ol>';
     return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
   }
   function sheet() {
@@ -422,7 +425,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 }
 @media (max-width: 389px) { #cb-nav .nv-switch a { padding:6px 7px; font-size:14px; } }
 @media (max-width: 350px) { #cb-nav .nv-switch a { padding:6px 3px; font-size:13px; } }
-.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
+.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; flex:none; }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
@@ -945,7 +948,7 @@ function renderWeek(W) {
   bits.push(`<b>${W.games}</b> ${W.games === 1 ? 'game' : 'games'}${dlt(W.games, W.prevGames)} and <b>${W.puzzles}</b> ${W.puzzles === 1 ? 'puzzle' : 'puzzles'} solved${dlt(W.puzzles, W.prevPuzzles)}`);
   if (W.bestWin) bits.push(`best win: <b>Stockfish ${W.bestWin.opp === 3200 ? 'Max' : W.bestWin.opp}</b> on ${DN[new Date(W.bestWin.t).getDay()]}${W.bestWin.variant !== 'standard' ? ` (${esc(VARIANTS[W.bestWin.variant] || W.bestWin.variant)})` : ''}`);
   if (W.topVariant && W.topVariant[0] !== 'standard') bits.push(`favourite variant: <b>${esc(VARIANTS[W.topVariant[0]] || W.topVariant[0])}</b>`);
-  $('wk-text').innerHTML = (W.games || W.puzzles ? 'Last 7 days: ' + bits.join(' · ') + '.' : 'Nothing played in the last 7 days yet — a game or a few puzzles will start your week.') + ' <span class="muted">Blue = games, coral = puzzles.</span>';
+  $('wk-text').innerHTML = (W.games || W.puzzles ? 'Last 7 days: ' + bits.join(' · ') + '.' : 'Nothing played in the last 7 days yet — a game or a few puzzles will start your week.') + ' <span class="muted"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--accent)"></i> games, <i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--hint)"></i> puzzles.</span>';
 }
 function renderProgress(P) {
   renderWeek(P.week);
