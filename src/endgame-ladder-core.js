@@ -1,6 +1,6 @@
 // The endgame ladder (/endgames/ladder): ten endgames from easy to hard. Shared by the page (endgame-ladder.js) and the
 // server (worker.js). Every one is a win for White that is proven by the endgame tablebase: after changing a step, run
-// `node check-endgame-ladder.mjs` in tools/. None of them is on the Endgames page or on the training map.
+// `node check-endgame-ladder.mjs` in tools/. None of them is on the Endgames page or in Pawn to Queen.
 import { normalizeMove } from 'chessops/chess';
 import { parseUci, opposite } from 'chessops/util';
 import { ending, keyOf, setup } from './won-core.js';

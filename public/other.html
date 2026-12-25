@@ -360,7 +360,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=f2bd51f981"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=fd6c722a99"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=1c0edc91d9"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=6d51b75c60"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=7645a43aaf"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=29b9eea116"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=9c2b0b7b46"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=b4037dd4dd"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -741,7 +741,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on no side, such as friends, keep the side the player was on last.
   var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/two-minute-lesson","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database"],"play":["/playing","/board","/find-my-elo","/story","/quests","/legends","/ladder","/challenge","/bughouse","/play","/two-players","/clubs","/rooms","/tournaments","/holiday","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/won-game","/duel"],"other":["/other","/stats","/report","/profile","/settings","/whats-new","/leaderboard","/leagues","/game-of-the-week","/gif","/puzzle-maker","/clock","/offline"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
-  // The board also opens games that belong to Training: a coach, a stop on the training map, an imported game.
+  // The board also opens games that belong to Training: a coach, a stop in Pawn to Queen, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
   else for (var id in SIDE_PAGES) SIDE_PAGES[id].forEach(function (p) {
