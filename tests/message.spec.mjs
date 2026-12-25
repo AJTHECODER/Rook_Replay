@@ -4,6 +4,7 @@ import { test, expect, tap, drag, centre, pieceOn, asGuest, newAccount } from '.
 import { CASTLE_BOTH } from './boards.mjs';
 
 for (const how of ['drag', 'tap']) test(`${how} a piece under the message`, async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 640 }); // a board that is taller than the screen
   await asGuest(page);
   await page.goto('/board?side=white&fen=' + encodeURIComponent(CASTLE_BOTH));
   await expect(page.locator('#flash')).toBeVisible();
@@ -12,7 +13,7 @@ for (const how of ['drag', 'tap']) test(`${how} a piece under the message`, asyn
     const f = document.getElementById('flash');
     new MutationObserver(() => { if (f.hidden) f.hidden = false; }).observe(f, { attributes: true });
   });
-  await page.locator('#board').scrollIntoViewIfNeeded();
+  await page.evaluate(() => { const middle = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; }; scrollBy(0, middle(document.querySelector('#board .sq[data-sq="e1"]')) - middle(document.getElementById('flash'))); });
   const at = await centre(page, 'e1'), box = await page.locator('#flash').boundingBox();
   expect(at.x > box.x && at.x < box.x + box.width && at.y > box.y && at.y < box.y + box.height, 'the message covers the king').toBe(true);
   const king = await pieceOn(page, 'e1');
