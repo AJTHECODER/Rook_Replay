@@ -1,4 +1,4 @@
-// Draws the pictures of the opening screen (src/landing/club-school.webp and club-play.webp) and the picture that shows
+// Draws the pictures of the opening screen (src/landing/club-school and club-play.webp, and the same for phones) and the picture that shows
 // when someone shares a link to the site (src/landing/og.jpg): the Classic pieces on the Club board. The rook is the symbol of
 // CheckBlitz, so it is always the main piece. Not part of the build. To draw them again: node tools/club-pictures/draw.mjs,
 // then the build. It needs the browser that the tests use.
@@ -18,9 +18,11 @@ const board = ({ size, x, y, fade, things }) => {
   return `<svg class="all">${squares}</svg>${things.map(thing).join('')}<div class="all" style="background:radial-gradient(circle at 42% 26%, #ffe0a830 0, #0000 38%), radial-gradient(ellipse 78% 68% at 50% 33%, #0000 38%, ${fade}e8 100%)"></div>`;
 };
 const PICTURES = {
-  'club-school.webp': { width: 960, height: 1122, html: board({ size: 420, x: 270, y: 190, fade: '#24121a', things: [['wR', 0, 0]] }) },
-  'club-play.webp': { width: 960, height: 1122, html: board({ size: 330, x: 150, y: 240, fade: '#321722', things: [['wR', 0, 0], ['bR', 1, 0]] }) },
-  // On a phone the picture is narrow, so the rooks stand one above the other.
+  // On a low screen the top of these two is cut off, and the words stand on the lower part: the rooks stay clear of both.
+  'club-school.webp': { width: 1500, height: 860, html: board({ size: 420, x: 540, y: 295, fade: '#24121a', things: [['wR', 0, 0]] }) },
+  'club-play.webp': { width: 1500, height: 860, html: board({ size: 380, x: 370, y: 315, fade: '#321722', things: [['wR', 0, 0], ['bR', 1, 0]] }) },
+  // On a phone the picture is narrow, so the rooks of Just play stand one above the other.
+  'club-school-phone.webp': { width: 960, height: 1122, html: board({ size: 420, x: 270, y: 190, fade: '#24121a', things: [['wR', 0, 0]] }) },
   'club-play-phone.webp': { width: 720, height: 1122, html: board({ size: 380, x: 170, y: 570, fade: '#321722', things: [['wR', 0, 0], ['bR', 0, -1]] }) },
   'og.jpg': { width: 1200, height: 630, html: `<div style="position:absolute;left:560px;top:0;width:640px;height:630px;overflow:hidden">${board({ size: 270, x: 70, y: 180, fade: '#24121a', things: [['wR', 0, 0], ['bR', 1, 0]] })}</div>
     <div class="all" style="background:linear-gradient(90deg, #24121a 47%, #24121a00 62%)"></div>

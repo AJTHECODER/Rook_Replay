@@ -303,8 +303,8 @@ html:is([data-board="club"], [data-board="deck"], [data-board="storm"], [data-bo
 .choose > h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .choose .choices { flex:1; display:grid; grid-template-columns:1fr 1fr; }
 .choose .choice { --fade:#24121a; position:relative; min-width:0; min-height:0; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; overflow:hidden; background:var(--fade); text-align:center; } #to-play { --fade:#321722; }
-.choose .choice picture img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 30%; transition:scale .4s; } .choose .choice:hover picture img { scale:1.02; }
-.choose .choice::before { content:""; position:absolute; z-index:1; inset:0; background:linear-gradient(transparent 44%, var(--fade) 74%); pointer-events:none; }
+.choose .choice picture img { position:absolute; inset:0; width:100%; height:62%; object-fit:cover; object-position:50% 100%; transition:scale .4s; } .choose .choice:hover picture img { scale:1.02; }
+.choose .choice::before { content:""; position:absolute; z-index:1; inset:0; background:linear-gradient(transparent 43%, var(--fade) 62%); pointer-events:none; }
 .choose .choice .say { position:relative; z-index:2; box-sizing:border-box; width:100%; max-width:460px; padding:0 20px min(4.500vh, 40px); }
 .choose .choice h2 { margin:0 0 8px; font-size:clamp(30px, 6.500vh, 60px); line-height:1.05; } .choose .choice p { max-width:330px; margin:0 auto min(2.400vh, 20px); font-size:18px; line-height:1.4; text-wrap:balance; }
 .choose > .cb-langs { color:var(--text); } .choose .btn.primary { background:#dba85a; border-color:#dba85a; color:#24121a; }
@@ -324,7 +324,7 @@ header.top { position:relative; }
 @media (max-width:640px), (max-width:1000px) and (orientation:portrait) {
   .choose .choices { grid-template-columns:1fr; grid-template-rows:1fr 1fr; }
   .choose .choice { align-items:flex-start; justify-content:center; text-align:left; } .choose .choice + .choice { border-top:1px solid #4a2b33; }
-  .choose .choice picture img { left:auto; right:0; width:52%; object-position:50% 10%; } .choose .choice::before { background:linear-gradient(90deg, var(--fade) 48%, transparent 68%); }
+  .choose .choice picture img { left:auto; right:0; width:52%; height:100%; object-position:50% 50%; } .choose .choice::before { background:linear-gradient(90deg, var(--fade) 48%, transparent 68%); }
   .choose .choice .say { width:58%; padding:6px 0 6px clamp(16px, 5vw, 48px); } .choose .choice p { max-width:none; margin:0 0 min(1.200vh, 12px); font-size:clamp(14px, 2.300vw, 18px); line-height:1.3; } .choose .choice h2 { font-size:clamp(24px, 4vh, 44px); margin-bottom:2px; }
   .choose .choice .btn.primary { min-height:44px; padding:0 22px; font-size:16px; } #last-game { margin:2px 0 0; padding:2px 0; font-size:15px; }
 }
