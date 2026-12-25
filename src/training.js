@@ -10,6 +10,7 @@ import { lessonOpenFor } from './lesson-access.js';
 import { answersIn, replay, nextCardState } from './repertoire-core.js';
 import LESSONS from './lesson-data.json';
 import { stepWords } from './board-keys.js';
+import { cardQuestion, comesBack } from './mistake-cards.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,7 +21,7 @@ const BASICS = ['hangingPiece', 'mateIn1', 'fork', 'backRankMate', 'pin', 'mateI
 
 const today = todayKey(), dayNo = Math.floor(Date.parse(today) / 86400000);
 let D = null;              // what the server knows about this player (see trainingData in worker.js)
-let plan = null, results = {}, rep = null, repBase = 0, ctl = null;
+let plan = null, results = {}, rep = null, repBase = 0, ctl = null, current = null; // current: the step on the board
 
 document.head.insertAdjacentHTML('beforeend', `<style>${MINI_CSS}</style>`);
 
@@ -149,15 +150,15 @@ function summary() {
 // Turns a step into a puzzle for the board: { pz, opts, title, why, prompt, text, after(), save(ok) }, or null if it's gone.
 async function load(item) {
   if (item.kind === 'mistake') {
-    const m = D.mistakes.find(x => String(x.id) === item.id); if (!m) return null;
+    const m = D.mistakes.find(x => String(x.id) === item.id); if (!m || m.day === today) return null; // gone, or answered under My mistakes today
     const date = new Date(m.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
     return {
       pz: { fen: m.fen, moves: m.setup ? [m.setup, ...m.moves] : m.moves },
-      opts: { solverFirst: !m.setup, alts: m.alt ? { [m.setup ? 1 : 0]: [m.alt] } : null },
+      opts: { solverFirst: !m.setup, alts: { [m.setup ? 1 : 0]: m.alts } },
       title: 'From your own game', why: [m.label, date, 'move ' + m.moveNo].filter(Boolean).join(' · '),
-      prompt: 'You went wrong here. Find a better move.',
+      prompt: cardQuestion(m, m.color === 'black' ? 'Black' : 'White'),
       after: () => `In the game you played <b>${esc(m.playedSan)}</b>. Best was <b>${esc(m.bestSan)}</b>.`,
-      save: ok => api(`/api/mistakes/${m.id}/result`, { ok }),
+      save: async ok => { const r = await api(`/api/mistakes/${m.id}/result`, { ok, today }); if (current === item) $('s-back').textContent = comesBack(r); },
     };
   }
   if (item.kind === 'lesson') {
@@ -210,9 +211,10 @@ async function next() {
   if (i < 0) { overview(); window.scrollTo({ top: 0 }); return; }
   const step = await load(plan.items[i]);
   if (!step) { record(i, 2); return next(); }
+  current = plan.items[i];
   $('overview').hidden = true; $('session').hidden = false;
   $('b-next').hidden = true; $('b-hint').hidden = $('b-answer').hidden = false;
-  $('s-title').textContent = step.title; $('s-why').textContent = step.why; $('s-after').innerHTML = '';
+  $('s-title').textContent = step.title; $('s-why').textContent = step.why; $('s-after').innerHTML = $('s-back').textContent = '';
   $('s-prompt').textContent = step.prompt || ''; $('s-prompt').hidden = !step.prompt;
   $('s-text').innerHTML = (step.text || []).map(t => `<p>${esc(t)}</p>`).join('');
   drawSteps(i);

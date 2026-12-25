@@ -10,6 +10,7 @@ import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './o
 import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
 import { useQuota, limitHtml } from './plan.js';
+import { clearAnswer } from './mistake-cards.js';
 import { showExplain } from './explain.js';
 import { describeTactic } from './tactics.js';
 import { hangingMap, hanging, pieceValue, see } from './sacrifice.js';
@@ -2922,6 +2923,18 @@ async function startReview(g, opts = {}) {
     if (!alive()) return;
     if (again) classifyAll();
   }
+  // Which of the player's mistakes have one clear answer, and so can come back as cards.
+  if (!headless && me && reviewIsMine(R) && rules === 'chess') {
+    R.cards = new Map();
+    const bad = R.moves.map((m, i) => i).filter(i => isCardMistake(R, i)).sort((a, b) => R.moves[b].loss - R.moves[a].loss).slice(0, CARDS_A_GAME);
+    for (const i of bad) {
+      const res = await engine.search({ variant: VARIANTS[g.variant].uci, c960: !!VARIANTS[g.variant].c960, position: enginePositionFor(g.variant, g.startFen, r.history.slice(0, i)),
+        skill: 20, limit: false, multipv: 3, ms: settings.reviewDepth === 'full' ? REVIEW_MS * 8 : REVIEW_MS * 3, depth: null });
+      if (!alive()) return;
+      const card = res && cardFrom(r.positions[i], res, r.history[i].uci);
+      if (card) R.cards.set(i, card);
+    }
+  }
   const acc = color => {
     const mine = R.moves.filter((m, i) => r.history[i].color === color);
     let v = mine.filter(m => m.acc != null).map(m => m.acc);
@@ -3156,45 +3169,52 @@ function renderFindNote(el) {
 }
 
 // ---------------------------------------------------------------- learn from your mistakes
-// After reviewing one of your own games, your mistakes and blunders become personal puzzles (Puzzles → My mistakes).
+// After reviewing one of your own games, your mistakes and blunders come back as cards (Puzzles → My mistakes, and
+// Today's practice). Only those with one clear answer: see mistake-cards.js.
+const CARDS_A_GAME = 6; // the worst ones
 const reviewIsMine = rv => !!rv && !rv.names && (!rv.you || (me && rv.you === me.username));
+const isCardMistake = (rv, i) => rv.history[i].color === rv.player && ['mistake', 'miss', 'blunder'].includes(rv.moves[i].cls);
+// What a card asks for, from a search with three lines: { moves, alts, bestSan }, or null when there is no clear answer.
+function cardFrom(pos, res, played) {
+  const lines = res.lines.filter(l => l.score && l.pv.length).map(l => {
+    const m = engineMove(pos, l.pv[0]);
+    return m && { uci: makeUci(m), w: winPct(l.score), mate: l.score.type === 'mate' && l.score.value > 0 ? l.score.value : 0, pv: l.pv };
+  }).filter(Boolean);
+  const a = clearAnswer(lines, played);
+  if (!a) return null;
+  // A mate in two is played to the end. In a longer one, later moves can have several right answers, so only the first counts.
+  let moves = [a.best];
+  if (lines[0].mate === 2 && lines[0].pv.length >= 3) {
+    const p = pos.clone(), line = [];
+    for (const u of lines[0].pv.slice(0, 3)) { const mv = engineMove(p, u); if (!mv) break; line.push(makeUci(mv)); p.play(mv); }
+    if (line.length === 3 && p.isCheckmate()) moves = line;
+  }
+  return { moves, alts: a.alts, bestSan: sanOf(pos, engineMove(pos, a.best)) };
+}
 function mistakesFrom(rv) {
-  const items = [];
   const who = rv.preset ? (DIFFICULTY[OLD_PRESETS[rv.preset] || rv.preset] || {}).label : null;
   const label = [VARIANTS[rv.variant].label, who ? 'vs Stockfish ' + who : 'vs Stockfish', rv.tc && rv.tc !== 'none' ? tcName(rv.tc) : null].filter(Boolean).join(' · ');
-  rv.moves.forEach((m, i) => {
-    const h = rv.history[i], a = rv.results[i];
-    if (h.color !== rv.player || !['mistake', 'miss', 'blunder'].includes(m.cls) || !m.best || !a) return;
-    const before = rv.positions[i];
-    // The answer: the best move, or the whole forced mate when Stockfish found one (up to mate in 5).
-    let moves = [m.best];
-    if (a.sc && a.sc.type === 'mate' && a.sc.value > 0 && a.pv.length > 1 && a.pv.length <= 9 && a.pv.length % 2 === 1) {
-      const p = before.clone(), line = [];
-      for (const u of a.pv) { const mv = engineMove(p, u); if (!mv) break; line.push(makeUci(mv)); p.play(mv); }
-      if (line.length === a.pv.length && p.isCheckmate()) moves = line;
-    }
-    // A second move almost as good as the best also counts as right.
-    const alt = a.alt && a.alt !== m.best && a.w2 != null && a.w - a.w2 <= 3 && a.alt !== h.uci ? a.alt : null;
-    const setup = i > 0 ? rv.history[i - 1].uci : null;
-    items.push({
-      fen: makeFen((i > 0 ? rv.positions[i - 1] : before).toSetup()), setup, moves, alt, posKey: makeFen(before.toSetup()),
-      played: h.uci, playedSan: h.san, bestSan: m.bestSan, cls: m.cls, loss: m.loss, moveNo: h.moveNumber, color: h.color,
+  return [...rv.cards].map(([i, card]) => {
+    const m = rv.moves[i], h = rv.history[i], before = rv.positions[i];
+    return {
+      fen: makeFen((i > 0 ? rv.positions[i - 1] : before).toSetup()), setup: i > 0 ? rv.history[i - 1].uci : null, ...card, posKey: makeFen(before.toSetup()),
+      played: h.uci, playedSan: h.san, cls: m.cls, loss: m.loss, moveNo: h.moveNumber, color: h.color,
       label, date: Date.now(), variant: rv.variant,
-    });
+    };
   });
-  return items;
 }
 async function saveMistakes(rv) {
-  if (!reviewIsMine(rv) || rv.rules !== 'chess') return;
-  const items = mistakesFrom(rv);
-  rv.learn = { state: items.length ? 'saving' : 'none', count: items.length };
+  if (!rv.cards) return;
+  const items = mistakesFrom(rv), d = new Date();
+  rv.learn = { state: items.length ? 'saving' : 'none', count: items.length, mistakes: rv.moves.filter((m, i) => isCardMistake(rv, i)).length };
   renderReviewPanel();
   if (!items.length) return;
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   try {
-    const r = await fetch('/api/mistakes', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items, game: reviewRef(rv) }) });
+    const r = await fetch('/api/mistakes', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items, game: reviewRef(rv), today }) });
     const j = await r.json();
-    rv.learn = r.ok ? { state: 'saved', count: items.length, added: j.added, repeated: j.repeated } : { state: 'error', count: items.length };
-  } catch (e) { rv.learn = { state: 'error', count: items.length }; }
+    Object.assign(rv.learn, r.ok ? { state: 'saved', added: j.added, repeated: j.repeated } : { state: 'error' });
+  } catch (e) { rv.learn.state = 'error'; }
   if (review === rv) renderReviewPanel();
 }
 function exitReview(quiet) {
@@ -3334,10 +3354,12 @@ function renderReviewPanel() {
   le.hidden = !L;
   if (L) {
     const n = L.count, s = n === 1 ? '' : 's';
-    le.innerHTML = L.state === 'none' ? '🧠 No mistakes or blunders to practise from this game. Well played!'
-      : L.state === 'saving' ? `🧠 Saving your ${n} mistake${s} as puzzles…`
+    le.innerHTML = L.state === 'none' ? (L.mistakes ? '🧠 Your mistakes in this game had no single clear answer, so none of them is saved to practise.' : '🧠 No mistakes or blunders to practise from this game. Well played!')
+      : L.state === 'saving' ? `🧠 Saving your ${n} mistake${s} to practise…`
       : L.state === 'error' ? `🧠 Couldn't save your mistake${s} right now (are you online?).`
-      : `🧠 <b>${n} mistake${s}</b> from this game saved as puzzles${L.repeated ? ` (${L.repeated} you'd made before)` : ''}.<a class="learn-go" href="/puzzles?mode=mistakes">Practise them →</a>`;
+      : `🧠 <b>${n} mistake${s}</b> from this game saved${L.repeated ? ` (${L.repeated} you'd made before)` : ''}. ${me && me.pro
+        ? `<a href="/puzzles?mode=mistakes">My mistakes</a> asks you again tomorrow, then after a week and a month.`
+        : `With <a href="/pro">⭐ Pro</a> ${n === 1 ? 'it comes' : 'they come'} back as ${n === 1 ? 'a puzzle' : 'puzzles'} until you get ${n === 1 ? 'it' : 'them'} right.`}`;
   }
   const you = rv.player, sf = opposite(rv.player);
   const f = v => (v == null ? '–' : v.toFixed(1) + '%');

@@ -6338,6 +6338,15 @@ function usualStart(variant, fen, player) {
   return board === STANDARD2 || variant === "standard" && (ODDS_START[player] || []).includes(board);
 }
 
+// ../src/mistake-cards.js
+var CARDS_A_DAY = 3;
+var CARD_DAYS = [1, 7, 30];
+var LEARNED = 5;
+function answered(box, ok) {
+  if (!ok) return { box: 0, days: CARD_DAYS[0] };
+  return box + 1 < CARD_DAYS.length ? { box: box + 1, days: CARD_DAYS[box + 1] } : { box: LEARNED, days: 0 };
+}
+
 // ../src/worker.js
 var SESSION_COOKIE = "rr_session";
 var SESSION_DAYS = 30;
@@ -7383,10 +7392,10 @@ async function report(env, user, url) {
     env.DB.prepare("SELECT ok, rating_after, created_at FROM puzzle_attempts WHERE user_id = ? ORDER BY id").bind(user.id).all(),
     env.DB.prepare("SELECT lesson_id FROM lesson_done WHERE user_id = ? AND created_at >= ?").bind(user.id, weekMs).all(),
     env.DB.prepare("SELECT COUNT(*) AS n FROM reviewed_games WHERE user_id = ? AND reviewed_at >= ?").bind(user.id, weekMs).first(),
-    env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(box < 5 AND due_at <= ?), 0) AS waiting, COALESCE(SUM(solved), 0) AS fixed FROM mistakes WHERE user_id = ? AND created_at >= ?").bind(now(), user.id, weekMs).first().catch(() => ({ n: 0, waiting: 0, fixed: 0 })),
+    env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(solved), 0) AS fixed FROM mistakes WHERE user_id = ? AND created_at >= ?").bind(user.id, weekMs).first().catch(() => ({ n: 0, fixed: 0 })),
     env.DB.prepare(RATED_SQL + " AND user_id = ? ORDER BY created_at, id").bind(user.id).all()
   ]);
-  const R = ratingFrom(rated.results);
+  const R = ratingFrom(rated.results), cards = (await cardsLeft(env, user, new Date(today * DAY8).toISOString().slice(0, 10)).catch(() => ({ today: 0 }))).today;
   const rows = pz.results, before = rows.filter((r) => Number(r.created_at) < weekMs), inWeek = rows.filter((r) => Number(r.created_at) >= weekMs);
   const startR = before.length ? before[before.length - 1].rating_after : 1200;
   const puzzles = { tried: inWeek.length, solved: inWeek.filter((r) => r.ok).length, ratingNow: rows.length ? rows[rows.length - 1].rating_after : null, change: inWeek.length ? inWeek[inWeek.length - 1].rating_after - startR : 0 };
@@ -7395,7 +7404,7 @@ async function report(env, user, url) {
   const todo = [];
   if (weakest[0] && overall !== null && weakest[0].pct < overall) todo.push({ icon: "\u{1F9E9}", text: `${weakest[0].name} are your weakest tactic (${weakest[0].pct}% solved, against ${overall}% overall). Do the lesson, then 10 puzzles on it.`, link: weakest[0].lesson ? "/lessons?l=" + weakest[0].lesson : "/puzzles?mode=themes&theme=" + weakest[0].theme, label: weakest[0].lesson ? "Open the lesson" : "Practise" });
   if (P2.week.games && !rv.n) todo.push({ icon: "\u{1F50D}", text: `You played ${P2.week.games} game${P2.week.games === 1 ? "" : "s"} this week but reviewed none. Reviewing shows your mistakes and turns them into puzzles.`, link: "/stats", label: "Your games" });
-  if (mk.waiting && (await planOf(env, user)).pro) todo.push({ icon: "\u{1F9E0}", text: `${mk.waiting} mistake${mk.waiting === 1 ? "" : "s"} from your games this week ${mk.waiting === 1 ? "is" : "are"} waiting as puzzles.`, link: "/puzzles?mode=mistakes", label: "My mistakes" });
+  if (cards && (await planOf(env, user)).pro) todo.push({ icon: "\u{1F9E0}", text: `${cards} mistake${cards === 1 ? "" : "s"} from your games ${cards === 1 ? "is" : "are"} ready to try again today.`, link: "/puzzles?mode=mistakes", label: "My mistakes" });
   if (puzzles.tried < 20) todo.push({ icon: "\u26A1", text: `Only ${puzzles.tried} puzzle${puzzles.tried === 1 ? "" : "s"} this week. Five a day is a great habit for spotting tactics.`, link: "/puzzles", label: "Puzzles" });
   if (F.lessons < 59) todo.push({ icon: "\u{1F393}", text: `You've finished ${F.lessons} of the lessons. The next one only takes a few minutes.`, link: "/lessons", label: "Lessons" });
   return json({
@@ -10531,8 +10540,6 @@ async function puzzlesLeaderboard(env) {
   ).all();
   return json({ players: results });
 }
-var MISTAKE_DAYS = [0, 1, 3, 7, 21, 60];
-var MISTAKE_RETRY_MS = 5 * 60 * 1e3;
 var MISTAKES_MAX = 600;
 var mistakesTable = false;
 async function ensureMistakes(env) {
@@ -10544,6 +10551,22 @@ async function ensureMistakes(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_mistakes_due ON mistakes(user_id, due_at)")
   ]);
   mistakesTable = true;
+}
+var cardDay = (key) => validDay(key) ? key : indiaDay(now());
+var dueBefore = (today) => (dayNum(today) + 1) * DAY8;
+async function cardsLeft(env, user, today) {
+  const c = await env.DB.prepare(`SELECT COALESCE(SUM(box < ${LEARNED} AND due_at < ?), 0) AS due, COALESCE(SUM(json_extract(data, '$.day') = ?), 0) AS done FROM mistakes WHERE user_id = ?`).bind(dueBefore(today), today, user.id).first();
+  return { due: c.due, today: Math.min(c.due, Math.max(0, CARDS_A_DAY - c.done)) };
+}
+async function dueCards(env, user, today, n) {
+  if (n < 1) return [];
+  const { results } = await env.DB.prepare(`SELECT id, data, box, tries, solved, repeats FROM mistakes WHERE user_id = ? AND due_at < ? AND box < ${LEARNED}
+    ORDER BY tries > 0 DESC, CASE WHEN tries > 0 THEN due_at END, repeats DESC, created_at DESC, id LIMIT ?`).bind(user.id, dueBefore(today), n).all();
+  return results.map(cardOf);
+}
+function cardOf(r) {
+  const { alt, ...d } = JSON.parse(r.data);
+  return { ...d, alts: d.alts || (alt ? [alt] : []), id: r.id, box: r.box, tries: r.tries, solved: r.solved, repeats: r.repeats };
 }
 var MUCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/;
 var FEN_RE = /^[1-8pnbrqkPNBRQK\/]{15,90} [wb] [-A-Ha-hKQkq]{1,6} (-|[a-h][36])( \d+ \d+)?$/;
@@ -10557,6 +10580,8 @@ function cleanMistake(m, game) {
   if (setup2 !== null && !MUCI_RE.test(setup2)) return null;
   const alt = m.alt == null ? null : String(m.alt);
   if (alt !== null && !MUCI_RE.test(alt)) return null;
+  const alts = (Array.isArray(m.alts) ? m.alts : []).slice(0, 3).map(String);
+  if (!alts.every((u) => MUCI_RE.test(u))) return null;
   const posKey = String(m.posKey || "").trim();
   if (!FEN_RE.test(posKey + " 0 1") && !FEN_RE.test(posKey)) return null;
   const txt = (v, n) => v == null ? null : String(v).slice(0, n);
@@ -10564,7 +10589,7 @@ function cleanMistake(m, game) {
     fen,
     setup: setup2,
     moves,
-    alt,
+    alts: alt ? [alt, ...alts] : alts,
     played: txt(m.played, 6),
     playedSan: txt(m.playedSan, 12),
     bestSan: txt(m.bestSan, 12),
@@ -10585,16 +10610,16 @@ async function mistakesSave(request, env, user) {
   const game = typeof b.game === "string" ? b.game.slice(0, 24) : void 0;
   const items = (Array.isArray(b.items) ? b.items : []).slice(0, 40).map((m) => cleanMistake(m, game)).filter(Boolean);
   if (!items.length) return json({ added: 0, repeated: 0, total: await mistakesCount(env, user) });
-  const total0 = await mistakesCount(env, user);
+  const total0 = await mistakesCount(env, user), due = dueBefore(cardDay(b.today));
   let added = 0, repeated = 0;
   for (const it of items) {
     const ex = await env.DB.prepare("SELECT id, data FROM mistakes WHERE user_id = ? AND pos_key = ?").bind(user.id, it.posKey).first();
     if (ex && game && JSON.parse(ex.data).game === game) continue;
     if (ex) {
-      await env.DB.prepare("UPDATE mistakes SET data = ?, box = 0, due_at = ?, repeats = repeats + 1 WHERE id = ?").bind(it.data, now(), ex.id).run();
+      await env.DB.prepare("UPDATE mistakes SET data = ?, box = 0, due_at = ?, repeats = repeats + 1 WHERE id = ?").bind(it.data, due, ex.id).run();
       repeated++;
     } else if (total0 + added < MISTAKES_MAX) {
-      await env.DB.prepare("INSERT INTO mistakes (user_id, pos_key, data, box, due_at, created_at) VALUES (?, ?, ?, 0, ?, ?)").bind(user.id, it.posKey, it.data, now(), now()).run();
+      await env.DB.prepare("INSERT INTO mistakes (user_id, pos_key, data, box, due_at, created_at) VALUES (?, ?, ?, 0, ?, ?)").bind(user.id, it.posKey, it.data, due, now()).run();
       added++;
     }
   }
@@ -10604,28 +10629,26 @@ async function mistakesCount(env, user) {
   const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM mistakes WHERE user_id = ?").bind(user.id).first();
   return r ? r.n : 0;
 }
-async function mistakesList(env, user) {
+async function mistakesList(env, user, q) {
   if (!(await planOf(env, user)).pro) return json({ error: "Your mistakes as puzzles is a Pro feature.", pro_only: true }, 402);
   await ensureMistakes(env);
-  const { results } = await env.DB.prepare("SELECT id, data, box, due_at, tries, solved, repeats FROM mistakes WHERE user_id = ? AND due_at <= ? AND box < 5 ORDER BY due_at, id LIMIT 60").bind(user.id, now()).all();
-  const c = await env.DB.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN box >= 5 THEN 1 ELSE 0 END) AS learned,
-      SUM(CASE WHEN box < 5 AND due_at <= ? THEN 1 ELSE 0 END) AS due, MIN(CASE WHEN box < 5 AND due_at > ? THEN due_at END) AS next_due
-    FROM mistakes WHERE user_id = ?`).bind(now(), now(), user.id).first();
+  const today = cardDay(q.get("today")), left = await cardsLeft(env, user, today);
+  const c = await env.DB.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(box >= ${LEARNED}), 0) AS learned, MIN(CASE WHEN box < ${LEARNED} AND due_at >= ? THEN due_at END) AS next
+    FROM mistakes WHERE user_id = ?`).bind(dueBefore(today), user.id).first();
   return json({
-    items: results.map((r) => ({ id: r.id, box: r.box, tries: r.tries, solved: r.solved, repeats: r.repeats, ...JSON.parse(r.data) })),
-    counts: { total: c.total || 0, learned: c.learned || 0, due: c.due || 0, nextDue: c.next_due || null }
+    items: await dueCards(env, user, today, q.get("more") ? CARDS_A_DAY : left.today),
+    counts: { total: c.total, learned: c.learned, ...left, nextDays: c.next ? Math.floor(c.next / DAY8) - dayNum(today) : null }
   });
 }
 async function mistakesResult(request, env, user, id) {
   await ensureMistakes(env);
-  const b = await readJson(request);
-  const row = await env.DB.prepare("SELECT box FROM mistakes WHERE id = ? AND user_id = ?").bind(id, user.id).first();
+  const b = await readJson(request), today = cardDay(b.today);
+  const row = await env.DB.prepare("SELECT box, due_at, json_extract(data, '$.day') AS day FROM mistakes WHERE id = ? AND user_id = ?").bind(id, user.id).first();
   if (!row) return err("Not found.", 404);
-  const ok = !!b.ok;
-  const box = ok ? Math.min(5, row.box + 1) : 0;
-  const due = ok ? now() + MISTAKE_DAYS[box] * 864e5 : now() + MISTAKE_RETRY_MS;
-  await env.DB.prepare("UPDATE mistakes SET box = ?, due_at = ?, tries = tries + 1, solved = solved + ? WHERE id = ?").bind(box, due, ok ? 1 : 0, id).run();
-  return json({ box, due_at: due, learned: box >= 5, days: ok ? MISTAKE_DAYS[box] : 0 });
+  if (row.day === today) return json({ box: row.box, learned: row.box >= LEARNED, days: Math.max(1, Math.floor(row.due_at / DAY8) - dayNum(today)) });
+  const { box, days } = answered(row.box, !!b.ok);
+  await env.DB.prepare("UPDATE mistakes SET box = ?, due_at = ?, tries = tries + 1, solved = solved + ?, data = json_set(data, '$.day', ?) WHERE id = ?").bind(box, (dayNum(today) + days) * DAY8, b.ok ? 1 : 0, today, id).run();
+  return json({ box, learned: box >= LEARNED, days });
 }
 async function mistakesDelete(env, user, id) {
   await ensureMistakes(env);
@@ -10649,7 +10672,7 @@ async function trainingData(env, user, today) {
   const row = await env.DB.prepare("SELECT plan, results FROM training WHERE user_id = ? AND day = ?").bind(user.id, today).first();
   if (row) {
     const plan = JSON.parse(row.plan), ids = plan.items.filter((x) => x.kind === "mistake").map((x) => Number(x.id));
-    return { pro, plan, results: JSON.parse(row.results), mistakes: pro ? await trainingMistakes(env, user, `id IN (${ids.map(() => "?").join(",")})`, ids) : [] };
+    return { pro, plan, results: JSON.parse(row.results), mistakes: pro && ids.length ? (await env.DB.prepare(`SELECT * FROM mistakes WHERE user_id = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(user.id, ...ids).all()).results.map(cardOf) : [] };
   }
   const t = now();
   const [st, themes, wrong, before, saved, reviewed] = await Promise.all([
@@ -10657,7 +10680,7 @@ async function trainingData(env, user, today) {
     env.DB.prepare("SELECT theme, played, solved FROM puzzle_theme_stats WHERE user_id = ?").bind(user.id).all(),
     env.DB.prepare("SELECT puzzle_id AS id, rating_after AS near FROM puzzle_attempts WHERE user_id = ? AND ok = 0 AND created_at < ? ORDER BY id DESC LIMIT 60").bind(user.id, t - DAY8 / 2).all(),
     env.DB.prepare("SELECT plan, results, t FROM training WHERE user_id = ? ORDER BY day DESC LIMIT ?").bind(user.id, TRAINING_KEEP).all(),
-    env.DB.prepare("SELECT COUNT(*) AS n FROM mistakes WHERE user_id = ? AND due_at <= ? AND box < 5").bind(user.id, t).first(),
+    cardsLeft(env, user, today),
     env.DB.prepare("SELECT 1 FROM reviewed_games WHERE user_id = ? LIMIT 1").bind(user.id).first()
   ]);
   const rest = /* @__PURE__ */ new Set();
@@ -10674,17 +10697,12 @@ async function trainingData(env, user, today) {
     rating: Math.round(st.rating),
     played: st.played,
     overall,
-    mistakes: pro ? await trainingMistakes(env, user, "due_at <= ? AND box < 5", [t]) : [],
-    waiting: saved.n,
+    mistakes: pro ? await dueCards(env, user, today, saved.today) : [],
+    waiting: saved.due,
     reviewed: !!reviewed,
     missed: wrong.results.filter((x) => !rest.has(x.id)).slice(0, 8),
     weakest: tacticScores(Object.fromEntries(themes.results.map((r) => [r.theme, r])), overall).weakest
   };
-}
-async function trainingMistakes(env, user, where, args) {
-  if (!args.length) return [];
-  const { results } = await env.DB.prepare(`SELECT id, data, repeats FROM mistakes WHERE user_id = ? AND ${where} ORDER BY due_at, id LIMIT 3`).bind(user.id, ...args).all();
-  return results.map((r) => ({ id: r.id, repeats: r.repeats, ...JSON.parse(r.data) }));
 }
 function cleanTraining(b) {
   const items = (Array.isArray(b.items) ? b.items : []).slice(0, 12).map((x) => {
@@ -11171,7 +11189,7 @@ async function handleApi(request, env, path, ctx) {
   if (path === "/api/training" && method === "GET") return json(await trainingData(env, user, new URL(request.url).searchParams.get("today")));
   if (path === "/api/training" && method === "POST") return trainingStart(request, env, user);
   if (path === "/api/training/step" && method === "POST") return trainingStep(request, env, user);
-  if (path === "/api/mistakes" && method === "GET") return mistakesList(env, user);
+  if (path === "/api/mistakes" && method === "GET") return mistakesList(env, user, new URL(request.url).searchParams);
   if (path === "/api/mistakes" && method === "POST") return mistakesSave(request, env, user);
   const mk = path.match(/^\/api\/mistakes\/(\d+)(\/result)?$/);
   if (mk && mk[2] && method === "POST") return mistakesResult(request, env, user, mk[1]);
