@@ -13,7 +13,7 @@ import { OPENINGS } from './openings.js';
 import { LAST_GAMES, counts as findCounts } from './elo-find.js';
 import { trapById, trapOpen } from './traps-core.js';
 import { mateById, mateOpen } from './mates-core.js';
-import { wonIn } from './won-core.js';
+import { wonIn, savedIn } from './won-core.js';
 import { addDays, hasBegun } from './daily.js';
 import { COURSE, applyEvent, cleanState, landFor, newState, placeOfLesson, topicLock } from './school-core.js';
 import { BOTS } from './bots.js';
@@ -4269,27 +4269,27 @@ async function matesDone(request, env, user) {
   return json(await matesData(env, user));
 }
 
-// ------------------------------------------------------------ API: win the won game (/won-game)
+// ------------------------------------------------------------ API: win the won game (/won-game) and save the draw (/won-game?save, here &save=1)
 // How a player did with the position of a day: how many tries, on which one it was won, and the shortest win. A win is only
 // believed with its moves (won-core.js plays them again). `crowd` is how everybody did that day, without names.
-let wonGamesTable = false;
+const wonTables = new Set();
 async function wonGame(request, env, user) {
-  const day = new URL(request.url).searchParams.get('day'), week = Array.from({ length: 8 }, (_, i) => addDays(new Date().toISOString().slice(0, 10), i - 6)); // tomorrow too: it has begun in the east
+  const q = new URL(request.url).searchParams, day = q.get('day'), save = q.has('save'), table = save ? 'saved_draws' : 'won_games', week = Array.from({ length: 8 }, (_, i) => addDays(new Date().toISOString().slice(0, 10), i - 6)); // tomorrow too: it has begun in the east
   if (!hasBegun(day) || !week.includes(day)) return err('Bad date.');
-  if (!wonGamesTable) {
-    await env.DB.prepare('CREATE TABLE IF NOT EXISTS won_games (day TEXT NOT NULL, user_id INTEGER NOT NULL, tries INTEGER NOT NULL, won INTEGER NOT NULL, moves INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (day, user_id))').run();
-    wonGamesTable = true;
+  if (!wonTables.has(table)) {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS ${table} (day TEXT NOT NULL, user_id INTEGER NOT NULL, tries INTEGER NOT NULL, won INTEGER NOT NULL, moves INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (day, user_id))`).run();
+    wonTables.add(table);
   }
   if (request.method === 'POST') {
     const b = await readJson(request), tries = Math.min(999, Math.floor(b.tries)), line = Array.isArray(b.line) && b.line.length <= 600 && b.line.every(m => typeof m === 'string') ? b.line : [];
     if (!(tries >= 1)) return err('Bad tries.');
-    const moves = b.won >= 1 && line.length ? wonIn(day, line) : 0, won = moves ? Math.min(tries, Math.floor(b.won)) : 0;
-    await env.DB.prepare(`INSERT INTO won_games (day, user_id, tries, won, moves, t) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (day, user_id) DO UPDATE SET tries = MAX(tries, ?3),
+    const moves = b.won >= 1 && line.length ? (save ? savedIn : wonIn)(day, line) : 0, won = moves ? Math.min(tries, Math.floor(b.won)) : 0;
+    await env.DB.prepare(`INSERT INTO ${table} (day, user_id, tries, won, moves, t) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (day, user_id) DO UPDATE SET tries = MAX(tries, ?3),
       won = CASE WHEN won = 0 THEN ?4 WHEN ?4 = 0 THEN won ELSE MIN(won, ?4) END, moves = CASE WHEN moves = 0 THEN ?5 WHEN ?5 = 0 THEN moves ELSE MIN(moves, ?5) END`).bind(day, user.id, tries, won, moves, now()).run();
   }
   const [mine, all] = await env.DB.batch([
-    env.DB.prepare(`SELECT day, tries, won, moves FROM won_games WHERE day IN (${week.map(() => '?').join(', ')}) AND user_id = ?`).bind(...week, user.id),
-    env.DB.prepare('SELECT COUNT(*) AS players, COALESCE(SUM(won > 0), 0) AS won, COALESCE(SUM(won = 1), 0) AS first FROM won_games WHERE day = ?').bind(day),
+    env.DB.prepare(`SELECT day, tries, won, moves FROM ${table} WHERE day IN (${week.map(() => '?').join(', ')}) AND user_id = ?`).bind(...week, user.id),
+    env.DB.prepare(`SELECT COUNT(*) AS players, COALESCE(SUM(won > 0), 0) AS won, COALESCE(SUM(won = 1), 0) AS first FROM ${table} WHERE day = ?`).bind(day),
   ]);
   return json({ day, days: mine.results, crowd: all.results[0] });
 }

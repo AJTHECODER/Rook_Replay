@@ -11,7 +11,9 @@
 body { margin:0; font:17px/1.5 var(--body); }
 main { max-width:1000px; margin:0 auto; padding:24px 20px; } [hidden] { display:none !important; }
 h1 { font-size:clamp(28px, 4.4vw, 44px); margin:0; } h2 { font-size:22px; line-height:1.1; margin:0; } p { margin:0 0 12px; }
-.top { margin-bottom:18px; } .top p { margin:2px 0 0; font-size:18px; } .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+.top { margin-bottom:18px; display:flex; flex-wrap:wrap; gap:12px 24px; align-items:end; justify-content:space-between; }
+.pick { display:flex; gap:4px; padding:4px; border-radius:8px; background:var(--panel); } .pick a { font:800 16px/1.2 var(--head); color:var(--muted); text-decoration:none; padding:11px 16px; border-radius:6px; } .pick a:hover { color:var(--text); } .pick [aria-current] { background:var(--panel2); color:var(--text); box-shadow:inset 0 0 0 2px var(--accent); }
+ .top p { margin:2px 0 0; font-size:18px; } .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
 .play { display:grid; grid-template-columns:minmax(0, 540px) minmax(0, 1fr); gap:24px; align-items:start; } .mid { position:relative; width:100%; max-width:calc(100vh - 190px); min-width:min(100%, 280px); margin:0 auto; }
 #day { font:400 24px/1.2 var(--head); } #st { display:block; font-weight:800; min-height:26px; margin:2px 0 12px; } #st.good { color:var(--good); } #st.bad { color:var(--bad); }
 #say { min-height:112px; font-size:18px; } #crowd { font-size:16px; margin:16px 0 0; }
@@ -34,13 +36,16 @@ button.primary, .btn.primary { font-size:19px; padding:12px 26px; } button:disab
 .arr { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 @media (max-width:760px) {
   main { padding:12px; } .top { margin-bottom:10px; } .top p { font-size:16px; } .play { grid-template-columns:minmax(0, 1fr); gap:14px; } .mid { max-width:none; }
-  .panel { padding:16px; } #say { min-height:0; font-size:17px; } #st { margin-bottom:8px; }
+  .pick { width:100%; } .pick a { flex:1; text-align:center; } .panel { padding:16px; } #say { min-height:0; font-size:17px; } #st { margin-bottom:8px; }
 }
 </style>
 </head>
 <body>
 <main>
-  <div class="top"><h1>Win the won game</h1><p class="muted">A new one every day. Can you finish it?</p></div>
+  <div class="top">
+    <div><h1 id="name">Win the won game</h1><p id="sub" class="muted">A new one every day. Can you finish it?</p></div>
+    <nav class="pick" aria-label="Which one"><a id="go-win" href="/won-game">Win the game</a><a id="go-save" href="/won-game?save">Save the draw</a></nav>
+  </div>
   <div class="play">
     <div class="mid"><div id="board"></div><div id="promo" hidden></div></div>
     <section class="panel">

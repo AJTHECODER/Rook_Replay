@@ -207,3 +207,5 @@ CREATE TABLE IF NOT EXISTS mates_done (user_id INTEGER NOT NULL, mate TEXT NOT N
 
 -- Win the won game: how each player did with the position of a day. won: on which try, 0 for not yet (also created automatically by the Worker).
 CREATE TABLE IF NOT EXISTS won_games (day TEXT NOT NULL, user_id INTEGER NOT NULL, tries INTEGER NOT NULL, won INTEGER NOT NULL, moves INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (day, user_id));
+-- Save the draw, on the same page: the same, for its positions. won: on which try it was saved (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS saved_draws (day TEXT NOT NULL, user_id INTEGER NOT NULL, tries INTEGER NOT NULL, won INTEGER NOT NULL, moves INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (day, user_id));
