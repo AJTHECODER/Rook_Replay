@@ -118,3 +118,16 @@ for (const width of [360, 390, 905]) test(`the menu bar fits a ${width} px wide 
   await expect(page.locator('#board')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 });
+
+test('the browser tab, the installed app and an iPhone get the icons at an address that changes with the picture', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/analysis');
+  const manifest = await (await page.request.get('/manifest.webmanifest')).json();
+  const icons = [...manifest.icons, ...manifest.shortcuts.flatMap(s => s.icons)].map(i => i.src);
+  for (const rel of ['icon', 'apple-touch-icon']) icons.push(await page.locator(`link[rel="${rel}"]`).getAttribute('href'));
+  for (const src of new Set(icons)) {
+    expect(src).toMatch(/^\/icons\/[\w-]+\.png\?v=[0-9a-f]{8}$/);
+    const answer = await page.request.get(src);
+    expect([answer.status(), answer.headers()['content-type']], src).toEqual([200, 'image/png']);
+  }
+});

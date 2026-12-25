@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1d0e15">
 <title>CheckBlitz</title>
-<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<link rel="icon" href="/icons/favicon-32.png?v=5deb8b7e" type="image/png">
 <style>
 /* What players and guests see when they open the site. New visitors get the same choice at the top of welcome.html. */
 body { margin:0; font:16px/1.5 var(--body); }
@@ -120,7 +120,7 @@ body { margin:0; font:16px/1.5 var(--body); }
 }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=5deb8b7e">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CheckBlitz">
@@ -166,7 +166,7 @@ body { margin:0; font:16px/1.5 var(--body); }
     var el = document.getElementById('install-sheet');
     if (!el) {
       el = document.createElement('dialog'); el.id = 'install-sheet'; el.setAttribute('aria-label', 'Install CheckBlitz'); // a dialog closes with Escape and keeps the keyboard inside it
-      el.innerHTML = '<div class="box"><h3><img src="/icons/icon-192.png" alt="">Install CheckBlitz</h3>' +
+      el.innerHTML = '<div class="box"><h3><img src="/icons/icon-192.png?v=5deb8b7e" alt="">Install CheckBlitz</h3>' +
         '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
         steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
       el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.close(); });
@@ -589,7 +589,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
     <a class="nv-brand" href="/" aria-label="CheckBlitz"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="7" fill="#dba85a"/><path d="M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z" fill="#24121a"/></svg><span>CheckBlitz</span></a>
-    <div class="nv-switch"><a href="/learning" data-to="school">Training</a><a href="/playing" data-to="play">Just play</a><a href="/other" data-to="other">Other</a></div>
+    <div class="nv-switch" hidden><a href="/learning" data-to="school">Training</a><a href="/playing" data-to="play">Just play</a><a href="/other" data-to="other">Other</a></div>
     <div class="nv-right">
       <div id="cb-music" hidden>
 <button id="music-btn" type="button" aria-label="Music" title="Music" aria-pressed="false" aria-expanded="false" aria-controls="music-panel"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8.2 8.2 0 0 1 0 11.6"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
@@ -953,6 +953,9 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   } catch (e) {}
   fetch('/api/quests?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' }).then(function (r) { return r.json(); })
     .then(function (q) { if (q.chests && q.chests.length) document.getElementById('quest-chest').hidden = false; }).catch(function () {});
+  // An app or a tab can stay open for days. Coming back to it after half an hour loads the screen again, so it is never an old one.
+  var opened = Date.now();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && navigator.onLine && Date.now() - opened > 18e5) location.reload(); });
 })();
 </script>
 </body>
