@@ -15,7 +15,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 .cb-lang-about { font-size:15px !important; }
 /* The three sides are long words for a phone's menu bar in Tamil, Italian and German. */
 @media (max-width:430px) { html:is([lang="de"], [lang="it"]) #cb-nav .nv-switch a { padding:6px 5px; font-size:13px; } }
-@media (max-width:389px) { html[lang="it"] #cb-nav .nv-switch a { padding:6px 4px; font-size:12px; } }
+@media (max-width:389px) { html[lang="ta"] #cb-nav .nv-switch a { padding:6px 5px; } html[lang="it"] #cb-nav .nv-switch a { padding:6px 4px; font-size:12px; } }
 @media (max-width:350px) { html[lang="de"] #cb-nav .nv-switch a { padding:6px 2px; font-size:12px; } html[lang="it"] #cb-nav .nv-switch a { padding:6px 1px; font-size:11px; } }
 @media (max-width:430px) { html[lang="ta"] #cb-nav .nv-switch a { font-size:12px; } }
 @media (max-width:350px) { html[lang="ta"] #cb-nav .nv-switch a { padding:6px 1px; font-size:10.5px; } }
