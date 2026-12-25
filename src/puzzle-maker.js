@@ -1,5 +1,5 @@
 // The puzzle maker (/puzzle-maker): put pieces on the board, or take a position from one of your games; Stockfish checks
-// that there is one clear answer (src/puzzle-check.js); then the puzzle gets a link to send (src/player-puzzles.js).
+// that the goal you chose is possible, with one clear answer (src/puzzle-check.js); then the puzzle gets a link to send (src/player-puzzles.js).
 import { Chess, normalizeMove } from 'chessops/chess';
 import { makeFen, parseFen } from 'chessops/fen';
 import { SquareSet } from 'chessops/squareSet';
@@ -14,7 +14,8 @@ import { browserEngine } from './puzzle-engine.js';
 const $ = id => document.getElementById(id), panel = $('panel'), el = $('board'), KEY = 'cb-puzzle-draft';
 const KINGS = '4k3/8/8/8/8/8/8/4K3 w - - 0 1', LETTER = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
 // exact: the position's whole text when it came from a game, until a piece is moved (it knows about castling and en passant).
-const S = { board: null, turn: 'white', exact: null, tool: 'wQ', title: '', result: null, editing: false, from: '' }; // from: the game an automatic puzzle was found in
+const S = { board: null, turn: 'white', goal: 'mate', exact: null, tool: 'wQ', title: '', result: null, editing: false, from: '' }; // from: the game an automatic puzzle was found in
+const GOALS = { material: 'win material', mate: 'checkmate', stalemate: 'stalemate' };
 const bd = Board(el, { onMove() {} }); // it only shows the pieces; the pointer events below do the editing
 let member = false;
 
@@ -37,7 +38,7 @@ function load(fen) {
   const r = parseFen(fen); if (r.isErr) return false;
   S.board = r.value.board.clone(); S.turn = r.value.turn; S.exact = fen; return true;
 }
-const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ fen: fenNow(), title: S.title, result: S.result, from: S.from })); } catch (e) {} };
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ fen: fenNow(), goal: S.goal, title: S.title, result: S.result, from: S.from })); } catch (e) {} };
 const draw = (arrows = []) => { bd.set({ board: S.board, turn: S.turn }, S.turn === 'black'); bd.arrows(arrows); };
 const editing = on => { S.editing = on; el.classList.toggle('fixed', !on); };
 function changed() { S.exact = null; S.result = null; S.from = ''; keep(); draw(); }
@@ -97,12 +98,18 @@ function editScreen() {
     <div class="tools"><button type="button" data-tool="x">Remove</button><button type="button" data-a="clear">Start again</button></div>
     <p class="muted small">Pick a piece, then tap the board. You can also drag pieces.</p>
     <p class="say bad" id="say" role="status"></p>
-    <div class="turn" role="group" aria-label="Who plays first">${['white', 'black'].map(c => `<button type="button" data-turn="${c}">${c === 'white' ? 'White' : 'Black'} plays first</button>`).join('')}</div>
+    <h3>The goal</h3>
+    <div class="turn" role="group" aria-label="Who has to do it">${['white', 'black'].map(c => `<button type="button" data-turn="${c}">${c === 'white' ? 'White' : 'Black'} to…</button>`).join('')}</div>
+    <div class="turn" role="group" aria-label="What they have to do">${Object.entries(GOALS).map(([k, t]) => `<button type="button" data-goal="${k}">${t}</button>`).join('')}</div>
+    <p class="muted small" id="goal"></p>
     <div class="row"><button type="button" class="primary" data-a="check">Check my puzzle</button><button type="button" data-a="games">Use one of my games</button></div>`;
   marks();
 }
 function marks() {
   for (const b of panel.querySelectorAll('[data-tool]')) { const on = b.dataset.tool === S.tool; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  for (const b of panel.querySelectorAll('[data-goal]')) { const on = b.dataset.goal === S.goal; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  const who = S.turn === 'white' ? 'White' : 'Black';
+  if ($('goal')) $('goal').textContent = `${who} plays first and has to ${{ mate: 'give checkmate', material: 'win a piece or a pawn', stalemate: 'reach a stalemate, so the game is a draw' }[S.goal]}.`;
   for (const b of panel.querySelectorAll('[data-turn]')) { const on = b.dataset.turn === S.turn; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
 }
 panel.addEventListener('pointerdown', e => {
@@ -123,7 +130,7 @@ async function check() {
   const step = text => { if (my === run) $('step').textContent = text; };
   await new Promise(r => setTimeout(r, 60));
   try {
-    const r = await checkPuzzle(fen, async (f, o) => { if (my !== run) throw new Error('stopped'); return engine.ask(f, o); }, step);
+    const r = await checkPuzzle(fen, async (f, o) => { if (my !== run) throw new Error('stopped'); return engine.ask(f, o); }, step, S.goal);
     if (my !== run) return;
     if (r.ok) { S.result = r; keep(); goodScreen(); } else problem(r.problem, r.tip, r.arrows);
   } catch (e) { if (my === run) problem('The checker didn’t work this time.', 'Check your internet connection and try again.', []); }
@@ -153,14 +160,14 @@ async function auto() {
       if (my !== run) return;
       if (!r) continue;
       try { localStorage.setItem(SEEN, JSON.stringify([...seen, keyOf(r.fen)].slice(-200))); } catch (e) {}
-      load(r.fen); S.result = r; S.from = g.from; S.title = ''; keep(); goodScreen(); return;
+      load(r.fen); S.result = r; S.goal = r.goal === 'mate' ? 'mate' : 'material'; S.from = g.from; S.title = ''; keep(); goodScreen(); return;
     }
     problem('No good moment turned up this time.', 'Try again, or put the pieces on the board yourself.', []);
   } catch (e) { if (my === run) problem('The puzzle finder didn’t work this time.', 'Check your internet connection and try again.', []); }
 }
 function problem(text, tip, arrows) {
   editing(false); draw(arrows);
-  panel.innerHTML = `<h2>Not a puzzle yet</h2><p>${esc(text)}</p>${tip ? `<p class="muted">${esc(tip)}</p>` : ''}<button type="button" class="primary" data-a="edit">Change the board</button>`;
+  panel.innerHTML = `<h2>Not a puzzle yet</h2><p>${esc(text)}</p>${tip ? `<p class="muted">${esc(tip)}</p>` : ''}<button type="button" class="primary" data-a="edit">Change the board or the goal</button>`;
 }
 
 // ---------------------------------------------------------------- screen 3: it works, give it a name
@@ -243,6 +250,7 @@ panel.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.tool) { S.tool = b.dataset.tool; marks(); }
   else if (b.dataset.turn) { if (S.turn !== b.dataset.turn) { S.turn = b.dataset.turn; changed(); marks(); } }
+  else if (b.dataset.goal) { S.goal = b.dataset.goal; S.result = null; keep(); marks(); }
   else if (b.dataset.game) pickScreen(b.dataset.game);
   else if (b.dataset.a === 'check') check();
   else if (b.dataset.a === 'auto') auto();
@@ -256,7 +264,7 @@ panel.addEventListener('click', e => {
   try { await api('/api/player-puzzles'); member = true; } catch (e) { member = e.status !== 401 && member; }
   let d = null; try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
   if (!d || typeof d.fen !== 'string' || !load(d.fen) || S.board.white.intersect(S.board.king).size() !== 1 || S.board.black.intersect(S.board.king).size() !== 1) { load(KINGS); S.exact = null; d = null; }
-  if (d) { S.title = String(d.title || '').slice(0, 50); S.result = d.result && d.result.ok ? d.result : null; S.from = S.result ? String(d.from || '').slice(0, 120) : ''; }
+  if (d) { if (Object.hasOwn(GOALS, d.goal)) S.goal = d.goal; S.title = String(d.title || '').slice(0, 50); S.result = d.result && d.result.ok ? d.result : null; S.from = S.result ? String(d.from || '').slice(0, 120) : ''; }
   if (S.result) goodScreen(); else editScreen();
   mine();
 })();

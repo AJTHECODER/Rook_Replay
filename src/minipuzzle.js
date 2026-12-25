@@ -40,6 +40,7 @@ export function mountPuzzle(el, pz, opts = {}) {
   const pos = Chess.fromSetup(parseFen(pz.fen).unwrap()).unwrap();
   // opts.solverFirst: the solver moves first (puzzles made from a position, like the video puzzles).
   // opts.alts: { index: [uci, ...] } other moves that also solve the puzzle at that point.
+  // opts.goal: 'stalemate' when the puzzle asks for a stalemate: then any stalemate counts as correct, and a checkmate doesn't.
   // opts.drag: pieces can be dragged too (touching the board then moves pieces instead of scrolling the page).
   const S = { pos, idx: 0, color: opts.solverFirst ? pos.turn : opposite(pos.turn), sel: null, last: null, wrong: null, hint: null, done: false, failed: false, busy: !opts.solverFirst };
   const flip = S.color === 'black';
@@ -83,11 +84,11 @@ export function mountPuzzle(el, pz, opts = {}) {
     if (!S.pos.isLegal(m)) return false;
     const after = S.pos.clone(); after.play(m);
     const uci = u => makeUci(normalizeMove(S.pos, u)), mine = uci(m);
-    const best = mine === uci(expected) || after.isCheckmate();
+    const best = mine === uci(expected) || (opts.goal === 'stalemate' ? after.isStalemate() : after.isCheckmate());
     const alt = !best && ((opts.alts && opts.alts[S.idx]) || []).some(u => uci(parseUci(u)) === mine);
     if (best || alt) {
       play(m); S.idx = alt ? pz.moves.length : S.idx + 1; S.viaAlt = alt; S.sel = null; S.hint = null; render();
-      if (S.idx >= pz.moves.length || S.pos.isCheckmate()) { status(S.failed ? 'Solved, with help.' : 'Correct! Puzzle solved.', 'good'); finish(); }
+      if (S.idx >= pz.moves.length || S.pos.isCheckmate() || S.pos.isStalemate()) { status(S.failed ? 'Solved, with help.' : 'Correct! Puzzle solved.', 'good'); finish(); }
       else { status('Good move! Keep going…', 'good'); opponent(); }
     } else {
       S.failed = true; S.wrong = to; S.sel = null; render();
