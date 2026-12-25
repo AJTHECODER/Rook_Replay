@@ -6272,7 +6272,7 @@ var DAY8 = 864e5;
 var IST2 = 5.5 * 36e5;
 var indiaDay = (t) => new Date(t + IST2).toISOString().slice(0, 10);
 var COUNTS_TABLE = "CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))";
-var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "guest-won-game", "guest-friend", "watch", "sprint", "survival", "gif", "two-players", "win-picture", "year-picture", "first-puzzle-open", "first-puzzle"];
+var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "guest-won-game", "guest-friend", "watch", "sprint", "survival", "gif", "two-players", "win-picture", "year-picture", "first-puzzle-open", "first-puzzle", "fix-game-open", "fix-game"];
 async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -6310,6 +6310,7 @@ var FEATURES = [
   { name: "Puzzles", pages: ["/puzzles"], table: "puzzle_attempts", t: "created_at", done: "puzzle", guests: "guest-puzzle" },
   { name: "Daily puzzle", pages: [], table: "daily_puzzle", t: "t", done: "solved", plural: "solved", guests: "guest-daily" },
   { name: "Win the won game", pages: ["/won-game"], table: "won_games", t: "t", where: "won > 0", done: "game won", plural: "games won", guests: "guest-won-game" },
+  { name: "Fix my game", pages: [], tried: "fix-game-open", everyone: "fix-game", done: "game won", plural: "games won" },
   { name: "Puzzle Sprint", pages: [], everyone: "sprint", done: "run" },
   { name: "Puzzle Survival", pages: [], everyone: "survival", done: "run" },
   { name: "Puzzle battles", pages: [], table: "puzzle_battles", t: "created_at", user: "creator_id", done: "battle" },

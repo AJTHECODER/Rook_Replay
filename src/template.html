@@ -219,6 +219,7 @@ details.fold[open] > summary { margin-bottom:10px; }
 .mini-av svg { width:22px; height:22px; vertical-align:-6px; border-radius:50%; }
 .bot-card .bot-av svg { width:44px; height:44px; display:block; } .bot-card a { color:var(--accent); }
 .ladder-note { background:var(--panel); border-left:3px solid var(--warn-line); border-radius:8px; padding:8px 12px; margin:0 0 8px; font-size:14px; } .ladder-note a { color:var(--accent); font-weight:700; margin-left:4px; }
+#fix-note button { margin-left:6px; } #rv-fix { margin-top:8px; } #rv-fix button { display:block; margin-top:8px; width:100%; }
 .ladder-note.win { border-left-color:var(--accent); background:var(--good-bg); }
 .ladder-note.story { display:flex; align-items:center; gap:12px; line-height:1.35; } .ladder-note.story > svg { flex:none; } .ladder-note.story .then a { margin:0 14px 0 0; }
 .mini-av.boss svg { width:24px; height:24px; border-radius:0; } .bot-card .mini-av.boss svg { width:44px; height:44px; }
@@ -232,6 +233,7 @@ details.fold[open] > summary { margin-bottom:10px; }
     <div class="status" id="status">Loading…</div>
     <div class="goal" id="goal" hidden></div>
     <div class="ladder-note" id="ladder-note" hidden></div>
+    <div class="ladder-note" id="fix-note" hidden></div>
     <div class="ladder-note" id="other-game" hidden>You have another game that isn’t finished. <button id="other-go">Go on with it</button> <button id="other-no">Forget it</button></div>
     <button id="stop-book" hidden title="End the book line and play on against Stockfish">⏹ Stop book moves</button>
     <div class="coach-talk" id="coach-talk" hidden><div class="ct-av" id="ct-av"></div><div class="ct-bub"><div class="ct-name"><span id="ct-name"></span><a href="/coach">Edit coach</a></div><div class="ct-rates" id="ct-rates" hidden><span class="ct-rate" id="ct-rate" hidden></span><span class="ct-rate" id="ct-rate-bot" hidden></span></div><div class="ct-say" id="ct-say"></div></div></div>
@@ -243,6 +245,7 @@ details.fold[open] > summary { margin-bottom:10px; }
       <button id="hint">Hint</button>
       <button id="coach-btn" title="The coach warns you before big mistakes (games with the coach on are unrated)">🎓 Coach</button>
       <button id="resign">Resign</button>
+      <button id="fix-btn" class="primary" hidden>🛠 Fix my game</button>
       <button id="review-btn" class="primary" hidden>Review game</button>
       <button id="win-btn" hidden>📸 Share this win</button>
       <button id="flip">Flip board</button>
@@ -284,6 +287,7 @@ details.fold[open] > summary { margin-bottom:10px; }
     <section class="card" id="review-wrap" hidden>
       <h2>Game review</h2>
       <div id="rv-name" hidden><b id="rv-name-text"></b><button id="rv-rename" type="button" class="link"></button></div>
+      <div class="ladder-note" id="rv-fix" hidden></div>
       <div id="rv-progress-wrap"><div class="muted" id="rv-progress-text">Analysing…</div><div class="progress"><i id="rv-progress"></i></div></div>
       <div class="rv" id="rv-summary" hidden>
         <div class="rv-acc"><div><b id="rv-acc-you">–</b><span id="rv-acc-you-l">Your accuracy</span></div><div><b id="rv-acc-sf">–</b><span id="rv-acc-sf-l">Stockfish accuracy</span></div></div>
