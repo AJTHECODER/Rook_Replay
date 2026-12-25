@@ -26,6 +26,7 @@ import { closeSeasons, clubPoints, ensureLeagueTables, leagueOf, leaguePage } fr
 import { PUZZLE_ID, ensurePlayerPuzzles, playerPuzzles } from './player-puzzles.js';
 import { BURST, BURST_TIME, IN_A_GAME, PAUSE, REACTIONS } from './reactions.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
+import { b64u, encryptPush, goodKeys } from './web-push.js';
 import { nameProblem, roomTextProblem, tourNameProblem } from './text-check.js';
 import { usualStart } from './brilliant-count.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
@@ -1243,10 +1244,10 @@ async function challengeApi(env, user) {
     leaderboard: plan.pro ? board.slice(0, 25) : null,
   });
 }
-// ------------------------------------------------------------ daily puzzle reminders (web push)
-// People can switch on a daily "your puzzle is ready" notification. Pushes carry no data, so only a signed
-// VAPID header is needed. The VAPID key pair is made once and kept in the database (nothing to configure).
-const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+// ------------------------------------------------------------ notifications (web push)
+// People can switch on two kinds, each by itself: a daily "your puzzle is ready" (push_subs), and "it's your move" in games
+// against friends (turn_alerts, further down). A browser has one address for both. The key pair that signs them (VAPID) is
+// made once and kept in the database (nothing to configure).
 let pushTables = false;
 async function ensurePushTables(env) {
   if (pushTables) return;
@@ -1268,13 +1269,39 @@ async function vapidKeys(env) {
   }
   return k;
 }
-// Reminders are sent by the browser makers' own servers (Chrome and Samsung, Firefox, Safari, Edge). Any other address isn't a browser's.
+// Notifications are sent by the browser makers' own servers (Chrome and Samsung, Firefox, Safari, Edge). Any other address
+// isn't a browser's. TEST_PUSH is only set by the automatic tests, which stand in for such a server.
 const PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|(.+\.)?push\.services\.mozilla\.com|(.+\.)?push\.apple\.com|(.+\.)?notify\.windows\.com)$/;
-function pushHost(endpoint) { try { const u = new URL(endpoint); return u.protocol === 'https:' && !u.port && !u.username && PUSH_HOSTS.test(u.hostname); } catch (e) { return false; } }
+function pushHost(env, endpoint) {
+  if (env.TEST_PUSH && endpoint.startsWith(env.TEST_PUSH)) return true;
+  try { const u = new URL(endpoint); return u.protocol === 'https:' && !u.port && !u.username && PUSH_HOSTS.test(u.hostname); } catch (e) { return false; }
+}
+const goodEndpoint = (env, ep) => /^https?:\/\/[^\s]{10,1000}$/.test(ep) && pushHost(env, ep);
+// This site's signature for one push service, good for 12 hours. Apple asks not to make a new one more than once an hour.
+const pushSigned = new Map();
+async function pushSignature(env, aud) {
+  const t = Math.floor(now() / 1000), k = await vapidKeys(env), had = pushSigned.get(aud);
+  if (had && had.key === k.public_key && had.until > t + 3600) return had.header;
+  const key = await crypto.subtle.importKey('jwk', JSON.parse(k.private_jwk), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const part = o => b64u(new TextEncoder().encode(JSON.stringify(o))), until = t + 12 * 3600;
+  const said = part({ typ: 'JWT', alg: 'ES256' }) + '.' + part({ aud, exp: until, sub: 'https://checkblitz.com' });
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(said));
+  const header = `vapid t=${said}.${b64u(sig)}, k=${k.public_key}`;
+  pushSigned.set(aud, { key: k.public_key, until, header });
+  return header;
+}
+// Returns the push service's answer: 2xx is sent, 404 and 410 mean the address is gone, 0 is no answer.
+async function sendPush(env, endpoint, headers, body) {
+  try {
+    const Authorization = await pushSignature(env, new URL(endpoint).origin);
+    const r = await fetch(endpoint, { method: 'POST', headers: { ...headers, Authorization, ...(body ? { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream' } : { 'Content-Length': '0' }) }, body, signal: AbortSignal.timeout(5000) });
+    return r.status;
+  } catch (e) { return 0; }
+}
 async function pushSubscribe(request, env, user) {
   const b = await readJson(request);
   const ep = String(b.endpoint || '');
-  if (!/^https:\/\/[^\s]{10,1000}$/.test(ep) || !pushHost(ep)) return err('Daily reminders don’t work in this browser. Please try Chrome, Firefox, Edge or Safari.');
+  if (!goodEndpoint(env, ep)) return err('Daily reminders don’t work in this browser. Please try Chrome, Firefox, Edge or Safari.');
   // A day's tries from one network, for a whole school's worth of browsers.
   const [n] = await countTry(env, ['p:' + await shortHash('push:' + networkOf(request))], now(), DAY);
   if (n > 100) return err('Too many reminders were switched on from your network today. Please try again tomorrow.', 429);
@@ -1291,30 +1318,109 @@ async function pushUnsubscribe(request, env) {
 }
 // Send today's reminder to people who haven't had it yet (at most 40 per run, to stay inside Cloudflare's limits).
 async function sendDailyReminders(env) {
-  const k = await vapidKeys(env);
-  const key = await crypto.subtle.importKey('jwk', JSON.parse(k.private_jwk), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  await ensurePushTables(env);
   const today = dayKey();
   const { results } = await env.DB.prepare('SELECT endpoint FROM push_subs WHERE last_sent IS NULL OR last_sent < ? ORDER BY created_at LIMIT 40').bind(today).all();
-  const jwts = new Map();
   let sent = 0, gone = 0;
   for (const { endpoint } of results) {
-    if (!pushHost(endpoint)) { await env.DB.prepare('UPDATE push_subs SET last_sent = ? WHERE endpoint = ?').bind(today, endpoint).run(); continue; } // saved before addresses were checked: passed over
-    const aud = new URL(endpoint).origin;
-    if (!jwts.has(aud)) {
-      const head = b64u(new TextEncoder().encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
-      const body = b64u(new TextEncoder().encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'https://checkblitz.com' })));
-      const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(head + '.' + body));
-      jwts.set(aud, `${head}.${body}.${b64u(sig)}`);
-    }
-    let status = 0;
-    try {
-      const r = await fetch(endpoint, { method: 'POST', headers: { TTL: '43200', Urgency: 'normal', 'Content-Length': '0', Authorization: `vapid t=${jwts.get(aud)}, k=${k.public_key}` } });
-      status = r.status;
-    } catch (e) { status = 0; }
+    if (!pushHost(env, endpoint)) { await env.DB.prepare('UPDATE push_subs SET last_sent = ? WHERE endpoint = ?').bind(today, endpoint).run(); continue; } // saved before addresses were checked: passed over
+    const status = await sendPush(env, endpoint, { TTL: '43200', Urgency: 'normal' });
     if (status === 404 || status === 410) { await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(endpoint).run(); gone++; }
     else { await env.DB.prepare('UPDATE push_subs SET last_sent = ? WHERE endpoint = ?').bind(today, endpoint).run(); if (status >= 200 && status < 300) sent++; }
   }
   return { sent, gone, tried: results.length };
+}
+// ------------------------------------------------------------ "It's your move" (web push)
+// A player can ask for a notification when a friend has moved, on each phone or computer by itself. What it says is only
+// that it is their move: no name, no move and no position, because it can show on a locked screen.
+// None is sent while they are looking at the game on any device (the page says so every few seconds, see play.js), and
+// one waits ALERT_WAIT first: in a fast game they have answered by then. A device that is logged out gets none.
+// ALERT_WAIT is longer than SEEN_FOR, so someone whose phone died with the game open is told too. Both fit in the 30
+// seconds Cloudflare allows after an answer.
+const ALERT_WAIT = 18000, SEEN_FOR = 16000, ALERT_DEVICES = 10, ALERT_GAMES_AN_HOUR = 10, ALERT_CLOCK_GAP = 60000;
+let turnTables = false;
+async function ensureTurnTables(env) {
+  if (turnTables) return;
+  await env.DB.batch([
+    // session: the login it was switched on with. seen_game and seen_at: the game this player last had open, and when.
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS turn_alerts (endpoint TEXT PRIMARY KEY, user_id INTEGER NOT NULL, session TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL, seen_game TEXT, seen_at INTEGER NOT NULL DEFAULT 0)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_turn_alerts_user ON turn_alerts(user_id)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS turn_sent (user_id INTEGER NOT NULL, game_id TEXT NOT NULL, ply INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, game_id))'),
+  ]);
+  turnTables = true;
+}
+const sessionOf = request => sha256(getCookie(request, SESSION_COOKIE) || '');
+async function turnAlertsOn(request, env, user) {
+  const b = await readJson(request), ep = String(b.endpoint || ''), { p256dh, auth } = b.keys || {};
+  if (!goodEndpoint(env, ep) || !goodKeys(String(p256dh || ''), String(auth || ''))) return err('Alerts don’t work in this browser. Please try Chrome, Firefox, Edge or Safari.');
+  const [n] = await countTry(env, ['p:' + await shortHash('push:' + networkOf(request))], now(), DAY);
+  if (n > 100) return err('Alerts were switched on too often from your network today. Please try again tomorrow.', 429);
+  await ensureTurnTables(env);
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO turn_alerts (endpoint, user_id, session, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, session = excluded.session, p256dh = excluded.p256dh, auth = excluded.auth, created_at = excluded.created_at, seen_at = 0`).bind(ep, user.id, await sessionOf(request), p256dh, auth, now()),
+    env.DB.prepare('DELETE FROM turn_alerts WHERE user_id = ?1 AND endpoint NOT IN (SELECT endpoint FROM turn_alerts WHERE user_id = ?1 ORDER BY created_at DESC LIMIT ?2)').bind(user.id, ALERT_DEVICES),
+  ]);
+  return json({ ok: true });
+}
+async function turnAlertsOff(request, env) {
+  const ep = String((await readJson(request)).endpoint || '');
+  await ensureTurnTables(env);
+  await env.DB.prepare('DELETE FROM turn_alerts WHERE endpoint = ?').bind(ep).run();
+  return json({ ok: true });
+}
+// Which notifications this browser gets. A player who logged out and in again gets their alerts back here.
+async function pushState(request, env, user) {
+  const ep = String((await readJson(request)).endpoint || '');
+  await ensurePushTables(env); await ensureTurnTables(env);
+  const daily = await env.DB.prepare('SELECT 1 FROM push_subs WHERE endpoint = ?').bind(ep).first();
+  const turn = user && await env.DB.prepare('SELECT session FROM turn_alerts WHERE endpoint = ? AND user_id = ?').bind(ep, user.id).first();
+  if (turn) { const s = await sessionOf(request); if (turn.session !== s) await env.DB.prepare('UPDATE turn_alerts SET session = ? WHERE endpoint = ?').bind(s, ep).run(); }
+  return json({ daily: !!daily, turns: !!turn });
+}
+// The page is showing this game, or (away) no longer is.
+async function gameSeen(env, user, id, away) {
+  await ensureTurnTables(env);
+  if (away) await env.DB.prepare('UPDATE turn_alerts SET seen_at = 0 WHERE user_id = ? AND seen_game = ?').bind(user.id, id).run();
+  else await env.DB.prepare('UPDATE turn_alerts SET seen_game = ?, seen_at = ? WHERE user_id = ?').bind(id, now(), user.id).run();
+}
+// Runs after a move, or after a friend joined, when that has been answered. actorId: whoever did it (none for a guest).
+async function turnAlert(env, id, actorId, wait = ALERT_WAIT) {
+  await ensureTurnTables(env);
+  const plies = g => (g.moves ? g.moves.split(' ').length : 0);
+  const g = await onlineLoad(env, id);
+  if (!g || g.status !== 'active') return;
+  const [to, other] = plies(g) % 2 ? [g.black_id, g.white_id] : [g.white_id, g.black_id];
+  if (!to || isGuestId(to) || to === actorId) return;
+  const devices = async () => (await env.DB.prepare('SELECT a.* FROM turn_alerts a JOIN sessions s ON s.token_hash = a.session AND s.user_id = a.user_id AND s.expires_at > ? WHERE a.user_id = ?').bind(now(), to).all()).results;
+  if (!(await devices()).length || await hasBlocked(env, to, other)) return;
+  await new Promise(ok => setTimeout(ok, wait));
+  const [g2, list] = await Promise.all([onlineLoad(env, id), devices()]), t = now();
+  if (!g2 || g2.status !== 'active' || plies(g2) !== plies(g)) return; // answered, or over
+  if (!list.length || list.some(d => d.seen_game === id && d.seen_at > t - SEEN_FOR)) return;
+  const c = clocksNow(g2, t), left = g2.base_ms && g2.turn_since ? c[c.turn] : DAY;
+  if (left < 5000) return;
+  const hour = await env.DB.prepare('SELECT COUNT(*) AS n FROM turn_sent WHERE user_id = ? AND t > ? AND game_id != ?').bind(to, t - 3600000, id).first();
+  if (hour.n >= ALERT_GAMES_AN_HOUR) return;
+  // One for each move, and in a game with a clock at most one a minute.
+  const mine = await env.DB.prepare(`INSERT INTO turn_sent (user_id, game_id, ply, t) VALUES (?1, ?2, ?3, ?4)
+    ON CONFLICT (user_id, game_id) DO UPDATE SET ply = excluded.ply, t = excluded.t WHERE ply != excluded.ply AND t <= ?5`).bind(to, id, plies(g), t, g.base_ms ? t - ALERT_CLOCK_GAP : t).run();
+  if (!mine.meta.changes) return;
+  const message = JSON.stringify({ kind: 'turn', game: id, start: !plies(g) });
+  await Promise.all(list.map(async d => {
+    // Topic: a newer one for the same game takes the place of one that hasn't been delivered yet.
+    const status = await sendPush(env, d.endpoint, { TTL: String(Math.ceil(left / 1000)), Urgency: 'high', Topic: id }, await encryptPush(message, d.p256dh, d.auth));
+    if (status === 404 || status === 410) await env.DB.prepare('DELETE FROM turn_alerts WHERE endpoint = ?').bind(d.endpoint).run();
+    else if (status < 200 || status > 299) await logError(env, 'server', 'turn alert', `The push service answered ${status}`, new URL(d.endpoint).hostname);
+  }));
+}
+// Forgets which games were alerted about, and devices whose login ended over 90 days ago for good.
+async function turnCleanup(env) {
+  await ensureTurnTables(env);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM turn_sent WHERE t < ?').bind(now() - 7 * DAY),
+    env.DB.prepare('DELETE FROM turn_alerts WHERE created_at < ? AND session NOT IN (SELECT token_hash FROM sessions)').bind(now() - 90 * DAY),
+  ]);
 }
 // ------------------------------------------------------------ public leaderboards (one page, everyone can see it)
 // Admins and disabled accounts are left out. ⭐ marks Pro players.
@@ -2364,6 +2470,7 @@ async function onlineAction(request, env, user, id, action) {
     const mine = user.id === g.white_id ? 'white' : user.id === g.black_id ? 'black' : null;
     if (!mine && g.status !== 'waiting') return watchGame(env, g, user, v);
     if (arenaNoShow(g, now()) && await cancelNoShow(env, id)) g = await onlineLoad(env, id);
+    if (mine && sp.get('s')) await gameSeen(env, user, id); // the page is being looked at
     const watch = mine && g.status === 'active' && sp.get('w') ? { watch: await watchInfo(env, g, mine) } : {}; // the page asks now and then
     if (v === g.ver && cn === (g.chat_n || 0) && !(g.status === 'active' && g.base_ms && g.turn_since)) return json({ same: true, ...watch });
     return json({ ...(await onlineView(env, g, user)), ...watch });
@@ -4215,7 +4322,7 @@ async function addBlindfold(env, user, level, result) {
 }
 
 // ------------------------------------------------------------ router
-async function handleApi(request, env, path) {
+async function handleApi(request, env, path, ctx) {
   const method = request.method;
   // Razorpay's server calls this one, so it can't pass the same-site check; its HMAC signature is checked instead.
   if (path === '/api/pro/webhook' && method === 'POST') return proWebhook(request, env);
@@ -4249,9 +4356,15 @@ async function handleApi(request, env, path) {
   if (path === '/api/push/key' && method === 'GET') return json({ key: (await vapidKeys(env)).public_key });
   if (path === '/api/push/subscribe' && method === 'POST') return pushSubscribe(request, env, user);
   if (path === '/api/push/unsubscribe' && method === 'POST') return pushUnsubscribe(request, env);
+  if (path === '/api/push/state' && method === 'POST') return pushState(request, env, user);
+  if (path === '/api/push/turns-off' && method === 'POST') return turnAlertsOff(request, env);
   if (path === '/api/me' && method === 'GET') return user ? json({ user: { ...user, ...(await planOf(env, user)), recovery: await hasRecovery(env, user.id), friendRequests: await requestCount(env, user.id).catch(() => 0), friendNews: await friendNews(env, user.id).catch(() => null), notice: await nextNotice(env, user.id).catch(() => null) } }) : err('Not logged in.', 401);
-  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat|saved|cancel|watch))?$/);
-  if (ol && !user) return guestOnline(request, env, ol[1], ol[2] || 'view');
+  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat|saved|cancel|watch|away))?$/);
+  // After a move, or when a friend has joined: tell the other player, if they asked for that and aren't here.
+  const thenAlert = (res, id, actorId) => { if (res.ok && ctx) ctx.waitUntil(turnAlert(env, id, actorId).catch(e => logError(env, 'server', 'turn alert', e && e.message, e && e.stack))); return res; };
+  const moves = !!ol && method === 'POST' && (ol[2] === 'move' || ol[2] === 'join');
+  if (ol && ol[2] === 'away') { if (user && method === 'POST') await gameSeen(env, user, ol[1], true); return json({ ok: true }); }
+  if (ol && !user) { const res = await guestOnline(request, env, ol[1], ol[2] || 'view'); return moves ? thenAlert(res, ol[1]) : res; }
   if (!user) return err('Not logged in.', 401);
   if (path === '/api/password' && method === 'POST') return changePassword(request, env, user);
   if (path === '/api/notices/seen' && method === 'POST') return noticeSeen(request, env, user);
@@ -4290,12 +4403,16 @@ async function handleApi(request, env, path) {
   if (path === '/api/friends' && method === 'POST') return friendsAction(request, env, user);
   if (path === '/api/watching' && (method === 'GET' || method === 'POST')) return watchSetting(request, env, user);
   if (path === '/api/friends/news' && method === 'GET') return json(await friendNews(env, user.id));
-  if (path === '/api/friends/challenge' && method === 'POST') return friendChallenge(request, env, user);
+  if (path === '/api/friends/challenge' && method === 'POST') {
+    const res = await friendChallenge(request, env, user), j = res.ok ? await res.clone().json() : {};
+    return j.status === 'active' ? thenAlert(res, j.id, user.id) : res; // both had challenged each other, so it started a game
+  }
   if (path === '/api/friends/challenge/end' && method === 'POST') return friendChallengeEnd(request, env, user);
   if (path === '/api/player-reports' && method === 'POST') return reportPlayer(request, env, user);
   if (path === '/api/online' && method === 'POST') return onlineCreate(request, env, user);
   if (path === '/api/online' && method === 'GET') return onlineList(env, user);
-  if (ol) return onlineAction(request, env, user, ol[1], ol[2] || 'view');
+  if (path === '/api/push/turns-on' && method === 'POST') return turnAlertsOn(request, env, user);
+  if (ol) { const res = await onlineAction(request, env, user, ol[1], ol[2] || 'view'); return moves ? thenAlert(res, ol[1], user.id) : res; }
   if (path === '/api/rooms' && method === 'GET') return roomList(env, user);
   if (path === '/api/rooms' && method === 'POST') return roomCreate(request, env, user);
   if (path === '/api/rooms/join' && method === 'POST') return roomJoin(request, env, user);
@@ -4823,7 +4940,7 @@ async function adminGotw(request, env) {
 // 1st of a month for 190 days. Each cron run copies one slice (~150 KB) so a run never uses much CPU; a full
 // copy takes a few runs. Sessions (log-in tokens), visit logs, daily usage counters and preview pictures are
 // left out, and so is the chat in rooms, so it is really gone when its room is deleted: they can't be needed to rebuild the site. Admins can list and download copies on the admin page.
-const BK_SKIP = new Set(['sessions', 'visits', 'usage', 'signup_log', 'share_images', 'errors', 'room_messages', 'room_wrong_codes', 'sqlite_sequence']);
+const BK_SKIP = new Set(['sessions', 'visits', 'usage', 'signup_log', 'share_images', 'errors', 'room_messages', 'room_wrong_codes', 'turn_alerts', 'turn_sent', 'sqlite_sequence']);
 const BK_BUDGET = 150000, BK_PAGE = 250;
 const bkCell = v => v instanceof ArrayBuffer ? { $b64: b64(v) } : Array.isArray(v) ? { $b64: b64(new Uint8Array(v)) } : v;
 async function backupStep(env, force = false) {
@@ -5062,6 +5179,7 @@ export default {
     ctx.waitUntil(challengeCleanup(env).catch(e => logError(env, 'server', 'cron: challenges', e && e.message, e && e.stack)));
     ctx.waitUntil(watchCleanup(env).catch(e => logError(env, 'server', 'cron: watchers', e && e.message, e && e.stack)));
     ctx.waitUntil(guestCleanup(env).catch(e => logError(env, 'server', 'cron: guests', e && e.message, e && e.stack)));
+    ctx.waitUntil(turnCleanup(env).catch(e => logError(env, 'server', 'cron: alerts', e && e.message, e && e.stack)));
     ctx.waitUntil(roomCleanup(env).catch(e => logError(env, 'server', 'cron: rooms', e && e.message, e && e.stack)));
     ctx.waitUntil(ensureNotices(env).then(() => closeSeasons(env, now())).catch(e => logError(env, 'server', 'cron: leagues', e && e.message, e && e.stack)));
     ctx.waitUntil(backupStep(env).catch(e => logError(env, 'backup', 'cron', e && e.message, e && e.stack)));
@@ -5114,7 +5232,7 @@ async function handle(request, env, ctx) {
     } }
     if (path.startsWith('/api/')) {
       if (!env.DB) return err('Database not connected.', 503);
-      try { return await handleApi(request, env, path); }
+      try { return await handleApi(request, env, path, ctx); }
       catch (e) {
         if (!(e && e.message === 'Expected JSON')) { const p = logError(env, 'server', path, e && e.message, e && e.stack, request.headers.get('user-agent')); if (ctx) ctx.waitUntil(p); else await p; }
         return err(e && e.message === 'Expected JSON' ? 'Expected JSON.' : 'Something went wrong.', 500); }

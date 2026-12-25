@@ -5891,8 +5891,8 @@ var MAX_WIN_MOVES = 4;
 var MAX_STALE = 5;
 var NAME = { white: "White", black: "Black" };
 var other = (c) => c === "white" ? "black" : "white";
-function readPosition(text) {
-  const setup2 = parseFen(String(text || "").trim());
+function readPosition(text2) {
+  const setup2 = parseFen(String(text2 || "").trim());
   if (setup2.isErr) return { problem: "That isn\u2019t a chess position." };
   const { board, turn } = setup2.value, me = NAME[turn], them = NAME[other(turn)];
   for (const c of ["white", "black"]) {
@@ -6217,6 +6217,44 @@ async function dashboardData(env, days, withAdmins) {
   };
 }
 
+// ../src/web-push.js
+var b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+var unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+var text = (s) => new TextEncoder().encode(s);
+var join = (...parts) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+};
+async function hkdf(secret, salt, info, length) {
+  const key = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, key, length * 8));
+}
+async function encryptPush(message, p256dh, auth, fixed) {
+  const theirs = unb64u(p256dh);
+  const pair = fixed ? fixed.pair : await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const salt = fixed ? fixed.salt : crypto.getRandomValues(new Uint8Array(16));
+  const ours = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: await crypto.subtle.importKey("raw", theirs, { name: "ECDH", namedCurve: "P-256" }, false, []) }, pair.privateKey, 256));
+  const secret = await hkdf(shared, unb64u(auth), join(text("WebPush: info\0"), theirs, ours), 32);
+  const key = await crypto.subtle.importKey("raw", await hkdf(secret, salt, text("Content-Encoding: aes128gcm\0"), 16), "AES-GCM", false, ["encrypt"]);
+  const iv = await hkdf(secret, salt, text("Content-Encoding: nonce\0"), 12);
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, join(text(message), new Uint8Array([2]))));
+  return join(salt, new Uint8Array([0, 0, 16, 0, ours.length]), ours, sealed);
+}
+var goodKeys = (p256dh, auth) => {
+  try {
+    const k = unb64u(p256dh);
+    return k.length === 65 && k[0] === 4 && unb64u(auth).length === 16;
+  } catch (e) {
+    return false;
+  }
+};
+
 // ../src/text-check.js
 var RUDE_START = /^(fuck|motherfuck|shit(?!al|ij|an|ik|iz|es|ha|la|ol|tu)|bullshit|bitch|cunt|nigger|nigga|faggot|whore(?!al|gret|mem)|slut(?!sk)|rapist|porn(?!ima(?!ge)|ch|th|pi|sa|si|na|ti|wa)|penis|vagina|pussy|asshole|arsehole|dickhead|wanker|twat|retard|chutiya|chutiye|madarchod|maderchod|behenchod|bhenchod|benchod|bhosdi|bhosadi|gandu(?!ri)|lavde|lawde(?!n))/;
 var RUDE_WORD = /* @__PURE__ */ new Set(["fuk", "fck", "fuc", "fag", "rape", "raped", "cock", "dick", "ass", "cum", "sex", "sexy", "nude", "nudes", "kys", "stfu", "wtf", "hoe", "randi", "bastard"]);
@@ -6239,8 +6277,8 @@ var MAIL = "gmail|yahoo|hotmail|outlook|icloud|rediffmail|protonmail";
 var WORDY_EMAIL = new RegExp(String.raw`\w${DOT}(?:com|net|org|edu|co)\b|[([{]\s*at\s*[)\]}]\s*\w+[.\s]|@\s*(?:${MAIL})\b|\bat\s+(?:gmail|yahoo|hotmail|rediffmail)\b(?!!)|\b(?:gmail|hotmail|rediffmail)\b|डॉट\s*कॉम|जीमेल`);
 var APPS = /\b(?:whats ?app|instagram|snap ?chat|telegram|discord|facebook|tik ?tok|wechat)\b|\b(?:on|my|your|have) we chat\b|\binsta\b(?!\W*(?:win|won|mate|loss|lose|lost|move|resign|draw|kill|queen|premove))|\b(?:me|add|you|u|talk|chat) on snap\b|\bsnap ?id\b|\big\s*[:=@]|व्हाट्सऐप|व्हाट्सएप|वॉट्सऐप|इंस्टाग्राम/;
 var rudeWord = (w) => [w, w.replace(/(.)\1+/g, "$1"), w.replace(/(.)\1{2,}/g, "$1$1")].some((x) => RUDE_WORD.has(x) || RUDE_START.test(x));
-function roomTextProblem(text) {
-  const plain = plainDigits(text.normalize("NFKD").replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff]/g, "").toLowerCase());
+function roomTextProblem(text2) {
+  const plain = plainDigits(text2.normalize("NFKD").replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff]/g, "").toLowerCase());
   if (/https?:|www\.|\b[a-z0-9-]+\.(com|net|org|io|gg|tv|app|dev|xyz|link|ly|info|site|online|shop|co\.[a-z]{2})\b|\b(wa|t)\.me\b|\byoutu\.be\b|\b[a-z0-9-]+\.[a-z]{2,}\/\S/.test(plain.replace(/\b(https?:\/\/)?(www\.)?checkblitz\.com\b/g, ""))) return "Links to other websites can\u2019t be sent here.";
   if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/.test(plain) || WORDY_EMAIL.test(plain) || DIGIT_WORDS.test(plain) || (plain.replace(A_DATE, " | ").replace(CHESS_NUMBERS, " | ").match(/(?:\d[\s().-]*){8,}/g) || []).some((n) => !twoRatings(n))) return "To keep everyone safe, please don\u2019t share phone numbers or email addresses.";
   if (APPS.test(plain) || APPS.test(plain.replace(/[a-z013457@$!]{6,}/g, unleet))) return "To keep everyone safe, please don\u2019t share accounts on other apps. Chat here instead.";
@@ -6324,8 +6362,8 @@ function randomBytes(n) {
   crypto.getRandomValues(a);
   return a;
 }
-async function sha256(text) {
-  return b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+async function sha256(text2) {
+  return b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text2)));
 }
 function safeEqual(a, b) {
   if (a.length !== b.length) return false;
@@ -6409,7 +6447,7 @@ async function startSession(env, userId) {
 }
 var TRIES_LOG = "CREATE TABLE IF NOT EXISTS recover_log (k TEXT NOT NULL, t INTEGER NOT NULL)";
 var triesReady = false;
-var shortHash = async (text) => (await sha256(text)).slice(0, 24);
+var shortHash = async (text2) => (await sha256(text2)).slice(0, 24);
 function networkOf(request) {
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   if (!ip.includes(":")) return ip;
@@ -7584,7 +7622,6 @@ async function challengeApi(env, user) {
     leaderboard: plan.pro ? board.slice(0, 25) : null
   });
 }
-var b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 var pushTables = false;
 async function ensurePushTables(env) {
   if (pushTables) return;
@@ -7607,7 +7644,8 @@ async function vapidKeys(env) {
   return k;
 }
 var PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|(.+\.)?push\.services\.mozilla\.com|(.+\.)?push\.apple\.com|(.+\.)?notify\.windows\.com)$/;
-function pushHost(endpoint) {
+function pushHost(env, endpoint) {
+  if (env.TEST_PUSH && endpoint.startsWith(env.TEST_PUSH)) return true;
   try {
     const u = new URL(endpoint);
     return u.protocol === "https:" && !u.port && !u.username && PUSH_HOSTS.test(u.hostname);
@@ -7615,10 +7653,32 @@ function pushHost(endpoint) {
     return false;
   }
 }
+var goodEndpoint = (env, ep) => /^https?:\/\/[^\s]{10,1000}$/.test(ep) && pushHost(env, ep);
+var pushSigned = /* @__PURE__ */ new Map();
+async function pushSignature(env, aud) {
+  const t = Math.floor(now() / 1e3), k = await vapidKeys(env), had = pushSigned.get(aud);
+  if (had && had.key === k.public_key && had.until > t + 3600) return had.header;
+  const key = await crypto.subtle.importKey("jwk", JSON.parse(k.private_jwk), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const part = (o) => b64u(new TextEncoder().encode(JSON.stringify(o))), until = t + 12 * 3600;
+  const said = part({ typ: "JWT", alg: "ES256" }) + "." + part({ aud, exp: until, sub: "https://checkblitz.com" });
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(said));
+  const header = `vapid t=${said}.${b64u(sig)}, k=${k.public_key}`;
+  pushSigned.set(aud, { key: k.public_key, until, header });
+  return header;
+}
+async function sendPush(env, endpoint, headers, body) {
+  try {
+    const Authorization = await pushSignature(env, new URL(endpoint).origin);
+    const r = await fetch(endpoint, { method: "POST", headers: { ...headers, Authorization, ...body ? { "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream" } : { "Content-Length": "0" } }, body, signal: AbortSignal.timeout(5e3) });
+    return r.status;
+  } catch (e) {
+    return 0;
+  }
+}
 async function pushSubscribe(request, env, user) {
   const b = await readJson(request);
   const ep = String(b.endpoint || "");
-  if (!/^https:\/\/[^\s]{10,1000}$/.test(ep) || !pushHost(ep)) return err("Daily reminders don\u2019t work in this browser. Please try Chrome, Firefox, Edge or Safari.");
+  if (!goodEndpoint(env, ep)) return err("Daily reminders don\u2019t work in this browser. Please try Chrome, Firefox, Edge or Safari.");
   const [n] = await countTry(env, ["p:" + await shortHash("push:" + networkOf(request))], now(), DAY8);
   if (n > 100) return err("Too many reminders were switched on from your network today. Please try again tomorrow.", 429);
   await ensurePushTables(env);
@@ -7632,31 +7692,16 @@ async function pushUnsubscribe(request, env) {
   return json({ ok: true });
 }
 async function sendDailyReminders(env) {
-  const k = await vapidKeys(env);
-  const key = await crypto.subtle.importKey("jwk", JSON.parse(k.private_jwk), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  await ensurePushTables(env);
   const today = dayKey();
   const { results } = await env.DB.prepare("SELECT endpoint FROM push_subs WHERE last_sent IS NULL OR last_sent < ? ORDER BY created_at LIMIT 40").bind(today).all();
-  const jwts = /* @__PURE__ */ new Map();
   let sent = 0, gone = 0;
   for (const { endpoint } of results) {
-    if (!pushHost(endpoint)) {
+    if (!pushHost(env, endpoint)) {
       await env.DB.prepare("UPDATE push_subs SET last_sent = ? WHERE endpoint = ?").bind(today, endpoint).run();
       continue;
     }
-    const aud = new URL(endpoint).origin;
-    if (!jwts.has(aud)) {
-      const head = b64u(new TextEncoder().encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
-      const body = b64u(new TextEncoder().encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1e3) + 12 * 3600, sub: "https://checkblitz.com" })));
-      const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(head + "." + body));
-      jwts.set(aud, `${head}.${body}.${b64u(sig)}`);
-    }
-    let status = 0;
-    try {
-      const r = await fetch(endpoint, { method: "POST", headers: { TTL: "43200", Urgency: "normal", "Content-Length": "0", Authorization: `vapid t=${jwts.get(aud)}, k=${k.public_key}` } });
-      status = r.status;
-    } catch (e) {
-      status = 0;
-    }
+    const status = await sendPush(env, endpoint, { TTL: "43200", Urgency: "normal" });
     if (status === 404 || status === 410) {
       await env.DB.prepare("DELETE FROM push_subs WHERE endpoint = ?").bind(endpoint).run();
       gone++;
@@ -7666,6 +7711,93 @@ async function sendDailyReminders(env) {
     }
   }
   return { sent, gone, tried: results.length };
+}
+var ALERT_WAIT = 18e3;
+var SEEN_FOR = 16e3;
+var ALERT_DEVICES = 10;
+var ALERT_GAMES_AN_HOUR = 10;
+var ALERT_CLOCK_GAP = 6e4;
+var turnTables = false;
+async function ensureTurnTables(env) {
+  if (turnTables) return;
+  await env.DB.batch([
+    // session: the login it was switched on with. seen_game and seen_at: the game this player last had open, and when.
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS turn_alerts (endpoint TEXT PRIMARY KEY, user_id INTEGER NOT NULL, session TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL, seen_game TEXT, seen_at INTEGER NOT NULL DEFAULT 0)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_turn_alerts_user ON turn_alerts(user_id)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS turn_sent (user_id INTEGER NOT NULL, game_id TEXT NOT NULL, ply INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, game_id))")
+  ]);
+  turnTables = true;
+}
+var sessionOf = (request) => sha256(getCookie(request, SESSION_COOKIE) || "");
+async function turnAlertsOn(request, env, user) {
+  const b = await readJson(request), ep = String(b.endpoint || ""), { p256dh, auth } = b.keys || {};
+  if (!goodEndpoint(env, ep) || !goodKeys(String(p256dh || ""), String(auth || ""))) return err("Alerts don\u2019t work in this browser. Please try Chrome, Firefox, Edge or Safari.");
+  const [n] = await countTry(env, ["p:" + await shortHash("push:" + networkOf(request))], now(), DAY8);
+  if (n > 100) return err("Alerts were switched on too often from your network today. Please try again tomorrow.", 429);
+  await ensureTurnTables(env);
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO turn_alerts (endpoint, user_id, session, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, session = excluded.session, p256dh = excluded.p256dh, auth = excluded.auth, created_at = excluded.created_at, seen_at = 0`).bind(ep, user.id, await sessionOf(request), p256dh, auth, now()),
+    env.DB.prepare("DELETE FROM turn_alerts WHERE user_id = ?1 AND endpoint NOT IN (SELECT endpoint FROM turn_alerts WHERE user_id = ?1 ORDER BY created_at DESC LIMIT ?2)").bind(user.id, ALERT_DEVICES)
+  ]);
+  return json({ ok: true });
+}
+async function turnAlertsOff(request, env) {
+  const ep = String((await readJson(request)).endpoint || "");
+  await ensureTurnTables(env);
+  await env.DB.prepare("DELETE FROM turn_alerts WHERE endpoint = ?").bind(ep).run();
+  return json({ ok: true });
+}
+async function pushState(request, env, user) {
+  const ep = String((await readJson(request)).endpoint || "");
+  await ensurePushTables(env);
+  await ensureTurnTables(env);
+  const daily = await env.DB.prepare("SELECT 1 FROM push_subs WHERE endpoint = ?").bind(ep).first();
+  const turn = user && await env.DB.prepare("SELECT session FROM turn_alerts WHERE endpoint = ? AND user_id = ?").bind(ep, user.id).first();
+  if (turn) {
+    const s = await sessionOf(request);
+    if (turn.session !== s) await env.DB.prepare("UPDATE turn_alerts SET session = ? WHERE endpoint = ?").bind(s, ep).run();
+  }
+  return json({ daily: !!daily, turns: !!turn });
+}
+async function gameSeen(env, user, id, away) {
+  await ensureTurnTables(env);
+  if (away) await env.DB.prepare("UPDATE turn_alerts SET seen_at = 0 WHERE user_id = ? AND seen_game = ?").bind(user.id, id).run();
+  else await env.DB.prepare("UPDATE turn_alerts SET seen_game = ?, seen_at = ? WHERE user_id = ?").bind(id, now(), user.id).run();
+}
+async function turnAlert(env, id, actorId, wait = ALERT_WAIT) {
+  await ensureTurnTables(env);
+  const plies = (g3) => g3.moves ? g3.moves.split(" ").length : 0;
+  const g = await onlineLoad(env, id);
+  if (!g || g.status !== "active") return;
+  const [to, other2] = plies(g) % 2 ? [g.black_id, g.white_id] : [g.white_id, g.black_id];
+  if (!to || isGuestId(to) || to === actorId) return;
+  const devices = async () => (await env.DB.prepare("SELECT a.* FROM turn_alerts a JOIN sessions s ON s.token_hash = a.session AND s.user_id = a.user_id AND s.expires_at > ? WHERE a.user_id = ?").bind(now(), to).all()).results;
+  if (!(await devices()).length || await hasBlocked(env, to, other2)) return;
+  await new Promise((ok) => setTimeout(ok, wait));
+  const [g2, list] = await Promise.all([onlineLoad(env, id), devices()]), t = now();
+  if (!g2 || g2.status !== "active" || plies(g2) !== plies(g)) return;
+  if (!list.length || list.some((d) => d.seen_game === id && d.seen_at > t - SEEN_FOR)) return;
+  const c = clocksNow(g2, t), left = g2.base_ms && g2.turn_since ? c[c.turn] : DAY8;
+  if (left < 5e3) return;
+  const hour = await env.DB.prepare("SELECT COUNT(*) AS n FROM turn_sent WHERE user_id = ? AND t > ? AND game_id != ?").bind(to, t - 36e5, id).first();
+  if (hour.n >= ALERT_GAMES_AN_HOUR) return;
+  const mine = await env.DB.prepare(`INSERT INTO turn_sent (user_id, game_id, ply, t) VALUES (?1, ?2, ?3, ?4)
+    ON CONFLICT (user_id, game_id) DO UPDATE SET ply = excluded.ply, t = excluded.t WHERE ply != excluded.ply AND t <= ?5`).bind(to, id, plies(g), t, g.base_ms ? t - ALERT_CLOCK_GAP : t).run();
+  if (!mine.meta.changes) return;
+  const message = JSON.stringify({ kind: "turn", game: id, start: !plies(g) });
+  await Promise.all(list.map(async (d) => {
+    const status = await sendPush(env, d.endpoint, { TTL: String(Math.ceil(left / 1e3)), Urgency: "high", Topic: id }, await encryptPush(message, d.p256dh, d.auth));
+    if (status === 404 || status === 410) await env.DB.prepare("DELETE FROM turn_alerts WHERE endpoint = ?").bind(d.endpoint).run();
+    else if (status < 200 || status > 299) await logError(env, "server", "turn alert", `The push service answered ${status}`, new URL(d.endpoint).hostname);
+  }));
+}
+async function turnCleanup(env) {
+  await ensureTurnTables(env);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM turn_sent WHERE t < ?").bind(now() - 7 * DAY8),
+    env.DB.prepare("DELETE FROM turn_alerts WHERE created_at < ? AND session NOT IN (SELECT token_hash FROM sessions)").bind(now() - 90 * DAY8)
+  ]);
 }
 async function leaderboardsApi(env, user) {
   const me = user ? user.username : null;
@@ -7945,9 +8077,9 @@ async function quotaApi(request, env, user) {
 }
 var PRO_PLANS = { month: { amount: 9900, days: 30, label: "CheckBlitz Pro, 1 month" }, year: { amount: 79900, days: 365, label: "CheckBlitz Pro, 1 year" } };
 var paymentsOn = (env) => env.PAYMENTS_ENABLED === "on" && !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.RAZORPAY_WEBHOOK_SECRET);
-async function hmacHex(secret, text) {
+async function hmacHex(secret, text2) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text));
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text2));
   return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 function sameText(a, b) {
@@ -8188,10 +8320,10 @@ async function saveNote(request, env, user, id) {
   const b = await readJson(request);
   const ply = parseInt(b.ply, 10);
   if (!(ply >= 0 && ply <= 1e3)) return err("Bad move number.");
-  const text = String(b.text || "").trim().slice(0, 1e3);
-  if (!text) await env.DB.prepare("DELETE FROM game_notes WHERE game_id = ? AND ply = ?").bind(g.id, ply).run();
-  else await env.DB.prepare("INSERT INTO game_notes (game_id, ply, text, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (game_id, ply) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at").bind(g.id, ply, text, now()).run();
-  return json({ ok: true, hidden: !!text && !publicWords(text) });
+  const text2 = String(b.text || "").trim().slice(0, 1e3);
+  if (!text2) await env.DB.prepare("DELETE FROM game_notes WHERE game_id = ? AND ply = ?").bind(g.id, ply).run();
+  else await env.DB.prepare("INSERT INTO game_notes (game_id, ply, text, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (game_id, ply) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at").bind(g.id, ply, text2, now()).run();
+  return json({ ok: true, hidden: !!text2 && !publicWords(text2) });
 }
 var GAME_NAME_MAX = 50;
 async function nameGame(request, env, user, id) {
@@ -8279,11 +8411,11 @@ async function getCoach(env, user) {
   return json({ coach: c });
 }
 async function putCoach(request, env, user) {
-  const text = await request.text();
-  if (text.length > 4e3) return err("That coach is too big to save.", 413);
+  const text2 = await request.text();
+  if (text2.length > 4e3) return err("That coach is too big to save.", 413);
   let c;
   try {
-    c = cleanCoach(JSON.parse(text).coach);
+    c = cleanCoach(JSON.parse(text2).coach);
   } catch (e) {
     return err("Expected JSON.");
   }
@@ -8299,11 +8431,11 @@ async function getRepertoire(env, user) {
 }
 async function putRepertoire(request, env, user) {
   await ensureExtraTables(env);
-  const text = await request.text();
-  if (text.length > 3e5) return err("Your repertoire is too big to save (300 KB limit).", 413);
+  const text2 = await request.text();
+  if (text2.length > 3e5) return err("Your repertoire is too big to save (300 KB limit).", 413);
   let data, base;
   try {
-    ({ data, base } = JSON.parse(text));
+    ({ data, base } = JSON.parse(text2));
   } catch (e) {
     return err("Expected JSON.");
   }
@@ -8807,6 +8939,7 @@ async function onlineAction(request, env, user, id, action) {
     const mine = user.id === g.white_id ? "white" : user.id === g.black_id ? "black" : null;
     if (!mine && g.status !== "waiting") return watchGame(env, g, user, v);
     if (arenaNoShow(g, now()) && await cancelNoShow(env, id)) g = await onlineLoad(env, id);
+    if (mine && sp.get("s")) await gameSeen(env, user, id);
     const watch = mine && g.status === "active" && sp.get("w") ? { watch: await watchInfo(env, g, mine) } : {};
     if (v === g.ver && cn === (g.chat_n || 0) && !(g.status === "active" && g.base_ms && g.turn_since)) return json({ same: true, ...watch });
     return json({ ...await onlineView(env, g, user), ...watch });
@@ -9110,17 +9243,17 @@ async function roomView(env, r, user, after, fresh) {
 }
 async function roomSay(env, r, user, b) {
   if (r.club && clubOf(r).quiet && r.creator_id !== user.id && !r.my_helper) return err("In this club, only the leaders write messages.", 403);
-  const text = cleanLine(b.text, ROOM_MSG_MAX + 1), t = now();
-  if (!text) return err("Please write a message.");
-  if (text.length > ROOM_MSG_MAX) return err(`Please keep messages under ${ROOM_MSG_MAX} characters.`);
-  const bad = roomTextProblem(text);
+  const text2 = cleanLine(b.text, ROOM_MSG_MAX + 1), t = now();
+  if (!text2) return err("Please write a message.");
+  if (text2.length > ROOM_MSG_MAX) return err(`Please keep messages under ${ROOM_MSG_MAX} characters.`);
+  const bad = roomTextProblem(text2);
   if (bad) return err(bad);
   const { results: mine } = await env.DB.prepare("SELECT id, t, text, room_id FROM room_messages WHERE user_id = ? AND t > ? ORDER BY t DESC LIMIT 40").bind(user.id, t - 3e5).all();
-  if (b.again && mine.some((m) => m.room_id === r.id && m.id > Number(b.after) && m.text === text)) return null;
+  if (b.again && mine.some((m) => m.room_id === r.id && m.id > Number(b.after) && m.text === text2)) return null;
   if (mine.length >= 40 || mine.filter((m) => m.t > t - 1e4).length >= 5) return err("Slow down a little!", 429);
-  if (mine.filter((m) => m.t > t - 6e4 && m.room_id === r.id && m.text.toLowerCase() === text.toLowerCase()).length >= 2) return err("You already said that.", 429);
+  if (mine.filter((m) => m.t > t - 6e4 && m.room_id === r.id && m.text.toLowerCase() === text2.toLowerCase()).length >= 2) return err("You already said that.", 429);
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO room_messages (room_id, user_id, t, text) VALUES (?, ?, ?, ?)").bind(r.id, user.id, t, text),
+    env.DB.prepare("INSERT INTO room_messages (room_id, user_id, t, text) VALUES (?, ?, ?, ?)").bind(r.id, user.id, t, text2),
     roomTouch(env, r.id)
   ]);
   return null;
@@ -9978,7 +10111,7 @@ function publicEnding(t) {
 }
 var publicOpening = (o) => OPENING_NAMES.has(o) ? o : null;
 var publicClock = (c) => /^\d{1,4}(\.\d{1,2})?(\+\d{1,3})?$/.test(c || "") ? c : null;
-var publicWords = (text) => text && !roomTextProblem(text) ? text : null;
+var publicWords = (text2) => text2 && !roomTextProblem(text2) ? text2 : null;
 var SHARE_OFF = "off:";
 var shareToken = (sh) => sh && !sh.token.startsWith(SHARE_OFF) ? sh.token : null;
 var SHARE_GONE = "This game was taken off the site after a report, so it can\u2019t be shared.";
@@ -10841,7 +10974,7 @@ async function addBlindfold(env, user, level, result) {
   await env.DB.prepare(`INSERT INTO blindfold_stats (user_id, level, ${col}, updated_at) VALUES (?, ?, 1, ?)
     ON CONFLICT(user_id, level) DO UPDATE SET ${col} = ${col} + 1, updated_at = excluded.updated_at`).bind(user.id, level, now()).run();
 }
-async function handleApi(request, env, path) {
+async function handleApi(request, env, path, ctx) {
   const method = request.method;
   if (path === "/api/pro/webhook" && method === "POST") return proWebhook(request, env);
   if (method !== "GET" && !sameOrigin(request)) return err("Bad origin.", 403);
@@ -10889,9 +11022,23 @@ async function handleApi(request, env, path) {
   if (path === "/api/push/key" && method === "GET") return json({ key: (await vapidKeys(env)).public_key });
   if (path === "/api/push/subscribe" && method === "POST") return pushSubscribe(request, env, user);
   if (path === "/api/push/unsubscribe" && method === "POST") return pushUnsubscribe(request, env);
+  if (path === "/api/push/state" && method === "POST") return pushState(request, env, user);
+  if (path === "/api/push/turns-off" && method === "POST") return turnAlertsOff(request, env);
   if (path === "/api/me" && method === "GET") return user ? json({ user: { ...user, ...await planOf(env, user), recovery: await hasRecovery(env, user.id), friendRequests: await requestCount(env, user.id).catch(() => 0), friendNews: await friendNews(env, user.id).catch(() => null), notice: await nextNotice(env, user.id).catch(() => null) } }) : err("Not logged in.", 401);
-  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat|saved|cancel|watch))?$/);
-  if (ol && !user) return guestOnline(request, env, ol[1], ol[2] || "view");
+  const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat|saved|cancel|watch|away))?$/);
+  const thenAlert = (res, id, actorId) => {
+    if (res.ok && ctx) ctx.waitUntil(turnAlert(env, id, actorId).catch((e) => logError(env, "server", "turn alert", e && e.message, e && e.stack)));
+    return res;
+  };
+  const moves = !!ol && method === "POST" && (ol[2] === "move" || ol[2] === "join");
+  if (ol && ol[2] === "away") {
+    if (user && method === "POST") await gameSeen(env, user, ol[1], true);
+    return json({ ok: true });
+  }
+  if (ol && !user) {
+    const res = await guestOnline(request, env, ol[1], ol[2] || "view");
+    return moves ? thenAlert(res, ol[1]) : res;
+  }
   if (!user) return err("Not logged in.", 401);
   if (path === "/api/password" && method === "POST") return changePassword(request, env, user);
   if (path === "/api/notices/seen" && method === "POST") return noticeSeen(request, env, user);
@@ -10930,12 +11077,19 @@ async function handleApi(request, env, path) {
   if (path === "/api/friends" && method === "POST") return friendsAction(request, env, user);
   if (path === "/api/watching" && (method === "GET" || method === "POST")) return watchSetting(request, env, user);
   if (path === "/api/friends/news" && method === "GET") return json(await friendNews(env, user.id));
-  if (path === "/api/friends/challenge" && method === "POST") return friendChallenge(request, env, user);
+  if (path === "/api/friends/challenge" && method === "POST") {
+    const res = await friendChallenge(request, env, user), j = res.ok ? await res.clone().json() : {};
+    return j.status === "active" ? thenAlert(res, j.id, user.id) : res;
+  }
   if (path === "/api/friends/challenge/end" && method === "POST") return friendChallengeEnd(request, env, user);
   if (path === "/api/player-reports" && method === "POST") return reportPlayer(request, env, user);
   if (path === "/api/online" && method === "POST") return onlineCreate(request, env, user);
   if (path === "/api/online" && method === "GET") return onlineList(env, user);
-  if (ol) return onlineAction(request, env, user, ol[1], ol[2] || "view");
+  if (path === "/api/push/turns-on" && method === "POST") return turnAlertsOn(request, env, user);
+  if (ol) {
+    const res = await onlineAction(request, env, user, ol[1], ol[2] || "view");
+    return moves ? thenAlert(res, ol[1], user.id) : res;
+  }
   if (path === "/api/rooms" && method === "GET") return roomList(env, user);
   if (path === "/api/rooms" && method === "POST") return roomCreate(request, env, user);
   if (path === "/api/rooms/join" && method === "POST") return roomJoin(request, env, user);
@@ -11478,7 +11632,7 @@ async function adminGotw(request, env) {
   }
   return json({ weeks: out });
 }
-var BK_SKIP = /* @__PURE__ */ new Set(["sessions", "visits", "usage", "signup_log", "share_images", "errors", "room_messages", "room_wrong_codes", "sqlite_sequence"]);
+var BK_SKIP = /* @__PURE__ */ new Set(["sessions", "visits", "usage", "signup_log", "share_images", "errors", "room_messages", "room_wrong_codes", "turn_alerts", "turn_sent", "sqlite_sequence"]);
 var BK_BUDGET = 15e4;
 var BK_PAGE = 250;
 var bkCell = (v) => v instanceof ArrayBuffer ? { $b64: b64(v) } : Array.isArray(v) ? { $b64: b64(new Uint8Array(v)) } : v;
@@ -11514,9 +11668,9 @@ async function backupStep(env, force = false) {
         for (const k in r) if (k !== "__rowid") o[k] = bkCell(r[k]);
         return o;
       });
-      const text = JSON.stringify(rows);
+      const text2 = JSON.stringify(rows);
       parts.push({ table: tb.name, rows });
-      size += text.length;
+      size += text2.length;
       tb.rows += rows.length;
       st.after = tb.rowid ? results[results.length - 1].__rowid : st.after + results.length;
     }
@@ -11727,6 +11881,7 @@ var worker_default = {
     ctx.waitUntil(challengeCleanup(env).catch((e) => logError(env, "server", "cron: challenges", e && e.message, e && e.stack)));
     ctx.waitUntil(watchCleanup(env).catch((e) => logError(env, "server", "cron: watchers", e && e.message, e && e.stack)));
     ctx.waitUntil(guestCleanup(env).catch((e) => logError(env, "server", "cron: guests", e && e.message, e && e.stack)));
+    ctx.waitUntil(turnCleanup(env).catch((e) => logError(env, "server", "cron: alerts", e && e.message, e && e.stack)));
     ctx.waitUntil(roomCleanup(env).catch((e) => logError(env, "server", "cron: rooms", e && e.message, e && e.stack)));
     ctx.waitUntil(ensureNotices(env).then(() => closeSeasons(env, now())).catch((e) => logError(env, "server", "cron: leagues", e && e.message, e && e.stack)));
     ctx.waitUntil(backupStep(env).catch((e) => logError(env, "backup", "cron", e && e.message, e && e.stack)));
@@ -11778,7 +11933,7 @@ async function handle(request, env, ctx) {
     if (path.startsWith("/api/")) {
       if (!env.DB) return err("Database not connected.", 503);
       try {
-        return await handleApi(request, env, path);
+        return await handleApi(request, env, path, ctx);
       } catch (e) {
         if (!(e && e.message === "Expected JSON")) {
           const p = logError(env, "server", path, e && e.message, e && e.stack, request.headers.get("user-agent"));
