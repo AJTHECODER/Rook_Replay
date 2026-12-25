@@ -66,6 +66,7 @@ export const SIDES = {
         ['/puzzles?mode=survival', '♥', 'Puzzle Survival'],
         ['/puzzles?mode=battle', '⚔', 'Puzzle battle'],
         ['/puzzles?mode=daily', '📅', 'Daily puzzle'],
+        ['/won-game', '💪', 'Win the won game'],
       ]],
     ],
   },
