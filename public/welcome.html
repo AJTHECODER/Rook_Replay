@@ -192,6 +192,8 @@ footer a { color:var(--muted); }
   .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
   .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
 }
+/* The little square that says who is to move: black on a dark page needs a light edge. */
+.status .dot, .dotc { border-color:var(--muted) !important; }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=5deb8b7e">
@@ -234,6 +236,7 @@ footer a { color:var(--muted); }
     if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
     if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
     if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    if (/Android/.test(ua)) return '<ol><li>Open the browser menu (⋮ or ☰).</li><li>Tap <b>Add to Home screen</b> or <b>Install app</b>. In Samsung Internet, tap <b>Add page to</b> → <b>Home screen</b>.</li><li>Tap <b>Install</b> or <b>Add</b>.</li></ol>';
     return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
   }
   function sheet() {
@@ -418,7 +421,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=f2bd51f981"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=fd6c722a99"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=1c0edc91d9"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=6d51b75c60"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=b296267d88"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=9bbe0f28f6"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=634f3e2cce"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=2730a1a277"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.

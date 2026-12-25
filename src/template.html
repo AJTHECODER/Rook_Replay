@@ -13,7 +13,7 @@ html, body { margin: 0; background: var(--bg); color: var(--text);
   font: 15px/1.4 var(--body); }
 .app { max-width: 1040px; margin: 0 auto; padding: 14px 12px 28px; display: grid; gap: 16px;
   grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 860px) { .app { grid-template-columns: minmax(0, 560px) minmax(300px, 1fr); align-items: start; padding-top: 22px; } }
+@media (min-width: 860px) { .app { grid-template-columns: minmax(0, clamp(340px, 100vh - 210px, 560px)) minmax(300px, 1fr); align-items: start; padding-top: 22px; } }
 h1 { font-size: 18px; margin: 0 0 2px; letter-spacing: .2px; }
 .sub { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
 .status { font-weight: 600; padding: 8px 10px; background: var(--panel); border-radius: 8px; margin-bottom: 8px; }
@@ -97,7 +97,9 @@ footer { color: var(--muted); font-size: 11px; margin-top: 6px; }
 .pk.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .pk:disabled { opacity: .85; cursor: default; }
 .pk i { position: absolute; right: -4px; bottom: -4px; font-style: normal; font-size: 10px; font-weight: 700; background: var(--accent); color: var(--on-accent); border-radius: 8px; padding: 0 4px; }
-.capline { flex-wrap: wrap; }
+.capline { flex-wrap: wrap; } .capline .cp { filter: drop-shadow(0 0 1px #fffa); } /* black pieces on a dark page */
+/* The opening's name comes after a move or two and the taken pieces come one by one: neither may push the board away from the finger. */
+@media (max-width: 480px) { #pos-label { min-height: 2.8em; } .capline .cp { width: 16px; height: 16px; margin-right: -7px; } }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .userbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; max-width: 100%; font-size: 13px; color: var(--muted); }
 .userbar a { color: var(--accent); font-weight: 600; text-decoration: none; }

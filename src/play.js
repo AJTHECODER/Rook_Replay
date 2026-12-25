@@ -151,6 +151,7 @@ function renderClocks() {
     c.className = 'clk' + (S.clock.running && ticking() === color ? (v < 20000 ? ' low' : ' run') : '') + (v <= 0 && S.base ? ' out' : '');
   }
 }
+let wasOn = false; // the game was going on when it was last drawn
 function render() {
   if (!S) return;
   const p = pos(), last = mvs.length ? mvs[mvs.length - 1] : null;
@@ -229,6 +230,9 @@ function render() {
   else if (S.status === 'active') st = !S.you ? `👁 Watching live, ${S.watching.delay} seconds behind` : myTurn() ? (p.isCheck() ? 'Your move — you are in check!' : 'Your move') : `Waiting for ${S[S.you === 'white' ? 'black' : 'white']}…${premoveNote(premoves)}`;
   else st = 'Game over';
   $('status-text').textContent = st;
+  // On a phone the result of a game that just ended would come up below the screen.
+  if (over && wasOn && window.innerWidth < 860) $('over').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  wasOn = S.status === 'active';
   let html = '', num = 1;
   sans.forEach((s, i) => { if (i % 2 === 0) html += `<span class="num">${num}.</span>${esc(s)} `; else { html += esc(s) + ' '; num++; } });
   $('moves').innerHTML = html || '<span class="muted small">No moves yet.</span>';
