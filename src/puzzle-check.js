@@ -3,7 +3,9 @@
 //
 // A puzzle has one clear answer when exactly one first move does the job:
 //   mate in N (up to 5): only one move mates that fast. Slower wins don't count as answers, as in any "mate in 2".
-//   win: only one move leaves the player clearly winning.
+//   material: only one move wins material, also for a player who stays behind.
+//   stalemate: only one move forces a stalemate, or is the only one that saves the game, with a stalemate at the end.
+//   win: only one move leaves the player clearly winning ("Make one for me" uses this, and mate).
 import { Chess, normalizeMove } from 'chessops/chess';
 import { makeFen, parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
@@ -11,9 +13,10 @@ import { makeUci, parseUci } from 'chessops/util';
 
 export const MAX_MATE = 5;
 const MAX_WIN_MOVES = 4; // the player's moves in a puzzle that wins without mate
-export const MAX_PLIES = 2 * Math.max(MAX_MATE, MAX_WIN_MOVES) - 1;
+const MAX_STALE = 5;
 // In hundredths of a pawn, for the side to move. Stockfish gives 100 when a win and no win are equally likely.
 const WINNING = 200, NOT_WINNING = 100;
+const GAP = 150; // how much better the move that wins material, or saves the game, must be than any other
 const NAME = { white: 'White', black: 'Black' };
 const other = c => c === 'white' ? 'black' : 'white';
 
@@ -51,7 +54,9 @@ export function checkLine(fen, moves, goal) {
   const r = readPosition(fen);
   if (r.problem) return r;
   const bad = { problem: 'The answer doesn’t fit this position. Please check the puzzle again.' };
-  if (!Array.isArray(moves) || moves.length % 2 === 0 || moves.length > MAX_PLIES || !['mate', 'win'].includes(goal)) return bad;
+  // Only a stalemate may end on the opponent's move: taking the last piece can leave the player without a move.
+  const most = new Map([['mate', 2 * MAX_MATE - 1], ['win', 2 * MAX_WIN_MOVES - 1], ['material', 2 * MAX_WIN_MOVES - 1], ['stalemate', 2 * MAX_STALE]]).get(goal);
+  if (!most || !Array.isArray(moves) || !moves.length || moves.length > most || (goal !== 'stalemate' && moves.length % 2 === 0)) return bad;
   const pos = r.pos.clone(), out = [];
   for (const u of moves) {
     const m = typeof u === 'string' && u.length <= 5 && parseUci(u);
@@ -59,9 +64,14 @@ export function checkLine(fen, moves, goal) {
     const n = normalizeMove(pos, m); out.push(makeUci(n)); pos.play(n);
   }
   if (goal === 'mate' && !pos.isCheckmate()) return bad;
-  return { fen: r.fen, moves: out, n: (out.length + 1) / 2 };
+  if (goal === 'stalemate' && !pos.isStalemate()) return bad;
+  if (goal === 'material' && balance(pos, r.pos.turn) <= balance(r.pos, r.pos.turn)) return bad;
+  return { fen: r.fen, moves: out, n: Math.ceil(out.length / 2) };
 }
-export const taskText = (turn, goal, n) => `${NAME[turn]} to play and ${goal === 'mate' ? (n === 1 ? 'mate in 1' : `mate in ${n}`) : 'win'}`;
+export const taskText = (turn, goal, n) => `${NAME[turn]} to play and ${{ mate: `mate in ${n}`, material: 'win material', stalemate: 'get a stalemate', win: 'win' }[goal]}`;
+// How far a player is ahead, in pawns.
+const VALUE = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9 };
+const balance = (pos, color) => Object.entries(VALUE).reduce((sum, [role, v]) => sum + v * (pos.board.pieces(color, role).size() - pos.board.pieces(other(color), role).size()), 0);
 
 // ---------------------------------------------------------------- moves
 export const play = (pos, m) => { const p = pos.clone(); p.play(m); return p; };
@@ -103,8 +113,9 @@ function several(pos, moves, what) {
 
 // ask(fen, { lines, ms, only }) asks the engine for its best moves, best first: [{ uci, cp } or { uci, mate }, with pv].
 // `only` limits it to some moves. tell(text) says what is going on.
+// goal: mate, material or stalemate. Without one, any mate or win will do.
 // The answer: { ok: true, fen, moves, sans, goal, n } or { ok: false, problem, tip, arrows }.
-export async function checkPuzzle(fen, ask, tell = () => {}) {
+export async function checkPuzzle(fen, ask, tell = () => {}, goal = '') {
   const r = readPosition(fen);
   if (r.problem) return no(null, r.problem, '');
   const { pos } = r, me = NAME[pos.turn], them = NAME[other(pos.turn)], all = legalMoves(pos);
@@ -113,6 +124,9 @@ export async function checkPuzzle(fen, ask, tell = () => {}) {
     const p = pos.clone(), names = moves.map(m => makeSanThenPlay(p, m)), line = checkLine(r.fen, moves.map(makeUci), goal);
     return { ok: true, fen: r.fen, moves: line.moves, sans: names, goal, n: line.n };
   };
+
+  if (goal === 'stalemate') return stalemate(pos, ask, tell, done);
+  if (goal === 'material') return material(pos, ask, tell, done);
 
   // Mate in 1 or 2, without the engine.
   tell('Looking for a quick checkmate…');
@@ -127,6 +141,10 @@ export async function checkPuzzle(fen, ask, tell = () => {}) {
   tell('Finding the best move…');
   const top = await ask(r.fen, { lines: 3, ms: 5000 }), best = top[0], first = fromEngine(pos, best.uci);
   if (best.mate > 0 && best.mate <= MAX_MATE) return longMate(pos, best, top, ask, tell, done);
+  if (goal === 'mate') {
+    if (best.mate > 0) return no(pos, `${me} can force checkmate, but it takes ${best.mate} moves. A puzzle can be at most ${MAX_MATE} moves long.`, `Take away some of ${them}’s pieces, or bring ${me}’s pieces closer to the king.`);
+    return no(pos, `The engine found no checkmate for ${me} here in ${MAX_MATE} moves or fewer.`, `Give ${me} more pieces near ${them}’s king, or choose another goal.`);
+  }
   if (!winning(best)) {
     if (best.mate < 0 || best.cp <= -WINNING) return no(pos, `${me} is losing here, so there is no winning move to find.`, `Give ${me} more pieces, or let ${them} play first.`);
     return no(pos, `${me} has no winning move here.`, 'Set up a checkmate, or a way to win a piece.');
@@ -205,4 +223,121 @@ async function longMate(pos, best, top, ask, tell, done) {
 function lateDual(pos, line, p, two) {
   const q = pos.clone(), names = line.map(m => makeSanThenPlay(q, m)).join(' ');
   return no(pos, `The first move is right, but after ${names} there are two good moves: ${sans(p, two.slice(0, 2))}.`, 'Move or remove a piece so that only one of them works.', [line[0]]);
+}
+
+// ---------------------------------------------------------------- win material
+const score = l => l.mate ? Math.sign(l.mate) * 3000 : Math.max(-3000, Math.min(3000, l.cp));
+const takes = (pos, m) => !!m.promotion || (pos.board.get(m.to) ? pos.board.get(m.to).color !== pos.turn : pos.board.get(m.from).role === 'pawn' && (m.from & 7) !== (m.to & 7));
+// The balance once the captures that come next in the engine's line are over.
+function settled(pos, pv, color) {
+  let p = pos;
+  for (const u of pv || []) { const m = fromEngine(p, u); if (!p.isLegal(m) || !takes(p, m)) break; p = play(p, m); }
+  return balance(p, color);
+}
+async function material(pos, ask, tell, done) {
+  const me = NAME[pos.turn], start = balance(pos, pos.turn), fenOf = p => makeFen(p.toSetup());
+  const none = no(pos, `The engine found no way for ${me} to win material here.`, 'Leave a piece undefended, or set up a move that attacks two pieces at once. You can also choose another goal.');
+  tell('Finding the best move…');
+  const top = await ask(fenOf(pos), { lines: 3, ms: 5000 }), first = fromEngine(pos, top[0].uci);
+  if (top[0].mate > 0 && top[0].mate <= MAX_MATE) return no(pos, `${me} can do even better here: checkmate in ${top[0].mate}.`, 'Choose Checkmate as the goal, or change the position.', [first]);
+  tell('Making sure no other move works…');
+  const rest = await others(pos, first, ask, 1, 5000), second = [top[1], rest[0]].sort((a, b) => score(b) - score(a))[0];
+
+  // Follow the answer for as long as each move is the only good one, and stop where the most material has been won.
+  tell('Working out the rest of the answer…');
+  const line = []; let p = pos, m = first, most = 0, end = 0, late = null;
+  for (;;) {
+    line.push(m); const q = play(p, m);
+    const reply = q.isEnd() ? null : (await ask(fenOf(q), { lines: 1, ms: 1500 }))[0], won = settled(q, reply && reply.pv, pos.turn) - start;
+    if (won > most && balance(q, pos.turn) > start) { most = won; end = line.length; }
+    if (!reply || line.length >= 2 * MAX_WIN_MOVES - 1) break;
+    const r = fromEngine(q, reply.uci); p = play(q, r);
+    if (p.isEnd()) break;
+    if (oneEach(legalMoves(p)).length > 1) {
+      const next = await ask(fenOf(p), { lines: 2, ms: 2500 }); m = fromEngine(p, next[0].uci);
+      if (score(next[0]) - score(next[1]) < GAP) { late = [[...line, r], p, [m, fromEngine(p, next[1].uci)], next[0]]; break; }
+    } else m = legalMoves(p)[0];
+    line.push(r);
+  }
+  // Two good moves later on only matter if nothing was won before them, and they do win something.
+  const lateWin = !end && late && settled(play(late[1], late[2][0]), late[3].pv.slice(1), pos.turn) > start;
+  if (!end && !lateWin) return none;
+  if (score(top[0]) - score(second) < GAP) return tooClose(pos, first, second);
+  if (!end) return lateDual(pos, late[0], late[1], late[2]);
+  return done(line.slice(0, end), 'material');
+}
+
+// ---------------------------------------------------------------- stalemate
+// Can the player to move force a stalemate, of either side, in n moves? Found by trying everything.
+const leadsTo = (pos, m, n) => {
+  const p = play(pos, m); if (p.isStalemate()) return true;
+  const replies = legalMoves(p);
+  return replies.length > 0 && replies.every(r => { const q = play(p, r); return q.isStalemate() || (n > 1 && forces(q, n - 1)); });
+};
+const forces = (pos, n) => legalMoves(pos).some(m => leadsTo(pos, m, n));
+const SEARCH_MS = 8000;
+async function forcing(pos, n, until) { // null if there was no time to try everything
+  const out = [];
+  for (const m of legalMoves(pos)) {
+    if (Date.now() > until) return null;
+    if (leadsTo(pos, m, n)) out.push(m);
+    await new Promise(r => setTimeout(r)); // so the page doesn't freeze
+  }
+  return oneEach(out);
+}
+async function stalemate(pos, ask, tell, done) {
+  const me = NAME[pos.turn], them = NAME[other(pos.turn)];
+  tell('Looking for a forced stalemate…');
+  const until = Date.now() + SEARCH_MS;
+  for (const n of [1, 2, 3]) {
+    const found = await forcing(pos, n, until);
+    if (!found) break;
+    if (found.length > 1) return several(pos, found, 'force a stalemate');
+    if (found.length) return forcedLine(pos, found[0], n, done);
+  }
+  // Often the opponent could say no to the stalemate, but has nothing better than a draw. The engine finds those: one move
+  // holds the draw, all others lose, and the line ends in stalemate.
+  tell('Asking the engine for a way to save the game…');
+  const none = no(pos, `The engine found no way for ${me} to get a stalemate here.`, `Leave ${me} with very few moves and a piece to give away, or leave ${them}’s king with nowhere to go. You can also choose another goal.`);
+  const line = []; let p = pos, second = null;
+  while (line.length < 2 * MAX_STALE) {
+    const only = oneEach(legalMoves(p)).length === 1, top = await ask(makeFen(p.toSetup()), { lines: 2, ms: line.length ? 2000 : 5000 }), m = fromEngine(p, top[0].uci);
+    if (Math.abs(score(top[0])) > 60) return none;
+    if (!line.length) second = top[1];
+    else if (!only && score(top[0]) - score(top[1]) < GAP) return none;
+    line.push(m); const q = play(p, m);
+    if (q.isStalemate()) break;
+    const replies = legalMoves(q), now = replies.find(r => play(q, r).isStalemate());
+    if (now) { line.push(now); break; }
+    if (q.isEnd()) return none;
+    // The reply that allows a stalemate next, or else the engine's.
+    const near = r => { const x = play(q, r); return legalMoves(x).some(s => { const y = play(x, s); return y.isStalemate() || legalMoves(y).some(t => play(y, t).isStalemate()); }); };
+    const r = replies.filter(x => takes(q, x)).find(near) || fromEngine(q, (await ask(makeFen(q.toSetup()), { lines: 1, ms: 1000 }))[0].uci);
+    line.push(r); p = play(q, r);
+    if (p.isEnd()) return none;
+  }
+  const end = line.reduce(play, pos);
+  if (!end.isStalemate()) return none;
+  tell('Making sure no other move works…');
+  const rest = await others(pos, line[0], ask, 1, 5000), next = score(rest[0]) > score(second) ? rest[0] : second;
+  if (score(next) > -GAP) return several(pos, [line[0], fromEngine(pos, next.uci)], 'save the game');
+  return done(line, 'stalemate');
+}
+// The rest of a forced stalemate: at each step a reply that lasts longest and leaves one answer.
+function forcedLine(pos, first, n, done) {
+  const line = [first]; let p = play(pos, first), late = null;
+  for (let left = n - 1; !p.isStalemate(); left--) {
+    const replies = legalMoves(p);
+    if (!left) { line.push(replies[0]); break; }
+    let next = null;
+    for (const r of replies) {
+      const q = play(p, r); if (q.isStalemate() || (left > 1 && forces(q, left - 1))) continue;
+      const good = oneEach(legalMoves(q).filter(m => leadsTo(q, m, left)));
+      if (good.length === 1) { next = [r, good[0]]; break; }
+      late = late || [r, q, good];
+    }
+    if (!next) return lateDual(pos, [...line, late[0]], late[1], late[2]);
+    line.push(...next); p = play(play(p, next[0]), next[1]); late = null;
+  }
+  return done(line, 'stalemate');
 }

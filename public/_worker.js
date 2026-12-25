@@ -5655,7 +5655,7 @@ async function clubPoints(env, clubId, user, t) {
 // ../src/puzzle-check.js
 var MAX_MATE = 5;
 var MAX_WIN_MOVES = 4;
-var MAX_PLIES = 2 * Math.max(MAX_MATE, MAX_WIN_MOVES) - 1;
+var MAX_STALE = 5;
 var NAME = { white: "White", black: "Black" };
 var other = (c) => c === "white" ? "black" : "white";
 function readPosition(text) {
@@ -5688,7 +5688,8 @@ function checkLine(fen, moves, goal) {
   const r = readPosition(fen);
   if (r.problem) return r;
   const bad = { problem: "The answer doesn\u2019t fit this position. Please check the puzzle again." };
-  if (!Array.isArray(moves) || moves.length % 2 === 0 || moves.length > MAX_PLIES || !["mate", "win"].includes(goal)) return bad;
+  const most = (/* @__PURE__ */ new Map([["mate", 2 * MAX_MATE - 1], ["win", 2 * MAX_WIN_MOVES - 1], ["material", 2 * MAX_WIN_MOVES - 1], ["stalemate", 2 * MAX_STALE]])).get(goal);
+  if (!most || !Array.isArray(moves) || !moves.length || moves.length > most || goal !== "stalemate" && moves.length % 2 === 0) return bad;
   const pos = r.pos.clone(), out = [];
   for (const u of moves) {
     const m = typeof u === "string" && u.length <= 5 && parseUci(u);
@@ -5698,9 +5699,13 @@ function checkLine(fen, moves, goal) {
     pos.play(n);
   }
   if (goal === "mate" && !pos.isCheckmate()) return bad;
-  return { fen: r.fen, moves: out, n: (out.length + 1) / 2 };
+  if (goal === "stalemate" && !pos.isStalemate()) return bad;
+  if (goal === "material" && balance(pos, r.pos.turn) <= balance(r.pos, r.pos.turn)) return bad;
+  return { fen: r.fen, moves: out, n: Math.ceil(out.length / 2) };
 }
-var taskText = (turn, goal, n) => `${NAME[turn]} to play and ${goal === "mate" ? n === 1 ? "mate in 1" : `mate in ${n}` : "win"}`;
+var taskText = (turn, goal, n) => `${NAME[turn]} to play and ${{ mate: `mate in ${n}`, material: "win material", stalemate: "get a stalemate", win: "win" }[goal]}`;
+var VALUE = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9 };
+var balance = (pos, color) => Object.entries(VALUE).reduce((sum, [role, v]) => sum + v * (pos.board.pieces(color, role).size() - pos.board.pieces(other(color), role).size()), 0);
 
 // ../src/player-puzzles.js
 var TITLE_MAX = 50;
@@ -5712,14 +5717,14 @@ var ready3 = false;
 async function ensurePlayerPuzzles(env) {
   if (ready3) return;
   await env.DB.batch([
-    // moves: the answer, the solver's move first. goal: mate or win. hidden: taken off by an admin.
+    // moves: the answer, the solver's move first. goal: mate, material, stalemate or win. hidden: taken off by an admin.
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS player_puzzles (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT NOT NULL, fen TEXT NOT NULL, moves TEXT NOT NULL, goal TEXT NOT NULL,
       created_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, solves INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0)`),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_player_puzzles_user ON player_puzzles(user_id, created_at)")
   ]);
   ready3 = true;
 }
-var task = (p) => taskText(p.fen.split(" ")[1] === "b" ? "black" : "white", p.goal, (p.moves.split(" ").length + 1) / 2);
+var task = (p) => taskText(p.fen.split(" ")[1] === "b" ? "black" : "white", p.goal, Math.ceil(p.moves.split(" ").length / 2));
 function playerPuzzles({ json: json2, err: err2, readJson: readJson2, cleanLine: cleanLine2, roomTextProblem: roomTextProblem2, newToken: newToken2, htmlEsc: htmlEsc2, fillTemplate: fillTemplate2, page: page2, blockPlayer: blockPlayer2, blockedApart: blockedApart2, ensureSocialTables: ensureSocialTables2, REPORT_REASONS: REPORT_REASONS2, REPORTS_A_DAY: REPORTS_A_DAY2 }) {
   const open = async (env, id) => {
     await ensurePlayerPuzzles(env);
@@ -5790,7 +5795,7 @@ function playerPuzzles({ json: json2, err: err2, readJson: readJson2, cleanLine:
 <meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${htmlEsc2(p.title)}">
 <meta property="og:description" content="${htmlEsc2(what)}. A chess puzzle made by ${htmlEsc2(p.maker)}."><meta property="og:url" content="${htmlEsc2(origin)}/p/${id}">
 <meta property="og:image" content="${htmlEsc2(origin)}/landing/og.jpg"><meta name="twitter:card" content="summary_large_image">`;
-    const data = { id, fen: p.fen, moves: p.moves.split(" "), task: what, maker: p.maker, own, member: !!user, admin: !!user && user.role === "admin" };
+    const data = { id, fen: p.fen, moves: p.moves.split(" "), goal: p.goal, task: what, maker: p.maker, own, member: !!user, admin: !!user && user.role === "admin" };
     return send(head, `<div class="play"><div id="board"></div>
 <section class="panel"><p class="by">${own ? "Your puzzle" : `A puzzle by <b>${htmlEsc2(p.maker)}</b>`}</p><h1>${htmlEsc2(p.title)}</h1><p class="task">${htmlEsc2(what)}</p>
 <p id="status" class="status" role="status"></p><div id="after" class="row" hidden></div>
