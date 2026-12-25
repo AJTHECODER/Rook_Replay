@@ -1,4 +1,4 @@
-// The first puzzle: the link under Start playing on the opening screen of new visitors (src/first-puzzle.js).
+// The first puzzle: the link under Play on the opening screen of new visitors (src/first-puzzle.js).
 import { test, expect, newAccount, asGuest } from './helpers.mjs';
 
 const sq = (page, name) => page.locator(`#fp-board .mp-sq[data-s="${'abcdefgh'.indexOf(name[0]) + 8 * (name[1] - 1)}"]`);
@@ -33,12 +33,10 @@ for (const [w, h] of [[1366, 650], [820, 1100], [390, 700], [360, 640]]) test(`a
   await page.getByRole('button', { name: 'No thanks, just look around' }).click();
   await expect(box(page)).toBeHidden();
   await expect(link(page)).toBeHidden();
-  // Asked once: it doesn't come back, and playing needs no account.
+  // Asked once: it doesn't come back.
   await page.reload();
   await expect(page.locator('.choice')).toHaveCount(2);
   await expect(link(page)).toBeHidden();
-  await page.getByRole('link', { name: 'Start playing' }).click();
-  await expect(page).toHaveURL('/playing');
 });
 
 test('two wrong moves bring a hint, and "Not now" leaves the link', async ({ page }) => {
