@@ -361,7 +361,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/whats-new-hi.js?v=077ee220da"},"ta":{"name":"தமிழ்","words":"/data/lang/whats-new-ta.js?v=0845f32edc"},"de":{"name":"Deutsch","words":"/data/lang/whats-new-de.js?v=ea9ab1e988"},"it":{"name":"Italiano","words":"/data/lang/whats-new-it.js?v=e4667a53a2"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/whats-new-hi.js?v=cc8292169b"},"ta":{"name":"தமிழ்","words":"/data/lang/whats-new-ta.js?v=ac5cc323e4"},"de":{"name":"Deutsch","words":"/data/lang/whats-new-de.js?v=b570f86296"},"it":{"name":"Italiano","words":"/data/lang/whats-new-it.js?v=8d04f2554c"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -747,7 +747,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   });
   // Updates (src/whats-new.mjs): how many there are and until when the newest is new, and how many this browser has seen.
   // Someone who has only just arrived has nothing to catch up on. No pop-up: only a dot on Other and "New" in its list.
-  var news = window.cbNews = [44, 1799366400000], seen = null;
+  var news = window.cbNews = [53, 1799366400000], seen = null;
   try {
     seen = localStorage.getItem('cb-news'); seen = seen === null ? null : Math.min(+seen || 0, news[0]);
     if (seen === null && !localStorage.getItem('cb-first-puzzle')) seen = news[0];
@@ -976,7 +976,16 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 
 <main>
 <header><h1>What’s new</h1><p class="lead">Tap one to try it.</p></header>
-<details open><summary><h2>25 December</h2></summary><div class="list"><a href="#colours"><span class="ic" aria-hidden="true">🔈</span><span class="tx"><b>Move sounds</b><span>Pick how the moves sound: wood, marble, soft or classic.</span></span></a>
+<details open><summary><h2>25 December</h2></summary><div class="list"><a href="/duel"><span class="ic" aria-hidden="true">⚔</span><span class="tx"><b>Puzzle duel</b><span>Send a friend a link: the same five puzzles, and the fastest one wins.</span></span></a>
+<a href="/board"><span class="ic" aria-hidden="true">🛠</span><span class="tx"><b>Fix my game</b><span>After a loss, go back to the move that lost the game and play on from there.</span></span></a>
+<a href="/two-minute-lesson"><span class="ic" aria-hidden="true">💡</span><span class="tx"><b>Two-minute lesson</b><span>One small idea every day, with one move to find.</span></span></a>
+<a href="/passport"><span class="ic" aria-hidden="true">📘</span><span class="tx"><b>Chess passport</b><span>Win with an opening and get its stamp. There are 24 to collect.</span></span></a>
+<div><span class="ic" aria-hidden="true">🧘</span><span class="tx"><b>Time for a break</b><span>After three quick losses in a row, the board suggests a short break or a puzzle.</span></span></div>
+<a href="/report"><span class="ic" aria-hidden="true">✉</span><span class="tx"><b>Coach’s letter</b><span>Every Sunday your coach writes to you about your week.</span></span></a>
+<a href="/friends"><span class="ic" aria-hidden="true">🤝</span><span class="tx"><b>Rivals</b><span>Tap “Rivals” under a friend’s name to see the score between you two.</span></span></a>
+<a href="/puzzles?mode=mistakes"><span class="ic" aria-hidden="true">🔁</span><span class="tx"><b>Mistake cards</b><span>With Pro, your own mistakes come back after a day, a week and a month, until you get them right.</span></span></a>
+<a href="/endgames/ladder"><span class="ic" aria-hidden="true">🪜</span><span class="tx"><b>Endgame ladder</b><span>Ten endgames you can win, each a little harder than the last.</span></span></a>
+<a href="#colours"><span class="ic" aria-hidden="true">🔈</span><span class="tx"><b>Move sounds</b><span>Pick how the moves sound: wood, marble, soft or classic.</span></span></a>
 <a href="/play"><span class="ic" aria-hidden="true">🔔</span><span class="tx"><b>It’s your move</b><span>Get an alert when a friend has moved and it’s your turn.</span></span></a>
 <a href="/won-game"><span class="ic" aria-hidden="true">💪</span><span class="tx"><b>Win the won game</b><span>A new winning position every day. Can you finish it off?</span></span></a>
 <a href="/board"><span class="ic" aria-hidden="true">📖</span><span class="tx"><b>Pick an opening</b><span>Choose one of 13 openings under New game, and any bot plays it with you.</span></span></a>
