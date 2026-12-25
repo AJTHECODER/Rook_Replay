@@ -6,12 +6,12 @@ import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { setupPosition, defaultPosition } from 'chessops/variant';
 import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
-import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
+import { pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
 
 import { loadFairy } from './fairy-loader.js';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV } from './weak-play.js';
-import { audioContext } from './sound.js';
+import { moveSound } from './move-sounds.js';
 import { newSaveKey } from './save-key.js';
 import { boardKeys, spoken, squareName } from './board-keys.js';
 const $ = id => document.getElementById(id);
@@ -143,8 +143,8 @@ function play(b, move) {
   G.timeline.push([b, makeUci(move)]);
   B.last = move;
   checkEnd();
-  if (!G.over) playSound(pos.isCheck() ? 'check' : san.includes('x') ? 'capture' : 'move');
-  else playSound('end');
+  if (!G.over) moveSound(pos.isCheck() ? 'check' : san.includes('x') ? 'capture' : 'move');
+  else moveSound('end');
   return true;
 }
 function checkEnd() {
@@ -325,21 +325,8 @@ function askPromotion(color) {
   });
 }
 
-// ---------------------------------------------------------------- sounds
-function tone(f, d, type = 'triangle', g = 0.1, delay = 0) {
-  try {
-    const actx = audioContext();
-    const t = actx.currentTime + delay, o = actx.createOscillator(), gn = actx.createGain();
-    o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
-  } catch (e) {}
-}
+// ---------------------------------------------------------------- settings
 let settings = { theme: 'club', sound: true };
-function playSound(k) {
-  if (!settings.sound) return;
-  if (k === 'move') tone(330, 0.06); else if (k === 'capture') tone(160, 0.1, 'square', 0.07);
-  else if (k === 'check') { tone(660, 0.08); tone(880, 0.1, 'triangle', 0.1, 0.08); } else if (k === 'end') { tone(523, 0.3, 'sine'); tone(784, 0.4, 'sine', 0.08, 0.15); }
-}
 function loadSettings() {
   try { settings = Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
   const T = THEME_PAIRS[settings.theme];
