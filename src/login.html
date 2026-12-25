@@ -137,13 +137,14 @@ if (next) {
 { const ref = params.get('ref'), box = document.getElementById('s-perks');
   if (box) box.innerHTML = (ref && /^[A-Za-z0-9_-]{3,20}$/.test(ref) ? `🤝 <b>${ref}</b> invited you to CheckBlitz!<br>` : '') + '⭐ New accounts get <b>7 days of Pro free</b>.'; }
 
+// Gives back what went wrong, in English: the message on the page may be translated already.
 async function post(url, body, form) {
   const btn = form.querySelector('button[type=submit]');
   btn.disabled = true; $('msg').textContent = '';
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) { $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.'); return; }
+    if (!r.ok) { $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.'); return data.error || ''; }
     if (data.user && window.cbPlayer) window.cbPlayer(data.user.id);
     const code = data.recoveryCode || data.code;
     // A new account: what they did here without one goes to it now, not only when they open the ladder or the puzzles.
@@ -151,16 +152,16 @@ async function post(url, body, form) {
     if (data.user) await Visitor.alertsBack();
     if (code) { showCode(code, !!data.recoveryCode); return; }
     goOn();
-  } catch (e) { $('msg').textContent = 'Network problem. Please try again.'; }
+  } catch (e) { $('msg').textContent = 'Network problem. Please try again.'; return 'lost'; }
   finally { btn.disabled = false; }
 }
 // The answer to a sign-up can get lost on the way: the account is there, and trying again says that the name is taken.
 let lostSignup = '';
 async function signup(form) {
   const who = $('s-user').value.trim();
-  await post('/api/signup', { code: $('s-code').value, username: who, password: $('s-pass').value, website: $('s-web').value, ref: params.get('ref') || '' }, form);
-  if (/^Network problem/.test($('msg').textContent)) lostSignup = who;
-  else if (lostSignup === who && /already taken/.test($('msg').textContent)) $('msg').textContent = 'Your account may already be there from your last try. Press “Log in” and use the same name and password.';
+  const why = await post('/api/signup', { code: $('s-code').value, username: who, password: $('s-pass').value, website: $('s-web').value, ref: params.get('ref') || '' }, form);
+  if (why === 'lost') lostSignup = who;
+  else if (lostSignup === who && /already taken/.test(why)) $('msg').textContent = 'Your account may already be there from your last try. Press “Log in” and use the same name and password.';
 }
 function safeNext() { const nx = params.get('next'); return nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith('//') ? nx : ''; }
 function goOn() { location.href = safeNext() || '/'; }
@@ -177,9 +178,9 @@ function showCode(code, isNew) {
 let lostRecover = false;
 $('f-forgot').onsubmit = async e => {
   e.preventDefault();
-  await post('/api/recover', { username: $('r-user').value, code: $('r-code').value, password: $('r-pass').value }, e.target);
-  if (/^Network problem/.test($('msg').textContent)) lostRecover = true;
-  else if (lostRecover && /don.t match/.test($('msg').textContent)) $('msg').textContent = 'Your password may already be changed from your last try. Press “Log in” and use the new password. Then make a new recovery code in Settings.';
+  const why = await post('/api/recover', { username: $('r-user').value, code: $('r-code').value, password: $('r-pass').value }, e.target);
+  if (why === 'lost') lostRecover = true;
+  else if (lostRecover && /don.t match/.test(why)) $('msg').textContent = 'Your password may already be changed from your last try. Press “Log in” and use the new password. Then make a new recovery code in Settings.';
 };
 $('f-login').onsubmit = e => { e.preventDefault(); post('/api/login', { username: $('l-user').value, password: $('l-pass').value }, e.target); };
 $('f-signup').onsubmit = e => { e.preventDefault(); signup(e.target); };

@@ -383,19 +383,23 @@ async function loadMistakes(more) {
   try {
     const r = await api(`/api/mistakes?today=${todayKey()}${more ? '&more=1' : ''}`);
     const j = await r.json();
+    mkFailed = false;
     if (r.status === 402) { mkLocked = true; mkCounts = mkCounts || { total: 0, due: 0, today: 0, learned: 0 }; renderMistakeCounts(); return; }
+    if (!r.ok || !j.counts) throw new Error('not loaded');
     mkCounts = j.counts;
     const seen = new Set(mkQueue.map(x => x.id).concat(P && P.kind === 'mistake' ? [P.id] : []));
     for (const it of j.items || []) if (!seen.has(it.id)) mkQueue.push(it);
-  } catch (e) { mkCounts = mkCounts || { total: 0, due: 0, today: 0, learned: 0 }; }
+  } catch (e) { mkFailed = true; }
   renderMistakeCounts();
 }
 function renderMistakeCounts() {
   const c = mkCounts || { total: 0, due: 0, today: 0, learned: 0 };
-  $('mk-due').textContent = mkLocked ? '–' : c.today || 0; $('mk-total').textContent = mkLocked ? '–' : c.total; $('mk-learned').textContent = mkLocked ? '–' : c.learned; // the server doesn't tell without Pro
+  const unknown = mkLocked || !mkCounts; // the server doesn't tell without Pro
+  $('mk-due').textContent = unknown ? '–' : c.today || 0; $('mk-total').textContent = unknown ? '–' : c.total; $('mk-learned').textContent = unknown ? '–' : c.learned;
   $('mk-tabcount').hidden = !c.today; $('mk-tabcount').textContent = c.today;
 }
 let mkLocked = false; // Free plan: your mistakes as puzzles is a Pro feature
+let mkFailed = false; // the server gave no answer
 let mkMore = false; // today's cards are done, and there are others for a player who wants them
 async function mistakeNext() {
   if (guest) { showLimit(limitHtml('mistakes', { signup: true }), true); return; }
@@ -404,6 +408,7 @@ async function mistakeNext() {
   if (n !== asked) return;
   if (mkLocked) { showLimit(proLockHtml('Your mistakes as puzzles', 'The mistakes you made in your games come back as puzzles after a day, a week and a month, until you get them right. Your mistakes are still being saved, so they’ll be waiting for you.')); setStatus('neutral', 'A Pro feature.'); return; }
   const it = mkQueue.shift();
+  if (!it && mkFailed) { P = null; render(); setStatus('bad', 'Your mistakes could not be loaded. Check your internet and try again.'); $('b-next').hidden = false; $('b-next').textContent = 'Try again'; return; }
   mkMore = !it && !!(mkCounts && mkCounts.due);
   if (!it) {
     P = null; render();
@@ -458,7 +463,7 @@ async function nextPuzzle() {
     if (!pz) return noPuzzle();
     if (await gate('puzzle', pz.id, true) && n === asked) { keepOpen(tactic, pz); startPuzzle({ ...pz, tactic }, 'theme'); }
   }
-  else if (mode === 'daily') startDaily();
+  else if (mode === 'daily') { startDaily(); loadDailyStreak(); }
   else if (mode === 'rush') rushStart();
   else if (mode === 'survival') { if (survival && !survival.over) survivalNext(); else survivalStart(); }
   else if (mode === 'mistakes') { if (mkQueue.length || !needsInternet('This')) mistakeNext(); }
@@ -801,14 +806,18 @@ function battleSet(v) {
   const prev = battle.view ? battle.view.status : null;
   battle.view = v; battle.offset = v.now - Date.now();
   if (!battle.rng) battle.rng = seeded(v.seed);
-  if (v.you && v[v.you]) { battle.score = Math.max(battle.score, v[v.you].score); battle.misses = Math.max(battle.misses, v[v.you].misses); }
+  if (v.you && v[v.you]) { battle.known = v[v.you].score + v[v.you].misses; battle.score = Math.max(battle.score, v[v.you].score); battle.misses = Math.max(battle.misses, v[v.you].misses); }
   battleSide(); battleTop();
   if (v.status === 'finished' && prev !== 'finished') { closePromotion(); if (P) P.done = true; busy = false; setStatus('neutral', 'Battle over!'); render(); }
   if (v.rematch && v.status === 'finished' && !battle.toldRematch) { battle.toldRematch = true; setStatus('good', `${esc((battleThem() || {}).name || 'Your friend')} wants a rematch! Press "Join the rematch".`); }
 }
 async function battlePoll() {
   if (!battle || mode !== 'battle') return;
-  try { battleSet(await battleApi('/api/battles/' + battle.id)); } catch (e) {}
+  const B = battle;
+  try { const v = await battleApi('/api/battles/' + B.id); if (battle === B) battleSet(v); } catch (e) {}
+  if (battle !== B || mode !== 'battle') return;
+  // A result that got lost on the way is sent again.
+  if (B.view && B.view.you && B.view.status === 'playing' && B.score + B.misses > (B.known || 0) && !B.sending) battleSend(B.out || B.ended);
   const st = battle.view && battle.view.status;
   battle.poll = setTimeout(battlePoll, st === 'playing' || st === 'countdown' ? 2000 : st === 'finished' ? 6000 : 2500);
 }
@@ -826,8 +835,15 @@ async function battleNext() {
   if (!pz) { setStatus('bad', 'The next puzzle could not be loaded. Trying again…'); setTimeout(() => { if (battle === B) battleNext(); }, 1500); return; }
   startPuzzle(pz, 'battle');
 }
+// Also kept in this tab, so opening the page again without internet doesn't lose what wasn't sent yet.
+const battleKey = id => 'cb-battle-' + id;
 async function battleSend(done) {
-  try { battleSet(await battleApi(`/api/battles/${battle.id}/score`, { score: battle.score, misses: battle.misses, done: !!done })); } catch (e) {}
+  const B = battle;
+  try { sessionStorage.setItem(battleKey(B.id), JSON.stringify([B.score, B.misses])); } catch (e) {}
+  B.sending = (B.sending || 0) + 1;
+  try { const v = await battleApi(`/api/battles/${B.id}/score`, { score: B.score, misses: B.misses, done: !!done }); if (battle === B) battleSet(v); }
+  catch (e) { if (B.ended && battle === B && (B.tries = (B.tries || 0) + 1) < 5) setTimeout(() => { if (battle === B) battleSend(true); }, 900); } // time is up: the last result is only taken for a few seconds
+  finally { B.sending--; }
 }
 function battleHit() {
   battle.score++; battle.idx++; battleTop();
@@ -848,6 +864,7 @@ async function battleOpen(id) {
   try { battleSet(await battleApi('/api/battles/' + id)); }
   catch (e) { setStatus('bad', e.message === 'login' ? 'Log in to battle a friend.' : e.message); return; }
   const v = battle.view;
+  if (v.status === 'playing') try { const [s, m] = JSON.parse(sessionStorage.getItem(battleKey(id)) || '[0,0]'); battle.score = Math.max(battle.score, s); battle.misses = Math.max(battle.misses, m); } catch (e) {}
   // Coming back after a refresh: go on with the next puzzle, not from the first one again.
   battle.idx = battle.score + battle.misses; battle.out = battle.misses >= v.strikes;
   if (v.status === 'playing' && v.you) { battle.started = true; if (battle.out) { battleSide(); setStatus('neutral', 'You’re out of hearts. Waiting for the battle to end…'); } else battleNext(); }
@@ -1157,7 +1174,7 @@ async function boot() {
   loadMistakes();
   $('b-hint').onclick = hint;
   $('b-solution').onclick = showSolution;
-  $('b-next').onclick = () => { if (!P && mode === 'daily') startDaily(); else if (mode === 'daily' && !linkedDay) setMode('rated'); else { linkedDay = null; nextPuzzle(); } };
+  $('b-next').onclick = () => { if (!P && mode === 'daily') { startDaily(); loadDailyStreak(); } else if (mode === 'daily' && !linkedDay) setMode('rated'); else { linkedDay = null; nextPuzzle(); } };
   $('b-flip').onclick = () => { flipped = !flipped; render(); };
   $('b-analyse').onclick = analyse;
   $('rush-start').onclick = rushStart;

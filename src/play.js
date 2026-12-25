@@ -22,17 +22,23 @@ const TCS = [['0+0', 'No clock'], ['1+0', '1 min'], ['3+0', '3 min'], ['3+2', '3
 let S = null, got = 0, positions = [], sans = [], mvs = [], flipped = false, selected = null, targets = new Map(), pollT = null, sending = false;
 
 async function api(url, body) {
-  let r;
-  try { r = await fetch(url, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' }); } catch (e) { throw Object.assign(new Error('No connection. Trying again…'), { offline: true }); }
+  let r, text;
+  // A phone in a tunnel can leave a question without any answer: after a while that is no connection either.
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
+  try {
+    r = await fetch(url, { credentials: 'same-origin', signal: stop.signal, ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+    text = await r.text();
+  } catch (e) { throw Object.assign(new Error('No connection. Trying again…'), { offline: true }); } finally { clearTimeout(timer); }
   if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); throw new Error('login'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong.'), { gone: !!j.gone, why: j.why });
+  let j = null; try { j = JSON.parse(text); } catch (e) {}
+  if (!r.ok || !j) throw Object.assign(new Error((j && j.error) || 'Something went wrong.'), { gone: !!(j && j.gone), why: j && j.why });
   return j;
 }
 
 // ---------------------------------------------------------------- pre-moves (premoves.js)
 let premoves = [], sent = null, sends = 0; // sent: the move the server is being told about
 let unsent = null; // a move that couldn't be sent because the connection was lost
+let leaving = null; // the same for giving up: { abort, tries }
 const canPremove = () => !!S && S.status === 'active' && !!S.you && pos().turn !== S.you && readSettings().premove !== false;
 const shownBoard = () => (premoves.length ? boardAfter(pos(), S.you, premoves) : pos().board);
 // Where the picked-up piece can go: now, or as a pre-move.
@@ -413,8 +419,10 @@ async function send(action, body = {}) {
   sending = true; sends++;
   let oops = ''; // what went wrong, so that drawing the board again doesn't wipe it
   let known = true; // whether the server has said how the game stands
-  try { apply(await api(`/api/online/${S.id}/${action}`, body)); } catch (e) {
+  try { apply(await api(`/api/online/${S.id}/${action}`, body)); if (action === 'resign') leaving = null; } catch (e) {
     if (action === 'move' && e.offline && sent && sent.tries < 5) unsent = { ...sent, before: S.moves.slice(0, -1).join(' ') };
+    if (e.offline && action === 'resign') { const tries = leaving ? leaving.tries + 1 : 0; leaving = tries < 5 ? { abort: canAbort(), tries } : null; }
+    else if (e.offline && action === 'draw') e.message = 'No connection. Press the button again when it is back.';
     try { apply(await api(`/api/online/${S.id}`)); } catch (e2) { if (e2.gone) { sending = false; showGone(e2.message); return; } known = false; S.ver = -1; if (!unsent) premoves = []; sent = null; } trouble = !!e.offline; oops = e.message; $('status-text').textContent = e.message;
   }
   sending = false;
@@ -426,6 +434,10 @@ async function send(action, body = {}) {
 // The move is still on the board. Once the connection is back it is sent again, if the game stands as it did before it;
 // if it did arrive, or the game is over, there is nothing to send.
 function sendAgain() {
+  if (leaving && !sending) {
+    if (S.status === 'active' && canAbort() === leaving.abort) { send('resign'); return true; }
+    leaving = null;
+  }
   const m = unsent;
   if (!m || sending) return false;
   unsent = null;

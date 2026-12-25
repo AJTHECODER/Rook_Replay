@@ -5,7 +5,7 @@ import { makeSan, parseSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { defaultPosition, setupPosition } from 'chessops/variant';
 import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
-import { BOARD_THEMES, PIECE_SETS, ANIM_SPEEDS, pieceImg, setPieceSet, currentPieceSet, readSettings, showBoardPattern, maybeAnimate, markDragDrop } from './style.js';
+import { BOARD_THEMES, PIECE_SETS, ANIM_SPEEDS, pieceImg, currentPieceSet, readSettings, showBoardPattern, maybeAnimate, markDragDrop } from './style.js';
 import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './openings.js';
 import { STAMPS, stampById } from './passport-core.js';
 import STUDY_LINES from './opening-study-lines.json';
@@ -635,10 +635,10 @@ let meUnknown = true;    // not known yet: still loading, or the page was opened
 
 // The game as it is kept in the browser (board-tabs.js). gid: which game it is, so two tabs can tell theirs apart.
 function boardGame() {
-  const { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, openingHow, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings, fix } = state;
-  return { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, openingHow, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings, fix };
+  const { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, openingHow, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings, fix, ladderNo } = state;
+  return { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, openingHow, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings, fix, ladderNo };
 }
-const save = () => keepBoard(boardGame());
+const save = () => { if (!missed || missed !== state.gid) keepBoard(boardGame()); }; // not over what another tab has played since
 function load() {
   try {
     const s = readBoard();
@@ -706,10 +706,10 @@ function recompute() {
 
 // Another tab played on in the game that is on this board too: show it as it is there. That tab asks for the bot's move,
 // so this one only does if it is looked at while the bot still has to move (kickIfWaiting).
-let followed = false;
+let followed = false, missed = null; // missed: the game another tab played on in while a review was open here
 function followTab() {
-  if (review) return;
-  followed = true;
+  if (review) { missed = state.gid; return; }
+  followed = true; missed = null;
   stopEngines(); thinking = false; gameNo++; coachPending = null; $('coach').hidden = true;
   clearPremoves(); load(); recompute();
   analysis = null; hintMove = null; clearSelection(); render();
@@ -719,10 +719,10 @@ function kickIfWaiting() {
   if (followed && !thinking && !human() && !derived.outcome && derived.pos.turn !== state.player && engineIsReady()) kick();
 }
 function offerOther() {
-  const g = otherGame(state.gid), el = $('other-game');
-  el.hidden = !g;
-  $('other-go').onclick = () => goOnWith(g, boardGame());
-  $('other-no').onclick = () => { forgetOther(g.gid, boardGame()); offerOther(); };
+  $('other-game').hidden = !otherGame(state.gid);
+  // Looked up again when it is pressed: another tab may have played on in it, or finished it.
+  $('other-go').onclick = () => { const g = otherGame(state.gid); if (g) goOnWith(g, boardGame()); else offerOther(); };
+  $('other-no').onclick = () => { const g = otherGame(state.gid); if (g) forgetOther(g.gid, boardGame()); offerOther(); };
 }
 
 function clearSelection() { selected = null; selectedDrop = null; targets = new Map(); }
@@ -3405,7 +3405,7 @@ function exitReview(quiet) {
   stopEngines();
   if (location.search.includes('review=')) history.replaceState(null, '', '/board');
   if (quiet) return;
-  render();
+  if (missed && missed === state.gid) followTab(); else render();
   ensureEngine(state.variant);
   if (engineIsReady()) kick();
 }
@@ -3987,7 +3987,7 @@ async function boot() {
   $('theme').onchange = e => { settings.theme = e.target.value; saveSettings(); applyTheme(); };
   window.addEventListener('cb-board-theme', e => { if (THEMES[e.detail]) { settings.theme = e.detail; saveSettings(); applyTheme(); $('theme').value = e.detail; } });
   fillSelect($('pieces'), Object.fromEntries(Object.entries(PIECE_SETS).map(([k, v]) => [k, { label: v.label }])), currentPieceSet());
-  $('pieces').onchange = e => { settings.pieces = e.target.value; saveSettings(); setPieceSet(settings.pieces); render(); renderPieceCredit(); };
+  $('pieces').onchange = e => window.dispatchEvent(new CustomEvent('cb-piece-set', { detail: e.target.value })); // see below and src/style.js
   window.addEventListener('cb-piece-set', e => { settings.pieces = e.detail; saveSettings(); $('pieces').value = e.detail; render(); renderPieceCredit(); });
   renderPieceCredit();
   { // the same day, night or automatic choice as the 🎨 menu (kept in cb-theme)

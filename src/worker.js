@@ -910,16 +910,19 @@ async function progressData(env, user, url) {
   let tz = parseInt(url.searchParams.get('tz') || '0', 10);
   if (!(tz >= -840 && tz <= 840)) tz = 0; // minutes, as from Date.getTimezoneOffset()
   const dayOf = t => Math.floor((Number(t) - tz * 60000) / DAY);
-  const [gm, pz, rated] = await Promise.all([
+  await env.DB.prepare(DAILY_TABLE).run();
+  const [gm, pz, rated, dailies] = await Promise.all([
     env.DB.prepare('SELECT created_at, result, variant, preset FROM games WHERE user_id = ?').bind(user.id).all(),
     env.DB.prepare('SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?').bind(user.id).all(),
     env.DB.prepare(RATED_SQL + ' AND user_id = ? ORDER BY created_at, id').bind(user.id).all(),
+    env.DB.prepare('SELECT day FROM daily_puzzle WHERE user_id = ?').bind(user.id).all(),
   ]);
   const days = new Map(); // day -> { game, puzzles, win, active }
   const get = d => { if (!days.has(d)) days.set(d, { game: 0, puzzles: 0, win: 0 }); return days.get(d); };
   let games = 0, wins = 0, solved = 0;
   for (const g of gm.results) { const x = get(dayOf(g.created_at)); x.game++; games++; if (g.result === 'win') { x.win++; wins++; } }
   for (const p of pz.results) { const x = get(dayOf(p.created_at)); if (p.ok) { x.puzzles++; solved++; } else x.tried = (x.tried || 0) + 1; }
+  for (const p of dailies.results) get(dayNum(p.day)); // the daily puzzle keeps the streak too; its day is the player's own date
   const today = dayOf(Date.now());
   const active = d => days.has(d);
   let streak = 0, d = active(today) ? today : today - 1;
@@ -1541,8 +1544,9 @@ async function leaderboardsApi(env, user) {
   for (const r of daily.results) { if (!byUser.has(r.username)) byUser.set(r.username, new Set()); byUser.get(r.username).add(dayNum(r.day)); }
   const streaks = [];
   for (const [username, days] of byUser) {
-    // The days are the players' own dates: west of India it can still be yesterday, so the day before that counts too.
-    let d = days.has(today) ? today : days.has(today - 1) ? today - 1 : today - 2, n = 0;
+    // The days are the players' own dates: west of India it can still be yesterday, so the day before that counts too,
+    // and east of India it can already be tomorrow.
+    let d = days.has(today + 1) ? today + 1 : days.has(today) ? today : days.has(today - 1) ? today - 1 : today - 2, n = 0;
     while (days.has(d)) { n++; d--; }
     if (n > 0) streaks.push({ username, streak: n });
   }

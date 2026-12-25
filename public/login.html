@@ -38,7 +38,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 // account it belongs to ('' for a visitor: their progress goes along when they log in or sign up). When someone else
 // comes, it is put away under cb-kept-<account>, and it is back when that player returns.
 (function () {
-  var owner = '', asked = 0;
+  var owner = '', asked = 0, unwritten = false;
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1', 'cb-board-others']; // only kept in the browser: the player's own copy comes back over a visitor's
   var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-opening-study', 'cb-traps', 'cb-mates', 'cb-two-minute', 'cb-won-game', 'cb-saved-draw', 'cb-school-waiting', 'cb-eg-stars-unsent', 'cb-endgame-ladder', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level', 'cb-rest', 'cb-rest-off',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
@@ -63,6 +63,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
       }
       return !!was;
     } catch (e) { return false; }
+    finally { unwritten = !!mine && mine() !== owner; }
   };
   // Just logged out (src/nav.html): done here, before anything on this page has read or written its copy.
   try { if (localStorage.getItem('cb-logged-out')) { localStorage.removeItem('cb-logged-out'); window.cbPlayer(''); } } catch (e) {}
@@ -72,9 +73,10 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
   owner = mine();
   function check() {
     if (!owner) { owner = mine(); return; }
-    if (mine() !== owner && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
+    // (With the browser's storage full, the new name can't be written down: opening the page again would then never end.)
+    if (mine() !== owner && !unwritten && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
   }
-  addEventListener('storage', function (e) { if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
+  addEventListener('storage', function (e) { unwritten = false; if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
   addEventListener('pageshow', check);
   document.addEventListener('visibilitychange', check);
   addEventListener('focus', check);
@@ -368,7 +370,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=be66c4df8b"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=16bb218cb3"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=5b232cc87d"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=61970d3d95"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=c6c3ddfb8e"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=b3f048ea2f"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=c89d573322"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=80516af5e5"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -657,13 +659,14 @@ if (next) {
 { const ref = params.get('ref'), box = document.getElementById('s-perks');
   if (box) box.innerHTML = (ref && /^[A-Za-z0-9_-]{3,20}$/.test(ref) ? `🤝 <b>${ref}</b> invited you to CheckBlitz!<br>` : '') + '⭐ New accounts get <b>7 days of Pro free</b>.'; }
 
+// Gives back what went wrong, in English: the message on the page may be translated already.
 async function post(url, body, form) {
   const btn = form.querySelector('button[type=submit]');
   btn.disabled = true; $('msg').textContent = '';
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) { $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.'); return; }
+    if (!r.ok) { $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.'); return data.error || ''; }
     if (data.user && window.cbPlayer) window.cbPlayer(data.user.id);
     const code = data.recoveryCode || data.code;
     // A new account: what they did here without one goes to it now, not only when they open the ladder or the puzzles.
@@ -671,16 +674,16 @@ async function post(url, body, form) {
     if (data.user) await Visitor.alertsBack();
     if (code) { showCode(code, !!data.recoveryCode); return; }
     goOn();
-  } catch (e) { $('msg').textContent = 'Network problem. Please try again.'; }
+  } catch (e) { $('msg').textContent = 'Network problem. Please try again.'; return 'lost'; }
   finally { btn.disabled = false; }
 }
 // The answer to a sign-up can get lost on the way: the account is there, and trying again says that the name is taken.
 let lostSignup = '';
 async function signup(form) {
   const who = $('s-user').value.trim();
-  await post('/api/signup', { code: $('s-code').value, username: who, password: $('s-pass').value, website: $('s-web').value, ref: params.get('ref') || '' }, form);
-  if (/^Network problem/.test($('msg').textContent)) lostSignup = who;
-  else if (lostSignup === who && /already taken/.test($('msg').textContent)) $('msg').textContent = 'Your account may already be there from your last try. Press “Log in” and use the same name and password.';
+  const why = await post('/api/signup', { code: $('s-code').value, username: who, password: $('s-pass').value, website: $('s-web').value, ref: params.get('ref') || '' }, form);
+  if (why === 'lost') lostSignup = who;
+  else if (lostSignup === who && /already taken/.test(why)) $('msg').textContent = 'Your account may already be there from your last try. Press “Log in” and use the same name and password.';
 }
 function safeNext() { const nx = params.get('next'); return nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith('//') ? nx : ''; }
 function goOn() { location.href = safeNext() || '/'; }
@@ -697,9 +700,9 @@ function showCode(code, isNew) {
 let lostRecover = false;
 $('f-forgot').onsubmit = async e => {
   e.preventDefault();
-  await post('/api/recover', { username: $('r-user').value, code: $('r-code').value, password: $('r-pass').value }, e.target);
-  if (/^Network problem/.test($('msg').textContent)) lostRecover = true;
-  else if (lostRecover && /don.t match/.test($('msg').textContent)) $('msg').textContent = 'Your password may already be changed from your last try. Press “Log in” and use the new password. Then make a new recovery code in Settings.';
+  const why = await post('/api/recover', { username: $('r-user').value, code: $('r-code').value, password: $('r-pass').value }, e.target);
+  if (why === 'lost') lostRecover = true;
+  else if (lostRecover && /don.t match/.test(why)) $('msg').textContent = 'Your password may already be changed from your last try. Press “Log in” and use the new password. Then make a new recovery code in Settings.';
 };
 $('f-login').onsubmit = e => { e.preventDefault(); post('/api/login', { username: $('l-user').value, password: $('l-pass').value }, e.target); };
 $('f-signup').onsubmit = e => { e.preventDefault(); signup(e.target); };

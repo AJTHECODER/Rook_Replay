@@ -36,7 +36,7 @@ summary:hover { background:var(--panel); } h2 { font-size:22px; margin:0; }
 // account it belongs to ('' for a visitor: their progress goes along when they log in or sign up). When someone else
 // comes, it is put away under cb-kept-<account>, and it is back when that player returns.
 (function () {
-  var owner = '', asked = 0;
+  var owner = '', asked = 0, unwritten = false;
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1', 'cb-board-others']; // only kept in the browser: the player's own copy comes back over a visitor's
   var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-opening-study', 'cb-traps', 'cb-mates', 'cb-two-minute', 'cb-won-game', 'cb-saved-draw', 'cb-school-waiting', 'cb-eg-stars-unsent', 'cb-endgame-ladder', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level', 'cb-rest', 'cb-rest-off',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
@@ -61,6 +61,7 @@ summary:hover { background:var(--panel); } h2 { font-size:22px; margin:0; }
       }
       return !!was;
     } catch (e) { return false; }
+    finally { unwritten = !!mine && mine() !== owner; }
   };
   // Just logged out (src/nav.html): done here, before anything on this page has read or written its copy.
   try { if (localStorage.getItem('cb-logged-out')) { localStorage.removeItem('cb-logged-out'); window.cbPlayer(''); } } catch (e) {}
@@ -70,9 +71,10 @@ summary:hover { background:var(--panel); } h2 { font-size:22px; margin:0; }
   owner = mine();
   function check() {
     if (!owner) { owner = mine(); return; }
-    if (mine() !== owner && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
+    // (With the browser's storage full, the new name can't be written down: opening the page again would then never end.)
+    if (mine() !== owner && !unwritten && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
   }
-  addEventListener('storage', function (e) { if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
+  addEventListener('storage', function (e) { unwritten = false; if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
   addEventListener('pageshow', check);
   document.addEventListener('visibilitychange', check);
   addEventListener('focus', check);
@@ -366,7 +368,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/whats-new-hi.js?v=e6485b007d"},"ta":{"name":"தமிழ்","words":"/data/lang/whats-new-ta.js?v=cb9859318a"},"de":{"name":"Deutsch","words":"/data/lang/whats-new-de.js?v=91f80ecb9e"},"it":{"name":"Italiano","words":"/data/lang/whats-new-it.js?v=422b466ecf"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/whats-new-hi.js?v=ead055b1ca"},"ta":{"name":"தமிழ்","words":"/data/lang/whats-new-ta.js?v=d338a5209d"},"de":{"name":"Deutsch","words":"/data/lang/whats-new-de.js?v=4b90a19e8f"},"it":{"name":"Italiano","words":"/data/lang/whats-new-it.js?v=8ff7ad8d24"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.

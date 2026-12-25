@@ -8338,10 +8338,12 @@ async function progressData(env, user, url) {
   let tz = parseInt(url.searchParams.get("tz") || "0", 10);
   if (!(tz >= -840 && tz <= 840)) tz = 0;
   const dayOf3 = (t2) => Math.floor((Number(t2) - tz * 6e4) / DAY10);
-  const [gm, pz, rated] = await Promise.all([
+  await env.DB.prepare(DAILY_TABLE).run();
+  const [gm, pz, rated, dailies] = await Promise.all([
     env.DB.prepare("SELECT created_at, result, variant, preset FROM games WHERE user_id = ?").bind(user.id).all(),
     env.DB.prepare("SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?").bind(user.id).all(),
-    env.DB.prepare(RATED_SQL + " AND user_id = ? ORDER BY created_at, id").bind(user.id).all()
+    env.DB.prepare(RATED_SQL + " AND user_id = ? ORDER BY created_at, id").bind(user.id).all(),
+    env.DB.prepare("SELECT day FROM daily_puzzle WHERE user_id = ?").bind(user.id).all()
   ]);
   const days = /* @__PURE__ */ new Map();
   const get = (d2) => {
@@ -8365,6 +8367,7 @@ async function progressData(env, user, url) {
       solved++;
     } else x.tried = (x.tried || 0) + 1;
   }
+  for (const p of dailies.results) get(dayNum(p.day));
   const today = dayOf3(Date.now());
   const active = (d2) => days.has(d2);
   let streak = 0, d = active(today) ? today : today - 1;
@@ -9052,7 +9055,7 @@ async function leaderboardsApi(env, user) {
   }
   const streaks = [];
   for (const [username, days] of byUser) {
-    let d = days.has(today) ? today : days.has(today - 1) ? today - 1 : today - 2, n = 0;
+    let d = days.has(today + 1) ? today + 1 : days.has(today) ? today : days.has(today - 1) ? today - 1 : today - 2, n = 0;
     while (days.has(d)) {
       n++;
       d--;

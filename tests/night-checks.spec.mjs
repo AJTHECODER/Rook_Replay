@@ -285,3 +285,102 @@ test('a visitor who reports a shared game sends its address along', async ({ pag
   await page.goto('/contact?topic=other&about=%2Fg%2FabcDEF1234');
   await expect(page.locator('#cf-msg')).toHaveValue(/About .*\/g\/abcDEF1234/);
 });
+
+// ---------------------------------------------------------------- check 8
+test('a move made in another tab during a review is there after the review', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/board');
+  await page.waitForFunction(() => window.__chessApp);
+  const setup = p => p.evaluate(() => { const A = window.__chessApp; A.settings.autoReview = false; });
+  await setup(page);
+  await page.evaluate(() => { const A = window.__chessApp; A.startGame('standard', 518, 'white', { tc: 'none', mode: 'human' }); A.applyMove('e2e4'); A.applyMove('e7e5'); });
+  const tab = await page.context().newPage(); await tab.goto('/board');
+  const moves = p => p.evaluate(() => window.__chessApp.state.moves.join(' '));
+  await expect.poll(() => moves(tab)).toBe('e2e4 e7e5');
+  await page.evaluate(() => { window.__chessApp.startReview({ variant: 'standard', startFen: window.__chessApp.state.startFen, moves: ['e2e4', 'e7e5'], player: 'white', tc: 'none' }); });
+  await expect(page.locator('#rv-exit').first()).toBeVisible();
+  await tab.evaluate(() => window.__chessApp.applyMove('g1f3'));
+  await page.waitForTimeout(300);
+  await page.locator('#rv-exit').first().click();
+  await expect.poll(() => moves(page)).toBe('e2e4 e7e5 g1f3');
+  expect(await moves(tab)).toBe('e2e4 e7e5 g1f3');
+});
+
+test('a resignation without internet is sent when it is back', async ({ page, friend }) => {
+  await newAccount(page); await newAccount(friend);
+  const { id } = await post(page, '/api/online', { minutes: 5, increment: 0, variant: 'standard', color: 'white' });
+  await post(friend, `/api/online/${id}/join`);
+  await page.goto('/play/' + id);
+  for (const [p, m, n] of [[page, 'e2e4', 0], [friend, 'e7e5', 1]]) { const { ver } = await (await p.request.get('/api/online/' + id)).json(); await post(p, `/api/online/${id}/move`, { uci: m, ver, ply: n }); }
+  await expect.poll(() => page.evaluate(() => window.__play.S.moves.length)).toBe(2);
+  page.on('dialog', d => d.accept());
+  await page.route('**/api/online/**', r => r.abort());
+  await page.locator('#b-resign').click();
+  await expect(page.locator('#status-text')).toContainText('No connection');
+  await page.unroute('**/api/online/**');
+  await expect.poll(async () => (await (await friend.request.get('/api/online/' + id)).json()).status, { timeout: 20_000 }).toBe('finished');
+});
+
+test('signing up again after a lost answer is explained in Hindi too', async ({ page }) => {
+  await page.goto('/login?signup=1');
+  await page.evaluate(() => localStorage.setItem('cb-lang', 'hi'));
+  await page.reload();
+  const name = 'lost' + Date.now().toString(36);
+  await page.route('**/api/signup', async r => { await r.fetch(); await r.abort(); });
+  await page.locator('#s-user').fill(name); await page.locator('#s-pass').fill(PASSWORD);
+  if (await page.locator('#s-code').count()) await page.evaluate(() => { document.getElementById('s-code').value = 'TESTPLAY'; });
+  await page.locator('#f-signup button[type=submit]').click();
+  await expect(page.locator('#msg')).toContainText('इंटरनेट');
+  await page.unroute('**/api/signup');
+  await page.locator('#f-signup button[type=submit]').click();
+  await expect(page.locator('#msg')).toContainText('शायद पिछली बार');
+});
+
+test('mistakes that could not be loaded are not called none', async ({ page }) => {
+  await newAccount(page);
+  await page.route('**/api/mistakes?*', r => r.abort());
+  await page.goto('/puzzles?mode=mistakes');
+  await expect(page.locator('#status')).toContainText('could not be loaded');
+  await page.unroute('**/api/mistakes?*');
+  await page.locator('#b-next').click();
+  await expect(page.locator('#status')).toContainText('No mistakes saved yet');
+});
+
+test('a daily puzzle keeps the streak on Stats', async ({ page }) => {
+  await newAccount(page);
+  const today = new Date().toISOString().slice(0, 10);
+  await post(page, '/api/puzzles/daily', { today, solved: true });
+  expect((await (await page.request.get('/api/progress?tz=0')).json()).streak).toBe(1);
+});
+
+test('a page whose browser storage is full is not opened again and again', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/whats-new');
+  await page.waitForLoadState('load');
+  let loads = 0; page.on('load', () => loads++);
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; window.cbPlayer('999999'); });
+  await page.waitForTimeout(5500);
+  expect(loads).toBe(0);
+});
+
+test('a battle result that got lost is sent again', async ({ page, friend }) => {
+  await newAccount(page); await newAccount(friend);
+  const { id } = await post(page, '/api/battles', { minutes: 3 });
+  await post(friend, `/api/battles/${id}/join`);
+  await page.goto('/puzzles?battle=' + id);
+  await page.waitForFunction(() => window.__pz && window.__pz.P && window.__pz.P.kind === 'battle', null, { timeout: 20_000 });
+  let lost = 0;
+  await page.route('**/api/battles/*/score', r => (lost++ ? r.continue() : r.abort()));
+  await page.evaluate(async () => { const pz = window.__pz; while (pz.P && pz.P.kind === 'battle' && !pz.P.done) { await pz.tryMove(pz.solutionMove()); await new Promise(r => setTimeout(r, 700)); if (document.querySelector('#battle-top .who b').textContent !== '0') break; } });
+  await expect.poll(async () => { const v = await (await friend.request.get('/api/battles/' + id)).json(); return v.c.score; }, { timeout: 15_000 }).toBeGreaterThan(0);
+});
+
+test('a piece set that is not on this device gives way to the Classic pieces without internet', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/board');
+  await page.waitForFunction(() => window.__chessApp);
+  await page.route('**/pieces/**', r => r.abort());
+  await page.evaluate(() => { Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true }); window.dispatchEvent(new CustomEvent('cb-piece-set', { detail: 'kiwen-suwi' })); });
+  await expect.poll(() => page.locator('#board .sq[data-sq="e1"] .pc').evaluate(el => el.style.backgroundImage)).toContain('data:image');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rook-replay-settings')).pieces)).toBe('kiwen-suwi');
+});
