@@ -9,6 +9,7 @@ import { makeSquare, opposite } from 'chessops/util';
 import { pieceImg, readSettings, applyBoardTheme } from './style.js';
 import { attacks } from 'chessops/attacks';
 import { pieceValue } from './sacrifice.js';
+import { boardKeys, squareName } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -93,6 +94,7 @@ async function newRound() {
 }
 
 // ---------------------------------------------------------------- board
+let keys = null; // the board for the keyboard and screen readers (board-keys.js)
 function render(reveal) {
   const frag = document.createDocumentFragment();
   const pos = R ? R.pos : Chess.default(), flip = R && R.me === 'black';
@@ -110,7 +112,10 @@ function render(reveal) {
     if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
     frag.appendChild(d);
   }
-  $('board').replaceChildren(frag);
+  keys.draw(frag, flip, sq => {
+    const on = R && R.picked.has(sq), right = R && R.answer.has(sq);
+    return squareName(sq, pos.board.get(sq)) + (R && R.ask === sq ? ' · the marked piece' : '') + (reveal ? right ? on ? ' · right' : ' · missed' : on ? ' · wrong' : '' : on ? ' · picked' : '');
+  });
 }
 function setStatus(kind, text) { $('status').className = 'status' + (kind ? ' ' + kind : ''); $('status-text').textContent = text; }
 function answersUi() {
@@ -185,19 +190,23 @@ function renderDrills() {
   $('drills').innerHTML = Object.entries(DRILLS).map(([k, d]) => `<button class="drill${k === drill ? ' on' : ''}" data-d="${k}"><span class="ic">${d.icon}</span><span><b>${d.name}</b><span>${d.desc}</span></span><span class="best">${best[k] ? 'Best ' + best[k] : ''}</span></button>`).join('');
   for (const b of $('drills').querySelectorAll('.drill')) b.onclick = () => { if (run) return; drill = b.dataset.d; renderDrills(); $('question').textContent = DRILLS[drill].q; };
 }
+// A square was tapped or chosen with the keyboard.
+function choose(sq) {
+  if (!run || !R || R.done || drill === 'safe') return;
+  const p = R.pos.board.get(sq);
+  if (!p) return;
+  const want = drill === 'hanging' ? opposite(R.me) : R.me;
+  if (p.color !== want) { setStatus('', drill === 'hanging' ? 'Tap your opponent’s pieces (the ones you could win).' : 'Tap your own pieces (the ones that can give check).'); return; }
+  if (R.picked.has(sq)) R.picked.delete(sq); else R.picked.add(sq);
+  render(); answersUi();
+}
 function boot() {
   applyBoardTheme(readSettings().theme);
+  keys = boardKeys($('board'), choose, 'Enter picks a piece, and again lets it go.');
   renderDrills(); render();
   $('b-start').onclick = start;
   $('board').addEventListener('pointerdown', e => {
-    if (!run || !R || R.done || drill === 'safe') return;
-    const el = e.target.closest('.sq'); if (!el) return;
-    const sq = +el.dataset.sq, p = R.pos.board.get(sq);
-    if (!p) return;
-    const want = drill === 'hanging' ? opposite(R.me) : R.me;
-    if (p.color !== want) { setStatus('', drill === 'hanging' ? 'Tap your opponent’s pieces (the ones you could win).' : 'Tap your own pieces (the ones that can give check).'); return; }
-    if (R.picked.has(sq)) R.picked.delete(sq); else R.picked.add(sq);
-    render(); answersUi();
+    const el = e.target.closest('.sq'); if (el) choose(+el.dataset.sq);
   });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && run && R && !R.done && drill !== 'safe') submit(); });
   fetch('/api/vision/best', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(j => {

@@ -51,6 +51,7 @@
   var t = 'dark'; try { t = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
   if (t === 'auto') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', t);
+  try { if (localStorage.getItem('cb-signs')) document.documentElement.setAttribute('data-signs', ''); } catch (e) {} // signs as well as colours: see "Signs" in src/look.css
   var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'light') m.setAttribute('content', '#fdf8f4');
   // Once per browser: the earlier starting boards and pieces (Green, then Islands) were saved without being picked,
   // so they move to the Club board and the Classic pieces. Any other choice stays, and all can be picked again: `club`

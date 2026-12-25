@@ -220,7 +220,7 @@ test('a game can be played with the keyboard', async ({ page }) => {
   await page.keyboard.press(' ');
   await expect(at('e4 white pawn')).toBeFocused();
   expect(await pieceOn(page, 'e4')).toContain('P');
-  await expect(page.locator('#board [role=status]')).toHaveText(/ played \S+$/, { timeout: 30_000 });
+  await expect(page.locator('#board [role=status]')).toHaveText(/ played (pawn|knight) .*to [a-h][1-8]$/, { timeout: 30_000 });
   await expect(at('e4 white pawn')).toBeFocused(); // still there after the bot's move
   // As Black the board is turned, and so are the arrows.
   await page.locator('#color').selectOption('black');

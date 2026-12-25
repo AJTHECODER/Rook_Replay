@@ -7,6 +7,7 @@ import { parseUci, makeUci } from 'chessops/util';
 import { makeSan } from 'chessops/san';
 import { Board, sameMove } from './school-board.js';
 import { REPORT_THEMES } from './tactic-names.js';
+import { stepWords } from './board-keys.js';
 
 export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // The second tap of a double tap, which lands on the button that has just appeared under the finger. The keyboard has no taps.
@@ -87,6 +88,7 @@ export function drill(o) {
 
   function dots() {
     $('prog').innerHTML = `<b>${o.word || 'Puzzle'} ${Math.min(p + 1, count)} of ${count}</b><div class="dots">${Array.from({ length: count }, (_, i) => `<i class="${marks[i] === 1 || i < (o.from || 0) ? 'ok' : marks[i] === 0 ? 'no' : i === p ? 'now' : ''}"></i>`).join('')}</div>`;
+    stepWords($('prog').lastChild, marks);
   }
   function begin() { // the position, ready for the player
     turnNo++; pos = setup(it.fen); step = 0; bd.arrows([]);

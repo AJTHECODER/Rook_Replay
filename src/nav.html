@@ -222,15 +222,17 @@
   function readSet() { try { return JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}; } catch (e) { return {}; } }
   function drawColors() {
     var site = 'dark'; try { site = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
-    var board = readSet().theme || 'club';
+    var board = readSet().theme || 'club', signs = document.documentElement.hasAttribute('data-signs') ? '1' : '';
     var dd = document.getElementById('nv-colors-dd');
     var pieces = readSet().pieces || 'cburnett', focus = dd.contains(document.activeElement) && document.activeElement.title;
     dd.innerHTML = '<div class="clr-h">Pieces</div><div class="clr-sw clr-pc">'
       + PIECES.map(function (p) { return '<button type="button" title="' + p[1] + '" aria-label="' + p[1] + ' pieces" aria-pressed="' + (pieces === p[0]) + '" data-pieces="' + p[0] + '" class="' + (pieces === p[0] ? 'on' : '') + '"><img src="/pieces/' + p[0] + '/wR.svg" width="40" height="40" alt=""></button>'; }).join('')
       + '</div><div class="clr-h">Board</div><div class="clr-sw">'
       + BOARDS.map(function (b) { return '<button type="button" title="' + b[3] + '" aria-label="' + b[3] + ' board" aria-pressed="' + (board === b[0]) + '" data-board="' + b[0] + '" class="' + (board === b[0] ? 'on' : '') + '"><i style="background:' + b[1] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[1] + '"></i></button>'; }).join('')
+      + '</div><div class="clr-h">Right, wrong, check and last move</div><div class="clr-row">'
+      + [['', 'Colours'], ['1', 'Colours and signs']].map(function (o) { var on = signs === o[0]; return '<button type="button" title="' + o[1] + '" aria-pressed="' + on + '" data-signs-pick="' + o[0] + '" class="' + (on ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
       + '</div><div class="clr-h">Site</div><div class="clr-row">'
-      + [['dark', '🌙 Night'], ['light', '☀ Day'], ['auto', '📱 Auto']].map(function (o) { return '<button type="button" data-site="' + o[0] + '" class="' + (site === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
+      + [['dark', '🌙 Night'], ['light', '☀ Day'], ['auto', '📱 Auto']].map(function (o) { return '<button type="button" title="' + o[1].slice(o[1].indexOf(' ') + 1) + '" aria-pressed="' + (site === o[0]) + '" data-site="' + o[0] + '" class="' + (site === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
       + '</div>';
     if (focus) dd.querySelector('[title="' + focus + '"]').focus();
   }
@@ -244,6 +246,10 @@
       var t = b.dataset.site === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : b.dataset.site;
       document.documentElement.setAttribute('data-theme', t);
       var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#fdf8f4' : '#1d0e15');
+    }
+    if (b.dataset.signsPick !== undefined) {
+      var sg = b.dataset.signsPick; document.documentElement.toggleAttribute('data-signs', !!sg);
+      try { if (sg) localStorage.setItem('cb-signs', sg); else localStorage.removeItem('cb-signs'); } catch (er) {}
     }
     if (b.dataset.pieces) {
       var sp = readSet(); sp.pieces = b.dataset.pieces;

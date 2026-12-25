@@ -9,6 +9,7 @@ import { Board } from './school-board.js';
 import { pieceImg, readSettings, volume } from './style.js';
 import { audioContext } from './sound.js';
 import { countUse } from './count-use.js';
+import { spoken } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -78,7 +79,7 @@ function newGame(names, mins, white, wins) {
 function open() {
   replay(); ask = promo = null; since = performance.now(); clearTimeout(turning); turning = 0;
   document.body.classList.add('playing'); $('setup').hidden = true; $('game').hidden = false; $('game').dataset.seat = G.seat;
-  if (!board) board = Board($('board'), { onMove });
+  if (!board) board = Board($('board'), { onMove, quiet: true });
   scrollTo(0, 0); bottom = seatView(); keepAwake(!G.paused && !G.result); save(); draw();
 }
 // The colour at the bottom of the screen.
@@ -94,7 +95,7 @@ function play(uci) {
   const mover = playerOf(pos().turn), was = pos(), move = normalizeMove(was, parseUci(uci)), capture = was.board.occupied.size();
   if (running()) G.left[mover] += G.extra * 1000;
   G.moves.push(makeUci(move)); replay(); ask = promo = null; since = performance.now();
-  $('live').textContent = `${line[line.length - 1].san}. ${label(pos().turn)} to move.`;
+  $('live').textContent = `${spoken(line[line.length - 1].san)}. ${label(pos().turn)} to move.`;
   over(); save();
   if (!G.result) sound(pos().isCheck() ? [740, 990] : [pos().board.occupied.size() < capture ? 330 : 520]);
   if (seatView() !== bottom && !G.result) { clearTimeout(turning); turning = setTimeout(() => { turning = 0; bottom = seatView(); draw(); }, TURN_AFTER); }

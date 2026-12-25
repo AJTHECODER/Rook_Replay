@@ -16,7 +16,7 @@ const KINGS = '4k3/8/8/8/8/8/8/4K3 w - - 0 1', LETTER = { K: 'king', Q: 'queen',
 // exact: the position's whole text when it came from a game, until a piece is moved (it knows about castling and en passant).
 const S = { board: null, turn: 'white', goal: 'mate', exact: null, tool: 'wQ', title: '', result: null, editing: false, from: '' }; // from: the game an automatic puzzle was found in
 const GOALS = { material: 'win material', mate: 'checkmate', stalemate: 'stalemate' };
-const bd = Board(el, { onMove() {} }); // it only shows the pieces; the pointer events below do the editing
+const bd = Board(el, { onMove() {}, onPick: sq => { if (S.editing) tap(sq); }, how: 'Enter puts the picked piece there, or takes it away.', quiet: true }); // it only shows the pieces; the pointer events below do the editing
 let member = false;
 
 async function api(url, data, method = data ? 'POST' : 'GET') {
@@ -88,7 +88,6 @@ el.addEventListener('pointerdown', e => {
     if (put(p, to) && p.role !== 'king') { S.board.take(from); changed(); }
   }, () => tap(from));
 });
-el.addEventListener('click', e => { const c = e.target.closest('.sq'); if (S.editing && e.detail === 0 && c) tap(parseSquare(c.dataset.sq)); }); // the keyboard
 
 // ---------------------------------------------------------------- screen 1: the pieces
 function editScreen() {

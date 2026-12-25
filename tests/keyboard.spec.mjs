@@ -1,18 +1,5 @@
 // The learning pages without a mouse: boards, lists and the chess clock.
-import { test, expect, newAccount, asGuest, pieceOn } from './helpers.mjs';
-
-// Goes to a square with the arrow keys and chooses it. at: the square the keyboard is on.
-async function pickSquare(page, board, to) {
-  await page.evaluate(b => document.querySelector(b + ' .bk [tabindex="0"]').focus(), board);
-  for (let i = 0; i < 16; i++) {
-    const at = await page.evaluate(() => document.activeElement.getAttribute('aria-label').slice(0, 2));
-    if (at === to) break;
-    const flipped = await page.evaluate(b => document.querySelector(b + ' .bk').firstChild.getAttribute('aria-label').startsWith('h1'), board);
-    const dx = to.charCodeAt(0) - at.charCodeAt(0), dy = to[1] - at[1], s = flipped ? -1 : 1;
-    await page.keyboard.press(dx ? (dx * s > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy * s > 0 ? 'ArrowUp' : 'ArrowDown'));
-  }
-  await page.keyboard.press('Enter');
-}
+import { test, expect, newAccount, asGuest, pickSquare } from './helpers.mjs';
 
 test('a puzzle can be solved with the keyboard', async ({ page }) => {
   await asGuest(page);

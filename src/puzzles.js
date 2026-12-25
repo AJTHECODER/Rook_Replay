@@ -10,7 +10,7 @@ import { audioContext } from './sound.js';
 import { countUse } from './count-use.js';
 import { addDays, dayKey, hasBegun, puzzleOf } from './daily.js';
 import { carryOver } from './visitor.js';
-import { boardKeys, squareName } from './board-keys.js';
+import { boardKeys, spoken, squareName } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -225,7 +225,7 @@ function startPuzzle(pz, kind) {
 function playUci(u) {
   const m = normalizeMove(P.pos, parseUci(u));
   const cap = !!P.pos.board.get(m.to) && !isCastle(P.pos, m);
-  P.said = P.pos.turn === P.color ? '' : 'The other side played ' + makeSan(P.pos, m); // for screen readers
+  P.said = P.pos.turn === P.color ? '' : 'The other side played ' + spoken(makeSan(P.pos, m)); // for screen readers
   P.pos.play(m); P.last = m;
   (cap ? sound.capture : sound.move)();
 }
@@ -929,7 +929,7 @@ function render() {
     frag.appendChild(d);
   }
   keys.draw(frag, flipped, sq => squareName(sq, pos && pos.board.get(sq)) + (sq === selected ? ' · picked up' : targets.has(sq) ? ' · can move here' : sq === hintSq ? ' · hint' : ''));
-  keys.say(P && P.said || '');
+  keys.say(P && P.said || '', P && P.idx);
   if (P) maybeAnimate(board, P.last, flipped, (P.id || '') + ':' + (P.idx || 0) + ':' + (P.last ? P.last.from + '-' + P.last.to : ''));
   $('side-dot').style.background = P ? (P.color === 'white' ? '#f2f2f2' : '#222') : 'transparent';
   const live = P && !P.done;

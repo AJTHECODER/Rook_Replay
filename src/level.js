@@ -2,6 +2,7 @@
 // by less each time. At the end it suggests a bot, a puzzle level and lessons, and (for new puzzle players)
 // starts their puzzle rating there.
 import { mountPuzzle, pickNear, MINI_CSS } from './minipuzzle.js';
+import { stepWords } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 const STEPS = [300, 250, 200, 150, 120, 100, 80, 60];
@@ -11,6 +12,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>${MINI_CSS}</style>`);
 
 function drawSteps() {
   $('steps').innerHTML = STEPS.map((_, i) => `<i class="${i < results.length ? (results[i] ? 'ok' : 'no') : i === n ? 'now' : ''}"></i>`).join('');
+  stepWords($('steps'), results);
   $('qnum').textContent = `Puzzle ${Math.min(n + 1, STEPS.length)} of ${STEPS.length}`;
 }
 function setStatus(t, kind = '') { $('status').textContent = t; $('status').className = 'status ' + kind; }

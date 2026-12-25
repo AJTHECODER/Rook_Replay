@@ -4,6 +4,7 @@ import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { makeSquare } from 'chessops/util';
 import { pieceImg, readSettings, THEME_PAIRS } from './style.js';
+import { boardImage, spoken } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 
@@ -30,6 +31,7 @@ function viewer(G) {
         + (vf === 0 ? `<span class="coord r">${rank + 1}</span>` : '') + (vr === 7 ? `<span class="coord f">${'abcdefgh'[file]}</span>` : '') + '</div>';
     }
     $('board').innerHTML = html;
+    boardImage($('board'), p.board, idx ? spoken(sans[idx - 1]) : '');
     $('pl-top').innerHTML = flipped ? $('pl-white-src').innerHTML : $('pl-black-src').innerHTML;
     $('pl-bot').innerHTML = flipped ? $('pl-black-src').innerHTML : $('pl-white-src').innerHTML;
     moveEls.forEach((el, i) => el.classList.toggle('on', i + 1 === idx));

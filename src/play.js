@@ -2,12 +2,13 @@
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
-import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
+import { parseUci, makeUci, makeSquare, opposite, parseSquare } from 'chessops/util';
 import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop, volume } from './style.js';
 import { destsFor } from './moves.js';
 import { audioContext } from './sound.js';
 import { openWinCard } from './win-card.js';
 import { boardAfter, premoveTargets, makePremove, promotes, playable, markPremoves, premoveNote } from './premoves.js';
+import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 // Only when the words change: Safari drops a click if the words on a button are replaced during it.
@@ -166,7 +167,9 @@ function render() {
     if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
     frag.appendChild(d);
   }
-  $('board').replaceChildren(frag);
+  keys.draw(frag, flipped, sq => squareName(sq, shown.get(sq)) + (sq === selected ? ' · picked up' : targets.has(sq) ? ' · can move here' : premoves.some(m => m.from === sq || m.to === sq) ? ' · pre-move' : ''));
+  const mover = opposite(p.turn); // who made the last move
+  keys.say(last && mover !== S.you ? `${S[mover] || 'Your friend'} played ${spoken(sans[sans.length - 1])}` : '', S.moves.length);
   maybeAnimate($('board'), last, flipped, S.id + ':' + S.moves.length);
   const top = flipped ? 'white' : 'black', bot = flipped ? 'black' : 'white';
   $('name-top').textContent = seat(top);
@@ -356,10 +359,11 @@ function commit(n, premove, tries = 0) {
   send('move', { uci: u, ver, ply });
 }
 function askPromotion(c) {
-  return new Promise(res => {
+  return new Promise(ok => {
     const row = $('promo-row');
-    row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(c, r)}')"></button>`).join('');
+    row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(c, r)}')" aria-label="${r}"></button>`).join('');
     $('promo').hidden = false;
+    const res = promoKeys(keys, $('promo'), ok);
     const fin = r => { $('promo').hidden = true; res(r); };
     for (const b of row.querySelectorAll('button')) b.onclick = () => fin(b.dataset.r);
     $('promo-cancel').onclick = () => fin(null);
@@ -367,16 +371,24 @@ function askPromotion(c) {
 }
 function sqAt(x, y) { const el = document.elementFromPoint(x, y); const s = el && el.closest && el.closest('#board .sq'); return s ? parseSquare(s.dataset.sq) : undefined; }
 let press = null;
+let keys = null; // the board for the keyboard and screen readers (board-keys.js)
+const canPick = () => canPremove() || (myTurn() && !sending);
+// A square was tapped or chosen with the keyboard. Returns true if it picked a piece up.
+function choose(sq) {
+  if (selected !== null && targets.has(sq)) { go(selected, sq); return false; }
+  const pc = shownBoard().get(sq);
+  if (!pc || pc.color !== S.you) { if (selected === null) premoves = []; pick(null); render(); return false; } // a second tap elsewhere calls the pre-moves off
+  pick(sq); render();
+  return true;
+}
 function setupInput() {
   const board = $('board');
+  keys = boardKeys(board, sq => { if (canPick()) choose(sq); });
   board.addEventListener('pointerdown', e => {
-    if (e.button > 0 || !(canPremove() || (myTurn() && !sending))) return;
+    if (e.button > 0 || !canPick()) return;
     const sq = sqAt(e.clientX, e.clientY); if (sq === undefined) return;
-    if (selected !== null && targets.has(sq)) { e.preventDefault(); go(selected, sq); return; }
-    const pc = shownBoard().get(sq);
-    if (!pc || pc.color !== S.you) { if (selected === null) premoves = []; pick(null); render(); return; } // a second tap elsewhere calls the pre-moves off
-    e.preventDefault();
-    pick(sq); render();
+    if (targets.has(sq) || (shownBoard().get(sq) || {}).color === S.you) e.preventDefault();
+    if (!choose(sq)) return;
     const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
     press = { sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
     board.setPointerCapture && board.setPointerCapture(e.pointerId);

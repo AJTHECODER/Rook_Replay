@@ -48,7 +48,7 @@ test('two wrong moves bring a hint, and "Not now" leaves the link', async ({ pag
   await expect(box(page)).toContainText('Not that one');
   await move(page, 'd1', 'd3');
   await expect(box(page)).toContainText('Here’s a hint');
-  await expect(sq(page, 'd1')).toHaveAttribute('style', /122, ?63, ?242/);
+  await expect(sq(page, 'd1')).toHaveClass(/ hint/);
   await page.getByRole('button', { name: 'Not now' }).click();
   await expect(box(page)).toBeHidden();
   await link(page).click();

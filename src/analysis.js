@@ -6,6 +6,7 @@ import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
 import { SquareSet } from 'chessops/squareSet';
 import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop } from './style.js';
 import { destsFor, tooManyPieces } from './moves.js';
+import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -154,7 +155,8 @@ function render() {
     if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; d.appendChild(s); }
     frag.appendChild(d);
   }
-  $('board').replaceChildren(frag);
+  keys.draw(frag, A.flipped, sq => squareName(sq, pos.board.get(sq)) + (sq === selected ? ' · picked up' : targets.has(sq) ? ' · can move here' : ''));
+  keys.say(last ? `${pos.turn === 'white' ? 'Black' : 'White'}: ${spoken(sans[A.idx - 1])}` : '', A.idx);
   if (!editing) maybeAnimate($('board'), last, A.flipped, A.idx + ':' + A.moves.slice(0, A.idx).join(''));
   $('side-dot').style.background = pos.turn === 'white' ? '#f2f2f2' : '#222';
   if (editing) { $('status-text').textContent = 'Setting up a position'; $('draw').innerHTML = ''; return; }
@@ -176,10 +178,11 @@ function render() {
   $('b-drawmode').classList.toggle('on', drawMode);
 }
 function askPromotion(c) {
-  return new Promise(res => {
+  return new Promise(ok => {
     const row = $('promo-row');
     row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" aria-label="${r}" style="background-image:url('${pieceImg(c, r)}')"></button>`).join('');
     $('promo').hidden = false;
+    const res = promoKeys(keys, $('promo'), ok);
     const fin = r => { $('promo').hidden = true; res(r); };
     for (const b of row.querySelectorAll('button')) b.onclick = () => fin(b.dataset.r);
     $('promo-cancel').onclick = () => fin(null);
@@ -252,19 +255,25 @@ function edDone() {
 // ---------------------------------------------------------------- input
 function sqAt(x, y) { const el = document.elementFromPoint(x, y); const s = el && el.closest && el.closest('#board .sq'); return s ? parseSquare(s.dataset.sq) : undefined; }
 let press = null;
+let keys = null; // the board for the keyboard and screen readers (board-keys.js)
+// A square was tapped or chosen with the keyboard. Returns true if it picked a piece up.
+function choose(sq) {
+  const pos = cur(), p = pos.board.get(sq);
+  if (selected !== null && targets.has(sq)) { moveTo(selected, targets.get(sq)); return false; }
+  const mine = !!p && p.color === pos.turn;
+  selected = mine ? sq : null; targets = mine ? destsFor(pos, sq) : new Map(); render();
+  return mine;
+}
 function setupInput() {
   const board = $('board');
+  keys = boardKeys(board, sq => { if (editing) edTap(sq); else choose(sq); });
   board.addEventListener('contextmenu', e => e.preventDefault());
   board.addEventListener('pointerdown', e => {
     const sq = sqAt(e.clientX, e.clientY); if (sq === undefined) return;
     if (editing) { e.preventDefault(); edTap(sq); return; }
     if (e.button === 2 || drawMode) { e.preventDefault(); drawStart = sq; return; }
-    const pos = cur();
-    if (selected !== null && targets.has(sq)) { e.preventDefault(); moveTo(selected, targets.get(sq)); return; }
-    const p = pos.board.get(sq);
-    if (!p || p.color !== pos.turn) { selected = null; targets = new Map(); render(); return; }
-    e.preventDefault();
-    selected = sq; targets = destsFor(pos, sq); render();
+    if (targets.has(sq) || (cur().board.get(sq) || {}).color === cur().turn) e.preventDefault();
+    if (!choose(sq)) return;
     const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
     press = { sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
     board.setPointerCapture && board.setPointerCapture(e.pointerId);

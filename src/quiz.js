@@ -4,6 +4,7 @@
 import { Chess } from 'chessops/chess';
 import { parseSan, makeSan } from 'chessops/san';
 import { pieceImg, readSettings, applyBoardTheme } from './style.js';
+import { boardImage } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -67,6 +68,7 @@ function render() {
     frag.appendChild(d);
   }
   $('board').replaceChildren(frag);
+  boardImage($('board'), pos.board);
   const mvTxt = Q ? Q.sans.map((s, i) => (i % 2 ? '' : (i / 2 + 1) + '. ') + s).join(' ') : '';
   $('moves').textContent = Q && ($('show-moves').checked || Q.done) ? mvTxt : '';
 }

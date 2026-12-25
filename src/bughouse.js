@@ -13,7 +13,7 @@ import { loadFairy } from './fairy-loader.js';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV } from './weak-play.js';
 import { audioContext } from './sound.js';
 import { newSaveKey } from './save-key.js';
-import { boardKeys, squareName } from './board-keys.js';
+import { boardKeys, spoken, squareName } from './board-keys.js';
 const $ = id => document.getElementById(id);
 const ROLES = ['queen', 'rook', 'bishop', 'knight', 'pawn'];
 // Strength by rating. Fairy-Stockfish's Skill Level covers the top end; below 1320 the bots choose among
@@ -308,7 +308,7 @@ function onPocket(b, role) {
   render();
 }
 const keys = []; // both boards for the keyboard and screen readers (board-keys.js)
-const announce = b => { if (G.over) return b === 0 ? G.over.reason : ''; const B = G.boards[b], san = B.sans[B.sans.length - 1]; return san && B.pos.turn === humanColor(b) ? `${seat(b, opposite(B.pos.turn))} played ${san}` : ''; };
+const announce = b => { if (G.over) return b === 0 ? G.over.reason : ''; const B = G.boards[b], san = B.sans[B.sans.length - 1]; return san && B.pos.turn === humanColor(b) ? `${seat(b, opposite(B.pos.turn))} played ${spoken(san)}` : ''; };
 function clearSel() { G.selected = null; G.drop = null; G.targets = new Map(); }
 function askPromotion(color) {
   const from = keys.find(k => k.active()); // chosen with the keyboard: go to the window with it, and back afterwards
@@ -380,7 +380,7 @@ function drawBoard(b) {
     frag.appendChild(d);
   }
   keys[b].draw(frag, flipped, sq => squareName(sq, pos.board.get(sq)) + (b !== G.selBoard ? '' : sq === G.selected ? ' · picked up' : G.targets.has(sq) ? ' · can move here' : ''));
-  keys[b].say(announce(b));
+  keys[b].say(announce(b), B.sans.length);
   const top = flipped ? 'white' : 'black', bot = opposite(top);
   for (const [where, color] of [['top', top], ['bot', bot]]) {
     const id = `${b === 0 ? 'a' : 'b'}-${where}`;
@@ -612,7 +612,7 @@ function renderReviewPanel() {
   if (cur) {
     const c = CLASSES[cur.cls];
     let note = `<b>Board ${cur.b === 0 ? 'A' : 'B'} · ${cur.num}${cur.color === 'black' ? '…' : '.'} ${cur.san}</b> <span class="badge" style="background:${c.color}">${c.sym}</span> ${seatR(cur.b, cur.color)}: <b>${c.label}</b>`;
-    if (cur.bestSan && !['best', 'great'].includes(cur.cls)) note += ` · Best was <b>${cur.bestSan}</b> (shown in blue)`;
+    if (cur.bestSan && !['best', 'great'].includes(cur.cls)) note += ` · Best was <b>${cur.bestSan}</b> (marked on the board)`;
     $('rv-note').innerHTML = note;
   } else $('rv-note').textContent = 'Start. Use ▶ or tap a move to step through both boards in the order they were played.';
 }

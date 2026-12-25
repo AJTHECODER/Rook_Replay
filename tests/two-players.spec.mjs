@@ -1,6 +1,8 @@
 // Two players, one device (/two-players): sitting opposite, taking turns, clocks, asking each other, and without internet.
 import { test, expect, tap, drag, square, asGuest, newAccount } from './helpers.mjs';
 
+const named = (page, name) => page.locator('#board').getByRole('button', { name, exact: true }); // what a screen reader calls a square
+
 const top = page => page.locator('#seat-top'), low = page => page.locator('#seat-bottom');
 const press = (seat, name) => seat.getByRole('button', { name, exact: true }).click();
 const upsideDown = l => l.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a === -1);
@@ -66,10 +68,10 @@ test('taking turns: the board goes round after each move, and castling and pawns
   await expect(low(page)).toContainText('RaviYour move');
   expect(await upsideDown(top(page))).toBe(false);
   await moves(page, 'a7a5', 'g1f3', 'a5a4', 'f1c4', 'a4a3', 'e1g1', 'a3b2', 'h2h3');
-  await expect(square(page, 'g1')).toHaveAttribute('aria-label', 'g1, white king');
+  await expect(named(page, 'g1 white king')).toHaveCount(1);
   await tap(page, 'b2', 'a1');
   await page.getByRole('button', { name: 'Knight', exact: true }).click();
-  await expect(square(page, 'a1')).toHaveAttribute('aria-label', 'a1, black knight');
+  await expect(named(page, 'a1 black knight')).toHaveCount(1);
 });
 
 test('a draw and a move back need the other player’s yes', async ({ page }) => {
@@ -78,9 +80,9 @@ test('a draw and a move back need the other player’s yes', async ({ page }) =>
   await press(top(page), 'Take back');
   await expect(low(page)).toContainText('Ravi wants a move back');
   await press(low(page), 'No');
-  await expect(square(page, 'e5')).toHaveAttribute('aria-label', 'e5, black pawn');
+  await expect(named(page, 'e5 black pawn')).toHaveCount(1);
   await press(low(page), 'Take back'); await press(top(page), 'Allow');
-  await expect(square(page, 'e4')).toHaveAttribute('aria-label', 'e4');
+  await expect(named(page, 'e4')).toHaveCount(1);
   await expect(low(page)).toContainText('Your move');
   await moves(page, 'd2d4', 'd7d5');
   await press(top(page), 'Draw'); await press(low(page), 'Agree');
