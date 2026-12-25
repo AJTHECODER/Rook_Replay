@@ -31,6 +31,7 @@ import { renameGame } from './rename-game.js';
 import { openWinCard } from './win-card.js';
 import { tooManyPieces } from './moves.js';
 import { newSaveKey } from './save-key.js';
+import { offeredBefore } from './brilliant-count.js';
 import { keepBoard, readBoard, watchTabs, otherGame, forgetOther, goOnWith } from './board-tabs.js';
 import { keepGame, dropGame, sending, countLadderWin, sendUnsaved } from './unsaved.js';
 import { boardKeys, squareName } from './board-keys.js';
@@ -638,8 +639,8 @@ let meUnknown = true;    // not known yet: still loading, or the page was opened
 
 // The game as it is kept in the browser (board-tabs.js). gid: which game it is, so two tabs can tell theirs apart.
 function boardGame() {
-  const { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, ratings } = state;
-  return { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, ratings };
+  const { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings } = state;
+  return { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings };
 }
 const save = () => keepBoard(boardGame());
 function load() {
@@ -661,7 +662,7 @@ function load() {
       resigned: s.resigned === 'white' || s.resigned === 'black' ? s.resigned : null,
       opening: openingById(s.opening) ? s.opening : null,
       bookMistakes: s.bookMistakes | 0,
-      saved: !!s.saved, savedId: Number.isInteger(s.savedId) ? s.savedId : null, saveKey: typeof s.saveKey === 'string' ? s.saveKey : null, saveFailed: !!s.saveFailed, endedAs: s.endedAs || null, bookOff: !!s.bookOff,
+      saved: !!s.saved, savedId: Number.isInteger(s.savedId) ? s.savedId : null, saveKey: typeof s.saveKey === 'string' ? s.saveKey : null, saveFailed: !!s.saveFailed, endedAs: s.endedAs || null, resumedAt: s.resumedAt | 0, bookOff: !!s.bookOff,
       mode: s.mode === 'human' ? 'human' : s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? 'explore' : 'engine',
       customOpening: s.customOpening || null,
       explore: s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? s.explore : null,
@@ -1676,7 +1677,7 @@ function startGame(variant, id, color, opts = {}) {
   Object.assign(state, {
     gid: newSaveKey(), variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
-    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveKey: null, saveFailed: false, endedAs: null, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) && !opts.find || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, legend: LEGENDS[opts.legend] ? opts.legend : null, find: opts.find || null, evalUsed: false,
+    flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveKey: null, saveFailed: false, endedAs: null, resumedAt: 0, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) && !opts.find || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, legend: LEGENDS[opts.legend] ? opts.legend : null, find: opts.find || null, evalUsed: false,
     showEval: opts.mode === 'human' ? state.showEval : false, // hidden at the start of every game against the bots
     mode: opts.mode === 'human' ? 'human' : 'engine', customOpening: opts.customOpening || null, explore: null, odds, bot: opts.bot || null,
     bf: opts.bf ? { level: opts.bf, peeks: BF_LEVELS[opts.bf].peeks, recorded: false } : null,
@@ -1756,6 +1757,7 @@ function undo() {
   thinking = false;
   // Going on after a loss or a draw: if it ends better now, that is saved as a game of its own (not rated, a move was taken back).
   // After a win that is saved, nothing more of this game is.
+  const counted = !!(me && derived.outcome && !human() && state.saveKey && !state.saveFailed); // the moves up to here are in a saved game
   if (derived.outcome && !human()) {
     const won = derived.outcome.winner === state.player;
     $('flash').hidden = true;
@@ -1772,6 +1774,7 @@ function undo() {
   if (human()) { state.moves.pop(); recompute(); }
   else { state.takebacks = (state.takebacks || 0) + 1; do { state.moves.pop(); recompute(); } while (state.moves.length && derived.pos.turn !== state.player); }
   for (const ply of Object.keys(state.ratings || {})) if (+ply >= state.moves.length) delete state.ratings[ply];
+  state.resumedAt = counted ? state.moves.length : Math.min(state.resumedAt || 0, state.moves.length);
   analysis = null; hintMove = null; clearSelection();
   save(); render();
   kick();
@@ -1992,18 +1995,26 @@ async function runBackgroundReview() {
     bgJob = { id: g.id, gen: null, date: g.created_at, left: todo.length - 1 };
     const ending = g.termination ? { winner: g.result === 'draw' ? null : (g.result === 'win' ? g.player_color : opposite(g.player_color)), termination: g.termination } : null;
     await startReview({ variant: g.variant, startFen: g.start_fen, moves: g.moves, player: g.player_color, preset: g.preset, tc: g.time_control || 'none',
-      opening: g.opening, outcome: ending, you: g.username, gameId: g.id, mine: true, notes: [], share: null }, { headless: true });
+      opening: g.opening, outcome: ending, you: g.username, gameId: g.id, mine: true, notes: [], share: null, extra: parseExtra(g.extra) }, { headless: true });
   } catch (e) { bgJob = null; }
   if (bgJob) { bgJob = null; } // finished (or gave up on) this game
   scheduleBackgroundReview(4000);
 }
+const parseExtra = t => { try { return JSON.parse(t || '{}') || {}; } catch (e) { return {}; } };
+// Adds my moves in a reviewed game to my totals, by label. When the game went on after a take-back from an ending that
+// was saved, the moves before that are in the other saved game already. Brilliant moves from a set-up position are left
+// out by the server (counted: false).
+function countReview(R) {
+  const from = (R.extra && R.extra.resumedAt) | 0;
+  const mineOf = cls => R.history.filter((h, i) => i >= from && h.color === R.player && R.moves[i] && R.moves[i].cls === cls).length;
+  const brilliant = mineOf('brilliant'), great = mineOf('great'), counts = Object.fromEntries(CLASS_ORDER.map(c => [c, mineOf(c)]));
+  return fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: R.gameId, brilliant, great, counts }) })
+    .then(r => r.json()).then(j => ({ brilliant, j }));
+}
 function finishBackgroundReview(R) {
   const job = bgJob;
-  const mineOf = cls => R.history.filter((h, i) => h.color === R.player && R.moves[i] && R.moves[i].cls === cls).length;
-  const brilliant = mineOf('brilliant'), great = mineOf('great'), counts = Object.fromEntries(CLASS_ORDER.map(c => [c, mineOf(c)]));
-  fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: R.gameId, brilliant, great, counts }) })
-    .then(r => r.json()).then(j => {
-      if (brilliant && j && j.totals && !review) {
+  countReview(R).then(({ brilliant, j }) => {
+      if (brilliant && j && j.totals && j.counted !== false && !review) {
         const when = job && job.date ? new Date(Number(job.date)).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'an older game';
         flash(`<span class="bril" title="Brilliant">!!</span> Found ${brilliant === 1 ? 'a brilliant move' : brilliant + ' brilliant moves'} in your game from ${escH(when)} — ${j.totals.brilliant} in total!`, true);
       }
@@ -2032,7 +2043,7 @@ async function saveGameToServer() {
   const failed = why => {
     sending.delete(key);
     if (gameNo === no && !derived.outcome) { // taken back meanwhile: the next ending is saved
-      dropGame(key); state.saved = state.saveFailed = false; state.endedAs = null; save();
+      dropGame(key); state.saved = state.saveFailed = false; state.endedAs = null; state.resumedAt = 0; save();
       flash(`Your last game was not saved. ${why}`, false, 6000); return;
     }
     if (!here()) { flash(`Your last game is not saved yet. ${why}`, false, 6000); return; }
@@ -2046,7 +2057,7 @@ async function saveGameToServer() {
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op ? op.name : null, pgn: pgnText(),
-    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, find: state.find ? state.find.rec : undefined, bf: state.bf ? state.bf.level : undefined }),
+    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, resumedAt: state.resumedAt || undefined, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, find: state.find ? state.find.rec : undefined, bf: state.bf ? state.bf.level : undefined }),
   });
   let body = gameNow();
   sending.add(key);
@@ -2149,7 +2160,7 @@ function openExplorer(g) {
   stopEngines(); thinking = false;
   Object.assign(state, {
     gid: newSaveKey(), variant: g.variant, posId: g.variant === 'chess960' ? -1 : 518, startFen: g.startFen, moves: [], player: 'white', flipped: false,
-    tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: true, savedId: null, saveKey: null, saveFailed: false, endedAs: null, mode: 'explore', customOpening: null,
+    tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: true, savedId: null, saveKey: null, saveFailed: false, endedAs: null, resumedAt: 0, mode: 'explore', customOpening: null,
     bf: null, odds: 'none', bot: null, ladder: null, school: false, story: null, legend: null, find: null,
     explore: { names: g.names, event: g.event || '', date: g.date || null, result: g.result || null, game: g.moves.slice(), notes: (g.notes || []).slice(), intro: g.intro || '', line: g.moves.slice(), idx: 0 },
   });
@@ -2796,11 +2807,13 @@ async function startReview(g, opts = {}) {
       const gain = mineBefore == null ? 0 : a.w - mineBefore;
       const chance = !!(gain >= 10 && a.w >= 60 && wAfter >= mineBefore - 3 && wAfter - mineBefore < gain / 2)
         || !!(a.sc && a.sc.type === 'mate' && a.sc.value > 0 && wAfter >= 50);
-      const { cls, loss } = classify({
-        forced, chance, book, isBest: a.best === h.uci, wBest: a.w, wAfter: 100 - b.w, wSecond: a.w2, sacrifice: sac >= 2,
+      const judge = sacrifice => classify({
+        forced, chance, book, isBest: a.best === h.uci, wBest: a.w, wAfter: 100 - b.w, wSecond: a.w2, sacrifice,
         forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
         allowBrilliant: !NO_SACRIFICE_RULES.includes(rules), sets: problemSet(rules, r.positions[i], r.positions[i + 1], h.uci, b),
       });
+      let { cls, loss } = judge(sac >= 2);
+      if (cls === 'brilliant' && offeredBefore(i, r.positions, r.history, R.moves, R.targets)) ({ cls, loss } = judge(false));
       let bestSan = null;
       if (a.best && a.best !== h.uci) { const bm = engineMove(r.positions[i], a.best); if (bm) bestSan = sanOf(r.positions[i], bm); }
       R.moves[i] = { cls, loss, acc: cls === 'forced' || cls === 'book' ? null : moveAccuracy(loss), best: a.best, bestSan, sac, mateChance: !!(a.sc && a.sc.type === 'mate' && a.sc.value > 0) };
@@ -2834,15 +2847,19 @@ async function startReview(g, opts = {}) {
     if (!headless) { renderReviewPanel(); if (i === R.idx) renderReviewBar(); }
   }
   classifyAll();
-  // Make sure every Brilliant really is a sacrifice.
+  // Make sure every Brilliant really is a sacrifice. (Without the first one, a later offer of the same piece can become the first.)
   R.unreal = new Set();
-  for (let i = 0; i < R.moves.length; i++) {
+  const real = new Set();
+  for (let again = true; again;) {
+    again = false;
+    for (let i = 0; i < R.moves.length; i++) {
+      if (!alive()) return;
+      if (R.moves[i].cls !== 'brilliant' || real.has(i) || R.unreal.has(i)) continue;
+      if (await sacrificeIsReal(i)) real.add(i); else { R.unreal.add(i); again = true; }
+    }
     if (!alive()) return;
-    if (R.moves[i].cls !== 'brilliant') continue;
-    if (!(await sacrificeIsReal(i))) R.unreal.add(i);
+    if (again) classifyAll();
   }
-  if (!alive()) return;
-  if (R.unreal.size) classifyAll();
   const acc = color => {
     const mine = R.moves.filter((m, i) => r.history[i].color === color);
     let v = mine.filter(m => m.acc != null).map(m => m.acc);
@@ -2865,12 +2882,12 @@ async function startReview(g, opts = {}) {
   // (A close call can come out differently the second time. Looking at a brilliant move must not take it off the list.)
   if (R.gameId && R.mine && !lostBrilliant) {
     // Count my brilliant and great moves in this game toward my lifetime totals.
-    const rv = R, mineOf = cls => rv.history.filter((h, i) => h.color === rv.player && rv.moves[i] && rv.moves[i].cls === cls).length;
-    const brilliant = mineOf('brilliant'), great = mineOf('great'), counts = Object.fromEntries(CLASS_ORDER.map(c => [c, mineOf(c)]));
-    fetch('/api/reviewed', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: rv.gameId, brilliant, great, counts }) })
-      .then(r => r.json()).then(j => {
-        if (brilliant && j && j.totals) setTimeout(() => flash(`<span class="bril" title="Brilliant">!!</span> ${brilliant === 1 ? 'A brilliant move' : brilliant + ' brilliant moves'} in this game — ${j.totals.brilliant} in total!`, true), autoReviewing ? 3500 : 0);
-      }).catch(() => {});
+    const wait = autoReviewing ? 3500 : 0;
+    countReview(R).then(({ brilliant, j }) => {
+      if (!brilliant || !j || !j.totals) return;
+      const found = `<span class="bril" title="Brilliant">!!</span> ${brilliant === 1 ? 'A brilliant move' : brilliant + ' brilliant moves'} in this game`;
+      setTimeout(() => j.counted === false ? flash(`${found}. Games from a set-up position don’t add to your total.`, true, 6000) : flash(`${found} — ${j.totals.brilliant} in total!`, true), wait);
+    }).catch(() => {});
   }
   // The move count summary, shown after every review (and right after the game when the review starts by itself).
   { const S = reviewSummary(R); if (S.text) { R.summaryText = S; flash(`${autoReviewing ? 'Game reviewed: ' : ''}${S.good} good, ${S.bad} bad moves${S.acc != null ? ` · accuracy ${Math.round(S.acc)}%` : ''}`); } }
@@ -3163,7 +3180,7 @@ function beatenName(preset, ex = {}) {
   const name = ex.bot === 'coach' ? ex.coachName : BOTS[ex.bot] ? BOTS[ex.bot].name : rung && !rung.bot ? rung.name : STORY[ex.story] ? STORY[ex.story].name : LEGENDS[ex.legend] ? 'the ' + LEGENDS[ex.legend].bot : null;
   return name ? name + elo : preset === 'max' ? 'Stockfish Max' : elo ? 'Stockfish' + elo : 'Stockfish';
 }
-const gameExtra = () => ({ bot: state.bot, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, ladder: state.ladder, story: state.story, legend: state.legend, odds: state.odds, find: !!state.find });
+const gameExtra = () => ({ resumedAt: state.resumedAt || undefined, bot: state.bot, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, ladder: state.ladder, story: state.story, legend: state.legend, odds: state.odds, find: !!state.find });
 let lastWin = null; // the reviewed game on the board, so its accuracy is still there after closing the review
 let winAfterReview = false;
 const wonReview = rv => !!(rv && rv.done && rv.mine && (rv.gameId || !rv.names) && rv.outcome && rv.outcome.winner === rv.player);
@@ -3221,7 +3238,7 @@ async function openSavedGame(id, showBrilliant = false) {
     const g = (await r.json()).game;
     if (!VARIANTS[g.variant]) { flash('Review is not available for this game type.'); history.replaceState(null, '', '/board'); ensureEngine(); return; }
     const ending = g.termination ? { winner: g.result === 'draw' ? null : (g.result === 'win' ? g.player_color : opposite(g.player_color)), termination: g.termination } : null;
-    let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
+    const ex = parseExtra(g.extra);
     startReview({ variant: VARIANTS[g.variant] ? g.variant : 'standard', startFen: g.start_fen, moves: g.moves, player: g.player_color, names: ex.names || null,
       preset: g.preset, tc: g.time_control || 'none', opening: g.opening, outcome: ending, you: g.username,
       gameId: g.id, date: Number(g.created_at), mine: !!g.mine, notes: g.notes || [], share: g.share || null, name: g.name || null, extra: ex, showBrilliant: showBrilliant && !!g.mine });
@@ -3941,7 +3958,7 @@ function boot() {
     stopEngines(); thinking = false;
     const vk = variant || (fen === STANDARD_FEN ? 'standard' : 'chess960');
     Object.assign(state, { gid: newSaveKey(), variant: vk, startFen: fen, moves: [], player, flipped: player === 'black',
-      tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false, savedId: null, saveKey: null, saveFailed: false, endedAs: null, mode: 'engine' });
+      tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false, savedId: null, saveKey: null, saveFailed: false, endedAs: null, resumedAt: 0, mode: 'engine' });
     analysis = null; hintMove = null; clearSelection();
     recompute(); render();
     ensureEngine(vk);
