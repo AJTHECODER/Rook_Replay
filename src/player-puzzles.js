@@ -9,14 +9,14 @@ let ready = false;
 export async function ensurePlayerPuzzles(env) {
   if (ready) return;
   await env.DB.batch([
-    // moves: the answer, the solver's move first. goal: mate or win. hidden: taken off by an admin.
+    // moves: the answer, the solver's move first. goal: mate, material, stalemate or win. hidden: taken off by an admin.
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS player_puzzles (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT NOT NULL, fen TEXT NOT NULL, moves TEXT NOT NULL, goal TEXT NOT NULL,
       created_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, solves INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0)`),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_player_puzzles_user ON player_puzzles(user_id, created_at)'),
   ]);
   ready = true;
 }
-const task = p => taskText(p.fen.split(' ')[1] === 'b' ? 'black' : 'white', p.goal, (p.moves.split(' ').length + 1) / 2);
+const task = p => taskText(p.fen.split(' ')[1] === 'b' ? 'black' : 'white', p.goal, Math.ceil(p.moves.split(' ').length / 2));
 
 export function playerPuzzles({ json, err, readJson, cleanLine, roomTextProblem, newToken, htmlEsc, fillTemplate, page, blockPlayer, blockedApart, ensureSocialTables, REPORT_REASONS, REPORTS_A_DAY }) {
   // A puzzle that can be opened: not taken off, and its maker's account is still in use.
@@ -90,7 +90,7 @@ export function playerPuzzles({ json, err, readJson, cleanLine, roomTextProblem,
 <meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${htmlEsc(p.title)}">
 <meta property="og:description" content="${htmlEsc(what)}. A chess puzzle made by ${htmlEsc(p.maker)}."><meta property="og:url" content="${htmlEsc(origin)}/p/${id}">
 <meta property="og:image" content="${htmlEsc(origin)}/landing/og.jpg"><meta name="twitter:card" content="summary_large_image">`;
-    const data = { id, fen: p.fen, moves: p.moves.split(' '), task: what, maker: p.maker, own, member: !!user, admin: !!user && user.role === 'admin' };
+    const data = { id, fen: p.fen, moves: p.moves.split(' '), goal: p.goal, task: what, maker: p.maker, own, member: !!user, admin: !!user && user.role === 'admin' };
     return send(head, `<div class="play"><div id="board"></div>
 <section class="panel"><p class="by">${own ? 'Your puzzle' : `A puzzle by <b>${htmlEsc(p.maker)}</b>`}</p><h1>${htmlEsc(p.title)}</h1><p class="task">${htmlEsc(what)}</p>
 <p id="status" class="status" role="status"></p><div id="after" class="row" hidden></div>
