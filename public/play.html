@@ -322,23 +322,23 @@ html:is([data-board="club"], [data-board="deck"], [data-board="storm"], [data-bo
 .badge[style*="background"] { min-width:26px; height:19px; }
 .bril, .tile .bril { width:auto; background:#b79cff; }
 #cb-nav { border-bottom:1px solid var(--line); }
-/* The choice between School, Just play and Other (tools/opening-screen.mjs): three pictures side by side, one above the other on a phone,
+/* The choice between Training and Just play (tools/opening-screen.mjs): two pictures side by side, one above the other on a phone,
    where the words stand next to the picture.
    It is evening here in the day colours too. Sizes follow the height of the screen, so all of it is in view. */
 .choose { box-sizing:border-box; position:relative; overflow:hidden; --h:calc(100vh - 53px); min-height:var(--h); display:flex; flex-direction:column; background:#1d0e15; color:#f3e7da; }
 @supports (height:1dvh) { .choose { --h:calc(100dvh - 53px); } }
 .choose > h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-.choose .choices { flex:1; display:grid; grid-template-columns:repeat(3, 1fr); }
-.choose .choice { --fade:#24121a; position:relative; min-width:0; min-height:0; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; overflow:hidden; background:var(--fade); text-align:center; } #to-play { --fade:#321722; } #to-other { --fade:#2b1a14; }
-.choose .choice > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 30%; transition:scale .4s; } .choose .choice:hover picture img { scale:1.02; }
-.choose .choice::before { content:""; position:absolute; z-index:1; inset:0; background:linear-gradient(transparent 44%, var(--fade) 74%); pointer-events:none; }
+.choose .choices { flex:1; display:grid; grid-template-columns:1fr 1fr; }
+.choose .choice { --fade:#24121a; position:relative; min-width:0; min-height:0; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; overflow:hidden; background:var(--fade); text-align:center; } #to-play { --fade:#321722; }
+.choose .choice picture img { position:absolute; inset:0; width:100%; height:62%; object-fit:cover; object-position:50% 100%; transition:scale .4s; } .choose .choice:hover picture img { scale:1.02; }
+.choose .choice::before { content:""; position:absolute; z-index:1; inset:0; background:linear-gradient(transparent 43%, var(--fade) 62%); pointer-events:none; }
 .choose .choice .say { position:relative; z-index:2; box-sizing:border-box; width:100%; max-width:460px; padding:0 20px min(4.500vh, 40px); }
-.choose .choice h2 { margin:0 0 8px; font-size:clamp(30px, min(6.500vh, 4.600vw), 60px); line-height:1.05; } .choose .choice p { max-width:330px; margin:0 auto min(2.400vh, 20px); font-size:18px; line-height:1.4; text-wrap:balance; }
+.choose .choice h2 { margin:0 0 8px; font-size:clamp(30px, 6.500vh, 60px); line-height:1.05; } .choose .choice p { max-width:330px; margin:0 auto min(2.400vh, 20px); font-size:18px; line-height:1.4; text-wrap:balance; }
 .choose > .cb-langs { color:var(--text); } .choose .btn.primary { background:#dba85a; border-color:#dba85a; color:#24121a; }
 .choose .choice .btn.primary { display:inline-flex; justify-content:center; align-items:center; min-height:48px; box-sizing:border-box; padding:0 28px; font-size:17px; text-decoration:none; }
 /* The whole picture can be clicked, not only its button. */
 .choose .choice .btn.primary::after { content:""; position:absolute; inset:-100vh 0 0; } #last-game { position:relative; z-index:3; display:block; width:max-content; max-width:100%; margin:10px auto 0; padding:4px 8px; color:#f0c983; font-weight:600; } #last-game[hidden] { display:none; }
-@media (prefers-reduced-motion:reduce) { .choose .choice > img { transition:none; } }
+@media (prefers-reduced-motion:reduce) { .choose .choice picture img { transition:none; } }
 /* The speaker button and the music's volume (tools/music.mjs). */
 header.top { position:relative; }
 #cb-music[hidden], #music-panel[hidden] { display:none !important; }
@@ -349,14 +349,14 @@ header.top { position:relative; }
 #music-panel input { accent-color:var(--accent); margin:0; } #music-vol { flex:1; min-width:0; width:100%; height:44px; padding:0; }
 #music-panel label { display:flex; align-items:center; gap:10px; min-height:44px; margin:4px 0 0; color:var(--text); font:inherit; cursor:pointer; } #music-all { flex:none; width:22px; height:22px; } #music-panel p { margin:-6px 0 2px 32px; color:var(--muted); font-size:13px; }
 @media (max-width:640px), (max-width:1000px) and (orientation:portrait) {
-  .choose .choices { grid-template-columns:1fr; grid-template-rows:repeat(3, auto); }
+  .choose .choices { grid-template-columns:1fr; grid-template-rows:1fr 1fr; }
   .choose .choice { align-items:flex-start; justify-content:center; text-align:left; } .choose .choice + .choice { border-top:1px solid #4a2b33; }
-  .choose .choice > img { left:auto; right:0; width:52%; object-position:50% 10%; } .choose .choice::before { background:linear-gradient(90deg, var(--fade) 48%, transparent 68%); }
+  .choose .choice picture img { left:auto; right:0; width:52%; height:100%; object-position:50% 50%; } .choose .choice::before { background:linear-gradient(90deg, var(--fade) 48%, transparent 68%); }
   .choose .choice .say { width:58%; padding:6px 0 6px clamp(16px, 5vw, 48px); } .choose .choice p { max-width:none; margin:0 0 min(1.200vh, 12px); font-size:clamp(14px, 2.300vw, 18px); line-height:1.3; } .choose .choice h2 { font-size:clamp(24px, 4vh, 44px); margin-bottom:2px; }
   .choose .choice .btn.primary { min-height:44px; padding:0 22px; font-size:16px; } #last-game { margin:2px 0 0; padding:2px 0; font-size:15px; }
 }
 /* A phone on its side: the words lie over the pictures, so those step back. */
-@media (max-height:480px) and (orientation:landscape) { .choose .choice > img { opacity:.3; } }
+@media (max-height:480px) and (orientation:landscape) { .choose .choice picture img { opacity:.3; } }
 /* Taken pieces under the board: black ones get a pale edge, or they would vanish at night. */
 html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0 0 .7px #f3e7da); }
 </style>
@@ -398,7 +398,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 #cb-nav .clr-pc button { aspect-ratio:1; background:var(--panel2); padding:3px; } #cb-nav .clr-pc img { display:block; width:100%; height:100%; }
 #cb-nav .clr-sw i { display:block; width:50%; height:50%; float:left; }
 #cb-nav [hidden] { display:none !important; }
-/* School, Just play or Other. */
+/* Training, Just play or Other. */
 #cb-nav .nv-switch { display:flex; margin:0 auto 0 4px; padding:3px; border-radius:99px; background:var(--panel2); }
 #cb-nav .nv-switch a { padding:6px 14px; border-radius:99px; font:600 15px/1.4 var(--body); white-space:nowrap; } #cb-nav .nv-switch a:hover { background:var(--panel); }
 #cb-nav .nv-switch a.on { background:var(--go); color:var(--on-go); } #cb-nav .nv-switch a.on[data-to="school"] { background:var(--sun); color:var(--on-sun); }
@@ -422,7 +422,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
     <a class="nv-brand" href="/" aria-label="CheckBlitz"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="7" fill="#dba85a"/><path d="M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z" fill="#24121a"/></svg><span>CheckBlitz</span></a>
-    <div class="nv-switch"><a href="/learning" data-to="school">School</a><a href="/playing" data-to="play">Just play</a><a href="/other" data-to="other">Other</a></div>
+    <div class="nv-switch"><a href="/learning" data-to="school">Training</a><a href="/playing" data-to="play">Just play</a><a href="/other" data-to="other">Other</a></div>
     <div class="nv-right">
       <div id="cb-music" hidden>
 <button id="music-btn" type="button" aria-label="Music" title="Music" aria-pressed="false" aria-expanded="false" aria-controls="music-panel"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8.2 8.2 0 0 1 0 11.6"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
@@ -552,7 +552,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on no side, such as friends, keep the side the player was on last.
   var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database"],"play":["/playing","/board","/find-my-elo","/story","/quests","/legends","/ladder","/challenge","/bughouse","/play","/two-players","/clubs","/rooms","/tournaments","/holiday","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily"],"other":["/other","/stats","/report","/profile","/settings","/leaderboard","/leagues","/game-of-the-week","/gif","/puzzle-maker","/clock"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
-  // The board also opens games that belong to School: a coach, a stop on the school map, an imported game.
+  // The board also opens games that belong to Training: a coach, a stop on the training map, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
   else for (var id in SIDE_PAGES) SIDE_PAGES[id].forEach(function (p) {
