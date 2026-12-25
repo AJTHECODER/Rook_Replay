@@ -568,7 +568,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=fd1e3ad556"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=d8659d6abf"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=be85c8f7f0"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=a1a2633853"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=c2802cecc2"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=5e13083379"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=d3389a13bb"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=67a1cdf544"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -958,11 +958,12 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   });
   // Updates (src/whats-new.mjs): how many there are and until when the newest is new, and how many this browser has seen.
   // Someone who has only just arrived has nothing to catch up on. No pop-up: only a dot on Other and "New" in its list.
-  var news = window.cbNews = [56, 1799366400000], seen = null;
+  // The 2 is for the list that was emptied on 25 December 2026: what a browser had seen of the old one no longer counts.
+  var news = window.cbNews = [0, 0], seen = null;
   try {
-    seen = localStorage.getItem('cb-news'); seen = seen === null ? null : Math.min(+seen || 0, news[0]);
+    seen = localStorage.getItem('cb-news-2'); seen = seen === null ? null : Math.min(+seen || 0, news[0]);
     if (seen === null && !localStorage.getItem('cb-first-puzzle')) seen = news[0];
-    if (path === '/whats-new' || seen !== null) localStorage.setItem('cb-news', path === '/whats-new' ? news[0] : seen);
+    if (path === '/whats-new' || seen !== null) localStorage.setItem('cb-news-2', path === '/whats-new' ? news[0] : seen);
   } catch (e) { seen = news[0]; }
   window.cbNewsSeen = seen;
   if (path !== '/whats-new' && (seen || 0) < news[0] && Date.now() < news[1]) {
