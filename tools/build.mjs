@@ -15,7 +15,7 @@ const withNav = (html, name) => NO_NAV.includes(name) ? html : html.replace(/<bo
 // The colours and letters of the whole site (src/look.css), after each page's own styles.
 const LOOK = `<style>\n${readFileSync('../src/look.css', 'utf8')}</style>\n`;
 const withLook = html => html.replace('</head>', () => LOOK + '</head>');
-// The three pictures, School, Just play and Other, on the home page of visitors and of players.
+// The three pictures, Training, Just play and Other, on the home page of visitors and of players.
 const withChoices = html => withMusic(html.replace('<!--CHOICES-->', choices));
 const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </head>'); return html.replace('</head>', () => PWA_HEAD + '</head>'); };
 
@@ -23,12 +23,12 @@ const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </h
 // Pages that visitors without an account (and search engines) can open: a description, canonical address
 // and link-preview tags, so Google and chat apps show something useful.
 const SEO = {
-  'learning.html': ['/learning', 'Learn chess: lessons, practice, openings and endgames · CheckBlitz', 'Everything on CheckBlitz that teaches you chess: a step-by-step school, lessons, puzzles by theme, openings, endgames and an analysis board. Free to start.'],
+  'learning.html': ['/learning', 'Learn chess: lessons, practice, openings and endgames · CheckBlitz', 'Everything on CheckBlitz that teaches you chess: a step-by-step training map, lessons, puzzles by theme, openings, endgames and an analysis board. Free to start.'],
   'playing.html': ['/playing', 'Play chess: bots, friends and puzzle games · CheckBlitz', 'Every way to play on CheckBlitz: bots at every level, friends online, tournaments, Chess960, bughouse, Puzzle Sprint and more. Free to start.'],
   'other.html': ['/other', 'Stats, leaderboards and chess tools · CheckBlitz', 'Your chess stats and settings, the CheckBlitz leaderboards and season leagues, a video and GIF maker for your games, and a chess clock.'],
   'puzzles.html': ['/puzzles', 'Chess puzzles · CheckBlitz', 'Free chess puzzles rated to your level: forks, pins, skewers, mates and more, plus Puzzle Sprint. No account needed.'],
   'lessons.html': ['/lessons', 'Chess lessons · CheckBlitz', 'Free interactive chess lessons: checkmate patterns, tactics like forks and pins, zugzwang, zwischenzug and more. Learn by playing the moves.'],
-  'school.html': ['/school', 'Chess school: learn chess step by step · CheckBlitz', 'Learn chess on your own: short lessons, exercises that explain why a move is good, a daily grade and a report card. Free to start, no account needed.'],
+  'school.html': ['/school', 'Chess training: learn chess step by step · CheckBlitz', 'Learn chess on your own: short lessons, exercises that explain why a move is good, a daily grade and a report card. Free to start, no account needed.'],
   'guess.html': ['/games/guess', 'Guess the move: play famous chess games as the winner · CheckBlitz', 'Sit in the winner’s chair in 10 famous chess games by Morphy, Fischer, Kasparov, Anand, Carlsen and more. Guess the big moves and learn why they work.'],
   'mates.html': ['/mates', 'Checkmate patterns: learn 12 and find them yourself · CheckBlitz', '12 famous chess checkmate patterns, from the ladder and the back rank to the smothered mate: see why each one works, then find it in positions from real games. No account needed.'],
   'traps.html': ['/traps', 'Chess opening traps to learn and try on a bot · CheckBlitz', '20 chess opening traps, 10 with White and 10 with Black: why each move works, and a bot to try them on. 10 are free without an account, and Pro opens all 20.'],
