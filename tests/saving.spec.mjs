@@ -110,10 +110,11 @@ test('a player whose account could not be loaded is not treated as a visitor', a
   await expect.poll(() => page.evaluate(() => localStorage.getItem('cb-owner'))).toBeTruthy();
   const net = await breakable(page, '**/api/puzzles/me');
   await page.reload();
-  await expect(page.locator('#my-rating')).toHaveText('—');
+  await expect(page.locator('#my-rating')).toHaveText('1200'); // as last heard: puzzles go on near the player's level
   net.on = false;
   await back(page);
   await expect(page.locator('#my-rating')).toHaveText('1200');
+  await expect(page.locator('#s-played')).toHaveText('0');
   expect(await page.evaluate(() => localStorage.getItem('cb-guest-puzzles'))).toBe(null);
 });
 

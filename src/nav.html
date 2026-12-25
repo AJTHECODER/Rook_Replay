@@ -35,6 +35,7 @@
 #cb-nav .clr-sw button { width:100%; aspect-ratio:1; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; display:block; }
 #cb-nav .clr-pc button { aspect-ratio:1; background:var(--panel2); padding:3px; } #cb-nav .clr-pc img { display:block; width:100%; height:100%; }
 #cb-nav .clr-sw i { display:block; width:50%; height:50%; float:left; }
+#cb-nav #nv-offline { display:flex; align-items:center; gap:6px; background:var(--warn-bg); color:var(--warn-ink); border:1px solid var(--warn-line); }
 #cb-nav [hidden] { display:none !important; }
 /* Training, Just play or Other. */
 #cb-nav .nv-switch { display:flex; margin:0 auto 0 4px; padding:3px; border-radius:99px; background:var(--panel2); }
@@ -48,7 +49,7 @@
   #cb-nav .nv-user .nm, #cb-nav .nv-user .nv-pro, #cb-nav .nv-user .nv-caret { display:none; }
   #cb-nav .nv-user { min-width:44px; min-height:44px; justify-content:center; }
 }
-@media (max-width: 600px) { #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) span { display:none; } }
+@media (max-width: 600px) { #cb-nav #nv-offline { min-height:36px; } #cb-nav #nv-offline span, #cb-nav #nv-offline:not([hidden]) ~ #cb-music { display:none; } #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) span { display:none; } }
 @media (max-width: 440px) {
   #cb-nav .nv-in { padding:0 6px; gap:2px; } #cb-nav .nv-right { gap:0; } #cb-nav .nv-brand { padding:6px 4px; margin-right:0; } #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) svg { margin-right:0; }
   #cb-nav .nv-switch { margin-left:2px; } #cb-nav .nv-switch a { padding:6px 10px; } #cb-nav .nv-user { padding:6px 4px; }
@@ -62,6 +63,7 @@
     <a class="nv-brand" href="/" aria-label="CheckBlitz"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="7" fill="#dba85a"/><path d="M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z" fill="#24121a"/></svg><span>CheckBlitz</span></a>
     <!--SWITCH-->
     <div class="nv-right">
+      <a href="/offline" class="nv-chip" id="nv-offline" aria-label="No internet: what you can play now" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01M8.5 16.429a5 5 0 0 1 7 0M5 12.859a10 10 0 0 1 5.170-2.690M19 12.859a10 10 0 0 0-2.007-1.523M2 8.820a15 15 0 0 1 4.177-2.643M22 8.820a15 15 0 0 0-11.288-3.764M2 2l20 20"/></svg><span>No internet</span></a>
       <!--MUSIC-->
       <div class="nv-grp" id="nv-account">
         <button class="nv-top nv-user" id="nv-user" aria-label="Account" aria-expanded="false"><span class="nv-face">👤<i class="nv-dot" id="nv-dot" hidden></i></span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
@@ -86,6 +88,7 @@
     </div>
   </div>
 </nav>
+<script>/*__BACK_ONLINE__*/</script>
 <script>
 (function () {
   var nav = document.getElementById('cb-nav');
@@ -158,6 +161,7 @@
       document.getElementById('rc-later').onclick = function () { try { localStorage.setItem('cb-rc-later', String(Date.now())); } catch (e) {} bn.remove(); };
     }
     if (me.notice) showNotice(me.notice);
+    BackOnline.player(me); // what was played without internet
   }
   // A friend who wants to play: a small dot on the account button and a line in its menu. No pop-up, no sound.
   var friendsLine = 'Your friends and requests', newsAt = Date.now();
