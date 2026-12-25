@@ -368,6 +368,15 @@ export const PHRASES = {
     ['Got it', 'समझ गया', 'புரிந்தது'],
   ],
 
+  'After three quick losses in a row': [
+    ['Time for a little break?', 'थोड़ा आराम करें?', 'சிறிது ஓய்வு எடுக்கலாமா?'],
+    ['Tough games happen to everyone, champions too. A short break or a quick puzzle can feel good, and the board will still be here.', 'मुश्किल बाज़ियाँ सबके साथ होती हैं, चैंपियनों के साथ भी। थोड़ा आराम या एक छोटी पहेली अच्छी लग सकती है, और बोर्ड यहीं रहेगा।', 'கடினமான ஆட்டங்கள் எல்லோருக்கும் வரும், சாம்பியன்களுக்கும் கூட. சிறிது ஓய்வோ ஒரு சிறு புதிரோ இதமாக இருக்கும்; பலகை இங்கேயே இருக்கும்.'],
+    ['Try a puzzle', 'एक पहेली आज़माएँ', 'ஒரு புதிரை முயற்சி செய்யுங்கள்'],
+    ['Don’t suggest breaks', 'आराम का सुझाव न दें', 'ஓய்வைப் பரிந்துரைக்க வேண்டாம்'],
+    ['OK, no more break suggestions on this device.', 'ठीक है, इस डिवाइस पर अब आराम का सुझाव नहीं आएगा।', 'சரி, இந்தச் சாதனத்தில் இனி ஓய்வுப் பரிந்துரைகள் வராது.'],
+    ['Undo', 'पहले जैसा करें', 'செயல்தவிர்'],
+  ],
+
   'Playing a bot: buttons and new game': [
     ['CheckBlitz · Chess vs Stockfish', 'CheckBlitz · Stockfish के साथ शतरंज', 'CheckBlitz · Stockfish உடன் செஸ்'],
     ['Take back', 'चाल वापस लें', 'நகர்த்தலைத் திரும்பப் பெறு'],

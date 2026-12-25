@@ -10,6 +10,7 @@ import { PAUSE, REACTIONS, reaction } from './reactions.js';
 import { openWinCard } from './win-card.js';
 import { boardAfter, premoveTargets, makePremove, promotes, playable, markPremoves, premoveNote } from './premoves.js';
 import { BLOCKED, clearTurn, noQuestion, turnQuestion, turnsOn } from './turn-alerts.js';
+import { gameEnded, showRest } from './rest-note.js';
 import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
@@ -114,6 +115,9 @@ function apply(j) {
   rebuild();
   if (prevStatus !== null && S.status === 'active' && S.moves.length > prevMoves && (!S.you || pos().turn === S.you)) lastMoveSound();
   if (prevStatus === 'active' && S.status !== 'active') moveSound('end');
+  // Only a game that ends while it is open here counts, not an old one that is looked at again (rest-note.js).
+  if (prevStatus === 'active' && S.status === 'finished' && S.you && gameEnded({ id: S.id, result: S.result === '1/2-1/2' ? 'draw' : (S.result === '1-0') === (S.you === 'white') ? 'win' : 'loss',
+    termination: S.termination, moves: Math.floor((S.moves.length + (S.you === 'white' ? 1 : 0)) / 2) }, { later: !!S.tournament })) showRest($('rest-note'));
   if (prevStatus === 'waiting' && S.status === 'active') { tone(660, 0.2); startedAt = performance.now(); if (document.hidden) document.title = '♟ Your friend is here!'; }
   if (prevChat !== null && S.chatN > prevChat) chatNew((S.chat || []).slice(prevChat - S.chatN));
   if (prevStatus === null || (!prevYou && S.you)) flipped = S.you ? S.you === 'black' : S.watching ? S.watching.side === 'black' : S.status === 'waiting' && !!S.white; // an invited friend sees the side they will play
