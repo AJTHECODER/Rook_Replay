@@ -3,9 +3,9 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, opposite, parseSquare } from 'chessops/util';
-import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop, volume } from './style.js';
+import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop } from './style.js';
 import { destsFor } from './moves.js';
-import { audioContext } from './sound.js';
+import { moveSound, moveKind, tone } from './move-sounds.js';
 import { PAUSE, REACTIONS, reaction } from './reactions.js';
 import { openWinCard } from './win-card.js';
 import { boardAfter, premoveTargets, makePremove, promotes, playable, markPremoves, premoveNote } from './premoves.js';
@@ -26,11 +26,6 @@ async function api(url, body) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong.'), { gone: !!j.gone, why: j.why });
   return j;
-}
-function beep(f, d, g = 0.1) {
-  if (readSettings().sound === false || !volume()) return;
-  try { const actx = audioContext(); const t = actx.currentTime, o = actx.createOscillator(), gn = actx.createGain();
-    o.type = 'triangle'; o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02); } catch (e) {}
 }
 
 // ---------------------------------------------------------------- pre-moves (premoves.js)
@@ -104,6 +99,10 @@ const pos = () => positions[positions.length - 1];
 // A game that has hardly begun can be called off, but not one of a tournament or team battle: there it would dodge an opponent.
 const inCup = () => !!S.tournament && !S.tournament.arena;
 const canAbort = () => S.moves.length < 2 && !inCup();
+function lastMoveSound() {
+  const n = positions.length - 1; if (!n) return;
+  moveSound(moveKind(positions[n], positions[n].board.occupied.size() < positions[n - 1].board.occupied.size()));
+}
 const myTurn = () => S && S.status === 'active' && S.you && pos().turn === S.you;
 function apply(j) {
   if (j.watch) { watch = j.watch; watchAt = performance.now(); if (j.same) drawWatch(); }
@@ -112,9 +111,9 @@ function apply(j) {
   const prevMoves = S ? S.moves.length : 0, prevStatus = S ? S.status : null, prevYou = S ? S.you : null, prevChat = S ? S.chatN || 0 : null;
   S = j; got = performance.now();
   rebuild();
-  if (prevStatus !== null && S.moves.length > prevMoves && (!S.you || pos().turn === S.you)) beep(330, 0.07);
-  if (prevStatus === 'active' && S.status !== 'active') beep(523, 0.35);
-  if (prevStatus === 'waiting' && S.status === 'active') { beep(660, 0.2); startedAt = performance.now(); if (document.hidden) document.title = '♟ Your friend is here!'; }
+  if (prevStatus !== null && S.status === 'active' && S.moves.length > prevMoves && (!S.you || pos().turn === S.you)) lastMoveSound();
+  if (prevStatus === 'active' && S.status !== 'active') moveSound('end');
+  if (prevStatus === 'waiting' && S.status === 'active') { tone(660, 0.2); startedAt = performance.now(); if (document.hidden) document.title = '♟ Your friend is here!'; }
   if (prevChat !== null && S.chatN > prevChat) chatNew((S.chat || []).slice(prevChat - S.chatN));
   if (prevStatus === null || (!prevYou && S.you)) flipped = S.you ? S.you === 'black' : S.watching ? S.watching.side === 'black' : S.status === 'waiting' && !!S.white; // an invited friend sees the side they will play
   chatUpdate();
@@ -273,7 +272,7 @@ function chatNew(list) {
   for (const c of list) bubble(c.who, say(c.m));
   const last = list.filter(c => c.who !== S.you).pop();
   if (!last) return;
-  beep(880, 0.08);
+  tone(880, 0.08);
   $('say-aloud').textContent = `${S[last.who] || 'Friend'}: ${say(last.m)}`;
 }
 // On a phone the chat is a long way below the board, so there the messages also open from a button under it.
@@ -400,7 +399,7 @@ async function moveTo(from, to) {
 function commit(n, premove, tries = 0) {
   // Show the move straight away, then confirm with the server.
   const u = makeUci(n), ver = S.ver, ply = S.moves.length;
-  S.moves = S.moves.concat([u]); rebuild(); pick(selected); render(); beep(330, 0.06);
+  S.moves = S.moves.concat([u]); rebuild(); pick(selected); render(); lastMoveSound();
   sent = { plies: S.moves.length, move: n, premove, turned: premove && premove.tries || 0, tries }; // turned: times turned down
   send('move', { uci: u, ver, ply });
 }

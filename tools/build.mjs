@@ -9,7 +9,12 @@ import { LANGUAGE_PAGES, buildLanguages, withLanguages } from './languages.mjs';
 // Install-as-app tags (manifest, icons, service worker, Install button), added to every page.
 const PWA_HEAD = readFileSync('../src/pwa-head.html', 'utf8');
 // The menu bar (src/nav.html) goes at the top of every page except the logged-out ones and the full-screen clock.
-const NAV = withMusic(readFileSync('../src/nav.html', 'utf8')).replace('<!--SWITCH-->', sideSwitch).replace('/*SIDE_PAGES*/{}', sidePages);
+// The move sounds that the menu plays when a set is picked. The number in the address changes with them, so nobody keeps old ones.
+const SOUNDS = (await build({ entryPoints: ['../src/sound-menu.js'], bundle: true, format: 'iife', globalName: 'cbSounds', minify: true, write: false, target: ['es2020'] })).outputFiles[0].text;
+mkdirSync('../public/data', { recursive: true });
+writeFileSync('../public/data/move-sounds.js', SOUNDS);
+const SOUNDS_FILE = '/data/move-sounds.js?v=' + createHash('sha256').update(SOUNDS).digest('hex').slice(0, 10);
+const NAV = withMusic(readFileSync('../src/nav.html', 'utf8')).replace('<!--SWITCH-->', sideSwitch).replace('/*SIDE_PAGES*/{}', sidePages).replace('__SOUNDS__', SOUNDS_FILE);
 const NO_NAV = ['login.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'clock.html', 'share.html', 'embed.html', 'tour.html'];
 const withNav = (html, name) => NO_NAV.includes(name) ? html : html.replace(/<body[^>]*>/, m => m + '\n' + NAV);
 // The colours and letters of the whole site (src/look.css), after each page's own styles.

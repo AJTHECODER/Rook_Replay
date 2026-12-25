@@ -3,11 +3,11 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
 import { makeSan, parseSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
-import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop, volume } from './style.js';
+import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop } from './style.js';
 import { destsFor } from './moves.js';
 import { loadOpenings, openingsList, openingFor } from './opening-names.js';
 import { loadPlan } from './plan.js';
-import { audioContext } from './sound.js';
+import { moveSound, moveKind, tone } from './move-sounds.js';
 import { replay, keyOf, answersIn, nextCardState, DAY } from './repertoire-core.js';
 import { boardKeys, promoKeys, saidMove, squareName } from './board-keys.js';
 const FREE_LINES = 3; // per colour on the Free plan
@@ -150,23 +150,18 @@ function drillMove(n) {
     if (D.wrong === 0) D.right++;
     change({ card: [D.key, nextCardState(R.cards[D.key], D.wrong === 0)] });
     const days = Math.max(1, Math.ceil((R.cards[D.key].due - Date.now()) / DAY));
-    beep(880, 0.08);
-    D.pos = D.pos.clone(); D.pos.play(n); D.last = n; hintSq = null;
+    const pieces = D.pos.board.occupied.size();
+    D.pos = D.pos.clone(); D.pos.play(n); moveSound(moveKind(D.pos, D.pos.board.occupied.size() < pieces)); tone(880, .08, 'sine', .08, .12); D.last = n; hintSq = null;
     setStatus('good', D.wrong ? 'Right — this one will come back soon.' : `Correct! Next practice in ${days} ${days === 1 ? 'day' : 'days'}.`);
     render();
     setTimeout(() => D && nextCard(), 900);
   } else {
-    D.wrong++; beep(160, 0.2);
+    D.wrong++; tone(160, .2, 'sine', .08);
     const p = D.pos, want = normalizeMove(p, parseUci(D.answer));
     setStatus('bad', D.wrong >= 2 ? `Your repertoire move here is ${makeSan(p, want)}. Play it to continue.` : "That's not your repertoire move — try again.");
     if (D.wrong >= 2) hintSq = want.from;
     render();
   }
-}
-function beep(f, d) {
-  if (readSettings().sound === false || !volume()) return;
-  try { const actx = audioContext(); const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
-    o.frequency.value = f; g.gain.setValueAtTime(Math.max(0.0001, 0.08 * volume()), t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + d + 0.02); } catch (e) {}
 }
 
 // ---------------------------------------------------------------- board
