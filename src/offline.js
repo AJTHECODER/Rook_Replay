@@ -47,7 +47,12 @@ $('go').onclick = async () => {
   await show();
   if (!ok) say('That didn’t work. Check your internet and try again.', 'bad');
 };
-addEventListener('online', () => { if (instead) location.reload(); else show(); });
+// The page that was asked for, once there is internet. Not when "online" was a false start, and not for a player who has just
+// tapped one of the games: loading this page again would take them back here.
+let leaving = false;
+document.querySelector('.games').addEventListener('click', e => { if (e.target.closest('a[href]')) leaving = true; });
+addEventListener('pageshow', () => { leaving = false; });
+addEventListener('online', () => { if (!instead) show(); else setTimeout(() => { if (navigator.onLine && !leaving) location.reload(); }, 500); });
 addEventListener('offline', show);
 addEventListener('cb-all-sent', showWaiting);
 const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);

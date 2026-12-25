@@ -1,5 +1,5 @@
 // The video and GIF maker (/gif): both kinds of file are really made, opened and measured.
-import { test, expect } from './helpers.mjs';
+import { test, expect, newAccount } from './helpers.mjs';
 
 // Castling on both sides, en passant and a promotion with check.
 const GAME = '[White "Anna"]\n[Black "Ben"]\n[Result "1-0"]\n\n1. e4 Nf6 2. e5 d5 3. exd6 e6 4. Nf3 Bxd6 5. Be2 O-O 6. O-O b5 7. a4 bxa4 8. b3 axb3 9. cxb3 Bb7 10. d4 Qe7 11. d5 Rd8 12. dxe6 Bxh2+ 13. Nxh2 Rxd1 14. exf7+ Kh8 15. f8=Q+ Qxf8 16. Rxd1 1-0';
@@ -128,5 +128,52 @@ test.describe('in a browser without a video encoder', () => {
     await page.click('#make');
     await finished(page);
     await expect(page.locator('#make-video')).toBeDisabled();
+  });
+});
+
+test.describe('3 GIFs and videos a day without Pro', () => {
+  const small = async page => { await page.selectOption('#size', '480'); await page.fill('#from', '16'); await page.locator('#from').blur(); };
+  const gif = async page => { await page.click('#make'); await finished(page); };
+  const left = page => page.locator('#left');
+  // Three different files, then a fourth.
+  async function useAll(page) {
+    await expect(left(page)).toHaveText('3 of today’s 3 free GIFs and videos left.');
+    await page.click('#make'); await page.click('#stop'); // a file that is stopped doesn't count
+    await expect(page.locator('#make')).toBeEnabled();
+    await expect(left(page)).toHaveText(/^3 of/);
+    await small(page);
+    await gif(page);
+    await expect(left(page)).toHaveText(/^2 of/);
+    await gif(page); // exactly the same one again is free
+    await expect(left(page)).toHaveText(/^2 of/);
+    await page.selectOption('#speed', '800'); await gif(page);
+    await expect(left(page)).toHaveText(/^1 of/);
+    await page.selectOption('#speed', '500'); await gif(page);
+    await expect(left(page)).toBeHidden();
+    await expect(page.locator('#limit-box')).toContainText('You’ve used today’s 3');
+    await page.click('#again'); await page.selectOption('#speed', '2000');
+    await page.click('#make');
+    await expect(page.locator('#make')).toBeEnabled();
+    await expect(page.locator('#result')).toBeHidden();
+    await page.reload(); await page.waitForFunction(() => window.__gifReady);
+    await expect(page.locator('#limit-box')).toContainText('You’ve used today’s 3');
+  }
+  test('a visitor', async ({ page }) => {
+    await open(page); await useAll(page);
+    await expect(page.locator('#limit-box')).toContainText('You can make more tomorrow');
+  });
+  test('a free account, and the Pro page shows the same count', async ({ page }) => {
+    await newAccount(page, { free: true });
+    await open(page); await useAll(page);
+    await expect(page.locator('#limit-box')).toContainText('reset at midnight');
+    await page.goto('/pro');
+    await expect(page.locator('#me-used .u', { hasText: 'GIFs and videos left today' })).toContainText('0 / 3');
+  });
+  test('Pro has no limit', async ({ page }) => {
+    await newAccount(page);
+    await open(page); await small(page);
+    for (const s of ['500', '800', '1200', '2000']) { await page.selectOption('#speed', s); await gif(page); }
+    await expect(left(page)).toBeHidden();
+    await expect(page.locator('#limit-box')).toBeEmpty();
   });
 });
