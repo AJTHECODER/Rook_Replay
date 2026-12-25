@@ -188,7 +188,7 @@ test('the second tap of a double tap is ignored', async ({ page }) => {
   await expect(page.locator('#btns [data-a="again"]')).toBeVisible();
   await twice('#btns [data-a="again"]');
   expect(await page.evaluate(() => window.__guess.now.wait)).toBe('guess');
-  // School homework: "Hint" can come where "Next" was.
+  // Training map homework: "Hint" can come where "Next" was.
   await page.goto('/school');
   await page.getByRole('button', { name: 'I have never played chess' }).click();
   await page.goto('/school#homework-1-2');
@@ -266,7 +266,7 @@ test('on a phone the Sprint puts the board on the screen', async ({ page }) => {
   for (const p of ['#status', '#rush-top', '#board']) { const b = await box(page, p); expect(b.top, p).toBeGreaterThanOrEqual(50); expect(b.bottom, p).toBeLessThanOrEqual(b.h); }
 });
 
-test('the level test in School: the second tap of a double tap doesn’t skip its result', async ({ page }) => {
+test('the level test on the training map: the second tap of a double tap doesn’t skip its result', async ({ page }) => {
   await asGuest(page);
   await page.goto('/school#level');
   const button = a => page.locator(`#btns [data-a="${a}"]`);
