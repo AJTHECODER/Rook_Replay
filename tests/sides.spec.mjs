@@ -6,13 +6,14 @@ const side = page => page.locator('#cb-nav .nv-switch .on').getAttribute('data-t
 const items = id => SIDES[id].groups.flatMap(g => g[1]);
 
 // Without an account both buttons lead to the log-in page first, and from there to the side that was picked.
-const SIDE_BUTTONS = [['Start training', '/learning', 'Training', 'A free account saves your place in Training.'], ['Start playing', '/playing', 'Just play', 'A free account saves your games and your rating.']];
+const HEADLINE = 'Learn Chess... The Right Way';
+const SIDE_BUTTONS = [['Training', '/learning', 'Training', 'A free account saves your place in Training.'], ['Play', '/playing', 'Just play', 'A free account saves your games and your rating.']];
 for (const [button, path, name, why] of SIDE_BUTTONS) test(`a visitor who presses "${button}" logs in and lands on ${name}`, async ({ page }) => {
   const username = await newAccount(page);
   await page.context().clearCookies();
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Learn chess the right way');
-  await page.getByRole('link', { name: button }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(HEADLINE);
+  await page.getByRole('link', { name: button, exact: true }).click();
   await expect(page).toHaveURL('/login?next=' + path);
   await expect(page.locator('#why')).toHaveText(why);
   await expect(page.locator('#f-signup')).toBeVisible(); // nobody has logged in on this browser yet
@@ -26,7 +27,7 @@ for (const [button, path, name, why] of SIDE_BUTTONS) test(`a visitor who presse
 
 for (const [button, path, name] of SIDE_BUTTONS) test(`looking around without an account after "${button}" opens ${name}`, async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: button }).click();
+  await page.getByRole('link', { name: button, exact: true }).click();
   await page.locator('#f-signup').getByRole('link', { name: 'Play without an account' }).click();
   await expect(page).toHaveURL(path);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
@@ -47,9 +48,10 @@ test('the link on the opening page goes to the tour video', async ({ page }) => 
 
 test('a player picks a side on the home page', async ({ page }) => {
   await newAccount(page);
-  for (const [button, path, name] of [['Start training', '/learning', 'Training'], ['Start playing', '/playing', 'Just play']]) {
+  for (const [button, path, name] of SIDE_BUTTONS) {
     await page.goto('/');
-    await page.getByRole('link', { name: button }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(HEADLINE);
+    await page.getByRole('link', { name: button, exact: true }).click();
     await expect(page).toHaveURL(path);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
   }
@@ -58,13 +60,13 @@ test('a player picks a side on the home page', async ({ page }) => {
 test('a visitor makes an account, picks a side, and finds Other only there', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.choose a[href="/other"]')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Start training' }).click();
+  await page.getByRole('link', { name: 'Training', exact: true }).click();
   await expect(page.locator('#f-signup')).toBeVisible();
   await newAccount(page);
   await page.goto('/');
   await expect(page.locator('.choice')).toHaveCount(2);
   await expect(page.locator('a[href="/other"]:visible')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Start playing' }).click();
+  await page.getByRole('link', { name: 'Play', exact: true }).click();
   await page.locator('#cb-nav .nv-switch a[data-to="other"]').click();
   await expect(page).toHaveURL('/other');
 });

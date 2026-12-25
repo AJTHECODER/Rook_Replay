@@ -1,4 +1,4 @@
-// The first puzzle: the link under Start playing on the opening screen of new visitors (src/first-puzzle.js).
+// The first puzzle: the link under Play on the opening screen of new visitors (src/first-puzzle.js).
 import { test, expect, newAccount, asGuest } from './helpers.mjs';
 
 const sq = (page, name) => page.locator(`#fp-board .mp-sq[data-s="${'abcdefgh'.indexOf(name[0]) + 8 * (name[1] - 1)}"]`);

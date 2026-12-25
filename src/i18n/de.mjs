@@ -8,13 +8,10 @@ export default {
 
   // Opening screen
   'CheckBlitz · Learn chess by playing it': 'CheckBlitz · Schach lernen durch Spielen',
-  'What do you want to do?': 'Was möchtest du machen?',
   'Training': 'Training',
   'Lessons, practice, and help with your mistakes.': 'Lektionen, Übungen und Hilfe bei deinen Fehlern.',
-  'Start training': 'Training starten',
   'Just play': 'Einfach spielen',
   'Games against bots and friends, and puzzles for fun.': 'Partien gegen Bots und Freunde, dazu Aufgaben zum Spaß.',
-  'Start playing': 'Losspielen',
   'Other': 'Mehr',
   'Music': 'Musik',
   'Quieter': 'Leiser',
@@ -23,7 +20,8 @@ export default {
   'Play music all the time': 'Musik immer abspielen',
   'Also during games and puzzles': 'Auch bei Partien und Aufgaben',
   'Back to your last game': 'Zurück zu deiner letzten Partie',
-  'Learn chess the right way': 'Lerne Schach richtig',
+  'Learn Chess...': 'Schach lernen...',
+  'The Right Way': 'Aber richtig',
   'Watch the 44-second tour': 'Rundgang in 44 Sekunden ansehen',
   'Open your chest': 'Truhe öffnen',
   'It’s free, and you don’t need an account.': 'Es ist kostenlos, und du brauchst kein Konto.',

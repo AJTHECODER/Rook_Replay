@@ -1,4 +1,4 @@
-// The first puzzle: a button under Start playing offers new visitors one easy checkmate (src/welcome.html).
+// The first puzzle: a button under Play offers new visitors one easy checkmate (src/welcome.html).
 // Only after solving it are they asked, once, whether they want an account. Once it has been solved, or once this
 // browser has been used to play (src/nav.html), the boat stays away.
 import { mountPuzzle, MINI_CSS } from './minipuzzle.js';

@@ -13,7 +13,7 @@ test('sign up on the page, then log in again', async ({ page, browserName }) => 
   await page.locator('#f-signup button[type=submit]').click();
   await expect(page.locator('#rc-code')).toHaveText(/^[A-Z0-9-]{12,}$/);
   await page.locator('#rc-done').click();
-  await expect(page.getByRole('link', { name: 'Start playing' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Play', exact: true })).toBeVisible();
   expect(await loggedInAs(page)).toBe(name);
 });
 

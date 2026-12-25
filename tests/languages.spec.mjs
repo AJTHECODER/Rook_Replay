@@ -29,14 +29,14 @@ for (const lang of LANGS) test(`choosing ${lang} on the opening screen is rememb
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await choose(page, lang);
   await expect(page.locator('html')).toHaveAttribute('lang', lang);
-  await expect(page.locator('h1')).toHaveText(say(lang, 'Learn chess the right way'));
+  await expect(page.locator('h1')).toHaveText(say(lang, 'Learn Chess...') + ' ' + say(lang, 'The Right Way'));
   await page.goto('/login');
   await expect(page.locator('.box h1, .box form').first()).toBeVisible();
   if (OWN_LETTERS.includes(lang)) expect(await english(page)).toEqual([]);
   await choose(page, 'en');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await page.goto('/');
-  await expect(page.locator('h1')).toHaveText('Learn chess the right way');
+  await expect(page.locator('h1')).toHaveText('Learn Chess... The Right Way');
 });
 
 for (const lang of OWN_LETTERS) test(`no English is left on the ${lang} pages`, async ({ page }) => {
