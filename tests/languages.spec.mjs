@@ -45,7 +45,7 @@ for (const lang of OWN_LETTERS) test(`no English is left on the ${lang} pages`, 
   await page.goto('/login');
   expect(await english(page, true), 'log in').toEqual([]);
   const username = await newAccount(page);
-  for (const path of ['/', '/learning', '/playing', '/board']) {
+  for (const path of ['/', '/learning', '/playing', '/other', '/board']) {
     await page.goto(path);
     await expect(page.locator('html')).toHaveAttribute('lang', lang);
     expect((await english(page)).filter(t => t !== username), path).toEqual([]);
@@ -55,7 +55,7 @@ for (const lang of OWN_LETTERS) test(`no English is left on the ${lang} pages`, 
 for (const lang of LATIN) test(`no English is left on the ${lang} pages`, async ({ page }) => {
   const read = async () => {
     const out = {};
-    for (const path of ['/', '/login', 'account', '/', '/learning', '/playing', '/board']) {
+    for (const path of ['/', '/login', 'account', '/', '/learning', '/playing', '/other', '/board']) {
       if (path === 'account') { await asGuest(page); continue; }
       await page.goto(path);
       await expect(page.locator('html')).not.toHaveClass(/cb-lang-wait/);
@@ -102,12 +102,12 @@ test('parts that are only in English turn the whole page English, with a note', 
 for (const lang of LANGS) test(`${lang} words fit a small phone`, async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await page.goto('/?lang=' + lang);
-  for (const path of ['/', '/login', 'guest', '/learning', '/playing', '/board']) {
+  for (const path of ['/', '/login', 'guest', '/learning', '/playing', '/other', '/board']) {
     if (path === 'guest') { await asGuest(page); continue; }
     await page.goto(path);
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(360);
-    if (path === '/' && LATIN.includes(lang)) expect(await page.evaluate(() => document.querySelector('.choose').getBoundingClientRect().bottom), 'the two choices fit').toBeLessThanOrEqual(641);
+    if (path === '/' && LATIN.includes(lang)) expect(await page.evaluate(() => document.querySelector('.choose').getBoundingClientRect().bottom), 'the three choices fit').toBeLessThanOrEqual(641);
     expect(await page.locator('button, .btn, h1, h2').evaluateAll(l => l.filter(e => e.checkVisibility() && e.clientWidth > 1 && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)), path).toEqual([]);
   }
 });
