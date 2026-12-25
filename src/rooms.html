@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>CheckBlitz · Rooms</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
@@ -20,7 +20,7 @@ button.danger { color:var(--bad); }
 input, select, textarea { font:inherit; font-size:16px; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:9px 10px; width:100%; min-width:0; }
 input:focus, select:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
-.card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:14px; }
+.card { background:var(--panel); border-radius:8px; padding:14px; margin-bottom:14px; }
 .card h2 { font-size:17px;   color:var(--muted); margin:0 0 8px; }
 .muted { color:var(--muted); } .small { font-size:13px; } .p0 { margin:0 0 14px; }
 .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
@@ -30,9 +30,9 @@ label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
 .tag { font-size:12px; padding:1px 7px; border-radius:999px; background:var(--panel2); color:var(--muted); white-space:nowrap; } .tag.new { color:var(--accent); }
 .layout { display:grid; gap:14px; grid-template-columns:minmax(0,1fr); } .layout .card { margin:0; } .side { display:grid; gap:14px; align-content:start; }
 @media (min-width: 860px) { .layout { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); align-items:start; } }
-.call { background:var(--good-bg); color:var(--good-ink); border-radius:12px; padding:12px 14px; margin-bottom:14px; } .call .item { border-color:var(--good-line); }
+.call { background:var(--good-bg); color:var(--good-ink); border-radius:8px; padding:12px 14px; margin-bottom:14px; } .call .item { border-color:var(--good-line); }
 .note { background:var(--panel2); border-radius:10px; padding:10px 12px; margin-bottom:14px; }
-.log { height:min(52vh,440px); overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:2px; margin-bottom:10px; }
+.log { font-family:var(--plain); height:min(52vh,440px); overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:2px; margin-bottom:10px; }
 .log > :first-child { margin-top:auto; }
 .m { display:flex; align-items:flex-start; gap:4px; padding:4px 0; } .m .b { flex:1; min-width:0; overflow-wrap:anywhere; }
 .m .who { font-weight:700; font-size:13px; margin-right:6px; } .m.me .who { color:var(--accent); } .m time { font-size:11px; color:var(--muted); }

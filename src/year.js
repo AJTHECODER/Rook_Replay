@@ -10,7 +10,7 @@ import { countUse } from './count-use.js';
 import { loadOpenings, openingFor } from './opening-names.js';
 import { Board } from './school-board.js';
 import { STORY } from './story-data.js';
-import { cardText, count, drawYearCard, islandSvg, num } from './year-card.js';
+import { cardText, count, drawYearCard, stageSvg, num } from './year-card.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -57,7 +57,7 @@ async function favourite(starts) {
 }
 
 // ------------------------------------------------------------ the screens
-// Each: { sky (a colour in year.html), pre, big, post, pieces (on the island) or board: { pos, last, flip } }
+// Each: { sky (a colour in year.html), pre, big, post, pieces (on the stage) or board: { pos, last, flip } }
 function screensFor(d, opening) {
   const list = [{ sky: 'evening', pre: `Hello, ${d.name}!`, big: `Your ${d.year} in chess`, post: 'Let’s look back at it.', pieces: ['knight', 'king', 'queen'], party: true }];
   const add = s => list.push(s), days = `on ${count(d.days, 'different day')}`;
@@ -92,7 +92,7 @@ const words = s => `<div class="words"><p class="pre">${esc(s.pre)}</p><h1 tabin
 
 function nothingYet(d) {
   show(words({ pre: `Hello, ${d.name}!`, big: december ? `Your ${year} can still start` : `See you in ${year + 1}`, post: december ? 'Finish a game or solve a puzzle, and your year will be here.' : `You have no games or puzzles from ${year}. Your ${year + 1} will be here in December.` })
-    + islandSvg(['pawn']) + '<div class="acts"><a class="btn primary" href="/board">Play a game</a><a class="btn" href="/puzzles">Solve a puzzle</a></div>', 'evening');
+    + stageSvg(['pawn']) + '<div class="acts"><a class="btn primary" href="/board">Play a game</a><a class="btn" href="/puzzles">Solve a puzzle</a></div>', 'evening');
 }
 
 function start(d, opening) {
@@ -135,7 +135,7 @@ function start(d, opening) {
     const s = screens[at];
     if (s.card) showCard();
     else {
-      show(words(s) + (s.board ? '<div id="board"></div>' : islandSvg(s.pieces, s.party)), s.sky);
+      show(words(s) + (s.board ? '<div id="board"></div>' : stageSvg(s.pieces, s.party)), s.sky);
       if (s.board) { const b = Board($('#board')); b.set(s.board.pos, s.board.flip); b.S.last = s.board.last; b.draw(); }
     }
     $('#back').disabled = at === 0;

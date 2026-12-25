@@ -2611,7 +2611,7 @@ var startingPosition = (headers) => {
 // ../src/coach-avatar.js
 var OPTIONS = {
   kind: [["person", "Person"], ["robot", "Robot"]],
-  bg: ["#2ba9bf", "#7fb069", "#4f8fdc", "#f2994a", "#bb6bd9", "#eb5757", "#2d9cdb", "#f2c94c", "#333a45"],
+  bg: ["#7c4050", "#2ba9bf", "#7fb069", "#4f8fdc", "#f2994a", "#bb6bd9", "#eb5757", "#2d9cdb", "#f2c94c", "#333a45"],
   skin: ["#f9d7c3", "#f1c27d", "#e0ac69", "#c68642", "#8d5524", "#5c3a21"],
   metal: ["#c9d1d9", "#9fb3c8", "#e0b04a", "#d98c6a", "#7fc8a9", "#6c7a89"],
   face: [["round", "Round"], ["oval", "Oval"], ["square", "Square"]],
@@ -2650,7 +2650,7 @@ var DEFAULT_COACH = {
   help: { warn: true, rate: true, explain: true, praise: true, after: true },
   look: {
     kind: "person",
-    bg: "#2ba9bf",
+    bg: "#7c4050",
     skin: "#f1c27d",
     face: "round",
     hair: "short",
@@ -6881,15 +6881,15 @@ async function progressData(env, user, url) {
     B("streak-3", "\u{1F525}", "On fire", "Keep a 3-day streak", best, 3),
     B("streak-7", "\u{1F4C5}", "Week warrior", "Keep a 7-day streak", best, 7),
     B("streak-30", "\u{1F31F}", "Unstoppable", "Keep a 30-day streak", best, 30),
-    B("beat-1000", "\u2694\uFE0F", "Bot beater", "Win a rated game against the 1000 bot or stronger", bestWin >= 1e3 ? 1 : 0, 1),
-    B("beat-1500", "\u{1F5E1}\uFE0F", "Giant slayer", "Win a rated game against the 1500 bot or stronger", bestWin >= 1500 ? 1 : 0, 1),
+    B("beat-1000", "\u2694", "Bot beater", "Win a rated game against the 1000 bot or stronger", bestWin >= 1e3 ? 1 : 0, 1),
+    B("beat-1500", "\u{1F5E1}", "Giant slayer", "Win a rated game against the 1500 bot or stronger", bestWin >= 1500 ? 1 : 0, 1),
     B("beat-2000", "\u{1F409}", "Dragon slayer", "Win a rated game against the 2000 bot or stronger", bestWin >= 2e3 ? 1 : 0, 1),
     B("rating-1200", "\u{1F4C8}", "Climber", "Reach a 1200 rating (after 10 rated games)", peak >= 1200 ? 1 : 0, 1),
     B("rating-1500", "\u{1F680}", "High flyer", "Reach a 1500 rating (after 10 rated games)", peak >= 1500 ? 1 : 0, 1),
     B("rating-1800", "\u{1F451}", "Royalty", "Reach an 1800 rating (after 10 rated games)", peak >= 1800 ? 1 : 0, 1),
     B("puzzles-50", "\u{1F9E9}", "Puzzle solver", "Solve 50 puzzles", solved, 50),
     B("puzzles-500", "\u{1F9E0}", "Puzzle master", "Solve 500 puzzles", solved, 500),
-    B("daily-7", "\u{1F5D3}\uFE0F", "Daily solver", "Solve the daily puzzle 7 days in a row", DP.best, 7),
+    B("daily-7", "\u{1F5D3}", "Daily solver", "Solve the daily puzzle 7 days in a row", DP.best, 7),
     B("daily-30", "\u{1F9E9}", "Puzzle habit", "Solve the daily puzzle 30 days in a row", DP.best, 30),
     B("perfect-1", "\u2705", "Perfect day", "Complete all daily goals in one day", perfect, 1),
     B("perfect-7", "\u{1F3C5}", "Perfect week", "Complete all daily goals on 7 days", perfect, 7),
@@ -6899,9 +6899,9 @@ async function progressData(env, user, url) {
     B("lessons-all", "\u{1F393}", "Graduate", `Finish all ${LESSON_COUNT} lessons`, F.lessons, LESSON_COUNT),
     B("fork-25", "\u{1F374}", "Fork master", "Solve 25 fork puzzles", th("fork"), 25),
     B("pin-25", "\u{1F4CC}", "Pin master", "Solve 25 pin puzzles", th("pin"), 25),
-    B("mate-50", "\u2620\uFE0F", "Mate finder", "Solve 50 checkmate puzzles", th("mate"), 50),
+    B("mate-50", "\u2620", "Mate finder", "Solve 50 checkmate puzzles", th("mate"), 50),
     B("blind-1", "\u{1F648}", "Blind trust", "Win a blindfold training game", F.bfWins, 1),
-    B("blind-5", "\u{1F441}\uFE0F", "Mind's eye", "Win at blindfold level 5", F.bfTop >= 5 ? 1 : 0, 1),
+    B("blind-5", "\u{1F441}", "Mind's eye", "Win at blindfold level 5", F.bfTop >= 5 ? 1 : 0, 1),
     B("review-10", "\u{1F50D}", "Self-critic", "Review 10 of your games", F.reviews, 10),
     B("brilliant-1", "!!", "Brilliant!", "Play a brilliant move (found in a game review)", F.brilliant, 1),
     // Friends who joined with your invite link.
@@ -6912,13 +6912,13 @@ async function progressData(env, user, url) {
     B("vision-30", "\u{1F985}", "Eagle eyes", "Score 30 in a vision trainer drill", X.vision, 30),
     B("quiz-10", "\u{1F4D6}", "Opening spotter", "Score 10 in the opening quiz", X.quiz, 10),
     B("quiz-20", "\u{1F393}", "Opening expert", "Score 20 in the opening quiz", X.quiz, 20),
-    B("battle-1", "\u2694\uFE0F", "Battle winner", "Win a puzzle battle against a friend", X.battlesWon, 1),
-    B("battle-10", "\u{1F6E1}\uFE0F", "Battle hero", "Win 10 puzzle battles", X.battlesWon, 10),
+    B("battle-1", "\u2694", "Battle winner", "Win a puzzle battle against a friend", X.battlesWon, 1),
+    B("battle-10", "\u{1F6E1}", "Battle hero", "Win 10 puzzle battles", X.battlesWon, 10),
     B("tour-1", "\u{1F3AA}", "Tournament player", "Play in a friend tournament until the end", X.toursPlayed, 1),
     B("tour-win", "\u{1F947}", "Tournament winner", "Win (or share first place in) a friend tournament", X.toursWon, 1),
     B("invite-1", "\u{1F91D}", "Recruiter", "A friend joins CheckBlitz with your invite link", invited, 1),
     B("invite-3", "\u{1F4E3}", "Club builder", "3 friends join with your invite link", invited, 3),
-    B("invite-10", "\u{1F3DB}\uFE0F", "Chess ambassador", "10 friends join with your invite link", invited, 10)
+    B("invite-10", "\u{1F3DB}", "Chess ambassador", "10 friends join with your invite link", invited, 10)
   ];
   const weekStart2 = today - 6, prevStart = today - 13;
   const perDay = Array.from({ length: 7 }, (_, i) => ({ day: weekStart2 + i, games: 0, puzzles: 0 }));
@@ -7204,7 +7204,7 @@ async function gamePage(env, request, id) {
   <div>
     <div class="card"><div class="acts">
       <a class="main" href="/?dbgame=${g.id}">\u{1F50D} Review with Stockfish</a>
-      <a href="/gif?game=${g.id}">\u{1F39E}\uFE0F Make a video or GIF</a>
+      <a href="/gif?game=${g.id}">\u{1F39E} Make a video or GIF</a>
       <a href="/board">\u265F\uFE0F Play a bot</a>
     </div><p class="muted small" style="margin:8px 0 0">Reviewing needs a free account (new accounts get 7 days of Pro).</p></div>
     <div class="card"><h2>Moves</h2><div class="moves" id="moves">${mv || '<span class="muted">No moves recorded.</span>'}</div></div>

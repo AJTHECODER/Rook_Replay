@@ -872,15 +872,15 @@ async function progressData(env, user, url) {
     B('streak-3', '🔥', 'On fire', 'Keep a 3-day streak', best, 3),
     B('streak-7', '📅', 'Week warrior', 'Keep a 7-day streak', best, 7),
     B('streak-30', '🌟', 'Unstoppable', 'Keep a 30-day streak', best, 30),
-    B('beat-1000', '⚔️', 'Bot beater', 'Win a rated game against the 1000 bot or stronger', bestWin >= 1000 ? 1 : 0, 1),
-    B('beat-1500', '🗡️', 'Giant slayer', 'Win a rated game against the 1500 bot or stronger', bestWin >= 1500 ? 1 : 0, 1),
+    B('beat-1000', '⚔', 'Bot beater', 'Win a rated game against the 1000 bot or stronger', bestWin >= 1000 ? 1 : 0, 1),
+    B('beat-1500', '🗡', 'Giant slayer', 'Win a rated game against the 1500 bot or stronger', bestWin >= 1500 ? 1 : 0, 1),
     B('beat-2000', '🐉', 'Dragon slayer', 'Win a rated game against the 2000 bot or stronger', bestWin >= 2000 ? 1 : 0, 1),
     B('rating-1200', '📈', 'Climber', 'Reach a 1200 rating (after 10 rated games)', peak >= 1200 ? 1 : 0, 1),
     B('rating-1500', '🚀', 'High flyer', 'Reach a 1500 rating (after 10 rated games)', peak >= 1500 ? 1 : 0, 1),
     B('rating-1800', '👑', 'Royalty', 'Reach an 1800 rating (after 10 rated games)', peak >= 1800 ? 1 : 0, 1),
     B('puzzles-50', '🧩', 'Puzzle solver', 'Solve 50 puzzles', solved, 50),
     B('puzzles-500', '🧠', 'Puzzle master', 'Solve 500 puzzles', solved, 500),
-    B('daily-7', '🗓️', 'Daily solver', 'Solve the daily puzzle 7 days in a row', DP.best, 7),
+    B('daily-7', '🗓', 'Daily solver', 'Solve the daily puzzle 7 days in a row', DP.best, 7),
     B('daily-30', '🧩', 'Puzzle habit', 'Solve the daily puzzle 30 days in a row', DP.best, 30),
     B('perfect-1', '✅', 'Perfect day', 'Complete all daily goals in one day', perfect, 1),
     B('perfect-7', '🏅', 'Perfect week', 'Complete all daily goals on 7 days', perfect, 7),
@@ -890,9 +890,9 @@ async function progressData(env, user, url) {
     B('lessons-all', '🎓', 'Graduate', `Finish all ${LESSON_COUNT} lessons`, F.lessons, LESSON_COUNT),
     B('fork-25', '🍴', 'Fork master', 'Solve 25 fork puzzles', th('fork'), 25),
     B('pin-25', '📌', 'Pin master', 'Solve 25 pin puzzles', th('pin'), 25),
-    B('mate-50', '☠️', 'Mate finder', 'Solve 50 checkmate puzzles', th('mate'), 50),
+    B('mate-50', '☠', 'Mate finder', 'Solve 50 checkmate puzzles', th('mate'), 50),
     B('blind-1', '🙈', 'Blind trust', 'Win a blindfold training game', F.bfWins, 1),
-    B('blind-5', '👁️', "Mind's eye", 'Win at blindfold level 5', F.bfTop >= 5 ? 1 : 0, 1),
+    B('blind-5', '👁', "Mind's eye", 'Win at blindfold level 5', F.bfTop >= 5 ? 1 : 0, 1),
     B('review-10', '🔍', 'Self-critic', 'Review 10 of your games', F.reviews, 10),
     B('brilliant-1', '!!', 'Brilliant!', 'Play a brilliant move (found in a game review)', F.brilliant, 1),
     // Friends who joined with your invite link.
@@ -903,13 +903,13 @@ async function progressData(env, user, url) {
     B('vision-30', '🦅', 'Eagle eyes', 'Score 30 in a vision trainer drill', X.vision, 30),
     B('quiz-10', '📖', 'Opening spotter', 'Score 10 in the opening quiz', X.quiz, 10),
     B('quiz-20', '🎓', 'Opening expert', 'Score 20 in the opening quiz', X.quiz, 20),
-    B('battle-1', '⚔️', 'Battle winner', 'Win a puzzle battle against a friend', X.battlesWon, 1),
-    B('battle-10', '🛡️', 'Battle hero', 'Win 10 puzzle battles', X.battlesWon, 10),
+    B('battle-1', '⚔', 'Battle winner', 'Win a puzzle battle against a friend', X.battlesWon, 1),
+    B('battle-10', '🛡', 'Battle hero', 'Win 10 puzzle battles', X.battlesWon, 10),
     B('tour-1', '🎪', 'Tournament player', 'Play in a friend tournament until the end', X.toursPlayed, 1),
     B('tour-win', '🥇', 'Tournament winner', 'Win (or share first place in) a friend tournament', X.toursWon, 1),
     B('invite-1', '🤝', 'Recruiter', 'A friend joins CheckBlitz with your invite link', invited, 1),
     B('invite-3', '📣', 'Club builder', '3 friends join with your invite link', invited, 3),
-    B('invite-10', '🏛️', 'Chess ambassador', '10 friends join with your invite link', invited, 10),
+    B('invite-10', '🏛', 'Chess ambassador', '10 friends join with your invite link', invited, 10),
   ];
   // This week (the last 7 days, today included) compared with the 7 days before.
   const weekStart = today - 6, prevStart = today - 13;
@@ -1158,7 +1158,7 @@ async function gamePage(env, request, id) {
   <div>
     <div class="card"><div class="acts">
       <a class="main" href="/?dbgame=${g.id}">🔍 Review with Stockfish</a>
-      <a href="/gif?game=${g.id}">🎞️ Make a video or GIF</a>
+      <a href="/gif?game=${g.id}">🎞 Make a video or GIF</a>
       <a href="/board">♟️ Play a bot</a>
     </div><p class="muted small" style="margin:8px 0 0">Reviewing needs a free account (new accounts get 7 days of Pro).</p></div>
     <div class="card"><h2>Moves</h2><div class="moves" id="moves">${mv || '<span class="muted">No moves recorded.</span>'}</div></div>

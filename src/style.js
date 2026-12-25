@@ -3,6 +3,7 @@ import PIECES from './pieces-islands.json';
 
 export const SETTINGS_KEY = 'rook-replay-settings';
 export const BOARD_THEMES = {
+  club:     { label: 'Club', light: '#d9bd93', dark: '#8a5638' },
   islands:  { label: 'Islands', light: '#e3f5f1', dark: '#4fb0bf' },
   // These three also have a pattern on the squares, see "Boards with a pattern" in look.css.
   deck:     { label: 'Ship deck', light: '#f2d6a2', dark: '#8a4f2d' },
@@ -25,12 +26,13 @@ export const BOARD_THEMES = {
 export const THEME_PAIRS = Object.fromEntries(Object.entries(BOARD_THEMES).map(([k, t]) => [k, [t.light, t.dark]]));
 // Piece sets and their licences (all free to use with credit). Files live in /pieces/<set>/.
 export const PIECE_SETS = {
+  cburnett:     { label: 'Classic',   credit: 'Colin M.L. Burnett (GPLv2+)' },
+  // Brass, Pirates, Reef and Origami are drawn by tools/draw-pieces.mjs.
+  brass:        { label: 'Brass',     credit: 'CheckBlitz' },
   islands:      { label: 'Islands',   credit: 'RhosGFX (CC0 1.0), king and queen by CheckBlitz' },
-  // Drawn by tools/draw-pieces.mjs.
   pirates:      { label: 'Pirates',   credit: 'CheckBlitz' },
   reef:         { label: 'Reef',      credit: 'CheckBlitz' },
   origami:      { label: 'Origami',   credit: 'CheckBlitz' },
-  cburnett:     { label: 'Classic',   credit: 'Colin M.L. Burnett (GPLv2+)' },
   merida:       { label: 'Merida',    credit: 'Armando Hernandez Marroquin (GPLv2+)' },
   chessnut:     { label: 'Chessnut',  credit: 'Alexis Luengas (Apache 2.0)' },
   fantasy:      { label: 'Fantasy',   credit: 'Maurizio Monge (MIT)' },
@@ -45,9 +47,9 @@ export const PIECE_SETS = {
 };
 export function readSettings() { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {}; } catch (e) { return {}; } }
 let pieceSet = readSettings().pieces;
-if (!PIECE_SETS[pieceSet]) pieceSet = 'islands';
+if (!PIECE_SETS[pieceSet]) pieceSet = 'cburnett';
 export const currentPieceSet = () => pieceSet;
-export function setPieceSet(name) { pieceSet = PIECE_SETS[name] ? name : 'islands'; }
+export function setPieceSet(name) { pieceSet = PIECE_SETS[name] ? name : 'cburnett'; }
 const LETTER = { king: 'K', queen: 'Q', rook: 'R', bishop: 'B', knight: 'N', pawn: 'P' };
 export function pieceImg(color, role) {
   const c = color === 'white' ? 'w' : 'b';
@@ -80,10 +82,10 @@ export async function pieceSource(url) {
   } catch (e) { return url; }
 }
 // The pattern on the squares (look.css) follows the board that is picked.
-export function showBoardPattern(key) { document.documentElement.dataset.board = BOARD_THEMES[key] ? key : 'islands'; }
+export function showBoardPattern(key) { document.documentElement.dataset.board = BOARD_THEMES[key] ? key : 'club'; }
 if (typeof document !== 'undefined') { showBoardPattern(readSettings().theme); window.addEventListener('cb-board-theme', e => showBoardPattern(e.detail)); }
 export function applyBoardTheme(key) {
-  const t = BOARD_THEMES[key] || BOARD_THEMES.islands;
+  const t = BOARD_THEMES[key] || BOARD_THEMES.club;
   document.documentElement.style.setProperty('--light', t.light);
   document.documentElement.style.setProperty('--dark', t.dark);
 }

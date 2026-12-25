@@ -1,6 +1,6 @@
-// Draws CheckBlitz's own piece sets (Pirates, Reef and Origami) into src/pieces/. Everything is drawn here, nothing is copied.
+// Draws CheckBlitz's own piece sets (Brass, Pirates, Reef and Origami) into src/pieces/. Everything is drawn here, nothing is copied.
 // Change a drawing below, then: cd tools && npm run pieces && npm run build
-// A piece is a list of shapes in a 72 x 72 box. All shapes first get a thick ink edge together, so the piece has one clear
+// In Pirates, Reef and Origami a piece is a list of shapes in a 72 x 72 box. All shapes first get a thick ink edge together, so the piece has one clear
 // outline at phone size, and are then filled in order. `line` shapes are details on top and get no edge.
 import { mkdirSync, writeFileSync } from 'fs';
 import { fileURLToPath } from 'url';
@@ -101,8 +101,31 @@ function svg(shapes, { ink, rim }) {
     : `<path d="${s.d}" fill="${s.color}" stroke="${ink}" stroke-width="1.2" stroke-linejoin="round"/>`).join('') + '</svg>\n';
 }
 
+// Brass: straight, stepped pieces, each side in one colour with bands of brass. Light on the left half, darker on the right.
+// body: the outline; brass: the inlay on it; cut: lines carved in it.
+// The same way round as the other shapes, or places where two overlap would be left empty.
+const ball = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0z`;
+const bar = (x, y, h) => `M${x} ${y}h${72 - 2 * x}v${h}h${2 * x - 72}z`;
+const FOOT = bar(14, 60, 6) + bar(18, 54.5, 6);
+const BRASS = {
+  P: { body: [ball(36, 25.5, 9.5), bar(25.5, 34.5, 4.5), 'M30.500 38h11l5.500 17H25z', FOOT], brass: [bar(25.5, 35, 3.2), bar(18, 57, 2.4)], cut: ['M36 42v10'] },
+  R: { body: ['M16 9h9.500v6.500h5.500V9h10v6.500h5.500V9H56v15l-5 5H21l-5-5z', 'M22.500 28h27l2 27h-31z', FOOT], brass: [bar(21.5, 27, 3.2), bar(18, 57, 2.4)], cut: ['M29.500 34v17', 'M36 34v17', 'M42.500 34v17'] },
+  B: { body: ['M36 4l4.500 6-4.500 6-4.500-6z', 'M36 13C44 20 49 27 49 34c0 3-1 5.500-3 8H26c-2-2.500-3-5-3-8 0-7 5-14 13-21z', bar(25, 41, 4.5), 'M30 45h12l5.500 10h-23z', FOOT], brass: ['M36 4l4.500 6-4.500 6-4.500-6z', bar(25, 41.4, 3.2), bar(18, 57, 2.4)], cut: ['M35.500 32 44 21.500'], w: 3.2 },
+  Q: { body: ['M22 41 9 17l12.500 9.500L24 9.500l8 14L36 7l4 16.500 8-14 2.500 17L63 17 50 41z', bar(20.5, 40, 5), 'M26 44h20l4.500 11h-29z', FOOT, ball(9, 16, 3.4), ball(23.6, 9, 3.4), ball(36, 6.4, 3.4), ball(48.4, 9, 3.4), ball(63, 16, 3.4)], brass: [ball(9, 16, 3.4), ball(23.6, 9, 3.4), ball(36, 6.4, 3.4), ball(48.4, 9, 3.4), ball(63, 16, 3.4), bar(20.5, 41, 3.2), bar(18, 57, 2.4)], cut: ['M36 37V25', 'M30 37l-4-11', 'M42 37l4-11', 'M25 36l-6-8', 'M47 36l6-8'] },
+  K: { body: ['M33.500 2h5v4.500H43v5h-4.500V19h-5v-7.500H29v-5h4.500z', 'M30 17.500h12V23h6.500v5.500H55V41H17V28.500h6.500V23H30z', bar(20.5, 40, 5), 'M26 44h20l4.500 11h-29z', FOOT], brass: ['M33.500 2h5v4.500H43v5h-4.500V18h-5v-6.500H29v-5h4.500z', bar(20.5, 41, 3.2), bar(18, 57, 2.4)], cut: ['M36 23v14', 'M29.700 28.500V37', 'M42.300 28.500V37', 'M23.500 33v4', 'M48.500 33v4'] },
+  N: { body: ['M32 6l5 7c11 2 17.500 11 17.500 24 0 7-1.500 12-3 18h-31c0-8 3.500-12 8.500-16 2.500-2 3.500-4 3.500-6.500L20.500 38 13 32.500 22 19l8-5.500z', FOOT], brass: [bar(18, 57, 2.4), 'M39.500 13.600c10 2.700 15 11 15 23.400 0 7-1.500 12-3 18h-3.600c1.500-6 2.800-11 2.800-18 0-10-3.500-17-11.200-20z'], cut: ['M44 28c1.200 3 1.700 6 1.600 10', 'M38.500 25c1.500 4 1.900 8 1.300 13', 'M18.500 32.800l3-2'], eye: 'M26 22.500l6-2-1.200 4.200z' },
+};
+const BRASS_COLORS = { w: { ink: '#3a1a22', main: '#fbf3e2', shade: '#e3d0b0', brass: '#c08a35', cut: '#8b6b4d' }, b: { ink: '#14090d', main: '#5a2230', shade: '#3b141f', brass: '#e2b05c', cut: '#1f0a10', rim: '#e9cfa3' } };
+function brass(side, role) {
+  const c = BRASS_COLORS[side], s = BRASS[role], d = s.body.join(' ');
+  const edge = (col, w) => `<path d="${d}" fill="${col}" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72"><clipPath id="a"><path d="${d}"/></clipPath>${c.rim ? edge(c.rim, 5) : ''}${edge(c.ink, 3)}<path d="${d}" fill="${c.main}"/><path d="M36 0h36v72H36z" clip-path="url(#a)" fill="${c.shade}"/>`
+    + s.cut.map(l => `<path d="${l}" fill="none" stroke="${c.cut}" stroke-width="${s.w || 1.8}"/>`).join('') + `<path d="${s.brass.join('')}" fill="${c.brass}"/>` + (s.eye ? `<path d="${s.eye}" fill="${side === 'w' ? c.ink : c.brass}"/>` : '') + '</svg>\n';
+}
+
+const folder = set => { const dir = fileURLToPath(new URL(`../src/pieces/${set}/`, import.meta.url)); mkdirSync(dir, { recursive: true }); return dir; };
 for (const [set, { colors, draw }] of Object.entries(SETS)) {
-  const dir = fileURLToPath(new URL(`../src/pieces/${set}/`, import.meta.url));
-  mkdirSync(dir, { recursive: true });
+  const dir = folder(set);
   for (const [side, c] of Object.entries(colors)) for (const [role, shapes] of Object.entries(draw(c))) writeFileSync(`${dir}${side}${role}.svg`, svg(shapes, c));
 }
+for (const side of 'wb') for (const role in BRASS) writeFileSync(`${folder('brass')}${side}${role}.svg`, brass(side, role));

@@ -6,7 +6,7 @@ import { LANGUAGES } from '../src/i18n/phrases.mjs';
 const say = (lang, en) => phrases.find(p => p.en === en)[lang];
 const LANGS = Object.keys(LANGUAGES), OWN_LETTERS = ['hi', 'ta'], LATIN = LANGS.filter(l => !OWN_LETTERS.includes(l));
 // English that belongs there: names, moves, codes and the owner’s Admin link.
-const NAMES = /^Admin$|CheckBlitz|Rook_Replay|YouTube|Shorts|Stockfish|stockfish\.js|Fairy|Chess960|Bughouse|\bPro\b|PRO|\bPGN\b|\bFEN\b|\bGIF\b|\bElo\b|\bGPL\b|CC0|RhosGFX|\blite\b|\b[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](=[QRBN])?[+#]?/g;
+const NAMES = /^Admin$|CheckBlitz|Rook_Replay|YouTube|Shorts|Stockfish|stockfish\.js|Fairy|Chess960|Bughouse|\bPro\b|PRO|\bPGN\b|\bFEN\b|\bGIF\b|\bElo\b|\bGPL\b|CC0|Colin M\.L\. Burnett|GPLv2|RhosGFX|\blite\b|\b[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](=[QRBN])?[+#]?/g;
 const choose = (page, lang, where = '.cb-langs-line') => page.locator(where + ' select').selectOption(lang);
 // The texts in English letters, without names. The ones that can
 const texts = (page, hidden = false) => page.evaluate(hidden => {
@@ -107,8 +107,8 @@ for (const lang of LANGS) test(`${lang} words fit a small phone`, async ({ page 
     await page.goto(path);
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(360);
-    if (path === '/' && LATIN.includes(lang)) expect(await page.evaluate(() => document.querySelector('.choose').getBoundingClientRect().bottom), 'the two islands fit').toBeLessThanOrEqual(641);
-    expect(await page.locator('button, .btn, h1, h2').evaluateAll(l => l.filter(e => e.checkVisibility() && e.clientWidth && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)), path).toEqual([]);
+    if (path === '/' && LATIN.includes(lang)) expect(await page.evaluate(() => document.querySelector('.choose').getBoundingClientRect().bottom), 'the two choices fit').toBeLessThanOrEqual(641);
+    expect(await page.locator('button, .btn, h1, h2').evaluateAll(l => l.filter(e => e.checkVisibility() && e.clientWidth > 1 && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)), path).toEqual([]);
   }
 });
 

@@ -303,6 +303,7 @@ export const PHRASES = {
 
   'Menu: choosing pieces and boards (read aloud by screen readers)': [
     ['Islands pieces', 'मोहरे: द्वीप', 'காய்கள்: தீவுகள்'],
+    ['Brass pieces', 'मोहरे: पीतल', 'காய்கள்: பித்தளை'],
     ['Pirates pieces', 'मोहरे: समुद्री डाकू', 'காய்கள்: கடற்கொள்ளையர்'],
     ['Reef pieces', 'मोहरे: मूँगे की चट्टान', 'காய்கள்: பவளப்பாறை'],
     ['Origami pieces', 'मोहरे: ओरिगामी', 'காய்கள்: ஒரிகாமி'],
@@ -318,6 +319,7 @@ export const PHRASES = {
     ['Firi pieces', 'मोहरे: Firi', 'காய்கள்: Firi'],
     ['Pixel art pieces', 'मोहरे: पिक्सेल', 'காய்கள்: பிக்சல்'],
     ['Kiwen Suwi pieces', 'मोहरे: Kiwen Suwi', 'காய்கள்: Kiwen Suwi'],
+    ['Club board', 'बोर्ड: क्लब', 'பலகை: கிளப்'],
     ['Islands board', 'बोर्ड: द्वीप', 'பலகை: தீவுகள்'],
     ['Ship deck board', 'बोर्ड: जहाज़ का डेक', 'பலகை: கப்பல் தளம்'],
     ['Beach board', 'बोर्ड: समुद्र तट', 'பலகை: கடற்கரை'],
@@ -719,6 +721,8 @@ export const PHRASES = {
     ['Ship deck', 'जहाज़ का डेक', 'கப்பல் தளம்'],
     ['Beach', 'समुद्र तट', 'கடற்கரை'],
     ['Storm', 'तूफ़ान', 'புயல்'],
+    ['Club', 'क्लब', 'கிளப்'],
+    ['Brass', 'पीतल', 'பித்தளை'],
     ['Pirates', 'समुद्री डाकू', 'கடற்கொள்ளையர்'],
     ['Reef', 'मूँगे की चट्टान', 'பவளப்பாறை'],
     ['Origami', 'ओरिगामी', 'ஒரிகாமி'],

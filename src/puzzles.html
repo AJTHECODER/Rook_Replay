@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>CheckBlitz · Puzzles</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
@@ -16,12 +16,12 @@ button, select { font:inherit; color:var(--text); background:var(--panel2); bord
 button { cursor:pointer; } button:disabled { opacity:.45; cursor:default; }
 button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:700; }
 .tabs { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 12px; }
-.tabs button { background:var(--panel); border-radius:999px; color:var(--muted); padding:8px 14px; }
+.tabs button { background:var(--panel); border-radius:6px; color:var(--muted); padding:8px 14px; }
 .tabcount { display:inline-block; min-width:18px; padding:0 5px; margin-left:4px; border-radius:9px; background:var(--bad); color:var(--panel); font-size:12px; font-weight:800; line-height:18px; }
 .tabs button.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:700; }
 .layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
 @media (min-width: 860px) { .layout { grid-template-columns:minmax(0,1fr) 340px; align-items:start; } }
-.card { background:var(--panel); border-radius:12px; padding:12px; margin-bottom:12px; }
+.card { background:var(--panel); border-radius:8px; padding:12px; margin-bottom:12px; }
 .card h2 { font-size:17px;   color:var(--muted); margin:0 0 8px; }
 .status { font-weight:700; padding:10px 12px; background:var(--panel); border-radius:10px; margin-bottom:10px; display:flex; align-items:center; gap:10px; }
 .status .dot { width:14px; height:14px; border-radius:3px; flex:none; border:1px solid #0006; }
@@ -59,13 +59,13 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
 #promo { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:30; }
 #promo[hidden] { display:none; }
 .err { color:var(--bad); font-size:14px; margin-bottom:8px; }
-.promo-card { background:var(--panel); padding:16px; border-radius:12px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
+.promo-card { background:var(--panel); padding:16px; border-radius:8px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
 .promo-btn { width:64px; height:64px; background-color:var(--light); background-size:90%; background-position:center; background-repeat:no-repeat; }
 [hidden] { display:none !important; }
 .remind { margin-top:10px; width:100%; background:var(--panel2); color:inherit; border:1px solid var(--line); border-radius:9px; padding:9px; font-weight:700; font-size:14px; cursor:pointer; }
 .dstreak { margin-top:10px; background:rgba(255,140,40,.12); border:1px solid rgba(255,140,40,.35); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:3px; font-size:14px; }
 .dstreak .fire { font-size:18px; color:var(--warn); }
-.lbtabs { display:flex; gap:6px; margin:0 0 8px; } .lbtabs button { font-size:13px; padding:5px 11px; border-radius:999px; background:transparent; color:var(--muted); }
+.lbtabs { display:flex; gap:6px; margin:0 0 8px; } .lbtabs button { font-size:13px; padding:5px 11px; border-radius:6px; background:transparent; color:var(--muted); }
 .lbtabs button.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:700; }
 .share-daily { margin-top:10px; width:100%; font-weight:700; }
 .battletop { font-family:inherit; align-items:center; gap:10px; }
@@ -87,7 +87,7 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
     <button id="t-survival">♥ Puzzle Survival</button>
     <button id="t-daily">📅 Daily puzzle</button>
     <button id="t-themes">🎯 Themes</button>
-    <button id="t-battle">⚔️ Battle a friend</button>
+    <button id="t-battle">⚔ Battle a friend</button>
     <button id="t-mistakes">🧠 My mistakes <span class="tabcount" id="mk-tabcount" hidden></span></button>
   </div>
 
@@ -124,7 +124,7 @@ table.tbl { width:100%; border-collapse:collapse; font-size:14px; } .tbl td, .tb
       </section>
 
       <section class="card" id="side-battle" hidden>
-        <h2>⚔️ Puzzle battle</h2>
+        <h2>⚔ Puzzle battle</h2>
         <div id="bt-body"><div class="muted small">Race a friend through the same puzzles. Most solved wins; three mistakes and you're out.</div>
           <div class="row"><select id="bt-minutes"><option value="3">3 minutes</option><option value="5">5 minutes</option></select>
           <button class="primary" id="bt-create">Make a battle link</button></div></div>

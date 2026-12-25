@@ -3,16 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>CheckBlitz</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
 /* What players and guests see when they open the site. New visitors get the same choice at the top of welcome.html. */
 body { margin:0; font:16px/1.5 var(--body); }
 /* A chest of the daily quests, only while it waits to be opened. */
-#quest-chest { position:absolute; z-index:1; right:6px; bottom:100%; width:96px; color:var(--text); text-decoration:none; font:800 13px/1.15 var(--body); } #quest-chest[hidden] { display:none; }
-#quest-chest svg { display:block; width:100%; } #quest-chest span { display:block; margin-top:-4px; padding:4px 6px; border-radius:10px; background:var(--sun); color:var(--on-sun); }
-@media (max-width:640px) { #quest-chest { right:0; bottom:calc(100% - 6px); width:84px; font-size:12px; } }
+#quest-chest { position:relative; z-index:3; display:block; width:max-content; margin:4px auto 0; padding:6px 10px; color:#f0c983; font-weight:600; } #quest-chest[hidden] { display:none; }
 </style>
 </head>
 <body>

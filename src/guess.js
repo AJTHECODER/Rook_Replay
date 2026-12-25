@@ -67,7 +67,7 @@ function list() {
   const g = picked || GAMES.find(placeOf) || nextGame(), go = `<button class="primary" data-go="${g.id}">${placeOf(g) ? 'Go on' : g.id in best ? 'Play it again' : 'Take the chair'}</button>`;
   main.innerHTML = `<div class="top"><h1>Guess the move</h1><p class="muted">Sit in the winner’s chair of a famous game. Can you find the big moves?</p></div>
     <section class="next"><div id="peek" aria-hidden="true"></div><div class="about"><h2>${esc(g.title)}</h2><p class="when">${esc(g.place)}. You are ${esc(g.hero)}, with ${g.side === 'white' ? 'White' : 'Black'}.</p><p>${esc(g.story)}</p>${phone() ? '' : go}</div>${phone() ? go : ''}</section>
-    <section class="tiles">${GAMES.map((x, i) => `<button data-pick="${x.id}" class="c${i % 5}${x === g ? ' on' : ''}" aria-pressed="${x === g}"><b>${x.year}</b><span>${esc(x.hero)}</span><small>${placeOf(x) ? `Move ${Math.min(placeOf(x).got.length + 1, x.moments.length)} of ${x.moments.length}` : x.id in best ? '✓ ' + score(x.id) : '&nbsp;'}</small></button>`).join('')}</section>`;
+    <section class="tiles">${GAMES.map((x, i) => `<button data-pick="${x.id}" class="${x === g ? 'on' : ''}" aria-pressed="${x === g}"><b>${x.year}</b><span>${esc(x.hero)}</span><small>${placeOf(x) ? `Move ${Math.min(placeOf(x).got.length + 1, x.moments.length)} of ${x.moments.length}` : x.id in best ? '✓ ' + score(x.id) : '&nbsp;'}</small></button>`).join('')}</section>`;
   const pos = Chess.default(); uci(g).slice(0, g.moments[0].at).forEach(u => pos.play(parseUci(u)));
   Board($('peek')).set(pos, g.side === 'black');
 }

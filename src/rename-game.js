@@ -8,7 +8,7 @@ const CSS = `.rg { width:min(420px, calc(100vw - 24px)); box-sizing:border-box; 
 .rg .rg-msg { color:var(--bad); font-size:14px; margin-top:8px; } .rg .rg-msg:empty { display:none; }
 .rg .rg-hint { color:var(--muted); font-size:13px; margin-top:8px; }
 .rg .rg-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
-.rg button { font:inherit; font-weight:700; padding:9px 16px; border-radius:99px; border:1px solid var(--line); background:var(--panel2); color:var(--text); cursor:pointer; }
+.rg button { font:inherit; font-weight:700; padding:9px 16px; border-radius:6px; border:1px solid var(--line); background:var(--panel2); color:var(--text); cursor:pointer; }
 .rg button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); }`;
 // done(name) is called once the server has saved it; name is null when the game has its normal name again.
 export function renameGame(id, name, done) {

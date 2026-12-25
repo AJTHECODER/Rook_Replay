@@ -42,7 +42,7 @@ const SETTINGS_KEY = 'rook-replay-settings';
 const DAILY_KEY = 'rook-replay-daily';
 
 // ---------------------------------------------------------------- settings & sound
-let settings = { theme: 'islands', sound: true };
+let settings = { theme: 'club', sound: true };
 try { settings = Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
 {
   const T = THEME_PAIRS[settings.theme];
@@ -848,8 +848,8 @@ async function shareDaily() {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     const css = getComputedStyle(document.documentElement);
-    const light = css.getPropertyValue('--light').trim() || '#e3f5f1', dark = css.getPropertyValue('--dark').trim() || '#4fb0bf';
-    g.fillStyle = '#0c2f4d'; g.fillRect(0, 0, W, H);
+    const light = css.getPropertyValue('--light').trim() || '#d9bd93', dark = css.getPropertyValue('--dark').trim() || '#8a5638';
+    g.fillStyle = '#24121a'; g.fillRect(0, 0, W, H);
     const xy = s => { const f = s & 7, r = s >> 3; return [x0 + (flip ? 7 - f : f) * sq, y0 + (flip ? r : 7 - r) * sq]; };
     const load = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
     for (let s = 0; s < 64; s++) {
@@ -859,14 +859,14 @@ async function shareDaily() {
     }
     for (let s = 0; s < 64; s++) { const p = pos.board.get(s); if (!p) continue; const im = await load(pieceImg(p.color, p.role)); const [x, y] = xy(s); if (im) g.drawImage(im, x, y, sq, sq); }
     g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-    g.fillStyle = '#6ed3dc'; g.font = '700 36px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('CheckBlitz', x0, 80);
-    g.fillStyle = '#eaf6f5'; g.font = '800 66px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('Daily puzzle', x0, 175);
-    g.fillStyle = '#a6c3d1'; g.font = '500 34px "Baloo 2", Nunito, system-ui, sans-serif';
+    g.fillStyle = '#dba85a'; g.font = '700 36px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText('CheckBlitz', x0, 80);
+    g.fillStyle = '#f3e7da'; g.font = '800 66px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText('Daily puzzle', x0, 175);
+    g.fillStyle = '#c9b0aa'; g.font = '500 34px Gloock, "Hanken Grotesk", Georgia, serif';
     g.fillText(dayName(dailyKey, { weekday: 'long', day: 'numeric', month: 'long' }), x0, 232);
-    g.fillStyle = side === 'white' ? '#f2f2f2' : '#111'; g.strokeStyle = '#a6c3d1'; g.lineWidth = 3;
+    g.fillStyle = side === 'white' ? '#f2f2f2' : '#111'; g.strokeStyle = '#c9b0aa'; g.lineWidth = 3;
     g.beginPath(); g.arc(x0 + 22, y0 + B + 62, 18, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.fillStyle = '#eaf6f5'; { const msg = `${side === 'white' ? 'White' : 'Black'} to move. Can you find the best move?`; let fs = 44; do { g.font = `700 ${fs}px system-ui, sans-serif`; fs -= 2; } while (g.measureText(msg).width > W - x0 - 56 - 40 && fs > 24); g.fillText(msg, x0 + 56, y0 + B + 77); }
-    g.fillStyle = '#a6c3d1'; g.font = '500 32px "Baloo 2", Nunito, system-ui, sans-serif'; g.fillText('Solve it free at checkblitz.com/puzzles', x0, y0 + B + 132);
+    g.fillStyle = '#f3e7da'; { const msg = `${side === 'white' ? 'White' : 'Black'} to move. Can you find the best move?`; let fs = 44; do { g.font = `700 ${fs}px system-ui, sans-serif`; fs -= 2; } while (g.measureText(msg).width > W - x0 - 56 - 40 && fs > 24); g.fillText(msg, x0 + 56, y0 + B + 77); }
+    g.fillStyle = '#c9b0aa'; g.font = '500 32px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText('Solve it free at checkblitz.com/puzzles', x0, y0 + B + 132);
     const blob = await new Promise(res => c.toBlob(res, 'image/png'));
     if (!blob) throw new Error('no image');
     const url = location.origin + `/puzzles?day=${dailyKey}&utm_source=share`; // the puzzle in the picture, also after today

@@ -30,7 +30,7 @@ async function home() {
   try {
     const j = await api('/api/tournaments');
     const label = { joining: 'Waiting for players', playing: 'In progress', finished: 'Finished' };
-    $('mine').innerHTML = j.tournaments.map(t => `<div class="t"><span><b>${t.battle ? '⚔️ ' : ''}${esc(t.name)}</b><br><span class="muted small">${t.battle ? 'Team battle · ' : ''}${t.players} players · ${tcText(t.base, t.inc)}${t.variant === 'chess960' ? ' · 960' : ''}</span></span>
+    $('mine').innerHTML = j.tournaments.map(t => `<div class="t"><span><b>${t.battle ? '⚔ ' : ''}${esc(t.name)}</b><br><span class="muted small">${t.battle ? 'Team battle · ' : ''}${t.players} players · ${tcText(t.base, t.inc)}${t.variant === 'chess960' ? ' · 960' : ''}</span></span>
       <span class="row" style="margin:0"><span class="tag ${t.status}">${label[t.status]}</span><a class="btn" href="/tournaments/${t.id}">Open</a></span></div>`).join('')
       || '<span class="muted small">No tournaments yet. Make one above, or ask a friend for their tournament link.</span>';
   } catch (e) { $('mine').textContent = e.message; }

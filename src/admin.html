@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>CheckBlitz · Admin</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
@@ -12,7 +12,7 @@ body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 var(--bo
 .wrap { max-width:1000px; margin:0 auto; padding:16px 12px 40px; }
 header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
 h1 { font-size:20px; margin:0; } a { color:var(--accent); }
-.card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:14px; }
+.card { background:var(--panel); border-radius:8px; padding:14px; margin-bottom:14px; }
 .card h2 { font-size:17px;   color:var(--muted); margin:0 0 12px; }
 .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
 label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
@@ -78,9 +78,9 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
   <section class="card" id="alerts-card">
     <h2>Alerts <span id="al-badge"></span></h2>
     <div class="vs-cols" style="margin-top:0">
-      <div><h3>✉️ Messages from the Contact page</h3><div id="msg-list" class="muted">Loading…</div></div>
+      <div><h3>✉ Messages from the Contact page</h3><div id="msg-list" class="muted">Loading…</div></div>
       <div><h3>🚩 Reported players</h3><div id="rep-list" class="muted">Loading…</div></div>
-      <div><h3>⚠️ Errors <button class="small" id="err-seen">Mark all as seen</button> <button class="small danger" id="err-clear">Clear</button></h3><div id="err-list" class="muted">Loading…</div></div>
+      <div><h3>⚠ Errors <button class="small" id="err-seen">Mark all as seen</button> <button class="small danger" id="err-clear">Clear</button></h3><div id="err-list" class="muted">Loading…</div></div>
     </div>
   </section>
 
@@ -393,7 +393,7 @@ function showReports(d) {
 }
 function showErrors(d) {
   alertCounts.errs = d.unseen; alertBadge();
-  $('err-list').innerHTML = d.errors.length ? d.errors.map(e => `<div class="errrow ${e.seen ? '' : 'new'}"><b>${esc(e.message)}</b><div class="muted">${e.kind === 'browser' ? '🌐 In a browser' : e.kind === 'backup' ? '💾 Backup' : '🖥️ On the server'} · ${esc(e.path || '')} · ${e.count}× · last ${ago(e.last_t)}</div>
+  $('err-list').innerHTML = d.errors.length ? d.errors.map(e => `<div class="errrow ${e.seen ? '' : 'new'}"><b>${esc(e.message)}</b><div class="muted">${e.kind === 'browser' ? '🌐 In a browser' : e.kind === 'backup' ? '💾 Backup' : '🖥 On the server'} · ${esc(e.path || '')} · ${e.count}× · last ${ago(e.last_t)}</div>
     ${e.detail || e.ua ? `<details><summary class="muted">Details</summary><pre>${esc([e.detail, e.ua].filter(Boolean).join('\n\n'))}</pre></details>` : ''}</div>`).join('') : 'No errors. 🎉';
 }
 async function loadAlerts() {

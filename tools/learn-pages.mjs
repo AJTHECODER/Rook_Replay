@@ -72,7 +72,7 @@ function diagram(pos, label, flip) {
   let cells = '';
   for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
     const r = flip ? i : 7 - i, f = flip ? 7 - j : j, sq = r * 8 + f, p = pos.board.get(sq);
-    cells += `<i class="${(r + f) % 2 ? 'l' : 'd'}">${p ? `<img src="/pieces/islands/${p.color[0]}${ROLE[p.role]}.svg" width="45" height="45" alt="">` : ''}</i>`;
+    cells += `<i class="${(r + f) % 2 ? 'l' : 'd'}">${p ? `<img src="/pieces/cburnett/${p.color[0]}${ROLE[p.role]}.svg" width="45" height="45" alt="">` : ''}</i>`;
   }
   return `<div class="board" role="img" aria-label="${esc(label)}">${cells}</div>`;
 }
@@ -95,7 +95,7 @@ ol,ul{padding-left:22px}li{margin:4px 0}.notes li b{font-family:ui-monospace,Men
 .cols{columns:3 230px;column-gap:24px}.cols a{display:block;break-inside:avoid;padding:3px 0}footer{margin-top:40px;font-size:13px;color:var(--muted)}`;
 const page = ({ title, desc, path, body }) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
+<meta name="theme-color" content="#1d0e15"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${SITE}${path}"><link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <meta property="og:type" content="article"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${SITE}${path}"><meta property="og:image" content="${SITE}/landing/og.jpg">

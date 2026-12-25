@@ -1,7 +1,7 @@
 // Daily quests (/quests): today's three quests, the chest and the sticker album. What the quests are is in quests-core.js;
 // the server finds out from the player's saved games which ones are done (quests-server.js).
 import { ALL_DONE, STICKERS, dayOf, questsFor } from './quests-core.js';
-import { chestIsland, place, sticker } from './quests-art.js';
+import { chestStage, place, sticker } from './quests-art.js';
 
 const $ = id => document.getElementById(id), tz = new Date().getTimezoneOffset();
 let D = null;    // what the server said; { guest: true } without an account
@@ -15,7 +15,7 @@ function render() {
   $('quests').innerHTML = questsFor(today).map((q, i) => `<li><span class="ic" aria-hidden="true">${q.icon}</span><div class="t"><b>${q.title}</b><span>${q.how}</span></div>${done >> i & 1 ? '<span class="ok">✓ Done</span>' : `<a class="go" href="${q.go}" aria-label="Play: ${q.title}">Play</a>`}</li>`).join('');
   // A chest from an earlier day comes first, then today's.
   const next = chests[0], waiting = next != null, open = got || (!waiting && D && D.sticker != null);
-  $('chest').innerHTML = got ? '' : chestIsland(waiting ? ALL_DONE : done, open);
+  $('chest').innerHTML = got ? '' : chestStage(waiting ? ALL_DONE : done, open);
   const button = waiting ? `<button class="btn primary" id="open" type="button">${got ? 'Open the next one' : next === today ? 'Open the chest' : `Open ${dayName(next)}’s chest`}</button>` : '';
   $('under').innerHTML = (error ? `<p>${error}</p>` : got ? `<div id="got">${sticker(got.sticker, got.copies > 1)}</div><p>${got.copies > 1 ? `A golden ${STICKERS[got.sticker].toLowerCase()}!` : `${STICKERS[got.sticker]}! It’s in your album.`}</p>`
     : D && D.guest ? '<p><a href="/login?signup=1&amp;next=/quests">Make a free account</a> to fill the chest</p>' : waiting || !D ? '' : open ? '<p>Done for today. New quests tomorrow!</p>' : `<p>${count(done)} of 3 done</p>`) + button;

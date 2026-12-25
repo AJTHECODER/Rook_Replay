@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>Your coach · CheckBlitz</title>
 <meta name="description" content="Build your own chess coach: choose its look, name, personality, strength and style, then play against it while it coaches you.">
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
@@ -18,7 +18,7 @@ button { background:var(--panel2); border:1px solid var(--line); border-radius:8
 button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:800; }
 .layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
 @media (min-width: 860px) { .layout { grid-template-columns:320px minmax(0,1fr); align-items:start; } .preview { position:sticky; top:64px; } }
-.card { background:var(--panel); border-radius:12px; padding:14px; margin-bottom:12px; }
+.card { background:var(--panel); border-radius:8px; padding:14px; margin-bottom:12px; }
 .card h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
 .preview { text-align:center; }
 .preview .av { display:flex; justify-content:center; margin:4px 0 8px; }
@@ -26,7 +26,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .pv-name { font-size:22px; font-weight:800; }
 .pv-tags { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; margin:6px 0 10px; }
 .tag { font-size:12px; font-weight:700; background:var(--panel2); border-radius:999px; padding:3px 9px; }
-.bubble { position:relative; background:var(--panel2); border-radius:12px; padding:10px 12px; margin:6px 0 12px; font-size:14px; text-align:left; min-height:44px; }
+.bubble { position:relative; background:var(--panel2); border-radius:8px; padding:10px 12px; margin:6px 0 12px; font-size:14px; text-align:left; min-height:44px; }
 .bubble::before { content:""; position:absolute; top:-8px; left:50%; margin-left:-8px; border:8px solid transparent; border-top:0; border-bottom-color:var(--panel2); }
 .play-row { display:flex; gap:8px; } .play-row select { flex:none; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px; }
 .play-row .primary { flex:1; padding:11px 12px; font-size:16px; }
@@ -51,13 +51,13 @@ label.fl { display:block; font-weight:700; margin:12px 0 6px; } label.fl:first-c
 .tog b { display:block; } .tog span.d { display:block; font-size:12px; color:var(--muted); }
 .note { font-size:13px; color:var(--muted); background:var(--panel2); border-radius:10px; padding:10px 12px; }
 .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
-.tabs button { border-radius:999px; padding:6px 12px; font-size:13px; font-weight:700; } .tabs button.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+.tabs button { border-radius:6px; padding:6px 12px; font-size:13px; font-weight:700; } .tabs button.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
 [hidden] { display:none !important; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>🧑‍🏫 Your coach</h1>
+  <h1>🧑 Your coach</h1>
   <p class="lead">Build your own coach, then play against it. It plays at the strength you choose and coaches you while you play.</p>
   <div class="layout">
     <div class="preview">

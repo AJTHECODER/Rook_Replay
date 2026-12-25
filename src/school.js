@@ -3,7 +3,7 @@
 // server keeps a player's progress, the browser a visitor's.
 import { sendUnsaved } from './unsaved.js';
 import { COURSE, KINDS, LANDS, PER_TOPIC, TEST_NEED, TEST_SIZE, WARM_UP, applyEvent, botLock, cleanState, gpa, homeworkDone, landFor, lastDays, letter, newState, percent, placeOf, testLock, topicLock, topicOfExercise } from './school-core.js';
-import { SCENES, lockIcon, mapOf, medal, pax, scenery, tree } from './school-art.js';
+import { SCENES, lockIcon, mapOf, medal, pax, scenery } from './school-art.js';
 import { Board } from './school-board.js';
 import { drill, esc, fromLesson, fromPuzzle, secondTap, setup, stopDrill } from './school-drill.js';
 import { loadBand, pickNear, todayKey } from './minipuzzle.js';
@@ -279,7 +279,6 @@ $('school').addEventListener('click', e => {
   if (b.dataset.go) return go(b.dataset.go);
   if (ctl && ctl[b.dataset.a]) ctl[b.dataset.a](); else if (A[b.dataset.a]) A[b.dataset.a](b.dataset);
 });
-$('hills').innerHTML = '<path d="M0 60C200 0 380 70 620 40S1000 80 1240 20V120H0Z" fill="#7ccf74"/><path d="M0 90C240 50 500 110 760 80S1100 100 1240 70V120H0Z" fill="#1a6b43"/>' + [70, 180, 420, 560, 880, 1010, 1170].map((x, i) => tree(SCENES[1], x, 86 + i % 3 * 8, .7 + i % 2 * .2)).join('');
 let width = innerWidth;
 window.addEventListener('resize', () => { if (innerWidth === width || main.className !== 'onmap') return; width = innerWidth; const y = scrollY; render(); window.scrollTo(0, y); });
 window.addEventListener('hashchange', render);

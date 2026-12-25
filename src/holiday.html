@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#17386b">
+<meta name="theme-color" content="#1d0e15">
 <meta name="robots" content="noindex">
 <title>Holiday tournament · CheckBlitz</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
@@ -11,14 +11,14 @@
 /* A winter evening. The picture keeps its own colours by day and by night; everything below it uses the site's. */
 * { box-sizing:border-box; }
 body { margin:0; font:16px/1.45 var(--body); } h1, h2, p, ol { margin:0; }
-.winter { position:relative; overflow:hidden; padding:26px 16px 0; text-align:center; color:#fff; background:linear-gradient(#17386b, #33609f 40%, #8f8fc4 62%, #ffb9a0 74%, #7ab8d6 74.200%, #4f97bf); }
+.winter { position:relative; overflow:hidden; padding:26px 16px 0; text-align:center; color:#fff; background:linear-gradient(#24121a, #4a2233 45%, #7a3a4a 74%, #3a2430 74.200%, #2a161f); }
 .winter h1 { position:relative; z-index:2; font-size:clamp(34px, 6vw, 56px); }
 .snow { position:absolute; inset:0; pointer-events:none; } .snow i { position:absolute; top:-12px; border-radius:50%; background:#fff; opacity:.85; animation:fall linear infinite; }
 @keyframes fall { to { transform:translate(30px, 1100px); } }
-.box { position:relative; z-index:2; width:100%; max-width:440px; margin:12px auto 0; padding:16px 20px 20px; border-radius:24px; background:var(--panel); color:var(--text); box-shadow:0 6px 0 rgba(12,47,77,.3); }
+.box { position:relative; z-index:2; width:100%; max-width:440px; margin:12px auto 0; padding:16px 20px 20px; border-radius:8px; background:var(--panel); color:var(--text); box-shadow:0 6px 0 rgba(12,47,77,.3); }
 .box .big { font:800 25px/1.2 var(--head); text-wrap:balance; } .box p { margin-top:4px; text-wrap:pretty; }
 .box .btns { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:14px; }
-button:not(.mp-sq), .btn { font:inherit; font-weight:700; min-height:46px; padding:8px 18px; border-radius:99px; border:1px solid var(--line); background:var(--panel2); color:var(--text); text-decoration:none; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
+button:not(.mp-sq), .btn { font:inherit; font-weight:700; min-height:46px; padding:8px 18px; border-radius:6px; border:1px solid var(--line); background:var(--panel2); color:var(--text); text-decoration:none; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
 .box .btn.primary, .box button.primary { font-size:20px; padding:8px 30px; min-height:52px; } button:disabled { opacity:.55; cursor:default; }
 .box .oops { color:var(--bad); font-weight:700; } .box .oops:empty { display:none; }
 #pz { max-width:330px; margin:12px auto 0; } #pz-text { min-height:44px; margin-top:8px; font-size:15px; }
@@ -30,7 +30,7 @@ table { width:100%; border-collapse:collapse; } th { text-align:left; font-size:
 .n { text-align:right; } td.pts { font:800 20px/1 var(--head); } tr.me td { background:var(--warn-bg); color:var(--warn-ink); }
 .pl { display:inline-block; min-width:28px; height:28px; line-height:28px; text-align:center; border-radius:99px; font-weight:800; } .pl.p1, .pl.p2, .pl.p3 { color:#0c2f4d; } .pl.p1 { background:#ffc93c; } .pl.p2 { background:#cfdbe6; } .pl.p3 { background:#e39a62; }
 .now { list-style:none; padding:0; } .now li { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
-#owner { padding:16px 18px 18px; border-radius:20px; background:var(--panel); box-shadow:0 4px 0 var(--edge); }
+#owner { padding:16px 18px 18px; border-radius:8px; background:var(--panel); box-shadow:0 4px 0 var(--edge); }
 #owner form { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-top:12px; } #owner label { font-size:14px; font-weight:700; color:var(--muted); } #owner input, #owner select { display:block; width:100%; min-height:44px; margin-top:4px; }
 #owner .btns { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:10px; } #o-msg { margin-top:10px; min-height:22px; }
 [hidden] { display:none !important; }

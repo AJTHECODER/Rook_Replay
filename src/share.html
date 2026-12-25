@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>CheckBlitz · Shared game</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
@@ -20,7 +20,7 @@ button:disabled { opacity:.45; cursor:default; }
 button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:700; }
 .layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
 @media (min-width: 860px) { .layout { grid-template-columns:minmax(0,1fr) 360px; align-items:start; } }
-.card { background:var(--panel); border-radius:12px; padding:12px; margin-bottom:12px; }
+.card { background:var(--panel); border-radius:8px; padding:12px; margin-bottom:12px; }
 .card h2 { font-size:17px;   color:var(--muted); margin:0 0 8px; }
 .lesson-title { font-size:18px; font-weight:800; margin:0 0 4px; } .lesson-title, #sub { overflow-wrap:anywhere; }
 .goal { display:inline-block; font-size:12px; font-weight:800; padding:2px 8px; border-radius:999px; margin-right:6px; }
@@ -54,7 +54,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .lesson .tick { width:18px; flex:none; color:var(--good); font-weight:800; } .lesson .g { margin-left:auto; font-size:11px; color:var(--muted); }
 .progress { height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; margin-top:6px; } .progress i { display:block; height:100%; background:var(--accent); }
 #promo { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:30; }
-.promo-card { background:var(--panel); padding:16px; border-radius:12px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
+.promo-card { background:var(--panel); padding:16px; border-radius:8px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
 .promo-btn { width:64px; height:64px; background-color:var(--light); background-size:90%; background-position:center; background-repeat:no-repeat; }
 [hidden] { display:none !important; }
 .para { margin:0 0 8px; }
@@ -65,15 +65,15 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .mlist .mv { cursor:pointer; padding:1px 4px; border-radius:4px; } .mlist .mv.at { background:var(--accent); color:var(--on-accent); }
 .mlist .mv.has::after { content:'📝'; font-size:11px; margin-left:2px; }
 .note { margin-top:10px; background:var(--panel2); border-left:3px solid var(--accent); border-radius:6px; padding:8px 10px; font-size:14px; white-space:pre-wrap; }
-.cta { display:block; text-align:center; margin-top:12px; padding:10px; border-radius:99px; background:var(--go); color:var(--on-go); font-weight:700; text-decoration:none; }
-dialog { width:min(420px, calc(100vw - 24px)); border:0; border-radius:18px; padding:20px; background:var(--panel); color:var(--text); } dialog::backdrop { background:rgba(0,0,0,.55); } dialog h2 { font-size:22px; margin:0 0 10px; }
+.cta { display:block; text-align:center; margin-top:12px; padding:10px; border-radius:6px; background:var(--go); color:var(--on-go); font-weight:700; text-decoration:none; }
+dialog { width:min(420px, calc(100vw - 24px)); border:0; border-radius:8px; padding:20px; background:var(--panel); color:var(--text); } dialog::backdrop { background:rgba(0,0,0,.55); } dialog h2 { font-size:22px; margin:0 0 10px; }
 dialog label { display:block; font-weight:800; margin:10px 0 4px; } dialog select, dialog textarea { width:100%; font-size:16px; } dialog .check { font-weight:500; } .msg { color:var(--bad); font-weight:700; margin-top:8px; }
 .foot { text-align:center; margin-top:12px; } .foot a, .foot button { color:var(--muted); font:inherit; font-size:13px; text-decoration:underline; background:none; border:0; padding:6px; cursor:pointer; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header><h1><svg viewBox="0 0 40 40" width="30" height="30" style="vertical-align:-8px;margin-right:8px" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2ba9bf"/><path d="M5 31q15-9 30 0-7 9-15 9T5 31z" fill="#fbe2a4"/><path d="M12 31l3-4v-9h-3v-9h5v4h2V9h3v4h2V9h4v9h-3v9l3 4z" fill="#fff"/></svg>CheckBlitz · Shared game</h1></header>
+  <header><h1><svg viewBox="0 0 40 40" width="30" height="30" style="vertical-align:-8px;margin-right:8px" aria-hidden="true"><rect width="40" height="40" rx="7" fill="#dba85a"/><path d="M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z" fill="#24121a"/></svg>CheckBlitz · Shared game</h1></header>
   <div class="layout">
     <div>
       <div class="status" id="status"><span id="status-text">Loading…</span></div>

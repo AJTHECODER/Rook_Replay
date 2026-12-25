@@ -136,10 +136,10 @@ async function drawCard(p) {
   const alone = [{ name: '', rank: p.rank }], men = won || p.rank <= 3 ? alone : [];
   const [a, b, icon, ...imgs] = await Promise.all([svgImage(back(men, false)), svgImage(front(men)), loadImage('/icons/icon-192.png'), ...pieces(men).map(x => loadImage(x.url))]);
   if (!a || !b || imgs.some(i => !i)) throw new Error('a drawing could not be loaded');
-  try { await Promise.all([document.fonts.load('800 60px "Baloo 2"'), document.fonts.load('700 40px Nunito')]); } catch (e) { /* the system letters will do */ }
+  try { await Promise.all([document.fonts.load('800 60px Gloock'), document.fonts.load('700 40px "Hanken Grotesk"')]); } catch (e) { /* the system letters will do */ }
   const sky = g.createLinearGradient(0, 0, 0, 1010);
-  for (const [at, col] of [[0, '#17386b'], [0.55, '#33609f'], [0.82, '#8f8fc4'], [1, '#ffb9a0']]) sky.addColorStop(at, col);
-  g.fillStyle = sky; g.fillRect(0, 0, 1080, 1010); g.fillStyle = '#4f97bf'; g.fillRect(0, 1010, 1080, 340);
+  for (const [at, col] of [[0, '#24121a'], [0.6, '#4a2233'], [1, '#7a3a4a']]) sky.addColorStop(at, col);
+  g.fillStyle = sky; g.fillRect(0, 0, 1080, 1010); g.fillStyle = '#2f1a24'; g.fillRect(0, 1010, 1080, 340);
   g.fillStyle = 'rgba(255,255,255,.85)';
   const any = n => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); }; // scattered, but the same every time
   for (let i = 1; i < 160; i++) {
@@ -151,13 +151,13 @@ async function drawCard(p) {
   pieces(men).forEach((x, i) => g.drawImage(imgs[i], x.x * k, top + x.y * k, x.size * k, x.size * k));
   g.drawImage(b, 0, top, PW, PH);
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  g.fillStyle = '#ffe7a3'; write(g, 'CheckBlitz holiday tournament', 540, 130, 940, 700, 46);
+  g.fillStyle = '#f0c983'; write(g, 'CheckBlitz holiday tournament', 540, 130, 940, 700, 46);
   g.fillStyle = '#ffffff'; write(g, p.name, 540, 280, 940, 800, 128, 40);
-  g.fillStyle = '#ffc93c'; write(g, won ? (winners().length > 1 ? 'shared first place!' : 'won the tournament!') : `came ${place(p.rank)} of ${D.standings.length}`, 540, 390, 940, 800, 76);
+  g.fillStyle = '#dba85a'; write(g, won ? (winners().length > 1 ? 'shared first place!' : 'won the tournament!') : `came ${place(p.rank)} of ${D.standings.length}`, 540, 390, 940, 800, 76);
   g.fillStyle = '#ffffff'; write(g, `${p.pts ? pts(p.pts) + ' from ' : ''}${count(p.played, 'game')} · ${new Date(D.starts).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`, 540, 460, 940, 600, 38);
-  g.fillStyle = '#ff6b4a'; g.fillRect(0, 1214, 1080, 136);
+  g.fillStyle = '#dba85a'; g.fillRect(0, 1214, 1080, 136);
   if (icon) { g.save(); g.beginPath(); g.roundRect(240, 1232, 100, 100, 22); g.clip(); g.drawImage(icon, 240, 1232, 100, 100); g.restore(); }
-  g.textAlign = 'left'; g.fillStyle = '#3b0f05'; write(g, 'checkblitz.com', 366, 1305, 600, 800, 66);
+  g.textAlign = 'left'; g.fillStyle = '#2a1410'; write(g, 'checkblitz.com', 366, 1305, 600, 800, 66);
   return c;
 }
 const cardText = p => `${p.rank === 1 ? (winners().length > 1 ? 'I shared first place in' : 'I won') : `I came ${place(p.rank)} in`} the CheckBlitz holiday tournament${p.pts ? ' with ' + pts(p.pts) : ''}! ♟ https://checkblitz.com`;

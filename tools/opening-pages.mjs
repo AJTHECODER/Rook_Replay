@@ -29,7 +29,7 @@ function diagram(pos, label) {
   let cells = '';
   for (let r = 7; r >= 0; r--) for (let f = 0; f < 8; f++) {
     const sq = r * 8 + f, p = pos.board.get(sq);
-    cells += `<i class="${(r + f) % 2 ? 'l' : 'd'}">${p ? `<img src="/pieces/islands/${p.color[0]}${ROLE[p.role]}.svg" alt="">` : ''}</i>`;
+    cells += `<i class="${(r + f) % 2 ? 'l' : 'd'}">${p ? `<img src="/pieces/cburnett/${p.color[0]}${ROLE[p.role]}.svg" alt="">` : ''}</i>`;
   }
   return `<div class="board" role="img" aria-label="${esc(label)}">${cells}</div>`;
 }
@@ -48,7 +48,7 @@ th{color:var(--muted);font-weight:600}td.eco{white-space:nowrap;color:var(--mute
 .cols small{color:var(--muted)}footer{margin-top:40px;font-size:13px;color:var(--muted)}`;
 const page = ({ title, desc, path, body }) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
+<meta name="theme-color" content="#1d0e15"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${SITE}${path}"><link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${SITE}${path}"><meta property="og:image" content="${SITE}/icons/icon-512.png">

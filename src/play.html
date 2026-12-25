@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fffaf0">
+<meta name="theme-color" content="#1d0e15">
 <title>CheckBlitz · Play a friend</title>
 <link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <style>
@@ -20,7 +20,7 @@ button:disabled { opacity:.45; cursor:default; }
 button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:700; }
 .layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
 @media (min-width: 860px) { .layout { grid-template-columns:minmax(0,1fr) 360px; align-items:start; } }
-.card { background:var(--panel); border-radius:12px; padding:12px; margin-bottom:12px; }
+.card { background:var(--panel); border-radius:8px; padding:12px; margin-bottom:12px; }
 .card h2 { font-size:17px;   color:var(--muted); margin:0 0 8px; }
 .lesson-title { font-size:18px; font-weight:800; margin:0 0 4px; }
 .goal { display:inline-block; font-size:12px; font-weight:800; padding:2px 8px; border-radius:999px; margin-right:6px; }
@@ -57,7 +57,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .lesson .tick { width:18px; flex:none; color:var(--good); font-weight:800; } .lesson .g { margin-left:auto; font-size:11px; color:var(--muted); }
 .progress { height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; margin-top:6px; } .progress i { display:block; height:100%; background:var(--accent); }
 #promo { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:30; }
-.promo-card { background:var(--panel); padding:16px; border-radius:12px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
+.promo-card { background:var(--panel); padding:16px; border-radius:8px; text-align:center; } #promo-row { display:flex; gap:8px; margin:10px 0; }
 .promo-btn { width:64px; height:64px; background-color:var(--light); background-size:90%; background-position:center; background-repeat:no-repeat; }
 [hidden] { display:none !important; }
 .para { margin:0 0 8px; }
@@ -73,7 +73,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .games .g { display:flex; justify-content:space-between; align-items:center; padding:7px 4px; border-top:1px solid var(--line); font-size:14px; }
 /* Before the game starts, the invitation matters more than the board: on a phone it comes first. */
 @media (max-width: 859px) { .layout.waiting > :last-child { order:-1; } }
-.big { display:block; width:100%; padding:14px; font-size:18px; border-radius:12px; text-align:center; text-decoration:none; }
+.big { display:block; width:100%; padding:14px; font-size:18px; border-radius:8px; text-align:center; text-decoration:none; }
 a.big { background:var(--go); color:var(--on-go); font-weight:700; }
 .ask b { display:block; font-size:20px; line-height:1.3; } .ask .muted { margin:4px 0 12px; } .ask .small { margin:10px 0 0; text-align:center; }
 .watchers { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 2px 12px; font-size:13px; color:var(--muted); } .watchers button { flex:none; font-size:13px; padding:5px 10px; }
@@ -101,7 +101,7 @@ a.big { background:var(--go); color:var(--on-go); font-weight:700; }
         <div class="row"><button class="primary" id="c-go" style="width:100%">Create invite link</button></div>
       </div>
       <div class="card"><h2>👥 Friends</h2><div class="small" style="margin-bottom:8px">Challenge someone from your friends list with one tap. No link needed.</div><a class="btn" href="/friends" style="text-decoration:none;color:var(--accent)">Your friends →</a></div>
-      <div class="card"><h2>🛡️ Clubs</h2><div class="small" style="margin-bottom:8px">Your own club with a badge, a chat, tournaments and battles against other clubs.</div><a class="btn" href="/clubs" style="text-decoration:none;color:var(--accent)">Your clubs →</a></div>
+      <div class="card"><h2>🛡 Clubs</h2><div class="small" style="margin-bottom:8px">Your own club with a badge, a chat, tournaments and battles against other clubs.</div><a class="btn" href="/clubs" style="text-decoration:none;color:var(--accent)">Your clubs →</a></div>
       <div class="card"><h2>💬 Rooms</h2><div class="small" style="margin-bottom:8px">A private place for a group of friends, with a group chat. Challenge each other whenever you like.</div><a class="btn" href="/rooms" style="text-decoration:none;color:var(--accent)">Your rooms →</a></div>
       <div class="card"><h2>🏆 Tournaments</h2><div class="small" style="margin-bottom:8px">Play a round-robin tournament with a group of friends: everyone plays everyone.</div><a class="btn" href="/tournaments" style="text-decoration:none;color:var(--accent)">Friend tournaments →</a></div>
       <div class="card"><h2>Your games</h2><div class="games" id="mygames"><span class="muted small">Loading…</span></div></div>

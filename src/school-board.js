@@ -16,7 +16,7 @@ export function Board(el, { onMove } = {}) {
   el.className = 'board' + (onMove ? ' live' : '');
   el.innerHTML = Array.from({ length: 64 }, () => onMove ? '<button type="button" class="sq"></button>' : '<div class="sq"></div>').join('');
   const cells = [...el.children];
-  const colours = () => { const [light, dark] = THEME_PAIRS[readSettings().theme] || THEME_PAIRS.islands; el.style.setProperty('--light', light); el.style.setProperty('--dark', dark); };
+  const colours = () => { const [light, dark] = THEME_PAIRS[readSettings().theme] || THEME_PAIRS.club; el.style.setProperty('--light', light); el.style.setProperty('--dark', dark); };
   colours();
   const at = i => { const r = i >> 3, f = i & 7; return makeSquare(S.flip ? r * 8 + 7 - f : (7 - r) * 8 + f); };
   // Landing square -> the square chessops wants (the rook's, for castling).

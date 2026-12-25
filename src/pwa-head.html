@@ -46,27 +46,28 @@
   addEventListener('focus', check);
   setInterval(check, 5000);
 })();
-// Site colours: day (default), night, or follow the device. Set from the 🎨 menu; saved in this browser.
+// Site colours: night (default), day, or follow the device. Set from the 🎨 menu; saved in this browser.
 (function () {
-  var t = 'light'; try { t = localStorage.getItem('cb-theme') || 'light'; } catch (e) {}
+  var t = 'dark'; try { t = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
   if (t === 'auto') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', t);
-  var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'dark') m.setAttribute('content', '#0c2f4d');
-  // Once per browser: the green board and Classic pieces were only the old starting choice, saved without being picked,
-  // so they move to the Islands board and pieces. Any other choice stays, and both can be picked again: `islands`
+  var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'light') m.setAttribute('content', '#fdf8f4');
+  // Once per browser: the earlier starting boards and pieces (Green, then Islands) were saved without being picked,
+  // so they move to the Club board and the Classic pieces. Any other choice stays, and all can be picked again: `club`
   // marks a browser that has been through this, new ones too.
   try {
     var K = 'rook-replay-settings', s = JSON.parse(localStorage.getItem(K) || '{}') || {};
-    if (!s.islands) {
-      if (s.theme === 'green') s.theme = 'islands';
-      if (s.pieces === 'cburnett') s.pieces = 'islands';
-      s.islands = 1; localStorage.setItem(K, JSON.stringify(s));
+    if (!s.club) {
+      if (s.theme === 'islands' || (s.theme === 'green' && !s.islands)) s.theme = 'club';
+      if (s.pieces === 'islands') s.pieces = 'cburnett';
+      s.club = 1; localStorage.setItem(K, JSON.stringify(s));
     }
   } catch (e) {}
 })();
 </script>
-<link rel="preload" href="/data/fonts/baloo-2.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/data/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/data/fonts/gloock.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/data/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/data/fonts/icons.woff2" as="font" type="font/woff2" crossorigin>
 <script>
 // Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
 (function () {
@@ -116,7 +117,7 @@
 #install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
 #install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
 #install-sheet .muted { color:var(--muted); font-size:13px; }
-#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:99px; border:0; background:var(--go); color:var(--on-go); font-weight:800; cursor:pointer; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:6px; border:0; background:var(--go); color:var(--on-go); font-weight:800; cursor:pointer; }
 .install-app[hidden] { display:none !important; }
 </style>
 <script>
