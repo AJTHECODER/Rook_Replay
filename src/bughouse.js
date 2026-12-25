@@ -13,7 +13,7 @@ import { loadFairy } from './fairy-loader.js';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV } from './weak-play.js';
 import { moveSound } from './move-sounds.js';
 import { newSaveKey } from './save-key.js';
-import { boardKeys, spoken, squareName } from './board-keys.js';
+import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
 const $ = id => document.getElementById(id);
 const ROLES = ['queen', 'rook', 'bishop', 'knight', 'pawn'];
 // Strength by rating. Fairy-Stockfish's Skill Level covers the top end; below 1320 the bots choose among
@@ -78,13 +78,14 @@ engine.variant = 'bughouse';
 // ---------------------------------------------------------------- game state
 let G = null;
 const startPos = () => defaultPosition('crazyhouse');
-function newGame() {
+// keep: false for the empty boards behind a review, which must not take the place of the game in this tab.
+function newGame(keep = true) {
   const tsel = $('b-time').value;
   let color = $('b-color').value;
   if (color === 'random') color = Math.random() < 0.5 ? 'white' : 'black';
   const base = parseInt(tsel, 10) * 60000;
   G = {
-    you: color, level: LEVELS[$('b-level').value] || LEVELS.e1200, base, pace: PACES[$('b-pace').value] ? $('b-pace').value : 'match', mySamples: [],
+    you: color, levelName: $('b-level').value, level: LEVELS[$('b-level').value] || LEVELS.e1200, base, pace: PACES[$('b-pace').value] ? $('b-pace').value : 'match', mySamples: [],
     boards: [
       { pos: startPos(), sans: [], ucis: [], last: null, human: color, clock: { white: base, black: base }, lastTs: null, started: false, thinking: false, turnSince: Date.now() },
       { pos: startPos(), sans: [], ucis: [], last: null, human: null, clock: { white: base, black: base }, lastTs: null, started: false, thinking: false, turnSince: Date.now() },
@@ -93,6 +94,7 @@ function newGame() {
     partnerHuman: $('b-partner').value === 'you', saved: false, timeline: [],
   };
   R = null;
+  if (keep) keepGame();
   saveSettings();
   render();
   schedule();
@@ -112,14 +114,36 @@ function timeLeft(b, color) {
   return B.clock[color] - (running && B.lastTs ? Date.now() - B.lastTs : 0);
 }
 
+// The game going on is kept in this tab after every move, so a refresh or a look at another page doesn't lose it.
+// The clocks stand still while Bughouse isn't open.
+const GAME_KEY = 'cb-bughouse-game';
+function keepGame() {
+  try {
+    if (!G || G.over || !G.timeline.length) { sessionStorage.removeItem(GAME_KEY); return; }
+    const { you, levelName, base, pace, mySamples, startedAt, partnerHuman, timeline } = G;
+    sessionStorage.setItem(GAME_KEY, JSON.stringify({ who: owner(), you, levelName, base, pace, mySamples, startedAt, partnerHuman, timeline, clocks: [0, 1].map(b => ({ white: timeLeft(b, 'white'), black: timeLeft(b, 'black') })) }));
+  } catch (e) { /* storage unavailable */ }
+}
+// Puts that game back on the boards. False when there is none.
+function bringBack() {
+  let k = null; try { k = JSON.parse(sessionStorage.getItem(GAME_KEY) || 'null'); } catch (e) {}
+  if (!k || k.who !== owner() || !Array.isArray(k.timeline) || !k.timeline.length) return false;
+  const now = Date.now(), side = human => ({ pos: startPos(), sans: [], ucis: [], last: null, human, clock: { white: k.base, black: k.base }, lastTs: null, started: false, thinking: false, turnSince: now });
+  G = { you: k.you, levelName: k.levelName, level: LEVELS[k.levelName] || LEVELS.e1200, base: k.base, pace: k.pace, mySamples: k.mySamples || [], boards: [side(k.you), side(null)],
+    over: null, selBoard: 0, selected: null, drop: null, targets: new Map(), startedAt: k.startedAt, partnerHuman: k.partnerHuman, saved: false, timeline: [] };
+  for (const [b, uci] of k.timeline) {
+    const move = parseUci(uci); if (!move || !G.boards[b].pos.isLegal(move)) { G = null; return false; }
+    putMove(b, move);
+  }
+  G.boards.forEach((B, b) => { if (!B.ucis.length) return; B.lastTs = now; B.started = !!G.base; if (G.base) B.clock = k.clocks[b]; });
+  render(); return true;
+}
 // Play a move on board b; captured material goes to the partner on the other board.
 function play(b, move) {
-  const B = G.boards[b], O = G.boards[1 - b];
+  const B = G.boards[b];
   const pos = B.pos;
   const mover = pos.turn;
   if (!pos.isLegal(move)) return false;
-  const san = makeSan(pos, move);
-  const before = {}; for (const r of ROLES) before[r] = pos.pockets[mover][r];
   const now = Date.now();
   // Learn how long you take per move, so the bots can match your pace.
   if (mover === humanColor(b)) G.mySamples = G.mySamples.concat(Math.max(800, Math.min(30000, now - (B.turnSince || now)))).slice(-6);
@@ -129,6 +153,17 @@ function play(b, move) {
     B.started = true;
   }
   B.lastTs = now;
+  const san = putMove(b, move);
+  checkEnd();
+  keepGame();
+  if (!G.over) moveSound(pos.isCheck() ? 'check' : san.includes('x') ? 'capture' : 'move');
+  else moveSound('end');
+  return true;
+}
+// The move itself, on the board and in the pockets. Returns how it is written.
+function putMove(b, move) {
+  const B = G.boards[b], O = G.boards[1 - b], pos = B.pos, mover = pos.turn, san = makeSan(pos, move);
+  const before = {}; for (const r of ROLES) before[r] = pos.pockets[mover][r];
   pos.play(move);
   // Move any newly captured piece from the capturer's pocket to the partner's pocket (opposite colour, other board).
   for (const r of ROLES) {
@@ -142,10 +177,7 @@ function play(b, move) {
   B.ucis.push(makeUci(move));
   G.timeline.push([b, makeUci(move)]);
   B.last = move;
-  checkEnd();
-  if (!G.over) moveSound(pos.isCheck() ? 'check' : san.includes('x') ? 'capture' : 'move');
-  else moveSound('end');
-  return true;
+  return san;
 }
 function checkEnd() {
   if (G.over) return;
@@ -162,6 +194,7 @@ function finish(winnerTeam, reason) {
   for (const B of G.boards) if (B.started && B.lastTs && G.base) B.clock[B.pos.turn] = Math.max(0, B.clock[B.pos.turn] - (Date.now() - B.lastTs));
   G.over = { winnerTeam, reason };
   G.selected = null; G.drop = null; G.targets = new Map();
+  keepGame();
   render();
   saveToStats();
 }
@@ -313,7 +346,7 @@ function clearSel() { G.selected = null; G.drop = null; G.targets = new Map(); }
 function askPromotion(color) {
   const from = keys.find(k => k.active()); // chosen with the keyboard: go to the window with it, and back afterwards
   return new Promise(done => {
-    const resolve = r => { if (from) from.focus(); done(r); };
+    let resolve = done;
     const row = $('promo-row'); row.innerHTML = '';
     for (const r of ['queen', 'rook', 'bishop', 'knight']) {
       const b = document.createElement('button'); b.className = 'promo-btn'; b.style.backgroundImage = `url("${pieceImg(color, r)}")`; b.setAttribute('aria-label', r);
@@ -321,7 +354,7 @@ function askPromotion(color) {
     }
     $('promo-cancel').onclick = () => { $('promo').hidden = true; resolve(null); };
     $('promo').hidden = false;
-    if (from) row.firstChild.focus();
+    if (from) resolve = promoKeys(from, $('promo'), done);
   });
 }
 
@@ -652,7 +685,8 @@ function boot() {
   $('b-resign').onclick = () => { if (G && !G.over && confirm('Resign for your team?')) finish('them', 'You resigned'); };
   sendUnsaved();
   const rid = new URLSearchParams(location.search).get('review');
-  newGame();
+  if (rid) newGame(false); else if (!bringBack()) newGame();
+  addEventListener('pagehide', keepGame); // with the clocks as they are now
   if (rid) { G.over = { winnerTeam: null, reason: '' }; G.saved = true; }
   engine.readyPromise = engine.start();
   engine.readyPromise.then(() => { render(); schedule(); }).catch(() => { engine.failed = true; render(); });

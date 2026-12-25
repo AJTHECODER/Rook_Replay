@@ -19,10 +19,10 @@ h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
 .stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
 .stat { background:var(--panel2); border-radius:10px; padding:10px; }
 .stat .v { font-size:22px; font-weight:800; } .stat .l { color:var(--muted); font-size:12px; }
-.up { color:var(--accent); } .down { color:var(--bad); }
+.up { color:var(--good); } .down { color:var(--bad); }
 .days { display:grid; grid-template-columns:repeat(7, 1fr); gap:6px; align-items:end; height:110px; margin-top:6px; }
 .day { display:flex; flex-direction:column; justify-content:flex-end; height:100%; gap:2px; text-align:center; }
-.day i { display:block; border-radius:4px 4px 0 0; } .day .g { background:var(--accent); } .day .p { background:var(--go); }
+.day i { display:block; border-radius:4px 4px 0 0; } .day .g { background:var(--accent); } .day .p { background:var(--hint); } .key { display:inline-block; width:10px; height:10px; border-radius:3px; margin:0 4px 0 0; }
 .day span { font-size:11px; color:var(--muted); margin-top:3px; }
 .tac { display:grid; grid-template-columns:1fr 90px 44px; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; }
 .tac:last-child { border-bottom:0; }
@@ -61,7 +61,7 @@ h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
     <h2>This week</h2>
     <div class="stats" id="stats"><div class="muted">Loading…</div></div>
     <div class="days" id="days"></div>
-    <div class="muted small" style="margin-top:6px">Blue = games, coral = puzzles solved.</div>
+    <div class="muted small" style="margin-top:6px"><i class="key" style="background:var(--accent)"></i>games &nbsp; <i class="key" style="background:var(--hint)"></i>puzzles solved</div>
   </div>
 
   <div class="card">
@@ -93,7 +93,7 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function tacRows(list, good) {
   if (!list.length) return `<div class="muted small">${good ? 'None yet.' : 'No weak spots right now. 👍'} Tactics show up here once you've done at least 5 puzzles of a kind (fork, pin and so on).</div>`;
   return list.map(t => `<div class="tac"><div>${t.lesson ? `<a href="/lessons?l=${esc(t.lesson)}">${esc(t.name)}</a>` : esc(t.name)} <span class="muted small">${t.solved}/${t.played}</span></div>
-    <div class="bar"><i style="width:${t.pct}%;background:${good ? 'var(--accent)' : 'var(--bad)'}"></i></div><div class="pct">${t.pct}%</div></div>`).join('');
+    <div class="bar"><i style="width:${t.pct}%;background:${good ? 'var(--good)' : 'var(--bad)'}"></i></div><div class="pct">${t.pct}%</div></div>`).join('');
 }
 function render(R) {
   const W = R.week;

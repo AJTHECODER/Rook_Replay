@@ -7,6 +7,7 @@ import { makeSanAndPlay } from 'chessops/san';
 import { parseUci, makeUci } from 'chessops/util';
 import { Board } from './school-board.js';
 import { pieceImg } from './style.js';
+import { promoKeys } from './board-keys.js';
 import { moveSound, moveKind } from './move-sounds.js';
 import { countUse } from './count-use.js';
 import { spoken } from './board-keys.js';
@@ -60,7 +61,7 @@ function readChoices() {
 
 // ---------------------------------------------------------------- the game
 // G is saved after every move: { names, mins, extra, seat, white (player), wins, moves (uci), left (ms, or null without a clock), result, paused }
-let G = null, line = [], board = null, bottom = 'white', turning = 0, ask = null, promo = null, facingUp = 'bottom', since = 0;
+let G = null, line = [], board = null, bottom = 'white', turning = 0, ask = null, promo = null, promoClose = null, facingUp = 'bottom', since = 0;
 const colourOf = i => (i === G.white ? 'white' : 'black'), playerOf = c => (c === 'white' ? G.white : 1 - G.white);
 const name = i => G.names[i] || label(colourOf(i));
 const pos = () => line[line.length - 1].pos;
@@ -87,7 +88,7 @@ const seatView = () => (G.seat === 'facing' ? colourOf(0) : G.seat === 'turn' ? 
 const save = () => store(GAME, G);
 
 function onMove(uci) {
-  if (uci.length === 5) { promo = uci.slice(0, 4); draw(); return; }
+  if (uci.length === 5) { promo = uci.slice(0, 4); draw(); promoClose = promoKeys(board.keys, $('over'), () => {}); return; }
   play(uci);
 }
 function play(uci) {
@@ -223,7 +224,7 @@ const ACTS = {
     if (ask.kind === 'draw') { finish(null, 'you both agreed'); return; }
     G.moves.length = lastPly(ask.from); ask = promo = null; replay(); clearTimeout(turning); turning = 0; bottom = seatView(); save();
   },
-  unpromo: () => { promo = null; },
+  unpromo: () => { promoClose(); promo = null; },
 };
 function act(what, i, from) {
   if (what === 'pause') return pause(from);
@@ -244,7 +245,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('carry-on').onclick = () => { open(); resume(); };
   $('played-list').onclick = e => { const b = e.target.closest('[data-game]'); if (b) review(load(PLAYED, [])[+b.dataset.game]); };
   $('game').addEventListener('click', e => {
-    const p = e.target.closest('[data-promo]'); if (p && promo) { play(promo + p.dataset.promo); return; }
+    const p = e.target.closest('[data-promo]'); if (p && promo) { promoClose(); play(promo + p.dataset.promo); return; }
     const b = e.target.closest('[data-act]'); if (!b) return;
     const s = b.closest('.seat'); act(b.dataset.act, s && +s.dataset.player, s && s.id === 'seat-top' ? 'top' : 'bottom');
   });

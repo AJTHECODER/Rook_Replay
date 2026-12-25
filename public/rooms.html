@@ -43,7 +43,7 @@ label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
 .win { color:var(--gold); font-weight:800; margin-top:6px; overflow-wrap:anywhere; }
 .score { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:10px; align-items:center; text-align:center; margin-top:8px; overflow-wrap:anywhere; } .score b { font-size:26px; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .code { font:700 20px/1.2 ui-monospace,Menlo,Consolas,monospace; letter-spacing:1px; user-select:all; }
-.msg { margin-top:8px; font-size:14px; color:var(--bad); } .msg.ok { color:var(--accent); } .msg:empty { display:none; }
+.msg { margin-top:8px; font-size:14px; color:var(--bad); } .msg.ok { color:var(--good); } .msg:empty { display:none; }
 .check { display:flex; gap:8px; align-items:center; color:var(--text); font-size:14px; } .check input { width:auto; }
 details > summary { cursor:pointer; color:var(--muted); font-size:14px; padding:2px 0; }
 .over { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; padding:14px; z-index:120; }
@@ -412,7 +412,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 }
 @media (max-width: 389px) { #cb-nav .nv-switch a { padding:6px 7px; font-size:14px; } }
 @media (max-width: 350px) { #cb-nav .nv-switch a { padding:6px 3px; font-size:13px; } }
-.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
+.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; flex:none; }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">

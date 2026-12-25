@@ -658,7 +658,7 @@ export default {
   'All of White’s pieces captured': 'Alle weißen Steine geschlagen',
   'King reached the 8th rank': 'König hat die 8. Reihe erreicht',
   'Variant win': 'Sieg nach Variantenregel',
-  'Nice game! Make a free account to save your games and get a rating.': 'Schöne Partie! Erstelle ein kostenloses Konto, um deine Partien zu speichern und eine Wertung zu bekommen.',
+  'Nice game! Make a free account to save your next games and get a rating.': 'Schöne Partie! Erstelle ein kostenloses Konto, um deine nächsten Partien zu speichern und eine Wertung zu bekommen.',
   'This is the strength of your next game.': 'Das ist die Stärke für deine nächste Partie.',
   'Game saved to your stats.': 'Partie in deiner Statistik gespeichert.',
   'Rating {1=} → {2=}': 'Wertung {1=} → {2=}',

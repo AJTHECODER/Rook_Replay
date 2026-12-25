@@ -105,7 +105,7 @@ footer a { color:var(--muted); }
   <div class="new"><a class="btn" href="/login?signup=1">Create account</a><p class="note">Play the bots free, without an account.</p></div>
   <button id="boat" type="button" hidden>Try a quick puzzle</button>
 </div>
-<dialog id="first-puzzle" aria-labelledby="fp-title">
+<dialog id="first-puzzle" tabindex="-1" style="outline:none" aria-labelledby="fp-title">
   <h2 id="fp-title">Can you win in one move?</h2>
   <p id="fp-say" role="status">You are White. Find the checkmate.</p>
   <div id="fp-board"></div>

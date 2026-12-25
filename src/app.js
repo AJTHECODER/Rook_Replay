@@ -39,7 +39,7 @@ import { offeredBefore } from './brilliant-count.js';
 import { keepBoard, readBoard, watchTabs, otherGame, forgetOther, goOnWith, keepForLater } from './board-tabs.js';
 import { keepGame, dropGame, sending, countLadderWin, sendUnsaved } from './unsaved.js';
 import { turningPoint } from './fix-game.js';
-import { boardKeys, spoken, squareName } from './board-keys.js';
+import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
 import { pgnLetters } from './pgn-letters.js';
 import { gameEnded, hideRest, showRest } from './rest-note.js';
 import { boardAfter, premoveTargets, makePremove, promotes, playable, markPremoves, premoveNote } from './premoves.js';
@@ -1110,9 +1110,12 @@ function applyMove(uci) {
   kick();
 }
 
+// Did the game really reach the picked opening? Somebody may have left it before it began.
+const playedIt = () => !openingPlay() || !derived.open || derived.open.now !== 'out' || derived.open.begun;
 // The line above the board while you play an opening ('play'). It stays all game, so the board doesn't move under your finger.
 function openingWords(name) {
   const at = derived.open;
+  if (derived.outcome && (!at || at.now === 'in')) return `${name}.`;
   if (!at || at.now === 'in') return `${name}: play on, you are in the opening.`;
   if (at.now === 'done') { const n = Math.ceil(at.ply / 2); return `✓ You stayed in the ${name} for ${n} ${n === 1 ? 'move' : 'moves'}. Now play on with your own ideas.`; }
   const no = `${(at.ply >> 1) + 1}${at.ply % 2 ? '…' : '.'}`;
@@ -1507,6 +1510,7 @@ function syncNew() {
   if (own || legend) $('variant').value = 'standard'; // they only play normal chess
   $('variant').disabled = !!(op || own || legend); $('color').disabled = !!op;
   $('pos-row').hidden = !($('variant').value === 'chess960' || (VARIANTS[$('variant').value] || {}).c960);
+  $('fen-row').hidden = !!op; // an opening begins at the normal start
   $('odds-row').hidden = two || !!op || $('variant').value !== 'standard';
   $('tc-row').hidden = own === 'Find my Elo'; // Echo needs its time to judge your moves
   $('tc-custom-row').hidden = $('tc-row').hidden || $('tc').value !== 'custom';
@@ -1705,9 +1709,8 @@ function onPocket(role) {
 }
 
 function askPromotion(color, allowKing) {
-  const byKeys = keys.active(); // chosen with the keyboard: go to the window with it, and back afterwards
   return new Promise(done => {
-    const resolve = role => { if (byKeys) keys.focus(); done(role); };
+    let resolve = done;
     const box = $('promo');
     const row = $('promo-row');
     row.innerHTML = '';
@@ -1722,7 +1725,7 @@ function askPromotion(color, allowKing) {
     }
     $('promo-cancel').onclick = () => { box.hidden = true; resolve(null); };
     box.hidden = false;
-    if (byKeys) row.firstChild.focus();
+    resolve = promoKeys(keys, box, done);
   });
 }
 
@@ -1971,7 +1974,7 @@ function pgnText() {
   }
   const op = openingById(state.opening);
   return pgnFor({ variant: state.variant, startFen: state.startFen, player: state.player, preset: state.preset, tc: state.tc,
-    outcome: derived.outcome, history: derived.history, opening: op ? op.name : null, you: me ? me.username : 'You',
+    outcome: derived.outcome, history: derived.history, opening: op && playedIt() ? op.name : null, you: me ? me.username : 'You',
     names: human() ? { white: 'White', black: 'Black' } : null });
 }
 
@@ -2145,7 +2148,7 @@ async function saveGameToServer() {
     key: state.saveKey, variant: state.variant, pos_id: state.variant === 'chess960' ? state.posId : null, start_fen: state.startFen,
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
-    time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op ? op.name : null, pgn: pgnText(),
+    time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op && playedIt() ? op.name : null, pgn: pgnText(),
     extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, resumedAt: state.resumedAt || undefined, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, find: state.find ? state.find.rec : undefined, bf: state.bf ? state.bf.level : undefined }),
   });
   let body = gameNow();
@@ -2159,7 +2162,7 @@ async function saveGameToServer() {
     if (!me) dropGame(key);
     if (here() && derived.outcome) body = gameNow(); // now with the player's name
   }
-  if (!me) { sending.delete(key); countUse('guest-game'); if (state.find) return; if (state.school) render(); flash('Nice game! Make a free account to save your games and get a rating.'); return; }
+  if (!me) { sending.delete(key); countUse('guest-game'); if (state.find) return; if (state.school) render(); flash('Nice game! Make a free account to save your next games and get a rating.'); return; }
   try {
     const data = JSON.stringify(body);
     keepGame({ key, data, who: String(me.id) });
@@ -2594,7 +2597,7 @@ async function shareBrilliantCard(rv, i) {
       }
     }
   }
-  const bot = rv.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(rv.preset || '') ? `Stockfish ${rv.preset.slice(1)}` : 'Stockfish';
+  const bot = rivalName(rv);
   const you = rv.you || (me ? me.username : 'You');
   const nameOf = col => rv.names ? rv.names[col] : col === rv.player ? you : bot;
   g.fillStyle = '#f3e7da'; g.font = '600 38px Gloock, "Hanken Grotesk", Georgia, serif';
@@ -2640,7 +2643,7 @@ async function uploadShareImage(rv) {
     g.fillStyle = '#2a2000'; g.textBaseline = 'middle'; g.fillText(label, bx + 14, 78); g.textBaseline = 'alphabetic';
   }
   g.fillStyle = '#f3e7da'; g.font = '700 46px Gloock, "Hanken Grotesk", Georgia, serif';
-  const bot = rv.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(rv.preset || '') ? `Stockfish ${rv.preset.slice(1)}` : 'Stockfish';
+  const bot = rivalName(rv);
   const you = rv.you || (me ? me.username : 'You');
   // A friend isn't named: the picture is for anyone with the link.
   const names = rv.names ? (rv.player === 'black' ? ['Friend', rv.names.black] : [rv.names.white, 'Friend']) : rv.player === 'black' ? [bot, you] : [you, bot];
@@ -2774,9 +2777,18 @@ function sacrificeIn(rules, before, after, uci, pv, unreal) {
       const m = engineMove(p, pv[k]); if (!m) break; p.play(m);
       if (k === 1 || k === 3) losses.push(balance(before, me) - balance(p, me));
     }
-    if (losses.length) { const pvSac = Math.min(...losses); if (pvSac >= 2 && pvSac >= sac) { sac = pvSac; target = null; lineSac = pvSac; } }
+    if (losses.length) { const pvSac = Math.min(...losses); if (pvSac >= 2 && pvSac >= sac && !(captured > 0 && wasMoved >= 2 && isTrapped(before, moved, me))) { sac = pvSac; target = null; lineSac = pvSac; } }
   }
   return { sac, target, captured, lineSac };
+}
+// Would the piece that moved have been lost on every other square too? Then what it took on its way out is no sacrifice.
+function isTrapped(before, moved, me) {
+  for (const to of before.dests(moved.from)) {
+    if (to === moved.to) continue;
+    const taken = before.board.get(to), p = before.clone(); p.play({ from: moved.from, to });
+    if (((hangingMap(p, me).get(to) || {}).gain || 0) - (taken ? pieceValue(taken.role) : 0) < 2) return false;
+  }
+  return true;
 }
 // Is a sacrifice real? Let the opponent take, ask Stockfish for our best answer, and see whether the
 // material is still given up afterwards (or we mate). Rxd5 in the Gold Coins game fails this: after
@@ -2889,7 +2901,8 @@ async function startReview(g, opts = {}) {
       const h = r.history[i];
       const a = R.results[i], b = R.results[i + 1];
       // A well-known move still isn't "book" if it throws the game away (2.g4?? in the Fool's Mate is popular, but a blunder).
-      const book = (R.bookFlags ? R.bookFlags[i] : R.useBook && !!bookNode(null, sans.slice(0, i + 1))) && !(a && b && a.w - (100 - b.w) >= 10);
+      const mates = !!b && b.end === h.color; // any checkmate is the best move there is
+      const book = !mates && (R.bookFlags ? R.bookFlags[i] : R.useBook && !!bookNode(null, sans.slice(0, i + 1))) && !(a && b && a.w - (100 - b.w) >= 10);
       const sac = book ? 0 : sacrificeOf(i);
       const forced = onlyMove(r.positions[i]);
       // A missed chance: the opponent's last move handed you a big opportunity (your best chances rose by 10%+, to 60%+),
@@ -2900,14 +2913,14 @@ async function startReview(g, opts = {}) {
       const chance = !!(gain >= 10 && a.w >= 60 && wAfter >= mineBefore - 3 && wAfter - mineBefore < gain / 2)
         || !!(a.sc && a.sc.type === 'mate' && a.sc.value > 0 && wAfter >= 50);
       const judge = sacrifice => classify({
-        forced, chance, book, isBest: a.best === h.uci, wBest: a.w, wAfter: 100 - b.w, wSecond: a.w2, sacrifice,
+        forced, chance, book, isBest: a.best === h.uci || mates, wBest: a.w, wAfter: 100 - b.w, wSecond: a.w2, sacrifice,
         forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
         allowBrilliant: !NO_SACRIFICE_RULES.includes(rules), sets: problemSet(rules, r.positions[i], r.positions[i + 1], h.uci, b),
       });
       let { cls, loss } = judge(sac >= 2);
       if (cls === 'brilliant' && offeredBefore(i, r.positions, r.history, R.moves, R.targets)) ({ cls, loss } = judge(false));
       let bestSan = null;
-      if (a.best && a.best !== h.uci) { const bm = engineMove(r.positions[i], a.best); if (bm) bestSan = sanOf(r.positions[i], bm); }
+      if (a.best && a.best !== h.uci && !mates) { const bm = engineMove(r.positions[i], a.best); if (bm) bestSan = sanOf(r.positions[i], bm); }
       R.moves[i] = { cls, loss, acc: cls === 'forced' || cls === 'book' ? null : moveAccuracy(loss), best: a.best, bestSan, sac, mateChance: !!(a.sc && a.sc.type === 'mate' && a.sc.value > 0) };
       try { R.moves[i].why = explainMove({ i, h, a, b, cls, bestSan, mateChance: R.moves[i].mateChance, forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
         target: R.targets[i], captured: R.captured[i] || 0, lineSac: R.lineSac[i] || 0, positions: r.positions }); } catch (e) { R.moves[i].why = null; }
@@ -2975,7 +2988,7 @@ async function startReview(g, opts = {}) {
   if (R.fix) R.fix = fixInReview(R);
   R.done = true;
   // Opened from the list of brilliant moves: go to the first one, unless the player is already looking around.
-  const firstBrilliant = R.showBrilliant ? R.moves.findIndex((m, i) => m.cls === 'brilliant' && r.history[i].color === R.player) : -1;
+  const firstBrilliant = R.showBrilliant ? R.moves.findIndex((m, i) => m.cls === 'brilliant' && r.history[i].color === R.player && i >= ((R.extra && R.extra.resumedAt) | 0)) : -1; // the moves before that belong to another saved game (countReview)
   if (firstBrilliant >= 0 && R.idx === r.history.length) R.idx = firstBrilliant + 1;
   // Opened where a lost game went wrong (Stats): now Stockfish knows which of the player's last three moves up to there was the bad one.
   if (R.at > 0 && R.idx === R.at) {
@@ -3387,6 +3400,8 @@ function startForStamp(s, least) {
   flash(`Win with the ${name} to get its stamp, without hints, take-backs or coach mode.`, false, 6000);
 }
 // ---------------------------------------------------------------- share a win as a picture (win-card.js)
+// The other player in a review, for its pictures and films: a named bot by its name.
+const rivalName = rv => { const s = beatenName(rv.preset, rv.extra || {}).replace(/^the /, ''); return /^Stockfish/.test(s) ? s.replace(/[()]/g, '') : s; };
 // Who was beaten, from what a saved game remembers (its extra field) or the game on the board.
 function beatenName(preset, ex = {}) {
   if (ex.find) return `Echo${DIFFICULTY[preset] ? ` (${DIFFICULTY[preset].elo})` : ''}`;
@@ -3425,7 +3440,7 @@ function shareWin() {
 // Hand a finished review to the GIF maker: the positions, each move's label (brilliant, book…) and the evaluation.
 let gifAfterReview = false;
 function gifHandoff(rv) {
-  const bot = rv.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(rv.preset || '') ? `Stockfish ${rv.preset.slice(1)}` : 'Stockfish';
+  const bot = rivalName(rv);
   const you = rv.you || (me ? me.username : 'You');
   const names = rv.names ? [rv.names.white, rv.names.black] : rv.player === 'black' ? [bot, you] : [you, bot];
   const o = rv.outcome;
@@ -3957,7 +3972,9 @@ function boot() {
   fillSelect($('sound-set'), SOUND_SETS, soundSet(settings.soundSet));
   $('sound-set').onchange = e => window.cbPickSounds(e.target.value);
   // Picked here or in the account menu, which saves it and lets you hear it.
-  window.addEventListener('cb-sound-set', () => { Object.assign(settings, readSettings()); $('sound').checked = settings.sound !== false; $('volume').value = settings.volume == null ? 100 : settings.volume; $('sound-set').value = soundSet(settings.soundSet); });
+  const soundsAgain = () => { Object.assign(settings, readSettings()); $('sound').checked = settings.sound !== false; $('volume').value = settings.volume == null ? 100 : settings.volume; $('sound-set').value = soundSet(settings.soundSet); };
+  window.addEventListener('cb-sound-set', soundsAgain);
+  window.addEventListener('storage', e => { if (e.key === SETTINGS_KEY) soundsAgain(); }); // chosen in another tab: this one must not put the old choice back
   $('sound').checked = settings.sound;
   $('sound').onchange = e => { settings.sound = e.target.checked; saveSettings(); if (settings.sound) playSound('move'); };
   $('autoflip').checked = settings.autoFlip;
@@ -4180,7 +4197,9 @@ function boot() {
     try { text = localStorage.getItem('rook-replay-import-pgn') || ''; localStorage.removeItem('rook-replay-import-pgn'); } catch (e) {}
     history.replaceState(null, '', '/board');
     const list = gamesFromPgn(text).filter(g => !g.error);
-    if (list.length) { openExplorer(list[0]); if (q.get('import') === 'review') $('ex-review').click(); } else { flash('Nothing to open.'); ensureEngine(); }
+    if (list.length) {
+      if (!exploring() && state.moves.length && !derived.outcome) keepForLater(); // a game that isn't over yet: offered again next to the board
+      openExplorer(list[0]); offerOther(); if (q.get('import') === 'review') $('ex-review').click(); } else { flash('Nothing to open.'); ensureEngine(); }
   }
   else if (q.get('practice') !== null && q.get('practice') !== '') startPracticeFromDb(parseInt(q.get('practice'), 10), q.get('side'));
   else if (q.get('fen')) {

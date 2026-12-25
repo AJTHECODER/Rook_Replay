@@ -1,7 +1,7 @@
 // CheckBlitz service worker: lets the site install as an app and keeps working without internet.
 // Pages: network first (so logins and updates always win), saved copy when it is still the same or when offline.
 // Engines, pieces and puzzle data: kept after the first download. API calls: never cached.
-const VERSION = 'dd83bbcc74ec';
+const VERSION = '5d176a383281';
 const PAGES = 'rr-pages-v1';
 const ASSETS = 'rr-assets-' + VERSION;
 const PRECACHE = [
@@ -37,7 +37,8 @@ Open it once while you're online and it will work offline next time.</p><p><a hr
 const version = res => res && res.headers.get('x-page-version');
 async function freshPage(request, saved) {
   // Coming from another website: that visit is counted by where it came from, which only the browser itself can send.
-  if (!version(saved) || request.method !== 'GET' || (request.referrer && !request.referrer.startsWith(self.location.origin + '/'))) return fetch(request);
+  // The Pro page also depends on what is sent along with it (the payment window), so it always comes fresh.
+  if (!version(saved) || request.method !== 'GET' || new URL(request.url).pathname === '/pro' || (request.referrer && !request.referrer.startsWith(self.location.origin + '/'))) return fetch(request);
   const res = await fetch(request.url, { headers: { accept: 'text/html', 'x-have-page': version(saved) }, credentials: 'same-origin', mode: 'same-origin', redirect: 'manual', referrer: request.referrer, cache: 'no-store' });
   return res.headers.get('x-page-same') ? new Response(saved.body, saved) : res; // a new one, so the page has the address that was asked for
 }

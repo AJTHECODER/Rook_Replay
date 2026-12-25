@@ -19,6 +19,7 @@ button.primary, .btn.primary { font-size:19px; padding:12px 26px; } button:disab
 button.link { background:none; padding:0; min-height:32px; color:var(--accent); }
 .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
 .play { display:grid; grid-template-columns:minmax(0, 540px) minmax(0, 1fr); gap:24px; align-items:start; } #board { width:100%; max-width:calc(100vh - 150px); min-width:min(100%, 280px); margin:0 auto; }
+@media (min-width:761px) and (max-width:920px) { .play { grid-template-columns:minmax(0, 1fr); } .play > .board, .play > .mid, .play > #board { max-width:min(540px, calc(100vh - 190px)); } } /* an upright tablet: no room for a panel next to the board */
 #board .mp-board { border-radius:8px; box-shadow:0 5px 0 var(--edge); } #board .mp-sq { border-radius:0; min-height:0; }
 .panel h1 { font-size:32px; overflow-wrap:anywhere; } .by { margin:0 0 4px; color:var(--muted); } .task { font-size:20px; font-weight:800; margin:4px 0 14px; }
 .status { min-height:52px; font-weight:700; } .status.good { color:var(--good); } .status.bad { color:var(--bad); }

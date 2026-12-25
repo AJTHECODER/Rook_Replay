@@ -14,6 +14,7 @@ h1 { font-size:clamp(28px, 4.4vw, 44px); margin:0; } h2 { font-size:22px; line-h
 .top { margin-bottom:18px; } .top p { margin:2px 0 0; font-size:18px; } .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
 /* The idea is read before the board: above it on a phone, next to it on a wide screen. */
 .play { display:grid; grid-template-columns:minmax(0, 540px) minmax(0, 1fr); grid-template-rows:auto 1fr; gap:18px 24px; align-items:start; } .mid { grid-row:1 / 3; width:100%; max-width:calc(100vh - 190px); min-width:min(100%, 280px); margin:0 auto; }
+@media (min-width:761px) and (max-width:920px) { .play { grid-template-columns:minmax(0, 1fr); } .play > .board, .play > .mid, .play > #board { max-width:min(540px, calc(100vh - 190px)); } } /* an upright tablet: no room for a panel next to the board */
 .idea { order:-1; grid-column:2; } .idea h2 { font:400 30px/1.15 var(--head); margin:2px 0 8px; } .idea p { margin:0; font-size:18px; } #day { color:var(--accent); font-weight:700; } .task { grid-column:2; }
 #st { display:block; font-weight:800; margin:0 0 10px; } #st.good { color:var(--good); } #st.bad { color:var(--bad); }
 #say { font-size:18px; margin-bottom:16px; } #say h2 { font-size:22px; margin-bottom:6px; } #say .good { color:var(--good); } #end { margin:16px 0 0; } #prog { display:none; }
@@ -30,7 +31,7 @@ button.primary, .btn.primary { font-size:19px; padding:12px 26px; } button:disab
 .sq.sel { box-shadow:inset 0 0 0 4px var(--mark); } .sq.hint { box-shadow:inset 0 0 0 5px var(--hint); } .sq.wrong { box-shadow:inset 0 0 0 5px #e5432e; }
 .sq img { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; } .sq.drag { z-index:5; } .sq:focus-visible { outline-offset:-3px; }
 .sq.to::after { content:""; position:absolute; left:35%; top:35%; width:30%; height:30%; border-radius:50%; background:var(--mark); } .sq.to.cap::after { inset:4%; width:auto; height:auto; background:none; border:5px solid var(--mark); }
-.sq i { position:absolute; font:800 11px/1 var(--body); color:#17607a; pointer-events:none; } .sq.d i { color:#fff; } .sq i.r { left:3px; top:3px; } .sq i.f { right:3px; bottom:2px; }
+.sq i { position:absolute; font:800 11px/1 var(--body); color:#6b4a2f; pointer-events:none; } .sq.d i { color:#fff; } .sq i.r { left:3px; top:3px; } .sq i.f { right:3px; bottom:2px; }
 .arr { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 @media (max-width:760px) {
   main { padding:12px; } .top { margin-bottom:10px; } .top p { font-size:16px; } .top h1 { font-size:27px; } .play { grid-template-columns:minmax(0, 1fr); grid-template-rows:none; gap:12px; } .mid { grid-row:auto; max-width:none; } .idea, .task { grid-column:1; }

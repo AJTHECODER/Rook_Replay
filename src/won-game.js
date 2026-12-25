@@ -6,6 +6,7 @@ import { makeSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
 import { Board } from './school-board.js';
 import { pieceImg } from './style.js';
+import { promoKeys } from './board-keys.js';
 import { winPct } from './review.js';
 import { dayKey, addDays } from './daily.js';
 import { countUse } from './count-use.js';
@@ -48,7 +49,15 @@ const LOCAL = 'cb-won-game', today = dayKey(), week = Array.from({ length: WEEK 
 let P = {}, guest = true, crowd = null;
 try { const x = JSON.parse(localStorage.getItem(LOCAL) || '{}'); for (const d of week) if (x && x[d] && x[d].tries >= 0) P[d] = x[d]; } catch (e) {}
 const mine = d => P[d] || (P[d] = { tries: 0, won: 0, moves: 0, line: null, now: null, sent: true });
-const keep = () => { try { localStorage.setItem(LOCAL, JSON.stringify(P)); } catch (e) {} };
+// Another tab may have won meanwhile: what it saved counts too.
+const keep = () => { try {
+  const x = JSON.parse(localStorage.getItem(LOCAL) || '{}') || {};
+  for (const d of week) if (x[d] && x[d].tries > 0) {
+    const m = mine(d), o = x[d]; if (o.tries > m.tries) { m.tries = o.tries; m.sent = o.sent; }
+    if (o.won) { m.won = m.won ? Math.min(m.won, o.won) : o.won; if (!m.moves || o.moves < m.moves) { m.moves = o.moves; m.line = o.line; } }
+  }
+  localStorage.setItem(LOCAL, JSON.stringify(P));
+} catch (e) {} };
 async function api(d, body) {
   const r = await fetch('/api/won-game?day=' + d, { credentials: 'same-origin', ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) });
   if (r.status === 401) return null;
@@ -119,7 +128,7 @@ function ready() {
 
 async function moved(u) {
   const p = pos.board.get(parseUci(u).from);
-  if (p.role === 'pawn' && u.length === 5 && !(promo && promo.sure)) { promo = { u: u.slice(0, 4) }; show(); return; }
+  if (p.role === 'pawn' && u.length === 5 && !(promo && promo.sure)) { promo = { u: u.slice(0, 4) }; show(); promo.close = promoKeys(bd.keys, $('promo'), () => {}); return; }
   promo = null; sure = false; if (!T.moves.length) goal();
   push(u); store(); show(); await answer();
 }
@@ -187,7 +196,7 @@ const ACT = {
   stay() { sure = false; goal(); ready(); },
   back() { const { i, k } = T.bad; $('crowd').hidden = true; put(T.moves.slice(0, i), T.cps.slice(0, k)); store(); ready(); say('Same position, one more chance. Take your time here.'); },
   again: () => answer(),
-  unpromo() { promo = null; show(); },
+  unpromo() { promo.close(); promo = null; show(); },
   async hint() {
     const my = turn, n = T.moves.length; if (T.end || pos.turn !== me) return; status('Looking for a good move…');
     try { const r = await engine.ask(wonGameOf(D).fen, T.moves, LOOK); if (my !== turn || n !== T.moves.length || T.end) return; bd.arrows([r.move]); status(`Hint: ${makeSan(pos, normalizeMove(pos, parseUci(r.move)))}`); } catch (e) { status('No hint this time.'); }
@@ -201,7 +210,7 @@ const ACT = {
 };
 document.querySelector('main').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.promo) { const u = promo.u + d.promo; promo.sure = true; moved(u); }
+  if (d.promo) { const u = promo.u + d.promo; promo.sure = true; promo.close(); moved(u); }
   else if (d.day) { if (d.day !== D) { $('crowd').hidden = true; open(d.day); if (!guest) api(d.day).then(take, () => {}); } }
   else if (d.a) ACT[d.a]();
 };

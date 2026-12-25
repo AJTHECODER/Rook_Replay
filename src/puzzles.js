@@ -11,7 +11,7 @@ import { moveSound, moveKind, tone } from './move-sounds.js';
 import { countUse } from './count-use.js';
 import { addDays, dayKey, hasBegun, puzzleOf } from './daily.js';
 import { carryOver } from './visitor.js';
-import { boardKeys, spoken, squareName } from './board-keys.js';
+import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -987,17 +987,15 @@ async function loadLeaderboard() {
 function lbTab(w) { $('lb-week').classList.toggle('on', w); $('lb-all').classList.toggle('on', !w); $('lb-weekbox').hidden = !w; $('lb-allbox').hidden = w; }
 let closePromotion = () => {}; // when the time runs out while choosing
 function askPromotion(color) {
-  const byKeys = keys.active(); // chosen with the keyboard: go to the window with it, and back afterwards
   return new Promise(fin => {
-    const res = r => { if (byKeys) keys.focus(); fin(r); };
     const row = $('promo-row');
     row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(color, r)}')" aria-label="${r}"></button>`).join('');
     $('promo').hidden = false;
+    const res = promoKeys(keys, $('promo'), fin);
     const done = r => { $('promo').hidden = true; closePromotion = () => {}; res(r); };
     closePromotion = () => done(null);
     for (const b of row.querySelectorAll('button')) b.onclick = () => done(b.dataset.r);
     $('promo-cancel').onclick = () => done(null);
-    if (byKeys) row.firstChild.focus();
   });
 }
 

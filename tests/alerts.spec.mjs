@@ -76,8 +76,25 @@ crowdTest('an alert goes to a player who is away, and to nobody who is looking, 
   // Logging in again on the same device brings the alerts back; for someone else on it they stay off.
   const state = p => post(p, '/api/push/state', { endpoint: dev.out.sub.endpoint });
   await post(out, '/api/login', { username: out.name, password: PASSWORD });
-  expect(await state(out)).toEqual({ daily: false, turns: true });
-  expect(await state(host)).toEqual({ daily: false, turns: false });
+  expect(await state(out)).toEqual({ daily: false, turns: true, other: false });
+  expect(await state(host)).toEqual({ daily: false, turns: false, other: true });
+  server.close();
+});
+
+crowdTest('a rematch tells the player who goes first, and a second move in a game with a clock gets its own alert', async ({ crowd, browserName }) => {
+  crowdTest.skip(browserName !== 'chromium', 'only about the server');
+  crowdTest.setTimeout(120_000);
+  const server = await pushServer(), [host, away] = await crowd(2), dev = server.device();
+  await post(away, '/api/push/turns-on', dev.sub);
+  const sent = game => dev.got().map(x => JSON.parse(x.text)).filter(x => x.game === game), soon = { timeout: 25_000 };
+  const old = await start(host, away), clock = await start(host, away, 10);
+  await old.move(host, 'e2e4'); await old.move(away, 'e7e5'); await post(host, `/api/online/${old.id}/resign`);
+  const { id } = await post(host, `/api/online/${old.id}/rematch`); // the colours change: `away` has White
+  await clock.move(host, 'e2e4');
+  await expect.poll(() => sent(id), soon).toEqual([{ kind: 'turn', game: id, start: true }]);
+  await expect.poll(() => sent(clock.id).length, soon).toBe(1);
+  await clock.move(away, 'e7e5'); await clock.move(host, 'g1f3');
+  await expect.poll(() => sent(clock.id).length, soon).toBe(2);
   server.close();
 });
 
@@ -120,6 +137,24 @@ test('a waiting player is asked, turns alerts on, and turns them off in Settings
   await expect(page.locator('#remind-btn')).toHaveText('🔕 Stop daily reminders');
   await page.goto('/settings');
   await expect(card.locator('.now')).toHaveText('Off for this device.');
+  server.close();
+});
+
+test('alerts that were turned on in Settings come back after logging in again, also after an earlier “Not now”', async ({ page }) => {
+  const server = await pushServer(), { sub } = server.device();
+  await page.addInitScript(fakeBrowser, { sub, answer: 'granted' });
+  const name = await newAccount(page);
+  await page.goto('/settings');
+  await page.evaluate(() => localStorage.setItem('cb-turn-alerts', 'no'));
+  await page.locator('#alerts .go').click();
+  await expect(page.locator('#alerts .now')).toHaveText('On for this device.');
+  await post(page, '/api/logout');
+  await page.goto('/login?login=1');
+  await page.locator('#l-user').fill(name); await page.locator('#l-pass').fill(PASSWORD);
+  const told = [];
+  await page.route('**/api/push/state', async route => { const r = await route.fetch(); told.push(await r.json()); await route.fulfill({ response: r }); });
+  await page.locator('#f-login button[type=submit]').click();
+  await expect.poll(() => told[0]).toEqual({ daily: false, turns: true, other: false });
   server.close();
 });
 
