@@ -134,13 +134,19 @@ export function pickWeakMove(lines, legal, p, rnd = Math.random, fullmove = 99, 
   return choose(ok, s => Math.exp((like ? like(s.uci) / 25 : 0) - s.loss / p.temp));
 }
 
-// Normal chess: the move is drawn from chances fitted on real people's games, the same as Echo's (elo-find.js).
+// Normal chess: the move is drawn from chances fitted on real people's games, MODEL in elo-find.js.
 // hangs: says if a move leaves a piece to be taken. like: as above. It swaps the move only for one that loses about as much
 // winning chance, so a bot with a taste goes wrong as often as one without.
-// AIM: [the bot's rating, Echo's level that loses as much per move as people of that rating do]. Measured at 400, 1000 and
+// AIM: [the bot's rating, the level in MODEL that loses as much per move as people of that rating do]. Measured at 400, 1000 and
 // 1600 on 1,104 positions from 96 rapid games (tools/elo/calibrate.mjs); the ends are carried on from there.
 const AIM = [[100, 100], [400, 420], [1000, 1220], [1600, 2070], [2200, 2700]];
-const aimFor = elo => { let k = 1; while (k < AIM.length - 1 && elo > AIM[k][0]) k++; const [a, b] = AIM[k - 1], [c, d] = AIM[k]; return b + (d - b) * (elo - a) / (c - a); };
+// Echo goes on to 2800. From 1900 up it is set by games against Stockfish's own limit, which the site's bots use from 2000:
+// at 2200 it scored 76% aiming at 2700 and 63% at 2540 (37 and 36 games). Above 2200 it is not measured.
+const ECHO_AIM = [...AIM.slice(0, -1), [1900, 2385], [2200, 2460], [2800, 2900]];
+const between = (table, elo) => { let k = 1; while (k < table.length - 1 && elo > table[k][0]) k++; const [a, b] = table[k - 1], [c, d] = table[k]; return b + (d - b) * (elo - a) / (c - a); };
+const aimFor = elo => between(AIM, elo);
+// Echo's move (/find-my-elo), at the level it says it plays at.
+export const pickEchoMove = (lines, legal, elo, obvious, hangs, rnd) => pickMove(lines, legal, between(ECHO_AIM, elo), obvious, hangs, rnd);
 export function pickHumanMove(lines, legal, elo, obvious = [], hangs = () => false, like = null, rnd = Math.random) {
   const uci = pickMove(lines, legal, aimFor(elo), obvious, hangs, rnd);
   const seen = like && uci ? lines.filter(l => l && l.score && l.pv && l.pv.length) : [], mine = seen.find(l => l.pv[0] === uci);

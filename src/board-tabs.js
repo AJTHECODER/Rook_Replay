@@ -1,0 +1,64 @@
+// The bot board in more than one tab. localStorage holds the game played last (KEY), which other pages and a new tab open.
+// Each tab also remembers its own game (sessionStorage), so going back to that tab or reloading it finds that game again,
+// whatever was played elsewhere. When another tab takes KEY over, a tab with an unfinished game puts it on the list of
+// OTHERS, so it can be gone on with even after that tab is closed.
+export const KEY = 'chess960-vs-stockfish-v1';
+const MINE = 'cb-board-mine', OTHERS = 'cb-board-others';
+const parse = text => { try { return JSON.parse(text || 'null'); } catch (e) { return null; } };
+const owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } }; // whose browser this is (src/pwa-head.html)
+let openedBy = owner(); // empty for a visitor, and until a page knows who is logged in
+// The same question as on the home page.
+const unfinished = s => !!s && s.mode !== 'explore' && Array.isArray(s.moves) && s.moves.length > 0 && !s.saved && !s.resigned && !s.flag;
+
+const others = () => { const l = parse(localStorage.getItem(OTHERS)); return Array.isArray(l) ? l.filter(unfinished) : []; };
+// Not games with a clock: that goes on running, so there would be no time left.
+const setOthers = list => { list = list.filter(g => !g.clock); if (list.length) localStorage.setItem(OTHERS, JSON.stringify(list.slice(-3))); else localStorage.removeItem(OTHERS); };
+
+const listed = shared => (unfinished(shared) && shared.gid ? [...others().filter(g => g.gid !== shared.gid), shared] : others());
+let last = null; // the id of the game this tab had last
+export function keepBoard(game) {
+  try {
+    const before = parse(localStorage.getItem(KEY));
+    localStorage.setItem(KEY, JSON.stringify(game));
+    sessionStorage.setItem(MINE, JSON.stringify({ who: owner(), game }));
+    // This game is the one in KEY now, and one that this tab has left for a new game is over with. A game of another tab is not.
+    if (localStorage.getItem(OTHERS) || (before && before.gid && before.gid !== game.gid)) setOthers(listed(before).filter(g => g.gid !== game.gid && g.gid !== last));
+    last = game.gid;
+  } catch (e) { /* storage unavailable */ }
+}
+export function readBoard() {
+  const shared = parse(localStorage.getItem(KEY));
+  let mine = null; try { mine = parse(sessionStorage.getItem(MINE)); } catch (e) {}
+  const own = mine && mine.who === owner() && mine.game;
+  const game = own && unfinished(own) && (!shared || shared.gid !== own.gid) ? own : shared;
+  last = game && game.gid;
+  return game;
+}
+
+// Tells this tab what another one did. mine(): this tab's game, as it is saved. same(game): the other tab played on in this very game.
+export function watchTabs(mine, same) {
+  addEventListener('storage', e => {
+    if (e.key !== KEY || !e.newValue || owner() !== (openedBy = openedBy || owner())) return;
+    const theirs = parse(e.newValue), my = mine();
+    if (!theirs || !theirs.gid) return;
+    if (theirs.gid === my.gid) {
+      const now = g => JSON.stringify([g.moves, g.saved, g.savedId, g.resigned, g.flag]);
+      if (now(theirs) !== now(my)) same(theirs);
+    } else if (unfinished(my)) try { setOthers([...others().filter(g => g.gid !== my.gid), my]); } catch (err) {}
+  });
+}
+
+// An unfinished game from another tab, to go on with here.
+export function otherGame(gid) {
+  try { return listed(parse(localStorage.getItem(KEY))).filter(g => g.gid !== gid && !g.clock).pop() || null; } catch (e) { return null; }
+}
+export function forgetOther(gid, here) { last = gid; keepBoard(here); }
+// Opens it. The game that was here takes its place on the list.
+export function goOnWith(game, here) {
+  try {
+    setOthers([...listed(parse(localStorage.getItem(KEY))).filter(g => g.gid !== game.gid && g.gid !== here.gid), ...(unfinished(here) ? [here] : [])]);
+    localStorage.setItem(KEY, JSON.stringify(game));
+    sessionStorage.removeItem(MINE);
+  } catch (e) { return; }
+  location.href = '/board';
+}

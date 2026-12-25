@@ -32,8 +32,8 @@ export function toLichess(elo) {
 const MODEL = [-3.648, -0.369, -0.463, -0.777, 0.124, 0.049, -0.349, -3.729, -2.64, 2.374, -0.535];
 const GAME_WEIGHT = 0.6, STYLE_SD = 200;
 const PRIOR = { mean: 1100, sd: 1000 };   // before the first game: nearly anything is possible
-// Echo's mistakes come at random, so upsets are common: levels 400 apart score 71 to 29 against each other, not the
-// 91 to 9 of real ratings (spread 1000 instead of Elo's 400). A person is steadier than that, so somewhere between.
+// Echo's mistakes come at random, so upsets are common: levels 400 apart in MODEL score 71 to 29 against each other, not
+// the 91 to 9 of real ratings (spread 1000 instead of Elo's 400). A person is steadier than that, so somewhere between.
 const RESULT_SPREAD = 800;
 
 const paramsFor = elo => {
@@ -51,10 +51,10 @@ function weights({ s, c, other, clear }, loss, plain, others) {
   return { say: loss.map((d, i) => (plain[i] ? clear : 1) * Math.exp(-Math.pow((d + 1e-9) / s, c))), rest: others ? Math.exp(other - Math.pow(Math.max(...loss) / s, c)) * Math.sqrt(others) : 0 };
 }
 
-// Echo's own move: drawn at random with the same chances, so it goes wrong as often and as badly as people of that
-// rating do. legal: every legal move; obvious: the moves anyone sees (see obviousMoves in app.js); hangs: says if a move
+// A bot's move, drawn at random with the same chances. Drawn like this it loses more than people of that rating do from
+// about 1000 up, so the bots, Echo too, aim higher than their label (AIM in weak-play.js). legal: every legal move; obvious: the moves anyone sees (see obviousMoves in app.js); hangs: says if a move
 // leaves a piece to be taken. Off Stockfish's list people pick such moves less often than chance would (28% of the time
-// around 100, 14% around 1100, 7% around 2100, against 37% for any move): KEEP is how often Echo sticks to one.
+// around 100, 14% around 1100, 7% around 2100, against 37% for any move): KEEP is how often a bot sticks to one.
 const KEEP = elo => 0.68 * Math.exp(-elo / 1250);
 export function pickMove(lines, legal, elo, obvious = [], hangs = () => false, rnd = Math.random) {
   const seen = (lines || []).filter(l => l && l.score && l.pv && l.pv.length);

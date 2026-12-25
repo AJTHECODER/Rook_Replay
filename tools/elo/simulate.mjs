@@ -7,7 +7,9 @@ import { parseUci, makeUci } from 'chessops/util';
 import { makeSan, parseSan } from 'chessops/san';
 import { Engine } from './engine.mjs';
 import { S, src } from './site.mjs';
+import { loadSrc } from '../load-src.mjs';
 
+const { pickEchoMove } = await loadSrc('weak-play.js');
 const book = JSON.parse(readFileSync(src('human-book.json'), 'utf8'));
 
 const engine = new Engine(); await engine.init({ MultiPV: S.SCAN.multipv });
@@ -23,8 +25,8 @@ function bookMove(sans, elo) {
   let r = Math.random() * moves.reduce((a, m) => a + m[1], 0);
   return (moves.find(m => (r -= m[1]) <= 0) || moves[0])[0];
 }
-// A move, chosen as Echo does on the site (maybeEngineMove in app.js).
-async function botMove(g, elo) {
+// A move. pick: how Echo chooses on the site (pickEchoMove, see maybeEngineMove in app.js), or as MODEL has it (the player).
+async function botMove(g, elo, pick) {
   const san = bookMove(g.sans, elo), m = san && parseSan(g.pos, san);
   if (m) return makeUci(m);
   const fen = makeFen(g.pos.toSetup()), finish = S.finishMode(g.pos, elo);
@@ -32,14 +34,14 @@ async function botMove(g, elo) {
   g.look = g.look || await engine.search(fen, LOOK);
   if (finish === 'finish') return g.look.bestmove;
   const all = () => [...g.pos.allDests()].flatMap(([from, to]) => [...to].map(t => makeUci({ from, to: t, promotion: g.pos.board.get(from).role === 'pawn' && (t >> 3 === 7 || t >> 3 === 0) ? 'queen' : undefined })));
-  return S.pickMove(g.look.lines, all(), elo, S.obviousMoves(g.pos, g.history), u => { const after = g.pos.clone(); after.play(normalizeMove(g.pos, parseUci(u))); return S.hanging(after, g.pos.turn) >= 2; }) || g.look.bestmove;
+  return pick(g.look.lines, all(), elo, S.obviousMoves(g.pos, g.history), u => { const after = g.pos.clone(); after.play(normalizeMove(g.pos, parseUci(u))); return S.hanging(after, g.pos.turn) >= 2; }) || g.look.bestmove;
 }
 async function playGame(strength, past, start) {
   const g = { pos: Chess.default(), sans: [], history: [] }, me = Math.random() < 0.5 ? 'white' : 'black', seen = {};
   let echo = past.length ? Math.round(S.aim(past) / 100) * 100 : start, rec = S.newRecord(start);
   for (let ply = 0; ; ply++) {
     const mine = g.pos.turn === me; g.look = null;
-    const uci = await botMove(g, mine ? strength : echo), move = normalizeMove(g.pos, parseUci(uci));
+    const uci = await botMove(g, mine ? strength : echo, mine ? S.pickMove : pickEchoMove), move = normalizeMove(g.pos, parseUci(uci));
     if (mine && ply >= 2 * S.SKIP_MOVES) {
       const look = g.look || await engine.search(makeFen(g.pos.toSetup()), LOOK);
       const ll = S.judgeMove(look.lines, uci, [...g.pos.allDests().values()].reduce((a, d) => a + d.size(), 0), S.obviousMoves(g.pos, g.history));

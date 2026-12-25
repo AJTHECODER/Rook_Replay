@@ -202,3 +202,25 @@ test.describe('losing the connection', () => {
     await expect(friend.locator('#status-text')).toHaveText('Your move');
   });
 });
+
+test('your own link opened before logging in waits for a friend again', async ({ page, friend, browser, baseURL }) => {
+  const { url, id, name } = await link(page);
+  // The same player on another browser, not logged in yet: they take the other seat and play a move.
+  await friend.goto(url);
+  await friend.locator('#b-join').click();
+  await expect(friend.locator('#name-bot')).toHaveText('You');
+  const white = (await (await friend.request.get('/api/online/' + id)).json()).you === 'white' ? friend : page;
+  expect((await white.request.post(`/api/online/${id}/move`, { data: { uci: 'e2e4', ver: 1, ply: 0 } })).ok()).toBe(true);
+  await post(friend, '/api/login', { username: name, password: PASSWORD });
+  await friend.reload();
+  await expect(friend.locator('#invite')).toBeVisible();
+  const g = await (await friend.request.get('/api/online/' + id)).json();
+  expect([g.status, g.moves.length, g.creator]).toEqual(['waiting', 0, true]);
+  // A real friend can use it.
+  const other = await browser.newContext({ baseURL, ignoreHTTPSErrors: true }), pal = await other.newPage();
+  await pal.goto(url);
+  await pal.locator('#b-join').click();
+  await expect(pal.locator('#name-bot')).toHaveText('You');
+  await expect(page.locator('#name-top')).toHaveText('Guest');
+  await other.close();
+});
