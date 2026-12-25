@@ -10,7 +10,7 @@ import { countUse } from './count-use.js';
 import { pgnLetters } from './pgn-letters.js';
 import { loadArt, makeFilm } from './film.js';
 import { filmToGif } from './film-gif.js';
-import { canMakeVideo, filmToVideo } from './film-video.js';
+import { canMakeVideo, canMake4K, filmToVideo } from './film-video.js';
 
 const $ = id => document.getElementById(id);
 
@@ -157,11 +157,15 @@ async function make(kind) {
   for (const id of ['make', 'make-video']) $(id).disabled = true;
   $('bar').hidden = $('stop').hidden = false; $('bar-i').style.width = '0';
   const work = { progress: p => { $('bar-i').style.width = Math.round(100 * p) + '%'; }, stopped: () => stop };
-  let blob = null;
+  let blob = null, note = '';
   try {
     const film = makeFilm(G, o, await loadArt(G.white + G.black), { endHold: kind === 'gif' ? 3000 : 1500 });
-    blob = kind === 'gif' ? await filmToGif(film, +$('size').value, work) : await filmToVideo(film, work);
-    if (blob) { finished(blob, kind, G, film); say(G.bad ? `Stopped at “${G.bad}”: I couldn’t read that move.` : '', !!G.bad); } else say('');
+    if (kind === 'gif') blob = await filmToGif(film, +$('size').value, work);
+    else {
+      const uhd = $('video-size').value === '4k', video = await filmToVideo(film, { ...work, uhd });
+      if (video) { blob = video.blob; note = uhd && !video.uhd ? 'This device could not make a 4K video, so this one is Full HD.' : ''; }
+    }
+    if (blob) { finished(blob, kind, G, film); say(G.bad ? `Stopped at “${G.bad}”: I couldn’t read that move.` : note, !!G.bad); } else say('');
   } catch (e) {
     console.warn(e);
     say(kind === 'gif' ? 'Something went wrong while making the GIF. A smaller size may work.' : 'This browser could not make the video. Try Chrome or Safari, or make a GIF instead.', true);
@@ -233,7 +237,8 @@ async function boot() {
   addEventListener('resize', () => { sizeStage(); drawStage(); });
   for (const e of ['cb-piece-set', 'cb-board-theme']) addEventListener(e, () => setTimeout(refresh));
   play(show.playing);
-  canMakeVideo().then(ok => { videoWorks = ok; $('make-video').disabled = !ok; $('no-video').hidden = ok; });
+  canMakeVideo().then(ok => { videoWorks = ok; $('make-video').disabled = !ok; $('no-video').hidden = ok; $('video-size').disabled = !ok; });
+  canMake4K().then(ok => { if (!ok) { $('uhd').disabled = true; $('uhd').textContent = '4K (not on this device)'; $('video-size').value = 'hd'; } });
   const q = new URLSearchParams(location.search);
   if (q.get('from') === 'review') {
     reviewed = readReviewed();

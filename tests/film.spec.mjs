@@ -32,6 +32,55 @@ test('a game becomes a video that plays, in both shapes', async ({ page }) => {
   }
 });
 
+// How many pictures the MP4 file holds, and how long it is: the number of sizes in its "stsz" list.
+const pictures = page => page.evaluate(async () => {
+  const b = new Uint8Array(await (await fetch(document.getElementById('dl').href)).arrayBuffer()), v = new DataView(b.buffer);
+  for (let i = 0; i < b.length - 16; i++) if (v.getUint32(i) === 0x7374737a) return v.getUint32(i + 12) / document.getElementById('video').duration;
+});
+
+test('a video has 60 pictures in every second, and can be 4K', async ({ page }) => {
+  await open(page);
+  await page.locator('.shape:has([value=post])').click();
+  await page.fill('#from', '16'); await page.locator('#from').blur();
+  await page.click('#make-video'); await finished(page);
+  await expect.poll(() => page.locator('#video').evaluate(v => v.duration)).toBeGreaterThan(2);
+  expect(Math.abs(await pictures(page) - 60)).toBeLessThan(1);
+  await page.click('#again');
+  await page.selectOption('#video-size', '4k');
+  await page.click('#make-video'); await finished(page);
+  await expect.poll(() => page.locator('#video').evaluate(v => [v.videoWidth, v.videoHeight])).toEqual([2160, 2700]);
+  await expect(page.locator('#msg')).toHaveText('');
+});
+
+test('a device that says it can make 4K, but can’t, makes Full HD and says so', async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = VideoEncoder.prototype.configure;
+    VideoEncoder.prototype.configure = function (c) { if (c.width > 1080) throw new Error('too big'); return real.call(this, c); };
+  });
+  await open(page);
+  await page.fill('#from', '16'); await page.locator('#from').blur();
+  await page.selectOption('#video-size', '4k');
+  await page.click('#make-video'); await finished(page);
+  await expect.poll(() => page.locator('#video').evaluate(v => v.videoWidth)).toBe(1080);
+  await expect(page.locator('#msg')).toContainText('this one is Full HD');
+});
+
+test('the evaluation bar stands left of the board and fills from White’s side', async ({ page }) => {
+  const fens = ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'];
+  await page.addInitScript(fens => localStorage.setItem('cb-gif-review', JSON.stringify({ v: 1, t: Date.now(), white: 'Anna', black: 'Ben', result: '', flip: false,
+    fens, last: ['e2e4'], labels: ['1. e4'], sans: ['e4'], cls: ['best'], evals: [{ w: 80, txt: '+3.8' }, { w: 80, txt: '+3.8' }] })), fens);
+  await page.goto('/gif?from=review');
+  await page.waitForFunction(() => window.__gifReady);
+  // How light the bar is at 10%, 40% and 90% of the board's height, from the top.
+  const bar = () => page.evaluate(() => {
+    const c = document.getElementById('stage'), x = c.getContext('2d'), k = c.width / 1080;
+    return [0.1, 0.4, 0.9].map(p => x.getImageData(Math.round(40 * k), Math.round((394 + 912 * p) * k), 1, 1).data[0] > 128);
+  });
+  await expect.poll(bar).toEqual([false, true, true]);
+  await page.locator('#flip').check();
+  await expect.poll(bar).toEqual([true, true, false]);
+});
+
 test('a game becomes a GIF, and its pictures add up to the right time', async ({ page }) => {
   await open(page);
   await page.selectOption('#size', '480');
@@ -47,7 +96,7 @@ test('a game becomes a GIF, and its pictures add up to the right time', async ({
   expect(gif.head).toBe('GIF89a');
   expect(gif.pictures).toBeGreaterThan(200);
   // 1.2 seconds for the start and each of the 31 moves; the last one ends with the result and a rest.
-  expect(Math.abs(gif.time / 100 - (1.2 * 31 + 0.45 + 0.7 + 3))).toBeLessThan(0.5);
+  expect(Math.abs(gif.time / 100 - (1.2 * 31 + 0.62 + 0.7 + 3))).toBeLessThan(0.5);
 });
 
 test('without a game there is an example, and making a file asks for a game', async ({ page }) => {

@@ -9,10 +9,11 @@ export const KEY_CLASSES = new Set(['brilliant', 'great', 'speculative', 'book',
 const BIG = new Set(['brilliant', 'great', 'miss', 'blunder']); // these moves stay on the screen longer
 
 // The two shapes, at 1080 pixels wide. Tall leaves the top, the bottom and the lower right free, where Shorts and
-// Reels put their own buttons and text.
+// Reels put their own buttons and text. The evaluation bar stands to the left of the board, which moves over a little to
+// make room for it (x: where the board starts without the bar, beside: with it).
 export const SHAPES = {
-  tall: { w: 1080, h: 1920, sq: 114, x: 84, caption: 140, top: 262, bar: 362, board: 408, low: 1346, sea: 1526, brand: 1486 },
-  post: { w: 1080, h: 1350, sq: 120, x: 60, caption: null, top: 20, bar: 122, board: 168, low: 1152, sea: 1262, brand: null },
+  tall: { w: 1080, h: 1920, sq: 114, x: 84, beside: 98, bar: { x: 32, w: 44 }, caption: 152, top: 278, board: 394, low: 1340, sea: 1526, brand: 1486 },
+  post: { w: 1080, h: 1350, sq: 120, x: 60, beside: 86, bar: { x: 22, w: 44 }, caption: null, top: 28, board: 144, low: 1140, sea: 1262, brand: null },
 };
 // Flat colours only: a GIF has 256 of them, and smooth shading turns into stripes.
 const LOOKS = {
@@ -97,15 +98,16 @@ function ending(G, f) {
 }
 
 // ---------------------------------------------------------------- the film
-const SLIDE = 270, SETTLE = 180;
-const smooth = t => t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2;
+const SLIDE = 380, SETTLE = 240;
+const smooth = t => t * t * (3 - 2 * t);
 const pop = t => t >= 1 ? 1 : 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2; // grows a little too big, then settles
 const clamp = t => Math.max(0, Math.min(1, t));
 
 // G: the game { frames, white, black, result }; o: { shape, night, flip, names, coords, last, smooth, labels, evalbar, speed, from, to }
 // (from and to are positions in the game, counted in half-moves). Times are in milliseconds.
 export function makeFilm(G, o, art, { endHold = 2200 } = {}) {
-  const S = SHAPES[o.shape] || SHAPES.tall, L = LOOKS[o.night ? 'night' : 'day'];
+  const base = SHAPES[o.shape] || SHAPES.tall, bar = o.evalbar && G.frames.some(f => f.ev);
+  const S = bar ? { ...base, x: base.beside } : base, L = LOOKS[o.night ? 'night' : 'day'];
   const frames = [], first = G.frames[0].pos.board;
   let t = 0;
   for (let i = o.from; i <= o.to; i++) {
@@ -172,10 +174,11 @@ export function makeFilm(G, o, art, { endHold = 2200 } = {}) {
     const f = frameAt(Math.max(0, Math.min(film.duration - 1, time))), dt = time - f.start;
     const slide = f.slide ? clamp(dt / f.slide) : 1, settle = f.settle ? clamp((dt - f.slide) / f.settle) : 1, landed = slide >= 1;
     const over = time >= f.endAt, board = landed ? f.pos.board : f.before.board;
-    const paint = (p, x, y, size = S.sq) => {
+    // A piece on its way stands between two pixels, so that it glides; in a GIF's small parts it stays on whole ones.
+    const paint = (p, x, y, size = S.sq, gliding = false) => {
       const px = Math.round(size * k); if (px < 2) return;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(sprite(p.color, p.role, px), Math.round(x * k), Math.round(y * k));
+      ctx.drawImage(sprite(p.color, p.role, px), gliding ? x * k : Math.round(x * k), gliding ? y * k : Math.round(y * k));
       ctx.setTransform(k, 0, 0, k, 0, 0);
     };
     const fillSquare = (s, color) => {
@@ -197,7 +200,7 @@ export function makeFilm(G, o, art, { endHold = 2200 } = {}) {
     }
     if (!landed) {
       const e = smooth(slide);
-      for (const m of [...f.info.moving].reverse()) { const a = xy(m.from), b = xy(m.to); paint(m.p, a.x + (b.x - a.x) * e, a.y + (b.y - a.y) * e); }
+      for (const m of [...f.info.moving].reverse()) { const a = xy(m.from), b = xy(m.to); paint(m.p, a.x + (b.x - a.x) * e, a.y + (b.y - a.y) * e, S.sq, !area); }
       if (f.info.drop) { const p = f.pos.board.get(f.info.to), at = xy(f.info.to), size = S.sq * smooth(slide); if (p) paint(p, at.x + (S.sq - size) / 2, at.y + (S.sq - size) / 2, size); }
     }
     if (landed && f.flag) flagOnBoard(ctx, S, f.flag, xy(f.info.to), f.settle ? pop(settle) : 1);
@@ -208,9 +211,9 @@ export function makeFilm(G, o, art, { endHold = 2200 } = {}) {
     const capRoom = S.caption === null ? 470 : 0;
     if (o.names) rows.forEach((color, i) => player(ctx, L, paint, { x: S.x - 10, y: i ? S.low : S.top, room: S.sq * 8 + 20 - (i && S.brand !== null ? 0 : i ? 330 : capRoom), color, name: G[color], lost: shown.lost[color === 'white' ? 'black' : 'white'], ahead: color === 'white' ? shown.ahead : -shown.ahead, won: over && f.end.winner === color }));
     caption(ctx, S, L, over ? { text: f.end.text, score: f.end.score } : { text: f.label || (time < f.stop ? 'Start' : ''), cls: landed && f.flag }, landed && !over ? settle : 1);
-    if (o.evalbar) {
+    if (bar) {
       const old = f.evBefore, now = f.ev || old;
-      if (now) evalBar(ctx, S, L, k, old && landed ? old.w + (now.w - old.w) * smooth(settle) : landed || !old ? now.w : old.w, landed ? now.txt : old ? old.txt : now.txt);
+      if (now) evalBar(ctx, S, L, k, o.flip, old && landed ? old.w + (now.w - old.w) * smooth(settle) : landed || !old ? now.w : old.w, landed ? now.txt : old ? old.txt : now.txt);
     }
     ctx.restore();
   };
@@ -327,15 +330,19 @@ function caption(ctx, S, L, c, grow) {
     if (grow >= 0.6) { ctx.fillStyle = '#24121a'; ctx.font = small; ctx.fillText(word, fx + 20, mid + 3); }
   }
 }
-// White's share of the position, from the left.
-function evalBar(ctx, S, L, k, white, txt) {
-  const x = S.x - 10, y = S.bar, w = S.sq * 8 + 20, h = 28, share = Math.max(0, Math.min(100, white));
+// White's share of the position. It fills the bar from White's side of the board: from the bottom, or from the top when
+// the board is turned. The score stands at the end of the side that is ahead, without + or -, as next to the site's boards.
+function evalBar(ctx, S, L, k, flip, white, txt) {
+  const { x, w } = S.bar, y = S.board - 10, h = S.sq * 8 + 20, share = Math.max(0, Math.min(100, white));
+  const top = flip ? share : 100 - share, cut = Math.round((y + h * top / 100) * k) / k; // the part above the line, and the line
   ctx.save(); round(ctx, x, y, w, h, 14); ctx.clip();
-  ctx.fillStyle = L.barDark; ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = L.barLight; ctx.fillRect(x, y, Math.round(w * share / 100 * k) / k, h);
+  ctx.fillStyle = flip ? L.barDark : L.barLight; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = flip ? L.barLight : L.barDark; ctx.fillRect(x, y, w, cut - y);
   ctx.restore();
   ctx.lineWidth = 3; ctx.strokeStyle = L.barDark === L.text ? L.text : '#c9b0aa'; round(ctx, x, y, w, h, 14); ctx.stroke();
   if (!txt) return;
-  const ahead = share >= 50; ctx.font = `800 23px ${BODY}`; ctx.textBaseline = 'middle'; ctx.textAlign = ahead ? 'left' : 'right';
-  ctx.fillStyle = ahead ? '#24121a' : '#f3e7da'; ctx.fillText(txt, ahead ? x + 14 : x + w - 14, y + h / 2 + 2);
+  const ahead = share >= 50, text = txt.replace(/^[+-]/, ''), font = size => `800 ${size}px ${BODY}`;
+  ctx.font = font(24); const wide = ctx.measureText(text).width, room = w - 8; if (wide > room) ctx.font = font(24 * room / wide);
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+  ctx.fillStyle = ahead ? '#24121a' : '#f3e7da'; ctx.fillText(text, x + w / 2, ahead === flip ? y + 24 : y + h - 22);
 }

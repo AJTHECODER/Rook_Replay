@@ -2,7 +2,7 @@
 import { GIFEncoder, quantize } from 'gifenc';
 import { CLASSES } from './review.js';
 
-const STEP = 30, SETTLE_STEP = 60; // milliseconds between two pictures while a piece slides, and just after
+const STEP = 20, SETTLE_STEP = 40; // milliseconds between two pictures while a piece slides (browsers show nothing faster), and just after
 
 // One palette for the whole GIF (so colours don't flicker). The most common colours, such as the squares, are kept
 // exactly; the rest of the palette is shared out between the soft edges of pieces and text.

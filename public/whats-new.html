@@ -361,7 +361,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/whats-new-hi.js?v=6f382bc483"},"ta":{"name":"தமிழ்","words":"/data/lang/whats-new-ta.js?v=c7dc7d0d77"},"de":{"name":"Deutsch","words":"/data/lang/whats-new-de.js?v=9de3db6273"},"it":{"name":"Italiano","words":"/data/lang/whats-new-it.js?v=881bf9af96"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/whats-new-hi.js?v=a9f2843a54"},"ta":{"name":"தமிழ்","words":"/data/lang/whats-new-ta.js?v=c6cffe55ea"},"de":{"name":"Deutsch","words":"/data/lang/whats-new-de.js?v=683c46c8a5"},"it":{"name":"Italiano","words":"/data/lang/whats-new-it.js?v=6f20160777"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -751,7 +751,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   });
   // Updates (src/whats-new.mjs): how many there are and until when the newest is new, and how many this browser has seen.
   // Someone who has only just arrived has nothing to catch up on. No pop-up: only a dot on Other and "New" in its list.
-  var news = window.cbNews = [55, 1799366400000], seen = null;
+  var news = window.cbNews = [56, 1799366400000], seen = null;
   try {
     seen = localStorage.getItem('cb-news'); seen = seen === null ? null : Math.min(+seen || 0, news[0]);
     if (seen === null && !localStorage.getItem('cb-first-puzzle')) seen = news[0];
@@ -981,7 +981,8 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 
 <main>
 <header><h1>What’s new</h1><p class="lead">Tap one to try it.</p></header>
-<details open><summary><h2>25 December</h2></summary><div class="list"><a href="/won-game?save"><span class="ic" aria-hidden="true">🛡</span><span class="tx"><b>Save the draw</b><span>Every day a position that looks lost. Can you escape with a draw?</span></span></a>
+<details open><summary><h2>25 December</h2></summary><div class="list"><a href="/gif"><span class="ic" aria-hidden="true">🎞</span><span class="tx"><b>Smoother videos</b><span>Pieces glide in videos and GIFs, the evaluation bar stands beside the board, and videos can be 4K.</span></span></a>
+<a href="/won-game?save"><span class="ic" aria-hidden="true">🛡</span><span class="tx"><b>Save the draw</b><span>Every day a position that looks lost. Can you escape with a draw?</span></span></a>
 <a href="/offline"><span class="ic" aria-hidden="true">📲</span><span class="tx"><b>Play without internet</b><span>Get your device ready, then play the bots and solve puzzles on a plane or a train.</span></span></a>
 <a href="/duel"><span class="ic" aria-hidden="true">⚔</span><span class="tx"><b>Puzzle duel</b><span>Send a friend a link: the same five puzzles, and the fastest one wins.</span></span></a>
 <a href="/board"><span class="ic" aria-hidden="true">🛠</span><span class="tx"><b>Fix my game</b><span>After a loss, go back to the move that lost the game and play on from there.</span></span></a>
