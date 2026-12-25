@@ -15,14 +15,14 @@ import { describeTactic } from './tactics.js';
 import { hangingMap, hanging, pieceValue, see } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
 import { loadFairy, loadSimpleVariantEngine } from './fairy-loader.js';
-import { weakParams, pickWeakMove, pickHumanMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
+import { weakParams, pickWeakMove, pickHumanMove, pickEchoMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
 import { BOTS, bookMove, pickStyled } from './bots.js';
 import { STORY, bossElo, easierBy, localStory, setLocalStory } from './story-data.js';
 import { boss } from './story-bosses.js';
 import { LEGENDS, LEVELS, BOOK_PLIES, legendBookMove, pickLegendMove, saveLegend } from './legends.js';
 import { legendPicture } from './legend-art.js';
 import { RUNGS, localLadder, setLocalLadder } from './ladder-data.js';
-import { SCAN, SKIP_MOVES, START_LEVELS, judgeMove, newRecord, addMove, averageLevel, validRecord, counts, estimate, aim, nextLevel, pickMove, loadGames, addLocalGame } from './elo-find.js';
+import { SCAN, SKIP_MOVES, START_LEVELS, judgeMove, newRecord, addMove, averageLevel, validRecord, counts, estimate, aim, nextLevel, loadGames, addLocalGame } from './elo-find.js';
 import { COURSE } from './school-core.js';
 import { loadCoach, syncCoachFromServer, coachSvg, coachLine, PERSONALITIES, STYLES } from './coach-avatar.js';
 import { audioContext } from './sound.js';
@@ -31,6 +31,7 @@ import { renameGame } from './rename-game.js';
 import { openWinCard } from './win-card.js';
 import { tooManyPieces } from './moves.js';
 import { newSaveKey } from './save-key.js';
+import { keepBoard, readBoard, watchTabs, otherGame, forgetOther, goOnWith } from './board-tabs.js';
 import { keepGame, dropGame, sending, countLadderWin, sendUnsaved } from './unsaved.js';
 import { boardKeys, squareName } from './board-keys.js';
 import { pgnLetters } from './pgn-letters.js';
@@ -136,7 +137,6 @@ const VARIANT_END = {
 };
 const VALUES = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
 const ROLE_ORDER = ['queen', 'rook', 'bishop', 'knight', 'pawn', 'king'];
-const STORE_KEY = 'chess960-vs-stockfish-v1';
 const SETTINGS_KEY = 'rook-replay-settings';
 const THEMES = BOARD_THEMES;
 const settings = { theme: 'islands', sound: true, autoFlip: false };
@@ -610,6 +610,7 @@ function stopEngines() { moveToken++; for (const k in engines) engines[k].cancel
 // ---------------------------------------------------------------- app state
 const $ = id => document.getElementById(id);
 const state = {
+  gid: newSaveKey(),
   variant: 'standard', posId: 518, startFen: STANDARD_FEN, moves: [], player: 'white',
   preset: 'e1200', variety: 'balanced', showEval: true, flipped: false,
   tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false,
@@ -635,21 +636,21 @@ const setLabel = (el, text) => { if (labels.get(el) !== text) { labels.set(el, t
 let me = null;           // logged-in user
 let meUnknown = true;    // not known yet: still loading, or the page was opened without internet, so it can't tell a player from a visitor
 
-function save() {
-  try {
-    const { variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, ratings } = state;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, ratings }));
-  } catch (e) { /* storage unavailable */ }
+// The game as it is kept in the browser (board-tabs.js). gid: which game it is, so two tabs can tell theirs apart.
+function boardGame() {
+  const { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, ratings } = state;
+  return { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, ratings };
 }
+const save = () => keepBoard(boardGame());
 function load() {
   try {
-    const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    const s = readBoard();
     if (!s || typeof s.startFen !== 'string') return false;
     const variant = VARIANTS[s.variant] ? s.variant : (s.posId === 518 ? 'standard' : 'chess960');
     if (tooManyPieces(positionFromFen(s.startFen, VARIANTS[variant].rules).board) && VARIANTS[variant].engine === 'sf') return false; // Stockfish can't start from it
     if (s.customOpening && s.customOpening.id) addCustomOpening(s.customOpening);
     Object.assign(state, {
-      variant, posId: s.posId, startFen: s.startFen, moves: Array.isArray(s.moves) ? s.moves : [],
+      gid: typeof s.gid === 'string' ? s.gid : newSaveKey(), variant, posId: s.posId, startFen: s.startFen, moves: Array.isArray(s.moves) ? s.moves : [],
       player: s.player === 'black' ? 'black' : 'white',
       preset: DIFFICULTY[s.preset] ? s.preset : OLD_PRESETS[s.preset] || (s.preset === 'max' ? 'max' : 'e1200'),
       variety: VARIETY[s.variety] ? s.variety : 'balanced',
@@ -703,10 +704,32 @@ function recompute() {
   derived = { ...r, outcome, book };
 }
 
+// Another tab played on in the game that is on this board too: show it as it is there. That tab asks for the bot's move,
+// so this one only does if it is looked at while the bot still has to move (kickIfWaiting).
+let followed = false;
+function followTab() {
+  if (review) return;
+  followed = true;
+  stopEngines(); thinking = false; gameNo++; coachPending = null; $('coach').hidden = true;
+  clearPremoves(); load(); recompute();
+  analysis = null; hintMove = null; clearSelection(); render();
+  if (derived.outcome || human() || derived.pos.turn === state.player) runAnalysis();
+}
+function kickIfWaiting() {
+  if (followed && !thinking && !human() && !derived.outcome && derived.pos.turn !== state.player && engineIsReady()) kick();
+}
+function offerOther() {
+  const g = otherGame(state.gid), el = $('other-game');
+  el.hidden = !g;
+  $('other-go').onclick = () => goOnWith(g, boardGame());
+  $('other-no').onclick = () => { forgetOther(g.gid, boardGame()); offerOther(); };
+}
+
 function clearSelection() { selected = null; selectedDrop = null; targets = new Map(); }
 // After any change of position: let the engine move if it's its turn, otherwise analyse.
 function kick() {
   if (review) return;
+  followed = false;
   if (!human() && !derived.outcome && derived.pos.turn !== state.player) maybeEngineMove().then(() => runAnalysis());
   else runAnalysis();
 }
@@ -931,8 +954,8 @@ async function maybeEngineMove() {
   } else if (finish === 'no-mate') {
     choice = nonMatingMove(derived.pos) || res.bestmove;
   } else if (state.find) {
-    // Echo: goes wrong like real people of its level (see elo-find.js).
-    choice = pickMove(res.lines, legalAll(), preset.elo, obviousMoves(derived.pos, derived.history), hangs) || res.bestmove;
+    // Echo: goes wrong like real people of its level (see weak-play.js).
+    choice = pickEchoMove(res.lines, legalAll(), preset.elo, obviousMoves(derived.pos, derived.history), hangs) || res.bestmove;
   } else if (bot && bot.style !== 'none' && !preset.weak && !preset.human) {
     // Bot personality: among the good moves, the one that suits its style.
     choice = pickStyled(res.lines, derived.pos, bot.style, derived.pos.turn, u => engineMove(derived.pos, u)) || res.bestmove;
@@ -1651,7 +1674,7 @@ function startGame(variant, id, color, opts = {}) {
   const tc = TIME_CONTROLS[opts.tc] ? opts.tc : 'none';
   const base = TIME_CONTROLS[tc].base;
   Object.assign(state, {
-    variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
+    gid: newSaveKey(), variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
     flag: null, resigned: null, opening: opts.opening || null, bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveKey: null, saveFailed: false, endedAs: null, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) && !opts.find || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, legend: LEGENDS[opts.legend] ? opts.legend : null, find: opts.find || null, evalUsed: false,
     showEval: opts.mode === 'human' ? state.showEval : false, // hidden at the start of every game against the bots
@@ -2125,7 +2148,7 @@ function openExplorer(g) {
   if (review) exitReview(true);
   stopEngines(); thinking = false;
   Object.assign(state, {
-    variant: g.variant, posId: g.variant === 'chess960' ? -1 : 518, startFen: g.startFen, moves: [], player: 'white', flipped: false,
+    gid: newSaveKey(), variant: g.variant, posId: g.variant === 'chess960' ? -1 : 518, startFen: g.startFen, moves: [], player: 'white', flipped: false,
     tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: true, savedId: null, saveKey: null, saveFailed: false, endedAs: null, mode: 'explore', customOpening: null,
     bf: null, odds: 'none', bot: null, ladder: null, school: false, story: null, legend: null, find: null,
     explore: { names: g.names, event: g.event || '', date: g.date || null, result: g.result || null, game: g.moves.slice(), notes: (g.notes || []).slice(), intro: g.intro || '', line: g.moves.slice(), idx: 0 },
@@ -3816,6 +3839,9 @@ function boot() {
     if (e.key === 'ArrowRight') reviewGo(review.idx + 1);
   });
   setInterval(tick, 200);
+  watchTabs(boardGame, followTab);
+  addEventListener('focus', kickIfWaiting);
+  offerOther();
   addEventListener('online', () => { if (meUnknown) setupUserBar(); else if (me) sendKept(); });
   render();
   setupUserBar();
@@ -3914,7 +3940,7 @@ function boot() {
     if (review) exitReview(true);
     stopEngines(); thinking = false;
     const vk = variant || (fen === STANDARD_FEN ? 'standard' : 'chess960');
-    Object.assign(state, { variant: vk, startFen: fen, moves: [], player, flipped: player === 'black',
+    Object.assign(state, { gid: newSaveKey(), variant: vk, startFen: fen, moves: [], player, flipped: player === 'black',
       tc: 'none', clock: null, flag: null, resigned: null, opening: null, bookMistakes: 0, saved: false, savedId: null, saveKey: null, saveFailed: false, endedAs: null, mode: 'engine' });
     analysis = null; hintMove = null; clearSelection();
     recompute(); render();

@@ -8300,6 +8300,7 @@ async function guestOnline(request, env, id, action) {
   if (cookie && res.ok) res.headers.append("set-cookie", cookie);
   return res;
 }
+var OWN_LINK = "status = 'active' AND ((white_id = ?1 AND black_id = ?2) OR (black_id = ?1 AND white_id = ?2))";
 async function adoptFriendGames(env, request, userId) {
   try {
     if (!getCookie(request, FRIEND_COOKIE)) return;
@@ -8307,6 +8308,11 @@ async function adoptFriendGames(env, request, userId) {
     await ensureChat(env);
     const guest = await friendGuest(request, env);
     if (!guest) return;
+    await env.DB.batch([
+      env.DB.prepare(`DELETE FROM online_chat WHERE game_id IN (SELECT id FROM online_games WHERE ${OWN_LINK})`).bind(guest.id, userId),
+      env.DB.prepare(`UPDATE online_games SET status = 'waiting', white_id = NULLIF(white_id, ?1), black_id = NULLIF(black_id, ?1), creator_id = ?2, moves = '', move_log = '',
+        white_ms = base_ms, black_ms = base_ms, turn_since = NULL, draw_offer = NULL, updated_at = ?3, ver = ver + 1 WHERE ${OWN_LINK}`).bind(guest.id, userId, now())
+    ]);
     const { results } = await env.DB.prepare("SELECT id, white_id FROM online_games WHERE (white_id = ?1 AND black_id != ?2) OR (black_id = ?1 AND white_id != ?2)").bind(guest.id, userId).all();
     for (const { id, white_id } of results) {
       const color = white_id === guest.id ? "white" : "black";

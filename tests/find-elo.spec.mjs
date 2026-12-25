@@ -1,6 +1,7 @@
 // Find my Elo (/find-my-elo): Echo follows your level, and the page shows the estimate and its range.
 import { test, expect, newAccount, asGuest, tap } from './helpers.mjs';
 import { GRID, judgeMove, newRecord, addMove, estimate, nextLevel, counts } from '../src/elo-find.js';
+import { loadSrc } from './load-src.mjs';
 
 const app = (page, f) => page.evaluate(f);
 const ready = page => expect.poll(() => app(page, () => window.__chessApp && window.__chessApp.engineReady), { timeout: 30_000 }).toBe(true);
@@ -36,6 +37,16 @@ test('Echo moves towards the estimate step by step, and very short games don’t
   expect(counts(at(played([0, 0]), 800), 'Resignation')).toBe(false);
   expect(counts(at(played([0, 0]), 800), 'Checkmate')).toBe(true);
   expect(played([0]).ll).toHaveLength(GRID.length);
+});
+
+test('Echo plays at its label: like the other bots below 2000, and better at every level', async () => {
+  const { pickEchoMove, pickHumanMove } = await loadSrc('weak-play.js'), legal = Array.from({ length: 30 }, (_, i) => 'a' + i);
+  // How often each picks one of the three best moves, with the same dice.
+  const good = (pick, elo) => { let x = 1, n = 0; const dice = () => (x = x * 48271 % 2147483647) / 2147483647; for (let i = 0; i < 4000; i++) if (['a0', 'a1', 'a2'].includes(pick(elo, dice))) n++; return n / 4000; };
+  const echo = elo => good((e, dice) => pickEchoMove(lines, legal, e, [], () => false, dice), elo), bot = elo => good((e, dice) => pickHumanMove(lines, legal, e, [], () => false, null, dice), elo);
+  for (const elo of [400, 1000, 1600, 1900]) expect(echo(elo)).toBeCloseTo(bot(elo), 2);
+  const all = [100, 700, 1300, 1900, 2800].map(echo);
+  expect(all).toEqual([...all].sort((a, b) => a - b));
 });
 
 test('a visitor picks a start, plays Echo, and gets no help', async ({ page }) => {

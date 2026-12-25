@@ -1,7 +1,7 @@
 # Find my Elo: how the numbers were made
 
 `src/elo-find.js` judges a player's moves with `MODEL`, and Echo, the bot on `/find-my-elo`, picks its own moves with the
-same numbers. These scripts fit and test them. The site doesn't need them to run.
+same numbers, aiming a bit higher. These scripts fit and test them. The site doesn't need them to run.
 
 1. `python3 games.py <two files of the dataset>` picks games by people of known rating from Lichess's open database
    (needs `pyarrow`).
@@ -32,8 +32,10 @@ What to keep in mind:
   (https://chessiro.com/chess-rating-converter). Below about 800 it is stretched on from there, so low numbers are the
   least certain.
 - The people in the test played other people with a clock. Nobody of known rating has played Echo yet.
-- Echo goes wrong a little more than people do from about 1000 up (see below), so the level it says it plays at is too high
-  there. The estimate of the player rests on their own moves and is not touched by that, but results count too.
+- A bot that draws its moves straight from `MODEL` loses more than people do from about 1000 up. So Echo aims higher than its label,
+  like the other bots (`pickEchoMove` in `src/weak-play.js`). Before 25 December 2026 it didn't, and its 1600 played about 1300.
+  The simulated games above are from then.
+- From 1900 up Echo is set by games against Stockfish's own limit (`sf:2200` in `bots.mjs`). Above 2200 it is not measured.
 
 # The other bots below 2000
 
