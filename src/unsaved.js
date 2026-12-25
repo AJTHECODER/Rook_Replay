@@ -1,24 +1,28 @@
 // Finished games against the bots, kept in the browser until the server has them: a game is put here before it is sent
 // and goes only when the answer has come. So a lost connection, or the next game, loses nothing. Each has its own key
 // (save-key.js), so the server keeps a game once however often it is sent.
+import { oneTab, post, withAge } from './waiting.js';
+
 const KEY = 'cb-unsaved-games';
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } };
-const write = list => { try { if (list.length) localStorage.setItem(KEY, JSON.stringify(list.slice(-20))); else localStorage.removeItem(KEY); } catch (e) {} };
+const write = list => { try { if (list.length) localStorage.setItem(KEY, JSON.stringify(list.slice(-200))); else localStorage.removeItem(KEY); } catch (e) {} };
 const owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } }; // whose browser this is (src/pwa-head.html)
-const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body });
 
 // g: { key, data: what /api/games gets, ladder: true for a win that counts for the bot ladder, win: its id once it is saved }.
 export function keepGame(g) {
   const list = read(), old = list.find(x => x.key === g.key);
   write([...list.filter(x => x !== old), { who: owner(), t: Date.now(), ...old, ...g }]);
 }
+// What /api/games gets, with how long ago the game ended.
+export const gameBody = (key, data) => withAge(JSON.parse(data), (read().find(x => x.key === key) || {}).t);
+export const unsavedCount = id => read().filter(g => !g.who || g.who === String(id)).length;
 export const dropGame = key => write(read().filter(x => x.key !== key));
 export const sending = new Set(); // the keys of games this page is sending now
 
 // Tells the server about a saved ladder win. Returns its answer; throws when there is none, and the win stays here.
 export async function countLadderWin(key, id) {
   keepGame({ key, win: id });
-  const r = await post('/api/ladder/win', JSON.stringify({ id }));
+  const r = await post('/api/ladder/win', { id });
   if (!r.ok && r.status !== 400 && r.status !== 404) throw new Error('ladder ' + r.status);
   const j = await r.json();
   dropGame(key);
@@ -28,7 +32,7 @@ export async function countLadderWin(key, id) {
 // Sends what is still here for the player who is logged in. me: their account; left out, the server is asked.
 // Returns the games that are saved now: [{ key, id, refused: the ladder didn't count it }].
 let busy = null;
-export const sendUnsaved = me => busy || (busy = send(me).catch(() => []).finally(() => { busy = null; }));
+export const sendUnsaved = me => busy || (busy = oneTab('cb-games', () => send(me)).catch(() => []).finally(() => { busy = null; }));
 async function send(me) {
   const done = [];
   if (!read().length) return done;
@@ -44,7 +48,7 @@ async function send(me) {
     if (!g.who && g.t && me.joined < g.t && !g.win) { dropGame(g.key); continue; } // played by a visitor: only an account made after it gets it
     try {
       if (!g.win) {
-        const r = await post('/api/games', g.data);
+        const r = await post('/api/games', gameBody(g.key, g.data));
         if (r.status === 400) { dropGame(g.key); continue; } // the server will never take this one
         if (!r.ok) continue;
         g.win = (await r.json()).id;

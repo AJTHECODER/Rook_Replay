@@ -117,17 +117,24 @@ async function update({ old, online }) {
   const caches = {
     keys: async () => [...store.keys()],
     delete: async k => store.delete(k),
-    open: async k => { if (!store.has(k)) store.set(k, new Set()); return { addAll: async l => { if (!online) throw new TypeError('no internet'); l.forEach(x => store.get(k).add(x)); } }; },
+    open: async k => {
+      if (!store.has(k)) store.set(k, new Set());
+      return { // none of the old files is the same in the new version, so all of them have to be fetched
+        match: async () => undefined, keys: async () => [], put: async path => { store.get(k).add(path); },
+        add: async r => { if (!online) throw new TypeError('no internet'); store.get(k).add(r.path); },
+      };
+    },
   };
   const self = { addEventListener: (name, fn) => { on[name] = fn; }, skipWaiting: async () => {}, clients: { claim: async () => {} } };
-  vm.runInNewContext(readFileSync(new URL('../src/sw.js', import.meta.url), 'utf8').replace('__VERSION__', 'new'), { self, caches, URL, fetch });
+  const Request = class { constructor(path) { this.path = path; } };
+  vm.runInNewContext(readFileSync(new URL('../src/sw.js', import.meta.url), 'utf8').replace('__VERSION__', 'new').replace('__FILES__', '{}'), { self, caches, URL, fetch, Request, Response });
   const run = name => { let p; on[name]({ waitUntil: x => { p = x; } }); return p; };
   const used = await run('install').then(() => true, () => false); // the browser drops a version that can't be installed
   if (used) await run('activate');
-  return { used, kept: [...store.keys()] };
+  return { used, kept: [...store.keys()], engine: [...store.values()].some(files => files.has('/engine/stockfish-19-lite-single.wasm')) };
 }
 test('an update on bad internet leaves the installed app its offline engine', async () => {
-  expect(await update({ old: true, online: false })).toEqual({ used: false, kept: ['rr-assets-old'] });
-  expect(await update({ old: true, online: true })).toEqual({ used: true, kept: ['rr-assets-new'] });
+  expect(await update({ old: true, online: false })).toEqual({ used: false, kept: ['rr-assets-old'], engine: false });
+  expect(await update({ old: true, online: true })).toEqual({ used: true, kept: ['rr-assets-new'], engine: true });
   expect((await update({ old: false, online: false })).used, 'the first visit').toBe(true);
 });

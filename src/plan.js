@@ -1,12 +1,38 @@
+import { addWaiting, ask, post } from './waiting.js';
+
 // Free and Pro (see /pro). Account limits are counted by the server; guests' smaller limits are kept in this browser.
 export const GUEST_LIMITS = { puzzle: 3, rush: 3, survival: 3 };
 const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10); // India time, like the server
 
+// The plan and today's use, as last heard from the server: without internet the daily limits stay what they are, or going
+// offline would be a way round them. What is used in the meantime is told to the server later (src/waiting.js).
+const PLAN_KEY = 'cb-plan', owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
+function lastPlan() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PLAN_KEY) || 'null');
+    if (!p || !p.limits || p.who !== owner()) return null;
+    return { ...p, pro: p.pro && !(p.pro_until && p.pro_until < Date.now()), used: p.day === today() ? p.used : {}, remembered: true };
+  } catch (e) { return null; }
+}
+function rememberPlan(p) { try { localStorage.setItem(PLAN_KEY, JSON.stringify({ who: owner(), day: today(), pro: p.pro, pro_until: p.pro_until, limits: p.limits, used: p.used, refs: p.refs })); } catch (e) {} }
+function useOffline(kind, ref, look) {
+  const p = lastPlan();
+  if (!p || p.pro || !p.limits[kind]) return { ok: true };
+  const refs = p.day === today() && p.refs || [], used = p.used[kind] || 0, limit = p.limits[kind], mark = kind + ':' + ref;
+  if (refs.includes(mark)) return { ok: true, used, limit };
+  if (used >= limit) return { ok: false, used, limit };
+  if (look) return { ok: true, used, limit };
+  rememberPlan({ ...p, used: { ...p.used, [kind]: used + 1 }, refs: [...refs, mark] });
+  if (kind !== 'puzzle') addWaiting(owner(), { id: newId(), url: '/api/quota', body: { kind, ref: String(ref) }, t: Date.now() }); // a puzzle's result says it by itself
+  return { ok: true, used: used + 1, limit };
+}
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
 let planP = null;
 export function loadPlan() {
-  if (!planP) planP = fetch('/api/plan', { credentials: 'same-origin' })
-    .then(r => r.status === 401 ? { guest: true, pro: false } : r.ok ? r.json() : { pro: false, error: true })
-    .catch(() => ({ pro: false, error: true }));
+  if (!planP) planP = ask('/api/plan')
+    .then(r => r.status === 401 ? { guest: true, pro: false } : r.ok ? r.json().then(p => { rememberPlan(p); return p; }) : { pro: false, error: true })
+    .catch(() => { planP = null; return lastPlan() || { pro: false, error: true }; }); // asked again next time
   return planP;
 }
 export async function isPro() { return !!(await loadPlan()).pro; }
@@ -33,12 +59,12 @@ export async function useQuota(kind, ref, look = false) {
   if (p.pro) return { ok: true, pro: true };
   if (p.guest) return guestUse(kind, ref, look);
   try {
-    const r = await fetch('/api/quota', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind, ref: String(ref), look }) });
+    const r = await post('/api/quota', { kind, ref: String(ref), look });
     const j = await r.json().catch(() => ({}));
-    if (r.ok) { if (p.used) p.used[kind] = j.used; return { ok: true, ...j }; }
+    if (r.ok) { if (p.used && j.used != null) { p.used[kind] = j.used; rememberPlan(p); } return { ok: true, ...j }; }
     if (r.status === 402) return { ok: false, used: j.used, limit: j.max };
     return { ok: true }; // some other problem: don't block the player
-  } catch (e) { return { ok: true }; }
+  } catch (e) { return useOffline(kind, ref, look); }
 }
 
 const WHAT = {

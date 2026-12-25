@@ -37,7 +37,7 @@ import { tooManyPieces } from './moves.js';
 import { newSaveKey } from './save-key.js';
 import { offeredBefore } from './brilliant-count.js';
 import { keepBoard, readBoard, watchTabs, otherGame, forgetOther, goOnWith, keepForLater } from './board-tabs.js';
-import { keepGame, dropGame, sending, countLadderWin, sendUnsaved } from './unsaved.js';
+import { keepGame, dropGame, gameBody, sending, countLadderWin, sendUnsaved } from './unsaved.js';
 import { turningPoint } from './fix-game.js';
 import { boardKeys, spoken, squareName } from './board-keys.js';
 import { pgnLetters } from './pgn-letters.js';
@@ -1833,15 +1833,17 @@ function undo() {
   thinking = false;
   // Going on after a loss or a draw: if it ends better now, that is saved as a game of its own (not rated, a move was taken back).
   // After a win that is saved, nothing more of this game is.
-  const counted = !!(me && derived.outcome && !human() && state.saveKey && !state.saveFailed); // the moves up to here are in a saved game
+  // A loss or a draw that waits for the internet counts like a saved one: it stays, or taking a move back without internet would undo it.
+  const waits = state.saveFailed && !!derived.outcome && derived.outcome.winner !== state.player, failedWin = state.saveFailed && !waits;
+  const counted = !!(derived.outcome && !human() && state.saveKey && (waits || me && !failedWin)); // the moves up to here are in a saved game
   if (derived.outcome && !human()) {
     const won = derived.outcome.winner === state.player;
     $('flash').hidden = true;
-    if (won && !state.saveFailed) state.endedAs = 'win';
-    else if (state.saveFailed || state.endedAs !== 'win') {
+    if (won && !failedWin) state.endedAs = 'win';
+    else if (failedWin || state.endedAs !== 'win') {
       endNo++;
-      if (state.saveFailed && state.saveKey) dropGame(state.saveKey);
-      state.endedAs = state.saveFailed ? null : derived.outcome.winner ? 'loss' : 'draw';
+      if (failedWin && state.saveKey) dropGame(state.saveKey);
+      state.endedAs = failedWin ? null : derived.outcome.winner ? 'loss' : 'draw';
       state.saved = state.saveFailed = false; state.savedId = null;
       if (!won) state.saveKey = null; // a win that may have reached the server after all keeps its key, so it can't count twice
       if (state.bf && !won) state.bf.recorded = false;
@@ -2125,18 +2127,19 @@ function guestMode() {
   const l = document.getElementById('nv-login'); if (l) l.hidden = false;
 }
 async function saveGameToServer() {
-  const o = derived.outcome, no = gameNo, end = endNo, here = () => gameNo === no && endNo === end;
+  const o = derived.outcome, won = o.winner === state.player, no = gameNo, end = endNo, here = () => gameNo === no && endNo === end;
   if (!state.saveKey) { state.saveKey = newSaveKey(); save(); }
   const key = state.saveKey, ladder = !!ladderCleanWin();
   // Not saved: say so and offer another try. The game is kept (unsaved.js) and tried again when the page opens.
   const failed = why => {
     sending.delete(key);
-    if (gameNo === no && !derived.outcome) { // taken back meanwhile: the next ending is saved
+    if (gameNo === no && !derived.outcome && won) { // taken back meanwhile: the next ending is saved
       dropGame(key); state.saved = state.saveFailed = false; state.endedAs = null; state.resumedAt = 0; save();
       flash(`Your last game was not saved. ${why}`, false, 6000); return;
     }
     if (!here()) { flash(`Your last game is not saved yet. ${why}`, false, 6000); return; }
     state.saveFailed = true; save(); render();
+    if (!navigator.onLine) { flash('No internet: this game is kept on this device and saved when you’re back online.', false, 6000); return; }
     flash(`This game is not saved yet. ${why} <button id="save-again" style="margin-left:6px">Try again</button>`, true, 20000);
     $('save-again').onclick = () => { $('flash').hidden = true; if (here() && derived.outcome) saveGameToServer(); };
   };
@@ -2161,8 +2164,8 @@ async function saveGameToServer() {
   }
   if (!me) { sending.delete(key); countUse('guest-game'); if (state.find) return; if (state.school) render(); flash('Nice game! Make a free account to save your games and get a rating.'); return; }
   try {
-    const data = JSON.stringify(body);
-    keepGame({ key, data, who: String(me.id) });
+    keepGame({ key, data: JSON.stringify(body), who: String(me.id) });
+    const data = JSON.stringify(gameBody(key, JSON.stringify(body)));
     const r = await fetch('/api/games', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: data, keepalive: data.length < 60000 }); // keepalive: also when the page is closed right after the last move (browsers allow it up to 64 KB)
     if (r.ok) {
       const j = await r.json().catch(() => ({}));
@@ -4097,7 +4100,7 @@ function boot() {
   watchTabs(boardGame, followTab);
   addEventListener('focus', kickIfWaiting);
   offerOther();
-  addEventListener('online', () => { if (meUnknown) setupUserBar(); else if (me) sendKept(); });
+  for (const back of ['online', 'cb-back-online']) addEventListener(back, () => { if (meUnknown) setupUserBar(); else if (me) sendKept(); });
   render();
   setupUserBar();
   // A coach saved on another device: use it here too.
