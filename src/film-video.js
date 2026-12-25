@@ -43,13 +43,15 @@ const answer = encoder => new Promise(r => { const t = setTimeout(done, 500); fu
 
 // The times of the video's pictures, and whether something changed since the one before.
 function schedule(film, fps) {
-  const total = Math.round(film.duration * fps / 1000), moves = film.frames.map(f => [f.start, f.start + f.slide + f.settle]), out = [];
-  let m = 0, wasMoving = true, over = false;
+  const total = Math.round(film.duration * fps / 1000), moves = film.frames.map(f => [f.start, f.start + f.slide + f.settle, f.start + f.slide]), out = [];
+  let m = 0, wasMoving = true, over = false, landed = -1;
   for (let n = 0; n < total; n++) {
     const t = n * 1000 / fps;
     while (m + 1 < moves.length && moves[m + 1][0] <= t) m++;
     const moving = t < moves[m][1], ended = t >= film.frames[film.frames.length - 1].endAt;
-    out.push({ t, changed: moving || wasMoving || ended !== over });
+    // A piece on its way can leave tiny specks behind: the picture in which it lands is written whole, which wipes them out.
+    const lands = t >= moves[m][2] && landed < m; if (lands) landed = m;
+    out.push({ t, whole: lands, changed: moving || wasMoving || ended !== over });
     wasMoving = moving; over = ended;
   }
   return out;
@@ -73,7 +75,7 @@ async function encode(film, config, progress, stopped) {
       const p = pictures[i];
       if (p.changed) film.draw(ctx, p.t);
       const picture = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
-      const key = i - lastKey >= fps * 2; if (key) lastKey = i;
+      const key = p.whole || i - lastKey >= fps * 2; if (key) lastKey = i;
       try { encoder.encode(picture, { keyFrame: key }); } finally { picture.close(); }
       // Let the encoder keep up, so that a long game doesn't fill the phone's memory.
       do {
