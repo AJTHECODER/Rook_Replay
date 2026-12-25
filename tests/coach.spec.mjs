@@ -1,4 +1,4 @@
-// Games with a coach rate each of your moves, on the board, in the coach's words and in the move list.
+// Games with a coach rate your moves and the coach's, on the board, in the coach's words and in the move list.
 import { devices } from '@playwright/test';
 import { test, expect, tap, square, asGuest } from './helpers.mjs';
 
@@ -32,6 +32,45 @@ test('your own coach rates each move, and a take-back removes the rating', async
   expect(await ratings(page)).toEqual({});
 });
 
+// The square the last move went to.
+const lastTo = page => page.evaluate(() => window.__chessApp.state.moves.at(-1).slice(2, 4));
+
+test('the coach’s own moves are rated too', async ({ page }) => {
+  await coachGame(page);
+  await tap(page, 'e2', 'e4');
+  await expect.poll(() => moves(page), { timeout: 30_000 }).toBe(2);
+  await expect(page.locator('#ct-rate-bot')).toContainText(LABELS, { timeout: 30_000 });
+  await expect(page.locator('#ct-rate-bot')).toContainText('Coach');
+  await expect(page.locator('#ct-rate')).toContainText('e4 · Book');
+  await expect(square(page, await lastTo(page)).locator('.sq-rate')).toHaveCount(1);
+  await expect(page.locator('#moves .mv .badge')).toHaveCount(2);
+  await page.reload();
+  await expect(page.locator('#ct-rate-bot'), 'and after a reload').toContainText(LABELS);
+});
+
+test('when the coach starts, its first move is rated, and a take-back at once leaves nothing behind', async ({ page }) => {
+  await coachGame(page);
+  await page.goto('/board?coach=black');
+  await ready(page);
+  await expect(page.locator('#ct-rate-bot')).toContainText('Book', { timeout: 30_000 });
+  await expect(page.locator('#ct-rate')).toBeHidden();
+  await tap(page, 'e7', 'e5');
+  await expect.poll(() => moves(page), { timeout: 30_000 }).toBe(3);
+  await page.locator('#undo').click();
+  await page.waitForTimeout(1500); // longer than the coach looks at a move
+  expect(Object.keys(await ratings(page))).toEqual(['0']);
+});
+
+test('no rating is lost when you answer straight away', async ({ page }) => {
+  await coachGame(page, { warn: false });
+  await page.evaluate(() => { window.__chessApp.state.think = 'instant'; });
+  for (const [i, [from, to]] of [['a2', 'a3'], ['h2', 'h3'], ['a3', 'a4'], ['h3', 'h4']].entries()) {
+    await tap(page, from, to);
+    await page.waitForFunction(n => window.__chessApp.state.moves.length === n, 2 * i + 2, { polling: 20, timeout: 30_000 });
+  }
+  await expect.poll(async () => Object.keys(await ratings(page)).length, { timeout: 30_000 }).toBe(8);
+});
+
 test('the ratings can be turned off on the coach page', async ({ page }) => {
   await coachGame(page);
   await page.goto('/coach');
@@ -41,8 +80,10 @@ test('the ratings can be turned off on the coach page', async ({ page }) => {
   await ready(page);
   await tap(page, 'e2', 'e4');
   await expect.poll(() => moves(page), { timeout: 30_000 }).toBe(2);
-  await expect(page.locator('#ct-rate')).toBeHidden();
+  await page.waitForTimeout(1500); // longer than the coach looks at a move
+  await expect(page.locator('#ct-rates')).toBeHidden();
   await expect(page.locator('.sq-rate')).toHaveCount(0);
+  expect(await ratings(page)).toEqual({});
 });
 
 // The 🎓 Coach button switched on, from a position with White to move.
@@ -74,18 +115,38 @@ for (const [name, to, label] of [['checkmate', 'c8', 'best'], ['stalemate', 'c7'
   await expect.poll(async () => ((await ratings(page))[0] || {}).cls, { timeout: 30_000 }).toBe(label);
 });
 
+test('with the Coach button, the bot’s moves are rated too', async ({ page }) => {
+  await coachButton(page, 'k7/8/1K6/8/8/8/2Q5/8 w - - 0 1');
+  await tap(page, 'c2', 'd2'); // leaves Black one move
+  await expect(page.locator('#coach')).toContainText('Opponent', { timeout: 30_000 });
+  await expect(page.locator('#coach')).toContainText('Kb8 · Forced');
+  await expect(square(page, 'b8').locator('.sq-rate')).toHaveAttribute('title', 'Forced');
+});
+
+test('a checkmate by the bot is rated “best”', async ({ page }) => {
+  await coachButton(page, 'rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2');
+  await page.evaluate(() => { window.__chessApp.state.preset = 'max'; });
+  await tap(page, 'g2', 'g4');
+  await page.locator('#coach-go').click({ timeout: 30_000 });
+  await expect.poll(async () => ((await ratings(page))[1] || {}).cls, { timeout: 30_000 }).toBe('best');
+});
+
 test.describe('on a phone', () => {
   const { viewport, userAgent, deviceScaleFactor } = devices['iPhone 15'];
   test.use({ viewport, userAgent, deviceScaleFactor });
-  test('the rating fits next to a long coach name', async ({ page }) => {
+  test('both ratings fit on one line, under a long coach name', async ({ page }) => {
     await coachGame(page);
     await page.evaluate(() => { const c = JSON.parse(localStorage.getItem('cb-coach')); c.name = 'Grandmaster Rookwell'; localStorage.setItem('cb-coach', JSON.stringify(c)); });
     await page.goto('/board?coach=white');
     await ready(page);
     await tap(page, 'g1', 'h3');
     await expect(page.locator('#ct-rate')).toContainText(LABELS, { timeout: 30_000 });
-    const box = await page.locator('#ct-rate').boundingBox(), link = await page.locator('.ct-name a').boundingBox();
-    expect(box.x + box.width).toBeLessThanOrEqual(link.x + 1);
+    await expect(page.locator('#ct-rate-bot')).toContainText(LABELS, { timeout: 30_000 });
+    // The longest label for both still fits on one line, so the board stays where it is.
+    for (const id of ['#ct-rate', '#ct-rate-bot']) await page.locator(id).evaluate(el => { el.lastChild.textContent = 'Speculative'; });
+    const box = await page.locator('#ct-rate').boundingBox(), its = await page.locator('#ct-rate-bot').boundingBox(), link = await page.locator('.ct-name a').boundingBox();
+    expect(its.y).toBe(box.y);
+    expect(its.x + its.width).toBeLessThanOrEqual(viewport.width);
     expect(link.x + link.width).toBeLessThanOrEqual(viewport.width);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
   });
