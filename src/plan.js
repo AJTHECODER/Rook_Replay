@@ -14,7 +14,8 @@ export function lastPlan() {
     return { ...p, pro: p.pro && !(p.pro_until && p.pro_until < Date.now()), used: p.day === today() ? p.used : {}, remembered: true };
   } catch (e) { return null; }
 }
-function rememberPlan(p) { try { localStorage.setItem(PLAN_KEY, JSON.stringify({ who: owner(), day: today(), pro: p.pro, pro_until: p.pro_until, limits: p.limits, used: p.used, refs: p.refs })); } catch (e) {} }
+// who: from the server's answer, which can come before the page has set cb-owner (the first page after signing up).
+function rememberPlan(p) { try { localStorage.setItem(PLAN_KEY, JSON.stringify({ who: p.who ? String(p.who) : owner(), day: today(), pro: p.pro, pro_until: p.pro_until, limits: p.limits, used: p.used, refs: p.refs })); } catch (e) {} }
 function useOffline(kind, ref, look) {
   const p = lastPlan();
   if (!p || p.pro || !p.limits[kind]) return { ok: true };

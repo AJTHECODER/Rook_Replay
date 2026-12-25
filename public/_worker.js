@@ -9290,7 +9290,7 @@ async function planInfo(env, user) {
   const { results } = await env.DB.prepare("SELECT kind, COUNT(*) AS n FROM usage WHERE user_id = ? AND day = ? GROUP BY kind").bind(user.id, dayKey()).all();
   const used = Object.fromEntries(Object.keys(FREE_LIMITS).map((k) => [k, 0]));
   for (const r of results) used[r.kind] = r.n;
-  return json({ ...plan, limits: FREE_LIMITS, repertoireLines: FREE_REPERTOIRE_LINES, used, payments: paymentsOn(env) ? { month: PRO_PLANS.month.amount, year: PRO_PLANS.year.amount } : null });
+  return json({ ...plan, who: user.id, limits: FREE_LIMITS, repertoireLines: FREE_REPERTOIRE_LINES, used, payments: paymentsOn(env) ? { month: PRO_PLANS.month.amount, year: PRO_PLANS.year.amount } : null });
 }
 var usedAt = (late) => endedAt(late) || now();
 async function quotaApi(request, env, user) {
