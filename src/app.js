@@ -1472,7 +1472,7 @@ const botThink = () => { const b = currentBot(); return b && b.think ? b.think :
 // ---- the choice of opponent in "New game"
 // A game that belongs to a page of its own (story mode, the ladder, the school, find my Elo): the same opponent again is a choice too.
 const OWN = 'same';
-const ownGame = () => (human() ? null : STORY[state.story] ? 'Story mode' : Number.isInteger(state.ladder) ? 'Bot ladder' : state.school && BOTS[state.bot] ? 'Chess school' : state.find ? 'Find my Elo' : null);
+const ownGame = () => (human() ? null : STORY[state.story] ? 'Story mode' : Number.isInteger(state.ladder) ? 'Bot ladder' : state.school && BOTS[state.bot] ? 'Training map' : state.find ? 'Find my Elo' : null);
 const pickedLegend = () => { const id = $('bot').value.replace('legend:', ''); return $('mode').value === 'engine' && $('bot').value === 'legend:' + id && LEGENDS[id] ? id : null; };
 const pickedOwn = () => ($('mode').value === 'engine' && $('bot').value === OWN ? ownGame() : null);
 const opponentNow = () => (ownGame() ? OWN : legendOn() ? 'legend:' + legendOn() : state.bot && (BOTS[state.bot] || state.bot === 'coach') ? state.bot : '');
@@ -2992,11 +2992,11 @@ const savingNow = () => (state.saveFailed ? 'It is not saved yet: this device ke
 // The same note for a game that belongs to the chess school (/school): beat the land's bot, without hints.
 function renderSchoolNote(el) {
   const name = escHtml(BOTS[state.bot].name), o = derived.outcome, won = o && o.winner === state.player, back = t => `<a href="/school">${t}</a>`;
-  const html = !o ? `🏫 <b>Chess school:</b> beat ${name}. Taking moves back is fine, but hints are not. ${back('Map')}`
-    : won && state.hintsUsed ? `🏫 You won, but with hints, so it doesn’t count for the school. <a href="/board?school=${1 + COURSE.findIndex(k => k.bot === state.bot)}">Play again →</a> ${back('Map')}`
+  const html = !o ? `🏫 <b>Training map:</b> beat ${name}. Taking moves back is fine, but hints are not. ${back('Map')}`
+    : won && state.hintsUsed ? `🏫 You won, but with hints, so it doesn’t count on the training map. <a href="/board?school=${1 + COURSE.findIndex(k => k.bot === state.bot)}">Play again →</a> ${back('Map')}`
     : won && !me && !meUnknown ? `🎉 <b>You beat ${name}!</b> <a href="/login?signup=1&next=/school">Make a free account</a> to save your wins. ${back('Map')}`
     : won && !state.savedId ? `🏫 <b>You won!</b> ${savingNow()}`
-    : won ? `🎉 <b>You beat ${name}!</b> ${back('Back to the chess school →')}`
+    : won ? `🎉 <b>You beat ${name}!</b> ${back('Back to the training map →')}`
     : `🏫 ${o.winner ? 'Not this time.' : 'A draw. You need a win for this stop.'} <a href="/board?school=${1 + COURSE.findIndex(k => k.bot === state.bot)}">Play again →</a> ${back('Map')}`;
   el.classList.toggle('win', !!won && !state.hintsUsed);
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }

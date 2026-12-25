@@ -113,7 +113,7 @@ if (next) {
     [/^\/(stats|report|profile|achievements|year)/, 'You need a free account to save your games and see how you are doing.'],
     [/^\/database/, 'You need a free account to search the big game database.'],
     [/^\/gif/, 'You need a free account to make GIFs of your own games.'],
-    [/^\/school/, 'A free account saves your place in School.'],
+    [/^\/school/, 'A free account saves your place in Training.'],
     [/^\/pro/, 'A free account gives you more puzzles and game reviews.'],
   ];
   $('why').textContent = (WHY.find(([re]) => re.test(next)) || [, 'You need a free account to open that page.'])[1];

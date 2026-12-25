@@ -115,9 +115,11 @@ test('the link is on your own profile around New Year, and nowhere in spring', a
   await page.clock.setFixedTime(new Date(YEAR + 1, 0, 5));
   await page.goto('/profile');
   await expect(link).toHaveText(`🎆 Your ${YEAR} in chess`);
+  await page.waitForLoadState('networkidle'); // in Safari, leaving while the page still loads counts as a problem
   await link.click();
   await expect(page).toHaveURL('/year');
   await expect(heading(page)).toHaveText(`See you in ${YEAR + 1}`);
+  await page.waitForLoadState('networkidle');
   await page.clock.setFixedTime(new Date(YEAR + 1, 3, 5));
   await page.goto('/profile');
   await expect(page.locator('#pf-name')).toContainText(name);
