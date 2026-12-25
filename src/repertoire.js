@@ -222,8 +222,8 @@ function renderHits() {
     const pos = Chess.default(), moves = [];
     for (const s of line.split(' ')) { const m = parseSan(pos, s); if (!m) break; moves.push(makeUci(m)); pos.play(m); }
     const e = addLine(moves, name);
-    showErr(e); if (!e) { setStatus('good', `Added: ${name}`); B.moves = moves; render(); }
-    renderSide();
+    showErr(e); if (!e) { B.moves = moves; render(); }
+    renderSide(); if (!e) setStatus('good', `Added: ${name}`);
   };
 }
 
@@ -305,7 +305,7 @@ async function boot() {
   $('b-clear').onclick = () => { B.moves = []; render(); };
   $('b-save').onclick = () => {
     const e = addLine(B.moves);
-    showErr(e); if (!e) setStatus('good', 'Line saved to your repertoire.'); renderSide(); };
+    showErr(e); renderSide(); if (!e) setStatus('good', 'Line saved to your repertoire.'); };
   $('b-train').onclick = () => startDrill(false);
   $('b-all').onclick = () => startDrill(true);
   $('b-hint').onclick = () => { if (!D) return; const want = normalizeMove(D.pos, parseUci(D.answer)); D.wrong = Math.max(D.wrong, 1); hintSq = want.from; setStatus('neutral', `Your repertoire move: ${makeSan(D.pos, want)}`); render(); };

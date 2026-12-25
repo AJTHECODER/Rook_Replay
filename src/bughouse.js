@@ -198,6 +198,7 @@ function finish(winnerTeam, reason) {
   G.selected = null; G.drop = null; G.targets = new Map();
   keepGame();
   render();
+  if ($('b-status').getBoundingClientRect().top < 56 || $('b-status').getBoundingClientRect().bottom > innerHeight) $('b-status').scrollIntoView({ block: 'center', behavior: 'smooth' }); // on a phone the result is far above the boards
   saveToStats();
 }
 // Bughouse results go into your stats (board A moves are stored as the game record).
@@ -446,7 +447,9 @@ function render() {
   drawBoard(0); drawBoard(1);
   $('b-review').hidden = !G.over || !G.timeline.length;
   let st;
-  if (engine.failed) st = window.crossOriginIsolated === false ? 'Bughouse can’t start in this browser window. A browser add-on may be blocking it: try a private window, or switch your add-ons off for this site.' : 'Could not load the engine. Please refresh the page.';
+  if (G.shown && cannot) st = cannot;
+  else if (G.shown) st = 'Opening your game…';
+  else if (engine.failed) st = window.crossOriginIsolated === false ? 'Bughouse can’t start in this browser window. A browser add-on may be blocking it: try a private window, or switch your add-ons off for this site.' : 'Could not load the engine. Please refresh the page.';
   else if (!engine.ready) st = 'Loading Stockfish…';
   else if (G.over) st = (G.over.winnerTeam === 'us' ? 'Your team wins! ' : G.over.winnerTeam === 'them' ? 'Your team loses. ' : 'Draw. ') + G.over.reason;
   else {
@@ -643,8 +646,10 @@ function exitReview() {
   R.gen = null; R = null;
   renderBars();
   if (location.search.includes('review=')) history.replaceState(null, '', '/bughouse');
+  if (G && G.shown) { if (!bringBack()) newGame(); } // it was only there under the review
   render();
 }
+let cannot = ''; // why the saved game can't be shown
 let reviewGameId = null; // the saved game being reviewed (to tick it as reviewed)
 async function openSaved(id) {
   reviewGameId = id;
@@ -652,9 +657,9 @@ async function openSaved(id) {
     const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
     const g = r.ok ? (await r.json()).game : null;
     const extra = g && g.extra ? JSON.parse(g.extra) : null;
-    if (!extra || !Array.isArray(extra.timeline)) { $('b-status').textContent = 'This Bughouse game was saved before reviews were available, so it can’t be reviewed.'; return; }
+    if (!extra || !Array.isArray(extra.timeline)) { cannot = 'This Bughouse game was saved before reviews were available, so it can’t be reviewed.'; render(); return; }
     startReview(extra);
-  } catch (e) { $('b-status').textContent = 'Could not open that game.'; }
+  } catch (e) { cannot = 'Could not open that game.'; render(); }
 }
 
 // ---------------------------------------------------------------- boot
@@ -689,7 +694,7 @@ function boot() {
   const rid = new URLSearchParams(location.search).get('review');
   if (rid) newGame(false); else if (!bringBack()) newGame();
   addEventListener('pagehide', () => { if (keeping) keepGame(); }); // with the clocks as they are now
-  if (rid) { G.over = { winnerTeam: null, reason: '' }; G.saved = true; }
+  if (rid) { G.over = { winnerTeam: null, reason: '' }; G.saved = true; G.shown = true; }
   engine.readyPromise = engine.start();
   engine.readyPromise.then(() => { render(); schedule(); }).catch(() => { engine.failed = true; render(); });
   if (rid) openSaved(rid);

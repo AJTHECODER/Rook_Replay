@@ -93,7 +93,7 @@ async function boot() {
     sans.push(makeSan(pos, n)); moves.push(n); pos.play(n); positions.push(pos.clone());
   }
   notes = Object.fromEntries((G.notes || []).map(n => [n.ply, n.text]));
-  const other = G.opponent || (G.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(G.preset || '') ? `Stockfish ${G.preset.slice(1)}` : 'Stockfish');
+  const other = G.opponent || G.against || (G.preset === 'max' ? 'Stockfish Max' : /^e\d+$/.test(G.preset || '') ? `Stockfish ${G.preset.slice(1)}` : 'Stockfish');
   const white = G.player_color === 'white' ? G.username : other, black = G.player_color === 'white' ? other : G.username;
   const res = G.result === 'draw' ? '½–½' : (G.result === 'win') === (G.player_color === 'white') ? '1–0' : '0–1';
   $('title').textContent = G.name || `${white} vs ${black}  ${res}`;

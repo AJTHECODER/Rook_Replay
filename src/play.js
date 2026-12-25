@@ -193,7 +193,9 @@ function render() {
   $('join-text').textContent = `${S.white || S.black || 'A friend'} wants to play chess with you`;
   $('join-how').textContent = [S.variant === 'chess960' ? 'Chess960' : '', `You play ${S.white ? 'black' : 'white'}`, S.base ? `${S.base / 60000} min each${S.inc ? ` + ${S.inc / 1000} sec a move` : ''}` : 'No clock'].filter(Boolean).join(' · ');
   $('join-login').hidden = !S.guest; $('join-login-a').href = loginLink('login=1&');
+  const offered = $('offer').hidden;
   $('offer').hidden = !(S.status === 'active' && S.drawOffer && S.you && S.drawOffer !== S.you);
+  if (offered && !$('offer').hidden) setTimeout(() => $('offer').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50); // on a small phone it is below the screen
   const over = S.status === 'finished' || S.status === 'aborted';
   $('over').hidden = !over;
   $('tour-link').hidden = !S.tournament;
@@ -232,6 +234,8 @@ function render() {
   $('status-text').textContent = st;
   // On a phone the result of a game that just ended would come up below the screen.
   if (over && wasOn && window.innerWidth < 860) $('over').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (!wasOn && S.status === 'active' && S.you && innerHeight < 480) window.scrollTo(0, $('board').getBoundingClientRect().top + scrollY - 56); // a phone on its side: the board just fits
+  if (over) closePromotion();
   wasOn = S.status === 'active';
   let html = '', num = 1;
   sans.forEach((s, i) => { if (i % 2 === 0) html += `<span class="num">${num}.</span>${esc(s)} `; else { html += esc(s) + ' '; num++; } });
@@ -451,13 +455,15 @@ function commit(n, premove, tries = 0) {
   sent = { plies: S.moves.length, move: n, premove, turned: premove && premove.tries || 0, tries }; // turned: times turned down
   send('move', { uci: u, ver, ply });
 }
+let closePromotion = () => {}; // when the game ends while choosing
 function askPromotion(c) {
   return new Promise(ok => {
     const row = $('promo-row');
     row.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button class="promo-btn" data-r="${r}" style="background-image:url('${pieceImg(c, r)}')" aria-label="${r}"></button>`).join('');
     $('promo').hidden = false;
     const res = promoKeys(keys, $('promo'), ok);
-    const fin = r => { $('promo').hidden = true; res(r); };
+    const fin = r => { $('promo').hidden = true; closePromotion = () => {}; res(r); };
+    closePromotion = () => fin(null);
     for (const b of row.querySelectorAll('button')) b.onclick = () => fin(b.dataset.r);
     $('promo-cancel').onclick = () => fin(null);
   });

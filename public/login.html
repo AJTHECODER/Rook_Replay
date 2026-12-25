@@ -40,7 +40,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 (function () {
   var owner = '', asked = 0;
   var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1', 'cb-board-others']; // only kept in the browser: the player's own copy comes back over a visitor's
-  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-opening-study', 'cb-traps', 'cb-mates', 'cb-two-minute', 'cb-won-game', 'cb-endgame-ladder', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level', 'cb-rest', 'cb-rest-off',
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-opening-study', 'cb-traps', 'cb-mates', 'cb-two-minute', 'cb-won-game', 'cb-saved-draw', 'cb-school-waiting', 'cb-eg-stars-unsent', 'cb-endgame-ladder', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level', 'cb-rest', 'cb-rest-off',
     'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
   // Returns true if another player's progress was put away.
   window.cbPlayer = function (id) {
@@ -614,10 +614,11 @@ function tab(which) {
   $('f-signup').hidden = which !== 'signup';
   $('f-forgot').hidden = which !== 'forgot';
   $('msg').textContent = '';
+  for (const t of ['login', 'signup']) $('t-' + t).setAttribute('aria-pressed', which === t);
 }
 $('t-login').onclick = () => tab('login');
 $('forgot-link').onclick = e => { e.preventDefault(); tab('forgot'); };
-$('back-login').onclick = e => { e.preventDefault(); tab('login'); };
+$('back-login').onclick = e => { e.preventDefault(); tab('login'); $('l-user').focus(); };
 $('t-signup').onclick = () => tab('signup');
 const params = new URLSearchParams(location.search);
 if (params.get('code')) { tab('signup'); $('s-code').value = params.get('code'); $('s-code-box').open = true; }
@@ -672,6 +673,14 @@ async function post(url, body, form) {
   } catch (e) { $('msg').textContent = 'Network problem. Please try again.'; }
   finally { btn.disabled = false; }
 }
+// The answer to a sign-up can get lost on the way: the account is there, and trying again says that the name is taken.
+let lostSignup = '';
+async function signup(form) {
+  const who = $('s-user').value.trim();
+  await post('/api/signup', { code: $('s-code').value, username: who, password: $('s-pass').value, website: $('s-web').value, ref: params.get('ref') || '' }, form);
+  if (/^Network problem/.test($('msg').textContent)) lostSignup = who;
+  else if (lostSignup === who && /already taken/.test($('msg').textContent)) $('msg').textContent = 'Your account may already be there from your last try. Press “Log in” and use the same name and password.';
+}
 function safeNext() { const nx = params.get('next'); return nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith('//') ? nx : ''; }
 function goOn() { location.href = safeNext() || '/'; }
 // After sign-up (or after using a recovery code): show the (new) recovery code once before going on.
@@ -679,13 +688,13 @@ function showCode(code, isNew) {
   for (const id of ['f-login', 'f-signup', 'f-forgot']) $(id).hidden = true;
   document.querySelector('.tabs').hidden = $('why').hidden = true;
   if (!isNew) $('rc-why').innerHTML = '✅ Your password has been changed and you are logged in. Your old recovery code is used up; <b>here is your new one</b>. Write it down and keep it private.';
-  $('rc-code').textContent = code; $('rc-show').hidden = false;
+  $('rc-code').textContent = code; $('rc-show').hidden = false; $('rc-show').tabIndex = -1; $('rc-show').focus();
   $('rc-copy').onclick = async () => { try { await navigator.clipboard.writeText(code); $('rc-copy').textContent = 'Copied ✓'; } catch (e) {} };
   $('rc-done').onclick = goOn;
 }
 $('f-forgot').onsubmit = e => { e.preventDefault(); post('/api/recover', { username: $('r-user').value, code: $('r-code').value, password: $('r-pass').value }, e.target); };
 $('f-login').onsubmit = e => { e.preventDefault(); post('/api/login', { username: $('l-user').value, password: $('l-pass').value }, e.target); };
-$('f-signup').onsubmit = e => { e.preventDefault(); post('/api/signup', { code: $('s-code').value, username: $('s-user').value, password: $('s-pass').value, website: $('s-web').value, ref: params.get('ref') || '' }, e.target); };
+$('f-signup').onsubmit = e => { e.preventDefault(); signup(e.target); };
 </script>
 </body>
 </html>

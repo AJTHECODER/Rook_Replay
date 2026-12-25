@@ -8,6 +8,7 @@ import { Board, sameMove } from './school-board.js';
 import { esc } from './school-drill.js';
 import { lockIcon, pax } from './school-art.js';
 import { BOTS } from './bots.js';
+import { lastPlan } from './plan.js';
 import { TRAPS, trapById, trapOpen, trapsOf } from './traps-core.js';
 
 const $ = id => document.getElementById(id), main = $('main');
@@ -35,7 +36,7 @@ async function start() {
     if (more.length) j = await api(more) || j;
     me = { guest: false, pro: j.pro }; done = new Set(j.done);
     try { localStorage.removeItem(LOCAL); } catch (e) {}
-  } catch (e) { /* no internet: go on with what the browser knows */ }
+  } catch (e) { const p = lastPlan(); if (p) me = { guest: false, pro: p.pro }; } // no answer: go on with what the browser knows
 }
 let saving = null;
 function finished(t) {

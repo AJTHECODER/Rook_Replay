@@ -90,6 +90,14 @@ async function pushSave() {
   if (r === 'error') { clearTimeout(saveTimer); saveTimer = setTimeout(pushSave, 8000); }
 }
 window.addEventListener('online', () => { if (waitingCoach()) pushSave(); });
+// Changed in another tab: this one goes on from there, or it would save its older coach over it.
+window.addEventListener('storage', e => { if (e.key !== 'cb-coach' || !e.newValue) return; const c = loadCoach(); if (!c) return; clearTimeout(saveTimer); coach = c; renderAll(); });
+// A choice draws its buttons again: the keyboard stays on the one that was pressed.
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.isConnected) return;
+  const q = [...b.attributes].filter(a => a.name.startsWith('data-')).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join(''), now = q && document.querySelector('button' + q);
+  if (now) now.focus({ preventScroll: true });
+});
 
 function randomLook() {
   const r = list => list[Math.floor(Math.random() * list.length)];

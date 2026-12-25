@@ -381,12 +381,13 @@ function boot() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const want = new URLSearchParams(location.search).get('l');
-  startLesson(LESSONS.find(l => l.id === want) || LESSONS.find(l => !done[l.id]) || LESSONS[0]);
+  const first = LESSONS.find(l => l.id === want) || LESSONS.find(l => !done[l.id]) || LESSONS[0];
+  startLesson(first);
   loadPlan().then(p => {
     tier = p.pro ? 'pro' : p.guest ? 'guest' : 'free';
     if (tier === 'pro') return;
-    const w = LESSONS.find(l => l.id === want);
-    startLesson(w || LESSONS.find(l => !done[l.id] && lessonOpen(l)) || LESSONS[0]);
+    // The answer can take a while: a lesson the player has opened or begun since then stays.
+    if (!lessonOpen(L)) startLesson(L === first && L.id !== want && LESSONS.find(l => !done[l.id] && lessonOpen(l)) || L);
     renderList();
   });
   loadThemeStats();

@@ -391,7 +391,7 @@ function challengeDialog(name) {
   $('d-ch').onsubmit = async e => {
     e.preventDefault();
     const [minutes, increment] = $('d-tc').value.split('+').map(Number), b = $('d-ch').querySelector('[type=submit]'); b.disabled = true;
-    if (await act('challenge', { to: name || null, minutes, increment, variant: $('d-var').value, color: $('d-col').value }, 'd-msg')) closeDialog(); else b.disabled = false;
+    if (await act('challenge', { to: name || null, minutes, increment, variant: $('d-var').value, color: $('d-col').value }, 'd-msg')) { closeDialog(); $('r-calls').scrollIntoView({ block: 'center', behavior: 'smooth' }); } else b.disabled = false; // what was sent stands at the top
   };
 }
 function messageDialog(id) {

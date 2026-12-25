@@ -193,6 +193,10 @@ main.onclick = e => {
   else if (d.a && ACT[d.a] && !secondTap(e)) ACT[d.a]();
 };
 window.addEventListener('hashchange', route); window.addEventListener('popstate', () => { if (!location.hash) { picked = null; route(); } });
-start().then(route);
+// The games are in the page: when the player's results take long, the list opens without them.
+let begun = false;
+const begin = () => { if (!begun) { begun = true; route(); } };
+setTimeout(begin, 4000);
+start().then(() => { if (!begun) begin(); else if (!G && !picked) route(); });
 // For the tests.
 window.__guess = { GAMES, get now() { return { game: G && G.id, n: now && now.n, wait: now && now.wait, want: G && now.wait === 'guess' ? real() : null, moves: G && now.wait === 'guess' ? M().moves : null, saving: !!saving, best }; } };

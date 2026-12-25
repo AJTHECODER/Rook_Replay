@@ -6,6 +6,7 @@ import { normalizeMove } from 'chessops/chess';
 import { makeSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
 import { Board } from './school-board.js';
+import { secondTap } from './school-drill.js';
 import { pieceImg } from './style.js';
 import { promoKeys } from './board-keys.js';
 import { winPct } from './review.js';
@@ -126,6 +127,7 @@ const real = () => { const m = normalizeMove(start, parseUci(dayOf(D).played)); 
 function ready() {
   const m = mine(D);
   status(pos.turn === me ? `Your move. You are ${side(me)}.` : 'Stockfish is thinking…');
+  if (sure) return; // "Start again?" is still waiting for an answer
   if (!T.moves.length && SAVE) say(`${aheadText(start, me)}. It looks lost, but it can still be a draw. Save it.`, m.won ? `You saved this one on try ${m.won}. The real game went ${real()}, and that lost.` : m.tries ? `Try ${m.tries + 1}.` : 'In the real game the very next move lost. Everyone gets the same position.');
   else if (!T.moves.length) say(`${aheadText(start, me)}, and this game is won. Finish it with checkmate.`, m.won ? `You won this one on try ${m.won}, in ${m.moves} moves.` : m.tries ? `Try ${m.tries + 1}.` : 'Stockfish defends as well as it can. Everyone gets the same position.');
   buttons([T.moves.length > 0 && ['restart', 'Start again'], m.tries > 0 && ['hint', 'Hint']]);
@@ -177,7 +179,7 @@ function slip() {
   return worst;
 }
 async function finish(end) {
-  T.end = end; const m = mine(D), my = turn, first = !m.tries && !m.won; m.tries++;
+  T.end = end; sure = false; const m = mine(D), my = turn, first = !m.tries && !m.won; m.tries++;
   const n = (T.moves.length + 1) >> 1, par = dayOf(D).length, bad = slip(), ok = done(end);
   if (ok) { if (!m.won) m.won = m.tries; if (!m.moves || n < m.moves) { m.moves = n; m.line = T.moves.slice(); } }
   store(); show(); chips();
@@ -205,12 +207,13 @@ function crowdText() {
 const ACT = {
   restart() {
     // Leaving a game that is still going counts as a try, so ask once.
-    if (!T.end && T.moves.length && !sure) { sure = true; say('Start again? This one then counts as a try.'); buttons([['restart', 'Yes, start again', 1], ['stay', 'Keep playing']]); return; }
-    const m = mine(D); if (!T.end && T.moves.length) { m.tries++; send(D); }
+    const going = !T.end && T.moves.length > (T.from || 0); // just taken back to the slip: that try is counted already
+    if (going && !sure) { sure = true; say('Start again? This one then counts as a try.'); buttons([['restart', 'Yes, start again', 1], ['stay', 'Keep playing']]); return; }
+    const m = mine(D); if (going) { m.tries++; send(D); }
     m.now = null; keep(); $('crowd').hidden = true; put([], []); chips(); ready();
   },
   stay() { sure = false; goal(); ready(); },
-  back() { const { i, k } = T.bad; $('crowd').hidden = true; put(T.moves.slice(0, i), T.cps.slice(0, k)); store(); ready(); say('Same position, one more chance. Take your time here.'); },
+  back() { const { i, k } = T.bad; $('crowd').hidden = true; put(T.moves.slice(0, i), T.cps.slice(0, k)); T.from = i; store(); ready(); say('Same position, one more chance. Take your time here.'); },
   again: () => answer(),
   unpromo() { promo.close(); promo = null; show(); },
   async hint() {
@@ -228,7 +231,7 @@ document.querySelector('main').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.promo) { const u = promo.u + d.promo; promo.sure = true; promo.close(); moved(u); }
   else if (d.day) { if (d.day !== D) { $('crowd').hidden = true; open(d.day); if (!guest) api(d.day).then(take, () => {}); } }
-  else if (d.a) ACT[d.a]();
+  else if (d.a && ACT[d.a] && !secondTap(e)) ACT[d.a]();
 };
 
 if (SAVE) { $('name').textContent = 'Save the draw'; $('sub').textContent = 'It looks lost. Can you escape with a draw?'; document.title = 'CheckBlitz · Save the draw'; }

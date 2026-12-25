@@ -115,6 +115,19 @@ function play(move) {
   moveSound(moveKind(G.pos, cap));
 }
 function isCastle(pos, m) { const p = pos.board.get(m.from), t = pos.board.get(m.to); return !!(p && p.role === 'king' && t && t.role === 'rook' && t.color === p.color); }
+// Stars the account doesn't have yet (no account, or no internet) go the next time the page opens.
+const UNSENT = 'cb-eg-stars-unsent';
+const unsent = () => { try { return JSON.parse(localStorage.getItem(UNSENT) || '{}') || {}; } catch (e) { return {}; } };
+async function sendStars() {
+  for (const [id, n] of Object.entries(unsent())) {
+    try {
+      const r = await fetch('/api/endgames/stars', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, stars: n }) });
+      if (!r.ok && r.status !== 400) return;
+      const left = unsent(); if (left[id] === n) delete left[id];
+      localStorage.setItem(UNSENT, JSON.stringify(left));
+    } catch (e) { return; }
+  }
+}
 function finish(success, text) {
   G.done = true; G.result = success ? 'won' : 'lost'; busy = false;
   if (success && L.stars) {
@@ -122,7 +135,8 @@ function finish(success, text) {
     if (G.helped) n = 1;
     const best = Math.max(n, stars[L.id] || 0);
     stars[L.id] = best; try { localStorage.setItem(STARS_KEY, JSON.stringify(stars)); } catch (e) {}
-    fetch('/api/endgames/stars', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: L.id, stars: n }) }).catch(() => {});
+    try { localStorage.setItem(UNSENT, JSON.stringify({ ...unsent(), [L.id]: best })); } catch (e) {}
+    sendStars();
     text = `${starText(n)} Done in ${G.myMoves} moves!${n < 3 ? (G.helped ? ' (One star because you used a hint or take-back.)' : ` Do it in ${n === 1 ? L.stars[1] : L.stars[0]} moves or fewer for ${n + 1} stars.`) : ' Perfect!'}`;
   }
   if (success) { sound.good(); done.add(L.id); try { localStorage.setItem(DONE_KEY, JSON.stringify([...done])); } catch (e) {} }
@@ -440,6 +454,9 @@ async function boot() {
   const want = new URLSearchParams(location.search).get('l');
   const first = ALL.find(l => l.id === want) || LESSONS.find(l => !done.has(l.id)) || LESSONS[0];
   startLesson(first);
+  // Before 26 Dec 2026 a star that couldn't be sent stayed here: the first time, all of them go.
+  try { if (localStorage.getItem(UNSENT) === null) localStorage.setItem(UNSENT, JSON.stringify(stars)); } catch (e) {}
+  sendStars();
   busy = true; render();
   try { await engine.start(); } catch (e) { setStatus('bad', 'Could not start Stockfish. Please refresh the page.'); return; }
   busy = false;

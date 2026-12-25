@@ -32,3 +32,5 @@ async function boot() {
   catch (e) { $('failed').hidden = false; $('failed').innerHTML = 'Your games could not be loaded. Check your internet connection and <a href="/find-my-elo">try again</a>.'; }
 }
 document.addEventListener('DOMContentLoaded', boot);
+// A game that waited in this browser has just been saved (back-online.js): show it too.
+addEventListener('cb-all-sent', e => { if (e.detail) boot(); });

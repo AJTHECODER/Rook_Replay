@@ -6,6 +6,7 @@ import { parseUci, makeUci } from 'chessops/util';
 import { Board, sameMove } from './school-board.js';
 import { esc, setup } from './school-drill.js';
 import { lockIcon, pax } from './school-art.js';
+import { lastPlan } from './plan.js';
 import { legal, mates } from './mate-search.js';
 import { why } from './mate-why.js';
 import { MATES, mateById, mateOpen } from './mates-core.js';
@@ -34,7 +35,7 @@ async function start() {
     const more = [...done].filter(id => !j.done.includes(id) && mateOpen(mateById(id), j.pro)); if (more.length) j = await api(more) || j;
     guest = false; pro = j.pro; done = new Set(j.done);
     try { localStorage.removeItem(LOCAL); } catch (e) {}
-  } catch (e) { /* no internet: go on with what the browser knows */ }
+  } catch (e) { const p = lastPlan(); if (p) { guest = false; pro = p.pro; } } // no answer: go on with what the browser knows
 }
 function finished(m) {
   if (done.has(m.id)) return;

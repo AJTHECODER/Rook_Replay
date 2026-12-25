@@ -29,7 +29,9 @@ if (!done && box.showModal) {
     say.textContent = misses === 1 ? 'Not that one: the king is still safe. Try another move.' : 'Here’s a hint: the rook can go as far as it likes in a straight line.';
     if (misses > 1) setTimeout(() => board.hint(), 750); // after the wrong square has stopped being red
   };
+  let ended = 0;
   const onDone = () => {
+    ended = performance.now();
     countUse('first-puzzle');
     try { localStorage.setItem(KEY, '1'); } catch (e) {}
     $('fp-title').textContent = 'Checkmate! You did it.';
@@ -38,6 +40,7 @@ if (!done && box.showModal) {
     $('fp-account').hidden = false;
     boat.hidden = true;
   };
-  for (const id of ['fp-later', 'fp-no']) $(id).onclick = () => box.close();
-  box.onclick = e => { if (e.target === box) box.close(); }; // a tap beside the box
+  $('fp-later').onclick = () => box.close();
+  $('fp-no').onclick = e => { if (performance.now() - ended > 500 || !e.detail) box.close(); }; // not with the second tap on the last move
+  box.onclick = e => { if (e.target === box && performance.now() - ended > 500) box.close(); }; // a tap beside the box
 }

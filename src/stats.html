@@ -259,7 +259,7 @@ async function api(url) {
     || '<tr><td colspan="6" class="muted">No games yet.</td></tr>';
   const drawGames = () => { $('games').innerHTML = list.games.map(g => `<tr><td>${fmt(g.created_at)}</td><td><button class="pen" data-name="${g.id}" title="Name this game" aria-label="${g.name ? 'Rename ' + esc(g.name) : 'Name this game'}">✏</button>${g.name ? `<span class="gname">${esc(g.name)}</span><br>` : ''}${esc(VARIANTS[g.variant] || g.variant)}${g.opening ? ' · ' + esc(g.opening) : ''}</td>
     <td class="res ${g.result}">${g.result === 'win' ? 'Won' : g.result === 'loss' ? 'Lost' : 'Draw'}</td><td>${esc(g.termination || '')}</td>
-    <td>${esc(g.variant === 'bughouse' ? 'Stockfish team' : g.opponent ? '👥 ' + g.opponent : levelName(g.preset))}</td><td>${Math.ceil(g.ply_count / 2)}</td><td>${esc(g.time_control || '—')}</td>
+    <td>${esc(g.variant === 'bughouse' ? 'Stockfish team' : g.opponent ? '👥 ' + g.opponent : g.against && !/^Stockfish/.test(g.against) ? g.against : levelName(g.preset))}</td><td>${Math.ceil(g.ply_count / 2)}</td><td>${esc(g.time_control || '—')}</td>
     <td><a class="btn${reviewed.has(g.id) ? ' done' : ''}" href="${g.variant === 'bughouse' ? '/bughouse?review=' : '/board?review='}${g.id}"${reviewed.has(g.id) ? ' title="Already reviewed: open it again"' : ''}>${reviewed.has(g.id) ? '✓ Reviewed' : 'Review'}</a></td></tr>`).join('')
     || '<tr><td colspan="8" class="muted">No games yet.</td></tr>'; };
   drawGames();
@@ -297,5 +297,6 @@ async function api(url) {
   document.querySelector('h1').after(p);
 });
 </script>
+<script>addEventListener('cb-all-sent', function (e) { if (e.detail) location.reload(); }); // a game that waited in this browser is saved now: show it</script>
 </body>
 </html>

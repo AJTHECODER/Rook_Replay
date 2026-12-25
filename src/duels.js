@@ -142,7 +142,9 @@ export function duels({ json, err, readJson, newToken, htmlEsc, fillTemplate, pa
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM puzzle_duels WHERE user_id = ? AND created_at > ?').bind(user.id, t - DAY).first();
     if (n >= A_DAY) return err(`You can make ${A_DAY} duels a day. Please come back tomorrow.`, 429);
     const id = newToken();
-    await env.DB.prepare('INSERT INTO puzzle_duels (id, user_id, level, puzzles, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, user.id, level, JSON.stringify(await choose(env, request, level)), t).run();
+    const made = await env.DB.prepare(`INSERT INTO puzzle_duels (id, user_id, level, puzzles, created_at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM puzzle_duels WHERE user_id = ?2 AND created_at > ?6) < ${A_DAY}`)
+      .bind(id, user.id, level, JSON.stringify(await choose(env, request, level)), t, t - DAY).run();
+    if (!made.meta.changes) return err(`You can make ${A_DAY} duels a day. Please come back tomorrow.`, 429);
     return json({ id });
   }
 
@@ -154,8 +156,9 @@ export function duels({ json, err, readJson, newToken, htmlEsc, fillTemplate, pa
       const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM puzzle_duel_players WHERE duel_id = ?').bind(d.id).first();
       if (n >= PLAYERS_MAX) return err('This duel is full.', 409);
       if (!who) ({ guest: who, cookie } = await newFriendGuest(env));
-      await env.DB.prepare(`INSERT OR IGNORE INTO puzzle_duel_players (duel_id, user_id, guest_no, joined_at) SELECT ?1, ?2, CASE WHEN ?2 < 0 THEN (SELECT COALESCE(MAX(guest_no), 0) + 1 FROM puzzle_duel_players WHERE duel_id = ?1) END, ?3`).bind(d.id, who.id, Date.now()).run();
+      await env.DB.prepare(`INSERT OR IGNORE INTO puzzle_duel_players (duel_id, user_id, guest_no, joined_at) SELECT ?1, ?2, CASE WHEN ?2 < 0 THEN (SELECT COALESCE(MAX(guest_no), 0) + 1 FROM puzzle_duel_players WHERE duel_id = ?1) END, ?3 WHERE (SELECT COUNT(*) FROM puzzle_duel_players WHERE duel_id = ?1) < ${PLAYERS_MAX}`).bind(d.id, who.id, Date.now()).run();
       row = await mineIn(env, d, who);
+      if (!row) return err('This duel is full.', 409);
     }
     if (!row.done_at && !row.opened_at && !row.answer) row = await save(env, { ...row, opened_at: Date.now() }) || await mineIn(env, d, who);
     const res = json(await view(env, d, who, row));
@@ -189,7 +192,7 @@ export function duels({ json, err, readJson, newToken, htmlEsc, fillTemplate, pa
   async function action(request, env, user, id, what) {
     const d = await find(env, id);
     if (!d) return err('This duel isn’t here any more.', 404);
-    if (user && what !== 'start' && await blockedApart(env, user, [d.user_id], '')) return err('This duel isn’t here any more.', 404); // one of them blocked the other
+    if (user && await blockedApart(env, user, [d.user_id], '') && !(what === 'start' && !await mineIn(env, d, user))) return err('This duel isn’t here any more.', 404); // one of them blocked the other
     const who = user || await friendGuest(request, env);
     if (what === 'start') return start(env, d, who);
     if (what) return answerWith(request, env, d, who, what === 'giveup');

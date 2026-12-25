@@ -173,18 +173,19 @@ function finish() {
   if (score > prev) { best[drill] = score; try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch (e) {} }
   if (loggedIn) fetch('/api/vision/best', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ drill, score }) }).catch(() => {});
   $('end').hidden = false; $('e-score').textContent = score;
+  setTimeout(() => $('end').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50); // on a phone it is below the board
   $('e-note').textContent = score > prev ? (prev ? `New best! (was ${prev})` : 'Your first score!') : `Your best: ${prev}`;
-  $('hud').hidden = true; $('answers').hidden = true; $('b-start').disabled = false; $('b-start').textContent = '▶ Play again';
+  $('hud').parentElement.classList.remove('drilling'); $('hud').hidden = true; $('answers').hidden = true; $('b-start').disabled = false; $('b-start').textContent = '▶ Play again';
   $('question').textContent = 'Time’s up!';
   setStatus('', 'Press Play again, or pick another drill.');
   renderDrills(); render();
 }
 function start() {
-  $('end').hidden = true; $('hud').hidden = false; $('b-start').disabled = true;
+  $('end').hidden = true; $('hud').hidden = false; $('hud').parentElement.classList.add('drilling'); $('b-start').disabled = true;
   run = { score: 0, ends: Date.now() + 60000, streak: 0, timer: setInterval(hud, 200) };
   setStatus('', 'Go! A wrong answer costs 5 seconds.');
   // On a phone the Start button is far below the board: bring the clock and the question on the screen first.
-  if (window.innerWidth < 860) $('hud').scrollIntoView({ block: 'start' });
+  if (window.innerWidth < 860 || innerHeight < 500) $('hud').scrollIntoView({ block: 'start' });
   hud(); next();
 }
 function renderDrills() {

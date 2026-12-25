@@ -28,6 +28,7 @@ export function questsIn(g) {
   if (g.find) did.add('find-elo');
   if (g.variant === 'chess960') did.add('chess960'); else if (g.variant !== 'standard') did.add('variant');
   if (g.variant !== 'standard' && g.variant !== 'chess960') return did;
+  if (!/^[nbrqk]{8}\/p{8}\/8\/8\/8\/8\/P{8}\/[NBRQK]{8} w /.test(g.start_fen)) return did; // from a position that was set up a win proves nothing
   const start = parseFen(g.start_fen).chain(s => Chess.fromSetup(s));
   if (start.isErr) return did;
   const pos = start.value, moves = String(g.moves || '').split(' ').filter(Boolean);

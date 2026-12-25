@@ -218,6 +218,7 @@ function showLimit(html, signup) {
   setStatus('neutral', signup ? 'You need a free account for this.' : 'Daily limit reached.');
   $('limit-box').innerHTML = html;
   $('b-next').hidden = true;
+  const b = $('limit-box').getBoundingClientRect(); if (b.top < 60 || b.bottom > innerHeight) $('limit-box').scrollIntoView({ block: 'center' }); // on a phone the button is far from it
 }
 function startPuzzle(pz, kind) {
   $('limit-box').innerHTML = '';
@@ -315,7 +316,7 @@ function solved() {
     render(); return;
   }
   if (!P.failed) report(true);
-  if (P.kind === 'daily' && P.day) { dailySeen(P.failed ? ':helped' : ':solved'); if (!P.shown) dailySolved(P.day); }
+  if (P.kind === 'daily' && P.day) { dailySeen(P.shown ? ':helped' : ':solved'); if (!P.shown) dailySolved(P.day); }
   setStatus('good', P.failed ? 'Solved — but it counted as a miss.' : 'Puzzle solved! 🎉');
   render();
 }
@@ -391,7 +392,7 @@ async function loadMistakes(more) {
 }
 function renderMistakeCounts() {
   const c = mkCounts || { total: 0, due: 0, today: 0, learned: 0 };
-  $('mk-due').textContent = c.today || 0; $('mk-total').textContent = c.total; $('mk-learned').textContent = c.learned;
+  $('mk-due').textContent = mkLocked ? '–' : c.today || 0; $('mk-total').textContent = mkLocked ? '–' : c.total; $('mk-learned').textContent = mkLocked ? '–' : c.learned; // the server doesn't tell without Pro
   $('mk-tabcount').hidden = !c.today; $('mk-tabcount').textContent = c.today;
 }
 let mkLocked = false; // Free plan: your mistakes as puzzles is a Pro feature
@@ -419,13 +420,16 @@ async function mistakeReport(ok) {
   P.reported = true;
   const pz = P;
   try {
-    const j = await (await post(`/api/mistakes/${pz.id}/result`, { ok, today: todayKey() })).json();
+    const r = await post(`/api/mistakes/${pz.id}/result`, { ok, today: todayKey() });
+    if (r.status === 404) { if (P === pz) setStatus('neutral', 'This card was taken off your list in another tab.'); await loadMistakes(); return; }
+    if (!r.ok) throw new Error('not saved');
+    const j = await r.json();
     if (mkCounts) { mkCounts.due = Math.max(0, mkCounts.due - 1); mkCounts.today = Math.max(0, mkCounts.today - 1); if (j.learned) mkCounts.learned++; }
     renderMistakeCounts();
     if (ok && P === pz) {
       setStatus('good', (pz.viaAlt ? `That works too! (Stockfish's top move was ${pz.bestSan}.) ` : 'Correct! ') + comesBack(j));
     }
-  } catch (e) {}
+  } catch (e) { if (P === pz) setStatus('neutral', e.message === 'login' ? 'You are logged out, so this one is not saved. It comes back when you have logged in again.' : 'This one could not be saved, so it will come back. Check your internet connection.'); }
 }
 async function mistakeDelete() {
   if (!P || P.kind !== 'mistake') return;
@@ -481,7 +485,8 @@ async function rushStart() {
   rushTick(); render();
   // On a phone Start is far below the board.
   const on = $('status').getBoundingClientRect(), low = $('board').getBoundingClientRect().bottom;
-  if (on.top < 50 || low > window.innerHeight) window.scrollTo(0, on.top + window.scrollY - 60);
+  if (innerHeight < 480) window.scrollTo(0, $('board').getBoundingClientRect().top + scrollY - 56); // on its side only the board fits
+  else if (on.top < 50 || low > window.innerHeight) window.scrollTo(0, on.top + window.scrollY - 60);
   rushNext(rush);
 }
 // Stops a run that is still going (another tab, or Restart): what was reached still counts.
@@ -492,6 +497,9 @@ function rushLeave() {
   if (P && P.kind === 'rush') P.done = true;
   rushSave(rush);
 }
+// Leaving the page or loading it again ends a run too. The score waits in this browser until the server has it.
+addEventListener('pagehide', () => { if (rush && !rush.over) { rushLeave(); rush.left = true; } });
+addEventListener('pageshow', e => { if (e.persisted && mode === 'rush' && rush && rush.left) setMode('rush'); });
 // Saves the score of a run that ended. Returns true if it is the player's best one.
 async function rushSave(run) {
   countUse('sprint');
@@ -562,6 +570,12 @@ const survivalRating = score => Math.min(2900, 600 + score * 50);
 function survivalSave() {
   try { if (survival.over) localStorage.removeItem(survivalKey()); else localStorage.setItem(survivalKey(), JSON.stringify(survival)); } catch (e) {}
 }
+// The run went on in another tab: this one takes it over, or it would save its older one over it.
+addEventListener('storage', e => {
+  if (!stats || e.key !== survivalKey() || !survival || survival.over) return;
+  survival = survivalLoad();
+  if (mode === 'survival') { asked++; survivalOpen(); setStatus('neutral', survival ? `This run went on in another tab: ${survival.score} solved. Carry on here when you are ready.` : 'This run ended in another tab.'); }
+});
 function survivalLoad() {
   try {
     const s = JSON.parse(localStorage.getItem(survivalKey()) || 'null');
@@ -988,9 +1002,10 @@ function renderStats() {
 async function loadLeaderboard() {
   try {
     const j = await (await api('/api/puzzles/leaderboard')).json();
+    if (!j.players) throw new Error('lb');
     $('lb').innerHTML = (j.players || []).map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.username)}</td><td>${p.played ? p.rating : '—'}</td><td>${p.rush3_best || 0} / ${p.rush5_best || 0}</td><td>${p.survival_best || 0}</td></tr>`).join('')
       || '<tr><td colspan="5" class="muted">No one has played yet.</td></tr>';
-  } catch (e) {}
+  } catch (e) { $('lb').innerHTML = `<tr><td colspan="5" class="muted">${guest ? '<a href="/login?signup=1&next=/puzzles">Make a free account</a> to see the leaderboard.' : 'The leaderboard could not be loaded.'}</td></tr>`; }
   try {
     const r = await api('/api/leaderboard/week'); if (!r.ok) throw new Error();
     const W = await r.json();
@@ -1083,7 +1098,8 @@ function setupInput() {
 
 // ---------------------------------------------------------------- tabs & boot
 function setMode(m) {
-  mode = m; asked++; closePromotion();
+  if (m === 'mistakes' && mode === m && P && P.kind === 'mistake' && !P.done) return; // its own tab again: the same card stays
+  mode = m; asked++; closePromotion(); mkMore = false; wrongSqs = hintSq = selected = null; targets = new Map();
   $('limit-box').innerHTML = '';
   for (const t of ['rated', 'rush', 'survival', 'daily', 'themes', 'mistakes', 'battle']) {
     $('t-' + t).classList.toggle('on', t === m);
@@ -1129,6 +1145,7 @@ async function boot() {
     theme = b.dataset.t;
     for (const o of $('theme-list').querySelectorAll('button')) o.classList.toggle('on', o === b);
     nextPuzzle();
+    if ($('status').getBoundingClientRect().top < 50) window.scrollTo(0, $('status').getBoundingClientRect().top + scrollY - 60); // on a phone the list is far below the board
   };
   for (const t of ['rated', 'rush', 'survival', 'daily', 'themes', 'mistakes', 'battle']) $('t-' + t).onclick = () => { linkedDay = null; setMode(t); };
   $('bt-create').onclick = battleCreate;

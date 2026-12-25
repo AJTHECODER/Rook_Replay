@@ -81,7 +81,7 @@ function analyse() {
     eng.stop(); $('lines').innerHTML = ''; $('evnum').textContent = '';
     $('evbar').querySelector('i').style.height = !pos.isCheckmate() ? '50%' : pos.turn === 'black' ? '100%' : '0%';
     $('evbar').classList.toggle('flip', A.flipped);
-    $('eng-info').textContent = pos.isCheckmate() ? 'Checkmate' : pos.isStalemate() ? 'Stalemate' : 'Game over';
+    $('eng-info').textContent = pos.isCheckmate() ? 'Checkmate' : pos.isStalemate() ? 'Stalemate' : 'Draw: not enough pieces to checkmate';
     return;
   }
   $('eng-info').textContent = 'Thinking…'; $('lines').innerHTML = ''; $('evnum').textContent = '';
@@ -161,7 +161,7 @@ function render() {
   $('side-dot').style.background = pos.turn === 'white' ? '#f2f2f2' : '#222';
   if (editing) { $('status-text').textContent = 'Setting up a position'; $('draw').innerHTML = ''; return; }
   const p0 = cur();
-  $('status-text').textContent = p0.isCheckmate() ? `Checkmate — ${p0.turn === 'white' ? 'Black' : 'White'} wins` : p0.isStalemate() ? 'Stalemate' : `${p0.turn === 'white' ? 'White' : 'Black'} to move`;
+  $('status-text').textContent = p0.isCheckmate() ? `Checkmate — ${p0.turn === 'white' ? 'Black' : 'White'} wins` : p0.isStalemate() ? 'Stalemate' : p0.isInsufficientMaterial() ? 'Draw: not enough pieces to checkmate' : `${p0.turn === 'white' ? 'White' : 'Black'} to move`;
   renderDraw();
   const start = positions[0];
   let html = '', num = start.fullmoves; const blackFirst = start.turn === 'black';
@@ -245,7 +245,7 @@ function edDone() {
   const r = Chess.fromSetup(edSetup());
   if (r.isErr) {
     const e = String(r.error && r.error.message || r.error);
-    $('ed-err').textContent = /KINGS|Kings/i.test(e) ? 'Each side needs exactly one king.' : /OPPOSITE_CHECK|opposite/i.test(e) ? "The side that isn't to move is in check — that can't happen." : /PAWNS|pawn/i.test(e) ? 'Pawns cannot stand on the first or last rank.' : 'That position is not legal: ' + e;
+    $('ed-err').textContent = /KINGS|Kings|EMPTY/i.test(e) ? 'Each side needs exactly one king.' : /OPPOSITE_CHECK|opposite/i.test(e) ? "The side that isn't to move is in check — that can't happen." : /PAWNS|pawn/i.test(e) ? 'Pawns cannot stand on the first or last rank.' : 'That position is not legal: ' + e;
     return;
   }
   A.start = makeFen(r.value.toSetup()); A.moves = []; A.idx = 0;

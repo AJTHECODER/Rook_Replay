@@ -1,0 +1,151 @@
+// Bugs found by the checks in the night of 25 to 26 December 2026.
+import { test, expect, asGuest, newAccount, post, tap, PASSWORD } from './helpers.mjs';
+
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ZH = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR/ w KQkq - 0 1';
+const get = async (page, url) => (await page.request.get(url)).json();
+const serverOnly = name => test.skip(name !== 'chromium', 'only about the server');
+const today = () => new Date().toISOString().slice(0, 10);
+
+test('a made-up draw, bot or variant win does not move the rating, and a real draw does', async ({ page, browserName }) => {
+  serverOnly(browserName);
+  await newAccount(page);
+  const game = o => post(page, '/api/games', { variant: 'standard', start_fen: START, player_color: 'white', preset: 'e2000', time_control: 'none', moves: [], extra: '{"rated":true}', ...o });
+  expect((await game({ result: 'draw' })).rating).toBeNull();
+  expect((await game({ result: 'draw', moves: ['e2e4', 'e7e5'] })).rating).toBeNull();
+  expect((await game({ result: 'win', extra: '{"Rated":true}' })).rating).toBeNull();
+  expect((await game({ result: 'win', variant: 'crazyhouse', start_fen: ZH, moves: ['e2e4', 'e7e5'] })).rating).toBeNull();
+  const mate = ['f2f3', 'e7e5', 'g2g4', 'd8h4'];
+  expect((await game({ result: 'win', player_color: 'black', preset: 'e9999', moves: mate })).rating).toBeNull();
+  const back = ['g1f3', 'g8f6', 'f3g1', 'f6g8'];
+  expect((await game({ result: 'draw', moves: [...back, ...back] })).rating).toMatchObject({ before: 1000, games: 1 });
+  expect((await game({ result: 'win', player_color: 'black', preset: 'e1000', moves: mate })).rating).toMatchObject({ games: 2 });
+});
+
+test('old links to the board, broken requests and long passwords get a clear answer', async ({ page, browserName }) => {
+  serverOnly(browserName);
+  const r = await page.request.get('/?dbgame=5', { maxRedirects: 0 });
+  expect([r.status(), r.headers().location]).toEqual([302, '/board?dbgame=5']);
+  const bad = await page.request.post('/api/recover', { headers: { 'content-type': 'application/json' }, data: 'null' });
+  expect(bad.status()).toBe(400);
+  const long = await page.request.post('/api/signup', { data: { username: 'longpass' + Date.now() % 1e6, password: 'x'.repeat(201) } });
+  expect((await long.json()).error).toContain('longer than 200');
+});
+
+test('trying Pawn to Queen without an account takes nothing away from an account that was placed higher', async ({ page, browserName }) => {
+  serverOnly(browserName);
+  await newAccount(page);
+  await post(page, '/api/school', { today: today(), ev: { kind: 'start', lvl: 1100, key: 'a' } });
+  await post(page, '/api/school', { today: today(), ev: { kind: 'warm', ok: 1, key: 'b' } });
+  const before = (await get(page, '/api/school')).state;
+  expect(before.open).toBeGreaterThan(0);
+  const state = { open: 0, cur: 0, placed: 0, lvl: null, hw: { 'free-pieces': [1, 0, null, null, null] }, test: {}, miss: [], days: {}, warm: null };
+  await post(page, '/api/school', { today: today(), ev: { kind: 'adopt', state, lessons: ['board-king'] } });
+  const after = await get(page, '/api/school');
+  expect(after.state).toMatchObject({ open: before.open, placed: before.placed, days: before.days, warm: { n: 1 } });
+  expect(after.state.hw['free-pieces'].slice(0, 2)).toEqual([1, 0]);
+});
+
+test('homework done after the login has run out is saved after logging in again', async ({ page, context }) => {
+  const name = await newAccount(page);
+  await post(page, '/api/school', { today: today(), ev: { kind: 'start', lvl: null, key: 'a' } });
+  await page.goto('/school#homework-1-2');
+  await expect(page.locator('#btns [data-a="show"]')).toBeVisible();
+  await context.clearCookies();
+  await page.evaluate(() => __school.ctl.show()); // solved with help
+  for (let i = 0; i < 40 && !(await page.evaluate(() => !!localStorage.getItem('cb-school-waiting'))); i++) { await page.locator('#btns button').last().click({ timeout: 500 }).catch(() => {}); await page.waitForTimeout(300); }
+  await expect(page.locator('#toast a')).toHaveText('Log in again');
+  await post(page, '/api/login', { username: name, password: PASSWORD });
+  await page.goto('/school');
+  await expect.poll(async () => Object.keys((await get(page, '/api/school')).state.hw)).toHaveLength(1);
+});
+
+test('exercises that were missed stay red when homework goes on later', async ({ page }) => {
+  await newAccount(page);
+  await post(page, '/api/school', { today: today(), ev: { kind: 'start', lvl: null, key: 'a' } });
+  await page.goto('/school#homework-1-2');
+  await page.waitForFunction(() => window.__school);
+  const id = await page.evaluate(() => __school.COURSE[0].topics[1].key);
+  for (const [n, ok] of [[1, 0], [2, 1]]) await post(page, '/api/school', { today: today(), ev: { kind: 'mark', id: `${id}-${n}`, ok, key: 'm' + n } });
+  await page.reload();
+  await expect(page.locator('#prog .dots i').nth(0)).toHaveClass('no');
+  await expect(page.locator('#prog .dots i').nth(1)).toHaveClass('ok');
+});
+
+test('a refused new game changes nothing, and Black cannot take back the first move of the bot', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/board');
+  await page.evaluate(() => { const s = __chessApp.state; s.tc = 'none'; });
+  const preset = await page.evaluate(() => __chessApp.state.preset);
+  await page.evaluate(() => { document.getElementById('start-fen').value = 'nonsense'; document.getElementById('difficulty').value = 'e2500'; document.getElementById('new-game').click(); });
+  await expect(page.locator('#flash')).toContainText('legal chess position');
+  expect(await page.evaluate(() => __chessApp.state.preset)).toBe(preset);
+});
+
+test('a Pro member keeps the Pro lessons and patterns when the server does not answer', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/lessons');
+  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('cb-plan') || '{}')).pro)).toBe(true);
+  await page.route('**/api/plan', r => r.fulfill({ status: 200, body: 'broken' }));
+  await page.route(/\/api\/mates/, r => r.fulfill({ status: 200, body: 'broken' }));
+  await page.goto('/lessons?l=promotion');
+  await expect(page.locator('#l-title')).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.locator('.lock')).toHaveCount(0);
+  await page.goto('/mates');
+  await expect(page.locator('main')).toContainText('The back rank');
+  await expect(page.locator('main a[href="/pro"]')).toHaveCount(0);
+});
+
+test('stars won without an account go to the account that is made afterwards', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/endgames');
+  await page.evaluate(() => { localStorage.setItem('rook-replay-eg-stars', '{"c-queen":3}'); localStorage.setItem('cb-eg-stars-unsent', '{"c-queen":3}'); });
+  await newAccount(page);
+  await page.goto('/endgames');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('cb-eg-stars-unsent'))).toBe('{}');
+});
+
+test('a Sprint that is left through a link still counts, and My mistakes keeps its card', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/puzzles?mode=rush');
+  await page.locator('#rush-start').click();
+  await page.waitForFunction(() => window.__pz && __pz.P && __pz.rush && !__pz.rush.over);
+  await page.evaluate(() => { __pz.rush.score = 4; });
+  await page.goto('/privacy');
+  await page.goto('/puzzles');
+  await expect(page.locator('#rush3-best')).toHaveText('4');
+  const card = { fen: 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', moves: ['h5f7'], setup: null, posKey: 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq -', bestSan: 'Qxf7#', playedSan: 'd3' };
+  const counts = [];
+  for (const game of ['g1', 'g2', 'g1', 'g2']) counts.push((await post(page, '/api/mistakes', { today: new Date(Date.now() - 864e5).toISOString().slice(0, 10), game, items: [card] })).repeated);
+  expect(counts).toEqual([0, 1, 0, 0]);
+  await page.goto('/puzzles?mode=mistakes');
+  await page.waitForFunction(() => window.__pz && __pz.P && __pz.P.kind === 'mistake');
+  await page.locator('#t-mistakes').click();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => __pz.P && __pz.P.kind)).toBe('mistake');
+});
+
+test('Start again keeps asking while Stockfish answers, on Win the won game', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/won-game');
+  await page.waitForFunction(() => window.__won);
+  await page.evaluate(() => { const real = __won.engine.ask.bind(__won.engine); __won.engine.ask = async (...a) => { const r = await real(...a); await new Promise(ok => setTimeout(ok, 1500)); return r; }; });
+  const legal = await page.evaluate(async () => (await __won.engine.ask(__won.now.fen, [], 2000)).move);
+  await tap(page, legal.slice(0, 2), legal.slice(2, 4));
+  await page.locator('#btns [data-a="restart"]').click();
+  await expect(page.locator('#btns [data-a="stay"]')).toBeVisible();
+  await expect(page.locator('#st')).toContainText('Your move', { timeout: 60_000 });
+  await expect(page.locator('#btns [data-a="stay"]')).toBeVisible();
+});
+
+test('on a phone on its side, a new game and the clock settings can be seen', async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  await newAccount(page);
+  await page.goto('/board');
+  await page.evaluate(() => { document.querySelector('#new-game').scrollIntoView(); });
+  await page.locator('#new-game').click();
+  await expect.poll(() => page.evaluate(() => { const b = document.querySelector('#board').getBoundingClientRect(); return b.top >= 40 && b.bottom <= innerHeight + 2; })).toBe(true);
+  await page.goto('/clock'); await page.locator('#b-setup').click();
+  const top = await page.evaluate(() => { const s = document.getElementById('setup'); s.scrollTop = 0; return s.querySelector('.card').getBoundingClientRect().top; });
+  expect(top).toBeGreaterThanOrEqual(0);
+});

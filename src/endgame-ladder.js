@@ -70,7 +70,15 @@ const LOCAL = 'cb-endgame-ladder';
 let P = {}, guest = true;
 try { const x = JSON.parse(localStorage.getItem(LOCAL) || '{}'); for (const s of STEPS) if (x && x[s.id] && x[s.id].tries >= 0) P[s.id] = x[s.id]; } catch (e) {}
 const mine = id => P[id] || (P[id] = { tries: 0, won: 0, moves: 0, line: null, now: null, sent: true });
-const keep = () => { try { localStorage.setItem(LOCAL, JSON.stringify(P)); } catch (e) {} };
+// Another tab may have won meanwhile: what it saved counts too.
+const keep = () => { try {
+  const x = JSON.parse(localStorage.getItem(LOCAL) || '{}') || {};
+  for (const s of STEPS) if (x[s.id] && x[s.id].tries > 0) {
+    const m = mine(s.id), o = x[s.id]; if (o.tries > m.tries) { m.tries = o.tries; m.sent = o.sent; }
+    if (o.won) { m.won = m.won ? Math.min(m.won, o.won) : o.won; if (!m.moves || o.moves < m.moves) { m.moves = o.moves; m.line = o.line; } }
+  }
+  localStorage.setItem(LOCAL, JSON.stringify(P));
+} catch (e) {} };
 const won = id => !!(P[id] && P[id].won);
 // How many steps can be played: all that are won, and the one after them.
 const open = () => { const i = STEPS.findIndex(s => !won(s.id)); return i < 0 ? STEPS.length : i + 1; };

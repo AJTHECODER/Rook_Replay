@@ -65,7 +65,7 @@ function afterPuzzle(it) {
 let round = 0; // a new round, or stopDrill, ends the one before
 export const stopDrill = () => { round++; };
 
-// o: { items } or { pick(n, marks) } (may be a promise), count, from (start at this exercise), strict (one try and no
+// o: { items } or { pick(n, marks) } (may be a promise), count, from (start at this exercise), had (the marks of the ones before it), strict (one try and no
 // help), word, onMark(item, ok, n), onEnd(marks), onIdea(ok): the first move of an exercise with a `why` was found,
 // near: the task stands right below the status already,
 // closing: the buttons after an exercise, in place of Next or Finish. Returns what the buttons do, by name.
@@ -73,7 +73,7 @@ export function drill(o) {
   const my = ++round, here = () => my === round;
   let turnNo = 0; // starting a position again drops whatever was still about to happen on the board
   const later = (f, ms) => { const t = turnNo; setTimeout(() => { if (here() && t === turnNo) f(); }, ms); };
-  const count = o.count || o.items.length, marks = [];
+  const count = o.count || o.items.length, marks = (o.had || []).slice(0, o.from || 0);
   let p = o.from || 0, it, pos, step, missed, saved, loading = false;
   const bd = Board($('board'), { onMove: move });
   const status = (text, kind = '') => { $('st').textContent = text; $('st').className = 'status ' + kind; };
@@ -89,7 +89,7 @@ export function drill(o) {
   const task = () => !o.near && window.innerWidth < 820 && it.q;
 
   function dots() {
-    $('prog').innerHTML = `<b>${o.word || 'Puzzle'} ${Math.min(p + 1, count)} of ${count}</b><div class="dots">${Array.from({ length: count }, (_, i) => `<i class="${marks[i] === 1 || i < (o.from || 0) ? 'ok' : marks[i] === 0 ? 'no' : i === p ? 'now' : ''}"></i>`).join('')}</div>`;
+    $('prog').innerHTML = `<b>${o.word || 'Puzzle'} ${Math.min(p + 1, count)} of ${count}</b><div class="dots">${Array.from({ length: count }, (_, i) => `<i class="${marks[i] === 1 || i < (o.from || 0) && marks[i] == null ? 'ok' : marks[i] === 0 ? 'no' : i === p ? 'now' : ''}"></i>`).join('')}</div>`;
     stepWords($('prog').lastChild, marks);
   }
   function begin() { // the position, ready for the player

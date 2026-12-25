@@ -7,7 +7,7 @@ const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 1
 // The plan and today's use, as last heard from the server: without internet the daily limits stay what they are, or going
 // offline would be a way round them. What is used in the meantime is told to the server later (src/waiting.js).
 const PLAN_KEY = 'cb-plan', owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
-function lastPlan() {
+export function lastPlan() {
   try {
     const p = JSON.parse(localStorage.getItem(PLAN_KEY) || 'null');
     if (!p || !p.limits || p.who !== owner()) return null;
@@ -31,7 +31,7 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 let planP = null;
 export function loadPlan() {
   if (!planP) planP = ask('/api/plan')
-    .then(r => r.status === 401 ? { guest: true, pro: false } : r.ok ? r.json().then(p => { rememberPlan(p); return p; }) : { pro: false, error: true })
+    .then(r => r.status === 401 ? { guest: true, pro: false } : r.ok ? r.json().then(p => { rememberPlan(p); return p; }) : Promise.reject(new Error('plan')))
     .catch(() => { planP = null; return lastPlan() || { pro: false, error: true }; }); // asked again next time
   return planP;
 }
@@ -44,12 +44,12 @@ function guestUse(kind, ref, look) {
   if (s.day !== today()) s = { day: today(), items: {} };
   const list = s.items[kind] || (s.items[kind] = []);
   ref = String(ref);
-  if (list.includes(ref)) return { ok: true, used: list.length, limit };
+  if (list.includes(ref)) return { ok: true, guest: true, used: list.length, limit };
   if (list.length >= limit) return { ok: false, guest: true, used: list.length, limit };
-  if (look) return { ok: true, used: list.length, limit };
+  if (look) return { ok: true, guest: true, used: list.length, limit };
   list.push(ref);
   try { localStorage.setItem('cb-guest-use', JSON.stringify(s)); } catch (e) {}
-  return { ok: true, used: list.length, limit };
+  return { ok: true, guest: true, used: list.length, limit };
 }
 
 // Use one of today's allowance for `kind` (review, puzzle, rush, survival, weak, gif). Opening the same `ref` again is free.
