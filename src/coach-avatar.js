@@ -194,7 +194,7 @@ export function coachSvg(look, size = 120) {
   // Mouth and beard. The beard is drawn first, so the mouth can be seen in it.
   const LIP = deep, MY = 115;
   if (robot) {
-    add(shape(`M84 ${MY - 13}H116V${MY + 1}H84z`, '#1c1720'), stroke([90, 95, 100, 105, 110].map((x, i) => { const h = L.mouth === 'calm' ? 1 : L.mouth === 'laugh' ? 5 : [2, 4, 5, 4, 2][L.mouth === 'smirk' ? 4 - Math.min(4, i + 1) : i]; return `M${x} ${MY - 6 - h}V${MY - 6 + h}`; }).join(''), L.mouth === 'calm' ? '#8f6b3a' : '#f3b95c', 2.4));
+    add(shape(`M84 ${MY - 13}H116V${MY + 1}H84z`, '#1c1720'), stroke([90, 95, 100, 105, 110].map((x, i) => { const h = L.mouth === 'calm' ? 1 : L.mouth === 'laugh' ? 5 : L.mouth === 'grin' ? [4, 5, 5, 5, 4][i] : [2, 4, 5, 4, 2][L.mouth === 'smirk' ? 4 - Math.min(4, i + 1) : i]; return `M${x} ${MY - 6 - h}V${MY - 6 + h}`; }).join(''), L.mouth === 'calm' ? '#8f6b3a' : '#f3b95c', 2.4));
   } else {
     if (L.facial === 'beard') {
       const low = L.face === 'oval' ? 146 : 142;
