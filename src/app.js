@@ -1778,6 +1778,25 @@ function startGame(variant, id, color, opts = {}) {
 function showBoard() {
   if ($('status').getBoundingClientRect().top < $('cb-nav').getBoundingClientRect().bottom) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+// "Play a bot" opens the board with ?pick: first the bot's Elo, then a new game against it. Closing it leaves the board as it was.
+const PICK_LEVELS = [['Easy', [200, 400, 600, 800]], ['Medium', [1000, 1200, 1400, 1600]], ['Hard', [1800, 2000, 2300, 2600]]];
+function pickElo() {
+  const box = $('pick-elo'), last = currentBot() ? '' : state.preset;
+  const play = preset => {
+    box.close();
+    state.preset = preset;
+    startGame('standard', 518, state.player === 'black' && !human() ? 'black' : 'white', { tc: 'none', mode: 'engine' });
+    showBoard();
+  };
+  $('pe-levels').innerHTML = PICK_LEVELS.map(([name, elos]) => `<h3>${name}</h3><div>${elos.map(e => `<button type="button" data-e="e${e}"${last === 'e' + e ? ' class="on"' : ''}>${e}</button>`).join('')}</div>`).join('');
+  $('pe-levels').onclick = e => { const b = e.target.closest('button'); if (b) play(b.dataset.e); };
+  fillSelect($('pe-elo'), DIFFICULTY, state.preset);
+  $('pe-other').onsubmit = e => { e.preventDefault(); play($('pe-elo').value); };
+  $('pe-on').hidden = !!derived.outcome || !derived.history.some(h => h.color === state.player);
+  $('pe-on').onclick = () => box.close();
+  box.onclick = e => { if (e.target === box) box.close(); };
+  box.showModal(); box.focus(); // on no button yet: a frame there looks like a choice
+}
 function newGame() {
   const mode = $('mode').value === 'human' ? 'human' : 'engine';
   const own = pickedOwn(), legend = pickedLegend();
@@ -4208,7 +4227,10 @@ function boot() {
       flash(`Playing this position as ${side === 'white' ? 'White' : 'Black'} against Stockfish (${state.preset === 'max' ? 'full strength' : state.preset.replace('e', '') + ' Elo'}). Custom positions are unrated.`);
     }
   }
-  else { if (state.find && !derived.outcome) findLoad(); ensureEngine(); if (engineIsReady()) kick(); }
+  else {
+    if (state.find && !derived.outcome) findLoad(); ensureEngine(); if (engineIsReady()) kick();
+    if (q.get('pick') !== null) { history.replaceState(null, '', '/board'); if (!review) pickElo(); }
+  }
 
   // Test/automation hooks.
   const setPosition = (fen, player, variant) => {

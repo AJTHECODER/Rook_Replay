@@ -365,7 +365,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=d863620138"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=1566fe788f"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=d13c4ff757"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=42cbbb9e4e"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=c2802cecc2"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=5e13083379"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=d3389a13bb"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=67a1cdf544"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -985,7 +985,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 </script>
 
 <main>
-<header><div><h1>Just play</h1><p class="lead">Pick a game.</p></div><a class="btn primary play" href="/board">🤖 Play a bot</a></header>
+<header><div><h1>Just play</h1><p class="lead">Pick a game.</p></div><a class="btn primary play" href="/board?pick">🤖 Play a bot</a></header>
 <div class="groups three"><section><h2>Play</h2><a href="/find-my-elo"><span class="ic">🪞</span>Find my Elo</a><a href="/story"><span class="ic">⛵</span>Story mode</a><a href="/quests"><span class="ic">🧰</span>Daily quests</a><a href="/legends"><span class="ic">🎩</span>Play a legend</a><a href="/ladder"><span class="ic">🪜</span>Bot ladder</a><a href="/challenge"><span class="ic">🏁</span>Weekly challenge</a><a href="/bughouse"><span class="ic">♞</span>Bughouse</a></section>
 <section><h2>Friends</h2><a href="/play"><span class="ic">👥</span>Play a friend online</a><a href="/two-players"><span class="ic">📱</span>Two players, one device</a><a href="/clubs"><span class="ic">🛡</span>Clubs</a><a href="/rooms"><span class="ic">💬</span>Rooms</a><a href="/tournaments"><span class="ic">🏆</span>Friend tournaments</a><a href="/holiday"><span class="ic">⛄</span>Holiday tournament</a></section>
 <section><h2>Puzzles</h2><a href="/puzzles"><span class="ic">🧩</span>Rated puzzles</a><a href="/puzzles?mode=rush"><span class="ic">⚡</span>Puzzle Sprint</a><a href="/puzzles?mode=survival"><span class="ic">♥</span>Puzzle Survival</a><a href="/puzzles?mode=battle"><span class="ic">⚔</span>Puzzle battle</a><a href="/puzzles?mode=daily"><span class="ic">📅</span>Daily puzzle</a><a href="/won-game"><span class="ic">💪</span>Win the won game</a></section></div>

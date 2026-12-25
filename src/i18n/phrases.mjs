@@ -150,6 +150,17 @@ export const PHRASES = {
     ['Database', 'गेम डेटाबेस', 'ஆட்டத் தொகுப்பு'],
   ],
 
+  'Picking the bot’s Elo before the board': [
+    ['Pick the bot’s Elo', 'कंप्यूटर का Elo चुनें', 'கணினியின் Elo-வைத் தேர்ந்தெடுங்கள்'],
+    ['The higher the number, the harder the bot.', 'संख्या जितनी ज़्यादा, कंप्यूटर उतना मुश्किल।', 'எண் கூடக்கூட கணினி கடினமாக விளையாடும்.'],
+    ['Go on with my game', 'मेरा गेम जारी रखें', 'என் ஆட்டத்தைத் தொடர்'],
+    ['Easy', 'आसान', 'எளிது'],
+    ['Medium', 'मध्यम', 'நடுத்தரம்'],
+    ['Hard', 'मुश्किल', 'கடினம்'],
+    ['Another Elo', 'कोई और Elo', 'வேறு Elo'],
+    ['Not sure? Find my Elo', 'पक्का नहीं पता? मेरा Elo पता करें', 'உறுதியாகத் தெரியவில்லையா? என் Elo-வைக் கண்டறி'],
+  ],
+
   'Just play list': [
     ['Play chess: bots, friends and puzzle games · CheckBlitz', 'शतरंज खेलें: कंप्यूटर, दोस्त और पहेलियाँ · CheckBlitz', 'செஸ் விளையாட: கணினி, நண்பர்கள், புதிர்கள் · CheckBlitz'],
     ['Pick a game.', 'कोई खेल चुनें।', 'ஒரு விளையாட்டைத் தேர்ந்தெடுங்கள்.'],
