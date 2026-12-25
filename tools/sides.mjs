@@ -9,7 +9,7 @@ export const SIDES = {
     path: '/learning', name: 'Training', text: 'Pick something to learn or practise.',
     groups: [
       ['Learn', [
-        ['/school', '🏫', 'Training map'],
+        ['/school', '🏫', 'Pawn to Queen'],
         ['/lessons', '🎓', 'Lessons'],
         ['/mates', '♚', 'Checkmate patterns'],
         ['/coach', '🧑', 'Your coach'],

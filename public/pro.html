@@ -531,7 +531,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
   var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
   // Which side of the site this page is on. Pages on no side, such as friends, keep the side the player was on last.
   var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/two-minute-lesson","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database"],"play":["/playing","/board","/find-my-elo","/story","/quests","/legends","/ladder","/challenge","/bughouse","/play","/two-players","/clubs","/rooms","/tournaments","/holiday","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/won-game","/duel"],"other":["/other","/stats","/report","/profile","/settings","/whats-new","/leaderboard","/leagues","/game-of-the-week","/gif","/puzzle-maker","/clock","/offline"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
-  // The board also opens games that belong to Training: a coach, a stop on the training map, an imported game.
+  // The board also opens games that belong to Training: a coach, a stop in Pawn to Queen, an imported game.
   if (path === '/board' && /[?&]review=/.test(q)) best = -1;
   else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
   else for (var id in SIDE_PAGES) SIDE_PAGES[id].forEach(function (p) {
@@ -793,7 +793,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
         <tr><td>Weak-tactic training (forks, pins…)</td><td class="c no">—</td><td class="c">1 tactic a day</td><td class="c pro yes">Unlimited</td></tr>
         <tr><td>Your own mistakes as puzzles</td><td class="c no">—</td><td class="c no">—</td><td class="c pro yes">✓</td></tr>
         <tr><td>Lessons</td><td class="c">First of each section</td><td class="c">Basics + first tactics and mates</td><td class="c pro yes">All lessons</td></tr>
-        <tr><td>Training map</td><td class="c">Level test + first 2 topics</td><td class="c">Beginner + half of Improver</td><td class="c pro yes">The whole map</td></tr>
+        <tr><td>Pawn to Queen</td><td class="c">Level test + first 2 topics</td><td class="c">Beginner + half of Improver</td><td class="c pro yes">The whole map</td></tr>
         <tr><td>Opening traps</td><td class="c">10 of 20</td><td class="c">10 of 20</td><td class="c pro yes">All 20</td></tr>
         <tr><td>Checkmate patterns</td><td class="c">8 of 12</td><td class="c">8 of 12</td><td class="c pro yes">All 12</td></tr>
         <tr><td>Famous games database and opening explorer</td><td class="c no">Sign up</td><td class="c yes">✓</td><td class="c pro yes">✓</td></tr>

@@ -1,4 +1,4 @@
-// The chess school (/school, called the Training map on the site): a course for one player, drawn as a map of three lands. Lessons and homework that explain
+// The chess school (/school, called Pawn to Queen on the site): a course for one player, drawn as a map of three lands. Lessons and homework that explain
 // why a move is good, a grade for the day, and a test that opens the next land. The rules are in school-core.js; the
 // server keeps a player's progress, the browser a visitor's.
 import { sendUnsaved } from './unsaved.js';
@@ -31,7 +31,7 @@ async function api(body) {
 }
 function take(j) { who = { guest: false, pro: j.pro }; S = j.state; lessons = new Set(j.lessons); bots = j.bots; }
 async function start() {
-  await sendUnsaved(); // a win against a bot of the training map that could not be saved at the time
+  await sendUnsaved(); // a win against a bot of Pawn to Queen that could not be saved at the time
   try { take(await api()); }
   catch (e) {
     if (e.status !== 401) throw e;
@@ -105,7 +105,7 @@ function nextButton(c) { const n = nextStep(c); return n && !n.lock ? `<button c
 // ---------------------------------------------------------------- pages
 const V = {};
 const missing = () => '<div class="card"><h1>There is nothing here</h1><button class="primary" data-go="home">Back to the map</button></div>';
-V.start = () => `<div class="two"><div><h1>Training map</h1><p>Learn chess on your own, one stop at a time.</p>
+V.start = () => `<div class="two"><div><h1>Pawn to Queen</h1><p>Learn chess on your own, one stop at a time.</p>
   <div class="crowd"><div class="big-pax">${pax(1)}</div><p class="bubble">Hello! I’m Professor Pax. I will show you why a move is good, not only that it is good.</p></div>
   <section class="card"><h2>First, let’s find your land</h2><p>Solve 5 puzzles. They get harder when you are right and easier when you are not. There is no clock.</p>
     <div class="row"><button class="primary" data-go="level">Find my land</button><button data-a="zero">I have never played chess</button></div>${who.guest ? `<p class="small muted mt" style="margin-bottom:0">Been here before? <a href="${logIn}">Log in</a> to go on where you stopped.</p>` : ''}</section></div>
@@ -283,4 +283,4 @@ let width = innerWidth;
 window.addEventListener('resize', () => { if (innerWidth === width || main.className !== 'onmap') return; width = innerWidth; const y = scrollY; render(); window.scrollTo(0, y); });
 window.addEventListener('hashchange', render);
 window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); // back from a game: the win may count now
-start().then(render, () => { main.innerHTML = '<div class="card"><h1>The training map could not be opened</h1><p>Check your internet connection and open the page again.</p></div>'; });
+start().then(render, () => { main.innerHTML = '<div class="card"><h1>Pawn to Queen could not be opened</h1><p>Check your internet connection and open the page again.</p></div>'; });
