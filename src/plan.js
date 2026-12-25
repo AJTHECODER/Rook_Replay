@@ -1,7 +1,7 @@
 import { addWaiting, ask, post } from './waiting.js';
 
 // Free and Pro (see /pro). Account limits are counted by the server; guests' smaller limits are kept in this browser.
-export const GUEST_LIMITS = { puzzle: 3, rush: 3, survival: 3 };
+export const GUEST_LIMITS = { puzzle: 3, rush: 3, survival: 3, gif: 3 };
 const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10); // India time, like the server
 
 // The plan and today's use, as last heard from the server: without internet the daily limits stay what they are, or going
@@ -52,7 +52,7 @@ function guestUse(kind, ref, look) {
   return { ok: true, used: list.length, limit };
 }
 
-// Use one of today's allowance for `kind` (review, puzzle, rush, survival, weak). Opening the same `ref` again is free.
+// Use one of today's allowance for `kind` (review, puzzle, rush, survival, weak, gif). Opening the same `ref` again is free.
 // look: only ask whether there is room for it, without using any.
 export async function useQuota(kind, ref, look = false) {
   const p = await loadPlan();
@@ -72,9 +72,12 @@ const WHAT = {
   puzzle: ['rated puzzles', 'Solve unlimited puzzles'],
   rush: ['Puzzle Sprint runs', 'Play unlimited Puzzle Sprint'],
   survival: ['Puzzle Survival runs', 'Play unlimited Puzzle Survival'],
+  gif: ['GIFs and videos', 'Make as many GIFs and videos as you like'],
   weak: ['tactic training', 'Train every tactic, every day'],
   mistakes: ['your mistakes as puzzles', 'Turn your mistakes into puzzles'],
 };
+// A free account gets the same number of these, so it isn't offered as a way to get more of them.
+const GUEST_MORE = { gif: 'You can make more tomorrow. New accounts get ⭐ Pro free for 7 days, with no daily limit.' };
 const BOX = 'background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:14px 16px;margin:10px 0;color:var(--text);line-height:1.45';
 const BTN = 'display:inline-block;margin-top:10px;background:var(--sun);color:var(--on-sun);font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px';
 const BTN2 = 'display:inline-block;margin-top:10px;background:var(--go);color:var(--on-go);font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px';
@@ -83,7 +86,7 @@ const BTN2 = 'display:inline-block;margin-top:10px;background:var(--go);color:va
 export function limitHtml(kind, q = {}) {
   const [name, pro] = WHAT[kind] || ['this feature', 'No daily limits'];
   if (q.signup) return `<div style="${BOX}"><b>Create a free account</b> to use ${name}.<br><a href="/login?signup=1" style="${BTN2}">Sign up free</a></div>`;
-  if (q.guest) return `<div style="${BOX}"><b>You’ve used today’s ${q.limit} free ${name}.</b><br>Create a free account to get more every day, or come back tomorrow.<br><a href="/login?signup=1" style="${BTN2}">Sign up free</a></div>`;
+  if (q.guest) return `<div style="${BOX}"><b>You’ve used today’s ${q.limit} free ${name}.</b><br>${GUEST_MORE[kind] || 'Create a free account to get more every day, or come back tomorrow.'}<br><a href="/login?signup=1" style="${BTN2}">Sign up free</a></div>`;
   return `<div style="${BOX}"><b>You’ve used today’s ${q.limit || ''} ${name}.</b> They reset at midnight.<br>${pro} with ⭐ Pro.<br><a href="/pro" style="${BTN}">⭐ Get Pro</a></div>`;
 }
 // A feature that only Pro has.
