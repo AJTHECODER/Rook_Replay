@@ -3,10 +3,10 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare, squareFile, squareRank, opposite } from 'chessops/util';
-import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
+import { pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
 import { useQuota, limitHtml, proLockHtml } from './plan.js';
 import { setupReminder } from './remind.js';
-import { audioContext } from './sound.js';
+import { moveSound, moveKind, tone } from './move-sounds.js';
 import { countUse } from './count-use.js';
 import { addDays, dayKey, hasBegun, puzzleOf } from './daily.js';
 import { carryOver } from './visitor.js';
@@ -48,17 +48,7 @@ try { settings = Object.assign(settings, JSON.parse(localStorage.getItem(SETTING
   const T = THEME_PAIRS[settings.theme];
   if (T) { document.documentElement.style.setProperty('--light', T[0]); document.documentElement.style.setProperty('--dark', T[1]); }
 }
-function tone(f, d, type = 'triangle', g = 0.1, delay = 0) {
-  if (!settings.sound || !volume()) return;
-  try {
-    const actx = audioContext();
-    const t = actx.currentTime + delay, o = actx.createOscillator(), gn = actx.createGain();
-    o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(Math.max(0.0001, g * volume()), t); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
-  } catch (e) {}
-}
 const sound = {
-  move: () => tone(330, 0.06), capture: () => tone(160, 0.1, 'square', 0.07),
   good: () => { tone(523, 0.12, 'sine'); tone(784, 0.18, 'sine', 0.09, 0.1); },
   bad: () => tone(140, 0.25, 'sawtooth', 0.05),
 };
@@ -240,7 +230,8 @@ function playUci(u) {
   const cap = !!P.pos.board.get(m.to) && !isCastle(P.pos, m);
   P.said = P.pos.turn === P.color ? '' : 'The other side played ' + spoken(makeSan(P.pos, m)); // for screen readers
   P.pos.play(m); P.last = m;
-  (cap ? sound.capture : sound.move)();
+  const last = P.idx + 1 >= P.moves.length; // then the sound for solving it comes with it
+  moveSound(last ? cap ? 'capture' : 'move' : moveKind(P.pos, cap));
 }
 function isCastle(pos, m) {
   const p = pos.board.get(m.from), t = pos.board.get(m.to);
