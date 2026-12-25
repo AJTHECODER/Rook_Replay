@@ -1,6 +1,7 @@
 // Your coach: a coach the player builds (look, name, personality, strength, style, how much it helps) and then
 // plays against on the main page. Shared by the coach builder (/coach) and the play page.
-// The characters are drawn here from simple shapes: every coach is the player's own creation.
+// The portraits are drawn here from simple shapes: every coach is the player's own creation.
+import { paints, shape, stroke } from './club-art.js';
 
 export const COACH_KEY = 'cb-coach';
 
@@ -101,136 +102,154 @@ export async function saveCoachToServer(c) {
 }
 
 // ---------------------------------------------------------------- drawing
-const shade = (hex, amt) => {
-  const n = parseInt(hex.slice(1), 16);
-  const f = v => Math.max(0, Math.min(255, Math.round(v + amt * 255)));
-  return '#' + [f(n >> 16), f((n >> 8) & 255), f(n & 255)].map(v => v.toString(16).padStart(2, '0')).join('');
+// A coach is saved with the bright colours of OPTIONS. They are drawn in the deeper colours of the Evening club, so every
+// coach made before the club opened keeps their own look. Skin and hair of a natural colour are drawn as they are.
+const TONES = {
+  '#2ba9bf': '#2f6f7c', '#7fb069': '#5d7a52', '#4f8fdc': '#3f5f8c', '#f2994a': '#b8693a', '#bb6bd9': '#74508c', '#eb5757': '#a23a3f', '#2d9cdb': '#33688a', '#f2c94c': '#c79a45', '#333a45': '#2c2a35',
+  '#c9d1d9': '#b9bcc2', '#9fb3c8': '#8497ab', '#e0b04a': '#c99a4a', '#d98c6a': '#b9704f', '#7fc8a9': '#7ba593', '#6c7a89': '#636c7a',
+  '#e6c15a': '#d3ab62', '#b5472b': '#9c4a30', '#f2f2f2': '#e9e3da', '#3f7be0': '#44669e', '#e76fb3': '#b8628c', '#6fcf97': '#5f9c7b',
+  '#2f80ed': '#34588c', '#27ae60': '#33694f', '#9b51e0': '#644585', '#222831': '#26262f',
 };
-let uid = 0;
+export const tone = c => TONES[c] || c;
+// amt: from -1, black, to 1, white.
+const mix = (hex, amt) => {
+  const n = parseInt(hex.slice(1), 16), to = amt < 0 ? 0 : 255, a = Math.abs(amt);
+  return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (to - v) * a).toString(16).padStart(2, '0')).join('');
+};
+// Skin in the shade is redder, not greyer.
+const warm = (hex, a) => { const n = parseInt(hex.slice(1), 16), to = [74, 20, 26]; return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v, i) => Math.round(v + (to[i] - v) * a).toString(16).padStart(2, '0')).join(''); };
+// A portrait in a round frame, lit from the left. The face is 74 wide, around x = 100, from y = 38 to about y = 130.
 export function coachSvg(look, size = 120) {
-  const L = Object.assign({}, DEFAULT_COACH.look, look || {});
+  const L = Object.assign({}, DEFAULT_COACH.look, look || {}), P = paints(), out = [], add = (...s) => out.push(...s);
   const robot = L.kind === 'robot';
-  const skin = robot ? (OPTIONS.metal.includes(L.skin) ? L.skin : OPTIONS.metal[OPTIONS.skin.indexOf(L.skin)] || OPTIONS.metal[0]) : L.skin;
-  const skinD = shade(skin, -0.12), hc = L.hairColor, hcD = shade(hc, -0.15), tc = L.topColor, tcD = shade(tc, -0.15);
-  const ink = '#1d1d22', id = 'cc' + (++uid);
-  const out = [];
-  out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="${size}" height="${size}" role="img" aria-label="Coach">`);
-  out.push(`<defs><clipPath id="${id}"><circle cx="100" cy="100" r="100"/></clipPath></defs><g clip-path="url(#${id})">`);
-  out.push(`<rect width="200" height="200" fill="${L.bg}"/><circle cx="100" cy="100" r="86" fill="${shade(L.bg, 0.08)}"/>`);
-  // Behind the head: long hair, big round hair, bun, wizard hat back.
-  if (!robot && !['wizard', 'beanie', 'cap', 'grad'].includes(L.hat)) {
-    if (L.hair === 'long') out.push(`<path d="M48 100 Q44 40 100 40 Q156 40 152 100 L156 168 Q128 176 118 160 L118 120 L82 120 L82 160 Q72 176 44 168 Z" fill="${hc}"/>`);
-    if (L.hair === 'afro') out.push(`<circle cx="100" cy="80" r="62" fill="${hc}"/>`);
-    if (L.hair === 'bun') out.push(`<circle cx="100" cy="38" r="17" fill="${hc}"/><circle cx="100" cy="38" r="17" fill="none" stroke="${hcD}" stroke-width="2"/>`);
-  }
-  if (!robot && (L.hat === 'beanie' || L.hat === 'cap') && L.hair === 'long') out.push(`<path d="M50 96 L46 166 Q72 174 82 160 L82 110 Z M150 96 L154 166 Q128 174 118 160 L118 110 Z" fill="${hc}"/>`);
-  // Body.
-  const body = `M18 206 Q22 160 64 150 Q100 142 136 150 Q178 160 182 206 Z`;
-  out.push(`<path d="${body}" fill="${tc}"/>`);
-  if (L.top === 'hoodie') {
-    out.push(`<path d="M58 152 Q100 186 142 152 Q138 138 100 138 Q62 138 58 152 Z" fill="${tcD}"/>`);
-    out.push(`<path d="M88 168 L86 194 M112 168 L114 194" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round"/>`);
-  }
-  out.push(`<rect x="86" y="128" width="28" height="28" rx="8" fill="${skinD}"/>`); // neck
-  if (L.top === 'tshirt') out.push(`<path d="M80 150 Q100 170 120 150" fill="none" stroke="${tcD}" stroke-width="4"/>`);
+  const skin = tone(robot ? (OPTIONS.metal.includes(L.skin) ? L.skin : OPTIONS.metal[OPTIONS.skin.indexOf(L.skin)] || OPTIONS.metal[0]) : L.skin);
+  const bg = tone(L.bg), hair = tone(L.hairColor), top = tone(L.topColor);
+  const shadow = robot ? mix(skin, -.24) : warm(skin, .3), deep = robot ? mix(skin, -.45) : warm(skin, .6), light = mix(skin, .22), hairLight = mix(hair, .2), hairDark = mix(hair, -.35), topDark = mix(top, -.34), topLight = mix(top, .14);
+  const INK = '#21161a', BRASS = '#d7a553', hairPaint = P.across([0, hairLight], [.4, hair], [1, hairDark]), topPaint = P.across([0, topLight], [.45, top], [1, topDark]);
+  const covered = ['cap', 'beanie', 'wizard', 'grad'].includes(L.hat); // the hat hides the hair on top
+
+  // The wall behind, with the light of a lamp on it.
+  add(`<rect width="200" height="200" fill="${mix(bg, -.3)}"/><circle cx="66" cy="66" r="130" fill="${P.glow(mix(bg, .25), .95)}"/>`);
+
+  // Hair behind the head.
+  if (!robot && L.hair === 'long') add(shape('M100 34C62 34 54 66 56 96 57 122 48 140 50 160 66 170 84 160 88 146H112C116 160 134 170 150 160 152 140 143 122 144 96 146 66 138 34 100 34z', hairDark));
+  if (!robot && !covered && L.hair === 'afro') add(shape('M100 14C66 12 44 38 46 70 46 94 58 108 72 110H128C142 108 154 94 154 70 156 38 134 12 100 14z', hairPaint));
+  if (!robot && !covered && L.hair === 'bun') add(`<circle cx="100" cy="25" r="15" fill="${hairPaint}"/>` + stroke('M90 23C95 16 106 16 111 24M92 30C98 24 106 25 109 31', hairDark, 1.6));
+
+  // Neck and shoulders.
+  if (robot) add(shape('M86 122H114V156H86z', P.across([0, light], [.4, skin], [1, deep])), stroke('M86 130H114M86 137H114M86 144H114', deep, 2));
+  else add(shape('M84 112H116V142C116 152 124 156 134 160L100 182 66 160C76 156 84 152 84 142z', skin), shape('M84 118C92 134 108 138 116 128V142C116 152 124 156 134 160L100 182C108 164 98 144 84 134z', shadow));
+  const body = 'M10 206C12 176 24 164 50 158 64 155 74 153 80 149 88 166 112 166 120 149 126 153 136 155 150 158 176 164 188 176 190 206z';
   if (L.top === 'suit') {
-    out.push(`<path d="M80 150 L100 200 L120 150 Q100 158 80 150 Z" fill="#f7f7f7"/>`);
-    out.push(`<path d="M100 160 L94 168 L100 196 L106 168 Z" fill="#c0392b"/><path d="M95 156 L105 156 L102 163 L98 163 Z" fill="#a93226"/>`);
-    out.push(`<path d="M80 150 L96 196 L70 160 Z M120 150 L104 196 L130 160 Z" fill="${tcD}"/>`);
-  }
-  if (L.top === 'sweater') {
-    out.push(`<path d="M78 150 Q100 166 122 150" fill="none" stroke="${tcD}" stroke-width="6"/>`);
-    // A small rook on the chest.
-    out.push(`<g transform="translate(124 168) scale(.55)" fill="#ffffff" opacity=".9"><path d="M-14 -16 h6 v5 h5 v-5 h6 v5 h5 v-5 h6 v10 l-4 4 v14 l4 4 v4 h-30 v-4 l4 -4 v-14 l-4 -4 Z"/></g>`);
-  }
-  if (L.top === 'hoodie') out.push(`<path d="M78 150 Q100 168 122 150" fill="none" stroke="${tcD}" stroke-width="3"/>`);
-  // Ears / bolts.
-  if (robot) out.push(`<rect x="44" y="84" width="12" height="22" rx="4" fill="${skinD}"/><rect x="144" y="84" width="12" height="22" rx="4" fill="${skinD}"/>`);
-  else out.push(`<ellipse cx="54" cy="96" rx="9" ry="12" fill="${skinD}"/><ellipse cx="146" cy="96" rx="9" ry="12" fill="${skinD}"/>`);
-  // Head.
-  if (robot) {
-    out.push(`<line x1="100" y1="46" x2="100" y2="26" stroke="${skinD}" stroke-width="4"/><circle cx="100" cy="24" r="7" fill="#eb5757"/>`);
-    out.push(`<rect x="54" y="46" width="92" height="94" rx="20" fill="${skin}"/><rect x="54" y="46" width="92" height="94" rx="20" fill="none" stroke="${skinD}" stroke-width="3"/>`);
-    out.push(`<circle cx="64" cy="58" r="3" fill="${skinD}"/><circle cx="136" cy="58" r="3" fill="${skinD}"/><circle cx="64" cy="128" r="3" fill="${skinD}"/><circle cx="136" cy="128" r="3" fill="${skinD}"/>`);
-  } else if (L.face === 'oval') out.push(`<ellipse cx="100" cy="94" rx="44" ry="52" fill="${skin}"/>`);
-  else if (L.face === 'square') out.push(`<rect x="55" y="46" width="90" height="96" rx="26" fill="${skin}"/>`);
-  else out.push(`<circle cx="100" cy="94" r="47" fill="${skin}"/>`);
-  // Cheeks.
-  if (!robot) out.push(`<circle cx="72" cy="112" r="7" fill="#ff7b7b" opacity=".25"/><circle cx="128" cy="112" r="7" fill="#ff7b7b" opacity=".25"/>`);
-  // Eyes and brows.
-  const ex = [82, 118], ey = 94;
-  if (robot) {
-    const glow = L.eyes === 'happy' || L.eyes === 'calm' ? null : '#6ff7ff';
-    out.push(`<rect x="66" y="80" width="68" height="26" rx="10" fill="#1d2430"/>`);
-    if (glow) for (const x of ex) out.push(L.eyes === 'wink' && x === 118 ? `<path d="M110 94 h16" stroke="${glow}" stroke-width="4" stroke-linecap="round"/>` : `<rect x="${x - 7}" y="86" width="14" height="${L.eyes === 'big' ? 16 : 12}" rx="4" fill="${glow}"/>`);
-    else for (const x of ex) out.push(`<path d="M${x - 8} 97 Q${x} ${L.eyes === 'happy' ? 86 : 96} ${x + 8} 97" fill="none" stroke="#6ff7ff" stroke-width="4" stroke-linecap="round"/>`);
+    add(shape('M74 150 100 206 126 150C118 168 82 168 74 150z', '#f3ede2'), shape('M104 164 126 150 106 206H98z', '#cfc4ba'), shape('M95 163H105L103 171 109 206H91L97 171z', '#8f2239'), shape('M100 163H105L103 171 109 206H100z', '#651528'));
+    add(shape('M10 206C12 176 24 164 50 158 62 155 70 153 76 148L98 206z', topPaint), shape('M190 206C188 176 176 164 150 158 138 155 130 153 124 148L102 206z', topDark), shape('M76 147 62 156 58 172 70 174 66 180 97 206 82 172z', mix(top, .1)), shape('M124 147 138 156 142 172 130 174 134 180 103 206 118 172z', mix(top, -.2)), stroke('M76 148 60 172 70 174 66 180 96 205M124 148 140 172 130 174 134 180 104 205', mix(top, -.5), 1.4));
+    add(shape('M80 146 73 154 88 172 100 164 86 160zM120 146 127 154 112 172 100 164 114 160z', '#fbf6ec'), shape('M144 178l14-3 1 5-14 3z', '#f3ede2'));
   } else {
-    const brow = L.eyes === 'sharp' ? [`M70 76 L92 82`, `M130 76 L108 82`] : [`M72 80 Q82 74 92 79`, `M108 79 Q118 74 128 80`];
-    for (const d of brow) out.push(`<path d="${d}" fill="none" stroke="${robot ? ink : hcD === '#000000' ? '#333' : hcD}" stroke-width="4" stroke-linecap="round"/>`);
-    const dot = x => `<circle cx="${x}" cy="${ey}" r="5.5" fill="${ink}"/><circle cx="${x + 2}" cy="${ey - 2}" r="1.8" fill="#fff"/>`;
-    const arc = x => `<path d="M${x - 7} ${ey + 2} Q${x} ${ey - 7} ${x + 7} ${ey + 2}" fill="none" stroke="${ink}" stroke-width="3.5" stroke-linecap="round"/>`;
-    if (L.eyes === 'dots' || L.eyes === 'sharp') out.push(dot(ex[0]), dot(ex[1]));
-    else if (L.eyes === 'big') for (const x of ex) out.push(`<ellipse cx="${x}" cy="${ey}" rx="9" ry="11" fill="#fff"/><circle cx="${x + 1}" cy="${ey + 1}" r="5.5" fill="${ink}"/><circle cx="${x + 3}" cy="${ey - 2}" r="2" fill="#fff"/>`);
-    else if (L.eyes === 'happy') out.push(arc(ex[0]), arc(ex[1]));
-    else if (L.eyes === 'wink') out.push(dot(ex[0]), arc(ex[1]));
-    else if (L.eyes === 'calm') for (const x of ex) out.push(`<path d="M${x - 7} ${ey} Q${x} ${ey + 5} ${x + 7} ${ey}" fill="none" stroke="${ink}" stroke-width="3.5" stroke-linecap="round"/>`);
-    // Nose.
-    out.push(`<path d="M100 100 Q96 110 101 112" fill="none" stroke="${skinD}" stroke-width="3" stroke-linecap="round"/>`);
+    add(shape(body, topPaint));
+    if (L.top === 'tshirt') add(stroke('M79 150C88 168 112 168 121 150', mix(top, -.3), 4), stroke('M78 153C88 173 112 173 122 153', topLight, 1.2, 'opacity=".6"'));
+    if (L.top === 'hoodie') add(shape('M80 146C62 150 54 158 54 168 74 182 90 190 100 200 110 190 126 182 146 168 146 158 138 150 120 146 124 162 112 176 100 182 88 176 76 162 80 146z', P.across([0, mix(top, .2)], [.5, mix(top, -.08)], [1, mix(top, -.42)])), stroke('M89 182 87 204M111 182 113 204', '#efe6da', 2.6));
+    if (L.top === 'sweater') add(stroke('M78 149C88 170 112 170 122 149', mix(top, -.28), 8), `<g transform="translate(127 163) scale(.62)">${shape('M0 0h5v4h4.500V0h6v4H20V0h5v9l-3.500 3.500V24l3.500 4v4H0v-4l3.500-4V12.500L0 9z', L.topColor === '#f2c94c' ? '#7c2440' : BRASS)}</g>`);
   }
-  // Mouth.
-  const my = robot ? 120 : 122;
+
+  // The head.
+  const FACES = {
+    round: 'M100 38C76 38 61 54 61 80 61 106 74 130 100 130S139 106 139 80C139 54 124 38 100 38z',
+    oval: 'M100 36C78 36 65 52 65 78 65 106 80 134 100 134S135 106 135 78C135 52 122 36 100 36z',
+    square: 'M100 38C76 38 63 50 63 76V100C64 116 76 130 90 131H110C124 130 136 116 137 100V76C137 50 124 38 100 38z',
+  };
   if (robot) {
-    out.push(`<rect x="80" y="${my - 6}" width="40" height="12" rx="4" fill="#1d2430"/>`);
-    for (let x = 86; x <= 114; x += 7) out.push(`<line x1="${x}" y1="${my - 4}" x2="${x}" y2="${my + 4}" stroke="${L.mouth === 'calm' ? '#55606e' : '#6ff7ff'}" stroke-width="2"/>`);
-  } else if (L.mouth === 'smile') out.push(`<path d="M86 ${my} Q100 ${my + 12} 114 ${my}" fill="none" stroke="${ink}" stroke-width="3.5" stroke-linecap="round"/>`);
-  else if (L.mouth === 'grin') out.push(`<path d="M84 ${my - 2} Q100 ${my + 18} 116 ${my - 2} Z" fill="#7a1f2b"/><path d="M86 ${my - 1} L114 ${my - 1} L111 ${my + 4} L89 ${my + 4} Z" fill="#fff"/>`);
-  else if (L.mouth === 'laugh') out.push(`<path d="M84 ${my - 4} Q100 ${my + 24} 116 ${my - 4} Z" fill="#7a1f2b"/><ellipse cx="100" cy="${my + 9}" rx="8" ry="4" fill="#ef6f86"/>`);
-  else if (L.mouth === 'calm') out.push(`<path d="M90 ${my + 2} L110 ${my + 2}" stroke="${ink}" stroke-width="3.5" stroke-linecap="round"/>`);
-  else if (L.mouth === 'smirk') out.push(`<path d="M88 ${my + 3} Q104 ${my + 6} 114 ${my - 3}" fill="none" stroke="${ink}" stroke-width="3.5" stroke-linecap="round"/>`);
-  // Facial hair.
-  if (!robot) {
-    if (L.facial === 'moustache') out.push(`<path d="M84 ${my - 6} Q92 ${my - 14} 100 ${my - 8} Q108 ${my - 14} 116 ${my - 6} Q108 ${my - 2} 100 ${my - 5} Q92 ${my - 2} 84 ${my - 6} Z" fill="${hc}"/>`);
-    if (L.facial === 'beard') out.push(`<path d="M54 98 Q56 150 100 152 Q144 150 146 98 Q140 128 120 132 Q100 140 80 132 Q60 128 54 98 Z" fill="${hc}"/><path d="M86 ${my - 6} Q100 ${my - 13} 114 ${my - 6} Q100 ${my - 3} 86 ${my - 6} Z" fill="${hc}"/>`);
-    if (L.facial === 'goatee') out.push(`<path d="M90 ${my + 10} Q100 ${my + 26} 110 ${my + 10} Q100 ${my + 14} 90 ${my + 10} Z" fill="${hc}"/>`);
+    // A brass and steel player machine.
+    const metal = P.across([0, skin], [.24, mix(skin, .4)], [.5, skin], [1, deep]);
+    add(stroke('M100 40V24', deep, 4), `<circle cx="100" cy="20" r="6" fill="${BRASS}"/><circle cx="98" cy="18" r="2" fill="#f6e3b8"/>`, shape('M52 74h10v28H52zM138 74h10v28h-10z', deep), shape('M64 60C64 44 80 38 100 38S136 44 136 60V108C136 122 122 128 100 128S64 122 64 108z', metal), stroke('M65 62C80 56 120 56 135 62M65 108C80 113 120 113 135 108', deep, 1.8, 'opacity=".7"'));
+    add([[72, 53], [128, 53], [73, 118], [127, 118]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2" fill="${deep}"/>`).join(''));
+  } else {
+    const head = FACES[L.face] || FACES.round, inFace = P.clip(head);
+    add(shape('M62 82C54 78 51 88 55 97 57 103 62 105 65 103z', skin), shape('M138 82C146 78 149 88 145 97 143 103 138 105 135 103z', shadow), stroke('M58 87C59 91 60 95 62 98', deep, 1.4, 'opacity=".5"'));
+    add(shape(head, skin), `<g clip-path="${inFace}">${shape('M118 30C122 52 124 66 121 78 126 90 122 104 114 114 108 122 104 128 102 140H150V30z', shadow)}${shape('M61 76C64 56 74 46 88 42 78 54 72 72 72 92 66 90 62 84 61 76z', light, 'opacity=".45"')}</g>`);
   }
-  // Hair (front).
-  const capHats = ['cap', 'beanie', 'wizard', 'grad'];
-  if (!robot && !capHats.includes(L.hat)) {
-    const H = {
-      short: `M52 98 Q48 42 100 42 Q152 42 148 98 Q142 70 100 66 Q60 70 52 98 Z`,
-      spiky: `M53 94 L56 58 L69 66 L74 42 L88 58 L100 34 L112 58 L126 42 L131 66 L144 58 L147 94 Q140 70 100 66 Q60 70 53 94 Z`,
-      long: `M50 104 Q46 40 100 40 Q154 40 150 104 Q144 76 128 66 Q108 74 80 68 Q58 76 50 104 Z`,
-      bun: `M52 96 Q50 46 100 46 Q150 46 148 96 Q142 70 100 66 Q60 70 52 96 Z`,
-      side: `M51 98 Q46 42 104 42 Q154 44 149 98 Q146 72 126 64 Q98 78 60 70 Q54 82 51 98 Z`,
-      afro: `M52 94 Q54 52 100 50 Q146 52 148 94 Q140 70 100 68 Q60 70 52 94 Z`,
-      mohawk: `M90 70 Q86 30 100 22 Q114 30 110 70 Q100 64 90 70 Z`,
+
+  // Eyes, eyebrows and nose.
+  const EX = [83, 117], EY = 83;
+  if (robot) {
+    const glass = '#1c1720', lit = P.down([0, '#fff0c4'], [1, '#eaa544']);
+    for (const x of EX) {
+      const line = L.eyes === 'happy' ? 'M-6 2Q0-7 6 2' : L.eyes === 'calm' ? 'M-6-1Q0 5 6-1' : L.eyes === 'wink' && x > 100 ? 'M-6 0H6' : '';
+      const r = L.eyes === 'big' ? 7.5 : 5.2;
+      add(`<circle cx="${x}" cy="${EY}" r="13" fill="${BRASS}"/><circle cx="${x}" cy="${EY}" r="10.500" fill="${glass}"/>`, line ? `<g transform="translate(${x} ${EY})">${stroke(line, '#f3b95c', 3)}</g>` : `<circle cx="${x}" cy="${EY}" r="${r}" fill="${lit}"/>`);
+      if (L.eyes === 'sharp') add(`<g transform="translate(${x} ${EY}) scale(${x < 100 ? 1 : -1} 1)">${shape('M-13-9-4-13 13-3V1L-13-6z', deep)}</g>`);
+    }
+  } else {
+    const brow = mix(tone(L.hairColor), -.25), iris = mix(shadow, -.6);
+    EX.forEach((x, i) => {
+      const s = i ? -1 : 1, wink = L.eyes === 'wink' && i, big = L.eyes === 'big', shut = L.eyes === 'happy' || wink ? 'M-7.500 2.500Q0-5 7.500 1.500' : L.eyes === 'calm' ? 'M-7.500-.5Q0 4.500 7.500 0' : '';
+      const h = big ? 6.4 : L.eyes === 'sharp' ? 3.4 : 4.6;
+      const eye = shut ? stroke(shut, INK, 2.4) : shape(`M-8.500 1Q-3-${h * 1.5} 3-${h}Q7-${h * .7} 8.500 1.500 0 ${h * 1.25}-8.500 1z`, i ? '#e2d6cd' : '#f7f0e8') + `<circle cx="${s * .8}" cy="-.4" r="${big ? 4.3 : 3.5}" fill="${iris}"/><circle cx="${s * .8}" cy="-.4" r="1.700" fill="#120b0e"/><circle cx="${s * .8 - s * 1.3}" cy="-1.800" r="1" fill="#fff"/>` + stroke(`M-9 1Q-3-${h * 1.6} 3-${h * 1.05}Q7-${h * .8} 9 1.500`, INK, 2);
+      const lid = shut ? '' : stroke(`M-7-${h * .9 + 2.4}Q0-${h + 5} 7-${h * .7 + 2}`, deep, 1.1, 'opacity=".6"');
+      const b = L.eyes === 'sharp' ? 'M-11-9C-4-11 4-8 10-3.500 9-1.500 8-1 7-1 1-5-5-7-11-6z' : big ? 'M-11-11C-5-18 5-18 11-13 10-12 9-11.500 8-11.500 2-15-5-14-11-11z' : 'M-11-8.500C-5-15 5-14.500 11-10 10-9 9-8.500 8-8.500 2-11.500-5-11.500-11-8.500z';
+      add(`<g transform="translate(${x} ${EY}) scale(${s} 1)">${eye}${lid}${shape(b, brow)}</g>`);
+    });
+    add(shape('M101 80C102 90 106 97 108 102 106 106 101 107 97 106 101 98 101 90 101 80z', deep, 'opacity=".32"'), stroke('M93 104C96 107.500 104 108 107.500 103.500', deep, 1.8, 'opacity=".75"'));
+  }
+
+  // Mouth and beard. The beard is drawn first, so the mouth can be seen in it.
+  const LIP = deep, MY = 115;
+  if (robot) {
+    add(shape(`M84 ${MY - 13}H116V${MY + 1}H84z`, '#1c1720'), stroke([90, 95, 100, 105, 110].map((x, i) => { const h = L.mouth === 'calm' ? 1 : L.mouth === 'laugh' ? 5 : L.mouth === 'grin' ? [4, 5, 5, 5, 4][i] : [2, 4, 5, 4, 2][L.mouth === 'smirk' ? 4 - Math.min(4, i + 1) : i]; return `M${x} ${MY - 6 - h}V${MY - 6 + h}`; }).join(''), L.mouth === 'calm' ? '#8f6b3a' : '#f3b95c', 2.4));
+  } else {
+    if (L.facial === 'beard') {
+      const low = L.face === 'oval' ? 146 : 142;
+      add(shape(`M61 82C64 96 68 100 76 103 84 105 90 104 100 104S116 105 124 103C132 100 136 96 139 82 142 112 130 ${low} 100 ${low}S58 112 61 82z`, hairPaint), stroke(`M74 116C78 126 84 133 92 137M126 116C122 126 116 133 108 137M100 128V138`, hairDark, 1.5, 'opacity=".6"'));
+    }
+    if (L.facial === 'goatee') add(shape(`M84 114C86 122 92 125.500 100 125.500S114 122 116 114C119 128 113 143 100 145 87 143 81 128 84 114z`, mix(hair, -.12)), stroke('M88 126C90 133 94 138 97 141M100 128V143M112 126C110 133 106 138 103 141', hairDark, 1.5, 'opacity=".7"'));
+    const lips = '#7c2f33', teeth = '#f7f0e8';
+    const M = {
+      smile: stroke(`M86 ${MY - 2}C92 ${MY + 4} 108 ${MY + 4} 114 ${MY - 3}`, LIP, 2.6) + stroke(`M94 ${MY + 7.5}Q100 ${MY + 9} 106 ${MY + 7}`, LIP, 1.6, 'opacity=".5"'),
+      grin: shape(`M84 ${MY - 4}C92 ${MY - 1} 108 ${MY - 1} 116 ${MY - 5} 113 ${MY + 5} 106 ${MY + 8} 100 ${MY + 8}S87 ${MY + 5} 84 ${MY - 4}z`, lips) + shape(`M87 ${MY - 2.5}C94 ${MY - .5} 107 ${MY - .5} 113 ${MY - 3.5} 111 ${MY + 2} 106 ${MY + 4} 100 ${MY + 4}S89 ${MY + 2} 87 ${MY - 2.5}z`, teeth),
+      laugh: shape(`M83 ${MY - 5}C92 ${MY - 2} 108 ${MY - 2} 117 ${MY - 6} 115 ${MY + 8} 107 ${MY + 13} 100 ${MY + 13}S85 ${MY + 8} 83 ${MY - 5}z`, '#4a151d') + shape(`M86 ${MY - 3.5}C94 ${MY - 1} 107 ${MY - 1} 114 ${MY - 4.5}L113 ${MY}C106 ${MY + 2} 94 ${MY + 2} 87.500 ${MY}z`, teeth) + shape(`M91 ${MY + 9}C96 ${MY + 4} 105 ${MY + 4} 109 ${MY + 8} 104 ${MY + 13} 96 ${MY + 13} 91 ${MY + 9}z`, '#b4555c'),
+      calm: stroke(`M88 ${MY}C95 ${MY + 1} 105 ${MY + 1} 112 ${MY - .5}`, LIP, 2.6) + stroke(`M94 ${MY + 6}Q100 ${MY + 7.5} 106 ${MY + 5.5}`, LIP, 1.6, 'opacity=".45"'),
+      smirk: stroke(`M88 ${MY + 1.5}C97 ${MY + 3} 107 ${MY + 1} 114 ${MY - 5}`, LIP, 2.6) + stroke(`M114.500 ${MY - 8}Q118 ${MY - 5} 116.500 ${MY - 1.5}`, LIP, 1.5, 'opacity=".6"'),
     };
-    if (L.hair === 'curly') {
-      out.push(`<path d="M54 92 Q54 50 100 48 Q146 50 146 92 Q140 70 100 68 Q60 70 54 92 Z" fill="${hc}"/>`);
-      for (let a = 190; a <= 350; a += 20) {
-        const r = Math.PI * a / 180;
-        out.push(`<circle cx="${(100 + 46 * Math.cos(r)).toFixed(1)}" cy="${(90 + 46 * Math.sin(r)).toFixed(1)}" r="12" fill="${hc}"/>`);
-      }
-    } else if (H[L.hair]) out.push(`<path d="${H[L.hair]}" fill="${hc}"/>`);
+    const mouth = M[L.mouth] || M.smile;
+    add(L.facial === 'beard' ? `<ellipse cx="100" cy="${MY + 1}" rx="16" ry="${L.mouth === 'laugh' ? 9 : 5.5}" fill="${shadow}"/>` + mouth : mouth);
+    if (L.facial === 'moustache' || L.facial === 'beard') add(shape(`M100 ${MY - 8}C94 ${MY - 12} 86 ${MY - 9} 79 ${MY + 1} 86 ${MY + 1} 95 ${MY} 100 ${MY - 4} 105 ${MY} 114 ${MY + 1} 121 ${MY + 1} 114 ${MY - 9} 106 ${MY - 12} 100 ${MY - 8}z`, hairPaint));
   }
+
+  // Hair in front.
+  if (!robot) {
+    const H = {
+      short: ['M59 86C54 50 68 27 102 27 134 27 146 52 141 86 138 80 136 72 133 65 124 60 116 54 111 48 98 58 80 60 68 62 65 70 62 78 59 86z', 'M74 48C84 38 98 34 110 36M92 52C102 48 108 44 112 40'],
+      spiky: ['M59 88 57 58 66 60 64 38 77 46 82 24 94 38 104 18 113 37 127 25 127 44 141 40 136 59 144 60 141 88C138 78 136 70 132 64L122 56 114 64 104 54 94 63 84 56 74 66C66 70 62 78 59 88z', 'M80 40 84 52M102 32 101 48M122 40 117 52'],
+      long: ['M57 104C50 58 62 27 100 27S150 58 143 104C140 84 134 66 112 46 98 66 66 74 57 104z', 'M108 34C90 40 72 56 65 80M116 38C128 48 136 62 139 80'],
+      bun: ['M59 84C56 52 70 34 100 34S144 52 141 84C136 66 124 54 100 53 76 54 64 66 59 84z', 'M72 58C80 46 90 40 98 38M128 58C120 46 110 40 102 38'],
+      side: ['M59 88C50 50 66 26 98 26 132 22 148 50 141 88 139 78 137 70 132 62 112 64 94 58 84 46 80 60 66 66 59 88z', 'M86 44C98 34 116 32 130 42M90 50C104 56 118 58 130 56'],
+      afro: ['M60 82C62 58 74 47 100 47S138 58 140 82C146 60 134 36 100 36S54 60 60 82z', ''],
+      mohawk: ['M88 56C82 34 86 14 104 8 118 16 120 36 112 56 104 50 96 50 88 56z', 'M96 46C94 32 98 22 104 16M106 46C108 36 108 28 107 20'],
+      curly: ['M58 88C48 82 48 68 55 62 50 50 60 40 68 41 70 28 86 24 94 29 104 20 120 25 123 35 136 34 144 46 140 54 150 60 152 78 142 88 140 78 136 72 131 71 128 62 118 60 113 63 106 56 96 57 92 63 84 58 75 62 73 70 65 72 61 80 58 88z', 'M66 56C70 48 78 48 80 54M90 42C96 36 104 38 104 46M118 48C124 42 132 46 130 54'],
+    };
+    if (covered) {
+      // What shows under a hat.
+      if (L.hair !== 'none' && L.hair !== 'mohawk') add(shape('M60 66H70C68 76 67 84 65 92 61 86 59 76 60 66zM140 66H130C132 76 133 84 135 92 139 86 141 76 140 66z', hairPaint));
+    } else if (H[L.hair]) add(shape(H[L.hair][0], hairPaint), stroke(H[L.hair][1], hairLight, 1.6, 'opacity=".55"'));
+  }
+
   // Glasses.
-  const gl = '#1d1d22';
-  if (L.glasses === 'round') out.push(`<circle cx="82" cy="94" r="13" fill="none" stroke="${gl}" stroke-width="3.5"/><circle cx="118" cy="94" r="13" fill="none" stroke="${gl}" stroke-width="3.5"/><path d="M95 94 Q100 90 105 94 M69 92 L56 88 M131 92 L144 88" stroke="${gl}" stroke-width="3.5" fill="none"/>`);
-  if (L.glasses === 'square') out.push(`<rect x="67" y="83" width="30" height="22" rx="5" fill="none" stroke="${gl}" stroke-width="3.5"/><rect x="103" y="83" width="30" height="22" rx="5" fill="none" stroke="${gl}" stroke-width="3.5"/><path d="M97 92 L103 92 M67 90 L56 88 M133 90 L144 88" stroke="${gl}" stroke-width="3.5"/>`);
-  if (L.glasses === 'sun') out.push(`<path d="M64 84 H98 V96 Q96 108 82 108 Q66 108 64 96 Z M102 84 H136 V96 Q134 108 120 108 Q104 108 102 96 Z" fill="#11151b"/><path d="M98 88 L102 88 M64 88 L56 86 M136 88 L144 86" stroke="#11151b" stroke-width="3.5"/><path d="M70 88 L78 88" stroke="#fff" stroke-width="2" opacity=".5"/>`);
-  if (L.glasses === 'monocle') out.push(`<circle cx="118" cy="94" r="13" fill="rgba(255,255,255,.15)" stroke="#d4a017" stroke-width="3.5"/><path d="M128 104 Q138 130 132 150" fill="none" stroke="#d4a017" stroke-width="2"/>`);
+  const frame = '#2a1a1c', shine = (x, y) => stroke(`M${x} ${y + 6} ${x + 6} ${y}`, '#fff', 1.6, 'opacity=".55"');
+  if (L.glasses === 'round') add(...EX.map(x => `<circle cx="${x}" cy="${EY + 1}" r="13" fill="#fff" fill-opacity=".1" stroke="${BRASS}" stroke-width="2.400"/>`), stroke(`M96 ${EY - 1}Q100 ${EY - 5} 104 ${EY - 1}M70 ${EY - 1} 59 ${EY - 3}M130 ${EY - 1} 141 ${EY - 3}`, BRASS, 2.4), shine(75, 76), shine(109, 76));
+  if (L.glasses === 'square') add(...[68, 103].map(x => `<rect x="${x}" y="${EY - 10}" width="29" height="21" rx="5" fill="#fff" fill-opacity=".1" stroke="${frame}" stroke-width="3.400"/>`), stroke(`M97 ${EY - 4}H103M68 ${EY - 5} 59 ${EY - 6}M132 ${EY - 5} 141 ${EY - 6}`, frame, 3.2), shine(73, 76), shine(108, 76));
+  if (L.glasses === 'sun') add(shape(`M67 ${EY - 9}H97L96 ${EY + 2}C94 ${EY + 11} 86 ${EY + 14} 80 ${EY + 13} 71 ${EY + 12} 67 ${EY + 4} 67 ${EY - 9}zM133 ${EY - 9}H103L104 ${EY + 2}C106 ${EY + 11} 114 ${EY + 14} 120 ${EY + 13} 129 ${EY + 12} 133 ${EY + 4} 133 ${EY - 9}z`, P.down([0, '#1a1013'], [1, '#5a3a34'])), stroke(`M60 ${EY - 8}H140`, BRASS, 2.4), shine(74, 78), shine(110, 78));
+  if (L.glasses === 'monocle') add(`<circle cx="117" cy="${EY + 1}" r="13" fill="#fff" fill-opacity=".14" stroke="${BRASS}" stroke-width="2.800"/>`, stroke(`M128 ${EY + 8}C138 104 134 130 128 156`, BRASS, 1.4), shine(109, 76));
+
   // Hats.
-  if (L.hat === 'cap') out.push(`<path d="M50 84 Q50 34 100 34 Q150 34 150 84 Z" fill="${shade(L.topColor, 0)}"/><path d="M48 84 Q100 72 152 84 L156 92 Q100 82 44 92 Z" fill="${tcD}"/><circle cx="100" cy="36" r="4" fill="${tcD}"/>`);
-  if (L.hat === 'beanie') out.push(`<path d="M50 86 Q50 30 100 30 Q150 30 150 86 Z" fill="#eb5757"/><rect x="46" y="74" width="108" height="16" rx="8" fill="#c0392b"/><circle cx="100" cy="28" r="10" fill="#f2f2f2"/>`);
-  if (L.hat === 'wizard') {
-    out.push(`<path d="M58 78 L104 0 L142 78 Z" fill="#5b3fa0"/><ellipse cx="100" cy="78" rx="58" ry="10" fill="#4a3286"/>`);
-    out.push(`<path d="M96 40 l3 7 7 1 -5 5 1 7 -6 -3 -6 3 1 -7 -5 -5 7 -1 Z" fill="#f2c94c"/><circle cx="118" cy="60" r="3" fill="#f2c94c"/><circle cx="84" cy="64" r="2.5" fill="#f2c94c"/>`);
-  }
-  if (L.hat === 'crown') out.push(`<path d="M62 64 L60 34 L76 50 L88 28 L100 48 L112 28 L124 50 L140 34 L138 64 Z" fill="#f2c94c" stroke="#c99a1e" stroke-width="2"/><circle cx="100" cy="56" r="4" fill="#eb5757"/><circle cx="80" cy="58" r="3" fill="#2f80ed"/><circle cx="120" cy="58" r="3" fill="#27ae60"/>`);
-  if (L.hat === 'grad') out.push(`<path d="M58 70 Q58 50 100 50 Q142 50 142 70 L142 78 Q100 70 58 78 Z" fill="#222831"/><path d="M40 52 L100 30 L160 52 L100 72 Z" fill="#2d333d"/><path d="M150 52 L150 80" stroke="#f2c94c" stroke-width="3"/><circle cx="150" cy="82" r="4" fill="#f2c94c"/>`);
-  if (L.hat === 'band') out.push(`<rect x="50" y="64" width="100" height="11" rx="5" fill="#eb5757"/><path d="M146 68 L162 60 M146 72 L160 78" stroke="#eb5757" stroke-width="5" stroke-linecap="round"/>`);
-  out.push('</g></svg>');
-  return out.join('');
+  const felt = P.across([0, '#4c4350'], [.4, '#2c2630'], [1, '#17131b']);
+  if (L.hat === 'cap') add(shape('M57 66C54 36 72 22 100 22S146 36 143 66C116 58 84 58 57 66z', topPaint), stroke('M100 23C88 32 84 46 84 60M100 23C112 32 116 46 116 60', topDark, 1.4, 'opacity=".7"'), shape('M54 68C82 54 118 54 146 68 148 74 146 77 142 77 118 66 82 66 58 77 54 77 52 74 54 68z', topDark), `<circle cx="100" cy="22.500" r="3" fill="${topDark}"/>`);
+  if (L.hat === 'beanie') add(shape('M58 62C54 32 72 16 100 16S146 32 142 62z', P.across([0, '#b04550'], [.4, '#8f2a3c'], [1, '#541424'])), stroke('M76 58C74 42 78 28 86 20M92 58C91 42 93 28 96 18M108 58C109 42 107 28 104 18M124 58C126 42 122 28 114 20', '#541424', 1.6, 'opacity=".7"'), shape('M56 55H144C147 60 147 68 144 73H56C53 68 53 60 56 55z', P.across([0, '#c25a63'], [.4, '#a03345'], [1, '#64192b'])), stroke([64, 72, 80, 88, 96, 104, 112, 120, 128, 136].map(x => `M${x} 58V70`).join(''), '#541424', 1.6, 'opacity=".6"'));
+  if (L.hat === 'wizard') add(shape('M66 60C74 40 82 22 92 6 98 0 112 0 122 10 114 10 112 14 114 20 122 34 128 46 134 60z', P.across([0, '#6a5790'], [.4, '#483a6b'], [1, '#231a3a'])), shape('M36 64C60 50 140 50 164 64 150 76 128 68 100 68S50 76 36 64z', P.across([0, '#5d4b80'], [.5, '#3d305c'], [1, '#1f1733'])), shape('M68 54C86 48 114 48 132 54L134 61C114 55 86 55 66 61z', BRASS), shape('M100 24l2.400 6 6.200.5-4.700 4 1.500 6.200-5.400-3.400-5.400 3.400 1.500-6.200-4.700-4 6.200-.5z', BRASS));
+  if (L.hat === 'crown') add(shape('M62 60 57 28 76 42 87 20 100 40 113 20 124 42 143 28 138 60C114 53 86 53 62 60z', P.across([0, '#c08a3c'], [.28, '#f4d592'], [.55, '#cb9543'], [1, '#7a4e22'])), stroke('M62 58C86 51 114 51 138 58', '#6f4620', 1.8), [[57, 27], [87, 19], [113, 19], [143, 27]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="#f4d592"/>`).join(''), shape('M100 42l4 5.500-4 5.500-4-5.500z', '#8f2239'), shape('M79 46l3 4.500-3 4.500-3-4.500zM121 46l3 4.500-3 4.500-3-4.500z', '#34588c'));
+  if (L.hat === 'grad') add(shape('M62 66V42H138V66C116 58 84 58 62 66z', felt), shape('M36 38 100 16 164 38 100 60z', P.across([0, '#57505e'], [.5, '#38323e'], [1, '#221d27'])), stroke('M100 38C124 38 144 40 150 48V70', BRASS, 2), shape('M147 68h6l2 15h-10z', BRASS), `<circle cx="100" cy="38" r="2.600" fill="${BRASS}"/>`);
+  if (L.hat === 'band') add(shape('M60 58C84 49 116 49 140 58L141 69C116 60 84 60 59 69z', P.across([0, '#b04550'], [.4, '#8f2a3c'], [1, '#541424'])), stroke('M60 60C84 51 116 51 140 60', '#f3ede2', 1.4, 'opacity=".55"'));
+
+  const round = P.clip('M100 0a100 100 0 1 0 0 200 100 100 0 1 0 0-200z');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="${size}" height="${size}" role="img" aria-label="Coach">${P.with(`<g clip-path="${round}">${out.join('')}</g><circle cx="100" cy="100" r="97.500" fill="none" stroke="${BRASS}" stroke-width="3"/>`)}</svg>`;
 }
 
 // ---------------------------------------------------------------- what the coach says

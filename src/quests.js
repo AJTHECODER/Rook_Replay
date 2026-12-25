@@ -21,7 +21,7 @@ function render() {
     : D && D.guest ? '<p><a href="/login?signup=1&amp;next=/quests">Make a free account</a> to fill the chest</p>' : waiting || !D ? '' : open ? '<p>Done for today. New quests tomorrow!</p>' : `<p>${count(done)} of 3 done</p>`) + button;
   if (waiting) $('open').onclick = openNext;
   $('n').textContent = `${stickers.filter(Boolean).length} of ${STICKERS.length}`;
-  $('album').innerHTML = STICKERS.map((name, i) => stickers[i] ? `<li>${sticker(i, stickers[i] > 1)}${name}</li>` : `<li class="no" aria-label="Not found yet">${place()}&nbsp;</li>`).join('');
+  $('album').innerHTML = STICKERS.map((name, i) => stickers[i] ? `<li>${sticker(i, stickers[i] > 1)}${name}</li>` : `<li class="no" aria-label="Not found yet">${place(i)}&nbsp;</li>`).join('');
 }
 async function load() {
   const r = await fetch('/api/quests?tz=' + tz, { credentials: 'same-origin' });

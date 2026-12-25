@@ -1,69 +1,89 @@
-// The six bosses of story mode (/story), each a chess piece turned pirate. All of it is drawn here, no picture files.
-// Every drawing stands on the bottom of a 200 x 220 box.
-const INK = '#2b1a10';
-const eye = (x, y, r, px = 0, py = 0) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke-width="4"/><circle cx="${x + px}" cy="${y + py}" r="${r * .45}" fill="${INK}" stroke="none"/>`;
-const foot = (fill, shade) => `<path d="M44 207v-7c0-11 7-18 18-19h76c11 1 18 8 18 19v7c0 4-3 7-7 7H51c-4 0-7-3-7-7z" fill="${fill}"/><path d="M47 201h106v6c0 3-2 5-5 5H52c-3 0-5-2-5-5z" fill="${shade}" stroke="none"/>`;
-const flame = (x, y, k, r = 0) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${k})"><path d="M0 0C-17-2-20-18-11-29-10-22-6-21-5-25-6-37 1-44 6-48 5-38 19-30 17-14 16-4 9 0 0 0z" fill="#ff8a2b"/><path d="M0-3C-8-5-8-13-3-18-1-13 2-15 3-21 9-14 9-5 0-3z" fill="#ffe27a" stroke="none"/></g>`;
+// The six bosses of story mode (/story), each a carved chess piece that turned pirate. All of it is drawn here, no picture
+// files. Every drawing stands on the bottom of a 200 x 220 box.
+import { paints, shape, stroke, turned, turnedPaint } from './club-art.js';
+
+const BRASS = { hi: '#f6d793', mid: '#d09a48', lo: '#8f5f28', deep: '#5f3c1a' };
+const slit = (x, y, w, tilt, color) => `<g transform="translate(${x} ${y}) rotate(${tilt})">${shape(`M${-w} 0Q0 ${-w * .62} ${w} 0 0 ${w * .5} ${-w} 0z`, color)}</g>`;
+// The foot and stem that every piece but the rook and the knight stands on. neck: how wide the stem is, and at which y it ends.
+const stand = (paint, band, [r, y]) => shape(turned(100, [[r, y], [r + 3, y + 34, r + 8, 158, 38, 178]]), paint)
+  + shape(turned(100, [[40, 175], [46, 175, 46, 184, 41, 185], [46, 192, 56, 192, 59, 199], [59, 213], [57, 215]]), paint)
+  + shape(turned(100, [[43, 176.5], [45, 179, 45, 182, 42, 184]]), band) + stroke('M44 201H156', '#000', 2, 'opacity=".28"') + stroke('M46 199H112', '#fff', 1.4, 'opacity=".28"');
+const ring = (paint, r, y, h) => shape(turned(100, [[r * .72, y], [r * 1.12, y + h * .25, r * 1.12, y + h * .75, r * .72, y + h]]), paint);
+const under = (r, y) => `<ellipse cx="100" cy="${y}" rx="${r}" ry="3.4" fill="#000" opacity=".32"/>`;
+const flame = (x, y, k, tilt, paint) => `<g transform="translate(${x} ${y}) rotate(${tilt}) scale(${k})">${shape('M0 0C-12-3-15-15-8-26-7-20-4-18-3-22-5-33 1-41 6-50 6-39 17-29 14-13 13-5 8 0 0 0z', paint)}${shape('M1-2C-5-5-6-12-1-18 0-13 3-14 4-20 9-12 8-4 1-2z', '#ffe9b0')}</g>`;
 
 const DRAW = {
-  pawn: () => `<path d="M76 150C44 164 26 150 27 128" fill="none" stroke-width="17"/><path d="M76 150C44 164 26 150 27 128" fill="none" stroke="#d1774b" stroke-width="8"/>
-    <path d="M22 126 6 60c-2-9 9-12 13-4l14 66z" fill="#e9c48c"/><path d="M10 124 40 116" stroke-width="9"/><path d="M11 124 39 116.500" stroke="#ffc93c" stroke-width="3"/>
-    <path d="M80 116C80 146 58 158 55 184H145C142 158 120 146 120 116z" fill="#d1774b"/><path d="M112 116H120C120 146 142 158 145 184H124C124 160 110 150 112 116z" fill="#9c3d29" stroke="none"/>
-    <path d="M67 148C90 158 112 158 134 148L139 161C114 172 86 172 61 161z" fill="#fff6e2"/><path d="M67 155C90 165 112 165 134 155" fill="none" stroke="#2f6fb0" stroke-width="4"/>
-    ${foot('#d1774b', '#9c3d29')}<ellipse cx="100" cy="116" rx="36" ry="10" fill="#bb5938"/>
-    <circle cx="100" cy="72" r="43" fill="#e08a5b"/><path d="M118 34a43 43 0 0 1-6 79 60 60 0 0 0 6-79z" fill="#bb5938" stroke="none"/>
-    <path d="M139 52C158 44 166 50 172 42 173 56 160 62 142 60 156 68 160 76 158 86 146 82 140 70 136 60z" fill="#d8331f"/>
-    <path d="M57 64C54 14 146 14 143 64 118 48 82 48 57 64z" fill="#f04a34"/><path d="M61 55C84 41 116 41 139 55" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="1 9"/>
-    <path d="M60 60 118 78" stroke-width="4"/><path d="M66 68 92 72C92 88 84 92 78 91 69 90 64 80 66 68z" fill="${INK}"/>${eye(116, 78, 11, -3, 1)}<path d="M104 63 128 66" stroke-width="5"/>
-    <path d="M78 98C92 108 110 106 120 95" fill="none"/><path d="M97 104v8h8v-9z" fill="#fff" stroke-width="3"/>`,
-
-  knight: () => `<path d="M40 214C34 178 52 146 82 138L142 134C172 146 184 182 184 214z" fill="#b8322a"/><path d="M150 138C172 150 184 182 184 214H150C156 180 156 156 140 136z" fill="#7d1c1c" stroke="none"/>
-    <path d="M84 138 112 214 144 134z" fill="#fff6e2"/><path d="M78 140 108 214H84C74 190 68 166 70 144zM144 134 116 214H136C148 188 152 160 150 138z" fill="#8f2320"/>
-    <g fill="#ffc93c" stroke-width="3"><circle cx="66" cy="176" r="5"/><circle cx="71" cy="196" r="5"/><circle cx="162" cy="176" r="5"/><circle cx="158" cy="196" r="5"/></g>
-    <g transform="translate(8 4) scale(4)" stroke-width="1.25"><path d="M22 10C32.500 11 36.500 20 35 37H18C16 30 25 32.500 23 18z" fill="#6b4a38"/><path d="M24 18C24.400 20.900 18.500 25.400 16 27 13 29 13.200 31.300 11 31 10 30 12.400 28 11 28 10 28 11.200 29.200 10 30 9 30 6 31 6 26 6 24 12 14 12 14S13.900 12.100 14 10.500C13.300 9.500 13.500 8.500 13.500 7.500 14.500 6.500 16.500 10 16.500 10H18.500S19.300 8 21 7C22 7 22 10 22 10z" fill="#8a6249"/><path d="M22.600 10.500C33 12 38 21 35.500 36 33 34 34 31 32 30 33 27 30.500 26 31 23 28.500 22 29.500 19 27 17.500 27 14.500 24 14 22.600 10.500z" fill="#241a22"/><path d="M7 25.500C10 24 13 25 14.500 27.500 12.500 29.300 13 31.200 11 31 10 30 12.400 28 11 28 10 28 11.200 29.200 10 30 9 30 6 31 7 25.500z" fill="#e6c9a6" stroke-width=".8"/><circle cx="9" cy="26.500" r=".7" fill="${INK}" stroke="none"/><circle cx="16.200" cy="16.800" r="2" fill="#fff" stroke-width=".9"/><circle cx="15.700" cy="17.200" r=".9" fill="${INK}" stroke="none"/><path d="M13 14.600 18.800 14.800" stroke-width="1.300"/><path d="M8.500 23.200C11 22 13 22.200 15 23.300" fill="none" stroke-width=".9"/></g>
-    <g transform="translate(-2 -9)"><path d="M116 24C134-4 168 2 184 26 166 18 150 22 136 38z" fill="#fff6e2"/><path d="M178 21C160 12 142 16 128 32" fill="none" stroke-width="3"/>
-    <path d="M24 44C40 48 48 38 54 20 72 6 104 8 116 24 126 40 146 40 158 32 158 60 132 72 92 66 56 66 30 62 24 44z" fill="#2c3f78"/><path d="M29 50C52 62 126 72 154 42" fill="none" stroke="#ffc93c" stroke-width="4"/>
-    <g fill="#fff" stroke="none"><circle cx="83" cy="34" r="9"/><path d="M78 40h10v7h-10z"/></g><g fill="#2c3f78" stroke="none"><circle cx="79.500" cy="34" r="2.500"/><circle cx="86.500" cy="34" r="2.500"/></g></g>`,
-
-  bishop: () => `<path d="M184 212V44C184 22 160 24 162 42" fill="none" stroke-width="13"/><path d="M184 210V44C184 24 162 26 162 42" fill="none" stroke="#a9713f" stroke-width="5"/>
-    <g transform="translate(18 2)"><circle cx="144" cy="66" r="26" fill="#c9ff8a" opacity=".35" stroke="none"/><path d="M144 44v8" /><path d="M134 54h20l5 24h-30z" fill="#d9ff7a"/><path d="M130 54h28M127 79h34" stroke-width="7"/><path d="M144 58v18" stroke-width="3"/></g>
-    <path d="M100 104C58 108 38 156 32 214H168C162 156 142 108 100 104z" fill="#5b3f94"/><path d="M118 107C146 118 162 164 168 214H132C140 172 134 134 118 107z" fill="#3b2769" stroke="none"/><path d="M100 128V214M74 146C68 168 64 190 63 214" fill="none" stroke="#3b2769" stroke-width="4"/>
-    <path d="M136 142C156 142 170 144 182 138" fill="none" stroke-width="26"/><path d="M134 142C154 142 168 144 178 139" fill="none" stroke="#5b3f94" stroke-width="17"/><circle cx="184" cy="137" r="9" fill="#d9c7e8"/>
-    <path d="M100 20C68 46 50 74 56 104 62 130 138 130 144 104 150 74 132 46 100 20z" fill="#7452b5"/><path d="M112 32C140 56 152 80 144 104 140 118 122 122 108 123 130 100 134 66 112 32z" fill="#54378f" stroke="none"/>
-    <circle cx="100" cy="17" r="9" fill="#ffc93c"/><path d="M128 48 106 66" stroke-width="7"/><path d="M68 88C70 66 130 66 132 88 134 116 112 122 100 122S66 116 68 88z" fill="#170f2b"/>
-    <g stroke="none"><path d="M76 86 95 95C93 104 78 102 76 86zM124 86 105 95C107 104 122 102 124 86z" fill="#d9ff7a"/><circle cx="87" cy="95" r="2.600" fill="#170f2b"/><circle cx="113" cy="95" r="2.600" fill="#170f2b"/></g>
-    <path d="M88 111C96 116 104 116 112 111" stroke="#d9ff7a" stroke-width="3" fill="none"/>
-    <g fill="#eef4fb" stroke="none"><path d="M10 216C4 200 24 192 34 202 42 188 66 190 70 204 84 196 98 206 92 216z" opacity=".95"/><path d="M104 216C104 204 122 198 132 206 142 194 164 196 168 206 184 202 194 208 190 216z" opacity=".85"/></g>`,
-
-  rook: () => `<path d="M46 118C20 118 14 140 18 158" fill="none" stroke-width="34"/><path d="M46 118C20 118 14 140 18 158" fill="none" stroke="#8fa0a8" stroke-width="24"/><path d="M154 118C180 118 186 140 182 158" fill="none" stroke-width="34"/><path d="M154 118C180 118 186 140 182 158" fill="none" stroke="#6b7c86" stroke-width="24"/>
-    <path d="M46 76H154L160 184H40z" fill="#a5b4ba"/><path d="M126 76H154L160 184H130z" fill="#74868f" stroke="none"/>
-    ${foot('#a5b4ba', '#74868f')}<path d="M34 22H62V38H84V22H116V38H138V22H166V60L154 80H46L34 60z" fill="#b9c6ca"/><path d="M140 24H164V60L153 78H130z" fill="#82949c" stroke="none"/><path d="M36 58H164" stroke-width="4"/>
-    <g fill="none" stroke="#6b7c86" stroke-width="4"><path d="M54 172H72M64 162V172M134 166H152M142 156V166M48 48h12M100 46h14"/></g>
-    <g fill="#6fbf5a" stroke-width="3"><path d="M34 60C36 74 46 78 48 90 54 88 54 80 60 80H46z"/><path d="M34 22H62V28C54 34 50 26 46 32 42 38 36 32 34 28z"/><path d="M60 181C66 172 74 178 80 174 86 172 92 176 96 181z"/></g>
-    <path d="M52 90 96 104V114H56zM148 90 104 104V114H144z" fill="#5a6a73"/><path d="M60 108H94V114C92 126 64 126 60 114zM106 108H140V114C136 126 108 126 106 114z" fill="#ffe27a"/><g fill="${INK}" stroke="none"><circle cx="82" cy="114" r="5"/><circle cx="118" cy="114" r="5"/></g>
-    <path d="M68 164V150C68 130 132 130 132 150V164z" fill="#26313a"/><g fill="#fff6e2" stroke-width="3"><path d="M74 163V152H85V163zM89.500 163V152H100.500V163zM105 163V152H116V163z"/><path d="M80 138.500 90 136V145H80zM112 136 122 139V145H112z"/></g>
-    <g stroke-width="5"><rect x="2" y="148" width="36" height="32" rx="9" fill="#a5b4ba"/><rect x="162" y="148" width="36" height="32" rx="9" fill="#82949c"/></g><path d="M12 158v10M21 158v10M30 158v10M172 158v10M181 158v10M190 158v10" stroke-width="3"/>`,
-
-  queen: () => `${flame(66, 84, 1.25, -38)}${flame(134, 84, 1.25, 38)}${flame(58, 108, 1.15, -62)}${flame(142, 108, 1.15, 62)}
-    <path d="M80 150C44 166 24 146 26 122" fill="none" stroke-width="17"/><path d="M80 150C44 166 24 146 26 122" fill="none" stroke="#ffd9b8" stroke-width="8"/>${flame(26, 116, .95)}
-    <path d="M84 116C82 140 78 146 70 156 52 170 40 190 38 214H162C160 190 148 170 130 156 122 146 118 140 116 116z" fill="#d8331f"/><path d="M108 116H116C118 140 122 146 130 156 148 170 160 190 162 214H130C132 178 108 158 108 116z" fill="#8f1a1a" stroke="none"/>
-    <path d="M38 214C40 204 42 197 45 191 56 204 68 182 80 198 92 182 108 182 120 198 132 182 144 204 155 191 158 197 160 204 162 214z" fill="#ff8a2b"/><path d="M72 153C90 162 110 162 128 153" fill="none" stroke="#ffc93c" stroke-width="6"/>
-    <path d="M76 118C88 128 112 128 124 118L132 132C112 146 88 146 68 132z" fill="#ffc93c"/><path d="M100 130l7 8-7 9-7-9z" fill="#4fd0e0" stroke-width="3"/>
-    <circle cx="100" cy="82" r="38" fill="#ffd9b8"/><path d="M116 48a38 38 0 0 1-8 71 54 54 0 0 0 8-71z" fill="#f0b48b" stroke="none"/>
-    <path d="M62 78C62 50 80 50 100 60 120 50 138 50 138 78 126 72 112 70 100 62 88 70 74 72 62 78z" fill="#ff8a2b"/>
-    <path d="M62 56 48 18 74 36 82 6 100 32 118 6 126 36 152 18 138 56C114 48 86 48 62 56z" fill="#ffc93c"/><g fill="#f04a34" stroke-width="4"><circle cx="48" cy="16" r="6"/><circle cx="82" cy="8" r="6"/><circle cx="118" cy="8" r="6"/><circle cx="152" cy="16" r="6"/></g>
-    <path d="M74 84C80 76 90 78 94 88 86 92 78 92 74 84zM126 84C120 76 110 78 106 88 114 92 122 92 126 84z" fill="#fff" stroke-width="4"/><circle cx="86" cy="85" r="3.600" fill="${INK}" stroke="none"/><circle cx="114" cy="85" r="3.600" fill="${INK}" stroke="none"/><path d="M72 76 92 80M128 76 108 80" stroke-width="5"/>
-    <path d="M86 102C94 110 108 110 116 99" fill="none" stroke="#a3131a" stroke-width="6"/>`,
-
-  king: () => `<path d="M154 150C176 146 182 130 178 112" fill="none" stroke-width="27"/><path d="M154 150C176 146 182 130 178 112" fill="none" stroke="#2f5d9c" stroke-width="17"/>
-    <path d="M62 112C34 128 26 174 24 214H176C174 174 166 128 138 112z" fill="#2f5d9c"/><path d="M138 112C166 128 174 174 176 214H138C146 180 146 142 126 112z" fill="#183866" stroke="none"/>
-    <path d="M24 214C25 205 25 198 27 190 38 184 46 194 56 188 68 182 76 192 88 188 102 184 112 194 124 188 136 182 146 194 158 188 164 186 170 187 173 190 175 198 175 205 176 214z" fill="#eef4fb"/>
-    <path d="M92 4H108V16H121V31H108V46H92V31H79V16H92z" fill="#ffc93c"/><path d="M52 78 40 36 66 52 82 36 100 50 118 36 134 52 160 36 148 78z" fill="#ffc93c"/><path d="M128 48 134 52 160 36 148 78H128z" fill="#d6951a" stroke="none"/><g fill="#4fd0e0" stroke-width="3"><circle cx="76" cy="64" r="5"/><circle cx="100" cy="64" r="6"/><circle cx="124" cy="64" r="5"/></g>
-    <path d="M56 78H144V112C144 134 56 134 56 112z" fill="#c9d9ee"/>
-    <path d="M70 90 94 98C92 108 74 106 70 90zM130 90 106 98C108 108 126 106 130 90z" fill="#fff36b" stroke-width="4"/>
-    <path d="M58 108C40 108 38 128 50 134 42 150 60 162 72 156 78 176 104 184 114 170 130 174 142 162 138 150 156 148 160 128 146 122 150 108 136 104 128 110 118 104 108 106 100 112 90 104 70 102 58 108z" fill="#fff"/><path d="M146 122C160 128 156 148 138 150 142 162 130 174 114 170 124 156 132 146 134 126 138 118 142 118 146 122z" fill="#c4d3e6" stroke="none"/><path d="M84 128C94 120 106 120 116 128 106 126 94 126 84 128z" fill="${INK}" stroke-width="3"/><path d="M70 136C72 144 80 146 86 142M104 152C110 156 120 152 122 144" fill="none" stroke="#9fb3cd" stroke-width="4"/>
-    <path d="M62 82 94 92M138 82 106 92" stroke="#fff" stroke-width="13"/><path d="M62 82 94 92M138 82 106 92" stroke="#fff" stroke-width="8"/>
-    <path d="M186 30 158 86H174L160 134 198 72H180L196 30z" fill="#ffe23d"/><circle cx="177" cy="106" r="12" fill="#c9d9ee"/>`,
+  // One-Eyed Pip: rosewood, a tied headscarf, an eye patch, and the cutlass beside him.
+  pawn: P => {
+    const wood = turnedPaint(P, { hi: '#d98a62', mid: '#a9553c', lo: '#6d2c26', deep: '#44181a' }), brass = turnedPaint(P, BRASS);
+    const ball = P.across([0, '#8a4030'], [.3, '#e09a72'], [.55, '#b05a40'], [1, '#4c1c1c']), cloth = P.across([0, '#8f1f2c'], [.3, '#cf3d40'], [.6, '#a02531'], [1, '#5c1220']), steel = P.across([0, '#8b97a3'], [.5, '#eef2f4'], [.52, '#a9b4bd'], [1, '#6d7883']);
+    return `<g transform="translate(168 216) rotate(11)">${shape('M0 0C-13-28-14-62-6-92H6C2-62 2-30 0 0z', steel)}${stroke('M2-94V-116', '#5a2a20', 8)}${stroke('M-1-100H5M-1-107H5', '#d09a48', 1.6)}${shape('M-14-96H16V-89H-14z', brass)}${stroke('M14-93C22-104 16-116 4-119', '#d09a48', 3.4)}<circle cx="2" cy="-120" r="5" fill="#d09a48"/></g>`
+      + stand(wood, brass, [16, 108]) + under(22, 116) + shape(turned(100, [[20, 98], [42, 102, 42, 110, 18, 116]]), wood) + ring(brass, 24, 96, 6)
+      + `<circle cx="100" cy="64" r="39" fill="${ball}"/>`
+      + shape('M137 50C152 44 160 50 170 44 169 56 158 62 143 60 156 66 161 74 160 86 147 80 140 70 134 60z', cloth) + shape('M61 60C56 8 144 8 139 60 116 45 84 45 61 60z', cloth) + stroke('M61 59C84 44 116 44 139 59', '#f0c9a0', 2.2, 'opacity=".75"')
+      + stroke('M74 36C84 28 96 25 108 25M120 30C127 34 131 40 133 47', '#000', 2, 'opacity=".22"')
+      + stroke('M62 57 136 82', '#1d0d10', 3) + shape('M70 61 97 70C97 83 90 90 82 88 73 86 68 75 70 61z', '#1d0d10') + stroke('M75 66 92 72', '#fff', 1.4, 'opacity=".25"')
+      + slit(116, 72, 10, 8, '#f8ecd6') + '<circle cx="115" cy="72.500" r="3.200" fill="#1d0d10"/>' + stroke('M103 64 129 68', '#4c1c1c', 3.4);
+  },
+  // Captain Gallop: a black horse in a captain's hat, with a red and brass collar.
+  knight: P => {
+    const coat = P.across([0, '#8a6f68'], [.3, '#5c4344'], [.65, '#332329'], [1, '#170e13']), dark = turnedPaint(P, { hi: '#6f5553', mid: '#46323a', lo: '#291a21', deep: '#150b10' }), brass = turnedPaint(P, BRASS);
+    const red = turnedPaint(P, { hi: '#cf4a48', mid: '#a02833', lo: '#661423', deep: '#3f0b17' }), hat = P.across([0, '#4a6288'], [.4, '#2c4066'], [1, '#141f38']);
+    return shape('M126 40C162 46 182 82 180 124 179 146 170 162 162 180H134C150 150 154 92 126 40z', '#120a0f') + [0, 1, 2, 3, 4].map(i => stroke(`M${140 + i * 7} ${58 + i * 21}C${156 + i * 5} ${62 + i * 21} ${166 + i * 3} ${72 + i * 21} ${170 + i * 1.5} ${84 + i * 20}`, '#7a5f5e', 2, 'opacity=".55"')).join('')
+      + shape('M106 40C130 40 158 74 156 122 155 146 150 164 146 180H56C56 158 72 146 86 132 95 123 100 114 98 106 89 112 79 113 71 120 64 129 55 130 49 124 40 122 35 112 40 103 46 91 53 83 58 71 63 54 82 42 106 40z', coat)
+      + stroke('M98 106C104 101 112 97 115 88M50 109C54 106 58 106 61 108M47 123C54 121 60 117 66 114', '#150b10', 2.4, 'opacity=".8"') + stroke('M62 74C68 60 80 52 92 49M58 84 50 97', '#c9aca0', 2, 'opacity=".5"')
+      + slit(80, 77, 8, -14, '#f8ecd6') + '<circle cx="79" cy="77" r="3" fill="#150b10"/>' + stroke('M69 72C76 66 84 66 90 70', '#150b10', 3)
+      + shape('M58 152C84 166 122 168 152 154L149 181H54z', red) + stroke('M59 154C84 168 122 170 151 156', '#e2b05c', 3) + [72, 92, 112, 132].map((x, i) => `<circle cx="${x}" cy="${[171, 174, 174, 171][i]}" r="3.200" fill="#e2b05c"/>`).join('')
+      + shape(turned(100, [[48, 179], [53, 181, 53, 186, 49, 188], [54, 193, 60, 193, 62, 199], [62, 213], [60, 215]]), dark) + shape(turned(100, [[50, 180], [52, 182, 52, 185, 50, 187]]), brass) + stroke('M42 201H158', '#000', 2, 'opacity=".3"')
+      + stroke('M124 10C140-8 166-6 178 14 164 6 146 10 132 24', '#f3e7da', 8) + stroke('M130 14C146 2 162 2 172 9', '#b9a294', 1.8)
+      + shape('M46 58C54 32 74 6 102 6 134 6 144 30 168 38 150 56 124 48 100 50 78 52 62 56 46 58z', hat) + stroke('M48 56C64 52 80 48 100 46 124 44 146 50 164 39', '#e2b05c', 3.4) + stroke('M60 38C70 22 84 11 102 10', '#8fa5c8', 1.8, 'opacity=".6"')
+      + `<circle cx="96" cy="29" r="8" fill="${brass}"/><circle cx="96" cy="29" r="3.600" fill="#a02833"/>`;
+  },
+  // Bishop Murk: a hood with nobody to be seen in it, and a lantern on a crook, in the fog.
+  bishop: P => {
+    const cloak = P.across([0, '#6f6288'], [.28, '#8c7fa6'], [.5, '#574a70'], [.8, '#33294a'], [1, '#1d1630']), hood = P.across([0, '#776a92'], [.3, '#a094b8'], [.55, '#5c4f78'], [1, '#241b38']), brass = turnedPaint(P, BRASS), glow = P.glow('#d8f0a0', .85), light = P.down([0, '#fbffe0'], [1, '#b9d977']), fog = P.glow('#dfe7e4', 1);
+    return stroke('M170 214V38C170 12 140 14 142 34', '#2a1a16', 7) + stroke('M168.500 212V38C168 16 144 17 143.500 33', '#a87848', 2)
+      + shape('M100 92C64 98 44 146 36 215H164C156 146 136 98 100 92z', cloak) + ['M78 120C66 150 60 184 58 214', 'M92 130C86 160 84 190 84 214', 'M114 128C122 158 124 190 124 214', 'M130 126C142 154 146 186 148 214'].map((d, i) => stroke(d, i < 2 ? '#3c3058' : '#150f26', 3, 'opacity=".5"')).join('')
+      + shape('M100 14C70 40 54 70 58 100 62 122 84 130 100 130S138 122 142 100C146 70 130 40 100 14z', hood) + stroke('M97 20C76 42 63 68 64 96', '#c9bfdc', 2, 'opacity=".6"') + stroke('M119 40 101 60', '#1d1630', 5)
+      + shape('M100 60C82 66 72 82 72 98 74 116 88 122 100 122S126 116 128 98C128 82 118 66 100 60z', '#0f0a1c') + slit(88, 94, 8, 12, '#d8f0a0') + slit(112, 94, 8, -12, '#d8f0a0')
+      + `<circle cx="100" cy="11" r="7" fill="${brass}"/>` + ring(brass, 14, 126, 8) + shape('M100 134l5 7-5 7-5-7z', brass)
+      + `<circle cx="142" cy="58" r="46" fill="${glow}"/>` + stroke('M142 34v8', '#2a1a16', 2.4) + shape('M133 44h18l4 5H129z', brass) + shape('M132 49h20l2 21H130z', light) + shape('M129 70h26v5H129z', brass) + stroke('M138 49l-1 21M146 49l1 21', '#5f3c1a', 1.6)
+      + `<g fill="${fog}"><ellipse cx="74" cy="204" rx="84" ry="16"/><ellipse cx="132" cy="190" rx="76" ry="11"/><ellipse cx="104" cy="212" rx="104" ry="12"/></g>`;
+  },
+  // Old Stonewall: a stone tower. Its lit windows and its gate look back at you.
+  rook: P => {
+    const stone = turnedPaint(P, { hi: '#c9c1bb', mid: '#958b89', lo: '#5d5257', deep: '#352a31' }), lit = P.down([0, '#ffe7a6'], [1, '#e08a2e']), glow = P.glow('#ffb54d', .55);
+    const wall = turned(100, [[46, 76], [46, 110, 50, 156, 58, 182]]), course = (y, xs) => stroke(`M${100 - 47 - (y - 80) * .08} ${y}q47 5 ${94 + (y - 80) * .16} 0`, '#2c2128', 1.8, 'opacity=".55"') + xs.map(x => stroke(`M${x} ${y + 3}v13`, '#2c2128', 1.8, 'opacity=".5"')).join('');
+    return shape(wall, stone) + course(92, [66, 100, 134]) + course(110, [60, 142]) + course(128, [56, 146]) + course(146, [62, 140]) + course(164, [54, 148])
+      + shape(turned(100, [[58, 180], [64, 182, 64, 190, 60, 192], [68, 196, 70, 200, 70, 206], [70, 215]]), stone) + stroke('M34 200H166', '#000', 2, 'opacity=".3"')
+      + shape(turned(100, [[60, 52], [60, 62, 50, 70, 47, 80]]), stone) + shape('M38 22H60V36H79V20H121V36H140V22H162V55H38z', stone) + shape('M60 36H79V41H60zM121 36H140V41H121z', '#2c2128', 'opacity=".55"') + stroke('M38 55H162', '#2c2128', 2.4, 'opacity=".6"') + stroke('M39 23H59M80 21H120', '#fff', 1.6, 'opacity=".45"') + shape('M150 22h12v12l-7-3z', '#352a31')
+      + `<ellipse cx="100" cy="118" rx="62" ry="50" fill="${glow}"/>`
+      + shape('M66 92 94 104V113H70C66 107 65 100 66 92zM134 92 106 104V113H130C134 107 135 100 134 92z', '#241a20') + shape('M69 98 91 107V110.500H72C70 107 69 103 69 98zM131 98 109 107V110.500H128C130 107 131 103 131 98z', lit)
+      + shape('M76 176V150C76 126 124 126 124 150V176z', '#1c1217') + shape('M80 176V151C80 132 120 132 120 151V176z', lit, 'opacity=".55"') + stroke('M88 138V175M96 134V175M104 134V175M112 138V175M80 150H120M80 163H120', '#1c1217', 3)
+      + stroke('M126 78 133 90 128 100 137 116', '#241a20', 2.4) + shape('M40 55C46 66 42 78 50 88 47 98 54 106 52 116 45 108 43 98 44 90 38 80 42 68 38 55z', '#4c5a3c') + shape('M60 55C62 62 58 68 63 74 57 73 54 64 55 55zM42 70l-7 5 9 2zM50 92l8 3-7 5zM56 66l7-2-4 7z', '#66774e');
+  },
+  // Queen Ember: garnet and brass, and her crown is alight.
+  queen: P => {
+    const red = turnedPaint(P, { hi: '#e8705a', mid: '#a92534', lo: '#62101f', deep: '#360813' }), brass = turnedPaint(P, BRASS), fire = P.down([0, '#ff9a3c'], [.55, '#f0642a'], [1, '#b32a22']), glow = P.glow('#ff8a35', .6);
+    return `<ellipse cx="100" cy="42" rx="96" ry="62" fill="${glow}"/>` + flame(66, 58, .98, -24, fire) + flame(134, 58, .98, 24, fire) + flame(83, 50, 1.02, -9, fire) + flame(117, 50, 1.02, 9, fire) + flame(98, 48, 1.12, 0, fire)
+      + stand(red, brass, [15, 122]) + shape(turned(100, [[15, 122], [18, 140, 24, 160, 38, 178]]), red) + under(24, 129) + shape(turned(100, [[22, 112], [40, 115, 40, 123, 17, 129]]), red) + ring(brass, 26, 108, 6) + under(20, 107) + shape(turned(100, [[26, 98], [30, 100, 30, 106, 20, 109]]), red)
+      + shape('M54 42C60 72 70 92 78 102H122C130 92 140 72 146 42L130 58 118 38 100 56 82 38 70 58z', red) + stroke('M54 42 70 58 82 38 100 56 118 38 130 58 146 42', '#f6d793', 2.6)
+      + ['M70 58C74 76 80 90 86 101', 'M100 56V101', 'M130 58C126 76 120 90 114 101'].map(d => stroke(d, '#360813', 2, 'opacity=".55"')).join('') + stroke('M60 58C66 76 73 90 80 100', '#ffb59a', 2, 'opacity=".55"')
+      + slit(85, 78, 9, 14, '#ffd98a') + slit(115, 78, 9, -14, '#ffd98a') + shape('M72 94C90 100 110 100 128 94L124 102C108 106 92 106 76 102z', brass)
+      + [[54, 42], [82, 38], [118, 38], [146, 42]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.600" fill="${brass}"/>`).join('') + shape('M100 136l6 9-6 9-6-9z', brass);
+  },
+  // The Storm King: cold steel, a carved beard, a fur collar, and lightning in place of a sceptre.
+  king: P => {
+    const steel = turnedPaint(P, { hi: '#a9bdd3', mid: '#5f7896', lo: '#2f4460', deep: '#17243a' }), brass = turnedPaint(P, BRASS), cloak = P.across([0, '#2c4468'], [.3, '#46658f'], [.55, '#263c5e'], [1, '#0f1a2e']), fur = P.across([0, '#c9ccd2'], [.3, '#f6f1e8'], [.6, '#c3c7d0'], [1, '#737c8c']), bolt = P.down([0, '#ffffff'], [1, '#ffd87a']), glow = P.glow('#bcd8ff', .55);
+    return `<ellipse cx="172" cy="96" rx="38" ry="104" fill="${glow}"/>` + shape('M188 4 164 76H178L160 140 170 136 158 214 190 118H177L198 62H182L196 6z', bolt)
+      + shape('M100 112C62 118 44 158 34 215H166C156 158 138 118 100 112z', cloak) + ['M76 146C64 168 58 192 56 214', 'M124 146C136 168 142 192 144 214', 'M112 156C118 176 120 196 120 214'].map(d => stroke(d, '#0f1a2e', 3, 'opacity=".45"')).join('') + stroke('M60 154C50 172 44 192 40 213', '#9fb6d6', 2, 'opacity=".5"')
+      + shape('M34 215C35 209 36 205 37 201 58 208 80 210 100 210S142 208 163 201L166 215z', fur) + shape('M52 134C62 116 80 108 100 108S138 116 148 134C140 146 120 150 100 150S60 146 52 134z', fur) + stroke('M62 130l4 9M76 122l2 9M124 122l-2 9M138 130l-4 9', '#5d6677', 1.8, 'opacity=".6"')
+      + shape(turned(100, [[34, 62], [42, 78, 42, 102, 30, 118]]), steel) + stroke('M65 76C62 90 64 104 70 114', '#e4edf6', 2, 'opacity=".5"')
+      + shape('M62 96C70 100 84 96 100 100 116 96 130 100 138 96 142 122 128 152 100 172 72 152 58 122 62 96z', fur) + ['M100 104C98 126 98 148 100 168', 'M84 102C80 122 84 140 93 158', 'M116 102C120 122 116 140 107 158', 'M71 102C70 118 74 132 82 144', 'M129 102C130 118 126 132 118 144'].map(d => stroke(d, '#5d6677', 2, 'opacity=".55"')).join('') + stroke('M86 109Q100 104 114 109', '#2a3142', 3)
+      + slit(84, 86, 9, 12, '#e8f4ff') + slit(116, 86, 9, -12, '#e8f4ff') + stroke('M70 76 94 83M130 76 106 83', '#e9e6e0', 4.4)
+      + shape('M58 68C54 52 50 42 46 34L68 46 82 30 100 44 118 30 132 46 154 34C150 42 146 52 142 68 116 75 84 75 58 68z', brass) + stroke('M60 63C86 70 114 70 140 63', '#5f3c1a', 2, 'opacity=".7"') + stroke('M46 34 68 46 82 30 100 44 118 30 132 46 154 34', '#ffe9b5', 1.8, 'opacity=".8"')
+      + shape('M95 2h10v9h9v9h-9v24l-5 4-5-4V20h-9v-9h9z', brass) + [[76, 58], [100, 60], [124, 58]].map(([x, y]) => shape(`M${x} ${y - 5}l4 5-4 5-4-5z`, '#2c4468')).join('');
+  },
 };
-export const boss = piece => `<g stroke="${INK}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${DRAW[piece]()}</g>`;
+export const boss = piece => { const P = paints(); return `<g>${P.with(DRAW[piece](P))}</g>`; };
 export const PIECES = Object.keys(DRAW);

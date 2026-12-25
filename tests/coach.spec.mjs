@@ -1,6 +1,7 @@
 // Games with a coach rate your moves and the coach's, on the board, in the coach's words and in the move list.
 import { devices } from '@playwright/test';
-import { test, expect, tap, square, asGuest } from './helpers.mjs';
+import { test, expect, tap, square, asGuest, newAccount } from './helpers.mjs';
+import { OPTIONS, cleanCoach, coachSvg } from '../src/coach-avatar.js';
 
 const ratings = page => page.evaluate(() => window.__chessApp.state.ratings);
 const moves = page => page.evaluate(() => window.__chessApp.state.moves.length);
@@ -150,4 +151,31 @@ test.describe('on a phone', () => {
     expect(link.x + link.width).toBeLessThanOrEqual(viewport.width);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
   });
+});
+
+// A coach made before the portraits were drawn again: the saved look must stay exactly as the player chose it.
+const OLD_LOOK = { kind: 'person', bg: '#2ba9bf', skin: '#8d5524', face: 'square', hair: 'curly', hairColor: '#e76fb3', eyes: 'wink', mouth: 'smirk', facial: 'goatee', glasses: 'monocle', hat: 'none', top: 'suit', topColor: '#f2c94c' };
+test('a coach that was saved earlier keeps its look', async ({ page }) => {
+  await newAccount(page);
+  const saved = async () => (await (await page.request.get('/api/coach')).json()).coach;
+  expect((await page.request.put('/api/coach', { data: { coach: { name: 'Old Friend', elo: 1100, look: OLD_LOOK } } })).ok()).toBe(true);
+  await page.goto('/coach');
+  await expect(page.locator('#pv-name')).toHaveText('Old Friend');
+  await page.getByRole('button', { name: 'Clothes' }).click();
+  await expect(page.locator('.sw.on')).toHaveCount(2);
+  await expect(page.locator('.sw.on[data-v="#f2c94c"]')).toHaveCount(1);
+  await page.locator('#c-name').fill('Old Friend 2');
+  await expect(page.locator('#pv-saved')).toContainText('Saved to your account');
+  expect((await saved()).name).toBe('Old Friend 2');
+  expect((await saved()).look).toEqual(OLD_LOOK);
+});
+test('every choice of look can be seen in the portrait', () => {
+  // The names of the colours in a drawing count up, so leave the numbers out.
+  const draw = look => coachSvg(cleanCoach({ look }).look).replace(/art\d+/g, 'art');
+  for (const kind of ['person', 'robot']) for (const [key, list] of Object.entries(OPTIONS)) {
+    if (key === 'kind' || key === (kind === 'robot' ? 'skin' : 'metal') || (kind === 'robot' && ['face', 'hair', 'hairColor', 'facial'].includes(key))) continue;
+    const all = list.map(o => draw({ kind, ...(kind === 'robot' ? { skin: OPTIONS.metal[0] } : {}), [key === 'metal' ? 'skin' : key]: Array.isArray(o) ? o[0] : o }));
+    expect(new Set(all).size, `${kind}: ${key}`).toBe(list.length);
+    for (const svg of all) expect(svg).not.toMatch(/undefined|NaN/);
+  }
 });
