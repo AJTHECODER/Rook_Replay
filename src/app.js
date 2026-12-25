@@ -5,7 +5,7 @@ import { makeSan, parseSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { defaultPosition, setupPosition } from 'chessops/variant';
 import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
-import { BOARD_THEMES, PIECE_SETS, ANIM_SPEEDS, pieceImg, setPieceSet, currentPieceSet, showBoardPattern, volume, maybeAnimate, markDragDrop } from './style.js';
+import { BOARD_THEMES, PIECE_SETS, ANIM_SPEEDS, pieceImg, setPieceSet, currentPieceSet, readSettings, showBoardPattern, maybeAnimate, markDragDrop } from './style.js';
 import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './openings.js';
 import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
@@ -26,7 +26,8 @@ import { RUNGS, localLadder, setLocalLadder } from './ladder-data.js';
 import { SCAN, SKIP_MOVES, START_LEVELS, judgeMove, newRecord, addMove, averageLevel, validRecord, counts, estimate, aim, nextLevel, loadGames, addLocalGame } from './elo-find.js';
 import { COURSE } from './school-core.js';
 import { loadCoach, syncCoachFromServer, coachSvg, coachLine, PERSONALITIES, STYLES } from './coach-avatar.js';
-import { audioContext } from './sound.js';
+import { moveSound, tone } from './move-sounds.js';
+import { SOUND_SETS, soundSet } from './sound-sets.js';
 import { countUse } from './count-use.js';
 import { renameGame } from './rename-game.js';
 import { openWinCard } from './win-card.js';
@@ -147,25 +148,7 @@ function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringif
 function renderPieceCredit() { const el = $('piece-credit'); if (el) el.textContent = `Pieces: ${PIECE_SETS[currentPieceSet()].label} by ${PIECE_SETS[currentPieceSet()].credit}`; }
 function applyTheme() { const t = THEMES[settings.theme]; document.documentElement.style.setProperty('--light', t.light); document.documentElement.style.setProperty('--dark', t.dark); showBoardPattern(settings.theme); }
 
-// ---------------------------------------------------------------- sounds (synthesised, no files)
-function tone(freq, dur, type = 'sine', gain = 0.12, delay = 0) {
-  const vol = volume(); if (!vol) return;
-  gain = Math.max(0.0001, gain * vol);
-  const a = audioContext(); if (!a) return;
-  const t0 = a.currentTime + delay;
-  const o = a.createOscillator(), g = a.createGain();
-  o.type = type; o.frequency.setValueAtTime(freq, t0);
-  g.gain.setValueAtTime(gain, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.02);
-}
-function playSound(kind) {
-  if (!settings.sound) return;
-  if (kind === 'move') { tone(330, 0.07, 'triangle', 0.14); }
-  else if (kind === 'capture') { tone(180, 0.1, 'square', 0.08); tone(120, 0.12, 'triangle', 0.12, 0.02); }
-  else if (kind === 'check') { tone(660, 0.09, 'triangle', 0.12); tone(880, 0.12, 'triangle', 0.12, 0.09); }
-  else if (kind === 'end') { tone(523, 0.3, 'sine', 0.1); tone(659, 0.3, 'sine', 0.08, 0.08); tone(784, 0.4, 'sine', 0.08, 0.16); }
-  else if (kind === 'wrong') { tone(150, 0.16, 'sawtooth', 0.06); }
-}
+const playSound = kind => (kind === 'wrong' ? tone(150, .16, 'sawtooth', .06) : moveSound(kind));
 const REVIEW_MS = 350;
 
 // ---------------------------------------------------------------- Chess960 start positions
@@ -3814,6 +3797,10 @@ function boot() {
   $('volume').value = settings.volume == null ? 100 : settings.volume;
   $('volume').oninput = e => { settings.volume = +e.target.value; saveSettings(); };
   $('volume').onchange = () => playSound('move');
+  fillSelect($('sound-set'), SOUND_SETS, soundSet(settings.soundSet));
+  $('sound-set').onchange = e => window.cbPickSounds(e.target.value);
+  // Picked here or in the account menu, which saves it and lets you hear it.
+  window.addEventListener('cb-sound-set', () => { Object.assign(settings, readSettings()); $('sound').checked = settings.sound !== false; $('volume').value = settings.volume == null ? 100 : settings.volume; $('sound-set').value = soundSet(settings.soundSet); });
   $('sound').checked = settings.sound;
   $('sound').onchange = e => { settings.sound = e.target.checked; saveSettings(); if (settings.sound) playSound('move'); };
   $('autoflip').checked = settings.autoFlip;
