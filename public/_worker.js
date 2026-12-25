@@ -5216,11 +5216,205 @@ var won_games_default = [
   ["8/6pp/4pk2/1p3N2/2R5/p4K2/5PPP/8 w - - 0 44", 36]
 ];
 
+// ../src/saved-draws.json
+var saved_draws_default = [
+  ["3r1k2/R5pp/3N4/4p3/2Q5/5qPP/P6K/8 b - - 0 40", "d8d6"],
+  ["8/pp3p2/5kpp/P3pN2/1PQ2n1q/5r1P/5P1K/6R1 w - - 0 35", "f5h4"],
+  ["8/8/p7/2k5/1p2K3/P7/8/8 w - - 0 45", "a3b4"],
+  ["2r3k1/1b4r1/1q2p1Q1/pPnpP3/P2P4/4P3/5RP1/2R3K1 w - - 0 30", "d4c5"],
+  ["6r1/p4p1k/1p2p1p1/1P1n2Pp/3QN1q1/4P3/PB3P1P/5K2 w - - 0 29", "d4d5"],
+  ["8/4p3/r5k1/P7/3P1P1K/8/6p1/R7 b - - 0 44", "a6a5"],
+  ["8/8/7k/6p1/7P/5PK1/8/8 b - - 0 54", "g5h4"],
+  ["2b5/4B3/8/4Kp2/6kP/6P1/8/8 b - - 0 48", "g4g3"],
+  ["7k/6R1/7p/4rp1K/7P/8/8/8 w - - 0 47", "h5h6"],
+  ["7R/8/8/4Pk2/7p/4r3/6PK/8 b - - 0 61", "e3e5"],
+  ["8/8/8/p7/P7/5pk1/5N1p/4K3 b - - 0 64", "h2h1q"],
+  ["8/7P/1k6/8/2K2P2/p7/1b6/8 w - - 0 53", "h7h8q"],
+  ["8/p6K/6Q1/2p5/7P/3q4/PPk3P1/8 b - - 0 45", "d3g6"],
+  ["8/4k3/4P1p1/5bK1/2B5/8/7P/8 b - - 0 52", "f5e6"],
+  ["3r4/1p3pk1/p1b2p1p/7Q/4p3/P1q1P3/5PPP/3R2K1 w - - 0 27", "d1d8"],
+  ["8/8/8/8/6p1/6kp/6P1/7K w - - 0 70", "g2h3"],
+  ["8/3R2KP/p7/P7/1P6/8/3pk3/7r b - - 0 53", "d2d1q"],
+  ["8/5p2/4pB1K/8/8/8/p4P2/1k6 b - - 0 51", "a2a1q"],
+  ["8/6bp/4k1P1/4P2K/8/6B1/8/8 b - - 0 58", "g7e5"],
+  ["8/8/1r6/8/6R1/k7/2K3p1/8 w - - 0 60", "g4g2"],
+  ["8/7p/8/1Pk1p3/2r5/4Kp2/5R1P/8 w - - 0 55", "e3f3"],
+  ["4R3/8/4r3/4kp2/6p1/6P1/6K1/8 w - - 0 92", "e8e6"],
+  ["8/8/8/p7/1r6/2k5/1R6/1K6 w - - 0 49", "b2b4"],
+  ["5R2/3bP3/6pk/5r1p/5P1P/8/4K3/8 w - - 0 53", "e7e8q"],
+  ["8/P4p1k/6p1/7p/P3P3/2Q2P1P/3p2PK/4q3 b - - 0 36", "d2d1q"],
+  ["8/8/8/8/4kqQP/7K/8/8 b - - 0 62", "f4g4"],
+  ["5R2/8/P1k5/3p4/5K2/r3P3/8/8 b - - 0 54", "a3a6"],
+  ["8/4k3/8/2pK1P2/1p6/2B5/8/6b1 w - - 0 46", "c3b4"],
+  ["8/6p1/8/5P2/6K1/1R5p/5k1r/8 w - - 0 65", "b3h3"],
+  ["6Q1/p7/1p2p3/4q2k/3N3p/3K4/8/8 w - - 0 73", "d4e6"],
+  ["8/1p1N3p/p4p2/1bb4p/3k1P2/1P4P1/P5KP/4R3 b - - 0 40", "b5d7"],
+  ["4R3/3k1P2/2p3K1/8/5r2/6p1/8/8 w - - 0 62", "f7f8q"],
+  ["8/2k2N2/1R2p3/3pK3/8/2r3P1/PR6/5r2 b - - 0 42", "f1f7"],
+  ["5k2/R7/3R4/3p2P1/p7/4r3/2r5/K7 w - - 0 44", "d6d5"],
+  ["8/3k4/8/8/5K2/5PR1/8/6r1 b - - 0 49", "g1g3"],
+  ["r4k2/p7/2R2nQ1/8/2BP1P1K/2P2q2/P6P/8 b - - 0 30", "f3c6"],
+  ["r4rk1/1pp4p/p5p1/b2nPR2/3P4/P1P4P/2QBqP1K/6R1 w - - 0 25", "f5f8"],
+  ["8/8/8/6p1/3KBkP1/2n2P2/8/8 b - - 0 39", "c3e4"],
+  ["8/3k2BP/6K1/8/2n5/p7/1p6/8 w - - 0 57", "h7h8q"],
+  ["8/4KP2/8/k3P3/4B3/8/1p5p/8 b - - 0 57", "b2b1q"],
+  ["8/8/8/2kq2Qp/7P/8/6P1/7K b - - 0 81", "d5g5"],
+  ["8/p2b4/3PN3/2P3p1/8/2k3K1/P7/8 b - - 0 38", "d7e6"],
+  ["1k6/1bp5/1p6/1Np4p/5P2/8/Q5RK/4q3 b - - 0 43", "b7g2"],
+  ["7R/8/8/8/2r4p/6Pk/3K3P/8 b - - 0 53", "h3h2"],
+  ["2r5/6kp/4Q1p1/3pP3/5P2/3q4/1b5P/5RK1 w - - 0 37", "e6c8"],
+  ["8/1R6/8/8/k1K5/8/p7/8 b - - 0 52", "a2a1q"],
+  ["4r3/6k1/2R1b3/6p1/6Pp/5N2/6K1/8 w - - 0 51", "f3g5"],
+  ["1k6/7R/6r1/1P2r3/4N3/8/7p/5R1K b - - 0 42", "e5e4"],
+  ["6R1/8/5p2/7k/5p2/6r1/5K2/8 w - - 0 56", "g8g3"],
+  ["1R6/8/8/8/k1K5/8/p7/8 b - - 0 56", "a2a1q"],
+  ["8/6p1/8/3BR2p/1r2n2K/5k2/8/8 w - - 0 48", "d5e4"],
+  ["R1bK4/2P5/3p4/5k2/8/2P5/p7/4r3 w - - 0 50", "d8c8"],
+  ["6k1/pp5p/4p1p1/1Q1p4/8/2P1rq1P/PP6/1K2R3 w - - 0 32", "e1e3"],
+  ["6K1/5P2/4n3/6P1/1k6/p7/8/8 w - - 0 60", "f7f8q"],
+  ["8/8/4R1p1/5p1k/7r/5PK1/8/8 w - - 0 59", "e6g6"],
+  ["4R3/7P/1p6/8/8/7r/4pk2/2K5 w - - 0 68", "h7h8q"],
+  ["8/6pk/3K2p1/1R6/1R6/7P/4q1P1/8 b - - 0 42", "e2g2"],
+  ["8/r3k1p1/p3p2p/1p1pP3/1PRN4/4K2P/P5P1/8 b - - 0 36", "b5c4"],
+  ["8/R2r2p1/PP1k4/2n5/8/8/8/6K1 w - - 0 45", "a7d7"],
+  ["8/6kp/q3p1r1/3p4/3P3Q/5N2/2r4P/2R4K w - - 0 42", "c1c2"],
+  ["6k1/2R5/6P1/6r1/5K2/8/3r4/1R6 b - - 0 52", "g5g6"],
+  ["8/8/1R4P1/3k4/4p1q1/1p2B3/5P2/5K2 w - - 0 67", "b6b3"],
+  ["8/5pk1/8/2RpP1K1/2p1r3/6P1/8/8 w - - 0 47", "c5d5"],
+  ["6r1/1k6/2q4p/8/5Q2/8/5PPP/r1R3K1 w - - 0 35", "c1a1"],
+  ["5k2/3R1r2/5p2/6p1/7p/7P/6PK/8 w - - 0 78", "d7f7"],
+  ["1r4k1/p2R2p1/2n1p1p1/4P1NP/2p4P/b1P1B2B/P3r3/K5R1 b - - 0 27", "e2e3"],
+  ["7R/k2P4/P1K5/8/8/8/7p/3r4 b - - 0 52", "h2h1q"],
+  ["8/4k3/3rP1p1/4R1P1/4K3/8/8/8 b - - 0 64", "d6e6"],
+  ["8/1R6/8/8/p7/kr6/2K5/8 w - - 0 63", "b7b3"],
+  ["8/8/2P5/8/3K1n2/8/5pk1/R7 b - - 0 57", "f2f1q"],
+  ["8/8/5pk1/8/3pK1P1/4bN2/8/8 w - - 0 62", "f3d4"],
+  ["5n2/5Qpk/4P2p/8/8/7P/r1r3PK/8 w - - 0 41", "f7f8"],
+  ["5K2/2pkB3/8/3P4/4r3/8/8/2R5 b - - 0 45", "e4e7"],
+  ["8/5P1p/4N3/3p4/7P/3KP3/1k6/q7 w - - 0 43", "f7f8q"],
+  ["5r2/1pk1p3/3p4/8/Q7/P2nq3/1PP3P1/1K3R2 w - - 0 33", "f1f8"],
+  ["1r6/1P6/8/5k1p/6pK/8/1R6/8 w - - 0 71", "h4h5"],
+  ["8/8/N2k4/8/P7/4rBK1/8/8 b - - 0 58", "e3f3"],
+  ["8/3P4/8/b7/5k2/3p4/7P/3K4 w - - 0 46", "d7d8q"],
+  ["7r/7P/5K1k/8/6R1/8/8/8 b - - 0 70", "h6h7"],
+  ["8/8/8/k7/8/2P3K1/6Bp/8 b - - 0 63", "h2h1q"],
+  ["8/8/5PK1/8/2b5/2P5/pk6/4R3 b - - 0 58", "a2a1q"],
+  ["8/8/pK6/1P6/2pk4/2N5/2b5/8 w - - 0 57", "b5a6"],
+  ["8/8/8/1krp4/8/8/5K2/2R5 w - - 0 76", "c1c5"],
+  ["8/3k3p/5P2/2p1K3/p6r/8/P1R5/8 w - - 0 42", "c2c5"],
+  ["8/8/5p2/8/3kn3/8/2B1K3/8 w - - 0 58", "c2e4"],
+  ["6k1/8/6K1/8/8/5b2/7p/4R3 b - - 0 46", "h2h1q"],
+  ["8/5k2/5p2/8/3B2b1/6Kp/5P2/8 w - - 0 63", "g3g4"],
+  ["3r4/P7/5p2/R7/6p1/2k2n2/5P2/5K2 w - - 0 57", "a7a8q"],
+  ["r7/8/8/8/2k5/R7/KP6/8 b - - 0 67", "a8a3"],
+  ["5R2/r4p2/4pKp1/4P1P1/5k2/8/8/8 w - - 0 45", "f8f7"],
+  ["8/3r1p2/4k1pp/8/5K2/3R3P/6P1/8 w - - 0 46", "d3d7"],
+  ["8/6pK/6Rp/5krP/8/8/8/8 w - - 0 57", "g6g7"],
+  ["8/6P1/8/6R1/7p/4k2r/1p6/5K2 w - - 0 58", "g7g8q"],
+  ["8/3P4/8/3K4/8/2k5/8/4r3 w - - 0 76", "d7d8q"],
+  ["8/6kp/p3Q1pq/2r2p2/3P1P2/2P2KP1/Pr6/7R w - - 0 36", "h1h6"],
+  ["8/6Q1/1k2N3/4n3/4K3/2p5/1q6/8 w - - 0 59", "g7e5"],
+  ["8/8/8/3KpB2/1p1b1kP1/1P3P2/8/8 b - - 0 49", "f4f3"],
+  ["4R3/8/4B3/2k2p2/P2p4/2bK4/6r1/8 w - - 0 55", "e6f5"],
+  ["8/4b3/1p6/1P6/1NPk4/1K6/8/8 b - - 0 53", "e7b4"],
+  ["8/5k2/8/6K1/1rN1R3/3n4/5P2/8 b - - 0 52", "d3f2"],
+  ["6k1/2R5/3p4/7p/3R3P/4r3/r7/6K1 w - - 0 49", "d4d6"],
+  ["8/6k1/6p1/P6p/3q3P/5BP1/4Q1K1/3q2b1 w - - 0 49", "e2d1"],
+  ["r7/P7/k2K4/8/8/8/8/1R6 b - - 0 59", "a6a7"],
+  ["8/3r4/7p/2RPk1p1/8/5KPP/8/8 b - - 0 38", "d7d5"],
+  ["8/4kp2/4r3/4R1K1/8/8/8/8 w - - 0 62", "e5e6"],
+  ["8/8/8/2b2B2/3k2p1/6K1/1P3p2/8 w - - 0 45", "g3f2"],
+  ["8/5R2/6p1/1r2k2P/6P1/8/6K1/8 b - - 0 45", "g6h5"],
+  ["6k1/R5P1/3p4/6r1/p3K3/8/8/8 w - - 0 64", "a7a4"],
+  ["8/5p2/8/2p5/8/3K2kP/5N2/8 b - - 0 51", "g3f2"],
+  ["8/8/6R1/4r1pp/4pk1P/8/5PK1/8 w - - 0 50", "h4g5"],
+  ["2k5/2P5/8/8/5K2/5PBp/4b3/8 b - - 0 56", "c8c7"],
+  ["8/5k2/p4p2/2K2P1p/PP4P1/8/8/8 b - - 0 43", "h5g4"],
+  ["6k1/6pp/4pRp1/3p4/3P4/2PKQ3/p1R2P1P/1q6 b - - 0 37", "a2a1q"],
+  ["7R/8/6p1/8/6kr/8/8/6K1 w - - 0 54", "h8h4"],
+  ["2Q5/pp2kpp1/4pb2/8/7P/4B3/PP3PKP/1B1q4 b - - 0 31", "d1b1"],
+  ["8/7p/8/7Q/4K3/4nrP1/3pk2P/8 b - - 0 51", "d2d1q"],
+  ["8/R7/8/6p1/4KP2/1kr5/p7/8 w - - 0 55", "f4g5"],
+  ["8/8/4N3/3rB2p/4K1k1/1P6/8/8 b - - 0 51", "d5e5"],
+  ["1R6/8/7p/6P1/2n4P/8/kp6/6K1 b - - 0 52", "b2b1q"],
+  ["8/5p2/7P/6k1/2p5/1pKN4/8/8 b - - 0 53", "c4d3"],
+  ["4R3/8/8/4r3/4kpp1/8/5PK1/8 w - - 0 61", "e8e5"],
+  ["8/6k1/4r1P1/3R3K/8/8/8/8 b - - 0 82", "e6g6"],
+  ["3Q4/6kp/5pp1/ppn5/8/4B2q/1P3P2/6K1 w - - 0 37", "e3c5"],
+  ["8/p1p1PQbk/1p1p2p1/7p/4q3/1P4K1/P4P1P/8 w - - 0 36", "e7e8q"],
+  ["8/8/2pB4/2P1Pk2/6p1/5bKP/8/8 b - - 0 54", "g4h3"],
+  ["8/8/6p1/5k2/7P/4K3/1r3p2/5R2 w - - 0 64", "f1f2"],
+  ["6R1/P7/4k1p1/2p5/2PbKP2/r7/8/8 w - - 0 40", "a7a8q"],
+  ["8/6p1/8/4krp1/7P/4K3/6R1/8 w - - 0 51", "g2g5"],
+  ["5r2/2pk4/2p3R1/2q1p2p/2P4P/QP2p3/P3b2r/2K5 w - - 0 37", "a3c5"],
+  ["8/p7/2p1Q3/8/4r3/5R1K/4k1P1/1q6 w - - 0 50", "e6c6"],
+  ["8/8/p1b5/8/4n2R/1k1KP3/8/8 w - - 0 53", "h4e4"],
+  ["8/4k3/3p4/2nB4/5R2/1P4r1/3K1p2/8 w - - 0 54", "f4f2"],
+  ["8/6r1/5kP1/3R4/3Kp3/8/5P2/8 b - - 0 51", "g7g6"],
+  ["1Q6/p3rkpp/5q2/8/8/8/PP3rPP/5RK1 w - - 0 35", "f1f2"],
+  ["8/4k3/4r3/4R3/4K3/3P4/8/8 b - - 0 60", "e6e5"],
+  ["8/8/3B4/5P2/8/pkp5/6b1/2K5 w - - 0 50", "d6a3"],
+  ["r7/P7/8/8/8/4KPk1/7p/R7 b - - 0 63", "a8a7"],
+  ["8/8/4p3/5k2/5r2/5R2/5K2/8 w - - 0 58", "f3f4"],
+  ["5k2/5p2/R6p/7P/5KP1/p1r5/8/8 w - - 0 62", "a6h6"],
+  ["2k5/P7/r7/3p4/3K4/6R1/1P6/8 b - - 0 58", "a6a7"],
+  ["8/1r3R1p/2k3p1/8/8/6P1/6K1/8 w - - 0 47", "f7b7"],
+  ["8/1k6/8/1p4K1/2P4P/8/8/8 b - - 0 54", "b5c4"],
+  ["8/5k2/4Rp2/3K1P2/3P4/8/8/4r3 b - - 0 55", "e1e6"],
+  ["3rk3/1R1R1p2/p2Q2p1/3p1q1p/P6P/6P1/2P3K1/8 b - - 0 40", "d8d7"],
+  ["8/8/8/4p3/4N3/2pK1k2/4nP2/8 w - - 0 69", "e4c3"],
+  ["3Q4/5P2/8/p4q2/8/7P/2k3PK/1q6 w - - 0 54", "f7f8q"],
+  ["8/5k2/6p1/6Qq/5P2/6K1/5P2/8 b - - 0 58", "h5g5"],
+  ["8/8/P6R/4p3/2Pb4/8/2K3kp/8 b - - 0 48", "h2h1q"],
+  ["5r2/8/3k1P2/2n2K2/1R6/3B4/1pP5/8 b - - 0 57", "c5d3"],
+  ["2KQ4/3R4/6k1/p4q1p/P7/7P/1p6/8 b - - 0 60", "b2b1q"],
+  ["8/5R2/5p2/7P/5kP1/5r2/6K1/8 b - - 0 73", "f4g4"],
+  ["8/8/8/8/5pk1/2R1r3/8/6K1 w - - 0 74", "c3e3"],
+  ["8/p7/3P1k2/8/8/8/3r2pK/6R1 w - - 0 48", "g1g2"],
+  ["8/7r/3R3P/4p1k1/8/3K4/5P2/8 b - - 0 68", "h7h6"],
+  ["8/6R1/6p1/4P3/5PkP/8/p3r3/K7 b - - 0 45", "g4h4"],
+  ["8/4k3/5p2/1r2PK2/6P1/4R3/8/8 b - - 0 56", "f6e5"],
+  ["8/5p2/4k3/4r2R/8/6K1/8/8 w - - 0 52", "h5e5"],
+  ["1R6/4P1k1/6p1/6P1/2p1b3/2Pn2pP/r7/6K1 w - - 0 38", "e7e8q"],
+  ["8/8/4p1k1/4P3/3p1KP1/2r1N3/8/4R3 b - - 0 49", "c3e3"],
+  ["7b/5p1p/2k2PpP/3pP3/3PbK2/8/5N2/8 w - - 0 57", "f2e4"],
+  ["8/1k6/2p5/2K5/P2N3r/1P6/8/8 w - - 0 53", "d4c6"],
+  ["8/8/3Q2pk/P1pPp2p/2P2b2/7P/1r3qP1/5R1K w - - 0 44", "f1f2"],
+  ["8/8/8/2pk4/3r4/3R4/3K4/8 w - - 0 51", "d3d4"],
+  ["3r4/p4B1p/5Qpk/4P3/8/3n4/1q2nPPP/3R1K2 w - - 0 34", "f6d8"],
+  ["8/4k3/5NK1/6P1/8/8/1b6/8 b - - 0 48", "b2f6"],
+  ["8/5p1k/4P1p1/6P1/3q2QK/5P2/8/8 b - - 0 71", "d4g4"],
+  ["4R3/8/3k1p2/7p/6P1/4K3/8/7r w - - 0 56", "g4h5"],
+  ["8/8/3bP3/p3kP2/4B3/8/P5Kp/8 b - - 0 53", "e5e4"],
+  ["8/3B4/5K2/p7/Pk4P1/8/8/3b4 b - - 0 48", "d1a4"],
+  ["8/2k5/8/1p6/1P4pP/4PpP1/5K2/8 b - h3 0 49", "g4h3"],
+  ["8/R4r2/4k1p1/3n2P1/5PK1/8/8/8 w - - 0 62", "a7f7"],
+  ["8/p4k1p/r7/5KP1/PR5p/8/8/8 w - - 0 55", "b4h4"],
+  ["8/R5p1/6P1/2kP3r/8/2K5/8/8 b - - 0 49", "c5d5"],
+  ["8/5pk1/5R1p/3KP2P/5P2/8/8/7r b - - 0 95", "h1h5"],
+  ["8/4kp2/R7/5pRK/4r2P/8/7r/8 w - - 0 46", "g5f5"],
+  ["8/PP6/K1k5/2P5/8/8/8/1r6 w - - 0 64", "b7b8q"],
+  ["8/5p2/6Pk/5P2/6K1/8/8/8 b - - 0 58", "f7g6"],
+  ["8/8/7p/6p1/8/R1N2P1P/1pr3P1/2k3K1 b - - 0 45", "c2c3"],
+  ["6k1/2B3p1/5bPp/2p2p1Q/3pRP1P/6q1/1P6/7K b - - 0 35", "f5e4"],
+  ["8/5RP1/k4N2/pp2p3/3nP3/3n4/5r2/6K1 w - - 0 42", "g7g8q"],
+  ["8/6k1/p5p1/PNn3Np/7P/2K5/8/8 b - - 0 53", "a6b5"],
+  ["8/R6p/6pk/8/5KP1/P7/1r5P/8 b - - 0 57", "b2h2"]
+];
+
 // ../src/won-core.js
 var MONDAY = Date.UTC(2026, 11, 21) / 864e5;
+var rowOf = (list, day) => {
+  const n = Date.parse(day + "T00:00:00Z") / 864e5 - MONDAY;
+  return list[(n % list.length + list.length) % list.length];
+};
 function wonGameOf(day) {
-  const n = Date.parse(day + "T00:00:00Z") / 864e5 - MONDAY, [fen, length] = won_games_default[(n % won_games_default.length + won_games_default.length) % won_games_default.length];
+  const [fen, length] = rowOf(won_games_default, day);
   return { fen, length };
+}
+function savedDrawOf(day) {
+  const [fen, played] = rowOf(saved_draws_default, day);
+  return { fen, played };
 }
 var setup = (fen) => Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
 var keyOf = (pos) => makeFen(pos.toSetup()).split(" ").slice(0, 4).join(" ");
@@ -5243,6 +5437,24 @@ function wonIn(day, moves) {
       const end = ending(pos, me, seen);
       if (end) return end.won && i === moves.length - 1 ? (moves.length + 1) / 2 : 0;
     }
+  } catch (e) {
+  }
+  return 0;
+}
+var HOLD = 12;
+var longEnough = (pos, held) => held >= HOLD && pos.halfmoves >= 10;
+function savedIn(day, moves) {
+  try {
+    const pos = setup(savedDrawOf(day).fen), me = pos.turn, seen = /* @__PURE__ */ new Map([[keyOf(pos), 1]]), n = Math.ceil(moves.length / 2);
+    for (const [i, u] of moves.entries()) {
+      const m = normalizeMove(pos, parseUci(u));
+      if (!pos.isLegal(m)) return 0;
+      pos.play(m);
+      seen.set(keyOf(pos), (seen.get(keyOf(pos)) || 0) + 1);
+      const end = ending(pos, me, seen);
+      if (end) return (end.won || end.why !== "checkmate") && i === moves.length - 1 ? n : 0;
+    }
+    return moves.length % 2 && longEnough(pos, n) ? n : 0;
   } catch (e) {
   }
   return 0;
@@ -6850,7 +7062,7 @@ var DAY9 = 864e5;
 var IST3 = 5.5 * 36e5;
 var indiaDay2 = (t) => new Date(t + IST3).toISOString().slice(0, 10);
 var COUNTS_TABLE = "CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))";
-var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "guest-won-game", "guest-endgame-ladder", "guest-friend", "watch", "sprint", "survival", "gif", "two-players", "two-minute-lesson", "win-picture", "year-picture", "first-puzzle-open", "first-puzzle", "fix-game-open", "fix-game"];
+var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "guest-won-game", "guest-saved-draw", "guest-endgame-ladder", "guest-friend", "watch", "sprint", "survival", "gif", "two-players", "two-minute-lesson", "win-picture", "year-picture", "first-puzzle-open", "first-puzzle", "fix-game-open", "fix-game"];
 async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -6889,6 +7101,8 @@ var FEATURES = [
   { name: "Puzzles", pages: ["/puzzles"], table: "puzzle_attempts", t: "created_at", done: "puzzle", guests: "guest-puzzle" },
   { name: "Daily puzzle", pages: [], table: "daily_puzzle", t: "t", done: "solved", plural: "solved", guests: "guest-daily" },
   { name: "Win the won game", pages: ["/won-game"], table: "won_games", t: "t", where: "won > 0", done: "game won", plural: "games won", guests: "guest-won-game" },
+  { name: "Save the draw", pages: [], table: "saved_draws", t: "t", where: "won > 0", done: "draw saved", plural: "draws saved", guests: "guest-saved-draw" },
+  // on the page above
   { name: "Fix my game", pages: [], tried: "fix-game-open", everyone: "fix-game", done: "game won", plural: "games won" },
   { name: "Puzzle Sprint", pages: [], everyone: "sprint", done: "run" },
   { name: "Puzzle Survival", pages: [], everyone: "survival", done: "run" },
@@ -6957,6 +7171,7 @@ async function dashboardData(env, days, withAdmins) {
     ["story", "updated_at"],
     ["player_puzzles", "created_at"],
     ["won_games", "t"],
+    ["saved_draws", "t"],
     ["endgame_ladder", "t"]
   ];
   const [signups, gameDays, visitDays, before1, before2, total, firsts, byFeature, pages, refs, counts2, adminGames, active, activity] = await Promise.all([
@@ -11813,24 +12028,24 @@ async function matesDone(request, env, user) {
   await env.DB.batch(list.map((id) => env.DB.prepare("INSERT OR IGNORE INTO mates_done (user_id, mate, t) VALUES (?, ?, ?)").bind(user.id, id, now())));
   return json(await matesData(env, user));
 }
-var wonGamesTable = false;
+var wonTables = /* @__PURE__ */ new Set();
 async function wonGame(request, env, user) {
-  const day = new URL(request.url).searchParams.get("day"), week = Array.from({ length: 8 }, (_, i) => addDays((/* @__PURE__ */ new Date()).toISOString().slice(0, 10), i - 6));
+  const q = new URL(request.url).searchParams, day = q.get("day"), save = q.has("save"), table = save ? "saved_draws" : "won_games", week = Array.from({ length: 8 }, (_, i) => addDays((/* @__PURE__ */ new Date()).toISOString().slice(0, 10), i - 6));
   if (!hasBegun(day) || !week.includes(day)) return err("Bad date.");
-  if (!wonGamesTable) {
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS won_games (day TEXT NOT NULL, user_id INTEGER NOT NULL, tries INTEGER NOT NULL, won INTEGER NOT NULL, moves INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (day, user_id))").run();
-    wonGamesTable = true;
+  if (!wonTables.has(table)) {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS ${table} (day TEXT NOT NULL, user_id INTEGER NOT NULL, tries INTEGER NOT NULL, won INTEGER NOT NULL, moves INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (day, user_id))`).run();
+    wonTables.add(table);
   }
   if (request.method === "POST") {
     const b = await readJson(request), tries = Math.min(999, Math.floor(b.tries)), line = Array.isArray(b.line) && b.line.length <= 600 && b.line.every((m) => typeof m === "string") ? b.line : [];
     if (!(tries >= 1)) return err("Bad tries.");
-    const moves = b.won >= 1 && line.length ? wonIn(day, line) : 0, won = moves ? Math.min(tries, Math.floor(b.won)) : 0;
-    await env.DB.prepare(`INSERT INTO won_games (day, user_id, tries, won, moves, t) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (day, user_id) DO UPDATE SET tries = MAX(tries, ?3),
+    const moves = b.won >= 1 && line.length ? (save ? savedIn : wonIn)(day, line) : 0, won = moves ? Math.min(tries, Math.floor(b.won)) : 0;
+    await env.DB.prepare(`INSERT INTO ${table} (day, user_id, tries, won, moves, t) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (day, user_id) DO UPDATE SET tries = MAX(tries, ?3),
       won = CASE WHEN won = 0 THEN ?4 WHEN ?4 = 0 THEN won ELSE MIN(won, ?4) END, moves = CASE WHEN moves = 0 THEN ?5 WHEN ?5 = 0 THEN moves ELSE MIN(moves, ?5) END`).bind(day, user.id, tries, won, moves, now()).run();
   }
   const [mine, all] = await env.DB.batch([
-    env.DB.prepare(`SELECT day, tries, won, moves FROM won_games WHERE day IN (${week.map(() => "?").join(", ")}) AND user_id = ?`).bind(...week, user.id),
-    env.DB.prepare("SELECT COUNT(*) AS players, COALESCE(SUM(won > 0), 0) AS won, COALESCE(SUM(won = 1), 0) AS first FROM won_games WHERE day = ?").bind(day)
+    env.DB.prepare(`SELECT day, tries, won, moves FROM ${table} WHERE day IN (${week.map(() => "?").join(", ")}) AND user_id = ?`).bind(...week, user.id),
+    env.DB.prepare(`SELECT COUNT(*) AS players, COALESCE(SUM(won > 0), 0) AS won, COALESCE(SUM(won = 1), 0) AS first FROM ${table} WHERE day = ?`).bind(day)
   ]);
   return json({ day, days: mine.results, crowd: all.results[0] });
 }
