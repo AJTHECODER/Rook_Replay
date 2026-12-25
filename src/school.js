@@ -1,4 +1,4 @@
-// The chess school (/school): a course for one player, drawn as a map of three lands. Lessons and homework that explain
+// The chess school (/school, called the Training map on the site): a course for one player, drawn as a map of three lands. Lessons and homework that explain
 // why a move is good, a grade for the day, and a test that opens the next land. The rules are in school-core.js; the
 // server keeps a player's progress, the browser a visitor's.
 import { sendUnsaved } from './unsaved.js';
@@ -31,7 +31,7 @@ async function api(body) {
 }
 function take(j) { who = { guest: false, pro: j.pro }; S = j.state; lessons = new Set(j.lessons); bots = j.bots; }
 async function start() {
-  await sendUnsaved(); // a win against a School bot that could not be saved at the time
+  await sendUnsaved(); // a win against a bot of the training map that could not be saved at the time
   try { take(await api()); }
   catch (e) {
     if (e.status !== 401) throw e;
@@ -97,19 +97,19 @@ const view = c => `<svg class="sc" viewBox="0 95 1240 470" preserveAspectRatio="
 const landCard = (c, inside, on = '') => `<div class="card landcard"><div class="view">${view(c)}${on}</div><div class="txt">${inside}</div></div>`;
 const BIG_PAX = `<div class="vpax">${pax(1)}</div>`, BIG_LOCK = `<div class="lk">${lockIcon}</div>`;
 const head = (back, name, title) => `<div class="head"><button class="link small" data-go="${back}">← ${name}</button><h1>${esc(title)}</h1></div>`;
-const cert = c => `<div class="cert">${medal('★')}<p>CheckBlitz chess school</p><h2>${SCENES[c].name}</h2><p>Test passed with ${S.test[c].score} of ${TEST_SIZE}</p></div>`;
+const cert = c => `<div class="cert">${medal('★')}<p>CheckBlitz training</p><h2>${SCENES[c].name}</h2><p>Test passed with ${S.test[c].score} of ${TEST_SIZE}</p></div>`;
 const signUp = '/login?signup=1&amp;next=/school', logIn = '/login?login=1&amp;next=/school';
 // The button for what comes next, after something is finished.
 function nextButton(c) { const n = nextStep(c); return n && !n.lock ? `<button class="primary" data-go="${n.to}">Next: ${esc(n.name)}</button>` : '<button class="primary" data-go="home">Back to the map</button>'; }
 
 // ---------------------------------------------------------------- pages
 const V = {};
-const missing = () => '<div class="card"><h1>There is nothing here</h1><button class="primary" data-go="home">Back to school</button></div>';
-V.start = () => `<div class="two"><div><h1>School map</h1><p>Learn chess on your own, one stop at a time.</p>
+const missing = () => '<div class="card"><h1>There is nothing here</h1><button class="primary" data-go="home">Back to the map</button></div>';
+V.start = () => `<div class="two"><div><h1>Training map</h1><p>Learn chess on your own, one stop at a time.</p>
   <div class="crowd"><div class="big-pax">${pax(1)}</div><p class="bubble">Hello! I’m Professor Pax. I will show you why a move is good, not only that it is good.</p></div>
   <section class="card"><h2>First, let’s find your land</h2><p>Solve 5 puzzles. They get harder when you are right and easier when you are not. There is no clock.</p>
     <div class="row"><button class="primary" data-go="level">Find my land</button><button data-a="zero">I have never played chess</button></div>${who.guest ? `<p class="small muted mt" style="margin-bottom:0">Been here before? <a href="${logIn}">Log in</a> to go on where you stopped.</p>` : ''}</section></div>
-  <section class="card"><h2>A day at school</h2>${[['Warm-up', '3 quick puzzles. Skip it if you like.'], ['Lesson and homework', 'Learn one idea, then use it. After every answer you see why the move is good, or what goes wrong.'], ['Report card', 'A grade for the day, and your Chess GPA, up to 4.0.'], ['Test', `Get ${TEST_NEED} of ${TEST_SIZE} right and the next land opens.`]].map(([a, b], i) => `<div class="item flat"><span class="num">${i + 1}</span><span class="t"><b>${a}</b><br><span class="muted">${b}</span></span></div>`).join('')}
+  <section class="card"><h2>A day of training</h2>${[['Warm-up', '3 quick puzzles. Skip it if you like.'], ['Lesson and homework', 'Learn one idea, then use it. After every answer you see why the move is good, or what goes wrong.'], ['Report card', 'A grade for the day, and your Chess GPA, up to 4.0.'], ['Test', `Get ${TEST_NEED} of ${TEST_SIZE} right and the next land opens.`]].map(([a, b], i) => `<div class="item flat"><span class="num">${i + 1}</span><span class="t"><b>${a}</b><br><span class="muted">${b}</span></span></div>`).join('')}
   <p class="small muted mt" style="margin-bottom:0">3 lands and ${EXERCISES.length} exercises: ${KINDS.Tactics} tactics, ${KINDS.Openings} openings and ${KINDS.Endgames} endgames. The level test, all of Beginner and half of Improver are free.</p></section></div>`;
 V.level = () => boardPage('start', 'Start page', 'Find my land', '<section class="card"><p style="margin:0">One try for each puzzle. If you have no idea, press “I don’t know”.</p></section>');
 V.placed = () => {
@@ -130,7 +130,7 @@ V.home = () => {
   });
   const at = n ? n.stop : count - 1, screen = document.documentElement.clientWidth, M = mapOf(c, count, at, screen), [hx, hy] = M.pt[at], X = v => v / M.W * 100 + '%', Y = v => v / M.H * 100 + '%';
   const hello = !n ? 'You did it! This land is finished.' : lock === 'pro' && all[0].lock ? 'This is your land! It is part of Pro. Beginner and the first half of Improver are free.' : lock === 'pro' ? 'You finished the free half. The rest of the path is part of Pro.' : lock ? (c ? 'This is your land! Make a free account and we can start.' : 'Good start! Make a free account and we go on from here.')
-    : done && !w ? 'Good work today. Your report card is ready.' : done ? 'Nice work. Now let’s learn something new.' : days.length ? `Welcome back! Next: ${lower(n.name)}.` : 'Welcome to school! Let’s start with your first lesson.';
+    : done && !w ? 'Good work today. Your report card is ready.' : done ? 'Nice work. Now let’s learn something new.' : days.length ? `Welcome back! Next: ${lower(n.name)}.` : 'Welcome to your training! Let’s start with your first lesson.';
   const bw = M.wide ? 240 : Math.min(220, Math.max(hx, M.W - hx) - 78), right = M.wide ? hx + 340 < M.W : hx < M.W / 2, bx = right ? hx + (M.wide ? 84 : 62) : hx - (M.wide ? 84 : 66) - bw * (M.wide ? M.W / screen : 1), by = hy - (M.wide ? 205 : 112);
   const topicNow = k.topics[n && n.stop < k.topics.length ? n.stop : 1], show = exerciseOf(`${topicNow.kind ? topicNow.key : k.topics[1].key}-1`), grade = letter(done ? percent(T) : days.length ? days[days.length - 1].pct : null);
   return `<div class="land">${M.svg}<div class="ttl"><h1>${SCENES[c].name}</h1><p>${all.filter(s => s.done).length} of ${all.length} steps done</p><div class="row"><button data-go="lands">See all lands</button></div></div>
@@ -140,7 +140,7 @@ V.home = () => {
   <section class="quest"><div class="in"><h2>Today’s journey</h2>
     <div class="q"><div><h3>Warm-up</h3><p>${w && w.n >= WARM_UP ? `Done: ${w.right} of ${w.n} right first time.` : `${WARM_UP} quick puzzles.${S.miss.length ? ' Some are ones you missed before.' : ''} You can skip them.`}</p></div><div id="peek" data-fen="${show.fen}"></div><button data-go="warmup">${w && w.n >= WARM_UP ? 'Warm up again' : 'Warm up'}</button></div>
     ${n ? `<div class="q"><div><h3>${esc(n.name)}</h3><p>${lock ? LOCKED[lock][1] : DO[n.kind][1]}</p></div><div>${pax()}</div><button class="primary" data-go="${lock || n.to}">${lock ? LOCKED[lock][0] : DO[n.kind][0]}</button></div>`
-      : `<div class="q"><div><h3>${SCENES[c].name} is finished</h3><p>${c < LANDS - 1 ? 'The next land is open.' : 'You finished the whole school.'}</p></div><div>${pax()}</div>${c < LANDS - 1 ? `<button class="primary" data-a="land" data-c="${c + 1}">Go to ${SCENES[c + 1].name}</button>` : '<button class="primary" data-go="report">See your report card</button>'}</div>`}
+      : `<div class="q"><div><h3>${SCENES[c].name} is finished</h3><p>${c < LANDS - 1 ? 'The next land is open.' : 'You finished the whole map.'}</p></div><div>${pax()}</div>${c < LANDS - 1 ? `<button class="primary" data-a="land" data-c="${c + 1}">Go to ${SCENES[c + 1].name}</button>` : '<button class="primary" data-go="report">See your report card</button>'}</div>`}
     <div class="q"><div><h3>Report card</h3><p>${done ? `Today so far: ${T[0]} of ${done} right first time.` : 'Your grade for today comes after your first exercise.'}</p></div><div>${medal(letter(percent(T)))}</div><button data-go="report">Open it</button></div>
     ${c < LANDS - 1 && !passed(c) ? `<div class="wide row end"><div class="t"><h3>Is this land too easy?</h3>Pass the test and ${SCENES[c + 1].name} opens straight away.</div><button data-go="${testLock(who) || `test-${c + 1}`}">Take the test</button></div>` : ''}</div></section>`;
 };
@@ -167,11 +167,11 @@ V.report = () => {
   const kinds = Object.keys(KINDS).map(k => { const m = COURSE.flatMap(l => l.topics).filter(t => t.kind === k).flatMap(t => S.hw[t.key] || []).filter(x => x != null); return [k, m.length, m.length ? Math.round(sum(m) / m.length * 100) : null]; });
   const total = kinds.reduce((n, k) => n + k[1], 0);
   return `${head('home', 'Map', 'Report card')}
-  <div class="stack"><section class="card grades"><div>${medal(g)}<div><span class="muted">Today</span><span>${done ? `${T[0]} of ${done} right first time` : 'No exercises yet today'}</span></div></div><div><div><span class="muted">Chess GPA</span><b class="big">${gpa(S) || '–'}</b><span>out of 4.0, from your last 10 school days</span></div></div><div><div><span class="muted">School days this month</span><b class="big">${schoolDays}</b><span>A day off never takes anything away</span></div></div></section>
+  <div class="stack"><section class="card grades"><div>${medal(g)}<div><span class="muted">Today</span><span>${done ? `${T[0]} of ${done} right first time` : 'No exercises yet today'}</span></div></div><div><div><span class="muted">Chess GPA</span><b class="big">${gpa(S) || '–'}</b><span>out of 4.0, from your last 10 training days</span></div></div><div><div><span class="muted">Training days this month</span><b class="big">${schoolDays}</b><span>A day off never takes anything away</span></div></div></section>
   ${teacher(!days.length ? 'Your first grade comes after your first exercise.' : !done ? 'Do one exercise and I will grade your day.' : g === 'A' ? 'Excellent. You looked before you moved.' : g === 'B' ? 'Good work. The ones you missed will be in your next warm-up.' : 'A hard day teaches the most. We will go over the missed ones in your next warm-up.')}
   <div class="two even"><div class="stack"><section class="card"><h2>Progress and accuracy</h2><p class="small muted">${total} of ${EXERCISES.length} exercises done. Accuracy is how many you got right first time.</p>${kinds.map(([k, n, a]) => `<div style="padding:8px 0"><div class="row end"><b>${k}</b><span>${a == null ? '<span class="muted">Not started</span>' : `<b>${a}%</b> right`}</span></div>${bar(n, KINDS[k])}<span class="small muted">${n} of ${KINDS[k]} done</span></div>`).join('')}</section>
-    <section class="card"><h2>To look at again</h2>${S.miss.length ? `<p>${[...new Set(S.miss.map(topicOfMiss))].join(', ')}</p><button data-go="warmup">Try them again</button>` : `<p style="margin:0">${total ? 'Nothing. You have repeated everything you missed.' : 'Exercises you miss will wait for you here.'}</p>`}${who.guest ? '' : '<p class="small mt" style="margin-bottom:0">Puzzles and mistakes from outside the school are in <a href="/training">Today’s practice</a>.</p>'}</section></div>
-  <div class="stack"><section class="card"><h2>Your last school days</h2>${days.length ? `<div class="dayz">${days.map(d => `<div><b>${letter(d.pct)}</b><i style="height:${d.pct * .9}px"></i><span class="small muted">${d.day === today() ? 'Today' : +d.day.slice(8) + '/' + +d.day.slice(5, 7)}</span></div>`).join('')}</div>` : '<p class="muted">Nothing yet.</p>'}<p class="small muted mt" style="margin-bottom:0">Right first time counts 1. Solved with help counts a half. A is 90% or more, B 75%, C 60%, and D below that.</p></section>
+    <section class="card"><h2>To look at again</h2>${S.miss.length ? `<p>${[...new Set(S.miss.map(topicOfMiss))].join(', ')}</p><button data-go="warmup">Try them again</button>` : `<p style="margin:0">${total ? 'Nothing. You have repeated everything you missed.' : 'Exercises you miss will wait for you here.'}</p>`}${who.guest ? '' : '<p class="small mt" style="margin-bottom:0">Puzzles and mistakes from outside this map are in <a href="/training">Today’s practice</a>.</p>'}</section></div>
+  <div class="stack"><section class="card"><h2>Your last training days</h2>${days.length ? `<div class="dayz">${days.map(d => `<div><b>${letter(d.pct)}</b><i style="height:${d.pct * .9}px"></i><span class="small muted">${d.day === today() ? 'Today' : +d.day.slice(8) + '/' + +d.day.slice(5, 7)}</span></div>`).join('')}</div>` : '<p class="muted">Nothing yet.</p>'}<p class="small muted mt" style="margin-bottom:0">Right first time counts 1. Solved with help counts a half. A is 90% or more, B 75%, C 60%, and D below that.</p></section>
     ${best != null ? cert(best) : '<section class="card"><h2>Your certificate goes here</h2><p style="margin:0">Pass your first test to get one.</p></section>'}</div></div></div>`;
 };
 V.game = a => {
@@ -235,7 +235,7 @@ const run = {
       const wasOpen = S.open >= up, n = sum(marks), ok = n >= TEST_NEED; did({ kind: 'test', land: c, marks });
       status(ok ? 'You passed' : 'Not this time', ok ? 'good' : 'bad');
       if (ok) {
-        say(`${cert(c)}<p class="mt" style="margin-bottom:0">${up < LANDS ? `${SCENES[up].name} is ${wasOpen ? 'open' : 'open now'}.` : 'That was the last test. You finished the school.'}</p>`);
+        say(`${cert(c)}<p class="mt" style="margin-bottom:0">${up < LANDS ? `${SCENES[up].name} is ${wasOpen ? 'open' : 'open now'}.` : 'That was the last test. You finished the whole map.'}</p>`);
         finish(up < LANDS ? `<button class="primary" data-a="land" data-c="${up}">Go to ${SCENES[up].name}</button><button data-go="report">Report card</button>` : '<button class="primary" data-go="report">Report card</button>');
       } else {
         const weak = [...new Set(marks.map((x, i) => x ? null : T[i][2]).filter(Boolean))].map(k => placeOf(k)), names = weak.map(([l, t]) => COURSE[l].topics[t].name), study = c <= S.open && `topic-${a}-${weak[0][1] + 1}`;
@@ -283,4 +283,4 @@ let width = innerWidth;
 window.addEventListener('resize', () => { if (innerWidth === width || main.className !== 'onmap') return; width = innerWidth; const y = scrollY; render(); window.scrollTo(0, y); });
 window.addEventListener('hashchange', render);
 window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); // back from a game: the win may count now
-start().then(render, () => { main.innerHTML = '<div class="card"><h1>The school could not be opened</h1><p>Check your internet connection and open the page again.</p></div>'; });
+start().then(render, () => { main.innerHTML = '<div class="card"><h1>The training map could not be opened</h1><p>Check your internet connection and open the page again.</p></div>'; });
