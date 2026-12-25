@@ -96,15 +96,16 @@ export function mountPuzzle(el, pz, opts = {}) {
   async function pickRole(from, to) {
     S.busy = true;
     const win = document.createElement('div'); win.className = 'mp-promo'; win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', 'Promote to');
-    win.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button type="button" class="promo-btn" data-r="${r}" aria-label="${r}"><img src="${pieceImg(S.color, r)}" alt=""></button>`).join('');
+    win.innerHTML = ['queen', 'rook', 'bishop', 'knight'].map(r => `<button type="button" class="promo-btn" data-r="${r}" aria-label="${r}"><img src="${pieceImg(S.color, r)}" alt=""></button>`).join('') + '<button type="button" class="cancel" data-act="unpromo">Cancel</button>';
     const role = await new Promise(done => {
       el.firstChild.append(win);
       const fin = promoKeys(keys, win, done);
-      win.onclick = e => { const b = e.target.closest('button'); e.stopPropagation(); if (b) fin(b.dataset.r); };
+      win.onclick = e => { const b = e.target.closest('button'); e.stopPropagation(); if (b) fin(b.dataset.r || null); };
     });
     win.remove();
-    if (S.done || !win.ownTaps) return;
-    S.busy = false; tryMove(from, to, role);
+    if (S.done) return;
+    S.busy = false; S.sel = null;
+    if (role) tryMove(from, to, role); else render();
   }
   function tryMove(from, to, role) {
     const expected = opts.check ? {} : parseUci(pz.moves[S.idx]);
@@ -201,8 +202,8 @@ export function mountPuzzle(el, pz, opts = {}) {
 
 // Styles for the board (inject once).
 export const MINI_CSS = `.mp-board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;border-radius:8px;overflow:hidden;user-select:none;width:100%;position:relative}
-.mp-promo{position:absolute;left:0;right:0;top:37.5%;height:25%;z-index:3;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;background:var(--panel);box-shadow:0 0 0 999px rgba(0,0,0,.35)}
-.mp-promo button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:0;min-height:0;cursor:pointer}.mp-promo img{width:100%;height:100%;display:block;object-fit:contain}
+.mp-promo{position:absolute;left:0;right:0;top:32%;height:36%;z-index:3;display:grid;grid-template:3fr 1fr / repeat(4,1fr);gap:4px;padding:4px;background:var(--panel);box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.mp-promo button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:0;min-height:0;cursor:pointer}.mp-promo .cancel{grid-column:1/-1;font:700 14px/1 sans-serif;color:var(--text)}.mp-promo img{width:100%;height:100%;display:block;object-fit:contain}
 .mp-sq{position:relative;aspect-ratio:1;cursor:pointer}
 .mp-sq.last{box-shadow:inset 0 0 0 999px rgba(255,201,60,.75)}.mp-sq.sel{box-shadow:inset 0 0 0 4px var(--mark)}
 .mp-sq.hint{box-shadow:inset 0 0 0 5px #4c12c0,inset 0 0 0 7px #fff}.mp-sq.wrong{box-shadow:inset 0 0 0 999px rgba(224,80,60,.6)}

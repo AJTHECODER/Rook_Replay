@@ -2884,7 +2884,7 @@ async function startReview(g, opts = {}) {
   const headless = !!opts.headless;
   if (!headless) {
     const q = await useQuota('review', reviewRef(g));
-    if (!q.ok && opts.auto) { winAfterReview = false; return; } // nobody asked for this one
+    if (!q.ok && opts.auto) { winAfterReview = autoReviewing = false; return; } // nobody asked for this one
     if (!q.ok) { winAfterReview = false; flash(limitHtml('review', q), true, 60000); return; }
   }
   if (!headless) { cancelBackgroundReview(); clearPremoves(); stopEngines(); thinking = false; clearSelection(); hintMove = null; }

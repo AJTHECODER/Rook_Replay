@@ -4156,7 +4156,7 @@ async function trainingData(env, user, today) {
   const row = await env.DB.prepare('SELECT plan, results FROM training WHERE user_id = ? AND day = ?').bind(user.id, today).first();
   if (row) {
     const plan = JSON.parse(row.plan), ids = plan.items.filter(x => x.kind === 'mistake').map(x => Number(x.id));
-    return { pro, plan, results: JSON.parse(row.results), mistakes: pro && ids.length ? (await env.DB.prepare(`SELECT * FROM mistakes WHERE user_id = ? AND id IN (${ids.map(() => '?').join(',')})`).bind(user.id, ...ids).all()).results.map(cardOf) : [] };
+    return { pro, plan, results: JSON.parse(row.results), waiting: pro ? 0 : ids.length, mistakes: pro && ids.length ? (await env.DB.prepare(`SELECT * FROM mistakes WHERE user_id = ? AND id IN (${ids.map(() => '?').join(',')})`).bind(user.id, ...ids).all()).results.map(cardOf) : [] };
   }
   const t = now();
   const [st, themes, wrong, before, saved, reviewed] = await Promise.all([
@@ -4373,9 +4373,11 @@ async function schoolStep(request, env, user) {
     // Nothing that is there gets lost by it: the higher land stays open, and so do the days, the grades and today's warm-up.
     for (let i = 0; i < 4 && ev.kind === 'adopt' && !made.meta.changes; i++) {
       const row = await env.DB.prepare('SELECT data, ver FROM school WHERE user_id = ?').bind(user.id).first(), J = JSON.parse(row.data);
-      if (Object.keys(J.hw || {}).length || Object.keys(J.test || {}).length || !Object.keys(S.hw).length) break;
+      if (Object.keys(J.hw || {}).length || Object.keys(J.test || {}).length) break;
+      if (!Object.keys(S.hw).length && !Object.keys(S.days).length && !S.warm && S.open <= J.open) break; // nothing done before either
       const days = { ...S.days }; for (const [d, m] of Object.entries(J.days || {})) days[d] = days[d] ? [days[d][0] + m[0], days[d][1] + m[1]] : m;
-      const more = J.open > S.open, T = { ...J, ...(more ? {} : { open: S.open, cur: S.cur, placed: S.placed, lvl: S.lvl }), hw: S.hw, miss: [...new Set([...(J.miss || []), ...S.miss])], days, warm: J.warm || S.warm };
+      const more = J.open > S.open || (J.open === S.open && S.lvl == null), warm = J.warm && !(S.warm && S.warm.day > J.warm.day) ? J.warm : S.warm, 
+        T = { ...J, ...(more ? {} : { open: S.open, cur: S.cur, placed: S.placed, lvl: S.lvl }), hw: S.hw, miss: [...new Set([...(J.miss || []), ...S.miss])], days, warm };
       made = await env.DB.prepare('UPDATE school SET data = ?, ver = ver + 1, updated_at = ? WHERE user_id = ? AND ver = ?').bind(JSON.stringify(T), now(), user.id, row.ver).run();
     }
     if (ev.kind === 'adopt') await finished((Array.isArray(ev.lessons) ? ev.lessons : []).filter(id => typeof id === 'string' && mayRead(id)).slice(0, 60));

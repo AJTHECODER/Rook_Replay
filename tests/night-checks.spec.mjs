@@ -420,6 +420,9 @@ test('a video puzzle asks which piece when the answer is not a queen, and pieces
   await expect(page.locator('#status')).toContainText('Not the best move');
   await page.waitForTimeout(800);
   await tap(page, 'f2', 'f1');
+  await page.locator('.mp-promo .cancel').click();
+  await expect(page.locator('.mp-promo')).toHaveCount(0);
+  await tap(page, 'f2', 'f1');
   await page.locator('.mp-promo [data-r="knight"]').click();
   await expect(page.locator('#status')).toContainText('not on the first try');
 });
@@ -439,4 +442,27 @@ test('looking at the solution of a solved daily puzzle keeps it solved, and an e
   await page.locator('#b-solution').click();
   await expect(page.locator('#status')).toHaveText('That was the solution.', { timeout: 15_000 });
   expect(await page.evaluate(() => Object.values(localStorage).some(v => /:solved$/.test(v)))).toBe(true);
+});
+
+// ---------------------------------------------------------------- check 10
+test('out of free reviews: nothing by itself after a game, but the Review button says why', async ({ page }) => {
+  await newAccount(page, { free: true });
+  for (let i = 0; i < 5; i++) await post(page, '/api/quota', { kind: 'review', ref: 'r' + i });
+  await page.goto('/board');
+  await page.waitForFunction(() => window.__chessApp);
+  await page.evaluate(() => { const A = window.__chessApp; A.startGame('standard', 518, 'black', { tc: 'none', mode: 'engine', odds: 'none' }); for (const m of ['f2f3', 'e7e5', 'g2g4', 'd8h4']) A.applyMove(m); });
+  await expect.poll(() => page.evaluate(() => window.__chessApp.state.savedId)).toBeTruthy();
+  await page.waitForTimeout(3000);
+  await expect(page.locator('#flash a[href="/pro"]')).toHaveCount(0);
+  await page.locator('#review-btn').click();
+  await expect(page.locator('#flash')).toContainText('game reviews');
+});
+
+test('a higher place in the course from before signing up is kept, also without homework', async ({ page, browserName }) => {
+  serverOnly(browserName);
+  await newAccount(page);
+  const today = new Date().toISOString().slice(0, 10), step = ev => post(page, '/api/school', { today, ev });
+  await step({ kind: 'start' });
+  const { state } = await step({ kind: 'adopt', state: { open: 1, cur: 1, placed: 1, lvl: 1500, hw: {}, test: {}, miss: [], days: { [today]: [5, 0] }, warm: null }, lessons: [] });
+  expect(state).toMatchObject({ open: 1, lvl: 1500, days: { [today]: [5, 0] } });
 });
