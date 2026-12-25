@@ -731,7 +731,7 @@ function kick() {
   if (review) return;
   followed = false;
   if (!human() && !derived.outcome && derived.pos.turn !== state.player) maybeEngineMove().then(() => runAnalysis());
-  else runAnalysis();
+  else { rateBotMove(); runAnalysis(); }
 }
 // Called whenever the live game may have just finished.
 function afterChange() {
@@ -1113,7 +1113,21 @@ const coachActive = () => !state.find && (!!settings.coach || coachGame()) && !h
 // The generic coach (🎓 button) always checks your moves; your own coach only if one of its helps needs it.
 const coachNeedsEval = () => !!settings.coach || (coachGame() && myCoach.talk !== 'quiet' && (myCoach.help.after || myCoach.help.praise)) || (coachGame() && (myCoach.help.warn || myCoach.help.rate));
 const scoreOf = (l, sign) => l && l.score ? { type: l.score.type, value: l.score.value * sign } : null;
+// The position after one side's move is also the one before the other side's, so each is only looked at once.
+const coachSeen = new Map(); // variant and position -> promise of the reading
 async function coachEval(pos, ms = REVIEW_MS) {
+  if (ms !== REVIEW_MS) return coachSearch(pos, ms);
+  const key = state.variant + ' ' + makeFen(pos.toSetup());
+  const seen = coachSeen.get(key) && await coachSeen.get(key);
+  if (seen) return seen;
+  const p = coachSearch(pos, ms);
+  coachSeen.set(key, p);
+  if (coachSeen.size > 6) coachSeen.delete(coachSeen.keys().next().value);
+  const res = await p.catch(() => null);
+  if (!res && coachSeen.get(key) === p) coachSeen.delete(key); // it was stopped
+  return res;
+}
+async function coachSearch(pos, ms) {
   const engine = currentEngine();
   if (!engineIsReady()) return null;
   if (bgJob) cancelBackgroundReview();
@@ -1122,18 +1136,18 @@ async function coachEval(pos, ms = REVIEW_MS) {
     skill: 20, limit: false, multipv: 2, ms, depth: null });
   return res && res.lines && res.lines[0] ? res : null;
 }
-// Rates a move you are about to play in a coach game, with the same labels and rules as the game review (which
+// Rates a move in a coach game (yours before it is played, the opponent's after it), with the same labels and rules as the game review (which
 // looks longer, so it can still change its mind). b, a: the engine's readings before and after the move.
-async function rateMove(before, after, move, b, a) {
-  const rules = VARIANTS[state.variant].rules, uci = makeUci(move), ply = state.moves.length, no = gameNo;
+async function rateMove(before, after, move, b, a, ply = state.moves.length) {
+  const rules = VARIANTS[state.variant].rules, uci = makeUci(move), no = gameNo;
   let w = 100 - a.w;
-  const sans = [...derived.history.map(h => h.san), sanOf(before, move)];
+  const sans = [...derived.history.slice(0, ply).map(h => h.san), sanOf(before, move)], positions = [...derived.positions.slice(0, ply + 1), after];
   let book = false;
   if (state.variant === 'standard' && state.startFen === STANDARD_FEN) {
     await Promise.all([loadOpenings(), loadHumanBook()]);
-    book = b.w - w < 10 && bookFlagsOf([...derived.positions, after], sans)[ply];
+    book = b.w - w < 10 && bookFlagsOf(positions, sans)[ply];
   }
-  // Your chances before the opponent's last move, if your move before it was rated too.
+  // The mover's chances before the other side's last move, if their move before it was rated too.
   const prev = (state.ratings || {})[ply - 2], gain = prev ? b.w - prev.w : 0;
   const mating = !!(b.sc && b.sc.type === 'mate' && b.sc.value > 0);
   const chance = !!(prev && gain >= 10 && b.w >= 60 && w >= prev.w - 3 && w - prev.w < gain / 2) || (mating && w >= 50);
@@ -1155,15 +1169,38 @@ async function rateMove(before, after, move, b, a) {
   const best = b.best && b.best !== uci ? engineMove(before, b.best) : null;
   return { cls, w: Math.round(w * 10) / 10, best: best ? sanOf(before, best) : null };
 }
-// Your latest rated move, for the badge on the board and the coach's words: { ply, cls, best } or null.
-function lastRating() {
+// The opponent's move (your coach's, or the bot's with the 🎓 button on) is rated right after it is played, while you think.
+let botRating = null; // { key, done }: the one being worked out
+function rateBotMove() {
+  const ply = state.moves.length - 1, last = derived.history[ply], no = gameNo, line = state.moves.join(' '), key = no + ':' + line;
+  if (!last || last.color === state.player || !(settings.coach || coachGame()) || (coachGame() && !myCoach.help.rate)) return;
+  if (state.find || human() || review || inPractice() || state.bf || exploring() || (state.ratings || {})[ply] || (botRating && botRating.key === key)) return;
+  const before = derived.positions[ply], after = derived.positions[ply + 1], move = parseUci(state.moves[ply]), over = after.outcome();
+  const still = () => gameNo === no && !review && state.moves.slice(0, ply + 1).join(' ') === line;
+  const work = async () => {
+    if (over && over.winner === before.turn) { state.ratings = { ...state.ratings, [ply]: { cls: 'best', w: 100, best: null } }; save(); render(); return; } // as for yours
+    for (let i = 0; i < 3 && still() && engineIsReady(); i++) { // a hint stops the engine: then look again
+      const b = await coachEval(before), a = !b || !still() ? null : over ? readEnd(after, over) : await coachEval(after);
+      if (!a || !still()) continue;
+      const token = moveToken, rated = await rateMove(before, after, move, readSearch(before, b), over ? a : readSearch(after, a), ply);
+      if (token !== moveToken || !still()) continue;
+      state.ratings = { ...state.ratings, [ply]: rated };
+      save(); render(); return;
+    }
+  };
+  const job = { key };
+  botRating = job;
+  job.done = work().catch(() => {}).then(() => { if (botRating === job) botRating = null; });
+}
+// The latest rated move of you or of the opponent, for the badge on the board and the coach's words: { ply, cls, best } or null.
+function lastRating(color = state.player) {
   if (review || human() || exploring() || !state.ratings) return null;
-  const ply = state.moves.length - (derived.history.length && derived.history[derived.history.length - 1].color === state.player ? 1 : 2);
+  const ply = state.moves.length - (derived.history.length && derived.history[derived.history.length - 1].color === color ? 1 : 2);
   const rated = state.ratings[ply];
   return rated && CLASSES[rated.cls] ? { ply, ...rated } : null;
 }
 const ratingBadge = cls => `<span class="badge" style="background:${CLASSES[cls].color}">${CLASSES[cls].sym}</span>`;
-const ratingHtml = R => `${ratingBadge(R.cls)} ${escHtml(derived.history[R.ply].san)} · ${CLASSES[R.cls].label}`;
+const ratingHtml = (who, R) => `<span class="ct-who">${who}</span> ${ratingBadge(R.cls)} <span class="ct-san">${escHtml(derived.history[R.ply].san)} · </span>${CLASSES[R.cls].label}`;
 async function coachCheck(move) {
   if (coachBusy) return;
   const before = derived.pos, ply = state.moves.length, me = before.turn;
@@ -1184,6 +1221,8 @@ async function coachCheck(move) {
   try {
     const [b, a] = [await coachEval(before), over ? { lines: [{ score: over.winner ? { type: 'mate', value: 1 } : { type: 'cp', value: 0 }, pv: [] }] } : await coachEval(after)];
     if (!same() || !b || !a) { done(); if (same()) applyMove(makeUci(move)); else el.hidden = true; return; }
+    if (botRating) await botRating.done; // the opponent's move first: playing yours would stop it
+    if (!same()) { done(); el.hidden = true; return; }
     const rated = rateOn ? await rateMove(before, after, move, readSearch(before, b), over ? readEnd(after, over) : readSearch(after, a)).catch(() => null) : null;
     if (!same()) { done(); el.hidden = true; return; }
     const play = () => { if (rated) state.ratings = { ...state.ratings, [ply]: rated }; applyMove(makeUci(move)); };
@@ -1274,8 +1313,12 @@ function renderCoachTalk() {
   if (box.dataset.av !== av.key) { $('ct-av').innerHTML = av.big; box.dataset.av = av.key; }
   $('ct-name').textContent = myCoach.name;
   const rated = coachTalk.warn || coachTalk.thinking ? null : lastRating();
+  const its = lastRating(opposite(state.player));
+  $('ct-rates').hidden = !myCoach.help.rate && !rated && !its; // otherwise always there, so the board doesn't move when a rating comes
   $('ct-rate').hidden = !rated;
-  if (rated) $('ct-rate').innerHTML = ratingHtml(rated);
+  if (rated) $('ct-rate').innerHTML = ratingHtml('You', rated);
+  $('ct-rate-bot').hidden = !its;
+  if (its) $('ct-rate-bot').innerHTML = ratingHtml('Coach', its);
   const bub = box.querySelector('.ct-bub');
   bub.classList.toggle('warn', !!coachTalk.warn);
   let html;
@@ -1822,9 +1865,11 @@ function showCoach() {
   if (!el) return;
   if (coachBusy || coachPending) return; // the coach's own warning is showing
   if (!hintMove || hintMove === 'pending' || hintStage === 0) {
-    const rated = coachGame() ? null : lastRating();
-    el.hidden = !rated;
-    if (rated) el.innerHTML = `🎓 <span class="ct-rate">${ratingHtml(rated)}</span>${rated.best && BAD_CLASSES.includes(rated.cls) ? ` <span class="muted">Better was <b>${escHtml(rated.best)}</b>.</span>` : ''}`;
+    const rated = coachGame() ? null : lastRating(), its = coachGame() ? null : lastRating(opposite(state.player));
+    el.hidden = !rated && !its;
+    if (!el.hidden) el.innerHTML = '🎓 ' + [
+      rated && `<span class="ct-rate">${ratingHtml('You', rated)}</span>${rated.best && BAD_CLASSES.includes(rated.cls) ? ` <span class="muted">Better was <b>${escHtml(rated.best)}</b>.</span>` : ''}`,
+      its && `<span class="ct-rate">${ratingHtml('Opponent', its)}</span>`].filter(Boolean).join(' &nbsp; ');
     return;
   }
   el.hidden = false;
@@ -3328,9 +3373,12 @@ function render() {
     if (m && m.best && m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) bestSq = parseUci(m.best);
   }
   const shown = rv ? pos.board : shownBoard();
-  // Your last move's rating, on the piece you moved (gone once that piece is taken).
-  const rated = rv ? null : lastRating();
-  const ratedAt = rated ? parseUci(history[rated.ply].std).to : null, ratedSq = premoves.some(m => m.from === ratedAt || m.to === ratedAt) ? null : ratedAt;
+  // The ratings of your last move and the opponent's, on the pieces that moved (gone once that piece is taken).
+  const badges = new Map();
+  for (const R of rv ? [] : [lastRating(), lastRating(opposite(state.player))].filter(Boolean).sort((x, y) => x.ply - y.ply)) { // a recapture's badge wins
+    const at = parseUci(history[R.ply].std).to;
+    if (!premoves.some(m => m.from === at || m.to === at)) badges.set(at, { color: history[R.ply].color, c: CLASSES[R.cls] });
+  }
   const frag = document.createDocumentFragment();
   for (let vr = 0; vr < 8; vr++) {
     for (let vf = 0; vf < 8; vf++) {
@@ -3354,7 +3402,8 @@ function render() {
         if (press && press.ghost && press.sq === sq) pc.style.opacity = '0.25'; // it is being dragged
       }
       if (!rv && targets.has(sq) && !(state.bf && !peek && !derived.outcome)) el.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
-      if (rated && sq === ratedSq && p && p.color === state.player && !blindHides(p, rv)) { const s = document.createElement('span'), c = CLASSES[rated.cls]; s.className = 'sq-rate'; s.style.background = c.color; s.textContent = c.sym; s.title = c.label; el.appendChild(s); }
+      const mark = badges.get(sq);
+      if (mark && p && p.color === mark.color && !blindHides(p, rv)) { const s = document.createElement('span'); s.className = 'sq-rate'; s.style.background = mark.c.color; s.textContent = mark.c.sym; s.title = mark.c.label; el.appendChild(s); }
       if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; el.appendChild(s); }
       if (vr === 7) { const s = document.createElement('span'); s.className = 'coord f'; s.textContent = 'abcdefgh'[file]; el.appendChild(s); }
       frag.appendChild(el);
