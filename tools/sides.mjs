@@ -16,6 +16,7 @@ export const SIDES = {
         ['/level', '📏', 'What’s my level?'],
       ]],
       ['Practise', [
+        ['/two-minute-lesson', '💡', 'Two-minute lesson'],
         ['/training', '🗓', 'Today’s practice'],
         ['/puzzles?mode=mistakes', '🧠', 'My mistakes'],
         ['/puzzles?mode=themes', '🎯', 'Puzzles by theme'],
@@ -75,9 +76,10 @@ export const SIDES = {
     groups: [
       ['Your account', [
         ['/stats', '📈', 'Stats and badges'],
-        ['/report', '📊', 'Weekly report'],
+        ['/report', '✉', 'Coach’s letter'],
         ['/profile', '👤', 'My profile'],
         ['/settings', '⚙', 'Settings'],
+        ['/whats-new', '✨', 'What’s new'],
       ]],
       ['Winners', [
         ['/leaderboard', '🏅', 'Leaderboards'],
@@ -98,7 +100,7 @@ const link = ([href, icon, name]) => `<a href="${href}"><span class="ic">${icon}
 // For src/nav.html: the Training / Just play / Other switch, and which side each page is on.
 export const sideSwitch = () => `<div class="nv-switch">${Object.entries(SIDES).map(([id, s]) => `<a href="${s.path}" data-to="${id}">${s.name}</a>`).join('')}</div>`;
 // A page below /games/ is on the side of /games already, so it isn't listed again (this list is in every page of the site).
-export const sidePages = () => JSON.stringify(Object.fromEntries(Object.entries(SIDES).map(([id, s]) => [id, [s.path, ...s.groups.flatMap(g => g[1].map(i => i[0])).filter(p => !p.startsWith('/games/'))]])));
+export const sidePages = () => JSON.stringify(Object.fromEntries(Object.entries(SIDES).map(([id, s]) => [id, [s.path, ...s.groups.flatMap(g => g[1].map(i => i[0])).filter(p => !p.startsWith('/games/')), ...(id === 'play' ? ['/duel'] : [])]]))); // a duel starts from the Puzzle battle
 // For src/side.html: everything on one side.
 export const sidePage = id => {
   const { name, text, groups: [[first, [big, ...rest]], ...more] } = SIDES[id];

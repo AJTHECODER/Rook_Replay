@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d0e15">
+<title>Chess passport · CheckBlitz</title>
+<link rel="icon" href="/icons/favicon-32.png?v=5deb8b7e" type="image/png">
+<style>
+* { box-sizing:border-box; }
+body { margin:0; font:16px/1.4 var(--body); }
+main { max-width:1120px; margin:0 auto; padding:22px 20px 24px; }
+h1 { font-size:clamp(32px, 5vw, 44px); margin:0; } .lead { margin:2px 0 16px; font-size:18px; color:var(--muted); max-width:62ch; text-wrap:pretty; }
+[hidden] { display:none !important; }
+/* The open book: paper pages in a wine red cover. It is paper in the night colours too. */
+#book { position:relative; display:grid; grid-template-columns:1fr 1fr; padding:10px; border-radius:14px; background:#6b1f36; box-shadow:0 2px 0 #4a1425, 0 14px 34px rgba(0,0,0,.35); color:#3a1a22; }
+#book section { min-width:0; padding:16px 18px 18px; background-color:#f5ecda;
+  background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40' viewBox='0 0 80 40'><g fill='none' stroke='%239a6a4a' stroke-opacity='.16'><path d='M0 20Q20-8 40 20T80 20M0 20Q20 48 40 20T80 20M0 0Q20 28 40 0T80 0M0 40Q20 12 40 40T80 40'/></g></svg>"); }
+#book section:first-child { border-radius:7px 0 0 7px; box-shadow:inset -26px 0 26px -22px rgba(58,26,34,.5); } #book section:last-child { border-radius:0 7px 7px 0; box-shadow:inset 26px 0 26px -22px rgba(58,26,34,.5); }
+#book h2 { margin:0 0 10px; font-size:22px; }
+#book ul { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px 12px; }
+#book li button { display:flex; flex-direction:column; align-items:center; width:100%; height:100%; padding:6px 2px 4px; border:0; border-radius:8px; background:none; color:inherit; font:600 14px/1.2 var(--body); text-align:center; cursor:pointer; }
+#book li button:hover { background:rgba(107,31,54,.09); } #book li button:focus-visible { outline-color:#6b1f36; }
+.stamp { display:block; width:100%; max-width:158px; margin:0 auto 5px; overflow:visible; } .stamp text { font-family:var(--plain); } .pl { font-weight:800; letter-spacing:.05em; } .dt { font-weight:700; letter-spacing:.08em; }
+#book .no { color:#76555a; font-weight:500; } #book .no .stamp { color:#a98d84; }
+#book .new .stamp { animation:press .5s .35s cubic-bezier(.2, .9, .3, 1) backwards; } @keyframes press { from { transform:scale(2.2); opacity:0; } 60% { transform:scale(.95); opacity:1; } }
+@media (prefers-reduced-motion:reduce) { #book .new .stamp { animation:none; } }
+#state { margin:0 0 14px; font-size:17px; } #state b { font-size:20px; } #state .btn.primary { display:inline-block; margin:0 10px 0 0; padding:11px 20px; text-decoration:none; }
+.rules { margin:18px 2px 0; color:var(--muted); font-size:15px; max-width:80ch; } .rules p { margin:0 0 6px; }
+/* One stamp, up close. */
+#one { width:min(440px, calc(100vw - 24px)); padding:0; border:0; border-radius:12px; background:var(--panel); color:var(--text); } #one::backdrop { background:rgba(0,0,0,.6); }
+#one .top { padding:20px 20px 14px; background:#f5ecda; color:#a98d84; } #one .top .stamp { max-width:210px; margin:0 auto; }
+#one .in { padding:16px 20px 20px; } #one h2 { margin:0; font-size:26px; } #one p { margin:8px 0 0; } #one .mv { color:var(--muted); font-weight:600; }
+#one .do { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; } #one .do > * { min-height:44px; display:inline-flex; align-items:center; padding:0 18px; border-radius:6px; font:700 16px var(--body); text-decoration:none; cursor:pointer; }
+#one .close { border:1px solid var(--line); background:none; color:var(--text); }
+@media (max-width:760px) { main { padding:14px 10px 20px; } .lead { font-size:16px; } #book { grid-template-columns:minmax(0, 1fr); padding:7px; } #book section { padding:12px 8px 14px; }
+  #book section:first-child { border-radius:7px 7px 0 0; box-shadow:none; border-bottom:2px dashed #cbb39e; } #book section:last-child { border-radius:0 0 7px 7px; box-shadow:none; } #book ul { gap:8px 4px; } #book li button { font-size:13px; } }
+</style>
+<script>
+// Whose progress this browser holds. Pages keep a copy of lessons, openings, the board and more in the browser, and send
+// it to whoever is logged in, so on a shared phone or computer it must not reach the next player. cb-owner is the
+// account it belongs to ('' for a visitor: their progress goes along when they log in or sign up). When someone else
+// comes, it is put away under cb-kept-<account>, and it is back when that player returns.
+(function () {
+  var owner = '', asked = 0;
+  var FIRST = ['rook-replay-eg-stars', 'rook-replay-endgames', 'rook-replay-coords', 'cb-quiz-best', 'cb-vision-best', 'rook-replay-analysis', 'chess960-vs-stockfish-v1', 'cb-board-others']; // only kept in the browser: the player's own copy comes back over a visitor's
+  var ALL = FIRST.concat(['rook-replay-lessons', 'cb-coach', 'rook-replay-repertoire', 'cb-school', 'cb-traps', 'cb-mates', 'cb-two-minute', 'cb-won-game', 'cb-endgame-ladder', 'cb-guess', 'cb-guess-open', 'cb-puzzle-draft', 'cb-puzzle-seen', 'cb-story', 'cb-story-shown', 'cb-ladder', 'cb-elo-find', 'cb-legend', 'cb-level', 'cb-rest', 'cb-rest-off',
+    'rook-replay-daily', 'cb-guest-daily', 'cb-guest-puzzles']);
+  // Returns true if another player's progress was put away.
+  window.cbPlayer = function (id) {
+    try {
+      var L = localStorage, was = L.getItem('cb-owner') || '', kept = {}, i, k, v;
+      id = String(id || '');
+      owner = id; // whose page this is now, see below
+      if (was === id) return false;
+      if (was) {
+        for (i = 0; i < ALL.length; i++) { v = L.getItem(ALL[i]); if (v !== null) kept[ALL[i]] = v; }
+        L.setItem('cb-kept-' + was, JSON.stringify(kept));
+        for (i = 0; i < ALL.length; i++) L.removeItem(ALL[i]);
+      }
+      L.setItem('cb-owner', id);
+      if (id && (v = L.getItem('cb-kept-' + id))) {
+        kept = JSON.parse(v);
+        if (/"moves":\[\]/.test(kept['chess960-vs-stockfish-v1'] || '') && L.getItem('chess960-vs-stockfish-v1')) delete kept['chess960-vs-stockfish-v1']; // no game to go back to
+        for (k in kept) if (FIRST.indexOf(k) >= 0 || L.getItem(k) === null) L.setItem(k, kept[k]);
+        L.removeItem('cb-kept-' + id);
+      }
+      return !!was;
+    } catch (e) { return false; }
+  };
+  // Just logged out (src/nav.html): done here, before anything on this page has read or written its copy.
+  try { if (localStorage.getItem('cb-logged-out')) { localStorage.removeItem('cb-logged-out'); window.cbPlayer(''); } } catch (e) {}
+  // A page still open from the last player (another tab, or the Back button) has their progress in memory and would send it
+  // to whoever is logged in now: open it afresh. A visitor's page that becomes a player's is fine as it is.
+  var mine = function () { try { return localStorage.getItem('cb-logged-out') ? '' : localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
+  owner = mine();
+  function check() {
+    if (!owner) { owner = mine(); return; }
+    if (mine() !== owner && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
+  }
+  addEventListener('storage', function (e) { if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
+  addEventListener('pageshow', check);
+  document.addEventListener('visibilitychange', check);
+  addEventListener('focus', check);
+  setInterval(check, 5000);
+})();
+// Site colours: night (default), day, or follow the device. Set from the 🎨 menu; saved in this browser.
+(function () {
+  var t = 'dark'; try { t = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
+  if (t === 'auto') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  try { if (localStorage.getItem('cb-signs')) document.documentElement.setAttribute('data-signs', ''); } catch (e) {} // signs as well as colours: see "Signs" in src/look.css
+  var m = document.querySelector('meta[name="theme-color"]'); if (m && t === 'light') m.setAttribute('content', '#fdf8f4');
+  // Once per browser: the earlier starting boards and pieces (Green, then Islands) were saved without being picked,
+  // so they move to the Club board and the Classic pieces. Any other choice stays, and all can be picked again: `club`
+  // marks a browser that has been through this, new ones too.
+  try {
+    var K = 'rook-replay-settings', s = JSON.parse(localStorage.getItem(K) || '{}') || {};
+    if (!s.club) {
+      if (s.theme === 'islands' || (s.theme === 'green' && !s.islands)) s.theme = 'club';
+      if (s.pieces === 'islands') s.pieces = 'cburnett';
+      s.club = 1; localStorage.setItem(K, JSON.stringify(s));
+    }
+  } catch (e) {}
+})();
+</script>
+<link rel="preload" href="/data/fonts/gloock.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/data/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/data/fonts/icons.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// Error alerts: report this site's own script errors (not browser add-ons) to the admin page. At most 5 per page.
+(function () {
+  var sent = 0, seen = {};
+  function report(message, source, stack) {
+    try {
+      message = String(message || '');
+      if (!message || sent >= 5 || seen[message] || /ResizeObserver loop|Script error\.?$|AbortError|Load failed|NetworkError|Failed to fetch/i.test(message)) return;
+      if (source && source.indexOf(location.origin) !== 0) return;
+      seen[message] = 1; sent++;
+      fetch('/api/errors', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: location.pathname, message: message.slice(0, 300), source: source ? String(source).replace(location.origin, '') : '', stack: String(stack || '').slice(0, 1500) }) }).catch(function () {});
+    } catch (e) {}
+  }
+  addEventListener('error', function (e) { if (e && e.message) report(e.message, e.filename ? e.filename + ':' + e.lineno + ':' + e.colno : '', e.error && e.error.stack); });
+  addEventListener('unhandledrejection', function (e) { var r = e && e.reason; report(r && r.message ? r.message : String(r), location.href, r && r.stack); });
+})();
+</script>
+<style>
+/* Phones: text boxes and drop-downs at 16px, so iPhones don't zoom the page in when you tap one,
+   and drop-downs tall enough to tap easily. */
+@media (max-width: 600px), (max-height: 500px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font-size:16px !important; }
+  /* Drawn by the site, not the phone: Safari's own drop-downs can ignore the site's colours and push the page wider than the screen. */
+  select { min-height:40px; max-width:100%; -webkit-appearance:none; appearance:none; background-color:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px;
+    padding:8px 30px 8px 12px; padding-right:30px !important; overflow:hidden; text-overflow:ellipsis; background-repeat:no-repeat !important; background-position:right 10px center !important; background-size:12px 8px !important;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238a919b' stroke-width='2'/%3E%3C/svg%3E") !important; }
+}
+/* A phone on its side: the whole board has to fit under the menu bar. */
+@media (orientation: landscape) and (max-height: 500px) {
+  :where(.board, #board) { width:100%; } /* with automatic margins and no width of its own, a board has no size at all */
+  .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
+  .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
+}
+</style>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=5deb8b7e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CheckBlitz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+#install-sheet { box-sizing:border-box; width:100%; max-width:none; height:100%; max-height:none; border:0; background:rgba(0,0,0,.6); padding:16px; }
+#install-sheet[open] { display:flex; align-items:center; justify-content:center; }
+#install-sheet .box { background:var(--panel); color:var(--text); border-radius:18px; padding:18px; max-width:420px; width:100%; font:15px/1.45 var(--body); box-shadow:0 10px 40px rgba(0,0,0,.5); }
+#install-sheet h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:10px; }
+#install-sheet h3 img { width:40px; height:40px; border-radius:9px; }
+#install-sheet ol { padding-left:22px; margin:10px 0; } #install-sheet li { margin:6px 0; }
+#install-sheet .muted { color:var(--muted); font-size:13px; }
+#install-sheet button { font:inherit; margin-top:10px; width:100%; padding:10px; border-radius:6px; border:0; background:var(--go); color:var(--on-go); font-weight:800; cursor:pointer; }
+.install-app[hidden] { display:none !important; }
+</style>
+<script>
+(function () {
+  // Install as an app: service worker (offline + installable) and the "Install app" button.
+  // The first time, the service worker fetches the chess engine for playing without internet. That is more than a megabyte,
+  // so it waits until the page has what it needs itself: on a slow phone the first puzzle would otherwise wait behind it.
+  if ('serviceWorker' in navigator) addEventListener('load', function () {
+    var register = function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }, tries = 0;
+    function whenQuiet() {
+      var last = performance.getEntriesByType('resource').reduce(function (t, r) { return Math.max(t, r.responseEnd); }, 0);
+      if (performance.now() - last < 3000 && tries++ < 10) setTimeout(whenQuiet, 1500); else register();
+    }
+    if (navigator.serviceWorker.controller) register(); else setTimeout(whenQuiet, 5000);
+  });
+  var promptEvent = null;
+  var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
+  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  function steps() {
+    var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
+    var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
+    if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
+    return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
+  }
+  function sheet() {
+    var el = document.getElementById('install-sheet');
+    if (!el) {
+      el = document.createElement('dialog'); el.id = 'install-sheet'; el.setAttribute('aria-label', 'Install CheckBlitz'); // a dialog closes with Escape and keeps the keyboard inside it
+      el.innerHTML = '<div class="box"><h3><img src="/icons/icon-192.png?v=5deb8b7e" alt="">Install CheckBlitz</h3>' +
+        '<div>Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.</div>' +
+        steps() + '<div class="muted">The first time you open the app you may need to log in once.</div><button type="button">Got it</button></div>';
+      el.addEventListener('click', function (e) { if (e.target === el || e.target.tagName === 'BUTTON') el.close(); });
+      document.body.appendChild(el);
+    }
+    el.showModal();
+  }
+  window.rrInstall = function () {
+    if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
+    sheet();
+  };
+  addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.install-app').forEach(function (b) {
+      if (standalone()) { b.hidden = true; return; }
+      b.hidden = false;
+      b.addEventListener('click', function (e) { e.preventDefault(); window.rrInstall(); });
+    });
+  });
+})();
+</script>
+<style>
+/* The Evening club look: every colour and letter shape of the site, in one place.
+   tools/build.mjs puts this file into every page, after the page's own styles. Pages use the names below, never plain colours.
+   Night (html[data-theme="dark"]) is the default; day, the club with the curtains open, is a choice in the account menu. */
+@font-face { font-family:Gloock; src:url(/data/fonts/gloock.woff2) format("woff2"); font-weight:400 900; font-display:swap; }
+@font-face { font-family:"Hanken Grotesk"; src:url(/data/fonts/hanken-grotesk.woff2) format("woff2"); font-weight:100 900; font-display:swap; }
+/* Emoji written in a page show as line icons (tools/icon-font.py). What players write themselves uses --plain, without them. */
+@font-face { font-family:"CheckBlitz Icons"; src:url(/data/fonts/icons.woff2) format("woff2"); font-weight:100 900; font-display:swap; unicode-range:U+23E9,U+23ED,U+23EE,U+23F1,U+23F3,U+23F8,U+23F9,U+2600,U+2620,U+2694,U+2699,U+26A0,U+26A1,U+26C4,U+26F5,U+2705,U+2709,U+270F,U+2728,U+2753,U+2B06,U+2B07,U+2B50,U+FE0F,U+1F310,U+1F319,U+1F31F,U+1F320,U+1F331,U+1F340,U+1F374,U+1F386,U+1F389,U+1F393,U+1F396,U+1F39E,U+1F3A0,U+1F3A3,U+1F3A8,U+1F3A9,U+1F3AA,U+1F3AC,U+1F3AF,U+1F3B2,U+1F3C1,U+1F3C5,U+1F3C6,U+1F3DB,U+1F3EB,U+1F3F0,U+1F409,U+1F41B,U+1F41C,U+1F422,U+1F423,U+1F434,U+1F43A,U+1F440,U+1F441,U+1F44B,U+1F44D,U+1F44F,U+1F451,U+1F455,U+1F464,U+1F465,U+1F478,U+1F483,U+1F487,U+1F4A1,U+1F4A5,U+1F4AA,U+1F4AC,U+1F4AF,U+1F4BE,U+1F4C2,U+1F4C5,U+1F4C8,U+1F4CA,U+1F4CB,U+1F4CC,U+1F4CD,U+1F4CF,U+1F4D6,U+1F4D8,U+1F4DA,U+1F4DD,U+1F4E3,U+1F4E4,U+1F4F1,U+1F4F2,U+1F4F8,U+1F500,U+1F501,U+1F507,U+1F508,U+1F50D,U+1F50E,U+1F511,U+1F512,U+1F514,U+1F515,U+1F517,U+1F525,U+1F52C,U+1F5A5,U+1F5C4,U+1F5D1,U+1F5D3,U+1F5E1,U+1F5FC,U+1F602,U+1F604,U+1F605,U+1F60A,U+1F642,U+1F648,U+1F680,U+1F6A9,U+1F6AA,U+1F6B6,U+1F6D6,U+1F6E0,U+1F6E1,U+1F914,U+1F916,U+1F91D,U+1F934,U+1F985,U+1F989,U+1F98A,U+1F9D0,U+1F9D1,U+1F9D8,U+1F9E0,U+1F9E9,U+1F9F0,U+1F9F1,U+1F9FE,U+1FA9C,U+1FA9E,U+1FAA4; }
+:root {
+  color-scheme:light;
+  --bg:#f1e6e0; --panel:#fdf8f4; --panel2:#ecdcd5; --text:#2b141c; --muted:#6d4c52; --line:#d9c2ba; --edge:transparent;
+  --nav:#fdf8f4; --accent:#7c2440; --on-accent:#ffffff;
+  --go:#7c2440; --on-go:#ffffff; --go-edge:transparent;
+  --good:#1c6b45; --good-bg:#d5eadd; --good-ink:#125038; --good-line:#7fb99b;
+  --bad:#b3311c; --bad-bg:#f9dcd4; --bad-ink:#86260f;
+  --warn:#805000; --gold:#805000; --warn-bg:#f8e6bf; --warn-ink:#5f3d00; --warn-line:#d6ad5a;
+  --blue-bg:#dbe4ee; --blue-ink:#28496b; --purple-bg:#e8dcef; --purple-ink:#54308a;
+  --sun:#dba85a; --on-sun:#24121a;
+  --win:#1c6b45; --draw:#6d4c52; --loss:#b3311c; --blue:#7c2440;
+  --light:#d9bd93; --dark:#8a5638; --last-light:#ecd06a; --last-dark:#c99a37; --hint:#7a3ff2; --mark:rgba(36,18,26,.8);
+  --sky-1:#c98f86; --sky-2:#f0d5bd; --sea-1:#9a5a62; --sea-2:#7c4050; --sea-3:#5b2a3a; --cloud:#f8e9de; --sun-moon:#f6d38a; --far-land:#b57a76; --on-sea:#ffffff; --note:#2b141c; --pop:#2b141c; --on-pop:#f8eee6; --pop-link:#e9bd76;
+  --icons:"CheckBlitz Icons"; --plain:"Hanken Grotesk",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --head:var(--icons),Gloock,"Hanken Grotesk",Georgia,serif; --body:var(--icons),var(--plain);
+}
+html[data-theme="dark"] {
+  color-scheme:dark;
+  --bg:#24121a; --panel:#331c25; --panel2:#432731; --text:#f3e7da; --muted:#c9b0aa; --line:#5b3843;
+  --nav:#1d0e15; --accent:#dba85a; --on-accent:#24121a;
+  --go:#dba85a; --on-go:#24121a;
+  --good:#8fd3a8; --good-bg:#24483a; --good-ink:#d2f2de; --good-line:#4b8a6c;
+  --bad:#ff9a84; --bad-bg:#612a26; --bad-ink:#ffd9cf;
+  --warn:#f0c675; --gold:#f0c675; --warn-bg:#4f3a1c; --warn-ink:#fbe4b4; --warn-line:#94713a;
+  --blue-bg:#2f4259; --blue-ink:#d3e3f5; --purple-bg:#4b3063; --purple-ink:#ecdcfa;
+  --sky-1:#180b12; --sky-2:#4d2432; --sea-1:#41222f; --sea-2:#301822; --sea-3:#1d0e15; --cloud:#5b3843; --sun-moon:#f0c983; --far-land:#351a25; --on-sea:#f3e7da; --note:#f3e7da; --pop:#f3e7da; --on-pop:#24121a; --pop-link:#7c2440;
+  --win:#8fd3a8; --draw:#c9b0aa; --loss:#ff9a84; --blue:#dba85a;
+}
+html, body { background:var(--bg); color:var(--text); }
+body { font-family:var(--body); font-weight:500; }
+b, strong { font-weight:700; }
+h1, h2, h3, .brand, .nv-brand { font-family:var(--head); font-weight:400; letter-spacing:0; text-transform:none; }
+button.primary, .btn.primary { font-family:var(--body); font-weight:700; }
+h1 { line-height:1.1; }
+a { color:var(--accent); }
+input, select, textarea { color:var(--text); }
+button.primary:not([class*="nv-"]), .btn.primary { background:var(--go); border-color:var(--go); color:var(--on-go); border-radius:6px; }
+button.primary:not(:disabled):is(:hover, :active), .btn.primary:is(:hover, :active) { filter:brightness(1.08); }
+/* Boxes and drop-downs that a page gives no style of its own. */
+:where(select, textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file])) { font:inherit; background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
+:where(input[type=checkbox], input[type=radio], input[type=range]) { accent-color:var(--accent); }
+:focus-visible { outline:3px solid var(--hint); outline-offset:2px; }
+.card { border-radius:8px; }
+.sq.last.light { background:var(--last-light); } .sq.last.dark { background:var(--last-dark); }
+/* Boards with a pattern. src/style.js puts the picked board on <html>; its colours are in BOARD_THEMES there. */
+html[data-board="deck"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><g fill='none' stroke='%237a4a1c' opacity='.4'><path d='M0 .8h60M0 30h60' stroke-width='1.8'/><path d='M0 9q18-5 34 0t26-1M0 21q10 4 26 1t34 1M0 40q14 4 30 0t30 1M0 51q20-5 36 0t24-1' opacity='.55'/><ellipse cx='44' cy='15' rx='5' ry='2.200' opacity='.6'/></g><path d='M4 15v.1M4 45v.1' stroke='%237a4a1c' stroke-width='2.800' stroke-linecap='round' opacity='.4'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><g fill='none' stroke='%232e0f06' opacity='.42'><path d='M0 .8h60M0 30h60' stroke-width='1.8'/><path d='M0 9q18-5 34 0t26-1M0 21q10 4 26 1t34 1M0 40q14 4 30 0t30 1M0 51q20-5 36 0t24-1' opacity='.55'/><ellipse cx='44' cy='15' rx='5' ry='2.200' opacity='.6'/></g><path d='M4 15v.1M4 45v.1' stroke='%232e0f06' stroke-width='2.800' stroke-linecap='round' opacity='.42'/></svg>"); --last-light:#ffd84a; --last-dark:#f0a92b; }
+html[data-board="beach"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M7 9v.1M22 5v.1M41 12v.1M54 6v.1M13 25v.1M31 21v.1M50 28v.1M6 41v.1M24 38v.1M43 44v.1M55 51v.1M16 54v.1M34 55v.1' stroke='%23b98a45' stroke-width='2' stroke-linecap='round' opacity='.45'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M-2 13q8-7 16 0t16 0 16 0 16 0M-10 31q8-7 16 0t16 0 16 0 16 0 16 0M-2 49q8-7 16 0t16 0 16 0 16 0' fill='none' stroke='%23fff' stroke-width='2' opacity='.28'/></svg>"); }
+html[data-board="storm"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M8 44h34a8 8 0 0 0 1-16 12 12 0 0 0-23-3 9.500 9.500 0 0 0-12 19z' fill='%23fff' opacity='.5'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M12 4 7 16M30 2l-5 12M50 6l-5 12M20 24l-5 12M40 22l-5 12M57 28l-5 12M9 44 4 56M30 42l-5 12M48 44l-5 12' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' opacity='.2'/></svg>"); }
+html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:not(.dark, .d, .check) { background-image:var(--sq-light); }
+html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:is(.dark, .d):not(.check) { background-image:var(--sq-dark); }
+/* The squares of the small boards that can be played on. */
+:where(.board.live) .sq { cursor:pointer; }
+/* The marks on a board (where a piece can go, the picked piece, a hint) stand out from every square: at least 3 to 1.
+   The darkest boards need light marks on their dark squares, but not on a yellow one. A hint is a dark line with a white one inside it. */
+html:is([data-board="club"], [data-board="deck"], [data-board="storm"], [data-board="night"], [data-board="wood"], [data-board="contrast"]) :is(.sq:is(.dark, .d), .mp-sq.dark):not(.last) { --mark:rgba(255,255,255,.85); }
+.sq.sel:not(.hint, .wrong) { box-shadow:inset 0 0 0 4px var(--mark); }
+.sq:is(.hint, .pick, .ask):not(.wrong), .sq.best::after { box-shadow:inset 0 0 0 5px #4c12c0, inset 0 0 0 7px #fff; }
+/* Signs. A square that is only marked green or red also gets a tick or a cross (! for one that was missed), and so do the small bars of a set. */
+.sq:is(.ok, .right, .bad, .wrong, .missed)::after, .mp-sq.wrong::after { content:""; position:absolute; z-index:3; left:auto; top:3%; right:3%; width:36%; height:36%; border:0; background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='11' fill='%23b3311c' stroke='%23fff' stroke-width='1.5'/><path d='M8 8l8 8M16 8l-8 8' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>") center/contain no-repeat; pointer-events:none; }
+.sq:is(.ok, .right)::after { background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='11' fill='%231c6b45' stroke='%23fff' stroke-width='1.5'/><path d='M7 12.500l3.500 3.500L17 8.500' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>"); }
+.sq.missed::after { background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='11' fill='%23b3311c' stroke='%23fff' stroke-width='1.5'/><path d='M12 6v7M12 17.500v.1' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>"); }
+.steps i.no, .dots i.no { background-image:repeating-linear-gradient(135deg, transparent 0 4px, var(--panel) 4px 7px) !important; }
+/* "Colours and signs", a choice in the account menu for people who don't see every colour: the two squares of the last move get a dashed
+   line, a king in check an exclamation mark, pre-moves a dotted line, and good and bad become blue and orange on the whole site. */
+html[data-signs] { --good:#1b5a9c; --good-bg:#d6e5f6; --good-ink:#123f70; --good-line:#7ba5d3; --bad:#9c4400; --bad-bg:#fbe0c8; --bad-ink:#753300; --win:#1b5a9c; --loss:#9c4400; }
+html[data-signs][data-theme="dark"] { --good:#8cc4ff; --good-bg:#23425f; --good-ink:#d8eaff; --good-line:#4f7faf; --bad:#ffa35c; --bad-bg:#5f3816; --bad-ink:#ffe0c4; --win:#8cc4ff; --loss:#ffa35c; }
+html[data-signs] :is(.sq.last, .mp-sq.last, .sq.hl)::before { content:""; position:absolute; z-index:1; inset:0; border:3px dashed #24121a; background:none; pointer-events:none; }
+html[data-signs] .sq.pre::before { box-sizing:border-box; border:4px dotted #fff; }
+html[data-signs] .sq.check::after { content:""; position:absolute; z-index:3; left:auto; top:3%; right:3%; width:36%; height:36%; border:0; background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='11' fill='%2324121a' stroke='%23fff' stroke-width='1.5'/><path d='M12 6v7M12 17.500v.1' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>") center/contain no-repeat; pointer-events:none; }
+html[data-signs] .sq.check { box-shadow:inset 0 0 0 5px #24121a, inset 0 0 0 7px #fff; }
+html[data-signs] .sq:is(.ok, .right)::after { background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='11' fill='%231b5a9c' stroke='%23fff' stroke-width='1.5'/><path d='M7 12.500l3.500 3.500L17 8.500' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>"); }
+html[data-signs] .sq:is(.ok, .right) { box-shadow:inset 0 0 0 5px #1b5a9c, inset 0 0 0 7px #fff; } html[data-signs] .sq:is(.bad, .wrong, .missed) { box-shadow:inset 0 0 0 5px #9c4400, inset 0 0 0 7px #fff; }
+html[data-signs] .bar .bw { background:var(--good); } html[data-signs] .bar .bd { background:var(--muted); }
+/* Move ratings are little flags. */
+.badge[style*="background"], .mvb[style*="background"], .sq .sq-rate, .bril, .tile .bril { border-radius:0; border-left:3px solid #24121a; color:#0b2338 !important; padding:0 9px 0 5px; clip-path:polygon(0 0,100% 0,82% 50%,100% 100%,0 100%); box-shadow:none; }
+.badge[style*="background"] { min-width:26px; height:19px; }
+.bril, .tile .bril { width:auto; background:#b79cff; }
+#cb-nav { border-bottom:1px solid var(--line); }
+/* The choice between Training and Just play (tools/opening-screen.mjs): two pictures side by side, one above the other on a phone,
+   where the words stand next to the picture.
+   It is evening here in the day colours too. Sizes follow the height of the screen, so all of it is in view. */
+.choose { box-sizing:border-box; position:relative; overflow:hidden; --h:calc(100vh - 53px); min-height:var(--h); display:flex; flex-direction:column; background:#1d0e15; color:#f3e7da; }
+@supports (height:1dvh) { .choose { --h:calc(100dvh - 53px); } }
+.choose > h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.choose .choices { flex:1; display:grid; grid-template-columns:1fr 1fr; }
+.choose .choice { --fade:#24121a; position:relative; min-width:0; min-height:0; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; overflow:hidden; background:var(--fade); text-align:center; } #to-play { --fade:#321722; }
+.choose .choice picture img { position:absolute; inset:0; width:100%; height:62%; object-fit:cover; object-position:50% 100%; transition:scale .4s; } .choose .choice:hover picture img { scale:1.02; }
+.choose .choice::before { content:""; position:absolute; z-index:1; inset:0; background:linear-gradient(transparent 43%, var(--fade) 62%); pointer-events:none; }
+.choose .choice .say { position:relative; z-index:2; box-sizing:border-box; width:100%; max-width:460px; padding:0 20px min(4.500vh, 40px); }
+.choose .choice h2 { margin:0 0 8px; font-size:clamp(30px, 6.500vh, 60px); line-height:1.05; } .choose .choice p { max-width:330px; margin:0 auto min(2.400vh, 20px); font-size:18px; line-height:1.4; text-wrap:balance; }
+.choose > .cb-langs { color:var(--text); } .choose .btn.primary { background:#dba85a; border-color:#dba85a; color:#24121a; }
+.choose .choice .btn.primary { display:inline-flex; justify-content:center; align-items:center; min-height:48px; box-sizing:border-box; padding:0 28px; font-size:17px; text-decoration:none; }
+/* The whole picture can be clicked, not only its button. */
+.choose .choice .btn.primary::after { content:""; position:absolute; inset:-100vh 0 0; } #last-game { position:relative; z-index:3; display:block; width:max-content; max-width:100%; margin:10px auto 0; padding:4px 8px; color:#f0c983; font-weight:600; } #last-game[hidden] { display:none; }
+@media (prefers-reduced-motion:reduce) { .choose .choice picture img { transition:none; } }
+/* The speaker button and the music's volume (tools/music.mjs). */
+header.top { position:relative; }
+#cb-music[hidden], #music-panel[hidden] { display:none !important; }
+#music-btn { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:none; color:var(--text); cursor:pointer; } #music-btn:hover { background:var(--panel); }
+#music-btn .on, #music-btn[aria-pressed="true"] .off { display:none; } #music-btn[aria-pressed="true"] .on { display:inline; }
+#music-panel { position:absolute; z-index:60; right:0; max-width:100%; top:calc(100% + 4px); width:270px; padding:12px 14px; border:1px solid var(--line); border-radius:16px; background:var(--panel); color:var(--text); box-shadow:0 12px 32px rgba(0,0,0,.25); text-align:left; font:600 15px/1.35 var(--body); } #cb-nav #music-panel { right:8px; }
+#music-panel .vol { display:flex; align-items:center; gap:8px; } #music-panel .vol button { flex:none; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:var(--panel2); color:var(--text); font:800 24px/1 var(--body); cursor:pointer; }
+#music-panel input { accent-color:var(--accent); margin:0; } #music-vol { flex:1; min-width:0; width:100%; height:44px; padding:0; }
+#music-panel label { display:flex; align-items:center; gap:10px; min-height:44px; margin:4px 0 0; color:var(--text); font:inherit; cursor:pointer; } #music-all { flex:none; width:22px; height:22px; } #music-panel p { margin:-6px 0 2px 32px; color:var(--muted); font-size:13px; }
+@media (max-width:640px), (max-width:1000px) and (orientation:portrait) {
+  .choose .choices { grid-template-columns:1fr; grid-template-rows:1fr 1fr; }
+  .choose .choice { align-items:flex-start; justify-content:center; text-align:left; } .choose .choice + .choice { border-top:1px solid #4a2b33; }
+  .choose .choice picture img { left:auto; right:0; width:52%; height:100%; object-position:50% 50%; } .choose .choice::before { background:linear-gradient(90deg, var(--fade) 48%, transparent 68%); }
+  .choose .choice .say { width:58%; padding:6px 0 6px clamp(16px, 5vw, 48px); } .choose .choice p { max-width:none; margin:0 0 min(1.200vh, 12px); font-size:clamp(14px, 2.300vw, 18px); line-height:1.3; } .choose .choice h2 { font-size:clamp(24px, 4vh, 44px); margin-bottom:2px; }
+  .choose .choice .btn.primary { min-height:44px; padding:0 22px; font-size:16px; } #last-game { margin:2px 0 0; padding:2px 0; font-size:15px; }
+}
+/* A phone on its side: the words lie over the pictures, so those step back. */
+@media (max-height:480px) and (orientation:landscape) { .choose .choice picture img { opacity:.3; } }
+/* Taken pieces under the board: black ones get a pale edge, or they would vanish at night. */
+html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0 0 .7px #f3e7da); }
+</style>
+</head>
+<body>
+<!-- CheckBlitz: the menu bar shown at the top of every page (added by tools/build.mjs). -->
+<style>
+#cb-nav { position:sticky; top:0; z-index:50; background:var(--nav); border-bottom:1px solid var(--line); font:15px/1.3 var(--body); color:var(--text); }
+#cb-nav * { box-sizing:border-box; }
+#cb-nav .nv-in { max-width:1320px; margin:0 auto; padding:0 12px; height:52px; display:flex; align-items:center; gap:4px; }
+#cb-nav a, #cb-nav button { font:inherit; color:inherit; text-decoration:none; background:none; border:0; border-radius:8px; cursor:pointer; margin:0; }
+#cb-nav .nv-brand { font-family:var(--head); font-size:20px; padding:6px 8px; margin-right:6px; white-space:nowrap; }
+#cb-nav .nv-brand svg { width:28px; height:28px; vertical-align:-8px; margin-right:7px; }
+#cb-nav .nv-grp { position:relative; }
+#cb-nav .nv-top { display:flex; align-items:center; gap:6px; padding:8px 11px; font-weight:600; color:var(--muted); white-space:nowrap; }
+#cb-nav .nv-top:hover, #cb-nav .nv-grp.open > .nv-top { background:var(--panel); color:var(--text); }
+#cb-nav .nv-top.on { color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); border-radius:8px 8px 0 0; }
+#cb-nav .nv-caret { font-size:10px; opacity:.7; }
+#cb-nav .nv-dd { display:none; position:absolute; top:calc(100% + 4px); left:0; min-width:260px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.25); }
+#cb-nav .nv-grp.open > .nv-dd { display:block; }
+#cb-nav .nv-dd a, #cb-nav .nv-dd button { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; padding:8px 10px; }
+#cb-nav .nv-dd a:hover, #cb-nav .nv-dd button:hover { background:var(--panel2); }
+#cb-nav .nv-dd .ic { width:22px; text-align:center; flex:none; }
+#cb-nav .nv-dd b { display:block; font-weight:600; font-size:14px; } #cb-nav .nv-dd span.d { display:block; font-size:12px; color:var(--muted); }
+#cb-nav .nv-dd a.on b { color:var(--accent); }
+#cb-nav .nv-dd hr { border:0; border-top:1px solid var(--line); margin:6px 4px; }
+#cb-nav .nv-right { margin-left:auto; display:flex; align-items:center; gap:6px; }
+#cb-nav .nv-chip { padding:5px 10px; border-radius:999px; background:var(--panel); font-weight:700; font-size:13px; white-space:nowrap; }
+#cb-nav .nv-chip.cold { color:var(--muted); filter:grayscale(1); }
+#cb-nav .nv-right .nv-dd { left:auto; right:0; min-width:220px; }
+#cb-nav .nv-user { display:flex; align-items:center; gap:6px; padding:6px 10px; font-weight:600; max-width:170px; }
+#cb-nav .nv-face { position:relative; } #cb-nav .nv-dot { position:absolute; top:-2px; right:-4px; width:9px; height:9px; border-radius:50%; background:var(--accent); border:1.5px solid var(--nav); }
+/* Something new on /whats-new: a dot on Other. */
+#cb-nav .nv-switch a { position:relative; } #cb-nav .nv-switch .news:not(.on)::after { content:""; position:absolute; top:3px; right:3px; width:8px; height:8px; border-radius:50%; background:var(--accent); }
+#cb-nav .nv-user .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#cb-nav .clr-h { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:6px 8px 2px; }
+#cb-nav .clr-row { display:flex; flex-wrap:wrap; gap:4px; padding:4px 6px 8px; } #cb-nav .clr-row button { flex:1; justify-content:center; padding:7px 4px; font-size:13px; border:1px solid var(--line); }
+#cb-nav .clr-row button.on, #cb-nav .clr-sw button.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
+#cb-nav .clr-sw { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; padding:4px 8px 8px; }
+#cb-nav .clr-sw button { width:100%; aspect-ratio:1; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; display:block; }
+#cb-nav .clr-pc button { aspect-ratio:1; background:var(--panel2); padding:3px; } #cb-nav .clr-pc img { display:block; width:100%; height:100%; }
+#cb-nav .clr-sw i { display:block; width:50%; height:50%; float:left; }
+#cb-nav #nv-offline { display:flex; align-items:center; gap:6px; background:var(--warn-bg); color:var(--warn-ink); border:1px solid var(--warn-line); }
+#cb-nav [hidden] { display:none !important; }
+/* Training, Just play or Other. */
+#cb-nav .nv-switch { display:flex; margin:0 auto 0 4px; padding:3px; border-radius:99px; background:var(--panel2); }
+#cb-nav .nv-switch a { padding:6px 14px; border-radius:99px; font:600 15px/1.4 var(--body); white-space:nowrap; } #cb-nav .nv-switch a:hover { background:var(--panel); }
+#cb-nav .nv-switch a.on { background:var(--go); color:var(--on-go); } #cb-nav .nv-switch a.on[data-to="school"] { background:var(--sun); color:var(--on-sun); }
+/* The account menu hangs from the bar, so it always fits on the screen, and scrolls when that is short. */
+#cb-nav .nv-right .nv-grp { position:static; } #cb-nav .nv-in { position:relative; }
+#cb-nav .nv-right .nv-dd { right:8px; width:290px; max-width:calc(100vw - 16px); max-height:calc(100vh - 64px); max-height:calc(100dvh - 64px); overflow-y:auto; overscroll-behavior:contain; }
+#cb-nav .nv-chips { display:flex; gap:6px; padding:2px 10px 6px 42px; } #cb-nav .nv-dd .nv-chips a { width:auto; padding:4px 10px; border-radius:99px; background:var(--panel2); }
+@media (max-width: 760px) {
+  #cb-nav .nv-user .nm, #cb-nav .nv-user .nv-pro, #cb-nav .nv-user .nv-caret { display:none; }
+  #cb-nav .nv-user { min-width:44px; min-height:44px; justify-content:center; }
+}
+@media (max-width: 600px) { #cb-nav #nv-offline { min-height:36px; } #cb-nav #nv-offline span, #cb-nav #nv-offline:not([hidden]) ~ #cb-music { display:none; } #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) span { display:none; } }
+@media (max-width: 440px) {
+  #cb-nav .nv-in { padding:0 6px; gap:2px; } #cb-nav .nv-right { gap:0; } #cb-nav .nv-brand { padding:6px 4px; margin-right:0; } #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) svg { margin-right:0; }
+  #cb-nav .nv-switch { margin-left:2px; } #cb-nav .nv-switch a { padding:6px 10px; } #cb-nav .nv-user { padding:6px 4px; }
+}
+@media (max-width: 389px) { #cb-nav .nv-switch a { padding:6px 7px; font-size:14px; } }
+@media (max-width: 350px) { #cb-nav .nv-switch a { padding:6px 3px; font-size:13px; } }
+.nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; }
+</style>
+<nav id="cb-nav" aria-label="Main menu">
+  <div class="nv-in">
+    <a class="nv-brand" href="/" aria-label="CheckBlitz"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="7" fill="#dba85a"/><path d="M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z" fill="#24121a"/></svg><span>CheckBlitz</span></a>
+    <div class="nv-switch"><a href="/learning" data-to="school">Training</a><a href="/playing" data-to="play">Just play</a><a href="/other" data-to="other">Other</a></div>
+    <div class="nv-right">
+      <a href="/offline" class="nv-chip" id="nv-offline" aria-label="No internet: what you can play now" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01M8.5 16.429a5 5 0 0 1 7 0M5 12.859a10 10 0 0 1 5.170-2.690M19 12.859a10 10 0 0 0-2.007-1.523M2 8.820a15 15 0 0 1 4.177-2.643M22 8.820a15 15 0 0 0-11.288-3.764M2 2l20 20"/></svg><span>No internet</span></a>
+      <div id="cb-music" hidden>
+<button id="music-btn" type="button" aria-label="Music" title="Music" aria-pressed="false" aria-expanded="false" aria-controls="music-panel"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8.2 8.2 0 0 1 0 11.6"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+<div id="music-panel" hidden><div class="vol"><button id="music-less" type="button" aria-label="Quieter" title="Quieter">−</button><input id="music-vol" type="range" min="0" max="100" step="5" aria-label="Music volume"><button id="music-more" type="button" aria-label="Louder" title="Louder">+</button></div>
+<label><input id="music-all" type="checkbox"><span>Play music all the time</span></label><p>Also during games and puzzles</p></div>
+</div>
+<script>
+// The music of the site and the speaker button at the top of every page (tools/music.mjs puts both in).
+// It is on from the start and goes round without an end. Browsers keep a page silent until the first tap, so that is when
+// it begins, and only then the file is fetched. The button turns it off and on again and opens the volume.
+// It is quiet by itself on the pages for games and puzzles (QUIET), unless the player presses the button there or
+// chooses "Play music all the time". The choices are kept in this browser.
+// The tune is made by tools/music/make_music.py. Its file starts LEAD seconds before the loop and ends LEAD seconds after
+// it, because browsers add a little silence at the edges of an mp3. For another tune, change the file and SECONDS.
+(function () {
+  var FILE = '/data/music/home.mp3?v=b01bf40797', LEAD = 0.25, SECONDS = 1440 / 28; // Sneaky Knight: 96 beats, 112 a minute
+  var QUIET = /^\/(board|two-players|play\/.+|p\/.+|puzzles|bughouse|find-my-elo|blindfold|vision|coords|opening-quiz|level|training|lessons|mates|school|traps|repertoire|endgames|games\/guess|clock)(\/|$)/;
+  var box = document.getElementById('cb-music'), Audio = window.AudioContext || window.webkitAudioContext;
+  if (!box || !Audio) return;
+  var button = document.getElementById('music-btn'), panel = document.getElementById('music-panel'), slider = document.getElementById('music-vol'), all = document.getElementById('music-all');
+  function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function keep(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var on = read('cb-music') !== 'off', always = read('cb-music-always') === '1', volume = read('cb-music-volume') === null ? 60 : Math.max(0, Math.min(100, +read('cb-music-volume') || 0));
+  var quiet = QUIET.test(location.pathname), pressed = false, film = null, first = null;
+  var ctx, tune, source, gain, from = 0, since = 0;
+  box.hidden = false;
+
+  function wanted() { return on && !film && (always || pressed || !(quiet || (first && first.open))); }
+  function level() { var v = volume / 100; return v * v * 1.6; } // steps that sound even; 1 is the file as it is, at about 80
+  function show() { button.setAttribute('aria-pressed', String(!!source)); slider.value = volume; all.checked = always; }
+  function load() {
+    if (!tune) {
+      tune = fetch(FILE, { priority: 'low' }).then(function (r) { if (!r.ok) throw new Error('music ' + r.status); return r.arrayBuffer(); })
+        .then(function (data) { return new Promise(function (yes, no) { ctx.decodeAudioData(data, yes, no); }); });
+      tune.catch(function () { tune = null; });
+    }
+    return tune;
+  }
+  function place() { return source ? (from + ctx.currentTime - since) % SECONDS : from; }
+  function start() {
+    if (source) return;
+    if (!ctx) ctx = new Audio();
+    // Before the first tap resume() doesn't finish; the tap tries again.
+    ctx.resume().then(function () { if (wanted()) return load(); }).then(function (sound) {
+      if (!sound || source || !wanted()) return;
+      gain = ctx.createGain(); gain.gain.setValueAtTime(0, ctx.currentTime); gain.gain.linearRampToValueAtTime(level(), ctx.currentTime + 0.8);
+      source = ctx.createBufferSource(); source.buffer = sound; source.loop = true; source.loopStart = LEAD; source.loopEnd = LEAD + SECONDS;
+      source.connect(gain); gain.connect(ctx.destination); since = ctx.currentTime; source.start(0, LEAD + from); show();
+      if (document.hidden) ctx.suspend();
+    }).catch(function () {});
+  }
+  function stop() {
+    if (!source) return;
+    from = place(); gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setTargetAtTime(0, ctx.currentTime, 0.08); source.stop(ctx.currentTime + 0.5);
+    source = null; show();
+  }
+  function update() { if (wanted()) start(); else stop(); show(); }
+
+  function open(yes) { panel.hidden = !yes; button.setAttribute('aria-expanded', String(yes)); }
+  button.addEventListener('click', function () {
+    on = !source; if (on) pressed = true;
+    keep('cb-music', on ? 'on' : 'off'); update(); open(true);
+  });
+  function setVolume(v) {
+    volume = Math.max(0, Math.min(100, v)); keep('cb-music-volume', volume); slider.value = volume;
+    if (source) { gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setTargetAtTime(level(), ctx.currentTime, 0.05); }
+  }
+  slider.addEventListener('input', function () { setVolume(+slider.value); });
+  document.getElementById('music-less').addEventListener('click', function () { setVolume(volume - 10); });
+  document.getElementById('music-more').addEventListener('click', function () { setVolume(volume + 10); });
+  function setAlways(yes) { always = yes; keep('cb-music-always', yes ? '1' : '0'); if (!yes) pressed = false; update(); }
+  all.addEventListener('change', function () { setAlways(all.checked); });
+  window.cbMusic = { always: function (yes) { if (yes !== undefined) setAlways(yes); return always; } }; // for the Settings page
+  addEventListener('click', function (e) { if (!box.contains(e.target)) open(false); }, true);
+  addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { open(false); button.focus(); } });
+
+  // The first tap on the page starts it, unless that tap opens another page.
+  ['click', 'keydown'].forEach(function (ev) {
+    addEventListener(ev, function (e) {
+      if (e.target.closest && e.target.closest('a, #cb-music')) return;
+      if (source) { if (ctx.state !== 'running' && !document.hidden) ctx.resume(); } // stopped by a phone call
+      else if (wanted()) start();
+    }, true);
+  });
+  // Silent while the page is out of sight, and while a video with sound plays.
+  document.addEventListener('visibilitychange', function () { if (ctx && source) { if (document.hidden) ctx.suspend(); else ctx.resume(); } });
+  addEventListener('play', function (e) { if (e.target.tagName === 'VIDEO' && !e.target.muted) { film = e.target; update(); } }, true);
+  ['pause', 'ended'].forEach(function (ev) { addEventListener(ev, function (e) { if (film && e.target === film) { film = null; update(); } }, true); });
+  // The first puzzle of new visitors is in a box further down the page (src/welcome.html).
+  document.addEventListener('DOMContentLoaded', function () {
+    first = document.getElementById('first-puzzle');
+    if (first && window.MutationObserver) new MutationObserver(update).observe(first, { attributes: true, attributeFilter: ['open'] });
+  });
+  // The next page goes on where this one stopped.
+  try { from = (+sessionStorage.getItem('cb-music-at') || 0) % SECONDS; } catch (e) {}
+  addEventListener('pagehide', function () { try { sessionStorage.setItem('cb-music-at', place().toFixed(2)); } catch (e) {} });
+  show();
+  if (wanted()) start();
+})();
+</script>
+      <div class="nv-grp" id="nv-account">
+        <button class="nv-top nv-user" id="nv-user" aria-label="Account" aria-expanded="false"><span class="nv-face">👤<i class="nv-dot" id="nv-dot" hidden></i></span><span class="nm" id="ub-name"></span><span class="nv-pro" id="ub-probadge" title="CheckBlitz Pro" hidden>⭐ PRO</span><span class="nv-caret">▾</span></button>
+        <div class="nv-dd">
+          <a href="/login?signup=1" id="nv-login" hidden><span class="ic">👋</span><span><b>Sign up free or log in</b><span class="d">Save your games and rating</span></span></a>
+          <button id="nv-colors-btn" aria-expanded="false"><span class="ic">🎨</span><span><b>Pieces and colours</b><span class="d">The pieces, the board, sounds, day or night</span></span></button>
+          <div id="nv-colors-dd" hidden></div>
+          <div id="nv-member" hidden>
+          <a href="/profile"><span class="ic">👤</span><span><b>My profile</b></span></a>
+          <a href="/friends"><span class="ic">👥</span><span><b>Friends</b><span class="d" id="ub-friends-d">Your friends and requests</span></span></a>
+          <a href="/stats"><span class="ic">📈</span><span><b>Stats and badges</b></span></a>
+          <div class="nv-chips"><a href="/stats" class="nv-chip" id="ub-rating" hidden></a><a href="/stats#goals" class="nv-chip" id="ub-streak" hidden></a></div>
+          <a href="/pro" id="ub-pro"><span class="ic">⭐</span><span><b id="ub-pro-t">Get Pro</b><span class="d" id="ub-pro-d">No daily limits</span></span></a>
+          <a href="/profile#invite"><span class="ic">🤝</span><span><b>Invite friends</b></span></a>
+          <a href="/settings"><span class="ic">⚙</span><span><b>Settings</b></span></a>
+          <a href="/admin" id="ub-admin" hidden><span class="ic">🛠</span><span><b>Admin</b></span></a>
+          </div>
+          <a href="#" class="install-app" hidden><span class="ic">📲</span><span><b>Install as an app</b></span></a>
+          <button id="ub-logout" hidden><span class="ic">🚪</span><span><b>Log out</b><span class="d" id="ub-logout-d" role="alert"></span></span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</nav>
+<script>var BackOnline=(()=>{var y=Object.defineProperty;var A=Object.getOwnPropertyDescriptor;var B=Object.getOwnPropertyNames;var C=Object.prototype.hasOwnProperty;var G=(e,t)=>{for(var n in t)y(e,n,{get:t[n],enumerable:!0})},K=(e,t,n,r)=>{if(t&&typeof t=="object"||typeof t=="function")for(let o of B(t))!C.call(e,o)&&o!==n&&y(e,o,{get:()=>t[o],enumerable:!(r=A(t,o))||r.enumerable});return e};var Y=e=>K(y({},"__esModule",{value:!0}),e);var se={};G(se,{away:()=>m,player:()=>_});var w=e=>"cb-puzzles-unsaved-"+e,p=e=>{try{return JSON.parse(localStorage.getItem(w(e))||"[]")||[]}catch{return[]}};function H(e,t){try{t.length?localStorage.setItem(w(e),JSON.stringify(t.slice(-1e3))):localStorage.removeItem(w(e))}catch{}}var z=(e,t)=>H(e,p(e).filter(n=>n.id!==t)),h=(e,t)=>t?{...e,late:Date.now()-t}:e;function s(e,t,n=1e4){let r=new AbortController,o=setTimeout(()=>r.abort(),n);return fetch(e,{credentials:"same-origin",...t,signal:r.signal}).finally(()=>clearTimeout(o))}var u=(e,t,n)=>s(e,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(t)},n),b=(e,t)=>navigator.locks?navigator.locks.request(e,t):t(),T=e=>b("cb-results",async()=>{let t=0;for(let n of p(e)){if(!/^\/api\/(puzzles\/|quota$)/.test(n.url)){z(e,n.id);continue}let r;try{r=await u(n.url,h(n.body,n.t))}catch{break}if(r.status===401||r.status===429||r.status>=500)break;z(e,n.id),t++}return t});function I(e){try{localStorage.setItem("cb-puzzles-me-"+e.stats.user_id,JSON.stringify({stats:e.stats,recent:(e.recent||[]).map(t=>t.id)}))}catch{}}function P(e){try{let t=JSON.parse(localStorage.getItem("cb-puzzles-me-"+e)||"null");return t&&t.stats?t:null}catch{return null}}var k="cb-unsaved-games",l=()=>{try{return JSON.parse(localStorage.getItem(k)||"[]")}catch{return[]}},O=e=>{try{e.length?localStorage.setItem(k,JSON.stringify(e.slice(-200))):localStorage.removeItem(k)}catch{}},S=()=>{try{return localStorage.getItem("cb-owner")||""}catch{return""}};function F(e){let t=l(),n=t.find(r=>r.key===e.key);O([...t.filter(r=>r!==n),{who:S(),t:Date.now(),...n,...e}])}var q=(e,t)=>h(JSON.parse(t),(l().find(n=>n.key===e)||{}).t);var d=e=>O(l().filter(t=>t.key!==e)),Q=new Set;async function R(e,t){F({key:e,win:t});let n=await u("/api/ladder/win",{id:t});if(!n.ok&&n.status!==400&&n.status!==404)throw new Error("ladder "+n.status);let r=await n.json();return d(e),r}var v=null,N=e=>v||(v=b("cb-games",()=>X(e)).catch(()=>[]).finally(()=>{v=null}));async function X(e){let t=[];if(!l().length)return t;if(!e){let r=await fetch("/api/me",{credentials:"same-origin"});if(!r.ok)return t;e=(await r.json()).user}let n=e.id;if(S()&&S()!==String(n))return t;for(let r of l())if(!(r.who&&r.who!==String(n)||Q.has(r.key))){if(!r.who&&r.t&&e.joined<r.t&&!r.win){d(r.key);continue}try{if(!r.win){let i=await u("/api/games",q(r.key,r.data));if(i.status===400){d(r.key);continue}if(!i.ok)continue;r.win=(await i.json()).id,r.ladder||d(r.key)}let o=r.ladder?await R(r.key,r.win):null;t.push({key:r.key,id:r.win,refused:!!o&&!o.ok})}catch{break}}return t}var $=()=>new Date(Date.now()+5.5*36e5).toISOString().slice(0,10),E="cb-plan",J=()=>{try{return localStorage.getItem("cb-owner")||""}catch{return""}};function V(){try{let e=JSON.parse(localStorage.getItem(E)||"null");return!e||!e.limits||e.who!==J()?null:{...e,pro:e.pro&&!(e.pro_until&&e.pro_until<Date.now()),used:e.day===$()?e.used:{},remembered:!0}}catch{return null}}function Z(e){try{localStorage.setItem(E,JSON.stringify({who:J(),day:$(),pro:e.pro,pro_until:e.pro_until,limits:e.limits,used:e.used,refs:e.refs}))}catch{}}var f=null;function W(){return f||(f=s("/api/plan").then(e=>e.status===401?{guest:!0,pro:!1}:e.ok?e.json().then(t=>(Z(t),t)):{pro:!1,error:!0}).catch(()=>(f=null,V()||{pro:!1,error:!0}))),f}var c=e=>{try{return localStorage.getItem(e)}catch{return null}},D=(e,t)=>{try{localStorage.setItem(e,t)}catch{}},L=e=>{try{return JSON.parse(c(e)||"null")||{}}catch{return{}}},ee=()=>"serviceWorker"in navigator&&!!window.caches;async function j(e,t=6e4){let n=await Promise.race([navigator.serviceWorker.ready,new Promise(r=>setTimeout(r,15e3,null))]);return!n||!n.active?null:new Promise(r=>{let o=new MessageChannel,i=setTimeout(r,t,null);o.port1.onmessage=a=>{clearTimeout(i),o.port1.close(),r(a.data)},n.active.postMessage(e,[o.port2])})}var te=e=>{let t=c("cb-owner"),n=t?(P(t)||{}).stats:L("cb-guest-puzzles");return{trip:e,rating:Math.round(n&&n.rating||1200),pieces:L("rook-replay-settings").pieces,lang:c("cb-lang")}},re=e=>j({do:"list",...te(e)},1e4);async function ne(e,t=()=>{}){c("cb-owner")&&await Promise.all([W(),s("/api/puzzles/me").then(async a=>{a.ok&&I(await a.json())}).catch(()=>{})]);let n=await re(e);if(!n)return!1;let r=n.filter(a=>a.page||!a.have),o=!0,i=0;for(let a of r){if(!await j({do:"keep",path:a.path})&&(o=!1,!navigator.onLine))break;t(++i,r.length)}return o&&(D("cb-kit-at",Date.now()),e&&D("cb-trip","1")),o}function M(){if(!ee())return;let e=navigator.connection||{},t=e.saveData||e.type==="cellular"||/2g|3g/.test(e.effectiveType||"");navigator.serviceWorker.controller&&navigator.serviceWorker.addEventListener("controllerchange",()=>{try{localStorage.removeItem("cb-kit-at")}catch{}}),setTimeout(()=>{(c("cb-owner")||/(^|; )cb_guest=1/.test(document.cookie))&&!t&&navigator.onLine&&navigator.serviceWorker.controller&&Date.now()-(+c("cb-kit-at")||0)>20*36e5&&ne(c("cb-trip")==="1")},15e3)}var oe=document.body.dataset.app==="main",ae=location.pathname==="/puzzles";async function _(e){oe||await N(e),!ae&&p(e.id).length&&await T(e.id),dispatchEvent(new Event("cb-all-sent"))}var ie=document.getElementById("nv-offline"),m=e=>{ie.hidden=!e};m(!navigator.onLine);addEventListener("offline",()=>m(!0));var g=0,x=0;async function U(){if(clearTimeout(x),!!navigator.onLine)try{let e=await s("/api/me");m(!1),g=0,e.ok&&(dispatchEvent(new Event("cb-back-online")),await _((await e.json()).user))}catch{g++<5&&(x=setTimeout(U,5e3*2**g))}}addEventListener("online",()=>{g=0,x=setTimeout(U,800)});addEventListener("load",M);return Y(se);})();
+</script>
+<script>
+(function () {
+  var nav = document.getElementById('cb-nav');
+  var path = location.pathname.replace(/\/+$/, '') || '/', q = location.search;
+  // Which side of the site this page is on. Pages on no side, such as friends, keep the side the player was on last.
+  var SIDE_PAGES = {"school":["/learning","/school","/lessons","/mates","/coach","/level","/two-minute-lesson","/training","/puzzles?mode=mistakes","/puzzles?mode=themes","/blindfold","/vision","/coords","/traps","/repertoire","/opening-quiz","/endgames","/endgames/tablebase","/analysis","/board?explorer=1","/games","/database"],"play":["/playing","/board","/find-my-elo","/story","/quests","/legends","/ladder","/challenge","/bughouse","/play","/two-players","/clubs","/rooms","/tournaments","/holiday","/puzzles","/puzzles?mode=rush","/puzzles?mode=survival","/puzzles?mode=battle","/puzzles?mode=daily","/won-game","/duel"],"other":["/other","/stats","/report","/profile","/settings","/whats-new","/leaderboard","/leagues","/game-of-the-week","/gif","/puzzle-maker","/clock","/offline"]}, here = path.replace(/^\/(room|club)\//, '/$1s/'), side = null, best = 0;
+  // The board also opens games that belong to Training: a coach, a stop on the training map, an imported game.
+  if (path === '/board' && /[?&]review=/.test(q)) best = -1;
+  else if (path === '/board' && /[?&](school|coach|dbgame|explore|explorer|lichess|import|practice)=/.test(q)) side = 'school';
+  else for (var id in SIDE_PAGES) SIDE_PAGES[id].forEach(function (p) {
+    var n = p === path + q ? 1e3 : here === p || here.indexOf(p + '/') === 0 ? p.length : 0;
+    if (n > best) { best = n; side = id; }
+  });
+  // Updates (src/whats-new.mjs): how many there are and until when the newest is new, and how many this browser has seen.
+  // Someone who has only just arrived has nothing to catch up on. No pop-up: only a dot on Other and "New" in its list.
+  var news = window.cbNews = [54, 1799366400000], seen = null;
+  try {
+    seen = localStorage.getItem('cb-news'); seen = seen === null ? null : Math.min(+seen || 0, news[0]);
+    if (seen === null && !localStorage.getItem('cb-first-puzzle')) seen = news[0];
+    if (path === '/whats-new' || seen !== null) localStorage.setItem('cb-news', path === '/whats-new' ? news[0] : seen);
+  } catch (e) { seen = news[0]; }
+  window.cbNewsSeen = seen;
+  if (path !== '/whats-new' && (seen || 0) < news[0] && Date.now() < news[1]) {
+    var other = nav.querySelector('[data-to="other"]'); other.classList.add('news'); other.setAttribute('aria-label', 'Other: something is new');
+    document.addEventListener('DOMContentLoaded', function () { var a = document.querySelector('main section a[href="/whats-new"]'); if (a) a.insertAdjacentHTML('beforeend', '<span class="new">New</span>'); });
+  }
+  try { localStorage.setItem('cb-first-puzzle', '1'); } catch (e) {} // no longer new here: see src/first-puzzle.js
+  try { if (side) localStorage.setItem('cb-side', side); else side = localStorage.getItem('cb-side'); } catch (e) {}
+  var to = nav.querySelector('[data-to="' + side + '"]');
+  if (path === '/') nav.querySelector('.nv-switch').hidden = true; // the page itself is the choice
+  else if (to) { to.classList.add('on'); to.setAttribute('aria-current', 'true'); }
+  // Open and close the account menu.
+  var account = document.getElementById('nv-account');
+  function openMenu(on) {
+    if (!on && account.contains(document.activeElement)) document.getElementById('nv-user').focus(); // not lost inside the closed menu
+    account.classList.toggle('open', on); document.getElementById('nv-user').setAttribute('aria-expanded', on);
+  }
+  document.getElementById('nv-user').addEventListener('click', function () { openMenu(!account.classList.contains('open')); });
+  document.addEventListener('click', function (e) { if (!account.contains(e.target)) openMenu(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) openMenu(false); });
+  // Account: on the main page the app fills these in itself; elsewhere the menu does it.
+  function api(u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }); }
+  function setup(me) {
+    if (window.cbPlayer && window.cbPlayer(me.id)) { location.reload(); return; } // this page has read another player's progress (src/pwa-head.html)
+    document.getElementById('nv-member').hidden = document.getElementById('ub-logout').hidden = false;
+    document.getElementById('ub-name').textContent = me.username;
+    var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
+    document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
+    document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
+    document.getElementById('ub-admin').hidden = me.role !== 'admin';
+    // Friend requests are only mentioned here, inside the menu: no pop-ups and nothing on the bar.
+    if (me.friendRequests) friendsLine = me.friendRequests === 1 ? '1 friend request' : me.friendRequests + ' friend requests';
+    showNews(me.friendNews);
+    // On pages left open, look again every 2 minutes, and when you come back to the tab. Only for players with friends,
+    // because each look is a request (the free plan allows 100,000 a day). The friends page looks more often itself.
+    if (me.friendNews && me.friendNews.friends && path !== '/friends') {
+      setInterval(function () { if (!document.hidden) lookForNews(); }, 120000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - newsAt > 20000) lookForNews(); });
+    }
+    // No recovery code yet (accounts made before codes existed): suggest making one, at most once a week.
+    var later = 0; try { later = +localStorage.getItem('cb-rc-later') || 0; } catch (e) {}
+    if (me.recovery === false && Date.now() - later > 7 * 86400000 && !document.getElementById('rc-banner')) {
+      var bn = document.createElement('div'); bn.id = 'rc-banner';
+      bn.setAttribute('style', 'background:var(--warn-bg);border-bottom:1px solid var(--warn-line);color:var(--warn-ink);padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap');
+      bn.innerHTML = '<span>🔑 Make a <b>recovery code</b>, so you can get back into your account if you forget your password.</span>'
+        + '<button type="button" id="rc-make" style="font:inherit;font-weight:700;background:var(--go);color:var(--on-go);border:0;border-radius:8px;padding:5px 12px;cursor:pointer">Make one</button>'
+        + '<button type="button" id="rc-later" style="font:inherit;background:none;color:inherit;border:1px solid var(--warn-line);border-radius:8px;padding:5px 12px;cursor:pointer">Later</button>';
+      var nv = document.querySelector('nav.cb-nav, #cb-nav, header'); (nv && nv.parentNode === document.body ? nv : document.body.firstChild).insertAdjacentElement('afterend', bn);
+      document.getElementById('rc-make').onclick = makeRecovery;
+      document.getElementById('rc-later').onclick = function () { try { localStorage.setItem('cb-rc-later', String(Date.now())); } catch (e) {} bn.remove(); };
+    }
+    if (me.notice) showNotice(me.notice);
+    BackOnline.player(me); // what was played without internet
+  }
+  // A friend who wants to play: a small dot on the account button and a line in its menu. No pop-up, no sound.
+  var friendsLine = 'Your friends and requests', newsAt = Date.now();
+  function lookForNews() { newsAt = Date.now(); api('/api/friends/news').then(showNews).catch(function () {}); }
+  function showNews(n) {
+    if (!n) n = { waiting: [] };
+    var ready = n.ready && path !== '/play/' + n.ready.id ? n.ready : null, w = n.waiting;
+    var line = ready ? ready.name + ' is ready to play you' : w.length === 1 ? w[0] + ' wants to play' : w.length ? w.length + ' friends want to play' : '';
+    document.getElementById('ub-friends-d').textContent = line || friendsLine;
+    document.getElementById('nv-dot').hidden = !line;
+    document.getElementById('nv-user').setAttribute('aria-label', line ? 'Account: ' + line : 'Account');
+  }
+  window.cbFriends = function (line, news) { friendsLine = line; showNews(news); }; // the friends page keeps this up to date itself
+  // A short message for this player, such as "the problem you wrote about is fixed". It is shown once: it counts as
+  // seen when they close it, or after 10 seconds on screen.
+  function showNotice(n) {
+    var rc = document.getElementById('rc-banner'); if (rc) rc.remove(); // one bar at a time; that one comes back on the next page
+    var el = document.createElement('div'); el.id = 'cb-notice'; el.setAttribute('role', 'status');
+    el.setAttribute('style', 'background:var(--good-bg);border-bottom:1px solid var(--good-line);color:var(--good-ink);padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:12px;align-items:center;justify-content:center');
+    var tx = document.createElement('div'), t = document.createElement('b'), b = document.createElement('div');
+    tx.setAttribute('style', 'min-width:0;max-width:720px;overflow-wrap:anywhere');
+    t.textContent = (n.kind === 'fixed' ? '🎉 ' : n.kind === 'league' ? '🏆 ' : n.kind === 'letter' ? '✉ ' : '') + n.title;
+    b.textContent = n.body || ''; b.setAttribute('style', 'font-size:13px;opacity:.85;white-space:pre-line');
+    tx.appendChild(t); tx.appendChild(b);
+    var x = document.createElement('button'); x.type = 'button'; x.textContent = 'OK'; x.setAttribute('aria-label', 'Close this message');
+    x.setAttribute('style', 'flex:none;font:inherit;background:none;color:inherit;border:1px solid var(--good-line);border-radius:8px;padding:5px 14px;cursor:pointer');
+    el.appendChild(tx);
+    if (n.kind === 'letter') {
+      var go = document.createElement('a'); go.href = '/report'; go.textContent = 'Read it'; go.onclick = function () { seen(); };
+      go.setAttribute('style', 'flex:none;font-weight:700;background:var(--go);color:var(--on-go);border-radius:8px;padding:6px 14px;text-decoration:none');
+      el.appendChild(go);
+    }
+    el.appendChild(x); nav.insertAdjacentElement('afterend', el);
+    var told = false;
+    function seen() {
+      if (told) return; told = true;
+      fetch('/api/notices/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', keepalive: true, body: JSON.stringify({ id: n.id }) }).catch(function () {});
+    }
+    if (n.kind === 'letter' && path === '/report') { seen(); el.remove(); return; } // they are reading it
+    x.onclick = function () { seen(); el.remove(); };
+    setTimeout(function () { if (document.visibilityState === 'visible') seen(); }, 10000);
+  }
+  window.cbNavReady = function (me) { setup(me); };
+  document.getElementById('ub-logout').addEventListener('click', function () {
+    var note = document.getElementById('ub-logout-d'); note.textContent = '';
+    api('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(function () {
+      try { localStorage.setItem('cb-logged-out', '1'); } catch (e) {}
+      location.href = '/login';
+    }, function () { note.textContent = 'That didn’t work: you are still logged in. Check your internet and try again.'; });
+  });
+  function showRecovery(code) {
+    var ov = document.createElement('dialog'); // closes with Escape and keeps the keyboard inside it
+    ov.setAttribute('aria-labelledby', 'rc-title');
+    ov.setAttribute('style', 'box-sizing:border-box;width:100%;max-width:none;height:100%;max-height:none;border:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px');
+    ov.innerHTML = '<div style="background:var(--panel);color:var(--text);border-radius:14px;padding:20px;max-width:420px;width:100%;font:15px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif">'
+      + '<h3 id="rc-title" style="margin:0 0 6px;font-size:19px">🧾 Your recovery code</h3>'
+      + '<p style="margin:0 0 10px">If you ever forget your password, use this code with your username on the log-in page ("Forgot password?"). <b>Write it down or take a photo</b>, and keep it private. It is shown only now.</p>'
+      + '<div id="rc-code" style="font:700 22px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;background:var(--bg);border-radius:10px;padding:12px;text-align:center;user-select:all">' + code + '</div>'
+      + '<div style="display:flex;gap:8px;margin-top:12px"><button type="button" id="rc-copy" style="flex:1;font:inherit;background:var(--panel2);color:inherit;border:1px solid var(--line);border-radius:8px;padding:9px;cursor:pointer">Copy</button>'
+      + '<button type="button" id="rc-done" style="flex:1;font:inherit;font-weight:700;background:var(--go);color:var(--on-go);border:0;border-radius:8px;padding:9px;cursor:pointer">I\'ve saved it</button></div></div>';
+    document.body.appendChild(ov); ov.showModal();
+    ov.addEventListener('close', function () { ov.remove(); });
+    document.getElementById('rc-copy').onclick = function () { try { navigator.clipboard.writeText(code); this.textContent = 'Copied ✓'; } catch (e) {} };
+    document.getElementById('rc-done').onclick = function () { ov.close(); };
+  }
+  function makeRecovery() {
+    var pw = prompt('To make a recovery code, type your password:'); if (!pw) return;
+    fetch('/api/recovery', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ password: pw }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) { alert(d.error || 'Could not make a code.'); return; }
+        var bn = document.getElementById('rc-banner'); if (bn) bn.remove();
+        showRecovery(d.code);
+      }); });
+  }
+  window.cbShowRecovery = showRecovery; // the Settings page makes codes too
+
+  // ---- 🎨 colours: site theme + board colours (the board list matches BOARD_THEMES in src/style.js)
+  var BOARDS = [['club','#d9bd93','#8a5638','Club'],['islands','#e3f5f1','#4fb0bf','Islands'],['deck','#f2d6a2','#8a4f2d','Ship deck'],['beach','#fdf1d6','#35a3b3','Beach'],['storm','#d5dcee','#6674a8','Storm'],['green','#eeeed2','#769656','Green'],['brown','#f0d9b5','#b58863','Brown'],['blue','#dee3e6','#8ca2ad','Blue'],['grey','#e3e3e3','#a3a3a3','Grey'],
+    ['purple','#ece4f7','#9f87c4','Purple'],['coral','#f6e4d8','#d58a6e','Coral'],['night','#a5adb8','#4f5966','Night'],['sand','#f3e6c4','#c9a46b','Sand'],
+    ['wood','#e9cc9e','#a5703f','Wood'],['ocean','#d8eaf4','#4f8db8','Ocean'],['mint','#e4f4ea','#6fae8f','Mint'],['rose','#f6dfe5','#c47a8e','Rose'],['contrast','#ffffff','#5e5e5e','High contrast']];
+  // The piece sets, as in PIECE_SETS in src/style.js.
+  var PIECES = [['cburnett','Classic'],['brass','Brass'],['islands','Islands'],['pirates','Pirates'],['reef','Reef'],['origami','Origami'],['merida','Merida'],['chessnut','Chessnut'],['fantasy','Fantasy'],['spatial','Spatial'],['celtic','Celtic'],['shapes','Shapes'],
+    ['papercut','Papercut'],['totoy','Totoy'],['firi','Firi'],['rhosgfx','Pixel art'],['kiwen-suwi','Kiwen Suwi']];
+  // The sets of move sounds, as in SOUND_SETS in src/sound-sets.js.
+  var SOUNDS = [['wood','Wood'],['marble','Marble'],['soft','Soft'],['classic','Classic'],['off','Off']], soundFile = null;
+  function readSet() { try { return JSON.parse(localStorage.getItem('rook-replay-settings') || '{}') || {}; } catch (e) { return {}; } }
+  // The sounds are only fetched when the menu is open, so that a set can be heard as soon as it is picked.
+  function loadSounds() {
+    if (!soundFile) soundFile = new Promise(function (yes, no) {
+      var s = document.createElement('script'); s.src = '/data/move-sounds.js?v=c9970bfde3'; s.onload = function () { yes(window.cbSounds); }; s.onerror = function () { soundFile = null; no(); };
+      document.head.appendChild(s);
+    });
+    return soundFile;
+  }
+  // Keeps the choice and lets the player hear it. The board settings use this too (src/app.js).
+  window.cbPickSounds = function (name) {
+    var st = readSet(); st.sound = name !== 'off';
+    if (st.sound) { st.soundSet = name; if (+st.volume === 0) st.volume = 100; } // picking sounds means wanting to hear them
+    try { localStorage.setItem('rook-replay-settings', JSON.stringify(st)); } catch (er) {}
+    window.dispatchEvent(new CustomEvent('cb-sound-set'));
+    loadSounds().then(function (s) { if (st.sound) s.preview(name, st.volume == null ? 1 : st.volume / 100); else s.stop(); }).catch(function () {}); // no internet: kept, but not heard now
+  };
+  function drawColors() {
+    var site = 'dark'; try { site = localStorage.getItem('cb-theme') || 'dark'; } catch (e) {}
+    var board = readSet().theme || 'club', signs = document.documentElement.hasAttribute('data-signs') ? '1' : '';
+    var dd = document.getElementById('nv-colors-dd');
+    var pieces = readSet().pieces || 'cburnett', at = [].indexOf.call(dd.querySelectorAll('button'), document.activeElement);
+    var set = readSet(), sounds = set.sound === false || +set.volume === 0 ? 'off' : set.soundSet || 'wood';
+    dd.innerHTML = '<div class="clr-h">Pieces</div><div class="clr-sw clr-pc">'
+      + PIECES.map(function (p) { return '<button type="button" title="' + p[1] + '" aria-label="' + p[1] + ' pieces" aria-pressed="' + (pieces === p[0]) + '" data-pieces="' + p[0] + '" class="' + (pieces === p[0] ? 'on' : '') + '"><img src="/pieces/' + p[0] + '/wR.svg" width="40" height="40" alt=""></button>'; }).join('')
+      + '</div><div class="clr-h">Board</div><div class="clr-sw">'
+      + BOARDS.map(function (b) { return '<button type="button" title="' + b[3] + '" aria-label="' + b[3] + ' board" aria-pressed="' + (board === b[0]) + '" data-board="' + b[0] + '" class="' + (board === b[0] ? 'on' : '') + '"><i style="background:' + b[1] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[2] + '"></i><i style="background:' + b[1] + '"></i></button>'; }).join('')
+      + '</div><div class="clr-h">Move sounds</div><div class="clr-row" role="group" aria-label="Move sounds">'
+      + SOUNDS.map(function (s) { var on = sounds === s[0]; return '<button type="button" aria-pressed="' + on + '" data-sounds="' + s[0] + '" class="' + (on ? 'on' : '') + '">' + s[1] + '</button>'; }).join('')
+      + '</div><div class="clr-h">Right, wrong, check and last move</div><div class="clr-row">'
+      + [['', 'Colours'], ['1', 'Colours and signs']].map(function (o) { var on = signs === o[0]; return '<button type="button" title="' + o[1] + '" aria-pressed="' + on + '" data-signs-pick="' + o[0] + '" class="' + (on ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
+      + '</div><div class="clr-h">Site</div><div class="clr-row">'
+      + [['dark', '🌙 Night'], ['light', '☀ Day'], ['auto', '📱 Auto']].map(function (o) { return '<button type="button" title="' + o[1].slice(o[1].indexOf(' ') + 1) + '" aria-pressed="' + (site === o[0]) + '" data-site="' + o[0] + '" class="' + (site === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('')
+      + '</div>';
+    if (at >= 0) dd.querySelectorAll('button')[at].focus();
+  }
+  document.getElementById('nv-colors-btn').addEventListener('click', function () {
+    var dd = document.getElementById('nv-colors-dd'); dd.hidden = !dd.hidden; this.setAttribute('aria-expanded', !dd.hidden); drawColors(); if (!dd.hidden) loadSounds().catch(function () {});
+  });
+  document.getElementById('nv-colors-dd').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+    if (b.dataset.site) {
+      try { localStorage.setItem('cb-theme', b.dataset.site); } catch (er) {}
+      var t = b.dataset.site === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : b.dataset.site;
+      document.documentElement.setAttribute('data-theme', t);
+      var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#fdf8f4' : '#1d0e15');
+    }
+    if (b.dataset.signsPick !== undefined) {
+      var sg = b.dataset.signsPick; document.documentElement.toggleAttribute('data-signs', !!sg);
+      try { if (sg) localStorage.setItem('cb-signs', sg); else localStorage.removeItem('cb-signs'); } catch (er) {}
+    }
+    if (b.dataset.sounds) window.cbPickSounds(b.dataset.sounds);
+    if (b.dataset.pieces) {
+      var sp = readSet(); sp.pieces = b.dataset.pieces;
+      try { localStorage.setItem('rook-replay-settings', JSON.stringify(sp)); } catch (er) {}
+      window.dispatchEvent(new CustomEvent('cb-piece-set', { detail: b.dataset.pieces })); // src/style.js changes the pieces on the page
+    }
+    if (b.dataset.board) {
+      var st = readSet(); st.theme = b.dataset.board;
+      try { localStorage.setItem('rook-replay-settings', JSON.stringify(st)); } catch (er) {}
+      var bd = BOARDS.filter(function (x) { return x[0] === b.dataset.board; })[0];
+      document.documentElement.style.setProperty('--light', bd[1]); document.documentElement.style.setProperty('--dark', bd[2]);
+      window.dispatchEvent(new CustomEvent('cb-board-theme', { detail: b.dataset.board }));
+    }
+    drawColors();
+  });
+  // Settings has a button for this too.
+  window.cbPickPieces = function () { openMenu(true); drawColors(); loadSounds().catch(function () {}); document.getElementById('nv-colors-dd').hidden = false; document.getElementById('nv-colors-btn').setAttribute('aria-expanded', true); document.getElementById('nv-colors-btn').focus(); };
+  if (document.body.dataset.app === 'main') return;
+  api('/api/me').then(function (d) {
+    setup(d.user);
+    api('/api/rating').then(function (r) {
+      var el = document.getElementById('ub-rating'); el.hidden = false;
+      el.textContent = r.games ? r.rating + (r.provisional ? '?' : '') : 'Unrated';
+      el.title = r.games ? 'Your CheckBlitz rating against the bots' : 'Play a rated game against Stockfish to get a rating';
+    }).catch(function () {});
+    api('/api/progress?tz=' + new Date().getTimezoneOffset()).then(function (p) {
+      var el = document.getElementById('ub-streak'); el.hidden = false;
+      el.textContent = '🔥 ' + p.streak; el.classList.toggle('cold', !p.todayDone);
+      el.title = p.streak + '-day streak' + (p.todayDone ? '' : ', play today to keep it going');
+    }).catch(function () {});
+  }).catch(function (status) { if (status === 401) document.getElementById('nv-login').hidden = false; }); // not when the internet is away: they may be logged in
+})();
+</script>
+
+<main>
+  <h1>Chess passport</h1>
+  <p class="lead">Win a game with an opening and you get its stamp. Pick an empty place to play for it.</p>
+  <div id="state" role="status"></div>
+  <div id="book"><section><h2>Openings for White</h2><ul id="white"></ul></section><section><h2>Openings for Black</h2><ul id="black"></ul></section></div>
+  <div class="rules">
+    <p><b>Which wins count?</b> Normal chess from the start, against a bot or a friend with an account, without hints, take-backs, coach mode or odds. Games you won before count too.</p>
+    <p id="least"></p>
+    <p>You get one stamp for a game: the last of these openings that it went through. A game that ends before move 10 only counts if it was checkmate.</p>
+  </div>
+</main>
+<dialog id="one" aria-labelledby="one-name"></dialog>
+<script>(()=>{var c=[{id:"italian",name:"Italian Game",side:"white",place:"Rome",opening:"italian",line:"e4 e5 Nf3 Nc6 Bc4",why:"Italian masters who played in Rome studied this opening more than 400 years ago."},{id:"ruy",name:"Ruy Lopez",side:"white",place:"Zafra",opening:"ruy",line:"e4 e5 Nf3 Nc6 Bb5",why:"Named after Ruy L\xF3pez, a priest from Zafra in Spain who wrote about it in 1561."},{id:"scotch",name:"Scotch Game",side:"white",place:"Edinburgh",opening:"scotch",line:"e4 e5 Nf3 Nc6 d4",why:"Edinburgh played it against London in a match by post that began in 1824."},{id:"vienna",name:"Vienna Game",side:"white",place:"Vienna",line:"e4 e5 Nc3",why:"Players in Vienna, above all Carl Hamppe, worked it out in the 1800s."},{id:"kingsgambit",name:"King's Gambit",side:"white",place:"Mar del Plata",line:"e4 e5 f4",why:"In this Argentine seaside town Boris Spassky beat the young Bobby Fischer with it in 1960."},{id:"danish",name:"Danish Gambit",side:"white",place:"Denmark",line:"e4 e5 d4 exd4 c3",why:"The Danish player Martin Severin From made it known in 1867."},{id:"qg",name:"Queen's Gambit",side:"white",place:"G\xF6ttingen",opening:"qg",line:"d4 d5 c4",also:["d4 Nf6 c4 e6 Nc3 d5","d4 Nf6 c4 e6 Nf3 d5","d4 Nf6 c4 c6 Nc3 d5","d4 Nf6 c4 c6 Nf3 d5",...["Nf6","e6","c6","c5","Nc6","Bf5","Bg4"].map(e=>`d4 d5 Nf3 ${e} c4`)],why:"One of the oldest chess manuscripts, kept in G\xF6ttingen in Germany, already has this opening."},{id:"london",name:"London System",side:"white",place:"London",opening:"london",line:"d4 d5 Bf4",also:["d4 Nf6 Bf4","d4 e6 Bf4",...["Nf6","e6","c6","c5","Nc6","Bf5","Bg4"].map(e=>`d4 d5 Nf3 ${e} Bf4`),...["e6","g6","d6","c5","b6"].map(e=>`d4 Nf6 Nf3 ${e} Bf4`)],why:"It got its name from the London tournament of 1922, where it was played several times."},{id:"catalan",name:"Catalan Opening",side:"white",place:"Barcelona",line:"d4 Nf6 c4 e6 g3",also:["d4 d5 c4 e6 g3","d4 d5 c4 e6 Nf3 Nf6 g3","d4 d5 c4 e6 Nf3 Be7 g3","d4 Nf6 c4 e6 Nf3 d5 g3"],why:"Savielly Tartakower played it at the Barcelona tournament of 1929, in honour of Catalonia."},{id:"english",name:"English Opening",side:"white",place:"England",opening:"english",line:"c4",why:"The English champion Howard Staunton played it in the match against Saint-Amant in 1843."},{id:"reti",name:"R\xE9ti Opening",side:"white",place:"New York",line:"Nf3 d5 c4",why:"At New York in 1924 Richard R\xE9ti beat the world champion Capablanca, who hadn\u2019t lost for eight years, with it."},{id:"trompowsky",name:"Trompowsky Attack",side:"white",place:"Rio de Janeiro",line:"d4 Nf6 Bg5",why:"Named after Oct\xE1vio Trompowsky, a champion of Brazil, who was born in Rio."},{id:"open",name:"Open Game",side:"black",place:"Salamanca",opening:"e5black",line:"e4 e5",why:"Lucena\u2019s chess book, printed in Salamanca in Spain in 1497, already shows openings that begin this way."},{id:"sicilian",name:"Sicilian Defence",side:"black",place:"Sicily",opening:"najdorf",line:"e4 c5",why:"Pietro Carrera, a priest from Sicily, wrote about it in 1617."},{id:"french",name:"French Defence",side:"black",place:"Paris",opening:"french",line:"e4 e6",also:["e4 e6 d4"],why:"Paris played it against London in a match by post in 1834, and won."},{id:"caro",name:"Caro-Kann Defence",side:"black",place:"Berlin",opening:"caro",line:"e4 c6",also:["e4 c6 d4"],why:"Horatio Caro of Berlin and Marcus Kann of Vienna wrote about it in 1886."},{id:"scandi",name:"Scandinavian Defence",side:"black",place:"Valencia",opening:"scandi",line:"e4 d5",why:"Whatever its name says, it was first written down in Valencia in Spain, in a poem about a chess game from about 1475."},{id:"alekhine",name:"Alekhine's Defence",side:"black",place:"Budapest",line:"e4 Nf6",why:"Alexander Alekhine surprised everyone with it at Budapest in 1921."},{id:"petrov",name:"Petrov's Defence",side:"black",place:"St Petersburg",line:"e4 e5 Nf3 Nf6",why:"Alexander Petrov, the best Russian player of the time, studied it in St Petersburg in the 1800s."},{id:"qgd",name:"Queen's Gambit Declined",side:"black",place:"Buenos Aires",opening:"qgd",line:"d4 d5 c4 e6",also:["d4 Nf6 c4 e6 Nc3 d5","d4 Nf6 c4 e6 Nf3 d5","d4 d5 Nf3 Nf6 c4 e6","d4 d5 Nf3 e6 c4"],why:"Capablanca and Alekhine played it in 32 of the 34 games of their world championship match here in 1927."},{id:"slav",name:"Slav Defence",side:"black",place:"Amsterdam",line:"d4 d5 c4 c6",also:["d4 Nf6 c4 c6 Nc3 d5","d4 Nf6 c4 c6 Nf3 d5","d4 d5 Nf3 Nf6 c4 c6","d4 d5 Nf3 c6 c4"],why:"Alekhine and Euwe fought over it in their world championship matches in the Netherlands in 1935 and 1937."},{id:"kid",name:"King's Indian Defence",side:"black",place:"Kyiv",opening:"kid",line:"d4 Nf6 c4 g6",also:["d4 Nf6 Nf3 g6","d4 Nf6 Bf4 g6"],why:"Three players who grew strong in Ukraine, Konstantinopolsky, Boleslavsky and Bronstein, made it popular."},{id:"nimzo",name:"Nimzo-Indian Defence",side:"black",place:"Riga",line:"d4 Nf6 c4 e6 Nc3 Bb4",why:"Named after Aron Nimzowitsch, who was born in Riga."},{id:"dutch",name:"Dutch Defence",side:"black",place:"The Hague",line:"d4 f5",also:["d4 e6 c4 f5","d4 e6 Nf3 f5"],why:"Elias Stein, who lived in The Hague, recommended it in a book of 1789."}],N=e=>c.find(t=>t.id===e)||null;var D="RNBQKBNRPPPPPPPP"+".".repeat(32)+"pppppppprnbqkbnr";var v=300;var n=(e,t=1.8)=>`<path d="${e}" stroke-width="${t}"/>`,a=e=>`<path d="${e}" fill="currentColor" stroke="none"/>`,m=(e,t,i,r=1.8)=>`<circle cx="${e}" cy="${t}" r="${i}" stroke-width="${r}"/>`,M=(e,t,i)=>`<circle cx="${e}" cy="${t}" r="${i}" fill="currentColor" stroke="none"/>`,o=(e,t)=>e.map(t).join(""),d=(e,t,i,r)=>`M${e} ${t}v${-r}a${i/2} ${i/2} 0 0 1 ${i} 0v${r}z`,g=(e,t)=>Array.from({length:e},(i,r)=>t(2*Math.PI*r/e)).join(""),s=(e,t,i=0,r=0)=>`${(i+e*Math.sin(t)).toFixed(1)} ${(r-e*Math.cos(t)).toFixed(1)}`,p=n("M-34 21H34"),$=(e,t=34)=>n(`M${-t} ${e}`+"q4.250-4 8.500 0t8.500 0".repeat(t/8.5)),S={italian:p+n("M-29 21V-3Q-29-8-24-9L8-17Q14-18 14-12V-6L24-4Q29-3 29 2V21M-29 5H29M14-6V5")+a(o([-25,-15.5,-6,3.5,13,21.5],e=>d(e,21,5,8))+o([-25,-15.5,-6,3.5],e=>d(e,2,5,5))+d(17,2,4,1.5)+d(23,2,4,1.5)),ruy:p+o([-30,14],e=>n(`M${e} 21V-13h16V21`)+a(`M${e-2}-13v-6h4v3h4v-3h4v3h4v-3h4v6z`)+a(`M${e+6.5} 0h3v8h-3z`))+n("M-14 21V-2H14V21")+a("M-14-2v-5h4v3h5v-3h4v3h5v-3h4v3h2v-3h4v5z"+d(-5,21,10,7)),scotch:a("M-34 21-27 9-20 7-16 1H18L23 8 29 11 34 21z")+n("M-16 1V-9H-4V1M-4-4H8M8 1V-14H18V1")+a("M-17-9v-4h3v2h2.500v-2h3v2h2.500v-2h3v4zM7-14v-4h3v2h1.500v-2h3v2H16v-2h3v4z")+n("M13-18V-24l6 2-6 2",1.4),vienna:m(0,-2,20)+m(0,-2,16,1)+g(6,e=>n(`M${s(20,e,0,-2)}L${s(20,e+Math.PI,0,-2)}`,.9))+g(12,e=>{let[t,i]=s(20,e,0,-2).split(" ");return a(`M${t-2.6} ${i-1.8}h5.200v4.400h-5.200z`)})+M(0,-2,2.6)+n("M0-2-9 21M0-2 9 21M-20 21H20",2),kingsgambit:M(20,-13,6)+g(8,e=>n(`M${s(8.5,e,20,-13)}L${s(11.5,e,20,-13)}`,1.4))+n("M-6 9V-22")+a("M-8 6V-19L-25 6zM-4 6V-14L10 6z")+a("M-25 9H13L8 15H-19z")+$(20),danish:a("M-30-6Q-27 8-14 10H14Q27 8 30-6 33 10 18 16H-18Q-33 10-30-6z")+n("M-30-6q-1-6 4-7q4 0 3 3M30-6q1-6-4-7",2)+n("M0 9V-22",2)+n("M-15-19H15M-15-19Q-11-8-15 3H15Q19-8 15-19",1.6)+n("M-7-19Q-3-8-7 3M7-19Q11-8 7 3",1.4)+$(21),qg:n("M0-12Q-12-20-31-16V14Q-12 10 0 18 12 10 31 14V-16Q12-20 0-12z",2)+n("M0-12V18")+n("M-26-9Q-14-11-5-6M-26-3Q-14-5-5 0M-26 3Q-14 1-5 6M-26 9Q-14 7-5 12",1.3)+n("M7 9 26 5.500M7-7 26-10.500M7-7V9M26-10.500V5.500M13.300-8.200V7.800M19.600-9.300V6.700M7-1.700 26-5.200M7 3.700 26 .200",1.1),london:a("M-1-26h2l5 9H-6z")+n("M-6-17H6V-13H-6zM-8-13H8V3H-8zM-6 3V21M6 3V21M-2 7V21M2 7V21")+m(0,-5,5.2,1.4)+n("M0-5V-8.500M0-5 2.400-3.600",1.3)+n("M-34 21V12H-9M9 21V8H34V21M-34 21H34M-28 12V8M-21 12V8M-14 12V8M15 8V4M22 8V4M29 8V4")+a("M-31 15h2v3h-2zM-24 15h2v3h-2zM-17 15h2v3h-2zM14 12h2v5h-2zM21 12h2v5h-2zM28 12h2v5h-2z"),catalan:p+o([[-19,-14],[-8,-22],[8,-22],[19,-14]],([e,t])=>n(`M${e-4.5} 21V6Q${e-4} ${t+8} ${e} ${t}Q${e+4} ${t+8} ${e+4.5} 6V21`)+M(e,t-1.5,1.8)+n(`M${e-1.5} ${t+11}h3M${e-2} ${t+15}h4M${e-2.5} ${t+19}h5`,1.3))+a("M-5 21 0 8 5 21zM-18 21l2.500-8 2.500 8zM13 21l2.500-8 2.500 8z")+n("M0 7V0M-2.500 2.500H2.500",1.5),english:g(5,e=>n(`M${s(6,e-.5)}Q${s(23,e-.75)} ${s(20,e)} ${s(23,e+.75)} ${s(6,e+.5)}`,2))+g(5,e=>a(`M${s(13,e+.63)}L${s(22,e+.55)} ${s(22,e+.71)}z`))+g(5,e=>n(`M${s(5,e-.4)}Q${s(14,e-.5)} ${s(12,e)} ${s(14,e+.5)} ${s(5,e+.4)}`,1.3))+M(0,0,4),reti:p+a("M-3 21V-10h1.500v-5H0v-9h1v9h1.500v5H4V21z")+n("M-32 21V4h9V21M-23 21V-4h9V21M-14 8h11M8 21V-7l5-5 5 5V21M18 1h7V21M25 9h8V21")+a(o([-29.5,-26.5],e=>o([8,12,16],t=>`M${e-.8} ${t}h1.600v2h-1.600z`))+o([-20.5,-17.5],e=>o([0,4,8,12,16],t=>`M${e-.8} ${t}h1.600v2h-1.600z`))+o([11.5,14.5],e=>o([-4,0,4,8,12,16],t=>`M${e-.8} ${t}h1.600v2h-1.600z`))+o([21.5],e=>o([5,9,13,17],t=>`M${e-.8} ${t}h1.600v2h-1.600z`))),trompowsky:a("M0 15C3-2 6-19 14-21 23-21 26 0 32 15z")+n("M-34 15C-29 4-24 1-19 1-12 1-8 9-4 15",2)+n("M-19 1 14-21",1.1)+a("M-6-5.500h7v4.500h-7z")+n("M-2.500-10V-5",1.1)+m(-23,-14,5)+$(21),open:n("M-34-3H34M-34-7H34",2)+n(o([-34,-17,0,17],e=>`M${e} 14V10a8.500 8.500 0 0 1 17 0V14`))+a(o([-17,0,17],e=>`M${e-2.5} 16V8L${e} 4l2.500 4V16z`))+n("M-22-7V-19H-12V-7")+a("M-24-19l7-5 7 5zM-18.500-15h3v5h-3z")+$(20),sicilian:n("M-34 21Q-16 14-6-8L-3-6 1-8 4-6 6-8Q16 14 34 21z",2)+a("M-6-8L-3-6 1-8 4-6 6-8Q9 0 12 5L7 2 4 8 0 1-4 7-7 1-12 5Q-8-1-6-8z")+n("M0-11C-6-14 3-17-2-21M4-11C0-15 9-17 6-23",1.8),french:n("M-1-20Q-3 6-16 21M1-20Q3 6 16 21",2.2)+a("M-5.500 1h11v3h-11zM-3.500-9h7v2.200h-7zM-1-26h2v7h-2z")+n("M-8 21Q-7 11 0 11T8 21",1.8)+n("M-3-6 4 1M3-6-4 1M-5 4 8 11M5 4-8 11",1)+n("M-26 21H26"),caro:p+a("M-29-6H29v-3H-29zM-26-10H26v-4H-26z")+o([-27,-17,-7,3,13,23],e=>n(`M${e} 20V-5M${e+4} 20V-5`,1.6))+a("M-7-15h14v-1.500h-14zM-5-17q0-5 3-5t2 3h2v-4h2v6zM-9-17v-3l2-2 1 5z"),scandi:m(-6,4,16,2)+n("M-6-12Q-6-17-2-20",2)+a("M-5-14Q2-26 18-20 12-10-5-14z")+[[-12,2],[-4,8],[-10,11],[2,2],[-2,-3],[3,11]].map(([e,t])=>M(e,t,.9)).join("")+'<path d="M13 21a13 13 0 0 1 20-14z" stroke-width="2"/>'+n("M15 19 24 15 31 8M24 15 21 9M24 15 26 9.500",1.1),alekhine:n("M-34 9H34M-34 12H34")+o([-18,18],e=>n(`M${e-5} 20V-16H${e+5}V20`)+a(`M${e-7}-16v-3h14v3z`+d(e-2.5,9,5,9)))+n("M-34-3Q-25 0-23-13M-13-13Q0 18 13-13M23-13Q25 0 34-3",1.6)+n("M-9-4V9M-4.500 1V9M0 2.500V9M4.500 1V9M9-4V9M-29-2V9M29-2V9",1)+$(21),petrov:p+o([[0,-9,1.25],[-19,0,1],[19,0,1]],([e,t,i])=>`<g transform="translate(${e} ${t}) scale(${i})">${a("M-3 0C-9-3-5-8 0-13 5-8 9-3 3 0z")}${n("M0-13V-18M-2-16H2",1.2)}${n("M-3 0V5M3 0V5")}</g>`)+n("M-25 21V5H-13V21M25 21V5H13V21M-9 21V-2H9V21")+a(d(-3.5,21,7,7)+"M-20.500 10h3v5h-3zM17.500 10h3v5h-3zM-1.500 1h3v5h-3z"),qgd:a("M-4.500 17-3-18 0-25 3-18 4.500 17z")+n("M-9 21V17H9V21M-34 21H34")+o([-26,26],e=>m(e,3,6.5,1.8)+M(e,3,2)+n(`M${e} 9.500V21`,2))+n("M-17 21V10M-19 13q2-5 4 0M17 21V10M15 13q2-5 4 0",1.5),slav:n("M-31 15V-7h3v-5h3v-5h6v5h3v5h3V15M-13 15V-10L-6.500-19 0-10V15M0 15V-5h2q0-7 5-7V-16h5v4q5 0 5 7h2V15M19 15V-9L25-17 31-9V15")+a(o([[-27,-4],[-21,-4],[-27,4],[-21,4],[-10,-7],[-5,-7],[-10,1],[-5,1],[4.5,-2],[10.5,-2],[4.5,5],[10.5,5],[22,-6],[26,-6],[22,2],[26,2]],([e,t])=>`M${e} ${t}h3v4.500h-3z`))+a("M-24 10h4v5h-4zM-8 10h4v5h-4zM7 11h4v4H7zM23 10h4v5h-4z")+n("M-34 15H34")+$(21),kid:o([[-100,17],[-62,21],[-28,24],[0,26],[28,24],[62,21],[100,17]],([e,t])=>`<g transform="translate(0 5) rotate(${e})">${a(`M0 0C-3-${t*.45}-7-${t*.7} 0-${t} 7-${t*.7} 3-${t*.45} 0 0z`)}</g>`)+n("M0 5Q0 15 5 22",2.4),nimzo:p+n("M-7 21V0H7V21")+a("M-8 0Q-8-5-3-6L0-19 3-6Q8-5 8 0z"+d(-2.5,12,5,6))+a("M-7-22q2 2 5 1 2-4 5-4l2 1.500-2 1q0 4-4 4-5 0-6-3.500z")+n("M-32 21V9l6-7 6 7V21M20 21V7l6-7 6 7V21M-20 13H-7M7 13H20")+a("M-28 12h4v5h-4zM24 10h4v5h-4z"),dutch:n("M-7 21-4.500-4H4.500L7 21M-26 21H26")+a("M-5.500-4Q-5-11 0-11T5.500-4zM-2 21V14H2V21z")+o([20,110,200,290],e=>`<g transform="translate(0 -5) rotate(${e})">${n("M0 0V-21",1.6)}${n("M0-6H6V-20H0M0-10.500H6M0-15.200H6M3-6V-20",1)}</g>`)+M(0,-5,2.2)};for(let e of c)if(!S[e.id])throw new Error("no picture for the stamp "+e.id);var H=["#8f2239","#23466f","#2f6148","#5a4379","#8a4a1f","#1f5f6b"],u=['<rect x="4" y="4" width="132" height="104" rx="3" stroke-width="3.4"/><rect x="9.500" y="9.500" width="121" height="93" rx="1" stroke-width="1.200"/>','<ellipse cx="70" cy="56" rx="67" ry="53" stroke-width="3.400"/><ellipse cx="70" cy="56" rx="61.500" ry="47.500" stroke-width="1.200"/>','<path d="M26 4H114L136 26V86L114 108H26L4 86V26z" stroke-width="3.400" stroke-linejoin="round"/><path d="M28.500 9.500H111.500L130.500 28.500V83.500L111.500 102.500H28.500L9.500 83.500V28.500z" stroke-width="1.200"/>','<rect x="4" y="4" width="132" height="104" rx="26" stroke-width="3.400"/><rect x="9.500" y="9.500" width="121" height="93" rx="21" stroke-width="1.200" stroke-dasharray="4 2.500"/>','<path d="M16 4H124A12 12 0 0 0 136 16V96A12 12 0 0 0 124 108H16A12 12 0 0 0 4 96V16A12 12 0 0 0 16 4z" stroke-width="3.400"/><path d="M21 9.500H119A17 17 0 0 0 130.500 21V91A17 17 0 0 0 119 102.500H21A17 17 0 0 0 9.500 91V21A17 17 0 0 0 21 9.500z" stroke-width="1.200"/>'],B=e=>(e*3+(e>>1))%u.length,P=e=>new Date(e).toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}).toUpperCase(),C=e=>e*37%11-5;function y(e,t,i){let r=u[B(t)],f=Math.min(16,(r.startsWith("<ellipse")?92:104)/(e.place.length*.72)).toFixed(1);return`<svg class="stamp" viewBox="0 0 140 112" aria-hidden="true" style="color:${H[(t*5+(t>>2))%H.length]};rotate:${C(t)}deg"><g mask="url(#worn)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${r}
+    <g transform="translate(70 39) scale(.94)">${S[e.id]}</g></g>
+    <g mask="url(#worn)" fill="currentColor" text-anchor="middle"><text x="70" y="80" font-size="${f}" class="pl">${e.place.toUpperCase()}</text>${i?`<text x="70" y="94" font-size="10.500" class="dt">${P(i)}</text>`:""}</g></svg>`}var k=e=>`<svg class="stamp" viewBox="0 0 140 112" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-dasharray="5 5">${u[B(e)].match(/<[^>]*>/)[0].replace(/stroke-width="[^"]*"/,'stroke-width="1.6"')}</g></svg>`;function L(){let e=7,t=i=>(e=e*16807%2147483647)/2147483647*i;return`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><mask id="worn" maskUnits="userSpaceOnUse" x="-80" y="-80" width="300" height="300"><path fill="#fff" d="M-80-80h300v300h-300z"/>${Array.from({length:90},()=>`<circle cx="${t(140).toFixed(1)}" cy="${t(112).toFixed(1)}" r="${(.3+t(.9)).toFixed(1)}" opacity="${(.4+t(.5)).toFixed(1)}"/>`).join("")}</mask></svg>`}var h=e=>document.getElementById(e),w=e=>String(e??"").replace(/[&<>"']/g,t=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[t]),T=e=>e.split(" ").map((t,i)=>i%2?t:`${i/2+1}.${t}`).join(" "),Q=new URLSearchParams(location.search).get("new"),l=null,b=!1,z=e=>l&&l.stamps&&l.stamps[e.id]||null,V=()=>l&&l.least||0,q=e=>e.friend?w(e.friend):e.bot>=3200?"Stockfish Max":`the ${e.bot} bot`;function x(){for(let t of["white","black"])h(t).innerHTML=c.map((i,r)=>{if(i.side!==t)return"";let f=z(i);return`<li${f?i.id===Q?' class="new"':"":' class="no"'}><button type="button" data-s="${i.id}" aria-label="${w(i.name)}, ${f?"stamp from "+i.place:"no stamp yet"}">${f?y(i,r,f.t):k(r)}${w(i.name)}</button></li>`}).join("");let e=c.filter(z).length;h("state").innerHTML=b?"That didn\u2019t work. Check your internet connection.":l?l.guest?'<a class="btn primary" href="/login?signup=1&amp;next=/passport">Make a free account</a> to collect stamps.':e===c.length?`<b>Your book is full!</b> All ${e} stamps are yours.`:`<b>${e} of ${c.length}</b> stamps`:"&nbsp;",h("least").textContent=V()?`A bot counts if it is at most ${v} points below your rating: for you now, bots from ${V()}.`:`Once you have a settled rating, a bot counts if it is at most ${v} points below it. Until then every bot does.`}function R(e){let t=z(e),i=c.indexOf(e);h("one").innerHTML=`<div class="top">${t?y(e,i,t.t):k(i)}</div><div class="in"><h2 id="one-name">${w(e.name)}</h2>
+    <p class="mv">${T(e.line)} \xB7 as ${e.side==="white"?"White":"Black"}</p><p><b>${e.place}.</b> ${e.why}</p>${t?`<p>You won this stamp against ${q(t)}.</p>`:""}
+    <div class="do"><a class="btn primary" href="${t?"/board?review="+t.game:`/board?stamp=${e.id}${V()?"&amp;least="+V():""}`}">${t?"See the game":"Play it against a bot"}</a><button type="button" class="close">Close</button></div></div>`,h("one").querySelector(".close").onclick=()=>h("one").close(),h("one").showModal()}h("book").onclick=e=>{let t=e.target.closest("[data-s]");t&&R(N(t.dataset.s))};h("one").onclick=e=>{e.target===h("one")&&h("one").close()};async function A(){try{let e=await fetch("/api/passport",{credentials:"same-origin"});if(!e.ok)throw new Error("passport");l=await e.json(),b=!1}catch{b=!l}x()}document.body.insertAdjacentHTML("beforeend",L());x();A().then(()=>{let e=Q&&document.querySelector("#book .new");e&&(e.scrollIntoView({block:"center"}),history.replaceState(null,"","/passport"))});addEventListener("pageshow",e=>{e.persisted&&A()});})();
+</script>
+</body>
+</html>

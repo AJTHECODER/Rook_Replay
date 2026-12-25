@@ -112,6 +112,7 @@ export default {
   'Your coach': 'Il tuo allenatore',
   'What’s my level?': 'Qual è il mio livello?',
   'Practise': 'Esercitati',
+  'Two-minute lesson': 'Lezione da due minuti',
   'Today’s practice': 'L’allenamento di oggi',
   'My mistakes': 'I miei errori',
   'Puzzles by theme': 'Problemi per tema',
@@ -160,7 +161,14 @@ export default {
   'Your stats, the winners and handy tools.': 'Le tue statistiche, i vincitori e strumenti utili.',
   'Your account': 'Il tuo account',
   'Tools': 'Strumenti',
-  'Weekly report': 'Resoconto settimanale',
+  'What’s new': 'Novità',
+  'What’s new · CheckBlitz': 'Novità · CheckBlitz',
+  'Tap one to try it.': 'Tocca una novità per provarla.',
+  'New': 'Nuovo',
+  'Other: something is new': 'Altro: c’è una novità',
+  'Coach’s letter': 'Lettera dell’allenatore',
+  'Your Sunday letter from {1=}': 'La tua lettera della domenica da {1=}',
+  'Read it': 'Leggi',
   'Winners': 'Vincitori',
   'Leaderboards': 'Classifiche',
   'Season leagues': 'Leghe stagionali',
@@ -339,6 +347,14 @@ export default {
   'The first time you open the app you may need to log in once.': 'La prima volta che apri l’app potresti dover accedere.',
   'Got it': 'Ho capito',
 
+  // After three quick losses in a row
+  'Time for a little break?': 'Che ne dici di una piccola pausa?',
+  'Tough games happen to everyone, champions too. A short break or a quick puzzle can feel good, and the board will still be here.': 'Le partite difficili capitano a tutti, anche ai campioni. Una breve pausa o un problema veloce possono fare bene, e la scacchiera sarà ancora qui.',
+  'Try a puzzle': 'Prova un problema',
+  'Don’t suggest breaks': 'Non suggerire pause',
+  'OK, no more break suggestions on this device.': 'Va bene, niente più suggerimenti di pausa su questo dispositivo.',
+  'Undo': 'Annulla',
+
   // Playing a bot: buttons and new game
   'CheckBlitz · Chess vs Stockfish': 'CheckBlitz · Scacchi contro Stockfish',
   'Take back': 'Ritira mossa',
@@ -443,6 +459,19 @@ export default {
   'Play a position from a puzzle, a book or the analysis board against the bot. Games from a custom position are unrated.': 'Gioca contro il bot una posizione presa da un problema, da un libro o dalla scacchiera di analisi. Le partite da una posizione personalizzata non sono classificate.',
   'Start new game': 'Inizia una nuova partita',
   'Import a game (PGN)': 'Importa una partita (PGN)',
+
+  // Fix my game
+  'Fix my game': 'Ripara la partita',
+  'Looking for the move…': 'Cerco la mossa…',
+  'Your move here was [], and it lost the game. Find something better and win this time.': 'Qui hai giocato [] e hai perso. Trova di meglio e stavolta vinci.',
+  'You were still in this game when it ended. Play on and win this time.': 'Quando la partita è finita eri ancora in gioco. Continua e stavolta vinci.',
+  'There was no single big mistake. This was your best chance: win it this time.': 'Non c’è stato un solo grande errore. Questa era la tua occasione migliore: stavolta vinci.',
+  'You fixed it!': 'Partita riparata!',
+  'This time you won.': 'Stavolta hai vinto.',
+  'Not this time.': 'Non stavolta.',
+  'A draw this time. That is already better than a loss.': 'Stavolta è patta. È già meglio di una sconfitta.',
+  'fixing a lost game': 'partita persa da riparare',
+  'Could not load Stockfish. Please try again.': 'Impossibile caricare Stockfish. Riprova.',
 
   // Playing a bot: the bots
   'Rookie Rio': 'Rookie Rio',
@@ -648,6 +677,8 @@ export default {
   'Daily goal done: {1}': 'Obiettivo del giorno raggiunto: {1}',
   '{1} — all goals done today!': '{1}. Tutti gli obiettivi di oggi raggiunti!',
   'Quest done! [See your quests]': 'Missione compiuta! [Vedi le tue missioni]',
+  'New stamp in your passport: {1=}! [See your passport]': 'Nuovo timbro sul tuo passaporto: {1=}! [Vedi il tuo passaporto]',
+  'Win with the {1=} to get its stamp, without hints, take-backs or coach mode.': 'Vinci con questa apertura per avere il suo timbro: {1=}. Senza aiuti, mosse ritirate o modalità allenatore.',
   'Finish a game': 'Finisci una partita',
   'Solve 5 puzzles': 'Risolvi 5 problemi',
   'Win a game': 'Vinci una partita',
