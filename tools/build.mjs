@@ -131,6 +131,7 @@ await page('mates.js', 'mates.html', 'mates.html');
 await page('won-game.js', 'won-game.html', 'won-game.html');
 await page('puzzle-maker.js', 'puzzle-maker.html', 'puzzle-maker.html');
 await page('player-puzzle.js', 'player-puzzle.html', 'player-puzzle.html'); // /p/<id>
+await page('duel.js', 'duel.html', 'duel.html'); // /duel and /duel/<id>
 await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');
 await page('post.js', 'post.html', 'post.html'); // /admin/puzzle

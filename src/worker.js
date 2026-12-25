@@ -24,6 +24,7 @@ import { FIRST_YEAR, yearData } from './year-data.js';
 import { COLOURS as CLUB_COLOURS, ICONS as CLUB_ICONS } from './clubs.js';
 import { closeSeasons, clubPoints, ensureLeagueTables, leagueOf, leaguePage } from './leagues.js';
 import { PUZZLE_ID, ensurePlayerPuzzles, playerPuzzles } from './player-puzzles.js';
+import { DUEL_ID, adoptDuels, duelCleanup, duels } from './duels.js';
 import { BURST, BURST_TIME, IN_A_GAME, PAUSE, REACTIONS } from './reactions.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
 import { b64u, encryptPush, goodKeys } from './web-push.js';
@@ -706,6 +707,7 @@ async function adminDeleteUser(env, admin, id) {
     ...clear('game_notes', `DELETE FROM game_notes WHERE game_id IN (${GAMES})`),
     ...clear('share_images', 'DELETE FROM share_images WHERE token IN (SELECT token FROM game_shares WHERE user_id = ?1)'),
     ...clear('gotw', `DELETE FROM gotw WHERE game_id IN (${GAMES})`),
+    ...clear('puzzle_duel_players', 'DELETE FROM puzzle_duel_players WHERE duel_id IN (SELECT id FROM puzzle_duels WHERE user_id = ?1)'), // everyone's results in the duels they made
     ...theirs.map(t => env.DB.prepare(`DELETE FROM "${t}" WHERE user_id = ?`).bind(uid)),
     env.DB.prepare('DELETE FROM friends WHERE a_id = ?1 OR b_id = ?1').bind(uid),
     env.DB.prepare('DELETE FROM friend_challenges WHERE from_id = ?1 OR to_id = ?1').bind(uid),
@@ -1554,6 +1556,9 @@ async function videoPuzzlePage(env, request, id) {
 // Called when needed, because some of these helpers are further down.
 const PP = () => playerPuzzles({ json, err, readJson, cleanLine, roomTextProblem, newToken, htmlEsc, fillTemplate, page, blockPlayer, blockedApart, ensureSocialTables, REPORT_REASONS, REPORTS_A_DAY });
 const PP_PAGE = new RegExp(`^/p/(${PUZZLE_ID})$`), PP_API = new RegExp(`^/api/player-puzzles/(${PUZZLE_ID})(?:/(tried|report))?$`);
+// ------------------------------------------------------------ puzzle duels (/duel and /duel/<id>)
+const DU = () => duels({ json, err, readJson, newToken, htmlEsc, fillTemplate, page, blockedApart, ensureSocialTables, friendGuest, newFriendGuest });
+const DU_PAGE = new RegExp(`^/duel(?:/(${DUEL_ID}))?$`), DU_API = new RegExp(`^/api/duels/(${DUEL_ID})(?:/(start|move|giveup))?$`);
 // ------------------------------------------------------------ plans: Free and Pro
 // Free accounts get daily limits on some features; Pro (and admins) have none. Days reset at midnight India time.
 // Pro is given with codes that an admin creates (until online payments are set up).
@@ -2246,6 +2251,12 @@ async function friendGuest(request, env) {
   const r = await env.DB.prepare('SELECT id FROM online_guests WHERE token_hash = ? AND created_at > ?').bind(await sha256(token), now() - FRIEND_DAYS * DAY).first();
   return r ? { id: -r.id, username: GUEST_NAME, guest: true } : null;
 }
+async function newFriendGuest(env) {
+  await ensureExtraTables(env);
+  const token = b64(randomBytes(32)).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
+  const r = await env.DB.prepare('INSERT INTO online_guests (token_hash, created_at) VALUES (?, ?)').bind(await sha256(token), now()).run();
+  return { guest: { id: -r.meta.last_row_id, username: GUEST_NAME, guest: true }, cookie: `${FRIEND_COOKIE}=${token}; Path=/; Max-Age=${FRIEND_DAYS * 86400}; HttpOnly; SameSite=Lax; Secure` };
+}
 // Only games made with an invite link are open to guests, not those of a room, a tournament or the friends list.
 async function isLinkGame(env, id) {
   await ensureRoomTables(env); await ensureTourTables(env); await ensureSocialTables(env);
@@ -2265,12 +2276,7 @@ async function guestOnline(request, env, id, action) {
   if (g.status !== 'waiting') return gone('Two people are already playing this game.');
   if (action === 'view') return onlineAction(request, env, { id: 0, username: GUEST_NAME, guest: true }, id, action);
   let cookie = null;
-  if (!guest) {
-    const token = b64(randomBytes(32)).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
-    const r = await env.DB.prepare('INSERT INTO online_guests (token_hash, created_at) VALUES (?, ?)').bind(await sha256(token), now()).run();
-    guest = { id: -r.meta.last_row_id, username: GUEST_NAME, guest: true };
-    cookie = `${FRIEND_COOKIE}=${token}; Path=/; Max-Age=${FRIEND_DAYS * 86400}; HttpOnly; SameSite=Lax; Secure`;
-  }
+  if (!guest) ({ guest, cookie } = await newFriendGuest(env));
   const res = await onlineAction(request, env, guest, id, action);
   if (cookie && res.ok) res.headers.append('set-cookie', cookie);
   return res;
@@ -2302,6 +2308,7 @@ async function adoptFriendGames(env, request, userId) {
       const names = await env.DB.prepare('SELECT id, username FROM users WHERE id IN (?, ?)').bind(g.white_id, g.black_id).all();
       await savedOnlineGame(env, g, color, Object.fromEntries(names.results.map(u => [u.id, u.username]))).run();
     }
+    await adoptDuels(env, guest.id, userId);
     await env.DB.prepare('DELETE FROM online_guests WHERE id = ?').bind(-guest.id).run(); // its cookie is worth nothing now
     if (results.length) await invitedFriendPlayed(env, userId);
   } catch (e) { await logError(env, 'server', 'guest games', e && e.message, e && e.stack); /* never block a sign-up or log-in */ }
@@ -4349,6 +4356,7 @@ async function handleApi(request, env, path, ctx) {
   { const vs = path.match(/^\/api\/video-puzzles\/(\d+)\/solved$/); if (vs && method === 'POST') { await ensureVideoTable(env); await env.DB.prepare('UPDATE video_puzzles SET solves = solves + 1 WHERE id = ?').bind(parseInt(vs[1], 10)).run(); return json({ ok: true }); } }
   const pp = path.match(PP_API);
   if (pp && pp[2] === 'tried' && method === 'POST') return PP().tried(request, env, user, pp[1]);
+  { const du = path.match(DU_API); if (du && method === (du[2] ? 'POST' : 'GET')) return DU().action(request, env, user, du[1], du[2]); }
   { const ho = path.match(/^\/api\/holiday(?:\/(join|leave|ready|rest|set|stop))?$/); if (ho && method === (ho[1] ? 'POST' : 'GET')) return arenaAction(request, env, user, ho[1] || 'view'); }
   if (path === '/api/quests' && method === 'GET') return json(user ? await questsData(env, user.id, new URL(request.url).searchParams.get('tz')) : { guest: true });
   if (path === '/api/leaderboards' && method === 'GET') return leaderboardsApi(env, user);
@@ -4397,6 +4405,8 @@ async function handleApi(request, env, path, ctx) {
   if (pf && method === 'GET') return profile(env, user, decodeURIComponent(pf[1]), new URL(request.url));
   if (path === '/api/player-puzzles' && method === 'GET') return PP().mine(env, user);
   if (path === '/api/player-puzzles' && method === 'POST') return PP().make(request, env, user);
+  if (path === '/api/duels' && method === 'GET') return DU().mine(env, user);
+  if (path === '/api/duels' && method === 'POST') return DU().make(request, env, user);
   if (pp && !pp[2] && method === 'DELETE') return PP().remove(env, user, pp[1]);
   if (pp && pp[2] === 'report' && method === 'POST') return PP().report(request, env, user, pp[1]);
   if (path === '/api/friends' && method === 'GET') return json(await friendsData(env, user));
@@ -4619,7 +4629,7 @@ async function logVisit(request, env, url) {
   if (!ua || BOT_UA.test(ua)) return;
   const t = now(), day = indiaDay(t);
   let path = url.pathname.replace(/\.html$/, '') || '/';
-  if (path.startsWith('/g/')) path = '/g/…'; else if (path.startsWith('/p/')) path = '/p/…'; else if (path.startsWith('/play/')) path = '/play/…'; else if (/^\/(room|club)s?\//.test(path)) path = path.slice(0, path.indexOf('/', 1)) + '/…';
+  if (path.startsWith('/g/')) path = '/g/…'; else if (path.startsWith('/p/')) path = '/p/…'; else if (path.startsWith('/duel/')) path = '/duel/…'; else if (path.startsWith('/play/')) path = '/play/…'; else if (/^\/(room|club)s?\//.test(path)) path = path.slice(0, path.indexOf('/', 1)) + '/…';
   let ref = (url.searchParams.get('utm_source') || '').slice(0, 40);
   if (!ref && path === '/puzzles' && url.searchParams.has('day')) ref = 'puzzle post'; // the link in the owner's daily post (src/post-text.js)
   if (!ref) { try { const r = new URL(request.headers.get('referer') || ''); if (r.hostname !== url.hostname && !r.hostname.endsWith('checkblitz.com')) ref = r.hostname.replace(/^www\./, ''); } catch (e) {} }
@@ -5010,7 +5020,7 @@ async function logError(env, kind, path, message, detail, ua, userId) {
   try {
     if (!env.DB) return;
     message = String(message || 'Unknown error').slice(0, 300); detail = detail ? String(detail).slice(0, 1500) : null;
-    path = String(path || '').replace(/\?.*$/, '').replace(/^\/(play|g|games|tournaments|rooms?|clubs?|api\/(?:rooms|online|games|tournaments|battles|mistakes))\/[^/]+/, '/$1/…').slice(0, 120);
+    path = String(path || '').replace(/\?.*$/, '').replace(/^\/(play|g|games|tournaments|rooms?|clubs?|duel|api\/(?:rooms|online|games|tournaments|battles|duels|mistakes))\/[^/]+/, '/$1/…').slice(0, 120);
     const sig = (await sha256([kind, path, message].join('|'))).slice(0, 24), t = now();
     await env.DB.prepare(ERRORS_TABLE).run();
     await env.DB.prepare('DELETE FROM errors WHERE last_t < ?').bind(t - ERROR_DAYS * 86400000).run();
@@ -5178,7 +5188,7 @@ export default {
     ctx.waitUntil(errorCleanup(env).catch(e => console.log('error clean-up failed', e && e.message)));
     ctx.waitUntil(challengeCleanup(env).catch(e => logError(env, 'server', 'cron: challenges', e && e.message, e && e.stack)));
     ctx.waitUntil(watchCleanup(env).catch(e => logError(env, 'server', 'cron: watchers', e && e.message, e && e.stack)));
-    ctx.waitUntil(guestCleanup(env).catch(e => logError(env, 'server', 'cron: guests', e && e.message, e && e.stack)));
+    ctx.waitUntil(guestCleanup(env).then(() => duelCleanup(env)).catch(e => logError(env, 'server', 'cron: guests', e && e.message, e && e.stack)));
     ctx.waitUntil(turnCleanup(env).catch(e => logError(env, 'server', 'cron: alerts', e && e.message, e && e.stack)));
     ctx.waitUntil(roomCleanup(env).catch(e => logError(env, 'server', 'cron: rooms', e && e.message, e && e.stack)));
     ctx.waitUntil(ensureNotices(env).then(() => closeSeasons(env, now())).catch(e => logError(env, 'server', 'cron: leagues', e && e.message, e && e.stack)));
@@ -5278,6 +5288,7 @@ async function handle(request, env, ctx) {
     if (path === '/videos' || path === '/videos/') return Response.redirect(new URL('/puzzles', request.url).toString(), 302);
     { const vm = path.match(/^\/v\/(\d+)$/); if (vm && env.DB) return videoPuzzlePage(env, request, parseInt(vm[1], 10)); }
     { const pm = path.match(PP_PAGE); if (pm && env.DB && (request.method === 'GET' || request.method === 'HEAD')) return PP().show(request, env, await currentUser(request, env), pm[1], url.origin); }
+    { const dm = path.match(DU_PAGE); if (dm && env.DB && (request.method === 'GET' || request.method === 'HEAD')) return DU().show(request, env, await currentUser(request, env), dm[1], url.origin); }
     { const gm = path.match(/^\/games\/(\d+)(?:-[a-z0-9-]*)?$/); if (gm && env.DB) return gamePage(env, request, parseInt(gm[1], 10)); }
     if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /find-my-elo$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /learning$\nAllow: /playing$\nAllow: /other$\nAllow: /school$\nAllow: /traps$\nAllow: /mates$\nAllow: /won-game$\nAllow: /story$\nAllow: /legends$\nAllow: /endgames$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /tour$\nAllow: /video/\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${url.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${url.origin}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });

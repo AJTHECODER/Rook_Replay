@@ -33,7 +33,9 @@ test('deleting an account erases everything it saved, and nothing of other playe
     await post(who, '/api/recovery', { password: PASSWORD });
     await post(who, '/api/contact', { topic: 'idea', message: 'An idea ' + Math.random() });
     const { id: battle } = await post(who, '/api/battles', { minutes: 3 });
-    return { id, battle, me: (await get(who, '/api/me')).user.id };
+    const { id: duel } = await post(who, '/api/duels', { level: 'easy' });
+    await post(who, `/api/duels/${duel}/start`);
+    return { id, battle, duel, me: (await get(who, '/api/me')).user.id };
   };
   const theirs = await fill(page), mine = await fill(friend);
   // One game together, over, and an invite that nobody answered.
@@ -43,7 +45,7 @@ test('deleting an account erases everything it saved, and nothing of other playe
   const { id: waiting } = await post(page, '/api/online', { variant: 'standard', color: 'white', minutes: 0, increment: 0 });
 
   const before = await database(friend);
-  const SAVED = ['blindfold_stats', 'contact_messages', 'daily_puzzle', 'feature_optin', 'game_shares', 'games', 'mistakes', 'puzzle_stats', 'puzzle_survival', 'recovery_codes', 'repertoire', 'reviewed_games'];
+  const SAVED = ['blindfold_stats', 'contact_messages', 'daily_puzzle', 'feature_optin', 'game_shares', 'games', 'mistakes', 'puzzle_duel_players', 'puzzle_duels', 'puzzle_stats', 'puzzle_survival', 'recovery_codes', 'repertoire', 'reviewed_games'];
   expect(with_(before, theirs.me)).toEqual(expect.arrayContaining(SAVED));
   const others = with_(before, mine.me);
   expect((await friend.request.delete('/api/admin/users/' + theirs.me)).ok()).toBe(true);
@@ -56,6 +58,8 @@ test('deleting an account erases everything it saved, and nothing of other playe
   expect(noted).toContain(mine.id);
   expect(ids('puzzle_battles')).not.toContain(theirs.battle);
   expect(ids('online_games')).not.toContain(waiting);
+  expect(ids('puzzle_duels')).not.toContain(theirs.duel);
+  expect(ids('puzzle_duels')).toContain(mine.duel);
   // The other player has kept everything, and the game they played together.
   expect(with_(after, mine.me)).toEqual(others);
   expect(ids('puzzle_battles')).toContain(mine.battle);

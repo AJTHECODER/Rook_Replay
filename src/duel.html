@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d0e15">
+<title>CheckBlitz · Puzzle duel</title>
+<!--HEAD-->
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; font:17px/1.5 var(--body); }
+main { max-width:1000px; margin:0 auto; padding:24px 20px; } [hidden] { display:none !important; }
+h1 { font-size:clamp(30px, 4.4vw, 42px); margin:0 0 8px; overflow-wrap:anywhere; outline:none; } h2 { font-size:23px; line-height:1.1; margin:0 0 8px; } p { margin:0 0 14px; }
+.muted { color:var(--muted); } .small { font-size:15px; } .bad { color:var(--bad); font-weight:700; }
+.panel { background:var(--panel); border-radius:8px; padding:22px; } .one { max-width:600px; margin:0 auto; } .one .panel + .panel { margin-top:14px; }
+button, .btn { font:700 17px/1.2 var(--body); color:var(--text); background:var(--panel2); border:0; border-radius:6px; padding:12px 20px; min-height:46px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; }
+button:disabled { opacity:.5; cursor:default; } button.primary, .btn.primary { font-size:19px; padding:12px 28px; }
+.row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+.levels { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; border:0; padding:0; margin:0 0 16px; } .levels legend { font-weight:700; padding:0; margin-bottom:6px; }
+.levels label { display:flex; justify-content:center; align-items:center; min-height:48px; border-radius:6px; background:var(--panel2); font-weight:700; cursor:pointer; } .levels input { position:absolute; opacity:0; }
+.levels label:has(:checked) { background:var(--accent); color:var(--on-accent); } .levels label:has(:focus-visible) { outline:3px solid var(--hint); outline-offset:2px; }
+.link { width:100%; font-size:16px; margin:0 0 10px; }
+.play { display:grid; grid-template-columns:minmax(0, 540px) minmax(0, 1fr); gap:24px; align-items:start; } #board { width:100%; max-width:calc(100vh - 150px); min-width:min(100%, 280px); margin:0 auto; }
+#board { touch-action:none; } #board .mp-sq { border-radius:0; min-height:0; }
+.top { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:12px; } .top h1 { font-size:26px; margin:0; } .clock { font-size:34px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; } .clock.hit { color:var(--bad); }
+.set { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin:0; padding:0; list-style:none; } .set li { text-align:center; border-radius:6px; padding:5px 0; background:var(--panel2); font-weight:700; font-size:15px; line-height:1.3; font-variant-numeric:tabular-nums; }
+.set li.ok { background:var(--good-bg); color:var(--good-ink); } .set li.no { background:var(--bad-bg); color:var(--bad-ink); } .set li.now { box-shadow:inset 0 0 0 2px var(--accent); }
+.status { min-height:52px; margin:14px 0; font-weight:700; } .status.good { color:var(--good); } .status.bad { color:var(--bad); }
+.who { padding:12px 0; border-top:1px solid var(--line); } .who:first-of-type { border-top:0; padding-top:0; } .who .name { display:flex; gap:10px; align-items:baseline; margin-bottom:6px; } .who .name b { flex:1; overflow-wrap:anywhere; font-family:var(--plain); } .who .total { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; }
+.place { flex:none; min-width:26px; color:var(--muted); font-weight:700; } .who.you b { color:var(--accent); }
+.list a { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid var(--line); text-decoration:none; color:var(--text); } .list a:first-of-type { border-top:0; } .list span { text-align:right; }
+@media (max-width:760px) { main { padding:12px; } .play { grid-template-columns:minmax(0, 1fr); gap:12px; } #board { max-width:calc(100vh - 330px); } .panel { padding:16px; } .top { margin-bottom:8px; } .status { min-height:26px; margin:10px 0; } }
+</style>
+</head>
+<body>
+<main id="root"></main>
+<!--CONTENT-->
+<script>/*__APP__*/</script>
+</body>
+</html>

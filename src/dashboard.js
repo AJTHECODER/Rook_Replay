@@ -55,6 +55,7 @@ const FEATURES = [
   { name: 'Puzzle Sprint', pages: [], everyone: 'sprint', done: 'run' },
   { name: 'Puzzle Survival', pages: [], everyone: 'survival', done: 'run' },
   { name: 'Puzzle battles', pages: [], table: 'puzzle_battles', t: 'created_at', user: 'creator_id', done: 'battle' },
+  { name: 'Puzzle duels', pages: ['/duel', '/duel/*'], table: 'puzzle_duels', done: 'duel made', plural: 'duels made' },
   { name: 'Puzzle maker', pages: ['/puzzle-maker', '/p/*'], table: 'player_puzzles', done: 'puzzle made', plural: 'puzzles made' },
   { name: 'What’s my level?', pages: ['/level'] },
   { name: 'Today’s practice', pages: ['/training'], table: 'training', t: 't', done: 'practice started', plural: 'practices started' },
