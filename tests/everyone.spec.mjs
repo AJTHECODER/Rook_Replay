@@ -119,3 +119,15 @@ test('colours and signs: a choice next to the boards that stays', async ({ page 
   await page.getByRole('button', { name: 'Colours', exact: true }).click();
   expect(await good()).toBe(before);
 });
+
+test('Win the won game can be played with the keyboard', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/won-game');
+  await page.waitForFunction(() => window.__won && __won.now.turn === __won.now.me);
+  const from = await page.evaluate(() => { const names = [...document.querySelectorAll('#board .bk [role=button]')].map(c => c.getAttribute('aria-label')); return names.find(n => n.includes(`${__won.now.me} king`)).slice(0, 2); });
+  await pickSquare(page, '#board', from);
+  await expect(page.locator(`#board .bk [aria-label^="${from}"]`)).toHaveAttribute('aria-label', / · picked up$/);
+  const to = await page.locator('#board .bk [aria-label$="can move here"]').first().getAttribute('aria-label');
+  await pickSquare(page, '#board', to.slice(0, 2));
+  await expect(news(page)).toHaveText(/^(White|Black) (king|queen|rook|bishop|knight|pawn|castles)/, { timeout: 30_000 });
+});
