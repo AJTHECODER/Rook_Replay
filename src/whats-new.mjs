@@ -8,6 +8,12 @@
 // Leave out: anything that isn't live yet, security, cheating, small repairs and the owner's pages.
 // Taking an update off the site: delete its entry too.
 export const NEWS = [
+  { date: '2026-12-25', icon: '🎞', to: '/gif',
+    en: ['Smoother videos', 'Pieces glide in videos and GIFs, the evaluation bar stands beside the board, and videos can be 4K.'],
+    hi: ['और सहज वीडियो', 'वीडियो और GIF में मोहरे सहजता से चलते हैं, मूल्यांकन पट्टी बोर्ड के बगल में है, और वीडियो 4K में भी बन सकते हैं।'],
+    ta: ['மேலும் சீரான வீடியோக்கள்', 'வீடியோவிலும் GIF-இலும் காய்கள் சீராக நகரும், மதிப்பீட்டுப் பட்டை பலகையின் பக்கத்தில் நிற்கும், வீடியோவை 4K-இலும் உருவாக்கலாம்.'],
+    de: ['Flüssigere Videos', 'Figuren gleiten in Videos und GIFs, der Bewertungsbalken steht neben dem Brett, und Videos gibt es auch in 4K.'],
+    it: ['Video più fluidi', 'I pezzi scivolano nei video e nelle GIF, la barra di valutazione sta accanto alla scacchiera e i video possono essere in 4K.'] },
   { date: '2026-12-25', icon: '🛡', to: '/won-game?save',
     en: ['Save the draw', 'Every day a position that looks lost. Can you escape with a draw?'],
     hi: ['ड्रॉ बचाएँ', 'हर दिन एक स्थिति जो हारी हुई लगती है। क्या आप ड्रॉ करके बच सकते हैं?'],

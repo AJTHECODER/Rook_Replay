@@ -93,8 +93,8 @@ select:disabled, .chk:has(:disabled) { opacity:.5; }
           <div class="dl"><a id="dl">⬇ Download</a><button type="button" id="share" hidden>Share or save</button><button type="button" id="again">Back to the preview</button></div>
           <div class="muted small" id="facts" style="margin-top:6px"></div>
         </div>
-        <div id="video-row"><button type="button" class="go" id="make-video">Make video (MP4)</button>
-        <p class="muted small" style="margin:6px 0 0">The sharpest choice, and what Shorts, Reels and WhatsApp want.</p></div>
+        <div id="video-row"><div class="gifrow"><button type="button" class="go" id="make-video">Make video (MP4)</button><select id="video-size" aria-label="Quality of the video"><option value="hd" selected>Full HD (best for Instagram)</option><option value="4k" id="uhd">4K (for YouTube, takes longer)</option></select></div>
+        <p class="muted small" style="margin:6px 0 0">The sharpest and smoothest choice, and what Shorts, Reels and WhatsApp want.</p></div>
         <p class="small" id="no-video" style="margin:6px 0 0" hidden>This browser can’t make videos. Use a newer Chrome or Safari, or make a GIF.</p>
         <div class="gifrow"><button type="button" class="go second" id="make">Make GIF</button><select id="size" aria-label="Size of the GIF"><option value="480">Small (480 px)</option><option value="720">Medium (720 px)</option><option value="1080" selected>Large (1080 px, sharpest)</option></select></div>
         <div class="bar" id="bar" hidden><i id="bar-i"></i></div>
