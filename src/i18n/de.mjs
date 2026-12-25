@@ -444,6 +444,19 @@ export default {
   'Start new game': 'Neue Partie starten',
   'Import a game (PGN)': 'Partie importieren (PGN)',
 
+  // Fix my game
+  'Fix my game': 'Meine Partie retten',
+  'Looking for the move…': 'Der Zug wird gesucht …',
+  'Your move here was [], and it lost the game. Find something better and win this time.': 'Hier hast du [] gespielt und verloren. Finde etwas Besseres und gewinne diesmal.',
+  'You were still in this game when it ended. Play on and win this time.': 'Als die Partie endete, war noch alles drin. Spiel weiter und gewinne diesmal.',
+  'There was no single big mistake. This was your best chance: win it this time.': 'Es gab keinen einzelnen großen Fehler. Das hier war deine beste Chance: Gewinne diesmal.',
+  'You fixed it!': 'Partie gerettet!',
+  'This time you won.': 'Diesmal hast du gewonnen.',
+  'Not this time.': 'Diesmal nicht.',
+  'A draw this time. That is already better than a loss.': 'Diesmal ein Remis. Das ist schon besser als eine Niederlage.',
+  'fixing a lost game': 'verlorene Partie retten',
+  'Could not load Stockfish. Please try again.': 'Stockfish konnte nicht geladen werden. Bitte versuche es noch einmal.',
+
   // Playing a bot: the bots
   'Rookie Rio': 'Rookie Rio',
   'Just learned the rules and often leaves pieces hanging. Punish every mistake!': 'Hat gerade erst die Regeln gelernt und lässt oft Figuren hängen. Bestrafe jeden Fehler!',
