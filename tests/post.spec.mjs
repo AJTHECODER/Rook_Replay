@@ -62,7 +62,7 @@ test('the owner gets a picture, a text with the link, and the answer from the da
   await page.goto('/admin');
   await page.waitForLoadState('networkidle'); // in Safari, leaving while the page still loads counts as a problem
   await page.getByRole('link', { name: 'Puzzle to post' }).click();
-  await page.waitForURL('/admin/puzzle');
+  await expect(page).toHaveURL(/\/admin\/puzzle/);
   await page.waitForLoadState('networkidle');
   await page.goto('/admin/puzzle?day=2026-12-24');
   const puzzle = page.locator('#puzzle'), answer = page.locator('#answer');
