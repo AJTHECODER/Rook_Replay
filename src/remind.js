@@ -13,7 +13,7 @@ export async function setupReminder(btn, note) {
   const show = () => {
     btn.hidden = false;
     btn.textContent = on ? '🔕 Stop daily reminders' : '🔔 Remind me every day';
-    note.textContent = on ? 'You’ll get a notification each evening when the new puzzle is ready.' : Notification.permission === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser settings to get reminders.' : '';
+    note.textContent = on ? 'You’ll get a notification every day when the new puzzle is ready.' : Notification.permission === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser settings to get reminders.' : '';
   };
   show();
   btn.onclick = async () => {

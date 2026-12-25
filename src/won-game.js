@@ -116,7 +116,7 @@ function open(d) {
   D = d; crowd = null; const g = dayOf(d), m = mine(d); start = setup(g.fen); me = start.turn;
   $('day').textContent = d === today ? 'Today' : DAYS[weekday(d)];
   put(m.now ? m.now.moves : [], m.now ? m.now.cps : []);
-  if (T.moves.length) goal();
+  if (T.moves.length) { goal(); T.from = m.now.from || 0; }
   chips(); ready(); if (pos.turn !== me) answer(); // the page was closed before Stockfish's move
 }
 function chips() {
@@ -139,7 +139,7 @@ async function moved(u) {
   promo = null; sure = false; if (!T.moves.length) goal();
   push(u); store(); show(); await answer();
 }
-function store() { mine(D).now = T.end ? null : { moves: T.moves, cps: T.cps }; keep(); }
+function store() { mine(D).now = T.end ? null : { moves: T.moves, cps: T.cps, ...(T.from ? { from: T.from } : {}) }; keep(); }
 async function answer() {
   const my = turn, over = ending(pos, me, seen);
   if (over) { T.cps.push(over.won ? 10000 : 0); return finish(over); }

@@ -17,11 +17,16 @@ const niceCode = c => c.slice(0, 4) + '-' + c.slice(4);
 
 async function api(url, body) {
   const r = await fetch(url, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' }).catch(() => { throw new Error('No internet connection. Please check it and try again.'); });
-  if (r.status === 401) { location.href = '/login?signup=1&next=' + encodeURIComponent(location.pathname); throw new Error('login'); }
-  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { keepDraft(); location.href = '/login?signup=1&next=' + encodeURIComponent(location.pathname); throw new Error('login'); }
+  const j = await r.json().catch(() => (r.ok ? null : {}));
+  if (!j) throw new Error('The answer got lost on the way. Please try again.');
   if (!r.ok) { const e = new Error(j.error || 'Something went wrong. Please try again.'); e.status = r.status; throw e; }
   return j;
 }
+// A message that was being written when the login ran out is there again after logging in.
+const DRAFT = 'cb-room-draft';
+function keepDraft() { try { const el = $('say'); if (el && el.value.trim()) sessionStorage.setItem(DRAFT, JSON.stringify({ at: location.pathname, text: el.value })); } catch (e) {} }
+function takeDraft() { try { const d = JSON.parse(sessionStorage.getItem(DRAFT) || 'null'); if (d && d.at === location.pathname) { $('say').value = d.text; sessionStorage.removeItem(DRAFT); } } catch (e) {} }
 function say(id, text, ok) { $(id).textContent = text === 'login' ? '' : text; $(id).classList.toggle('ok', !!ok); }
 
 // ---------------------------------------------------------------- choosing an end date
@@ -44,6 +49,12 @@ function readEnd(sel, date) {
 const seenKey = id => { let who = ''; try { who = localStorage.getItem('cb-owner') || ''; } catch (e) {} return `cb-room-${who}-${id}`; };
 const seen = id => { try { return +localStorage.getItem(seenKey(id)) || 0; } catch (e) { return 0; } };
 const setSeen = (id, n) => { try { if (n > seen(id)) localStorage.setItem(seenKey(id), String(n)); } catch (e) {} };
+// Pressing the button again after a lost answer doesn't make a second one: the server looks if it already made it.
+let unmade = false;
+async function make(body) {
+  try { return await api('/api/rooms', { ...body, again: unmade }); }
+  catch (e) { unmade = !e.status || e.status >= 500; throw e; }
+}
 async function home() {
   $('home').hidden = false;
   if (club) {
@@ -54,7 +65,7 @@ async function home() {
     $('f-club').onsubmit = async e => {
       e.preventDefault(); say('c-msg', '');
       const b = $('f-club').querySelector('[type=submit]'), { name, ...details } = readClub($('n-club')); b.disabled = true;
-      try { location.href = '/clubs/' + (await api('/api/rooms', { name, club: details })).id; }
+      try { location.href = '/clubs/' + (await make({ name, club: details })).id; }
       catch (er) { say('c-msg', er.message); b.disabled = false; }
     };
   }
@@ -62,7 +73,7 @@ async function home() {
   $('f-new').onsubmit = async e => {
     e.preventDefault(); say('n-msg', '');
     const b = $('f-new').querySelector('[type=submit]'); b.disabled = true;
-    try { location.href = '/rooms/' + (await api('/api/rooms', { name: $('n-name').value, expires: readEnd($('n-end'), $('n-date')) })).id; }
+    try { location.href = '/rooms/' + (await make({ name: $('n-name').value, expires: readEnd($('n-end'), $('n-date')) })).id; }
     catch (er) { say('n-msg', er.message); b.disabled = false; }
   };
   $('f-code').onsubmit = async e => {
@@ -112,10 +123,10 @@ async function invite(code) {
 let R = null, log = [], pollT = null, quiet = 0, busy = 0, gone = false;
 const rid = () => location.pathname.split('/')[2];
 const state = () => R ? `?ver=${R.ver}&redo=${R.redo}&open=${R.open ? 1 : 0}&after=${log.length ? log[log.length - 1].id : 0}` : '?ver=-1&redo=-1';
-function apply(j) {
+function apply(j, again = false) { // again: everything is drawn anew, but what is being typed stays
   if (j.same) return false;
   if (j.left) { gone = true; location.href = `/${word}s`; return true; }
-  const first = !R;
+  const first = !R && !again;
   if (R && j.ver < R.ver) return false; // an older answer that arrived late
   if (j.fresh) log = j.messages; else { const last = log.length ? log[log.length - 1].id : 0; log = log.concat(j.messages.filter(m => m.id > last)).slice(-300); }
   R = j;
@@ -125,7 +136,7 @@ function apply(j) {
   return true;
 }
 // Everything again, for when who you have blocked may have changed.
-async function reload() { try { const j = await api(`/api/rooms/${rid()}?ver=-1&redo=-1`); R = null; apply(j); } catch (e) { failed(e); } }
+async function reload() { try { const j = await api(`/api/rooms/${rid()}?ver=-1&redo=-1`); R = null; apply(j, true); } catch (e) { failed(e); } }
 function failed(e) {
   if (e.message === 'login') return;
   if (e.status === 404) { gone = true; $('r-all').hidden = true; $('r-name').textContent = club ? 'Club' : 'Room'; $('r-sub').textContent = e.message; return; }
@@ -423,7 +434,7 @@ function reportDialog(m) {
 }
 let unsure = null; // a chat message whose answer got lost: { text, after: the last message seen before it }
 async function room() {
-  $('room').hidden = false;
+  $('room').hidden = false; takeDraft();
   $('f-say').onsubmit = async e => {
     e.preventDefault();
     const text = $('say').value.trim(), b = $('f-say').querySelector('button'); if (!text || b.disabled) return;

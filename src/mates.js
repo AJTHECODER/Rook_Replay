@@ -190,6 +190,9 @@ main.onclick = e => {
   else if (d.a && ACT[d.a]) ACT[d.a]();
 };
 window.addEventListener('hashchange', route); window.addEventListener('popstate', () => { if (!location.hash) route(); });
-start().then(route);
+let begun = false;
+const openPage = () => { if (begun) return; begun = true; route(); };
+setTimeout(openPage, 5000); // the patterns are in the page: a slow answer doesn't keep it shut
+start().then(() => { if (!begun) openPage(); else if (main.querySelector('[data-pick]')) { if (location.hash.length > 1) route(); else list(); } });
 // For the tests.
 window.__mates = { MATES, act: ACT, get now() { return { id: M && M.id, i: T ? T.i : -1, want: free() ? line()[T.step] : null, over: !!(T && T.over), saving: !!saving, done: [...done] }; } };

@@ -73,6 +73,7 @@ test('starting again in the middle counts as a try, after a question', async ({ 
   await button(page, 'Keep playing').click();
   expect((await now(page)).moves.length).toBe(2);
   await button(page, 'Start again').click();
+  await page.waitForTimeout(500); // a double click on Start again is no yes (secondTap)
   await button(page, 'Yes, start again').click();
   await expect(page.locator('#say')).toContainText('Try 2.');
   const { day } = await now(page);

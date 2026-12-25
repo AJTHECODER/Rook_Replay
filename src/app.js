@@ -659,7 +659,7 @@ function load() {
       opening: openingById(s.opening) ? s.opening : null,
       openingHow: s.openingHow === 'play' ? 'play' : 'strict',
       bookMistakes: s.bookMistakes | 0,
-      saved: !!s.saved, savedId: Number.isInteger(s.savedId) ? s.savedId : null, saveKey: typeof s.saveKey === 'string' ? s.saveKey : null, saveFailed: !!s.saveFailed, endedAs: s.endedAs || null, resumedAt: s.resumedAt | 0, bookOff: !!s.bookOff,
+      saved: !!s.saved, savedId: Number.isInteger(s.savedId) ? s.savedId : null, saveKey: typeof s.saveKey === 'string' ? s.saveKey : null, ladderNo: typeof s.ladderNo === 'string' ? s.ladderNo : null, saveFailed: !!s.saveFailed, endedAs: s.endedAs || null, resumedAt: s.resumedAt | 0, bookOff: !!s.bookOff,
       mode: s.mode === 'human' ? 'human' : s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? 'explore' : 'engine',
       customOpening: s.customOpening || null,
       explore: s.mode === 'explore' && s.explore && Array.isArray(s.explore.line) ? s.explore : null,
@@ -1614,7 +1614,7 @@ function bfPeek() {
     state.bf.peeks--; save();
   }
   peek = true; render();
-  $('board').scrollIntoView({ block: 'nearest' }); // on a phone the button is far below it
+  if ($('board').getBoundingClientRect().top < $('cb-nav').getBoundingClientRect().bottom) window.scrollTo(0, $('board').getBoundingClientRect().top + scrollY - $('cb-nav').getBoundingClientRect().height - 4); // on a phone the button is far below it
   clearTimeout(peekTimer);
   peekTimer = setTimeout(() => { peek = false; render(); }, PEEK_MS);
 }
@@ -2692,7 +2692,7 @@ async function uploadShareImage(rv) {
   const names = rv.names ? (rv.player === 'black' ? ['Friend', rv.names.black] : [rv.names.white, 'Friend']) : rv.player === 'black' ? [bot, you] : [you, bot];
   g.fillText(String(names[0]).slice(0, 18), tx, 190); g.font = '400 28px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillStyle = '#c9b0aa'; g.fillText('vs', tx, 240);
   g.fillStyle = '#f3e7da'; g.font = '700 46px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText(String(names[1]).slice(0, 18), tx, 300);
-  g.font = '600 34px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText(result + (o && o.termination ? ' · ' + o.termination : ''), tx, 380);
+  g.font = '600 34px Gloock, "Hanken Grotesk", Georgia, serif'; g.fillText(result + (o && o.termination ? ' · ' + o.termination : ''), tx, 380, 1200 - tx - 30);
   if (brilliant) {
     g.fillStyle = '#b79cff'; g.beginPath(); g.arc(tx + 28, 450, 28, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#1d1440'; g.font = '900 28px Gloock, "Hanken Grotesk", Georgia, serif'; g.textAlign = 'center'; g.fillText('!!', tx + 28, 460); g.textAlign = 'left';
@@ -3165,7 +3165,7 @@ function renderLadderNote() {
   if (!Number.isInteger(i)) return renderSchoolNote(el);
   const r = RUNGS[i], next = RUNGS[i + 1];
   // After a reload the result is worked out again from the game.
-  const known = !derived.outcome ? null : ladderCleanWin() ? (state.savedId && !sending.has(state.saveKey) ? 'won' : null) : derived.outcome.winner === state.player ? 'unclean' : 'lost';
+  const known = !derived.outcome ? null : ladderCleanWin() ? (state.ladderNo && state.ladderNo === state.saveKey ? 'refused' : !me && !meUnknown ? (localLadder() >= i ? 'won' : 'refused') : state.savedId && !sending.has(state.saveKey) ? 'won' : null) : derived.outcome.winner === state.player ? 'unclean' : 'lost';
   const res = ladderResult && ladderResult.ply === state.moves.length && derived.outcome ? ladderResult.kind : ladderResult ? null : known;
   let html;
   if (res === 'climbed') html = `🎉 <b>You beat ${escHtml(ladderName(i))}!</b> ${escHtml(ladderName(i + 1))} (${next.elo}) is unlocked. <a href="/board?ladder=${i + 1}">Play the next bot →</a>`;
@@ -3253,7 +3253,7 @@ async function ladderReport(key, id, here) {
   try {
     const j = await countLadderWin(key, id);
     if (j.ok) { if (here() && derived.outcome) ladderClimbed(i); }
-    else { say(j.error ? 'refused' : 'unclean'); if (j.error) flash('🪜 ' + j.error); }
+    else { if (j.error && here()) { state.ladderNo = key; save(); } say(j.error ? 'refused' : 'unclean'); if (j.error) flash('🪜 ' + j.error); }
   } catch (e) { say('waiting'); }
   sending.delete(key);
 }
@@ -4275,6 +4275,7 @@ async function boot() {
     if (state.find && !derived.outcome) findLoad(); ensureEngine(); if (engineIsReady()) kick();
     if (q.get('pick') !== null) { history.replaceState(null, '', '/board'); if (!review) pickElo(); }
   }
+  if (innerHeight < 480 && ['strength', 'challenge', 'ladder', 'story', 'stamp', 'study', 'legend', 'findelo', 'school', 'coach', 'odds', 'fen'].some(k => q.has(k))) showBoard(); // a phone on its side: the game that was opened is in view
 
   // Test/automation hooks.
   const setPosition = (fen, player, variant) => {

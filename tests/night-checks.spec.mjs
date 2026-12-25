@@ -149,3 +149,106 @@ test('on a phone on its side, a new game and the clock settings can be seen', as
   const top = await page.evaluate(() => { const s = document.getElementById('setup'); s.scrollTop = 0; return s.querySelector('.card').getBoundingClientRect().top; });
   expect(top).toBeGreaterThanOrEqual(0);
 });
+
+// ---------------------------------------------------------------- checks 5 and 6
+const gameWith = async (page, friend, more = {}) => {
+  await newAccount(page); await newAccount(friend);
+  const { id } = await post(page, '/api/online', { minutes: 5, color: 'white', ...more });
+  await post(friend, `/api/online/${id}/join`);
+  for (const [who, uci, ply] of [[page, 'e2e4', 0], [friend, 'e7e5', 1]]) await post(who, `/api/online/${id}/move`, { uci, ply });
+  return id;
+};
+
+test('opening an address never resigns a friend game, and a fallen flag is no resignation', async ({ page, friend, browserName }) => {
+  serverOnly(browserName);
+  const id = await gameWith(page, friend);
+  for (const what of ['resign', 'rematch', 'join', 'cancel']) expect((await page.request.get(`/api/online/${id}/${what}`)).status()).toBe(404);
+  expect((await get(page, `/api/online/${id}`)).status).toBe('active');
+  const quick = (await post(page, '/api/online', { minutes: 0.03, color: 'white' })).id;
+  await post(friend, `/api/online/${quick}/join`);
+  await post(page, `/api/online/${quick}/move`, { uci: 'e2e4', ply: 0 }); await post(friend, `/api/online/${quick}/move`, { uci: 'e7e5', ply: 1 });
+  await page.waitForTimeout(2300); // White's clock runs out
+  expect(await post(friend, `/api/online/${quick}/resign`)).toMatchObject({ status: 'finished', result: '0-1' });
+});
+
+test('blocking and unblocking is no way round a no', async ({ page, friend, browserName }) => {
+  serverOnly(browserName);
+  const a = await newAccount(page), b = await newAccount(friend), act = (who, action, name) => post(who, '/api/friends', { action, name });
+  await act(page, 'add', b); await act(friend, 'decline', a);
+  for (const x of ['block', 'unblock', 'add']) await act(page, x, b);
+  expect(JSON.stringify((await get(friend, '/api/friends')).received || [])).not.toContain(a);
+});
+
+test('rooms: made once after a lost answer, a flood of messages is stopped, and typing is kept', async ({ page, browserName }) => {
+  serverOnly(browserName);
+  await newAccount(page);
+  const one = { name: 'Twice', expires: Date.now() + 864e5 }, { id } = await post(page, '/api/rooms', one);
+  expect((await post(page, '/api/rooms', { ...one, again: true })).id).toBe(id);
+  const said = await Promise.all(Array.from({ length: 12 }, (_, i) => page.request.post(`/api/rooms/${id}/say`, { data: { text: 'Hello number ' + i } })));
+  expect(said.filter(r => r.ok()).length).toBeLessThanOrEqual(5);
+  const club = (await post(page, '/api/rooms', { name: 'Typing club', club: { about: 'Old words', icon: 'crown', colour: 'red', ask: false } })).id;
+  await page.goto('/clubs/' + club);
+  await page.locator('#more-t').click();
+  const about = page.locator('#e-club-about'); await about.fill('New words');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(1200);
+  await expect(about).toHaveValue('New words');
+  await page.locator('#say').fill('Half a message');
+  await page.context().clearCookies();
+  await page.locator('#f-say button').click();
+  await page.waitForURL(/\/login/);
+  expect(await page.evaluate(() => sessionStorage.getItem('cb-room-draft'))).toContain('Half a message');
+});
+
+test('a login that runs out during a friend game leads to the login page', async ({ page, friend }) => {
+  const id = await gameWith(page, friend);
+  await page.goto('/play/' + id);
+  await expect(page.locator('#game')).toBeVisible();
+  await page.context().clearCookies();
+  await page.waitForURL(/\/login\?.*next=/, { timeout: 20_000 });
+});
+
+test('a double click on Accept takes the draw and starts no rematch', async ({ page, friend }) => {
+  const id = await gameWith(page, friend);
+  await page.goto('/play/' + id);
+  await post(friend, `/api/online/${id}/draw`, { action: 'offer' });
+  await expect(page.locator('#b-accept')).toBeVisible({ timeout: 15_000 });
+  await page.locator('#b-accept').click();
+  await expect(page.locator('#b-rematch')).toBeVisible();
+  await page.locator('#b-rematch').click(); // straight after it appeared
+  await page.waitForTimeout(500);
+  expect(new URL(page.url()).pathname).toBe('/play/' + id);
+  await page.waitForTimeout(600);
+  await page.locator('#b-rematch').click();
+  await page.waitForURL(u => u.pathname !== '/play/' + id);
+});
+
+test('Survival: a second tab carries on with the run instead of writing over it', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/puzzles?mode=survival');
+  await page.waitForFunction(() => window.__pz);
+  await expect(page.locator('#survival-top')).toBeHidden();
+  const uid = await page.evaluate(async () => (await (await fetch('/api/me')).json()).user.id);
+  const other = await page.context().newPage(); await other.goto('/whats-new');
+  await other.evaluate(id => localStorage.setItem('cb-survival-' + id, JSON.stringify({ score: 3, strikes: 0, used: [], marks: '111', current: null, over: false })), uid);
+  await expect(page.locator('#survival-top')).toContainText('Solved 3');
+});
+
+test('a visitor’s ladder win still says so after a reload', async ({ page }) => {
+  await asGuest(page);
+  await page.goto('/board?ladder=0');
+  await page.waitForFunction(() => window.__chessApp && Number.isInteger(__chessApp.state.ladder));
+  await page.evaluate(() => { const A = window.__chessApp; A.settings.autoReview = false; A.startGame('standard', 518, 'black', { tc: 'none', mode: 'engine', odds: 'none', bot: A.state.bot, ladder: 0 }); for (const m of ['f2f3', 'e7e5', 'g2g4', 'd8h4']) A.applyMove(m); });
+  await expect(page.locator('#ladder-note')).toContainText('You beat');
+  await page.reload();
+  await expect(page.locator('#ladder-note')).toContainText('You beat');
+});
+
+test('the patterns and traps open when the server never answers', async ({ page }) => {
+  await newAccount(page);
+  for (const p of ['mates', 'traps']) {
+    await page.route('**/api/' + p, () => {});
+    await page.goto('/' + p);
+    await expect(page.locator('[data-pick]').first()).toBeVisible({ timeout: 12_000 });
+  }
+});

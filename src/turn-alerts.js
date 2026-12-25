@@ -19,13 +19,18 @@ export async function pushState() {
   const sub = supported() && Notification.permission === 'granted' ? await subscription() : null;
   return sub ? post('/api/push/state', { endpoint: sub.endpoint }) : { daily: false, turns: false };
 }
+async function serverKey() {
+  const r = await fetch('/api/push/key', { credentials: 'same-origin' }).catch(() => null), j = r && r.ok ? await r.json().catch(() => null) : null;
+  if (!j || !j.key) throw new Error(r ? 'Something went wrong.' : 'No connection.');
+  return j.key;
+}
 // url: /api/push/subscribe (daily puzzle) or /api/push/turns-on. Call it from a tap: browsers ask the player then.
 // Returns false if the player said no to the browser's question.
 export async function pushOn(url) {
   if (await Notification.requestPermission() !== 'granted') return false;
   await navigator.serviceWorker.register('/sw.js');
   const reg = await navigator.serviceWorker.ready, had = await reg.pushManager.getSubscription();
-  const sub = had || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes((await (await fetch('/api/push/key', { credentials: 'same-origin' })).json()).key) });
+  const sub = had || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(await serverKey()) });
   try { await post(url, sub.toJSON()); } catch (e) { if (!had) await sub.unsubscribe(); throw e; }
   return true;
 }

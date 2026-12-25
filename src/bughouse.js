@@ -646,7 +646,7 @@ function exitReview() {
   R.gen = null; R = null;
   renderBars();
   if (location.search.includes('review=')) history.replaceState(null, '', '/bughouse');
-  if (G && G.shown) { if (!bringBack()) newGame(); } // it was only there under the review
+  if (G && G.shown) { if (bringBack()) keeping = true; else newGame(); } // it was only there under the review
   render();
 }
 let cannot = ''; // why the saved game can't be shown

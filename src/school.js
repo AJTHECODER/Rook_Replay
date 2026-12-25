@@ -68,7 +68,7 @@ async function send() {
     try { await api(queue[0]); queue.shift(); wait([]); }
     catch (e) {
       if (e.status === 401 && wait(queue)) { loggedOut = true; toast(''); break; }
-      if (e.status && e.status < 500) { queue.shift(); toast(e.message); continue; }
+      if (e.status && e.status < 500) { queue.shift(); wait([]); toast(e.message); continue; } // turned down for good: it isn't tried again on every visit
       toast('Not saved yet. Check your internet connection.'); setTimeout(send, 8000); break;
     }
   }
@@ -156,7 +156,7 @@ V.home = () => {
     <div class="hero" style="left:${X(hx)};top:${Y(hy - (M.wide ? 40 : 30))}">${pax(1)}</div><p class="bubble" style="left:${X(bx)};top:${Y(by)};width:${bw}px">${esc(hello)}</p></div>
   <section class="quest"><div class="in"><h2>Today’s journey</h2>
     <div class="q"><div><h3>Warm-up</h3><p>${w && w.n >= WARM_UP ? `Done: ${w.right} of ${w.n} right first time.` : `${WARM_UP} quick puzzles.${S.miss.length ? ' Some are ones you missed before.' : ''} You can skip them.`}</p></div><div id="peek" data-fen="${show.fen}"></div><button data-go="warmup">${w && w.n >= WARM_UP ? 'Warm up again' : 'Warm up'}</button></div>
-    ${n ? `<div class="q"><div><h3>${esc(n.name)}</h3><p>${lock ? LOCKED[lock][1] : DO[n.kind][1]}</p></div><div>${pax()}</div><button class="primary" data-go="${lock || n.to}">${lock ? LOCKED[lock][0] : DO[n.kind][0]}</button></div>`
+    ${n ? `<div class="q"><div><h3>${esc(n.name)}</h3><p>${lock === 'signup' && (free || topicLock({ guest: false, pro: false }, c, n.stop) === 'pro') ? 'This stop is part of Pro. You need a free account first.' : lock ? LOCKED[lock][1] : DO[n.kind][1]}</p></div><div>${pax()}</div><button class="primary" data-go="${lock || n.to}">${lock ? LOCKED[lock][0] : DO[n.kind][0]}</button></div>`
       : `<div class="q"><div><h3>${SCENES[c].name} is finished</h3><p>${c < LANDS - 1 ? 'The next land is open.' : 'You finished the whole map.'}</p></div><div>${pax()}</div>${c < LANDS - 1 ? `<button class="primary" data-a="land" data-c="${c + 1}">Go to ${SCENES[c + 1].name}</button>` : '<button class="primary" data-go="report">See your report card</button>'}</div>`}
     <div class="q"><div><h3>Report card</h3><p>${done ? `Today so far: ${T[0]} of ${done} right first time.` : 'Your grade for today comes after your first exercise.'}</p></div><div>${medal(letter(percent(T)))}</div><button data-go="report">Open it</button></div>
     ${c < LANDS - 1 && !passed(c) ? `<div class="wide row end"><div class="t"><h3>Is this land too easy?</h3>Pass the test and ${SCENES[c + 1].name} opens straight away.</div><button data-go="${testLock(who) || `test-${c + 1}`}">Take the test</button></div>` : ''}</div></section>`;
@@ -291,7 +291,7 @@ function render() {
   window.scrollTo(0, 0);
   // The way through a land starts at the bottom of a long picture: on a phone, go to where the player is.
   const at = main.querySelector('.land .stop.now'), y = at ? at.getBoundingClientRect() : null;
-  if (y && y.bottom > innerHeight - 40) window.scrollTo(0, y.top - innerHeight * .55);
+  if (y && innerWidth <= 760 && y.bottom > innerHeight - 40) window.scrollTo(0, y.top - innerHeight * .55);
 }
 $('school').addEventListener('click', e => {
   const b = e.target.closest('[data-a],[data-go]'); if (!b) return;

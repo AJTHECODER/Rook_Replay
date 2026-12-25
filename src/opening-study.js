@@ -196,6 +196,6 @@ window.addEventListener('hashchange', route); window.addEventListener('popstate'
 let begun = false;
 const openPage = () => { if (begun) return; begun = true; side = known(nextOf('white')) ? 'black' : 'white'; route(); };
 setTimeout(openPage, 5000); // the openings are in the page: a slow answer doesn't keep it shut
-start().then(() => { if (!begun) openPage(); else if (!S) list(); });
+start().then(() => { if (!begun) openPage(); else if (!S) { if (studyById(location.hash.slice(1))) route(); else list(); } });
 // For the tests.
 window.__study = { STUDIES, act: ACT, right: () => { if (free()) moved(uci(line().moves)[game.i]); }, get now() { return { id: S && S.id, line: L, live: !!(bd && bd.S.live), want: game && !game.over && bd.S.live ? uci(line().moves)[game.i] : null, over: !!(game && game.over), saving: !!saving, done: [...done] }; } };

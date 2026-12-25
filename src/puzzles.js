@@ -572,7 +572,7 @@ function survivalSave() {
 }
 // The run went on in another tab: this one takes it over, or it would save its older one over it.
 addEventListener('storage', e => {
-  if (!stats || e.key !== survivalKey() || !survival || survival.over) return;
+  if (!stats || e.key !== survivalKey() || (survival && survival.over)) return;
   survival = survivalLoad();
   if (mode === 'survival') { asked++; survivalOpen(); setStatus('neutral', survival ? `This run went on in another tab: ${survival.score} solved. Carry on here when you are ready.` : 'This run ended in another tab.'); }
 });
@@ -600,6 +600,7 @@ function survivalOpen() {
 }
 async function survivalStart() {
   if (survivalBusy || needsInternet('Puzzle Survival')) return;
+  if ((!survival || survival.over) && survivalLoad()) { survivalOpen(); return; } // a run that another tab began goes on; it is never written over
   survivalBusy = true;
   try {
     if (!await gate('survival', Date.now().toString(36) + Math.random().toString(36).slice(2, 6))) return;
@@ -1145,7 +1146,8 @@ async function boot() {
     theme = b.dataset.t;
     for (const o of $('theme-list').querySelectorAll('button')) o.classList.toggle('on', o === b);
     nextPuzzle();
-    if ($('status').getBoundingClientRect().top < 50) window.scrollTo(0, $('status').getBoundingClientRect().top + scrollY - 60); // on a phone the list is far below the board
+    if (innerHeight < 480) window.scrollTo(0, $('board').getBoundingClientRect().top + scrollY - 56); // on its side only the board fits
+    else if ($('status').getBoundingClientRect().top < 50) window.scrollTo(0, $('status').getBoundingClientRect().top + scrollY - 60); // on a phone the list is far below the board
   };
   for (const t of ['rated', 'rush', 'survival', 'daily', 'themes', 'mistakes', 'battle']) $('t-' + t).onclick = () => { linkedDay = null; setMode(t); };
   $('bt-create').onclick = battleCreate;
