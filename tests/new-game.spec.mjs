@@ -64,7 +64,7 @@ for (const [name, url, want, label] of [
   ['a boss of story mode', '/board?story=2&easier=1', { story: 1, preset: 'e400' }, 'Captain Gallop'],
   ['a ladder bot', '/board?ladder=0', { ladder: 0, preset: 'e200' }, 'Wiggly Worm'],
   ['a ladder bot that is also in the list', '/board?ladder=1', { ladder: 1, bot: 'rio', preset: 'e400' }, 'Rookie Rio'],
-  ['the bot of the training map', '/board?school=1', { school: true }, 'Training map'],
+  ['the bot of Pawn to Queen', '/board?school=1', { school: true }, 'Pawn to Queen'],
   ['Echo', '/board?findelo=800', { find: true, preset: 'e800', tc: 'none' }, 'Echo'],
 ]) test(`a new game against ${name} is the same kind of game`, async ({ page }) => {
   await asGuest(page);
