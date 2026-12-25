@@ -82,6 +82,13 @@ a.big { background:var(--go); color:var(--on-go); font-weight:700; }
 .mlist { font-size:14px; line-height:1.9; max-height:220px; overflow-y:auto; } .mlist .num { color:var(--muted); margin:0 3px 0 6px; }
 .chatlog { max-height:150px; overflow-y:auto; font-size:14px; margin-bottom:8px; } .cmsg { padding:3px 0; } .cmsg.me b { color:var(--accent); }
 .chatbtns { display:flex; flex-wrap:wrap; gap:6px; } .cbtn { font-size:13px; padding:5px 9px; border-radius:999px; }
+.pl { min-height:36px; gap:8px; } .pl .name { min-width:0; flex:1 1 0; } .pl .dotc { flex:none; } .pl .who { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .pl .clk { flex:none; }
+.bubble { flex:0 1 auto; min-width:0; max-width:62%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:var(--accent); color:var(--on-accent); font-size:14px; font-weight:700; line-height:1.4; padding:4px 12px; border-radius:14px 14px 14px 3px; animation:say .18s ease-out; }
+@keyframes say { from { opacity:0; transform:scale(.8); } } @media (prefers-reduced-motion:reduce) { .bubble { animation:none; } }
+#say { margin:10px 0 0; } #say .cbtn { font-size:15px; padding:9px 13px; } #say-note:not(:empty) { margin-top:8px; } #say-mute { margin-top:12px; font-size:13px; padding:7px 11px; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+/* Next to the board there is room for the chat itself. */
+@media (min-width: 860px) { #b-say, #say, #g-btns.over { display:none; } }
 </style>
 </head>
 <body>
@@ -116,10 +123,12 @@ a.big { background:var(--go); color:var(--on-go); font-weight:700; }
   <div id="game" hidden>
     <div class="layout" id="g-layout">
       <div>
-        <div class="pl" id="pl-top"><span class="name"><span class="dotc" id="dot-top"></span><span id="name-top"></span></span><span class="clk" id="clk-top"></span></div>
+        <div class="pl" id="pl-top"><span class="name"><span class="dotc" id="dot-top"></span><span id="name-top" class="who"></span></span><span class="bubble" id="say-top" hidden></span><span class="clk" id="clk-top"></span></div>
         <div class="board" id="board"></div>
-        <div class="pl" id="pl-bot"><span class="name"><span class="dotc" id="dot-bot"></span><span id="name-bot"></span></span><span class="clk" id="clk-bot"></span></div>
-        <div class="row" id="g-btns"><button id="b-resign">Resign</button><button id="b-draw">½ Offer draw</button><button id="b-flip">Flip</button></div>
+        <div class="pl" id="pl-bot"><span class="name"><span class="dotc" id="dot-bot"></span><span id="name-bot" class="who"></span></span><span class="bubble" id="say-bot" hidden></span><span class="clk" id="clk-bot"></span></div>
+        <div class="row" id="g-btns"><button id="b-resign">Resign</button><button id="b-draw">½ Offer draw</button><button id="b-flip">Flip</button><button id="b-say" aria-expanded="false" aria-controls="say" hidden>💬 Say</button></div>
+        <div class="card" id="say" hidden><div class="chatbtns" id="say-btns"></div><div class="small" id="say-note" role="status"></div><button class="small" id="say-mute"></button></div>
+        <div class="sr" id="say-aloud" aria-live="polite"></div>
       </div>
       <div>
         <div class="banner" id="tour-link" hidden></div>

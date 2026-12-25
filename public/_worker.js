@@ -5806,6 +5806,27 @@ function playerPuzzles({ json: json2, err: err2, readJson: readJson2, cleanLine:
   return { mine, make, remove, tried, report: report2, admin, show };
 }
 
+// ../src/reactions.js
+var SAY = [
+  { icon: "", en: "Hi!", hi: "\u0928\u092E\u0938\u094D\u0924\u0947!", ta: "\u0BB5\u0BA3\u0B95\u0BCD\u0B95\u0BAE\u0BCD!", de: "Hallo!", it: "Ciao!" },
+  { icon: "\u{1F340}", en: "Good luck!", hi: "\u0936\u0941\u092D\u0915\u093E\u092E\u0928\u093E\u090F\u0901!", ta: "\u0BB5\u0BBE\u0BB4\u0BCD\u0BA4\u0BCD\u0BA4\u0BC1\u0B95\u0BB3\u0BCD!", de: "Viel Gl\xFCck!", it: "Buona fortuna!" },
+  { icon: "\u{1F604}", en: "Have fun!", hi: "\u092E\u091C\u093C\u0947 \u0915\u0930\u094B!", ta: "\u0BAE\u0B95\u0BBF\u0BB4\u0BCD\u0B9A\u0BCD\u0B9A\u0BBF\u0BAF\u0BBE\u0B95 \u0BB5\u0BBF\u0BB3\u0BC8\u0BAF\u0BBE\u0B9F\u0BC1!", de: "Viel Spa\xDF!", it: "Buon divertimento!" },
+  { icon: "\u{1F44F}", en: "Nice move!", hi: "\u092C\u0922\u093C\u093F\u092F\u093E \u091A\u093E\u0932!", ta: "\u0B85\u0BB0\u0BC1\u0BAE\u0BC8\u0BAF\u0BBE\u0BA9 \u0BA8\u0B95\u0BB0\u0BCD\u0BB5\u0BC1!", de: "Sch\xF6ner Zug!", it: "Bella mossa!" },
+  { icon: "\u{1F605}", en: "Oops!", hi: "\u0905\u0930\u0947!", ta: "\u0B85\u0B9A\u0BCD\u0B9A\u0B9A\u0BCD\u0B9A\u0BCB!", de: "Ups!", it: "Ops!" },
+  { icon: "\u{1F914}", en: "Hmm\u2026", hi: "\u0939\u092E\u094D\u092E\u2026", ta: "\u0BAE\u0BCD\u0BAE\u0BCD\u2026", de: "Hmm\u2026", it: "Mmm\u2026" },
+  { icon: "\u{1F62E}", en: "Wow!", hi: "\u0935\u093E\u0939!", ta: "\u0B86\u0BB9\u0BBE!", de: "Wow!", it: "Wow!" },
+  { icon: "\u{1F44D}", en: "Well played!", hi: "\u092C\u0939\u0941\u0924 \u0905\u091A\u094D\u091B\u093E \u0916\u0947\u0932\u0947!", ta: "\u0BA8\u0BA9\u0BCD\u0BB1\u0BBE\u0B95 \u0BB5\u0BBF\u0BB3\u0BC8\u0BAF\u0BBE\u0B9F\u0BBF\u0BA9\u0BBE\u0BAF\u0BCD!", de: "Gut gespielt!", it: "Ben giocato!" },
+  { icon: "\u{1F91D}", en: "Good game!", hi: "\u0905\u091A\u094D\u091B\u093E \u0916\u0947\u0932 \u0930\u0939\u093E!", ta: "\u0BA8\u0BB2\u0BCD\u0BB2 \u0B86\u0B9F\u0BCD\u0B9F\u0BAE\u0BCD!", de: "Gutes Spiel!", it: "Bella partita!" },
+  { icon: "\u{1F64F}", en: "Thanks!", hi: "\u0927\u0928\u094D\u092F\u0935\u093E\u0926!", ta: "\u0BA8\u0BA9\u0BCD\u0BB1\u0BBF!", de: "Danke!", it: "Grazie!" },
+  { icon: "\u{1F501}", en: "Rematch?", hi: "\u092B\u093F\u0930 \u0938\u0947 \u0916\u0947\u0932\u0947\u0902?", ta: "\u0BAE\u0BC0\u0BA3\u0BCD\u0B9F\u0BC1\u0BAE\u0BCD \u0B86\u0B9F\u0BB2\u0BBE\u0BAE\u0BBE?", de: "Revanche?", it: "Rivincita?" },
+  { icon: "", en: "Bye!", hi: "\u092B\u093F\u0930 \u092E\u093F\u0932\u0947\u0902\u0917\u0947!", ta: "\u0BAE\u0BC0\u0BA3\u0BCD\u0B9F\u0BC1\u0BAE\u0BCD \u0B9A\u0BA8\u0BCD\u0BA4\u0BBF\u0BAA\u0BCD\u0BAA\u0BCB\u0BAE\u0BCD!", de: "Tsch\xFCss!", it: "A presto!" }
+];
+var REACTIONS = SAY.length;
+var PAUSE = 1500;
+var BURST = 5;
+var BURST_TIME = 3e4;
+var IN_A_GAME = 40;
+
 // ../src/dashboard.js
 var DAY7 = 864e5;
 var IST2 = 5.5 * 36e5;
@@ -8438,7 +8459,6 @@ async function onlineList(env, user) {
     WHERE (o.white_id = ? OR o.black_id = ? OR o.creator_id = ?) AND (o.status = 'active' OR (o.status = 'waiting' AND o.created_at > ?)) ORDER BY o.status = 'active' DESC, o.updated_at DESC LIMIT 20`).bind(user.id, user.id, user.id, now() - 7 * DAY8).all();
   return json({ games: results.map((g) => ({ id: g.id, status: g.status, variant: g.variant, base: g.base_ms, inc: g.inc_ms, white: g.white, black: g.black, you: g.white_id === user.id ? "white" : "black" })) });
 }
-var CHAT_PRESETS = ["Hi! \u{1F44B}", "Good luck! \u{1F340}", "Have fun! \u{1F604}", "Nice move! \u{1F44F}", "Oops! \u{1F605}", "Hmm\u2026 \u{1F914}", "Wow! \u{1F62E}", "Well played! \u{1F44D}", "Good game! \u{1F91D}", "Thanks! \u{1F64F}", "Rematch? \u{1F501}", "Bye! \u{1F44B}"];
 var chatReady = false;
 async function ensureChat(env) {
   if (chatReady) return;
@@ -8453,12 +8473,13 @@ async function ensureChat(env) {
 async function onlineChat(env, g, user, you, b) {
   await ensureChat(env);
   const m = parseInt(b.m, 10);
-  if (!(m >= 0 && m < CHAT_PRESETS.length)) return err("Unknown message.");
+  if (!(m >= 0 && m < REACTIONS)) return err("Unknown message.");
   if (g.status === "waiting") return err("The game hasn\u2019t started yet.", 409);
   const t = now();
-  const last = await env.DB.prepare("SELECT COUNT(*) AS n, MAX(t) AS last FROM online_chat WHERE game_id = ? AND user_id = ?").bind(g.id, user.id).first();
-  if (last.n >= 40) return err("That\u2019s enough messages for one game.", 429);
-  if (last.last && t - last.last < 1500) return err("Slow down a little!", 429);
+  const sent = await env.DB.prepare("SELECT COUNT(*) AS n, MAX(t) AS last, TOTAL(t > ?) AS lately FROM online_chat WHERE game_id = ? AND user_id = ?").bind(t - BURST_TIME, g.id, user.id).first();
+  if (sent.n >= IN_A_GAME) return err("That\u2019s enough messages for one game.", 429);
+  if (sent.lately >= BURST) return err("That\u2019s a lot of messages. Wait a little before the next one.", 429);
+  if (sent.last && t - sent.last < PAUSE) return err("Slow down a little!", 429);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO online_chat (game_id, user_id, msg, t) VALUES (?, ?, ?, ?)").bind(g.id, user.id, m, t),
     env.DB.prepare("UPDATE online_games SET chat_n = chat_n + 1 WHERE id = ?").bind(g.id)
