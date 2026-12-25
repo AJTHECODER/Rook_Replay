@@ -15,7 +15,7 @@ const withNav = (html, name) => NO_NAV.includes(name) ? html : html.replace(/<bo
 // The colours and letters of the whole site (src/look.css), after each page's own styles.
 const LOOK = `<style>\n${readFileSync('../src/look.css', 'utf8')}</style>\n`;
 const withLook = html => html.replace('</head>', () => LOOK + '</head>');
-// The two pictures, School and Just play, on the home page of visitors and of players.
+// The three pictures, School, Just play and Other, on the home page of visitors and of players.
 const withChoices = html => withMusic(html.replace('<!--CHOICES-->', choices));
 const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </head>'); return html.replace('</head>', () => PWA_HEAD + '</head>'); };
 
@@ -25,6 +25,7 @@ const withPwa = html => { if (!html.includes('</head>')) throw new Error('no </h
 const SEO = {
   'learning.html': ['/learning', 'Learn chess: lessons, practice, openings and endgames · CheckBlitz', 'Everything on CheckBlitz that teaches you chess: a step-by-step school, lessons, puzzles by theme, openings, endgames and an analysis board. Free to start.'],
   'playing.html': ['/playing', 'Play chess: bots, friends and puzzle games · CheckBlitz', 'Every way to play on CheckBlitz: bots at every level, friends online, tournaments, Chess960, bughouse, Puzzle Sprint and more. Free to start.'],
+  'other.html': ['/other', 'Stats, leaderboards and chess tools · CheckBlitz', 'Your chess stats and settings, the CheckBlitz leaderboards and season leagues, a video and GIF maker for your games, and a chess clock.'],
   'puzzles.html': ['/puzzles', 'Chess puzzles · CheckBlitz', 'Free chess puzzles rated to your level: forks, pins, skewers, mates and more, plus Puzzle Sprint. No account needed.'],
   'lessons.html': ['/lessons', 'Chess lessons · CheckBlitz', 'Free interactive chess lessons: checkmate patterns, tactics like forks and pins, zugzwang, zwischenzug and more. Learn by playing the moves.'],
   'school.html': ['/school', 'Chess school: learn chess step by step · CheckBlitz', 'Learn chess on your own: short lessons, exercises that explain why a move is good, a daily grade and a report card. Free to start, no account needed.'],

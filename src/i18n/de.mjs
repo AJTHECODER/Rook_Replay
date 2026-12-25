@@ -3,6 +3,7 @@ export default {
   // Notes not shown in English
   '(note on the School list)': 'Die Seiten in dieser Liste öffnen sich noch auf Englisch.',
   '(note on the Just play list)': '„Gegen einen Bot spielen“ gibt es auf Deutsch. Die anderen Seiten öffnen sich noch auf Englisch.',
+  '(note on the Other list)': 'Die Seiten in dieser Liste öffnen sich noch auf Englisch.',
   '(note on parts that are still English)': 'Dieser Teil ist noch auf Englisch.',
 
   // Opening screen
@@ -14,6 +15,9 @@ export default {
   'Just play': 'Einfach spielen',
   'Games against bots and friends, and puzzles for fun.': 'Partien gegen Bots und Freunde, dazu Aufgaben zum Spaß.',
   'Start playing': 'Losspielen',
+  'Other': 'Mehr',
+  'Your stats, settings, leaderboards and the GIF maker.': 'Deine Statistik, Einstellungen, Bestenlisten und der GIF-Maker.',
+  'Take a look': 'Ansehen',
   'Music': 'Musik',
   'Quieter': 'Leiser',
   'Louder': 'Lauter',
@@ -126,7 +130,6 @@ export default {
   'Famous games': 'Berühmte Partien',
   'Guess the move': 'Rate den Zug',
   'Database': 'Datenbank',
-  'Weekly report': 'Wochenbericht',
 
   // Just play list
   'Play chess: bots, friends and puzzle games · CheckBlitz': 'Schach spielen: Bots, Freunde und Aufgabenspiele · CheckBlitz',
@@ -147,18 +150,25 @@ export default {
   'Friend tournaments': 'Turniere mit Freunden',
   'Two players, one device': 'Zwei Spieler, ein Gerät',
   'Holiday tournament': 'Feiertagsturnier',
-  'Chess clock': 'Schachuhr',
   'Rated puzzles': 'Gewertete Aufgaben',
   'Puzzle Sprint': 'Aufgaben-Sprint',
   'Puzzle Survival': 'Aufgaben-Survival',
   'Puzzle battle': 'Aufgaben-Duell',
   'Daily puzzle': 'Tägliche Aufgabe',
-  'Make a puzzle': 'Aufgabe erstellen',
+
+  // Other list
+  'Stats, leaderboards and chess tools · CheckBlitz': 'Statistik, Bestenlisten und Schach-Werkzeuge · CheckBlitz',
+  'Your stats, the winners and handy tools.': 'Deine Statistik, die Sieger und praktische Werkzeuge.',
+  'Your account': 'Dein Konto',
+  'Tools': 'Werkzeuge',
+  'Weekly report': 'Wochenbericht',
   'Winners': 'Sieger',
   'Leaderboards': 'Bestenlisten',
   'Season leagues': 'Saison-Ligen',
   'Game of the week': 'Partie der Woche',
   'GIF maker': 'GIF-Maker',
+  'Make a puzzle': 'Aufgabe erstellen',
+  'Chess clock': 'Schachuhr',
 
   // Log in and sign up
   'CheckBlitz · Log in': 'CheckBlitz · Anmelden',

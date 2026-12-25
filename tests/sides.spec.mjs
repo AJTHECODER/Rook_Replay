@@ -1,4 +1,4 @@
-// School and Just play: the choice on the home page, what each side holds, and moving between them.
+// School, Just play and Other: the choice on the home page, what each side holds, and moving between them.
 import { test, expect, newAccount, asGuest } from './helpers.mjs';
 import { SIDES } from '../tools/sides.mjs';
 
@@ -7,7 +7,7 @@ const items = id => SIDES[id].groups.flatMap(g => g[1]);
 
 for (const who of ['visitor', 'player']) test(`a ${who} picks a side on the home page`, async ({ page }) => {
   if (who === 'player') await newAccount(page);
-  for (const [button, path, name] of [['Go to school', '/learning', 'School'], ['Start playing', '/playing', 'Just play']]) {
+  for (const [button, path, name] of [['Go to school', '/learning', 'School'], ['Start playing', '/playing', 'Just play'], ['Take a look', '/other', 'Other']]) {
     await page.context().clearCookies({ name: 'cb_guest' });
     await page.goto('/');
     await page.getByRole('link', { name: button }).click();
@@ -23,16 +23,16 @@ test('each side shows only its own pages, and nothing twice', async ({ page }) =
     expect(await page.locator('main a').evaluateAll(l => l.map(a => a.getAttribute('href')))).toEqual(items(id).map(i => i[0]));
     expect(await side(page)).toBe(id);
   }
-  const all = [...items('school'), ...items('play')].map(i => i[0]);
+  const all = Object.keys(SIDES).flatMap(items).map(i => i[0]);
   expect(new Set(all).size).toBe(all.length);
 });
 
-for (const [w, h] of [[1366, 650], [1280, 720], [820, 1100], [390, 700], [360, 640]]) test(`the two choices fit a ${w} x ${h} screen without scrolling`, async ({ page }) => {
+for (const [w, h] of [[1366, 650], [1280, 720], [844, 390], [820, 1100], [390, 700], [360, 640]]) test(`the three choices fit a ${w} x ${h} screen without scrolling`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: h });
   for (const who of ['visitor', 'guest']) {
     if (who === 'guest') await asGuest(page);
     await page.goto('/');
-    await expect(page.locator('.choice')).toHaveCount(2);
+    await expect(page.locator('.choice')).toHaveCount(3);
     expect(await page.evaluate(() => document.querySelector('.choose').getBoundingClientRect().bottom), who).toBeLessThanOrEqual(h + 1);
   }
 });
@@ -40,7 +40,7 @@ for (const [w, h] of [[1366, 650], [1280, 720], [820, 1100], [390, 700], [360, 6
 test('every page in the lists opens, on the right side', async ({ page }) => {
   test.slow();
   await newAccount(page);
-  for (const id of ['school', 'play']) for (const [href] of items(id)) {
+  for (const id of Object.keys(SIDES)) for (const [href] of items(id)) {
     if (href === '/clock') continue; // full screen, without the menu
     const res = await page.goto(href);
     expect(res.status(), href).toBe(200);
@@ -50,12 +50,12 @@ test('every page in the lists opens, on the right side', async ({ page }) => {
   }
 });
 
-test('pages on neither side keep the side you were on', async ({ page }) => {
+test('pages on no side keep the side you were on', async ({ page }) => {
   await newAccount(page);
   for (const [path, id] of [['/lessons', 'school'], ['/ladder', 'play']]) {
     await page.goto(path);
     await page.waitForLoadState('networkidle');
-    await page.goto('/stats');
+    await page.goto('/friends');
     expect(await side(page)).toBe(id);
     await page.waitForLoadState('networkidle');
   }
@@ -69,11 +69,25 @@ test('the switch goes to the other side', async ({ page }) => {
   await expect(page).toHaveURL('/playing');
 });
 
-for (const path of ['/', '/learning', '/playing']) test(`${path} fits a small phone`, async ({ page }) => {
+for (const path of ['/', '/learning', '/playing', '/other']) test(`${path} fits a small phone`, async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await asGuest(page);
   await page.goto(path);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+for (const w of [360, 430, 620, 780, 1000]) test(`the three sides and the account fit the menu bar at ${w} px`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: 700 });
+  await newAccount(page);
+  for (const lang of ['en', 'de', 'ta']) {
+    await page.goto('/other?lang=' + lang);
+    await expect(page.locator('#cb-nav .nv-switch a')).toHaveCount(3);
+    await expect(page.locator('#ub-name')).not.toBeEmpty();
+    await page.evaluate(() => document.fonts.ready);
+    const [wide, gap] = await page.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(); return [document.documentElement.scrollWidth, r('.nv-right').left - r('.nv-switch').right]; });
+    expect(wide, lang).toBeLessThanOrEqual(w);
+    expect(gap, lang).toBeGreaterThanOrEqual(0);
+  }
 });
 
 test('old links to the board still open it', async ({ page }) => {
@@ -83,11 +97,11 @@ test('old links to the board still open it', async ({ page }) => {
   await expect(page.locator('#board')).toBeVisible();
 });
 
-test('the old map with five islands leads to the two', async ({ page }) => {
+test('the old map with five islands leads to the three choices', async ({ page }) => {
   await asGuest(page);
   await page.goto('/islands');
   await expect(page).toHaveURL('/');
-  await expect(page.locator('.choice')).toHaveCount(2);
+  await expect(page.locator('.choice')).toHaveCount(3);
 });
 
 test('a game that is not finished is one tap away, and stays after a reload', async ({ page }) => {
