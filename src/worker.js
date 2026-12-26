@@ -1,6 +1,7 @@
 import { Chess, normalizeMove } from 'chessops/chess';
 import { REPORT_THEMES } from './tactic-names.js';
 import { LOOK_AT } from './lost-games.js';
+import { trialNotice } from './trial-notices.js';
 import { parseFen, makeFen } from 'chessops/fen';
 import { parseUci, makeUci } from 'chessops/util';
 import { parseSan, makeSan } from 'chessops/san';
@@ -2331,7 +2332,7 @@ async function putRepertoire(request, env, user) {
   let had = null; try { had = old ? JSON.parse(old.data) : null; } catch (e) {}
   const over = side => lines(data, side) > Math.max(FREE_REPERTOIRE_LINES, lines(had, side));
   if ((over('white') || over('black')) && !(await planOf(env, user)).pro)
-    return json({ error: `Free accounts can save ${FREE_REPERTOIRE_LINES} lines for each colour. Get Pro for unlimited lines.`, limit: true, kind: 'repertoire' }, 402);
+    return json({ error: `Free accounts can save ${FREE_REPERTOIRE_LINES} lines for each colour. With Pro you can save as many as you like.`, limit: true, kind: 'repertoire' }, 402);
   const updated = Math.max(now(), old ? old.updated_at + 1 : 0);
   const r = await env.DB.prepare('INSERT INTO repertoire (user_id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at WHERE ?4 IS NULL OR updated_at = ?4')
     .bind(user.id, JSON.stringify(data), updated, Number.isInteger(base) ? base : null).run();
@@ -4773,7 +4774,7 @@ async function handleApi(request, env, path, ctx) {
   if (path === '/api/push/unsubscribe' && method === 'POST') return pushUnsubscribe(request, env);
   if (path === '/api/push/state' && method === 'POST') return pushState(request, env, user);
   if (path === '/api/push/turns-off' && method === 'POST') return turnAlertsOff(request, env);
-  if (path === '/api/me' && method === 'GET') return user ? json({ user: { ...user, ...(await planOf(env, user)), recovery: await hasRecovery(env, user.id), friendRequests: await requestCount(env, user.id).catch(() => 0), friendNews: await friendNews(env, user.id).catch(() => null), notice: await nextNotice(env, user.id).catch(() => null) } }) : err('Not logged in.', 401);
+  if (path === '/api/me' && method === 'GET') return user ? json({ user: { ...user, ...(await planOf(env, user)), recovery: await hasRecovery(env, user.id), friendRequests: await requestCount(env, user.id).catch(() => 0), friendNews: await friendNews(env, user.id).catch(() => null), notice: await nextNotice(env, user, request.cf && request.cf.timezone).catch(() => null) } }) : err('Not logged in.', 401);
   const ol = path.match(/^\/api\/online\/([A-Za-z0-9_-]{6,20})(?:\/(join|move|resign|draw|rematch|chat|saved|cancel|watch|away))?$/);
   // Only a press on the site acts on a game. A link somebody sends, opened in the address bar, must not resign it or take a seat.
   if (ol && ol[2] && !['saved', 'away'].includes(ol[2]) && method !== 'POST') return err('Not found.', 404);
@@ -5500,9 +5501,13 @@ async function ensureNotices(env) {
   ]);
   noticesReady = true;
 }
-async function nextNotice(env, userId) {
+async function nextNotice(env, user, zone) {
   await ensureNotices(env);
-  return env.DB.prepare('SELECT id, kind, title, body FROM notices WHERE user_id = ? AND seen_at IS NULL ORDER BY id LIMIT 1').bind(userId).first();
+  if (user.role !== 'admin') { // admins always have Pro
+    try { await ensurePlanTables(env); await ensureReviewed(env); await trialNotice(env, user.id, now(), zone || 'Asia/Kolkata', FREE_LIMITS); }
+    catch (e) { await logError(env, 'server', 'trial notice', e && e.message, e && e.stack); }
+  }
+  return env.DB.prepare('SELECT id, kind, title, body FROM notices WHERE user_id = ? AND seen_at IS NULL ORDER BY id LIMIT 1').bind(user.id).first();
 }
 async function noticeSeen(request, env, user) {
   await ensureNotices(env);

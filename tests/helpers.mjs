@@ -54,9 +54,9 @@ async function watch(context, baseURL, problems) {
 // ------------------------------------------------------------ accounts
 let count = 0;
 // Makes a new account and logs the page's browser window in to it. Returns the username.
-// free: without the week of Pro that new accounts get.
-export async function newAccount(page, { admin = false, free = false } = {}) {
-  const name = () => `${free ? 'free' : 't'}${Date.now().toString(36)}${process.pid.toString(36)}${count++}`.slice(0, 20);
+// free: without the week of Pro that new accounts get. week: with the messages about that week (the others don't get them, see seed.sql).
+export async function newAccount(page, { admin = false, free = false, week = false } = {}) {
+  const name = () => `${free ? 'free' : week ? 'week' : 't'}${Date.now().toString(36)}${process.pid.toString(36)}${count++}`.slice(0, 20);
   let username = name();
   while (nameProblem(username)) { await new Promise(ok => setTimeout(ok, 40)); username = name(); } // letters by chance can spell a rude word
   const { user } = await post(page, '/api/signup', { username, password: PASSWORD, code: admin ? 'TESTADMN' : 'TESTPLAY' });

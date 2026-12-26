@@ -136,7 +136,7 @@ V.placed = () => {
   ${c < LANDS - 1 ? '<p class="small muted mt" style="margin-bottom:0">Too easy? You can jump to a higher land any time by passing its test.</p>' : ''}`);
 };
 const DO = { Lesson: ['Start the lesson', 'Read a little, then try it on the board.'], Homework: ['Do the homework', 'Exercises that explain why each move is good.'], Game: ['Play', 'Win a game against the bot to finish this stop.'], Test: ['Take the test', `${TEST_SIZE} puzzles, one try each. Get ${TEST_NEED} right.`] };
-const LOCKED = { signup: ['Make a free account to go on', 'This stop needs a free account, so your progress is safe.'], pro: ['See what Pro opens', 'This stop is part of Pro.'] };
+const LOCKED = { signup: ['Make a free account to go on', 'This stop needs a free account, so your progress is safe.'], pro: ['See what Pro gives', 'This stop is part of Pro.'] };
 V.home = () => {
   const c = S.cur, k = COURSE[c], all = steps(c), n = nextStep(c), T = todayMarks(), done = T[0] + T[1], days = lastDays(S), lock = n && n.lock, w = S.warm && S.warm.day === today() ? S.warm : null;
   const count = k.topics.length + 2;
@@ -168,7 +168,7 @@ V.lands = () => `${head('home', 'Map', 'All lands')}<p>A locked land opens when 
     <p class="mt" style="margin-bottom:8px">${k.about}</p><p class="small muted" style="margin-bottom:${lock ? 0 : 12}px">${k.topics.map(t => t.name).join(' · ')}</p>${lock ? '' : bar(all.filter(s => s.done).length, all.length)}`, lock ? BIG_LOCK : '');
   }).join('')}</div>`;
 const twoLines = list => `<div class="mt">${list.map(([a, b]) => `<div class="item"><span class="t"><b>${a}</b><br><span class="muted">${b}</span></span></div>`).join('')}</div>`;
-V.pro = () => who.pro ? V.home() : landCard(2, `<h1>This part is in CheckBlitz Pro</h1>${twoLines([['Free for everyone', 'The level test, all of Beginner, the first half of Improver, the tests and your report card.'], ['With Pro', 'The second half of Improver and all of Advanced.']])}<div class="row mt"><a class="btn primary" href="/pro">See CheckBlitz Pro</a><button data-go="home">Back to the map</button></div>`, BIG_PAX);
+V.pro = () => who.pro ? V.home() : landCard(2, `<h1>This part is in CheckBlitz Pro</h1>${twoLines([['Free for everyone', 'The level test, all of Beginner, the first half of Improver, the tests and your report card.'], ['With Pro', 'The second half of Improver and all of Advanced.']])}<div class="row mt"><a class="btn primary" href="/pro">See what Pro gives</a><button data-go="home">Back to the map</button></div>`, BIG_PAX);
 V.signup = () => landCard(S.cur, `<h1>Go on with a free account</h1><p class="mt">Your progress moves with you, and you can go on from any phone or computer.</p>${twoLines([['Free', 'All of Beginner, the first half of Improver, the tests and your report card.']])}<div class="row mt"><a class="btn primary" href="${signUp}">Sign up free</a><a class="btn" href="${logIn}">Log in</a><button class="link" data-go="home">Back to the map</button></div>`, BIG_PAX);
 const locked = c => landCard(c, `<h1>${SCENES[c].name} is locked</h1><p>Pass its test to open it: ${TEST_SIZE} puzzles, ${TEST_NEED} right. You don’t have to finish the land before it.</p><div class="row"><button class="primary" data-go="${testLock(who) || 'test-' + c}">Take the test</button><button data-go="lands">All lands</button></div>`, BIG_LOCK);
 // Shows `page` only when that topic is open to this player.

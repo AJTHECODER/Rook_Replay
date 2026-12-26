@@ -99,7 +99,7 @@ function left(ms) { const d = Math.floor(ms / 86400000), h = Math.floor(ms / 360
       ? `<table><thead><tr><th>#</th><th>Player</th><th>Moves</th></tr></thead><tbody>${c.leaderboard.map(r => `<tr class="${r.me ? 'me' : ''}"><td>${r.rank}</td><td><a href="/profile?u=${encodeURIComponent(r.username)}">${esc(r.username)}</a></td><td><b>${r.moves}</b></td></tr>`).join('')}</tbody></table>`
       : '<p class="muted" style="margin:0">Nobody has beaten the bot yet this week. Be the first!</p>';
   } else {
-    $('board').innerHTML = `<div class="lock"><b>⭐ The full leaderboard is for Pro.</b><br>${c.mine ? `You’re <b>#${c.mine.rank}</b> of ${c.players} this week.` : `${c.players} player${c.players === 1 ? ' has' : 's have'} a score this week.`} See everyone’s scores with Pro.<br><a class="go gold" style="margin-top:10px" href="/pro">⭐ Get Pro</a></div>`;
+    $('board').innerHTML = `<div class="lock"><b>⭐ The full leaderboard is part of Pro.</b><br>${c.mine ? `You’re <b>#${c.mine.rank}</b> of ${c.players} this week.` : `${c.players} player${c.players === 1 ? ' has' : 's have'} a score this week.`}<br><a class="go gold" style="margin-top:10px" href="/pro">See what Pro gives</a></div>`;
   }
 })();
 </script>

@@ -65,7 +65,7 @@ function list() {
   if (missing) main.querySelector('.top').insertAdjacentHTML('beforeend', '<p class="muted" role="status">We couldn’t load what you have learned. Nothing is lost: open the page again in a moment.</p>');
   Board($('peek')).set(after(opening(s)), side === 'black');
 }
-const go = s => `<div class="row">${open(s) ? `<button class="primary" data-go="${s.id}">${known(s) ? 'Study it again' : count(s) ? 'Go on' : 'Study this opening'}</button>` : '<a class="btn primary" href="/pro">See what Pro opens</a><span class="muted">This opening is part of Pro.</span>'}</div>`;
+const go = s => `<div class="row">${open(s) ? `<button class="primary" data-go="${s.id}">${known(s) ? 'Study it again' : count(s) ? 'Go on' : 'Study this opening'}</button>` : me.guest ? '<a class="btn primary" href="/login?signup=1&amp;next=/opening-study">Sign up free</a><span class="muted">This opening is part of Pro. New accounts get Pro free for 7 days.</span>' : '<a class="btn primary" href="/pro">See what Pro gives</a><span class="muted">This opening is part of Pro.</span>'}</div>`;
 
 // ---------------------------------------------------------------- one opening
 let S, bd, pos, turn = 0; // turn: anything that starts drops whatever was still about to happen on the board

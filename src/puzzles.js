@@ -4,7 +4,7 @@ import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare, squareFile, squareRank, opposite } from 'chessops/util';
 import { pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
-import { useQuota, limitHtml, proLockHtml } from './plan.js';
+import { useQuota, limitHtml, limitPopup, proLockHtml, resetTime } from './plan.js';
 import { CARDS_A_DAY, cardQuestion, comesBack, inDays } from './mistake-cards.js';
 import { setupReminder } from './remind.js';
 import { addWaiting, ask, dropWaiting, oneTab, rememberMe, rememberedMe, waiting, withAge } from './waiting.js';
@@ -172,7 +172,7 @@ async function pickPuzzle(target, opts = {}) {
 async function gate(kind, ref, look) {
   const m = mode, q = await useQuota(kind, ref, look);
   if (q.ok) return true;
-  if (mode === m) showLimit(limitHtml(kind, q), q.signup);
+  if (mode === m) atLimit(kind, q);
   return false;
 }
 // A rated puzzle counts from the first move or hint, not when it is only opened. Resolves to false if it is one too many.
@@ -182,7 +182,7 @@ function countPuzzle() {
   pz.counted = (async () => {
     for (const [kind, ref] of [pz.tactic && ['weak', pz.tactic], ['puzzle', pz.id]].filter(Boolean)) {
       const q = await useQuota(kind, ref);
-      if (!q.ok) { if (P === pz) showLimit(limitHtml(kind, q)); return false; }
+      if (!q.ok) { if (P === pz) atLimit(kind, q); return false; }
       if (kind === 'weak') try { localStorage.setItem('cb-theme-today', JSON.stringify({ day: todayKey(), theme: ref })); } catch (e) {}
     }
     return true;
@@ -214,11 +214,19 @@ function noPuzzle() {
   setStatus('bad', 'The puzzle could not be loaded. Check your internet and try again.');
   $('b-next').hidden = false; $('b-next').textContent = 'Try again';
 }
+// The pop-up is for a player who asks for more. When the page itself has just opened, a message in the page is enough.
+let acted = false;
+for (const type of ['pointerdown', 'keydown', 'click']) addEventListener(type, () => { acted = true; }, { capture: true, once: true });
+function atLimit(kind, q) {
+  showLimit(acted ? '' : limitHtml(kind, q), q.signup);
+  if (acted) limitPopup(kind, q);
+}
 function showLimit(html, signup) {
   P = null; render();
-  setStatus('neutral', signup ? 'You need a free account for this.' : 'Daily limit reached.');
+  setStatus('neutral', signup ? 'You need a free account for this.' : `Daily limit reached. It resets at ${resetTime()}.`);
   $('limit-box').innerHTML = html;
   $('b-next').hidden = true;
+  if (!html) return;
   const b = $('limit-box').getBoundingClientRect(); if (b.top < 60 || b.bottom > innerHeight) $('limit-box').scrollIntoView({ block: 'center' }); // on a phone the button is far from it
 }
 function startPuzzle(pz, kind) {
@@ -404,11 +412,11 @@ let mkLocked = false; // Free plan: your mistakes as puzzles is a Pro feature
 let mkFailed = false; // the server gave no answer
 let mkMore = false; // today's cards are done, and there are others for a player who wants them
 async function mistakeNext() {
-  if (guest) { showLimit(limitHtml('mistakes', { signup: true }), true); return; }
+  if (guest) { showLimit(proLockHtml('Seeing your mistakes again as puzzles', 'New accounts get Pro free for 7 days, and every account saves the mistakes from your games.', true), true); return; }
   const n = ++asked;
   if (!mkQueue.length) await loadMistakes(mkMore);
   if (n !== asked) return;
-  if (mkLocked) { showLimit(proLockHtml('Your mistakes as puzzles', 'The mistakes you made in your games come back as puzzles after a day, a week and a month, until you get them right. Your mistakes are still being saved, so they’ll be waiting for you.')); setStatus('neutral', 'A Pro feature.'); return; }
+  if (mkLocked) { showLimit(proLockHtml('Seeing your mistakes again as puzzles', 'The mistakes you made in your games come back as puzzles after a day, a week and a month, until you get them right. Your mistakes are still being saved, so they’ll be waiting for you.')); setStatus('neutral', 'Part of Pro.'); return; }
   const it = mkQueue.shift();
   if (!it && mkFailed) { P = null; render(); setStatus('bad', 'Your mistakes could not be loaded. Check your internet and try again.'); $('b-next').hidden = false; $('b-next').textContent = 'Try again'; return; }
   mkMore = !it && !!(mkCounts && mkCounts.due);
