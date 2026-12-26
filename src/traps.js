@@ -78,6 +78,10 @@ function frame() {
   if (window.innerWidth <= 760) $('board').scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0);
 }
 
+// On a phone the button to go on can be below the screen: it comes into view with the text.
+const inView = () => { if (window.innerWidth <= 760) $('btns').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+const toBoard = () => { if (window.innerWidth <= 760 && $('board').getBoundingClientRect().top < 54) $('board').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+
 // Learning: page 0 is the idea, then one page for each step, then what to do when it doesn't work.
 let at = 0;
 const lastPage = () => T.steps.length + 1;
@@ -87,13 +91,13 @@ const written = (from, to) => { // the moves of a page, as people write them
   return out.trim();
 };
 function learn(page) {
-  turn++; at = page; game = null; bd.S.live = false; who(pax(), 'Professor Pax');
+  turn++; at = page; game = null; toBoard(); bd.S.live = false; who(pax(), 'Professor Pax');
   $('dots').innerHTML = Array.from({ length: lastPage() }, (_, i) => `<i class="${i < page ? 'ok' : ''}"></i>`).join('');
   const all = uci(T.moves), n = T.steps.length;
   if (!page) {
     set([]); status(`${T.opening}. You play ${T.side === 'white' ? 'White' : 'Black'}.`);
     say(T.idea, T.risky ? 'This opening is risky. A player who knows the trap gets the better game, so keep it for quick games with friends.' : 'This opening is safe. If the trap doesn’t work, your game is still fine.');
-    buttons([['next', 'Show me', 1]]); return;
+    buttons([['next', 'Show me', 1]]); inView(); return;
   }
   const other = page > n, from = other ? T.mistake : page > 1 ? T.steps[page - 2][0] : 0, moves = other ? uci(T.dodge) : all.slice(from, T.steps[page - 1][0]);
   set(all.slice(0, from)); $('say').innerHTML = ''; status(other ? 'What if they don’t fall for it?' : written(from, T.steps[page - 1][0]));
@@ -101,6 +105,7 @@ function learn(page) {
   const end = () => {
     if (other) say(T.dodgeText, `The moves: ${written(T.mistake, 'dodge')}`);
     else say(T.steps[page - 1][1] + (page === n ? ' ' + T.won : ''), T.fell && from === T.mistake ? `In real games, ${T.fell}% of players make this mistake here.` : '');
+    inView();
   };
   moves.forEach((u, i) => later(() => { play(u); if (i === moves.length - 1) end(); }, 250 + i * 650));
 }

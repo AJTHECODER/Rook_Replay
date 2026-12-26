@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test as base, expect } from '@playwright/test';
+import { nameProblem } from '../src/text-check.js';
 
 // Every page in every test is watched: a script error, a missing file or a server error fails the test,
 // and nothing outside the private copy of the site can be reached.
@@ -55,7 +56,9 @@ let count = 0;
 // Makes a new account and logs the page's browser window in to it. Returns the username.
 // free: without the week of Pro that new accounts get.
 export async function newAccount(page, { admin = false, free = false } = {}) {
-  const username = `${free ? 'free' : 't'}${Date.now().toString(36)}${process.pid.toString(36)}${count++}`.slice(0, 20);
+  const name = () => `${free ? 'free' : 't'}${Date.now().toString(36)}${process.pid.toString(36)}${count++}`.slice(0, 20);
+  let username = name();
+  while (nameProblem(username)) { await new Promise(ok => setTimeout(ok, 40)); username = name(); } // letters by chance can spell a rude word
   const { user } = await post(page, '/api/signup', { username, password: PASSWORD, code: admin ? 'TESTADMN' : 'TESTPLAY' });
   // As the log-in page does: from here on this browser holds this player's progress (src/pwa-head.html).
   if (page.url().startsWith('http')) await page.evaluate(id => window.cbPlayer && window.cbPlayer(id), user.id);

@@ -27,16 +27,18 @@ async function api(parts) {
 }
 // What the browser has and the server doesn't (a visitor who made an account, or a time without internet) is sent the next
 // time the page opens.
+let missing = false; // the server didn't say what this player knows
 async function start() {
   done = new Set(localDone());
   try {
     let j = await api();
     if (!j) return;
     const more = [...done].filter(p => !j.done.includes(p) && studyOpen(studyOfPart(p), j.pro));
-    if (more.length) j = await api(more) || j;
-    me = { guest: false, pro: j.pro }; done = new Set(j.done);
+    me = { guest: false, pro: j.pro }; done = new Set([...j.done, ...more]);
+    if (more.length) { try { j = await api(more); } catch (e) { j = null; } if (!j) return; } // not sent: it stays in the browser for the next time
+    done = new Set(j.done);
     try { localStorage.removeItem(LOCAL); } catch (e) {}
-  } catch (e) { const p = lastPlan(); if (p) me = { guest: false, pro: p.pro }; } // no answer: go on with what the browser knows
+  } catch (e) { const p = lastPlan(); if (p) { me = { guest: false, pro: p.pro }; missing = true; } } // no answer: go on with what the browser knows
 }
 let saving = 0;
 function learned(...parts) {
@@ -60,6 +62,7 @@ function list() {
     <div class="sides" role="group" aria-label="Your colour">${[['white', 'With White'], ['black', 'With Black']].map(([c, name]) => `<button data-side="${c}" class="${c === side ? 'on' : ''}" aria-pressed="${c === side}">${name}</button>`).join('')}</div></div>
     <section class="panel next"><div id="peek" aria-hidden="true"></div><div><h2>${esc(s.name)}</h2><p class="first">${esc(written(opening(s), 0))}</p><p>${esc(s.idea)}</p>${phone() ? '' : go(s)}</div>${phone() ? go(s) : ''}</section>
     <section class="panel list"><h3 class="group">Openings that start with 1.e4 e5</h3>${all.slice(0, FREE_PER_SIDE).map(row).join('')}<h3 class="group">Other openings</h3>${all.slice(FREE_PER_SIDE).map((x, i) => row(x, i + FREE_PER_SIDE)).join('')}</section>`;
+  if (missing) main.querySelector('.top').insertAdjacentHTML('beforeend', '<p class="muted" role="status">We couldn’t load what you have learned. Nothing is lost: open the page again in a moment.</p>');
   Board($('peek')).set(after(opening(s)), side === 'black');
 }
 const go = s => `<div class="row">${open(s) ? `<button class="primary" data-go="${s.id}">${known(s) ? 'Study it again' : count(s) ? 'Go on' : 'Study this opening'}</button>` : '<a class="btn primary" href="/pro">See what Pro opens</a><span class="muted">This opening is part of Pro.</span>'}</div>`;
@@ -100,15 +103,19 @@ function overview() {
   buttons([n >= 0 ? ['learn', n ? 'Learn the next line' : 'Start with the main line', 1] : !known(S) && ['memory', 'Play it from memory', 1], known(S) && ['bot', 'Play it against a bot', 1]]);
 }
 
+// On a phone the button to go on can be below the screen: it comes into view with the text.
+const inView = () => { if (phone()) $('btns').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+const toBoard = () => { if (phone() && $('board').getBoundingClientRect().top < 54) $('board').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+
 // Learning a line: one page for each step, and at the end what to do next in the game.
 const line = () => S.lines[L];
 function learn(page) {
-  turn++; game = null; inside = true; bd.S.live = false; bd.S.wrong = null; at = page;
+  turn++; game = null; inside = true; bd.S.live = false; bd.S.wrong = null; at = page; toBoard();
   const l = line(), all = uci(l.moves), n = l.steps.length, from = page ? l.steps[page - 1][0] : l.from, to = l.steps[page][0];
   title(l.name, '← Plan and lines'); dots(page + 1, n); $('say').innerHTML = '';
   set(all.slice(0, from)); status(written(all.slice(0, to), from));
   buttons([page && ['prev', 'Back'], page === n - 1 ? ['try', 'Now you play it', 1] : ['next', 'Next', 1]]);
-  const moves = all.slice(from, to), end = () => { say(l.steps[page][1]); if (page === n - 1) ending(l); };
+  const moves = all.slice(from, to), end = () => { say(l.steps[page][1]); if (page === n - 1) ending(l); inView(); };
   if (!page && l.from) say('', 'The first moves are the ones you know.');
   moves.forEach((u, i) => later(() => { play(u); if (i === moves.length - 1) end(); }, (page ? 250 : 700) + i * 650));
 }

@@ -7866,7 +7866,8 @@ async function acceptFriend(env, user, other2) {
   if (n.n >= FRIENDS_MAX) return err(`You can have up to ${FRIENDS_MAX} friends.`, 409);
   const [added] = await env.DB.batch([
     env.DB.prepare(`INSERT OR IGNORE INTO friends (a_id, b_id, since) SELECT MIN(?1, ?2), MAX(?1, ?2), ?3 ${waiting}`).bind(user.id, other2.id, now()),
-    env.DB.prepare("DELETE FROM friend_requests WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)").bind(user.id, other2.id)
+    // Only once they are friends: a request that was turned down stays turned down.
+    env.DB.prepare("DELETE FROM friend_requests WHERE ((from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)) AND EXISTS (SELECT 1 FROM friends WHERE a_id = MIN(?1, ?2) AND b_id = MAX(?1, ?2))").bind(user.id, other2.id)
   ]);
   return added.meta.changes || await relationTo(env, user.id, other2.id) === "friend" ? null : err("That request is no longer there.", 409);
 }
@@ -8795,7 +8796,7 @@ async function gamesIndex(env, request) {
   let list = "";
   for (const [k, gs] of groups) {
     list += `<h3>${htmlEsc(k)}</h3>`;
-    for (const g of gs) list += `<a href="${gamePath(g)}"><span class="y">${g.year || ""}</span><span>${htmlEsc(personName(g.white))} vs ${htmlEsc(personName(g.black))}</span><span class="r">${htmlEsc(g.result || "")}</span></a>`;
+    for (const g of gs) list += `<a href="${gamePath(g)}"${g.event ? ` data-e="${htmlEsc(g.event)}"` : ""}><span class="y">${g.year || ""}</span><span>${htmlEsc(personName(g.white))} vs ${htmlEsc(personName(g.black))}</span><span class="r">${htmlEsc(g.result || "")}</span></a>`;
   }
   const content = `<h1>Famous chess games</h1>
 <p class="sub">${results.length} games, from the oldest recorded games to this year\u2019s top events. Tap one to play through it move by move.</p>
@@ -10230,13 +10231,15 @@ async function onlineAction(request, env, user, id, action) {
   if (action === "resign") {
     if (g.status !== "active") return err("The game is not in progress.", 409);
     const early = () => (g.moves ? g.moves.split(" ").length : 0) < 2, tour = early() ? await gameTournament(env, id) : null;
-    const abort = early() && !(tour && !tour.arena);
+    const abort = early() && !(tour && !tour.arena), late = () => err("Your opponent has moved too, so the game can\u2019t be called off any more. You can still resign.", 409);
+    if (b.abort && !abort) return late();
     for (let i = 0; i < 4 && g.status === "active" && !(abort && !early()); i++) {
       if (abort) {
         if (await onlineUpdate(env, g, { status: "aborted", termination: "Aborted" })) await touchGameRoom(env, id);
       } else await onlineFinish(env, g, you === "white" ? "0-1" : "1-0", "Resignation");
       g = await onlineLoad(env, id);
     }
+    if (b.abort && g.status === "active") return late();
     return json(await onlineView(env, g, user));
   }
   if (action === "draw") {
@@ -11261,7 +11264,7 @@ async function arenaWatch(env, live, user, players) {
     all("SELECT user_id AS id FROM watch_off WHERE user_id IN (SELECT value FROM json_each(?))", ids),
     all("SELECT CASE WHEN user_id = ?1 THEN blocked_id ELSE user_id END AS id FROM blocks WHERE user_id = ?1 OR blocked_id = ?1", user.id),
     all("SELECT CASE WHEN a_id = ?1 THEN b_id ELSE a_id END AS id FROM friends WHERE a_id = ?1 OR b_id = ?1", user.id),
-    all("SELECT id FROM online_games WHERE no_watch = 1 AND id IN (SELECT value FROM json_each(?))", games2)
+    all("SELECT id FROM online_games WHERE no_watch != 0 AND id IN (SELECT value FROM json_each(?))", games2)
   ]);
   const inside = players.some((p) => p.user_id === user.id);
   return (g) => {
@@ -13406,6 +13409,7 @@ Allow: /opening-study$
 Allow: /traps$
 Allow: /mates$
 Allow: /two-minute-lesson$
+Allow: /two-players$
 Allow: /won-game$
 Allow: /story$
 Allow: /legends$
