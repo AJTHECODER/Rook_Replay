@@ -18,6 +18,7 @@ textarea { width:100%; min-height:150px; background:var(--panel2); border:1px so
 .opts { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
 label { display:block; font-size:13px; color:var(--muted); margin-bottom:3px; }
 select, input[type=number] { width:100%; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:7px 8px; font-size:14px; }
+.chk[hidden] { display:none; }
 .chk { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--text); margin:0; }
 button.go { margin-top:12px; width:100%; background:var(--go); color:var(--on-go); border:0; border-radius:6px; padding:11px; font:800 17px var(--head); cursor:pointer; }
 button.go:disabled { opacity:.6; cursor:default; }
@@ -70,6 +71,7 @@ select:disabled, .chk:has(:disabled) { opacity:.5; }
         <div><label for="from">From move</label><input id="from" type="number" min="0" value="0"></div>
         <div><label for="to">To move (0 = end)</label><input id="to" type="number" min="0" value="0"></div>
         <label class="chk"><input type="checkbox" id="flip"> Black at the bottom</label>
+        <label class="chk" id="game-name-row" hidden><input type="checkbox" id="game-name" checked> Show the name you gave this game</label>
         <label class="chk"><input type="checkbox" id="names" checked> Show player names</label>
         <label class="chk"><input type="checkbox" id="coords" checked> Show coordinates</label>
         <label class="chk"><input type="checkbox" id="last" checked> Highlight the last move</label>

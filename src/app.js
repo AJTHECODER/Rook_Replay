@@ -3557,7 +3557,7 @@ function gifHandoff(rv) {
     else if (r.sc) { const v = r.sc.value * flip / 100; txt = (v > 0 ? '+' : '') + (Math.abs(v) >= 10 ? Math.round(v) : v.toFixed(1)); }
     return { w: Math.round(w * 10) / 10, txt };
   });
-  const data = { v: 1, t: Date.now(), white: names[0], black: names[1], result, variant: rv.variant || 'standard',
+  const data = { v: 1, t: Date.now(), white: names[0], black: names[1], name: rv.name || '', result, variant: rv.variant || 'standard',
     flip: rv.player === 'black' && !rv.names, fens: rv.positions.map(p => makeFen(p.toSetup())), last: rv.history.map(h => h.uci),
     labels: rv.history.map(h => `${h.moveNumber}${h.color === 'black' ? '…' : '.'} ${h.san}`), sans: rv.history.map(h => h.san),
     cls: rv.moves.map(m => m ? m.cls : null), evals };

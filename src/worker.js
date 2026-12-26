@@ -6,6 +6,7 @@ import { parseUci, makeUci } from 'chessops/util';
 import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { cleanCoach } from './coach-avatar.js';
+import { reportReply, contactReply } from './report-replies.js';
 import { RUNGS } from './ladder-data.js';
 import LESSONS from './lesson-data.json';
 import { lessonOpenFor } from './lesson-access.js';
@@ -738,7 +739,8 @@ async function reportPlayer(request, env, user) {
   if (n.today >= REPORTS_A_DAY) return err('You’ve sent a lot of reports today. Please try again tomorrow.', 429);
   await env.DB.prepare('INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note) VALUES (?, ?, ?, ?, ?, ?)').bind(t, user.id, other.id, other.username, b.reason, note || null).run();
   const bad = b.block ? await blockPlayer(env, user, other) : null;
-  return json({ ok: true, blocked: !!b.block && !bad, relation: await relationTo(env, user.id, other.id) });
+  const blocked = !!b.block && !bad;
+  return json({ ok: true, blocked, reply: reportReply(b.reason, 'player', blocked), relation: await relationTo(env, user.id, other.id) });
 }
 async function adminReports(env) {
   await ensureRoomTables(env);
@@ -3086,7 +3088,7 @@ async function clubReport(env, r, user, b) {
   if (n.today >= REPORTS_A_DAY) return err('You’ve sent a lot of reports today. Please try again tomorrow.', 429);
   await env.DB.prepare('INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note, context) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(t, user.id, r.creator_id, r.creator, b.reason, String(b.note || '').trim().slice(0, 500) || null, JSON.stringify({ club: r.id, room: r.name, about: clubOf(r).about, creator: r.creator, lines: [] })).run();
-  return json({ ok: true, blocked: false });
+  return json({ ok: true, blocked: false, reply: reportReply(b.reason, 'club') });
 }
 async function roomReport(env, r, user, b) {
   if (r.club && b.message == null) return clubReport(env, r, user, b);
@@ -3105,8 +3107,8 @@ async function roomReport(env, r, user, b) {
   const context = JSON.stringify({ room: r.name, creator: r.creator, lines: results.reverse().map(x => ({ who: x.username || '?', text: x.text, t: x.t, it: x.id === id })) });
   await env.DB.prepare('INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note, msg_id, context) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(t, user.id, m.user_id, m.username, b.reason, String(b.note || '').trim().slice(0, 500) || null, id, context).run();
-  const no = b.block ? await blockPlayer(env, user, { id: m.user_id }) : null;
-  return json({ ok: true, blocked: !!b.block && !no });
+  const no = b.block ? await blockPlayer(env, user, { id: m.user_id }) : null, blocked = !!b.block && !no;
+  return json({ ok: true, blocked, reply: reportReply(b.reason, 'player', blocked) });
 }
 // Games of a room, its tournaments and its team battles whose clock ran out while neither player had the game open. The
 // open page asks every few seconds, so they end while people look at it.
@@ -3805,8 +3807,8 @@ async function reportShared(request, env, user, token) {
   if (n.today >= REPORTS_A_DAY) return err('You’ve sent a lot of reports today. Please try again tomorrow.', 429);
   await env.DB.prepare('INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note, context) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(t, user.id, g.user_id, g.username, b.reason, String(b.note || '').trim().slice(0, 500) || null, JSON.stringify({ share: token, title: g.name || 'Shared game' })).run();
-  const no = b.block ? await blockPlayer(env, user, { id: g.user_id }) : null;
-  return json({ ok: true, blocked: !!b.block && !no });
+  const no = b.block ? await blockPlayer(env, user, { id: g.user_id }) : null, blocked = !!b.block && !no;
+  return json({ ok: true, blocked, reply: reportReply(b.reason, 'page', blocked) });
 }
 
 // Public: a shared game, for anyone with the link.
@@ -5501,7 +5503,7 @@ async function contactPage(res, env) {
 }
 async function contactSend(request, env) {
   const b = await readJson(request);
-  if (b.website) return json({ ok: true }); // honeypot: bots fill in the hidden field
+  if (b.website) return json({ ok: true, reply: contactReply('other', null, String(b.email || '').slice(0, 120)) }); // honeypot: bots fill in the hidden field
   const message = String(b.message || '').trim();
   if (message.length < 5) return err('Please write a message.');
   if (message.length > 3000) return err('Please keep your message under 3,000 characters.');
@@ -5510,17 +5512,18 @@ async function contactSend(request, env) {
   await env.DB.prepare(CONTACT_TABLE).run();
   const ipHash = (await sha256('contact:' + networkOf(request))).slice(0, 32), t = now();
   const topic = ['help', 'payment', 'refund', 'bug', 'idea', 'other'].includes(b.topic) ? b.topic : 'other';
+  const u = await currentUser(request, env).catch(() => null);
+  const sent = () => json({ ok: true, reply: contactReply(topic, u && u.username, replyTo) });
   // The same message again is a re-send after a lost answer (its Turnstile token is used up by then): it's already here.
   const same = 'SELECT 1 FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ?', sameIs = [ipHash, t - 86400000, topic, message, replyTo || null];
-  if (await env.DB.prepare(same).bind(...sameIs).first()) return json({ ok: true });
+  if (await env.DB.prepare(same).bind(...sameIs).first()) return sent();
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM contact_messages WHERE ip_hash = ? AND t > ?').bind(ipHash, t - 86400000).first();
   if (n.n >= 5) return err('You’ve sent a lot of messages today. Please try again tomorrow.', 429);
   const spam = await turnstileProblem(request, env, b.turnstile, 'contact');
   if (spam) return spam;
-  const u = await currentUser(request, env).catch(() => null);
   await env.DB.prepare(`INSERT INTO contact_messages (t, user_id, name, reply_to, topic, message, ip_hash) SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (${same})`)
     .bind(t, u ? u.id : null, String(b.name || '').trim().slice(0, 80) || null, replyTo || null, topic, message, ipHash, ...sameIs).run();
-  return json({ ok: true });
+  return sent();
 }
 // The "done" column: 0 = open, 1 = closed without a thank-you, 2 = fixed, and the player was thanked on the site.
 // The thank-you for a fixed message. It repeats the start of what they wrote, so they know which message it is about.
