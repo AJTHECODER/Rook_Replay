@@ -56,13 +56,13 @@ test('a trip: get ready, play a bot and puzzles without internet, and all of it 
   await page.goto('/puzzles');
   await solve(page);
   await page.locator('#b-next').click();
-  await expect.poll(() => page.evaluate(() => __pz.P && !__pz.P.done)).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__pz && __pz.P && !__pz.P.done)).toBe(true);
   await solve(page);
   await expect(page.locator('#unsaved')).toContainText('your last 2 results are kept on this device');
   const solved = await page.evaluate(() => JSON.parse(localStorage.getItem('cb-puzzles-unsaved-' + localStorage.getItem('cb-owner'))).map(x => x.body.id));
   expect(new Set(solved).size).toBe(2);
   await page.reload(); // the same puzzles don't come again
-  await expect.poll(() => page.evaluate(() => __pz.P && __pz.P.id)).toBeTruthy();
+  await expect.poll(() => page.evaluate(() => window.__pz && __pz.P && __pz.P.id)).toBeTruthy();
   expect(solved).not.toContain(await page.evaluate(() => __pz.P.id));
   await page.locator('#t-rush').click();
   await page.locator('#rush-start').click();
@@ -169,4 +169,24 @@ test('only what a player needs is fetched, and nothing extra on mobile data', as
   expect(kept).toEqual(expect.arrayContaining(['/offline', '/board', '/puzzles', '/data/puzzles/r1200.json']));
   expect(kept).not.toContain('/data/human-book.json');
   expect(kept.filter(p => p.startsWith('/data/puzzles/')).length).toBe(3);
+});
+
+test('a saved page finds the words of its language after they have changed on the site', async ({ page, context }) => {
+  test.slow();
+  await asGuest(page);
+  await getReady(page);
+  await page.evaluate(() => localStorage.setItem('cb-lang', 'de'));
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('de');
+  await expect.poll(() => page.evaluate(async () => { for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) if (r.url.includes('/data/lang/de.js')) return true; return false; })).toBe(true);
+  // As after an update: only an older copy of the words is on this device.
+  const moved = await page.evaluate(async () => {
+    let n = 0;
+    for (const k of await caches.keys()) { const c = await caches.open(k); for (const r of await c.keys()) if (r.url.includes('/data/lang/de.js')) { await c.put(r.url.replace(/\?.*/, '?v=older'), await c.match(r)); await c.delete(r); n++; } }
+    return n;
+  });
+  expect(moved).toBeGreaterThan(0);
+  await context.setOffline(true);
+  await page.goto('/offline');
+  await expect.poll(() => page.evaluate(() => !!window.cbWords && document.documentElement.lang)).toBe('de');
 });

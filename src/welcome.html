@@ -26,6 +26,7 @@ html { scroll-behavior:smooth; }
 body { margin:0; background:var(--bg); color:var(--text); font:17px/1.55 var(--body); }
 a { color:var(--accent); }
 .wrap { max-width:1120px; margin:0 auto; padding:0 20px; }
+.out { margin:0; padding:0 0 8px; text-align:center; font-size:15px; } .out a { font-weight:700; }
 header.top { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:52px; padding:4px 0; } .brand svg { width:34px; height:34px; }
 .brand { font-size:25px; font-weight:800; display:flex; align-items:center; gap:9px; text-decoration:none; color:var(--text); }
 .brand small { font-size:13px; font-weight:500; color:var(--muted); margin-left:6px; }
@@ -98,6 +99,7 @@ footer a { color:var(--muted); }
     <a class="btn" href="/login">Log in</a>
   </nav>
 </header>
+<p id="out" class="out" role="status" hidden>You are logged out. <a href="/login?login=1">Log in again</a></p>
 </div>
 <div class="choose">
   <!--VISITOR_CHOICES-->
@@ -238,6 +240,7 @@ footer a { color:var(--muted); }
   <span><a href="/puzzles">Puzzles</a></span> <span><a href="/lessons">Lessons</a></span> <span><a href="/endgames">Endgames</a></span> <span><a href="/analysis">Analysis board</a></span> <span><a href="/games">Famous games</a></span> <span><a href="/gif">GIF maker</a></span> <span><a href="/learn/">Chess guides</a></span> <span><a href="/game-of-the-week">Game of the week</a></span> <span><a href="/opening-quiz">Opening quiz</a></span> <span><a href="/openings/">Openings</a></span> <span><a href="/privacy">Privacy policy</a></span> <span><a href="/terms">Terms</a></span> <span><a href="/contact">Contact</a></span> <span><a href="/credits">Credits</a></span>
 </footer>
 </div>
+<script>try { document.getElementById('out').hidden = !localStorage.getItem('cb-owner'); } catch (e) {} // a login ends after 30 days</script>
 <script>/*__APP__*/</script>
 </body>
 </html>

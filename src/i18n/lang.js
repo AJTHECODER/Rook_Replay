@@ -71,6 +71,8 @@
     return t === null ? s : (/^\s/.test(s) ? ' ' : '') + t + (/\s$/.test(s) ? ' ' : '');
   }
 
+  window.cbWords = words; // for texts put together from parts (src/board-keys.js)
+
   // ------------------------------------------------ putting them on the page, and taking them off again
   // What was changed is remembered with the English, so any part can go back to it.
   var texts = new WeakMap(), groups = new WeakMap(), attrs = new WeakMap();

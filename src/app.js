@@ -36,7 +36,7 @@ import { countUse } from './count-use.js';
 import { renameGame } from './rename-game.js';
 import { openWinCard } from './win-card.js';
 import { tooManyPieces } from './moves.js';
-import { newSaveKey } from './save-key.js';
+import { newSaveKey, saveKeyFor } from './save-key.js';
 import { offeredBefore } from './brilliant-count.js';
 import { keepBoard, readBoard, watchTabs, otherGame, forgetOther, goOnWith, keepForLater } from './board-tabs.js';
 import { keepGame, dropGame, gameBody, sending, countLadderWin, sendUnsaved } from './unsaved.js';
@@ -778,7 +778,7 @@ function clockOnMove(mover) {
   const c = state.clock;
   const now = Date.now();
   if (c.started && c.lastTs) c[mover] = Math.max(0, c[mover] - (now - c.lastTs)) + TIME_CONTROLS[state.tc].inc * 1000;
-  if (!c.started && mover === 'white') c.started = true; // clocks start after White's first move
+  else if (!c.started && mover === 'white') { c.started = true; c.white += TIME_CONTROLS[state.tc].inc * 1000; } // clocks start after White's first move
   c.lastTs = now;
 }
 let pausedAt = null; // reviewing pauses the live clock
@@ -2167,12 +2167,13 @@ function reviewSummary(rv) {
 }
 // Playing without an account: show the sign-up chip in the menu bar; games aren't saved.
 function guestMode() {
-  const l = document.getElementById('nv-login'); if (l) l.hidden = false;
+  if (window.cbNoLogin) window.cbNoLogin();
 }
 const lastPlayer = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } }; // see src/pwa-head.html
 async function saveGameToServer() {
   const o = derived.outcome, won = o.winner === state.player, no = gameNo, end = endNo, here = () => gameNo === no && endNo === end;
-  if (!state.saveKey) { state.saveKey = newSaveKey(); save(); }
+  // The same for the same game: when it is open in two tabs, both save it, and the server keeps it once.
+  if (!state.saveKey) { state.saveKey = saveKeyFor(state.gid, state.takebacks || 0, state.moves.join(' ')); save(); }
   const key = state.saveKey, ladder = !!ladderCleanWin();
   // Not saved: say so and offer another try. The game is kept (unsaved.js) and tried again when the page opens.
   const failed = why => {
@@ -2283,6 +2284,9 @@ function gamesFromPgn(text) {
       : Object.keys(VARIANTS).find(k => VARIANTS[k].rules === pos.rules);
     if (!variant) { out.push({ names, event, error: 'this variant is not supported' }); continue; }
     const startFen = makeFen(pos.toSetup());
+    // The header has no "960" (other sites would not know the variant), but the shuffled back row shows it.
+    const rows = startFen.split(' ')[0].split('/'), shuffled = /^[rnbqk]{8}$/.test(rows[0]) && rows[7].toLowerCase() === rows[0] && rows[0] !== 'rnbqkbnr';
+    if (shuffled && VARIANTS[variant + '960']) variant += '960';
     const moves = [], notes = [];
     const pre = (game.comments || []).map(cleanComment).filter(Boolean).join(' ');
     let bad = null;
@@ -2444,7 +2448,10 @@ function renderReviewBar() {
 const ROLE_NAME = { pawn: 'pawn', knight: 'knight', bishop: 'bishop', rook: 'rook', queen: 'queen', king: 'king' };
 const withArticle = w => (/^[aeiou]/.test(w) ? 'an ' : 'a ') + w;
 const pointsWord = n => n + (n === 1 ? ' point' : ' points');
-function explainMove({ i, h, a, b, cls, bestSan, mateChance, forcesMate, target, captured, lineSac, positions }) {
+// Where a game is won in another way than by checkmate, the engine's "mate" is a win.
+const winWords = (pos, text) => (!text || ['chess', 'crazyhouse'].includes(pos.rules) ? text : text.replace(/forced (check)?mate/g, 'forced win').replace(/(forces?|leads to) (check)?mate/g, '$1 a win').replace(/which (is|was) checkmate/g, 'which $1 the end of the game'));
+const explainMove = q => winWords(q.positions[q.i], moveWords(q));
+function moveWords({ i, h, a, b, cls, bestSan, mateChance, forcesMate, target, captured, lineSac, positions }) {
   const before = positions[i], after = positions[i + 1];
   const side = h.color === 'white' ? 'White' : 'Black', opp = h.color === 'white' ? 'Black' : 'White';
   const wB = Math.round(a.w), wA = Math.round(100 - b.w);
@@ -2504,7 +2511,8 @@ function explainMove({ i, h, a, b, cls, bestSan, mateChance, forcesMate, target,
   }
 }
 // "Why was this a mistake?" in tactical words (a Pro feature): the opponent's best reply and the better move, if either is a tactic.
-function tacticIdea(i, h, a, b, positions) {
+const tacticIdea = (i, h, a, b, positions) => winWords(positions[i], tacticWords(i, h, a, b, positions));
+function tacticWords(i, h, a, b, positions) {
   const before = positions[i], after = positions[i + 1];
   const side = h.color === 'white' ? 'White' : 'Black', opp = h.color === 'white' ? 'Black' : 'White';
   const out = [];
@@ -3685,18 +3693,19 @@ function render() {
 
   // status line
   let status;
+  const rival = rv ? (rv.extra && !/^Stockfish/.test(rivalName(rv)) ? rivalName(rv).replace(/ \(\d+\)$/, '') : 'Stockfish') : currentBot() ? currentBot().name : 'Stockfish'; // in a review: who that game was against
   const twoNames = rv ? !!rv.names : human();
   if (rv) {
-    const won = w => (rv.names ? `${rv.names[w]} won` : w === player ? 'You won' : 'Stockfish won');
+    const won = w => (rv.names ? `${rv.names[w]} won` : w === player ? 'You won' : `${rival} won`);
     status = !rv.done ? 'Game review — analysing…'
       : 'Game review' + (rv.outcome ? ` — ${rv.outcome.winner ? won(rv.outcome.winner) : 'Draw'} (${rv.outcome.termination})` : '');
   } else if (outcome) {
-    const who = outcome.winner ? (exploring() ? `${state.explore.names[outcome.winner]} wins` : human() ? `${sideName(outcome.winner)} wins` : outcome.winner === player ? 'You win' : 'Stockfish wins') : 'Draw';
+    const who = outcome.winner ? (exploring() ? `${state.explore.names[outcome.winner]} wins` : human() ? `${sideName(outcome.winner)} wins` : outcome.winner === player ? 'You win' : `${rival} wins`) : 'Draw';
     status = `${who} — ${outcome.termination} (${resultString(outcome)})`;
   } else if (engine && engine.failed) status = 'Could not load the engine for ' + v.label + '. Press “Start new game” to try again, or refresh the page.';
   else if (!engineIsReady() && !inPractice()) status = v.engine === 'fairy' ? 'Loading the ' + v.label + ' engine…' : 'Loading Stockfish…';
-  else if (thinking) status = inPractice() ? 'Stockfish plays a book move…' : 'Stockfish is thinking…';
-  else status = (human() ? `${sideName(pos.turn)} to move` : pos.turn === player ? 'Your move' : "Stockfish's move") + (checkSq !== undefined ? ' — check!' : '');
+  else if (thinking) status = inPractice() ? 'Stockfish plays a book move…' : `${rival} is thinking…`;
+  else status = (human() ? `${sideName(pos.turn)} to move` : pos.turn === player ? 'Your move' : `${rival}'s move`) + (checkSq !== undefined ? ' — check!' : '');
   if (!rv && !outcome) status += premoveNote(premoves);
   if (!rv && exploring()) {
     const ex = state.explore;
@@ -3705,7 +3714,7 @@ function render() {
     status = 'Explorer · ' + status;
   }
   $('status').textContent = status;
-  keys.say(rv || human() ? '' : outcome ? status : last && last.color !== player ? `${currentBot() ? currentBot().name : 'Stockfish'} played ${/^en/.test(document.documentElement.lang) ? spoken(last.san) : last.san}` : '', history.length);
+  keys.say(rv || human() ? '' : outcome ? status : last && last.color !== player ? `${rival} played ${/^en/.test(document.documentElement.lang) ? spoken(last.san) : last.san}` : '', history.length);
   $('status').classList.toggle('over', !!outcome && !rv);
   let label = (rv ? 'Reviewing: ' : '') + (variantKey === 'chess960' && !rv && state.posId >= 0 ? `Chess960 #${state.posId} · ${chess960BackRank(state.posId).toUpperCase()}`
     : v.c960 && !rv && state.posId >= 0 ? `${v.label} #${state.posId}` : v.label);
@@ -3749,7 +3758,7 @@ function render() {
   const botTag = () => ` <span class="elo" title="Bot strength (Elo)">${state.preset === 'max' ? 'Max' : DIFFICULTY[state.preset] ? DIFFICULTY[state.preset].elo : ''}</span>`;
   const name = c => (rv && rv.names ? escH(rv.names[c]) : !rv && exploring() ? escH(state.explore.names[c]) : !rv && human() ? escH(sideName(c))
     : c === player ? (me ? escH(me.username) : 'You') + (!rv ? myTag() : '')
-    : (!rv && currentBot() ? `${currentBot().icon} ${escH(currentBot().name)} <span class="elo">${currentBot().elo}</span>` : 'Stockfish' + (!rv ? botTag() : '')));
+    : rv ? escH(rival) : (currentBot() ? `${currentBot().icon} ${escH(currentBot().name)} <span class="elo">${currentBot().elo}</span>` : 'Stockfish' + botTag()));
   if (pos.pockets) {
     const pocketHtml = c => {
       const side = pos.pockets[c];

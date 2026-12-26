@@ -19,6 +19,8 @@ function piecesIn(names) {
   for (const n of names) { const m = /^([a-h][1-8]) (white|black) (\w+)/.exec(n); if (m) (lists[m[2]][m[3]] ||= []).push(m[1]); }
   for (const c in lists) for (const r in lists[c]) lists[c][r].sort();
   const side = c => ROLES.filter(r => lists[c][r]).map(r => { const at = lists[c][r]; return at.length === 1 ? `${r} ${at[0]}` : `${r}s ${at.slice(0, -1).join(', ')} and ${at[at.length - 1]}`; }).join(', ');
+  // In another language: the name of each square, which has its words already, instead of a sentence.
+  if (window.cbWords && !/^en/.test(document.documentElement.lang)) return names.filter(n => /^([a-h][1-8]) (white|black)/.test(n)).map(n => window.cbWords(n)).join(', ') || window.cbWords('There are no pieces to see.');
   const out = [['White', side('white')], ['Black', side('black')]].filter(x => x[1]).map(x => `${x[0]}: ${x[1]}.`).join(' ');
   return out || 'There are no pieces to see.';
 }
