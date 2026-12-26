@@ -681,6 +681,7 @@ export default {
   'Nice game! Make a free account to save your next games and get a rating.': 'Bella partita! Crea un account gratis per salvare le tue prossime partite e avere un punteggio.',
   'This is the strength of your next game.': 'Questa è la forza per la tua prossima partita.',
   'Game saved to your stats.': 'Partita salvata nelle tue statistiche.',
+  'Game saved. The {1=} rating is part of [Pro].': 'Partita salvata. Il punteggio {1=} fa parte di [Pro].',
   'Rating {1=} → {2=}': 'Punteggio {1=} → {2=}',
   '{1=} rating {2=} → {3=}': 'Punteggio {1=} {2=} → {3=}',
   'Your last game was not saved. {1}': 'La tua ultima partita non è stata salvata. {1}',

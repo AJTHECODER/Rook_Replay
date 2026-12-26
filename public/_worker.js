@@ -8294,7 +8294,7 @@ async function saveGame(request, env, user) {
   }
   if (/"vrated":true/.test(extra || "")) {
     const v = (await variantRatings(env, user.id)).find((x) => x.variant === b.variant);
-    if (v && v.last && v.last.id === id) variantRating = { variant: b.variant, before: v.last.r - v.last.d, after: v.last.r, games: v.games, provisional: v.provisional };
+    if (v && v.last && v.last.id === id) variantRating = !FREE_RATINGS.has(b.variant) && !(await planOf(env, user)).pro ? { variant: b.variant, locked: true } : { variant: b.variant, before: v.last.r - v.last.d, after: v.last.r, games: v.games, provisional: v.provisional };
   }
   return json({ ok: true, id, rating, variantRating });
 }
@@ -8319,6 +8319,9 @@ function ratingFrom(rows) {
   return { rating: r, games: n, provisional: n < 10, peak, bestWin: best, history };
 }
 var RATED_SQL = `SELECT id, user_id, preset, result, created_at FROM games WHERE extra LIKE '%"rated":true%'`;
+var FREE_RATINGS = /* @__PURE__ */ new Set(["standard", "chess960", "atomic", "atomic960"]);
+var ratingsFor = (pro, list) => list.map((v) => pro || FREE_RATINGS.has(v.variant) ? v : { variant: v.variant, games: v.games, locked: true });
+var movesFor = (pro, M) => pro ? M : { ...M, brilliant: null, counts: { ...M.counts, brilliant: null, speculative: null }, locked: true };
 async function variantRatings(env, userId) {
   const { results } = await env.DB.prepare(`SELECT id, user_id, preset, result, created_at, variant FROM games WHERE user_id = ? AND extra LIKE '%"vrated":true%' ORDER BY created_at, id`).bind(userId).all();
   const by = /* @__PURE__ */ new Map();
@@ -8646,7 +8649,7 @@ async function profile(env, viewer, name, url) {
   await ensureExtraTables(env);
   const shares = await env.DB.prepare("SELECT game_id, token FROM game_shares WHERE user_id = ?").bind(u.id).all();
   const shareOf = Object.fromEntries(shares.results.map((x) => [x.game_id, shareToken(x)]));
-  const isMe = viewer.id === u.id;
+  const isMe = viewer.id === u.id, { pro } = await planOf(env, viewer);
   const names = isMe ? (await env.DB.prepare("SELECT game_id, name FROM game_names WHERE user_id = ?").bind(u.id).all()).results : [];
   const nameOf = Object.fromEntries(names.map((x) => [x.game_id, x.name]));
   return json({
@@ -8655,7 +8658,7 @@ async function profile(env, viewer, name, url) {
     me: isMe,
     relation: isMe ? null : await relationTo(env, viewer.id, u.id),
     rating: { rating: R.rating, games: R.games, provisional: R.provisional, peak: R.peak, history: R.history.map((h) => h.r) },
-    variantRatings: V.map(({ last, ...v }) => v),
+    variantRatings: ratingsFor(pro, V.map(({ last, ...v }) => v)),
     totals: tot,
     puzzles: pz ? { rating: Math.round(pz.rating), solved: pz.solved, bestStreak: pz.best_streak } : null,
     streak: P2.streak,
@@ -8663,7 +8666,7 @@ async function profile(env, viewer, name, url) {
     daily: P2.daily,
     badges: P2.badges.filter((b) => b.earned).map(({ id, icon, name: name2, desc }) => ({ id, icon, name: name2, desc })),
     badgeTotal: P2.badges.length,
-    moves: await brilliantTotals(env, u.id),
+    moves: movesFor(pro, await brilliantTotals(env, u.id)),
     league: await leagueOf(env, u.id),
     bestWins: bestWins.map((w) => ({ ...w, name: nameOf[w.id] || null })),
     recent: recent.results.map(({ extra, ...g }) => ({ ...g, name: nameOf[g.id] || null, against: botNameOf(g.preset, extra, isMe), opponent: opponentOf(extra) && (isMe ? opponentOf(extra) : "a friend"), ...isMe ? {} : { termination: publicEnding(g.termination), opening: publicOpening(g.opening) }, share: shareOf[g.id] || null, id: isMe || viewer.role === "admin" ? g.id : null }))
@@ -11463,7 +11466,8 @@ async function myStats(env, user) {
     `SELECT preset, COUNT(*) AS games, SUM(result = 'win') AS wins, SUM(result = 'draw') AS draws, SUM(result = 'loss') AS losses
      FROM games WHERE user_id = ? GROUP BY preset ORDER BY games DESC`
   ).bind(user.id).all();
-  return json({ byVariant: results, byLevel: byLevel.results, rating: await userRating(env, user.id), variantRatings: await variantRatings(env, user.id), moves: await brilliantTotals(env, user.id) });
+  const { pro } = await planOf(env, user);
+  return json({ byVariant: results, byLevel: byLevel.results, rating: await userRating(env, user.id), variantRatings: ratingsFor(pro, await variantRatings(env, user.id)), moves: movesFor(pro, await brilliantTotals(env, user.id)) });
 }
 async function leaderboard(env, everyone = false) {
   const { results } = await env.DB.prepare(
@@ -12054,13 +12058,15 @@ async function reviewedList(env, user) {
   const { results: full } = await env.DB.prepare("SELECT game_id FROM review_counts WHERE user_id = ? AND counts IS NOT NULL").bind(user.id).all();
   return json({ ids: results.map((r) => r.game_id), full: full.map((r) => r.game_id) });
 }
-async function brilliantGames(env, user) {
+async function brilliantGames(env, user, kind) {
+  if (!(await planOf(env, user)).pro) return err("This list is part of Pro.", 403);
+  const n = kind === "speculative" ? "CASE WHEN json_valid(rc.counts) THEN COALESCE(json_extract(rc.counts, '$.speculative'), 0) ELSE 0 END" : "rc.brilliant";
   await ensureReviewed(env);
   await ensureExtraTables(env);
   const { results } = await env.DB.prepare(
-    `SELECT g.id, g.variant, g.preset, g.result, g.opening, g.created_at, g.extra, n.name, rc.brilliant
+    `SELECT g.id, g.variant, g.preset, g.result, g.opening, g.created_at, g.extra, n.name, ${n} AS n
      FROM review_counts rc JOIN games g ON g.id = rc.game_id AND g.user_id = rc.user_id LEFT JOIN game_names n ON n.game_id = g.id
-     WHERE rc.user_id = ? AND rc.brilliant > 0 ORDER BY g.created_at DESC, g.id DESC`
+     WHERE rc.user_id = ? AND ${n} > 0 ORDER BY g.created_at DESC, g.id DESC`
   ).bind(user.id).all();
   return json({ games: results.map(({ extra, ...g }) => ({ ...g, opponent: opponentOf(extra) })) });
 }
@@ -12098,7 +12104,7 @@ async function reviewedMark(request, env, user) {
     env.DB.prepare("INSERT OR REPLACE INTO reviewed_games (user_id, game_id, reviewed_at) VALUES (?, ?, ?)").bind(user.id, id, now()),
     env.DB.prepare("INSERT OR REPLACE INTO review_counts (user_id, game_id, brilliant, great, counts) VALUES (?, ?, ?, ?, ?)").bind(user.id, id, br, gr, counts2)
   ]);
-  return json({ ok: true, counted, totals: await brilliantTotals(env, user.id) });
+  return json({ ok: true, counted, totals: movesFor((await planOf(env, user)).pro, await brilliantTotals(env, user.id)) });
 }
 var storyTable = false;
 async function ensureStory(env) {
@@ -12413,7 +12419,7 @@ async function handleApi(request, env, path, ctx) {
   if (path === "/api/blindfold/result" && method === "POST") return blindfoldResult(request, env, user);
   if (path === "/api/reviewed" && method === "GET") return reviewedList(env, user);
   if (path === "/api/reviewed" && method === "POST") return reviewedMark(request, env, user);
-  if (path === "/api/brilliant-games" && method === "GET") return brilliantGames(env, user);
+  if (path === "/api/brilliant-games" && method === "GET") return brilliantGames(env, user, new URL(request.url).searchParams.get("kind"));
   if (path === "/api/lost-games" && method === "GET") return lostGames(env, user);
   if (path === "/api/games" && method === "GET") return listGames(env, user);
   const gm = path.match(/^\/api\/games\/(\d+)$/);

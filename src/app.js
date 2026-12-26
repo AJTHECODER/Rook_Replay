@@ -2150,7 +2150,7 @@ function finishBackgroundReview(R) {
   countReview(R).then(({ brilliant, j }) => {
       if (brilliant && j && j.totals && j.counted !== false && !review) {
         const when = job && job.date ? new Date(Number(job.date)).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'an older game';
-        flash(`<span class="bril" title="Brilliant">!!</span> Found ${brilliant === 1 ? 'a brilliant move' : brilliant + ' brilliant moves'} in your game from ${escH(when)} — ${j.totals.brilliant} in total!`, true);
+        flash(`<span class="bril" title="Brilliant">!!</span> Found ${brilliant === 1 ? 'a brilliant move' : brilliant + ' brilliant moves'} in your game from ${escH(when)}${j.totals.locked ? '' : ` — ${j.totals.brilliant} in total`}!`, true);
       }
     }).catch(() => {});
   bgJob = null;
@@ -2227,7 +2227,8 @@ async function saveGameToServer() {
       if (here() && (state.school || STORY[state.story])) render();
       if (j.id && settings.autoReview !== false && !state.find && derived.outcome && !review && !STORY[state.story]) setTimeout(() => { if (!review && !fixing && state.savedId === j.id && derived.outcome === o) { // not if the last move was taken back
          autoReviewing = true; $('review-btn').click(); } }, 1600);
-      if (j.variantRating && !['standard', 'chess960'].includes(j.variantRating.variant)) {
+      if (j.variantRating && j.variantRating.locked) flash(`Game saved. The ${VARIANTS[j.variantRating.variant] ? VARIANTS[j.variantRating.variant].label : j.variantRating.variant} rating is part of <a href="/pro">Pro</a>.`, true);
+      else if (j.variantRating && !['standard', 'chess960'].includes(j.variantRating.variant)) {
         const v = j.variantRating, d = v.after - v.before;
         flash(`${VARIANTS[v.variant] ? VARIANTS[v.variant].label : v.variant} rating ${v.before} → ${v.after}${v.provisional ? '?' : ''} (${d >= 0 ? '+' : ''}${d})`);
       } else if (j.rating) {
@@ -3048,34 +3049,34 @@ async function startReview(g, opts = {}) {
   try { R.report = buildReport(R); } catch (e) { R.report = null; }
   if (R.fix) R.fix = fixInReview(R);
   R.done = true;
-  // Opened from the list of brilliant moves: go to the first one, unless the player is already looking around.
-  const firstBrilliant = R.showBrilliant ? R.moves.findIndex((m, i) => m.cls === 'brilliant' && r.history[i].color === R.player && i >= ((R.extra && R.extra.resumedAt) | 0)) : -1; // the moves before that belong to another saved game (countReview)
-  if (firstBrilliant >= 0 && R.idx === r.history.length) R.idx = firstBrilliant + 1;
+  // Opened from the list of brilliant or speculative moves: go to the first one, unless the player is already looking around.
+  const firstShown = R.show ? R.moves.findIndex((m, i) => m.cls === R.show && r.history[i].color === R.player && i >= ((R.extra && R.extra.resumedAt) | 0)) : -1; // the moves before that belong to another saved game (countReview)
+  if (firstShown >= 0 && R.idx === r.history.length) R.idx = firstShown + 1;
   // Opened where a lost game went wrong (Stats): now Stockfish knows which of the player's last three moves up to there was the bad one.
   if (R.at > 0 && R.idx === R.at) {
     const bad = [1, 2, 3, 4, 5, 6].map(d => R.at - d).filter(i => i >= 0 && r.history[i] && r.history[i].color === R.player && ['mistake', 'miss', 'blunder'].includes(R.moves[i].cls));
     if (bad.length) R.idx = bad.reduce((a, b) => R.moves[b].loss > R.moves[a].loss ? b : a) + 1;
   }
-  const lostBrilliant = R.showBrilliant && firstBrilliant < 0;
+  const lostShown = R.show && firstShown < 0;
   if (headless) return finishBackgroundReview(R);
   render();
   if (wonReview(R)) lastWin = { key: gameKey(R.startFen, R.history), rv: R };
   if (winAfterReview) { winAfterReview = false; if (wonReview(R)) shareReviewedWin(R); }
   if (gifAfterReview) { gifAfterReview = false; setTimeout(() => gifHandoff(R), 300); }
   saveMistakes(R);
-  // (A close call can come out differently the second time. Looking at a brilliant move must not take it off the list.)
-  if (R.gameId && R.mine && !lostBrilliant) {
+  // (A close call can come out differently the second time. Looking at a move must not take it off the list.)
+  if (R.gameId && R.mine && !lostShown) {
     // Count my brilliant and great moves in this game toward my lifetime totals.
     const wait = autoReviewing ? 3500 : 0;
     countReview(R).then(({ brilliant, j }) => {
       if (!brilliant || !j || !j.totals) return;
       const found = `<span class="bril" title="Brilliant">!!</span> ${brilliant === 1 ? 'A brilliant move' : brilliant + ' brilliant moves'} in this game`;
-      setTimeout(() => j.counted === false ? flash(`${found}. Games from a set-up position don’t add to your total.`, true, 6000) : flash(`${found} — ${j.totals.brilliant} in total!`, true), wait);
+      setTimeout(() => j.counted === false ? flash(`${found}. Games from a set-up position don’t add to your total.`, true, 6000) : flash(`${found}${j.totals.locked ? '' : ` — ${j.totals.brilliant} in total`}!`, true), wait);
     }).catch(() => {});
   }
   // The move count summary, shown after every review (and right after the game when the review starts by itself).
   { const S = reviewSummary(R); if (S.text) { R.summaryText = S; flash(`${autoReviewing ? 'Game reviewed: ' : ''}${S.good} good, ${S.bad} bad moves${S.acc != null ? ` · accuracy ${Math.round(S.acc)}%` : ''}`); } }
-  if (lostBrilliant) flash('This time Stockfish did not call a move brilliant. It was a close call, and each review can differ a little.', false, 8000);
+  if (lostShown) flash(R.show === 'speculative' ? 'This time no move came out as speculative. It was a close call, and each review can differ a little.' : 'This time Stockfish did not call a move brilliant. It was a close call, and each review can differ a little.', false, 8000);
   autoReviewing = false;
   renderReviewPanel();
 }
@@ -3531,7 +3532,7 @@ function gifHandoff(rv) {
   if (new URLSearchParams(location.search).get('gif') === '1') location.replace('/gif?from=review'); else location.href = '/gif?from=review';
 }
 // at: the move to start at (how many half-moves have been played), instead of the end of the game.
-async function openSavedGame(id, showBrilliant = false, at = null) {
+async function openSavedGame(id, show = null, at = null) {
   try {
     const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
     if (!r.ok) { flash('Could not open that game.'); ensureEngine(); return; }
@@ -3541,7 +3542,7 @@ async function openSavedGame(id, showBrilliant = false, at = null) {
     const ex = parseExtra(g.extra);
     startReview({ variant: VARIANTS[g.variant] ? g.variant : 'standard', startFen: g.start_fen, moves: g.moves, player: g.player_color, names: ex.names || null,
       preset: g.preset, tc: g.time_control || 'none', opening: g.opening, outcome: ending, you: g.username,
-      gameId: g.id, date: Number(g.created_at), mine: !!g.mine, notes: g.notes || [], share: g.share || null, name: g.name || null, extra: ex, showBrilliant: showBrilliant && !!g.mine, at });
+      gameId: g.id, date: Number(g.created_at), mine: !!g.mine, notes: g.notes || [], share: g.share || null, name: g.name || null, extra: ex, show: g.mine ? show : null, at });
   } catch (e) { flash('Could not open that game.'); }
 }
 
@@ -4274,7 +4275,7 @@ async function boot() {
       startGame('standard', 518, color, { tc: 'none', mode: 'engine', bot: 'coach' });
     }
   }
-  else if (q.get('review')) { if (q.get('win') === '1') winAfterReview = true; if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞 Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } const bril = q.get('show') === 'brilliant'; if (bril) flash('Finding your brilliant move. The review takes a moment.', false, 6000); openSavedGame(q.get('review'), bril, parseInt(q.get('at'), 10)); }
+  else if (q.get('review')) { if (q.get('win') === '1') winAfterReview = true; if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞 Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } const show = ['brilliant', 'speculative'].find(k => k === q.get('show')) || null; if (show) flash(show === 'speculative' ? 'Finding your speculative move. The review takes a moment.' : 'Finding your brilliant move. The review takes a moment.', false, 6000); openSavedGame(q.get('review'), show, parseInt(q.get('at'), 10)); }
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
   else if (q.get('explore')) exploreDbGame(q.get('explore'));
   else if (q.get('lichess')) exploreLichessGame(q.get('lichess'), q.get('db'));
