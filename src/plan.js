@@ -1,4 +1,5 @@
 import { addWaiting, ask, post } from './waiting.js';
+import { limitArt } from './limit-art.js';
 
 // Free and Pro (see /pro). Account limits are counted by the server; guests' smaller limits are kept in this browser.
 export const GUEST_LIMITS = { puzzle: 3, rush: 3, survival: 3, gif: 3 };
@@ -78,49 +79,64 @@ const WHAT = {
   survival: ['Puzzle Survival runs', 'Play unlimited Puzzle Survival.'],
   gif: ['GIFs and videos', 'Make as many GIFs and videos as you like.'],
   weak: ['tactic training', 'Train every tactic, every day.'],
+  lines: ['opening lines', 'Save as many opening lines as you like.'],
 };
 // A free account gets the same number of these, so it isn't offered as a way to get more of them.
 const GUEST_MORE = { gif: 'New accounts get ⭐ Pro free for 7 days, with no daily limit.' };
-const BOX = 'background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:14px 16px;margin:10px 0;color:var(--text);line-height:1.45;text-align:left';
-const BTN = 'display:inline-block;margin:0;font:inherit;font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px;cursor:pointer;border:1px solid transparent;';
-const GOLD = BTN + 'background:var(--sun);color:var(--on-sun)', GO = BTN + 'background:var(--go);color:var(--on-go)', PLAIN = BTN + 'background:none;color:var(--text);border-color:var(--warn-line)';
-const CLOSE = `<button type="button" data-close-note style="${PLAIN}">Close</button>`;
-const signUp = `<a href="/login?signup=1" style="${GO}">Sign up free</a>`, seePro = `<a href="/pro" style="${GOLD}">See what Pro gives</a>`;
-// The one look of these messages: a line on what is going on, more about it, and the buttons.
-// cb-limit: other messages about Pro (src/nav.html) stay away while one of these is on the page.
-const note = (lead, more, buttons) => `<div class="cb-limit" data-note style="${BOX}"><p style="margin:0">${lead}</p>${more ? `<p style="margin:6px 0 0">${more}</p>` : ''}<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">${buttons}</div></div>`;
-if (typeof document !== 'undefined') document.addEventListener('click', e => {
-  const b = e.target.closest && e.target.closest('[data-close-note]'), box = b && b.closest('[data-note]'); if (!box) return;
-  const bubble = box.closest('#flash'); if (bubble) bubble.hidden = true; // the board page shows it in its pop-up message
-  box.remove();
-  if (brought) brought = 'closed';
-});
 
 // A new day begins at midnight in India. Elsewhere that is another time of the day.
 export function resetTime() {
   const day = 864e5, india = 5.5 * 3600e3, next = new Date((Math.floor((Date.now() + india) / day) + 1) * day - india);
   return next.getHours() === 0 && next.getMinutes() === 0 ? 'midnight' : next.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
-// Pro is brought up once a day, with the first limit a player reaches. After that, or once it is closed, a limit only says
-// that it is reached and when it resets: many players are children, and nobody should feel pushed.
-const PRO_KEY = 'cb-pro-said';
-let brought = ''; // the limit it came up with while this page is open: drawn again, that message stays the same
-function bringUpPro(kind) {
-  if (brought) return brought === kind;
-  const mark = today() + ' ' + owner();
-  try { if (localStorage.getItem(PRO_KEY) === mark) return false; localStorage.setItem(PRO_KEY, mark); } catch (e) {}
-  brought = kind;
-  return true;
+// What is used up, and when it is there again. q: the answer of useQuota.
+function limitWords(kind, q) {
+  const name = WHAT[kind][0], one = q.limit === 1;
+  if (q.signup) return [`Create a free account to use ${name}.`, ''];
+  if (kind === 'lines') return [`You’ve saved ${q.limit} ${name} for ${q.colour}.`, 'That is the limit of a free account for each colour.'];
+  return [`You’ve used today’s ${one ? 'free' : q.guest ? q.limit + ' free' : q.limit || ''} ${name}.`, `${one ? 'It comes back' : 'They reset'} at ${resetTime()}.`];
 }
-// The message shown when a daily limit is reached (or a guest needs an account). A guest hears about a free account, never about buying.
+
+const BOX = 'background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:14px 16px;margin:10px 0;color:var(--text);line-height:1.45;text-align:left';
+const BTN = 'display:inline-block;margin-top:10px;font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px;';
+const signUp = `<a href="/login?signup=1" style="${BTN}background:var(--go);color:var(--on-go)">Sign up free</a>`, seePro = `<a href="/pro" style="${BTN}background:var(--sun);color:var(--on-sun)">See what Pro gives</a>`;
+// A message in the page. cb-limit, here and on the pop-up: other messages about Pro (src/nav.html) stay away while one of these is there.
+const note = (lead, more, button) => `<div class="cb-limit" style="${BOX}">${lead}${more ? '<br>' + more : ''}${button ? '<br>' + button : ''}</div>`;
+// For a page that opens with nothing left for today: only the fact. The pop-up comes when the player asks for more.
 export function limitHtml(kind, q = {}) {
-  const [name, pro] = WHAT[kind];
-  if (q.signup) return note(`<b>Create a free account</b> to use ${name}.`, '', signUp + CLOSE);
-  const one = q.limit === 1, lead = `<b>You’ve used today’s ${one ? 'free' : q.guest ? q.limit + ' free' : q.limit || ''} ${name}.</b> ${one ? 'It comes back' : 'They reset'} at ${resetTime()}.`;
-  if (q.guest) return note(lead, GUEST_MORE[kind] || 'A free account gives you more every day.', signUp + CLOSE);
-  return bringUpPro(kind) ? note(lead, `<b>⭐ Do more with Pro</b><br>${pro}`, seePro + CLOSE) : note(lead, '', CLOSE);
+  const [lead, back] = limitWords(kind, q);
+  return note(`<b>${lead}</b> ${back}`, '', q.guest ? signUp : '');
 }
-// A feature that only Pro has. It stands where the feature would be, so there is nothing to close.
+// A feature that only Pro has. It stands where the feature would be.
 export function proLockHtml(name, why = '', guest = false) {
   return note(`<b>⭐ ${name} is part of Pro.</b>`, why, guest ? signUp : seePro);
+}
+
+const POP_CSS = `#limit-pop { box-sizing:border-box; width:min(420px, calc(100vw - 24px)); max-height:calc(100dvh - 20px); overflow-y:auto; padding:0; border:1px solid var(--line); border-radius:12px; background:var(--panel); color:var(--text); text-align:center; outline:none; font-size:16px; line-height:1.45; }
+#limit-pop::backdrop { background:rgba(20,8,14,.72); }
+#limit-pop svg { display:block; width:100%; height:auto; } #limit-pop .in { padding:18px 20px 20px; }
+#limit-pop h2 { margin:0; padding:0; color:var(--text); font-size:25px; line-height:1.2; text-transform:none; letter-spacing:0; } #limit-pop p { margin:8px 0 0; color:var(--muted); } #limit-pop p.more { margin-top:12px; color:var(--text); } #limit-pop p.more b { color:var(--gold); font-size:18px; }
+#limit-pop .go, #limit-pop .shut { box-sizing:border-box; display:flex; align-items:center; justify-content:center; width:100%; min-height:46px; margin:10px 0 0; padding:8px 14px; border:1px solid transparent; border-radius:8px; font:700 16px/1.25 var(--body); text-decoration:none; cursor:pointer; }
+#limit-pop .go { margin-top:16px; background:var(--go); color:var(--on-go); } #limit-pop .shut { background:none; border-color:var(--line); color:var(--text); }
+@media (max-width:359px) { #limit-pop h2 { font-size:21px; } }
+@media (max-height:600px) { #limit-pop svg { height:110px; } #limit-pop .in { padding:12px 18px 14px; } #limit-pop h2 { font-size:21px; } }`;
+// The pop-up when a player asks for more of something that is used up, or a guest for something that needs an account. Never by
+// itself or during a game. A guest hears about a free account. Closing it (button, Escape, a tap beside it) leaves all as it was.
+export function limitPopup(kind, q = {}) {
+  if (document.getElementById('limit-pop')) return;
+  const guest = q.guest || q.signup, [lead, back] = limitWords(kind, q);
+  const more = q.signup ? '' : guest ? GUEST_MORE[kind] || 'A free account gives you more every day.' : `<b>⭐ Do more with Pro</b><br>${WHAT[kind][1]}`;
+  const d = document.createElement('dialog'); d.id = 'limit-pop'; d.className = 'cb-limit'; d.tabIndex = -1;
+  d.setAttribute('aria-labelledby', 'lp-title'); d.setAttribute('aria-describedby', 'lp-text');
+  d.innerHTML = `<style>${POP_CSS}</style>${limitArt()}<div class="in"><h2 id="lp-title">${lead}</h2><div id="lp-text">${back ? `<p>${back}</p>` : ''}${more ? `<p class="more">${more}</p>` : ''}</div>
+    <a class="go" href="${guest ? '/login?signup=1' : '/pro'}">${guest ? 'Sign up free' : 'See what Pro gives'}</a><button type="button" class="shut">Close</button></div>`;
+  d.querySelector('.shut').onclick = () => d.close();
+  // Beside it: only a press that also began there, and not the second click of a double click on the button that opened it.
+  const opened = Date.now(); let beside = false;
+  const outside = e => { const r = d.getBoundingClientRect(); return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+  d.onpointerdown = e => { beside = outside(e) && Date.now() - opened > 400; };
+  d.onclick = e => { if (beside && outside(e)) d.close(); };
+  d.onkeydown = e => e.stopPropagation(); // the board behind it has keys of its own
+  d.onclose = () => d.remove();
+  document.body.append(d); d.showModal(); d.focus(); // on no button yet: the message is read first
 }

@@ -145,9 +145,10 @@ test('repertoire: the limit message has no "PRO:" in it, also from the opening l
   await newAccount(page, { free: true });
   await page.goto('/repertoire');
   await expect(async () => { await page.locator('#search').fill(''); await page.locator('#search').fill('Italian Game'); await expect(page.locator('#hits button').first()).toBeVisible({ timeout: 500 }); }).toPass();
-  for (let i = 0; i < 12 && !(await page.locator('#err a').count()); i++) { await page.locator('#hits button').nth(i).click(); await page.waitForTimeout(100); }
-  await expect(page.locator('#err')).toContainText('See what Pro gives');
+  for (let i = 0; i < 12 && !(await page.locator('#limit-pop').count()); i++) { await page.locator('#hits button').nth(i).click(); await page.waitForTimeout(100); }
+  await expect(page.locator('#err')).toContainText('3 lines for each colour');
   await expect(page.locator('#err')).not.toContainText('PRO:');
+  await expect(page.locator('#limit-pop')).toContainText('You’ve saved 3 opening lines for White.');
 });
 
 test('school: a warm-up goes on after a refresh, and a high land doesn’t say you finished it', async ({ page }) => {
