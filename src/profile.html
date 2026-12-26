@@ -88,7 +88,7 @@ button.tile, button.mv-cell { font:inherit; color:inherit; text-align:left; bord
         <div class="row"><button class="btn" type="submit">Send report</button><button class="btn" type="button" id="rp-cancel">Cancel</button></div>
         <div class="muted small">Only the people who run CheckBlitz see this. The player isn’t told.</div>
       </form>
-      <div class="muted small" id="pp-msg" role="status"></div>
+      <div class="muted small" id="pp-msg" role="status" style="white-space:pre-line"></div>
     </div>
     <div class="tiles" id="pf-tiles" style="margin-top:14px"></div>
     <svg id="pf-graph" hidden></svg>
@@ -183,7 +183,7 @@ function showPeople(name, relation) {
     try {
       const j = await post('/api/player-reports', { reason: $('rp-why').value, note: $('rp-note').value, block: $('rp-block').checked });
       relation = j.relation; draw(); $('pp-form').reset(); $('pp-form').hidden = true;
-      say('Thank you. Your report was sent.' + (j.blocked ? ` You also blocked ${name}.` : ''));
+      say('Thank you! ' + j.reply + (j.blocked ? ` You also blocked ${name}.` : ''));
     } catch (er) { say(er.message); }
     send.disabled = false;
   };

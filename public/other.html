@@ -69,12 +69,13 @@ section .new { padding:0 7px; border-radius:99px; background:var(--sun); color:v
   var mine = function () { try { return localStorage.getItem('cb-logged-out') ? '' : localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
   owner = mine();
   function check() {
+    if (window.cbLeaving) return; // logging out (src/nav.html): already on the way to the log-in page, and opening this one again would stop that
     if (!owner) { owner = mine(); return; }
     // (With the browser's storage full, the new name can't be written down: opening the page again would then never end.)
     if (mine() !== owner && !unwritten && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
   }
   addEventListener('storage', function (e) { unwritten = false; if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
-  addEventListener('pageshow', check);
+  addEventListener('pageshow', function () { window.cbLeaving = false; check(); });
   document.addEventListener('visibilitychange', check);
   addEventListener('focus', check);
   setInterval(check, 5000);
@@ -367,7 +368,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=e9af9e1885"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=3371712dc5"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=d6c411dbc6"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=93751deff4"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=05f9f5a31a"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=d0437bc1bc"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=09a03a306d"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=9be9517686"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -881,6 +882,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
   document.getElementById('ub-logout').addEventListener('click', function () {
     var note = document.getElementById('ub-logout-d'); note.textContent = '';
     api('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(function () {
+      window.cbLeaving = true;
       try { localStorage.setItem('cb-logged-out', '1'); } catch (e) {}
       location.href = '/login';
     }, function () { note.textContent = 'That didn’t work: you are still logged in. Check your internet and try again.'; });

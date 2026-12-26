@@ -226,6 +226,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
   document.getElementById('ub-logout').addEventListener('click', function () {
     var note = document.getElementById('ub-logout-d'); note.textContent = '';
     api('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(function () {
+      window.cbLeaving = true;
       try { localStorage.setItem('cb-logged-out', '1'); } catch (e) {}
       location.href = '/login';
     }, function () { note.textContent = 'That didn’t work: you are still logged in. Check your internet and try again.'; });

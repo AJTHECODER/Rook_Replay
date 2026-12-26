@@ -5,7 +5,7 @@ import { onlineGame } from './boards.mjs';
 const loggedInAs = async page => (await (await page.request.get('/api/me')).json()).user?.username;
 
 test('sign up on the page, then log in again', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'the site allows 3 sign-ups an hour from one network');
+  test.skip(browserName !== 'chromium', 'the site allows 10 sign-ups an hour from one network');
   const name = 'new' + Date.now().toString(36);
   await page.goto('/login?signup=1');
   await page.locator('#s-user').fill(name);
@@ -15,6 +15,16 @@ test('sign up on the page, then log in again', async ({ page, browserName }) => 
   await page.locator('#rc-done').click();
   await expect(page.getByRole('link', { name: 'Play', exact: true })).toBeVisible();
   expect(await loggedInAs(page)).toBe(name);
+});
+
+test('ten people on one network can sign up in an hour, the next one has to wait, and other networks don’t', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only about the server');
+  const from = `203.0.113.${Date.now() % 250}`, start = 'wifi' + Date.now().toString(36);
+  const signUp = (i, ip) => page.request.post('/api/signup', { headers: { 'cf-connecting-ip': ip }, data: { username: start + i, password: PASSWORD } });
+  const all = await Promise.all(Array.from({ length: 12 }, (_, i) => signUp(i, from))), status = all.map(r => r.status());
+  expect([status.filter(s => s === 200).length, status.filter(s => s === 429).length]).toEqual([10, 2]);
+  expect((await all.find(r => r.status() === 429).json()).error).toContain('try again in an hour');
+  expect((await signUp('x', '198.51.100.7')).status()).toBe(200);
 });
 
 test('log in with the wrong password, then the right one', async ({ page }) => {

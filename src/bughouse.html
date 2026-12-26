@@ -27,7 +27,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
 .pinfo { display:flex; align-items:center; gap:3px; flex-wrap:wrap; }
 .who { font-weight:700; margin-right:8px; font-size:14px; } .who.us { color:var(--accent); } .who.them { color:var(--bad); }
 #a-top { scroll-margin-top:62px; }
-@media (min-width:860px) { .bw { max-width:max(300px, calc(100vh - 150px)); } } /* a whole board with both clocks fits on a small laptop's screen */
+@media (min-width:860px) { .bw { max-width:max(300px, calc(100vh - 150px - var(--cfm, 0px))); } } /* a whole board with both clocks fits on a small laptop's screen */
 .bwrap { display:flex; gap:6px; align-items:stretch; }
 .bwrap > .bd { flex:1; min-width:0; width:auto !important; }
 .evbar { width:22px; flex:none; border-radius:5px; overflow:hidden; background:#3a3a3a; position:relative; display:flex; flex-direction:column-reverse; }
@@ -85,6 +85,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
     <label class="muted">Bot speed <select id="b-pace"></select></label>
     <label class="muted">You play <select id="b-color"><option value="white">White</option><option value="black">Black</option><option value="random">Random</option></select></label>
     <label class="muted">Board B <select id="b-partner"><option value="stockfish">Stockfish partner plays it</option><option value="you">I play it too</option></select></label>
+    <label class="muted"><input type="checkbox" id="confirm-moves"> Confirm every move</label>
     <button class="primary" id="b-new">New game</button>
     <button id="b-resign">Resign</button>
     <button class="primary" id="b-review" hidden>Review game</button>
