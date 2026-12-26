@@ -210,6 +210,9 @@ for (const f of readdirSync('../src/puzzle-data')) copyFileSync('../src/puzzle-d
 // The chess school's fonts (SIL Open Font License, see src/fonts).
 mkdirSync('../public/data/fonts', { recursive: true });
 for (const f of readdirSync('../src/fonts')) copyFileSync('../src/fonts/' + f, '../public/data/fonts/' + f);
+// The licence texts that the credits page links to.
+mkdirSync('../public/data/licences', { recursive: true });
+for (const f of readdirSync('../src/licences')) copyFileSync('../src/licences/' + f, '../public/data/licences/' + f);
 
 // App icons, manifest and the service worker. The worker's cache name changes whenever the engines or data change.
 mkdirSync('../public/icons', { recursive: true });

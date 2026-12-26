@@ -19,5 +19,8 @@ must pass in Chrome and in Safari's engine. They run on a private copy of the si
 CheckBlitz is free software under the **GNU General Public License, version 3** (see `LICENSE`), the same licence as
 Stockfish, Fairy-Stockfish and chessops, which it is built on. You may use, change and share it under that licence.
 Credits for the engines, piece sets and chess data are on https://checkblitz.com/credits.
+Piece sets, fonts and data by other people keep their own licences, listed there. The pieces drawn for CheckBlitz (Brass, Pirates, Reef,
+Origami, and the king and queen of Islands) are under the GPL version 3 like the code. The files in `public/engine/` are unchanged copies
+from npm: `stockfish` 19.0.2, `fairy-stockfish-nnue.wasm` 1.1.12 and `stockfish.js` 10.0.2.
 
 No passwords, tokens or keys are stored in this repository: they live in Cloudflare (Worker secrets and the D1 database).
