@@ -428,7 +428,7 @@ function reportDialog(m) {
     const b = $('d-rp').querySelector('[type=submit]'); b.disabled = true;
     try {
       const j = await api(`/api/rooms/${rid()}/report`, { message: m ? m.id : null, reason: $('d-why').value, note: $('d-note').value, block: !!m && $('d-block').checked });
-      dialog(`<h3>Thank you</h3><p style="margin:0">Your report was sent.${j.blocked ? ` You also blocked ${esc(m.who)}, so you won’t see their messages.` : ''}</p><div class="row"><button class="primary" data-close>OK</button></div>`);
+      dialog(`<h3>Thank you</h3><p style="margin:0;white-space:pre-line">${esc(j.reply)}${j.blocked ? ` You also blocked ${esc(m.who)}, so you won’t see their messages.` : ''}</p><div class="row"><button class="primary" data-close>OK</button></div>`);
       if (j.blocked) reload();
     } catch (er) { say('d-msg', er.message); b.disabled = false; }
   };
