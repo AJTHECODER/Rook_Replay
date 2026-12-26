@@ -31,6 +31,7 @@ for (const lang of LANGS) test(`choosing ${lang} on the opening screen is rememb
   await expect(page.locator('html')).toHaveAttribute('lang', lang);
   await expect(page.locator('h1')).toHaveText(say(lang, 'Learn Chess...') + ' ' + say(lang, 'The Right Way'));
   await page.goto('/login');
+  await expect(page.locator('.scene p')).toHaveText(say(lang, 'Learn Chess...') + ' ' + say(lang, 'The Right Way'));
   await expect(page.locator('.box h1, .box form').first()).toBeVisible();
   if (OWN_LETTERS.includes(lang)) expect(await english(page)).toEqual([]);
   await choose(page, 'en');
