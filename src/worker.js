@@ -8,6 +8,7 @@ import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { cleanCoach } from './coach-avatar.js';
 import { reportReply, contactReply } from './report-replies.js';
+import { complaintCleanup, complaintEmail, complaintList } from './complaint-email.js';
 import { RUNGS } from './ladder-data.js';
 import LESSONS from './lesson-data.json';
 import { lessonOpenFor } from './lesson-access.js';
@@ -5599,7 +5600,7 @@ async function adminMessages(env) {
   await env.DB.prepare(CONTACT_TABLE).run();
   const { results } = await env.DB.prepare(`SELECT m.id, m.t, m.ip_hash, m.name, m.reply_to, m.topic, m.message, m.done, u.username FROM contact_messages m LEFT JOIN users u ON u.id = m.user_id
     ORDER BY m.done > 0, m.t DESC LIMIT 100`).all();
-  return json({ messages: await Promise.all(results.map(async ({ ip_hash, ...m }) => ({ ...m, ticket: await ticketOf({ ...m, ip_hash }), thanks: thanksFor(m) }))), open: results.filter(m => !m.done).length });
+  return json({ emails: await complaintList(env), messages: await Promise.all(results.map(async ({ ip_hash, ...m }) => ({ ...m, ticket: await ticketOf({ ...m, ip_hash }), thanks: thanksFor(m) }))), open: results.filter(m => !m.done).length });
 }
 async function adminMessageAction(request, env) {
   await env.DB.prepare(CONTACT_TABLE).run();
@@ -5625,12 +5626,15 @@ async function adminMessageAction(request, env) {
 }
 
 export default {
+  // An email to complaints@checkblitz.com.
+  email: (message, env) => complaintEmail(message, env, { now, hash: async s => (await sha256(s)).slice(0, 32), ticketOf, logError }),
   // Cron trigger (see wrangler.jsonc): add finished games from World Championships and other top events.
   async scheduled(event, env, ctx) {
     if (!env.DB) return;
     // Daily puzzle reminders: several runs in the evening (India time), each sending to up to 40 people.
     if (event.cron === REMINDER_CRON) { ctx.waitUntil(sendDailyReminders(env).catch(e => console.log('reminders failed', e && e.message))); return; }
     ctx.waitUntil(importTopEvents(env).catch(e => console.log('top-event import failed', e && e.message)));
+    ctx.waitUntil(complaintCleanup(env, now()).catch(e => logError(env, 'server', 'cron: complaint emails', e && e.message, e && e.stack)));
     ctx.waitUntil(errorCleanup(env).catch(e => console.log('error clean-up failed', e && e.message)));
     ctx.waitUntil(challengeCleanup(env).catch(e => logError(env, 'server', 'cron: challenges', e && e.message, e && e.stack)));
     ctx.waitUntil(watchCleanup(env).catch(e => logError(env, 'server', 'cron: watchers', e && e.message, e && e.stack)));

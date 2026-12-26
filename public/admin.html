@@ -836,7 +836,8 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
   <section class="card" id="alerts-card">
     <h2>Alerts <span id="al-badge"></span></h2>
     <div class="vs-cols" style="margin-top:0">
-      <div><h3>✉ Messages from the Contact page</h3><div id="msg-list" class="muted">Loading…</div></div>
+      <div><h3>✉ Messages from the Contact page</h3><div id="msg-list" class="muted">Loading…</div>
+        <h3>📧 Emails to complaints@checkblitz.com</h3><p class="muted" style="margin:0 0 6px;font-size:13px">The emails themselves are in your inbox. Find one by its ticket number and time.</p><div id="mail-list" class="muted">Loading…</div></div>
       <div><h3>🚩 Reported players</h3><div id="rep-list" class="muted">Loading…</div></div>
       <div><h3>⚠ Errors <button class="small" id="err-seen">Mark all as seen</button> <button class="small danger" id="err-clear">Clear</button></h3><div id="err-list" class="muted">Loading…</div></div>
     </div>
@@ -1142,6 +1143,7 @@ function showMessages(d) {
   alertCounts.msgs = d.open; alertBadge();
   $('msg-list').innerHTML = d.messages.length ? d.messages.map(m => `<div class="msg ${m.done ? 'done' : ''}"><div class="meta"><b>${m.ticket}</b> · ${esc(TOPIC[m.topic] || m.topic)} · ${ago(m.t)} · ${esc(m.username ? m.username + ' (account)' : m.name || 'Visitor')}${m.reply_to ? ` · reply to <a href="mailto:${encodeURIComponent(m.reply_to).replace('%40', '@')}">${esc(m.reply_to)}</a>` : ''}</div>
     <p>${esc(m.message)}</p><div class="actions">${m.done === 2 ? '<span class="tag ok">Fixed, thank-you sent</span>' : `${m.username || m.reply_to ? `<button class="small" data-mfix="${m.id}">Fixed, say thanks</button>` : ''}${m.done ? '<span class="tag">Closed</span>' : `<button class="small" data-mdone="${m.id}" title="Nothing is sent to the player">Close</button>`}`}<button class="small danger" data-mdel="${m.id}">Delete</button></div><div class="thank" hidden></div></div>`).join('') : 'No messages yet.';
+  $('mail-list').innerHTML = d.emails.length ? d.emails.map(m => `<div class="msg"><div class="meta"><b>${m.ticket}</b> · ${new Date(m.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · ${m.replied ? 'automatic reply sent' : '<b>no automatic reply, please answer it yourself</b>'}</div></div>`).join('') : 'No emails yet.';
   msgs = Object.fromEntries(d.messages.map(m => [m.id, m]));
 }
 let msgs = {};
