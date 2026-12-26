@@ -34,6 +34,7 @@ import { DUEL_ID, adoptDuels, duelCleanup, duels } from './duels.js';
 import { BURST, BURST_TIME, IN_A_GAME, PAUSE, REACTIONS } from './reactions.js';
 import { getLetter, tellAboutLetters, writeLetter } from './letter-server.js';
 import { countUse, dashboardData, indiaDay } from './dashboard.js';
+import { findPayments } from './payment-lookup.js';
 import { rivalry } from './rivals-core.js';
 import { b64u, encryptPush, goodKeys } from './web-push.js';
 import { nameProblem, roomTextProblem, tourNameProblem } from './text-check.js';
@@ -2064,6 +2065,13 @@ async function adminProCodes(env) {
   const { results } = await env.DB.prepare(`SELECT c.code, c.days, c.note, c.created_at, c.used_at, u.username AS used_by
     FROM pro_codes c LEFT JOIN users u ON u.id = c.used_by ORDER BY c.created_at DESC LIMIT 200`).all();
   return json({ codes: results });
+}
+// The owner looks up a player's payments, by username or by an ID from Razorpay.
+async function adminPayments(request, env) {
+  const q = (new URL(request.url).searchParams.get('q') || '').trim().slice(0, 60);
+  if (!q) return err('Type a username or a payment ID.');
+  const ensure = env => Promise.all([ensurePlanTables(env), ensureFeatureTables(env), ensureTraps(env), ensureMates(env), ensureOpeningStudy(env)]);
+  return json(await findPayments(env, { ensure, playerByName, limits: FREE_LIMITS, lessonOpenFor, trapById, trapOpen, mateById, mateOpen, studyOfPart, studyOpen }, q));
 }
 async function adminMakeProCodes(request, env, user) {
   await ensurePlanTables(env);
@@ -4929,6 +4937,7 @@ async function handleApi(request, env, path, ctx) {
   if (path.startsWith('/api/admin/')) {
     if (user.role !== 'admin') return err('Admins only.', 403);
     if (path === '/api/admin/codes' && method === 'GET') return adminListCodes(env);
+    if (path === '/api/admin/payments' && method === 'GET') return adminPayments(request, env);
     if (path === '/api/admin/pro-codes' && method === 'GET') return adminProCodes(env);
     if (path === '/api/admin/video-puzzles' && (method === 'GET' || method === 'POST')) return adminVideoPuzzles(request, env, method);
     { const vh = path.match(/^\/api\/admin\/video-puzzles\/(\d+)\/hide$/); if (vh && method === 'POST') { await ensureVideoTable(env); const b = await readJson(request); await env.DB.prepare('UPDATE video_puzzles SET hidden = ? WHERE id = ?').bind(b.hidden ? 1 : 0, parseInt(vh[1], 10)).run(); return json({ ok: true }); } }
