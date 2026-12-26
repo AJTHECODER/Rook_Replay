@@ -55,10 +55,12 @@ export function otherGame(gid) {
   try { return listed(parse(localStorage.getItem(KEY))).filter(g => g.gid !== gid && !g.clock).pop() || null; } catch (e) { return null; }
 }
 export function forgetOther(gid, here) { last = gid; keepBoard(here); }
-// Opens it. The game that was here takes its place on the list.
+// Against a bot that has only made its first move, nothing would be lost.
+const begun = g => unfinished(g) && (g.mode !== 'engine' || g.moves.length > (String(g.startFen).split(' ')[1] === (g.player === 'black' ? 'b' : 'w') ? 0 : 1));
+// Opens it. The game that was here takes its place on the list, if the player has made a move in it.
 export function goOnWith(game, here) {
   try {
-    setOthers([...listed(parse(localStorage.getItem(KEY))).filter(g => g.gid !== game.gid && g.gid !== here.gid), ...(unfinished(here) ? [here] : [])]);
+    setOthers([...listed(parse(localStorage.getItem(KEY))).filter(g => g.gid !== game.gid && g.gid !== here.gid), ...(begun(here) ? [here] : [])]);
     localStorage.setItem(KEY, JSON.stringify(game));
     sessionStorage.removeItem(MINE);
   } catch (e) { return; }

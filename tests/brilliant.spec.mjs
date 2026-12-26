@@ -30,7 +30,7 @@ test('the number of brilliant moves opens the list of games, on Stats and Profil
   await expect(list(page)).toHaveCount(0);
   await page.goto('/profile');
   for (const place of ['#pf-tiles', '#pf-moves']) {
-    await page.locator(place + ' [data-brilliant]').click();
+    await page.locator(place + ' [data-brilliant]').first().click(); // the other one is Speculative
     await expect(list(page).getByRole('link')).toHaveCount(2);
     await page.keyboard.press('Escape');
   }
