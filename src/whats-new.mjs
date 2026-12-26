@@ -9,6 +9,12 @@
 // Taking an update off the site: delete its entry too.
 // 25 December 2026: Ganesh had the list emptied, for a fresh start. What came before is in the history of this file.
 export const NEWS = [
+  { date: '2026-12-26', icon: '🔑', to: '/settings',
+    en: ['Sign in with Google', 'Connect your Google account in Settings, and log in without your password.'],
+    hi: ['Google से लॉग इन', 'सेटिंग्स में अपना Google खाता जोड़ें और बिना पासवर्ड के लॉग इन करें।'],
+    ta: ['Google மூலம் உள்நுழைவு', 'அமைப்புகளில் உங்கள் Google கணக்கை இணைத்து, கடவுச்சொல் இல்லாமல் உள்நுழையுங்கள்.'],
+    de: ['Mit Google anmelden', 'Verbinde dein Google-Konto in den Einstellungen und melde dich ohne Passwort an.'],
+    it: ['Accedi con Google', 'Collega il tuo account Google nelle Impostazioni e accedi senza password.'] },
   { date: '2026-12-25', icon: '📘', to: '/opening-study',
     en: ['Opening study', '20 openings to learn move by move, and then to play from memory.'],
     hi: ['ओपनिंग की पढ़ाई', '20 ओपनिंग एक-एक चाल करके सीखें, फिर याद से खेलें।'],

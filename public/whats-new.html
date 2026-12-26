@@ -368,7 +368,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/whats-new-hi.js?v=df10680826"},"ta":{"name":"தமிழ்","words":"/data/lang/whats-new-ta.js?v=cc9742b3ff"},"de":{"name":"Deutsch","words":"/data/lang/whats-new-de.js?v=bbe0956610"},"it":{"name":"Italiano","words":"/data/lang/whats-new-it.js?v=ca8a0fc3b3"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/whats-new-hi.js?v=9b988ef14e"},"ta":{"name":"தமிழ்","words":"/data/lang/whats-new-ta.js?v=fa225f772f"},"de":{"name":"Deutsch","words":"/data/lang/whats-new-de.js?v=5ee26cbd2b"},"it":{"name":"Italiano","words":"/data/lang/whats-new-it.js?v=c29cf07deb"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -762,7 +762,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   // Updates (src/whats-new.mjs): how many there are and until when the newest is new, and how many this browser has seen.
   // Someone who has only just arrived has nothing to catch up on. No pop-up: only a dot on Other and "New" in its list.
   // The 2 is for the list that was emptied on 25 December 2026: what a browser had seen of the old one no longer counts.
-  var news = window.cbNews = [1, 1799366400000], seen = null;
+  var news = window.cbNews = [2, 1799452800000], seen = null;
   try {
     seen = localStorage.getItem('cb-news-2'); seen = seen === null ? null : Math.min(+seen || 0, news[0]);
     if (seen === null && [null, 'solved'].indexOf(localStorage.getItem('cb-first-puzzle')) >= 0) seen = news[0];
@@ -1002,6 +1002,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 
 <main>
 <header><h1>What’s new</h1><p class="lead">Tap one to try it.</p></header>
+<details open><summary><h2>26 December</h2></summary><div class="list"><a href="/settings"><span class="ic" aria-hidden="true">🔑</span><span class="tx"><b>Sign in with Google</b><span>Connect your Google account in Settings, and log in without your password.</span></span></a></div></details>
 <details open><summary><h2>25 December</h2></summary><div class="list"><a href="/opening-study"><span class="ic" aria-hidden="true">📘</span><span class="tx"><b>Opening study</b><span>20 openings to learn move by move, and then to play from memory.</span></span></a></div></details>
 </main>
 <script>

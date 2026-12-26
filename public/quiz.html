@@ -606,7 +606,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
   // Updates (src/whats-new.mjs): how many there are and until when the newest is new, and how many this browser has seen.
   // Someone who has only just arrived has nothing to catch up on. No pop-up: only a dot on Other and "New" in its list.
   // The 2 is for the list that was emptied on 25 December 2026: what a browser had seen of the old one no longer counts.
-  var news = window.cbNews = [1, 1799366400000], seen = null;
+  var news = window.cbNews = [2, 1799452800000], seen = null;
   try {
     seen = localStorage.getItem('cb-news-2'); seen = seen === null ? null : Math.min(+seen || 0, news[0]);
     if (seen === null && [null, 'solved'].indexOf(localStorage.getItem('cb-first-puzzle')) >= 0) seen = news[0];
