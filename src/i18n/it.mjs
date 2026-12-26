@@ -3,7 +3,7 @@ export default {
   // Notes not shown in English
   '(note on the Training list)': 'Le pagine di questo elenco si aprono ancora in inglese.',
   '(note on the Just play list)': '“Gioca contro un bot” è in italiano. Le altre pagine si aprono ancora in inglese.',
-  '(note on the Other list)': 'Le pagine di questo elenco si aprono ancora in inglese.',
+  '(note on the Other list)': 'Quasi tutte le pagine di questo elenco si aprono ancora in inglese.',
   '(note on parts that are still English)': 'Questa parte è ancora in inglese.',
 
   // Opening screen
@@ -268,6 +268,9 @@ export default {
   // Menu bar and account menu
   'Account': 'Account',
   'Sign up free or log in': 'Iscriviti gratis o accedi',
+  'You are logged out.': 'Non hai effettuato l’accesso.',
+  'Log in again': 'Accedi di nuovo',
+  'You are logged out. [Log in again]': 'Non hai effettuato l’accesso. [Accedi di nuovo]',
   'Save your games and rating': 'Salva le tue partite e il tuo punteggio',
   'My profile': 'Il mio profilo',
   'Your friends and requests': 'I tuoi amici e le richieste',
@@ -277,7 +280,7 @@ export default {
   '{1=} wants to play': '{1=} vuole giocare',
   '{1=} friends want to play': '{1=} amici vogliono giocare',
   'Stats and badges': 'Statistiche e distintivi',
-  'Unrated': 'Non classificata',
+  'No rating yet': 'Ancora senza punteggio',
   'Get Pro': 'Passa a Pro',
   'No daily limits': 'Nessun limite giornaliero',
   'Your plan': 'Il tuo piano',
@@ -359,7 +362,7 @@ export default {
   'Get CheckBlitz on your home screen. It opens full screen like an app, and play against Stockfish works without internet.': 'Metti CheckBlitz nella schermata Home. Si apre a schermo intero come un’app, e contro Stockfish si gioca anche senza internet.',
   'Open this site in [Safari].': 'Apri questo sito in [Safari].',
   'Tap [Share] (the square with an arrow ⬆), then [Add to Home Screen].': 'Tocca [Condividi] (il quadrato con la freccia ⬆), poi [Aggiungi alla schermata Home].',
-  'Tap the [Share] button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the [•••] button first.': 'Tocca il pulsante [Condividi] (il quadrato con la freccia ⬆) in alto in Safari. Se non lo vedi, tocca prima il pulsante [•••].',
+  'Tap the [Share] button (the square with an arrow ⬆). If you don\'t see it, first tap [•••] or [☰] next to the address.': 'Tocca il pulsante [Condividi] (il quadrato con la freccia ⬆). Se non lo vedi, tocca prima [•••] o [☰] accanto all’indirizzo.',
   'Scroll down and tap [Add to Home Screen].': 'Scorri in basso e tocca [Aggiungi alla schermata Home].',
   'Tap [Add]. CheckBlitz appears on your home screen.': 'Tocca [Aggiungi]. CheckBlitz appare nella schermata Home.',
   'In the menu bar, click [File] → [Add to Dock…]': 'Nella barra dei menu, fai clic su [File] → [Aggiungi al Dock…]',
@@ -550,6 +553,8 @@ export default {
   'Your move': 'Tocca a te',
   'Stockfish\'s move': 'Tocca a Stockfish',
   'Stockfish is thinking…': 'Stockfish sta pensando…',
+  '{1} is thinking…': '{1} sta pensando…',
+  '{1}\'s move': 'Tocca a {1}',
   'Stockfish plays a book move…': 'Stockfish gioca una mossa di teoria…',
   'White to move': 'Muove il Bianco',
   'Black to move': 'Muove il Nero',
@@ -663,6 +668,7 @@ export default {
   '{1} — {2} ({3=})': '{1}: {2} ({3=})',
   'You win': 'Hai vinto',
   'Stockfish wins': 'Vince Stockfish',
+  '{1} wins': 'Vince {1}',
   'White wins': 'Vince il Bianco',
   'Black wins': 'Vince il Nero',
   'Draw': 'Patta',

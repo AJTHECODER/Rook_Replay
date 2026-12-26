@@ -94,7 +94,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 
   <form id="f-signup" hidden autocomplete="on">
     <div id="s-perks" class="perks"></div>
-    <label for="s-user">Choose a username</label><input id="s-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9_\-]{3,20}">
+    <label for="s-user">Choose a username</label><input id="s-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false" pattern="\s*[A-Za-z0-9_\-]{3,20}\s*" title="3–20 letters, numbers, _ or -">
     <div class="hint">3–20 letters, numbers, _ or -</div>
     <label for="s-pass">Choose a password</label><input id="s-pass" name="password" type="password" autocomplete="new-password" required minlength="8">
     <div class="hint">At least 8 characters</div>
@@ -193,7 +193,7 @@ async function post(url, body, form) {
     if (data.user && window.cbPlayer) window.cbPlayer(data.user.id);
     const code = data.recoveryCode || data.code;
     // A new account: what they did here without one goes to it now, not only when they open the ladder or the puzzles.
-    if (data.recoveryCode && data.user) Visitor.carryOver();
+    if (data.recoveryCode && data.user) { Visitor.carryOver(); Visitor.carryLearned(); }
     if (data.user) await Visitor.alertsBack();
     if (code) { showCode(code, !!data.recoveryCode); return; }
     goOn();

@@ -70,7 +70,7 @@ function drawBest(b, name) {
 }
 function draw(d) {
   // They said yes while this page was open: straight to the board. In a hidden tab, when you come back.
-  if (d.playing && sent.has(d.playing) && !document.hidden) { location.href = '/play/' + d.playing; return; }
+  if (d.playing && sent.has(d.playing) && !document.hidden) { sent.delete(d.playing); location.href = '/play/' + d.playing; return; }
   if (d.challenge && d.challenge.mine) sent.add(d.challenge.id);
   $('load').hidden = true; $('all').hidden = false;
   const now = JSON.stringify(d); if (now === last) return; last = now; quiet = 0;
@@ -118,3 +118,5 @@ $('play').addEventListener('click', async e => {
   busy = false; quiet = 0; look();
 });
 look();
+// Back from the next page, which some browsers keep in memory: the buttons work again and the page looks afresh.
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });

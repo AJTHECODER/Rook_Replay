@@ -228,7 +228,7 @@ function tournamentCard() {
       h += `<div class="row">${b.join('')}</div><div class="small muted" style="margin-top:6px">${few ? 'It needs at least 3 players to start.' : t.canRun ? '' : `It begins when ${esc(t.creator)} starts it.`}</div>`;
     } else {
       const top = t.standings.filter(p => p.rank === 1 && p.played);
-      if (t.status === 'finished' && top.length) h += `<div class="win">🥇 ${top.map(p => esc(p.name)).join(' and ')} won with ${half(top[0].pts)} points</div>`;
+      if (t.status === 'finished' && top.length) h += `<div class="win">🥇 ${top.map(p => esc(p.name)).join(' and ')} won with ${half(top[0].pts)} ${top[0].pts > 1 || top[0].pts === 0 ? 'points' : 'point'}</div>`;
       h += `<table class="tbl"><thead><tr><th>#</th><th>Player</th><th class="n">Played</th><th class="n">Points</th></tr></thead><tbody>${t.standings.map(p => `<tr class="${p.name === r.you ? 'me' : ''}"><td>${p.rank}</td><td>${esc(p.name)}</td><td class="n">${p.played}</td><td class="n pts">${half(p.pts)}</td></tr>`).join('')}</tbody></table>
         <div class="row"><a class="btn" href="/tournaments/${t.id}">All games</a>${t.canRun && t.status === 'playing' ? tourBtn('finish', t, 'End it now', 'danger') : ''}</div>`;
     }
@@ -473,5 +473,7 @@ async function room() {
   await poll();
 }
 if (club) { document.title = 'CheckBlitz · Clubs'; for (const id of ['i-back', 'r-back']) $(id).innerHTML = '<a href="/clubs">← Your clubs</a>'; }
+// Back from the next page, which some browsers keep in memory: the buttons work again and the page looks afresh.
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 const link = location.pathname.match(/^\/(?:room|club)\/([^/]+)$/);
 if (link) invite(link[1]); else if (rid()) room(); else home();

@@ -1,9 +1,9 @@
 // CheckBlitz service worker: lets the site install as an app and keeps working without internet.
 // Pages: network first (so logins and updates always win), saved copy when it is still the same, when offline, or when no answer comes.
 // Engines, pieces and puzzle data: kept after the first download. API calls: never cached.
-const VERSION = '0f3da426f6e7';
+const VERSION = '9813616f554e';
 // What the big files are: a mark of the contents (it changes with them) and the size in KB as it is sent. Filled in by tools/build.mjs.
-const FILES = {"/engine/stockfish-19-lite-single.js":["2ecba87750",10],"/engine/stockfish-19-lite-single.wasm":["ee4f115bdb",1190],"/data/openings.json":["598e00c265",118],"/data/human-book.json":["9041857530",554],"/data/legend-openings.json":["843e49a34d",69],"/data/puzzles/r0400.json":["826059f649",59],"/data/puzzles/r0500.json":["98b003ffa0",60],"/data/puzzles/r0600.json":["90df5cdbf5",60],"/data/puzzles/r0700.json":["92a2140fe6",61],"/data/puzzles/r0800.json":["5442e08c2c",62],"/data/puzzles/r0900.json":["6f2dfd4e9c",62],"/data/puzzles/r1000.json":["07c3cf3473",63],"/data/puzzles/r1100.json":["e001862072",64],"/data/puzzles/r1200.json":["97c155d505",65],"/data/puzzles/r1300.json":["4a3c10da48",65],"/data/puzzles/r1400.json":["f7354da450",65],"/data/puzzles/r1500.json":["0cd5f0677b",66],"/data/puzzles/r1600.json":["cb8c8abce4",66],"/data/puzzles/r1700.json":["614adb0b5f",67],"/data/puzzles/r1800.json":["225dd66eef",68],"/data/puzzles/r1900.json":["f37ec83f5a",67],"/data/puzzles/r2000.json":["5fd7b6a63c",68],"/data/puzzles/r2100.json":["7b4415855e",69],"/data/puzzles/r2200.json":["a9a01b23db",70],"/data/puzzles/r2300.json":["8e084613f9",69],"/data/puzzles/r2400.json":["bf32b0d3c8",69],"/data/puzzles/r2500.json":["0f368051a2",70],"/data/puzzles/r2600.json":["b14484b566",69],"/data/puzzles/r2700.json":["54c91d0363",69],"/data/puzzles/r2800.json":["469f829ab1",46],"/data/puzzles/r2900.json":["d09e981e94",29],"/data/lang/de.js":["2a77a1c109",21],"/data/lang/hi.js":["ad52421cf5",31],"/data/lang/it.js":["82fe8d3693",21],"/data/lang/ta.js":["e0572eac04",37],"/data/lang/whats-new-de.js":["1c6a4372de",21],"/data/lang/whats-new-hi.js":["e0012e6a92",31],"/data/lang/whats-new-it.js":["d85240241b",21],"/data/lang/whats-new-ta.js":["2d091974c6",37],"/data/fonts/baloo-2-devanagari.woff2":["dc3626ee31",109],"/data/fonts/baloo-thambi-2.woff2":["094b4f1f3b",36],"/data/fonts/gloock.woff2":["9389ada8d3",26],"/data/fonts/hanken-grotesk.woff2":["e9201eddf1",34],"/data/fonts/icons.woff2":["1f27404e00",29],"/pieces/brass/":["cdff912a53",0],"/pieces/cburnett/":["367d9a31f0",0],"/pieces/celtic/":["91451bfde2",0],"/pieces/chessnut/":["55b3503a04",0],"/pieces/fantasy/":["8a23d62973",0],"/pieces/firi/":["5dbab86f0c",0],"/pieces/islands/":["890a0c0fb1",0],"/pieces/kiwen-suwi/":["4e9d81e4d3",0],"/pieces/merida/":["f711f1aca0",0],"/pieces/origami/":["d2923b46b0",0],"/pieces/papercut/":["7f4a105b01",0],"/pieces/pirates/":["1638e7529b",0],"/pieces/reef/":["e454e48634",0],"/pieces/rhosgfx/":["f03abeb7d0",0],"/pieces/shapes/":["faee368d75",0],"/pieces/spatial/":["e991522e45",0],"/pieces/totoy/":["045be7cbb3",0]};
+const FILES = {"/engine/stockfish-19-lite-single.js":["2ecba87750",10],"/engine/stockfish-19-lite-single.wasm":["ee4f115bdb",1190],"/data/openings.json":["598e00c265",118],"/data/human-book.json":["9041857530",554],"/data/legend-openings.json":["843e49a34d",69],"/data/puzzles/r0400.json":["826059f649",59],"/data/puzzles/r0500.json":["98b003ffa0",60],"/data/puzzles/r0600.json":["90df5cdbf5",60],"/data/puzzles/r0700.json":["92a2140fe6",61],"/data/puzzles/r0800.json":["5442e08c2c",62],"/data/puzzles/r0900.json":["6f2dfd4e9c",62],"/data/puzzles/r1000.json":["07c3cf3473",63],"/data/puzzles/r1100.json":["e001862072",64],"/data/puzzles/r1200.json":["97c155d505",65],"/data/puzzles/r1300.json":["4a3c10da48",65],"/data/puzzles/r1400.json":["f7354da450",65],"/data/puzzles/r1500.json":["0cd5f0677b",66],"/data/puzzles/r1600.json":["cb8c8abce4",66],"/data/puzzles/r1700.json":["614adb0b5f",67],"/data/puzzles/r1800.json":["225dd66eef",68],"/data/puzzles/r1900.json":["f37ec83f5a",67],"/data/puzzles/r2000.json":["5fd7b6a63c",68],"/data/puzzles/r2100.json":["7b4415855e",69],"/data/puzzles/r2200.json":["a9a01b23db",70],"/data/puzzles/r2300.json":["8e084613f9",69],"/data/puzzles/r2400.json":["bf32b0d3c8",69],"/data/puzzles/r2500.json":["0f368051a2",70],"/data/puzzles/r2600.json":["b14484b566",69],"/data/puzzles/r2700.json":["54c91d0363",69],"/data/puzzles/r2800.json":["469f829ab1",46],"/data/puzzles/r2900.json":["d09e981e94",29],"/data/lang/de.js":["c33d58ac84",21],"/data/lang/hi.js":["5e58a98750",32],"/data/lang/it.js":["849da2bffe",21],"/data/lang/ta.js":["de9b02d548",38],"/data/lang/whats-new-de.js":["bbe0956610",21],"/data/lang/whats-new-hi.js":["df10680826",32],"/data/lang/whats-new-it.js":["ca8a0fc3b3",21],"/data/lang/whats-new-ta.js":["cc9742b3ff",38],"/data/fonts/baloo-2-devanagari.woff2":["dc3626ee31",109],"/data/fonts/baloo-thambi-2.woff2":["094b4f1f3b",36],"/data/fonts/gloock.woff2":["9389ada8d3",26],"/data/fonts/hanken-grotesk.woff2":["e9201eddf1",34],"/data/fonts/icons.woff2":["1f27404e00",29],"/pieces/brass/":["cdff912a53",0],"/pieces/cburnett/":["367d9a31f0",0],"/pieces/celtic/":["91451bfde2",0],"/pieces/chessnut/":["55b3503a04",0],"/pieces/fantasy/":["8a23d62973",0],"/pieces/firi/":["5dbab86f0c",0],"/pieces/islands/":["890a0c0fb1",0],"/pieces/kiwen-suwi/":["4e9d81e4d3",0],"/pieces/merida/":["f711f1aca0",0],"/pieces/origami/":["d2923b46b0",0],"/pieces/papercut/":["7f4a105b01",0],"/pieces/pirates/":["1638e7529b",0],"/pieces/reef/":["e454e48634",0],"/pieces/rhosgfx/":["f03abeb7d0",0],"/pieces/shapes/":["faee368d75",0],"/pieces/spatial/":["e991522e45",0],"/pieces/totoy/":["045be7cbb3",0]};
 const PAGES = 'rr-pages-v1';
 const ASSETS = 'rr-assets-' + VERSION;
 const PRECACHE = [
@@ -35,7 +35,9 @@ async function carryOver(c) {
     const old = await caches.open(k), was = await old.match('/__marks').then(r => (r ? r.json() : {}));
     for (const req of await old.keys()) {
       const path = new URL(req.url).pathname, before = was[path] || was[path.slice(0, path.lastIndexOf('/') + 1)];
-      if (before && before[0] === markOf(path) && !await c.match(req)) await c.put(req, await old.match(req));
+      // The words of a language go along once more after they changed: saved pages still ask for the old ones.
+      const words = path.startsWith('/data/lang/') && before && new URL(req.url).search === '?v=' + before[0];
+      if (before && (before[0] === markOf(path) || words) && !await c.match(req)) await c.put(req, await old.match(req));
     }
   }
 }
@@ -95,7 +97,14 @@ async function cacheFirst(request) {
   const c = await caches.open(ASSETS);
   const hit = await c.match(request);
   if (hit) return hit;
-  const res = await fetch(new Request(request, { cache: 'no-cache' })); // not an older one from the browser's own cache: it is kept from here on
+  let res;
+  try { res = await fetch(new Request(request, { cache: 'no-cache' })); } // not an older one from the browser's own cache: it is kept from here on
+  catch (err) {
+    // No internet: other words of the same language are better than none.
+    const near = new URL(request.url).pathname.startsWith('/data/lang/') && await c.match(request, { ignoreSearch: true });
+    if (near) return near;
+    throw err;
+  }
   if (res.ok && res.type === 'basic') c.put(request, res.clone()).catch(() => {});
   return res;
 }

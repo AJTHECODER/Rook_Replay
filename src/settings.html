@@ -87,7 +87,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
   <form class="card" id="f-name">
     <h2>Username</h2>
     <p>You are <b id="me">…</b>. Your games, ratings and badges stay with you, and you log in with the new name.</p>
-    <label for="n-name">New username</label><input id="n-name" autocomplete="off" required autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9_\-]{3,20}" title="3–20 letters, numbers, _ or -">
+    <label for="n-name">New username</label><input id="n-name" autocomplete="off" required autocapitalize="none" spellcheck="false" pattern="\s*[A-Za-z0-9_\-]{3,20}\s*" title="3–20 letters, numbers, _ or -">
     <label for="n-pass">Your password</label><input id="n-pass" type="password" autocomplete="current-password" required>
     <button class="go" type="submit">Change username</button>
     <div class="msg" role="status"></div>

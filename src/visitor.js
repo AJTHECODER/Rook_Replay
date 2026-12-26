@@ -11,6 +11,14 @@ async function carrySchool() {
   const r = await fetch('/api/school', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ today: dayKey(), ev: { kind: 'adopt', state: x.state, lessons: Array.isArray(x.lessons) ? x.lessons : [] } }) });
   if (r.ok) localStorage.removeItem('cb-school');
 }
+// Lessons, traps and checkmates learned as a visitor: straight after signing up, not only when their own pages open.
+// (The pages keep their copy and send anything that is still missing.) Only on the login page: there it is certain whose they are.
+export async function carryLearned() {
+  const lessons = Object.keys(read('rook-replay-lessons') || {}), list = k => { const x = read(k); return Array.isArray(x) ? x : []; };
+  for (const [url, ids] of [['/api/lessons/done', lessons], ['/api/traps', list('cb-traps')], ['/api/mates', list('cb-mates')]]) {
+    if (ids.length) await fetch(url, { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids }) }).catch(() => {});
+  }
+}
 // "It's your move" alerts belong to one login: after a new one, this device gets its alerts back.
 export const alertsBack = () => Promise.race([pushState().catch(() => {}), new Promise(ok => setTimeout(ok, 1500))]);
 // Call it for a player who is logged in. Returns true if the account got something.

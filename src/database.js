@@ -52,7 +52,7 @@ let viewer = null;   // { game, sans, positions, idx }
 
 async function api(url, opt) {
   const r = await fetch(url, Object.assign({ credentials: 'same-origin' }, opt || {}));
-  if (r.status === 401) { location.href = '/login'; throw new Error('logged out'); }
+  if (r.status === 401) { location.href = '/login'; return new Promise(() => {}); }
   return r;
 }
 // Cache the database in IndexedDB so returning visits only download new games.

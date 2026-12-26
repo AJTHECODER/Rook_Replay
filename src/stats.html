@@ -238,7 +238,7 @@ function renderRating(R) {
 }
 async function api(url) {
   const r = await fetch(url, { credentials: 'same-origin' });
-  if (r.status === 401) { location.href = '/login'; throw new Error('logged out'); }
+  if (r.status === 401) { location.href = '/login'; return new Promise(() => {}); }
   return r.json();
 }
 (async () => {

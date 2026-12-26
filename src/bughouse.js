@@ -137,7 +137,7 @@ function bringBack() {
     const move = parseUci(uci); if (!move || !G.boards[b].pos.isLegal(move)) { G = null; return false; }
     putMove(b, move);
   }
-  G.boards.forEach((B, b) => { if (!B.ucis.length) return; B.lastTs = now; B.started = !!G.base; if (G.base) B.clock = k.clocks[b]; });
+  G.boards.forEach((B, b) => { if (!B.ucis.length && !G.base) return; B.lastTs = now; B.started = !!G.base; if (G.base) B.clock = k.clocks[b]; });
   render(); return true;
 }
 // Play a move on board b; captured material goes to the partner on the other board.
@@ -152,7 +152,8 @@ function play(b, move) {
   B.turnSince = now;
   if (G.base) {
     if (B.started && B.lastTs) B.clock[mover] = Math.max(0, B.clock[mover] - (now - B.lastTs));
-    B.started = true;
+    // Both boards start with the first move of the game, as in a real match: White on the other board can't think for free.
+    for (const x of G.boards) if (!x.started) { x.started = true; x.lastTs = now; }
   }
   B.lastTs = now;
   const san = putMove(b, move);
@@ -622,7 +623,7 @@ function renderReviewPanel() {
     return `<a href="#" data-i="${i}" class="tl${i === R.idx - 1 ? ' at' : ''}"><b class="bd">${e.b === 0 ? 'A' : 'B'}</b>${e.num}${e.color === 'black' ? '…' : '.'} ${e.san}${c ? `<span class="badge" style="background:${c.color}">${c.sym}</span>` : ''}</a>`;
   }).join(' ');
   $('rv-list').innerHTML = html || '<span class="muted">No moves.</span>';
-  for (const a of $('rv-list').querySelectorAll('a')) a.onclick = ev => { ev.preventDefault(); R.idx = +a.dataset.i + 1; render(); };
+  for (const a of $('rv-list').querySelectorAll('a')) a.onclick = ev => { ev.preventDefault(); R.idx = +a.dataset.i + 1; render(); if (!ev.detail) $('rv-list').querySelector('a.at').focus(); };
   const at = $('rv-list').querySelector('a.at'); if (at) $('rv-list').scrollTop = at.offsetTop - $('rv-list').offsetTop - 30;
   $('rv-prev').disabled = $('rv-first').disabled = R.idx === 0;
   $('rv-next').disabled = $('rv-last').disabled = R.idx === R.events.length;

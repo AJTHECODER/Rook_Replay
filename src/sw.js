@@ -35,7 +35,9 @@ async function carryOver(c) {
     const old = await caches.open(k), was = await old.match('/__marks').then(r => (r ? r.json() : {}));
     for (const req of await old.keys()) {
       const path = new URL(req.url).pathname, before = was[path] || was[path.slice(0, path.lastIndexOf('/') + 1)];
-      if (before && before[0] === markOf(path) && !await c.match(req)) await c.put(req, await old.match(req));
+      // The words of a language go along once more after they changed: saved pages still ask for the old ones.
+      const words = path.startsWith('/data/lang/') && before && new URL(req.url).search === '?v=' + before[0];
+      if (before && (before[0] === markOf(path) || words) && !await c.match(req)) await c.put(req, await old.match(req));
     }
   }
 }
@@ -95,7 +97,14 @@ async function cacheFirst(request) {
   const c = await caches.open(ASSETS);
   const hit = await c.match(request);
   if (hit) return hit;
-  const res = await fetch(new Request(request, { cache: 'no-cache' })); // not an older one from the browser's own cache: it is kept from here on
+  let res;
+  try { res = await fetch(new Request(request, { cache: 'no-cache' })); } // not an older one from the browser's own cache: it is kept from here on
+  catch (err) {
+    // No internet: other words of the same language are better than none.
+    const near = new URL(request.url).pathname.startsWith('/data/lang/') && await c.match(request, { ignoreSearch: true });
+    if (near) return near;
+    throw err;
+  }
   if (res.ok && res.type === 'basic') c.put(request, res.clone()).catch(() => {});
   return res;
 }

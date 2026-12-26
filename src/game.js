@@ -57,8 +57,8 @@ function list() {
   const f = $('filter'); if (!f) return;
   const rows = [...document.querySelectorAll('.list a')], heads = [...document.querySelectorAll('.list h3')];
   f.oninput = () => {
-    const q = f.value.trim().toLowerCase();
-    for (const a of rows) a.hidden = !!q && !a.textContent.toLowerCase().includes(q);
+    const q = f.value.trim().toLowerCase(), words = q.split(/\s+/);
+    for (const a of rows) { const t = (a.textContent + ' ' + (a.dataset.e || '')).toLowerCase(); a.hidden = !!q && !words.every(w => t.includes(w)); }
     for (const h of heads) { let n = h.nextElementSibling, any = false; while (n && n.tagName === 'A') { if (!n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !any; }
     $('shown').textContent = q ? rows.filter(a => !a.hidden).length + ' found' : '';
   };

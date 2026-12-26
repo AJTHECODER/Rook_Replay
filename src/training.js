@@ -245,6 +245,8 @@ function record(i, r) {
   api('/api/training/step', { today, i, r }).catch(() => {});
 }
 $('b-next').onclick = next;
+// Left open overnight: the new day has a new one. A session that is under way goes on.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && todayKey() !== today && $('session').hidden) location.reload(); });
 
 (async () => {
   try {
