@@ -9,6 +9,8 @@
   // Builds of other branches (pull requests) need this block. It is empty on purpose: those builds
   // get no database, so they can never touch the live site's data.
   "previews": {},
+  // "Sign in with Google": the Client ID from Google (not a secret). Empty: no Google button. See src/google-token.js.
+  "vars": { "GOOGLE_CLIENT_ID": "327267804638-1a1825bfp5n5u834eg2ghjrm9qu7f4ua.apps.googleusercontent.com" },
   "observability": { "enabled": true },
   "triggers": { "crons": ["17 */3 * * *", "7,17,27,37,47,57 12 * * *"] },
   "assets": {

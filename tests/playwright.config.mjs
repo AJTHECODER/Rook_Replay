@@ -1,4 +1,12 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
+
+// The tests stand in for Google (tests/google.spec.mjs) and sign with a key made for this run; the private copy of the site
+// gets the public half (tests/server.mjs). The workers read this file again and keep the key of the first time.
+if (!process.env.TEST_GOOGLE_KEY) {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  process.env.TEST_GOOGLE_KEY = JSON.stringify(privateKey.export({ format: 'jwk' }));
+}
 
 const port = Number(process.env.TEST_PORT) || 8799; // TEST_PORT: to run two copies side by side
 export default defineConfig({

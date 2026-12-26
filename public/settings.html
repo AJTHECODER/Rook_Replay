@@ -816,6 +816,24 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
     <label class="tick"><input type="checkbox" id="b-on"> Suggest a break on this device</label>
   </div>
 
+  <div class="card" id="g-card" hidden>
+    <h2>Sign in with Google</h2>
+    <p id="g-why"></p>
+    <div id="g-button" style="margin-top:14px"></div>
+    <form id="f-connect" hidden>
+      <label for="g-pass">Your password</label><input id="g-pass" type="password" autocomplete="current-password" required>
+      <button class="go" type="submit"></button>
+      <div class="msg" role="status"></div>
+    </form>
+    <form id="f-first" hidden>
+      <label for="g-new">New password (at least 8 characters)</label><input id="g-new" type="password" autocomplete="new-password" required minlength="8" maxlength="200">
+      <label for="g-again">New password again</label><input id="g-again" type="password" autocomplete="new-password" required>
+      <button class="go" type="submit">Save password</button>
+      <div class="msg" role="status"></div>
+    </form>
+    <div class="msg" id="g-done" role="status"></div>
+  </div>
+
   <form class="card" id="f-name">
     <h2>Username</h2>
     <p>You are <b id="me">…</b>. Your games, ratings and badges stay with you, and you log in with the new name.</p>
@@ -853,6 +871,8 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 .rest-card .rest-off { background:none; border:0; padding:9px 4px; color:var(--muted); text-decoration:underline; font-size:13px; }`;function v(e){if(!document.getElementById("rest-css")){let r=document.createElement("style");r.id="rest-css",r.textContent=y,document.head.appendChild(r)}e.innerHTML=`<section class="rest-card"><b>\u{1F9D8} Time for a little break?</b><p>Tough games happen to everyone, champions too. A short break or a quick puzzle can feel good, and the board will still be here.</p>
 <div><a href="/puzzles">Try a puzzle</a><button type="button" class="rest-no">Not now</button><button type="button" class="rest-off">Don\u2019t suggest breaks</button></div></section>`,e.querySelector(".rest-no").onclick=()=>i(e),e.querySelector(".rest-off").onclick=()=>{c(!0),e.innerHTML='<section class="rest-card">OK, no more break suggestions on this device.<div><button type="button" class="rest-back">Undo</button></div></section>',e.querySelector(".rest-back").onclick=()=>{c(!1),i(e)}}}var i=e=>{e.firstChild&&e.replaceChildren()};return h(S);})();
 </script>
+<script>var Google=(()=>{var l=Object.defineProperty;var i=Object.getOwnPropertyDescriptor;var s=Object.getOwnPropertyNames;var u=Object.prototype.hasOwnProperty;var d=(e,t)=>{for(var n in t)l(e,n,{get:t[n],enumerable:!0})},g=(e,t,n,c)=>{if(t&&typeof t=="object"||typeof t=="function")for(let o of s(t))!u.call(e,o)&&o!==n&&l(e,o,{get:()=>t[o],enumerable:!(c=i(t,o))||c.enumerable});return e};var m=e=>g(l({},"__esModule",{value:!0}),e);var y={};d(y,{googleButton:()=>w,googleInfo:()=>h});var r=null,a=null;async function h(){try{let e=await fetch("/api/google",{credentials:"same-origin",cache:"no-store"}),t=e.ok?await e.json():{};return r=t.clientId?t:null}catch{return null}}var p=null,f=()=>p||(p=new Promise((e,t)=>{let n=document.createElement("script");n.src="https://accounts.google.com/gsi/client?hl="+encodeURIComponent(document.documentElement.lang||"en"),n.async=!0,n.onload=e,n.onerror=t,document.head.append(n)}));async function w(e,t,n){try{await f();let c=window.google.accounts.id;return a||c.initialize({client_id:r.clientId,nonce:r.nonce,callback:o=>a(o.credential)}),a=n,e.textContent="",e.style.colorScheme="light",c.renderButton(e,{type:"standard",theme:"outline",size:"large",shape:"rectangular",logo_alignment:"center",text:t,locale:document.documentElement.lang||"en",width:Math.max(200,Math.min(400,Math.floor(e.clientWidth)))}),!0}catch{return!1}}return m(y);})();
+</script>
 <script>
 const $ = id => document.getElementById(id);
 function showName(name) { $('me').textContent = name; $('p-user').value = name; $('ub-name').textContent = name; }
@@ -865,7 +885,7 @@ function onSend(id, url, body, done) {
     const data = body(); if (!data) return;
     const btn = form.querySelector('.go'); btn.disabled = true;
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(data) });
+      const r = await fetch(typeof url === 'function' ? url() : url, { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(data) });
       const j = await r.json().catch(() => ({}));
       if (r.status === 401) { location.href = '/login?next=/settings'; return; }
       if (!r.ok) { say(form, (j.error || 'Something went wrong. Please try again.') + (form.lost ? ' Your last try may have worked after all: reload the page to see.' : '')); return; }
@@ -904,6 +924,36 @@ onSend('f-code', '/api/recovery', () => ({ password: $('c-pass').value }), j => 
   const bn = $('rc-banner'); if (bn) bn.remove();
   hasCode(); window.cbShowRecovery(j.code);
 });
+// "Sign in with Google", when it is switched on. (Nothing here may be called google: Google's script uses that name.) An account made with Google has no password: the forms that ask for one
+// come back once the player has chosen one.
+let googleToken = '';
+async function showGoogle(done = '') {
+  const info = await Google.googleInfo();
+  if (!info || info.linked === undefined) return;
+  const first = info.linked && !info.password;
+  $('g-card').hidden = false; $('f-connect').hidden = !(info.linked && info.password); $('f-first').hidden = true;
+  for (const id of ['f-name', 'f-pass', 'f-code']) $(id).hidden = first;
+  $('g-why').textContent = first ? 'You log in with Google, and this account has no password. To change your username or make a recovery code, choose a password first: press the button to show it’s you.'
+    : info.linked ? 'Connected. You can log in with Google or with your password. Other players never see your Google name or email.'
+    : 'Connect your Google account, and you can log in without your password. You keep your games, and other players never see your Google name or email.';
+  $('f-connect').querySelector('.go').textContent = info.linked ? 'Disconnect Google' : 'Connect Google';
+  $('g-done').textContent = done; $('g-done').classList.add('ok');
+  $('g-button').hidden = info.linked && !first;
+  if ($('g-button').hidden) return;
+  const ok = await Google.googleButton($('g-button'), 'continue_with', token => {
+    googleToken = token; $('g-button').hidden = true; $('g-done').textContent = '';
+    $(first ? 'f-first' : 'f-connect').hidden = false; $(first ? 'g-new' : 'g-pass').focus();
+  });
+  if (!ok) { $('g-done').classList.remove('ok'); $('g-done').textContent = 'Google’s button didn’t load. Reload the page to try again.'; }
+}
+showGoogle();
+{ let connecting = true;
+  onSend('f-connect', () => { connecting = $('f-connect').querySelector('.go').textContent === 'Connect Google'; return '/api/google/' + (connecting ? 'connect' : 'disconnect'); },
+    () => ({ google: googleToken, password: $('g-pass').value }), () => showGoogle(connecting ? 'Google is connected.' : 'Google is disconnected.')); }
+onSend('f-first', '/api/google/password', () => {
+  if ($('g-new').value !== $('g-again').value) { say($('f-first'), 'The two new passwords are not the same.'); return null; }
+  return { google: googleToken, next: $('g-new').value };
+}, () => showGoogle('Password saved. You can log in with Google or with your password.'));
 (async () => {
   try {
     const r = await fetch('/api/me', { credentials: 'same-origin' });
