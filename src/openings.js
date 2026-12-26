@@ -21,7 +21,7 @@ export const OPENINGS = [
   ] },
   { id: 'qg', name: "Queen's Gambit", side: 'white', lines: [
     'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 Nbd7 Rc1 c6',
-    'd4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6',
+    'd4 d5 c4 dxc4 e4 e5 Nf3 exd4 Bxc4 Nc6 O-O Be6',
     'd4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4 O-O',
   ] },
   { id: 'scotch', name: 'Scotch Game', side: 'white', lines: [
