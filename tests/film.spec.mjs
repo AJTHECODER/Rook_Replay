@@ -153,6 +153,8 @@ test.describe('3 GIFs and videos a day without Pro', () => {
     await expect(page.locator('#limit-box')).toContainText('You’ve used today’s 3');
     await page.click('#again'); await page.selectOption('#speed', '2000');
     await page.click('#make');
+    await expect(page.locator('#limit-pop')).toContainText('You’ve used today’s 3');
+    await page.locator('#limit-pop .shut').click();
     await expect(page.locator('#make')).toBeEnabled();
     await expect(page.locator('#result')).toBeHidden();
     await page.reload(); await page.waitForFunction(() => window.__gifReady);
@@ -160,7 +162,9 @@ test.describe('3 GIFs and videos a day without Pro', () => {
   }
   test('a visitor', async ({ page }) => {
     await open(page); await useAll(page);
-    await expect(page.locator('#limit-box')).toContainText('You can make more tomorrow');
+    await open(page); await small(page); await page.selectOption('#speed', '2000');
+    await page.click('#make');
+    await expect(page.locator('#limit-pop')).toContainText('New accounts get ⭐ Pro free for 7 days');
   });
   test('a free account, and the Pro page shows the same count', async ({ page }) => {
     await newAccount(page, { free: true });

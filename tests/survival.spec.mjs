@@ -109,7 +109,7 @@ test('guests get three runs a day', async ({ page }) => {
   await ready(page);
   for (let i = 0; i < 2; i++) { await page.locator('#sv-restart').click(); await page.locator('#sv-restart').click(); await ready(page); }
   await page.locator('#sv-restart').click(); await page.locator('#sv-restart').click();
-  await expect(page.locator('#limit-box')).toContainText('today’s 3 free Puzzle Survival runs');
+  await expect(page.locator('#limit-pop')).toContainText('today’s 3 free Puzzle Survival runs');
 });
 
 test('fits on a phone', async ({ browser, baseURL }) => {

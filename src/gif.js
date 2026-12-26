@@ -8,7 +8,7 @@ import { setupPosition } from 'chessops/variant';
 import { CLASSES } from './review.js';
 import { rivalOf } from './bot-name.js';
 import { countUse } from './count-use.js';
-import { limitHtml, useQuota } from './plan.js';
+import { limitHtml, limitPopup, useQuota } from './plan.js';
 import { readSettings } from './style.js';
 import { pgnLetters } from './pgn-letters.js';
 import { loadArt, makeFilm } from './film.js';
@@ -181,7 +181,7 @@ async function make(kind) {
   if (o.from >= o.to) { say('Those move numbers leave nothing to show.', true); return; }
   busy = true; stop = false;
   const ref = fileRef(kind, G, o), room = await useQuota('gif', ref, true);
-  if (!room.ok) { busy = false; say(''); showLeft(room); $('limit-box').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  if (!room.ok) { busy = false; say(''); showLeft(room); limitPopup('gif', room); return; }
   say(kind === 'gif' ? 'Making your GIF…' : 'Making your video… keep this page open.');
   for (const id of ['make', 'make-video']) $(id).disabled = true;
   $('bar').hidden = $('stop').hidden = false; $('bar-i').style.width = '0';
@@ -197,7 +197,7 @@ async function make(kind) {
     // Counted before it is handed over: another tab may have made today's last one meanwhile.
     const got = blob && await useQuota('gif', ref);
     if (got) showLeft(got);
-    if (got && !got.ok) { say(''); $('limit-box').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } else if (blob) { finished(blob, kind, G, film, o.title); say(G.bad ? `Stopped at “${G.bad}”: I couldn’t read that move.` : note, !!G.bad); } else say('');
+    if (got && !got.ok) { say(''); limitPopup('gif', got); } else if (blob) { finished(blob, kind, G, film, o.title); say(G.bad ? `Stopped at “${G.bad}”: I couldn’t read that move.` : note, !!G.bad); } else say('');
   } catch (e) {
     console.warn(e);
     say(kind === 'gif' ? 'Something went wrong while making the GIF. A smaller size may work.' : 'This browser could not make the video. Try Chrome or Safari, or make a GIF instead.', true);

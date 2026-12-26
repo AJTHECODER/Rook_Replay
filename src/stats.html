@@ -60,7 +60,7 @@ h1 { font-size:20px; margin:0; } a { color:var(--accent); }
 .lockbox a { display:inline-block; margin-top:8px; background:var(--sun); color:var(--on-sun); font-weight:800; text-decoration:none; padding:7px 14px; border-radius:9px; }
 .lbtabs { display:flex; gap:6px; margin:0 0 10px; } .lbtabs button { font:inherit; font-size:13px; padding:6px 12px; border-radius:6px; border:1px solid var(--line); background:transparent; color:var(--muted); cursor:pointer; }
 .lbtabs button.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:700; }
-button.tile, button.mv-cell { font:inherit; color:inherit; text-align:left; border:0; cursor:pointer; } button.tile:hover, button.mv-cell:hover { outline:2px solid var(--accent); } .tile .see { color:var(--accent); text-decoration:underline; }
+a.tile, a.mv-cell { color:inherit; text-decoration:none; } a.tile:hover, a.mv-cell:hover { outline:2px solid var(--accent); } button.tile, button.mv-cell { font:inherit; color:inherit; text-align:left; border:0; cursor:pointer; } button.tile:hover, button.mv-cell:hover { outline:2px solid var(--accent); } .tile .see { color:var(--accent); text-decoration:underline; }
 .gname { display:inline-block; vertical-align:middle; font-weight:800; max-width:230px; white-space:normal; overflow-wrap:anywhere; }
 .pen { font:inherit; font-size:14px; cursor:pointer; padding:8px; margin:-8px 0 -8px -8px; border:0; background:none; }
 </style>
@@ -84,11 +84,11 @@ button.tile, button.mv-cell { font:inherit; color:inherit; text-align:left; bord
     <div></div>
   </section>
 
-  <section class="card pro-only" id="moves-card">
+  <section class="card" id="moves-card">
     <h2>My moves</h2>
     <div id="mv-totals"></div>
   </section>
-  <section class="card pro-only" id="vratings-card">
+  <section class="card" id="vratings-card">
     <h2>Ratings by variant</h2>
     <div class="scroll"><table class="tbl"><thead><tr><th>Variant</th><th>Rating</th><th>Rated games</th><th>Highest</th></tr></thead><tbody id="vratings"></tbody></table></div>
     <div class="muted" style="font-size:12px;margin-top:8px">Each variant has its own rating, starting at 1000. Fair games against a Stockfish level count (no take-backs, hints or odds). Your main rating above combines normal chess and Chess960.</div>
@@ -201,13 +201,13 @@ const MOVE_KINDS = [['brilliant', 'Brilliant', '!!', '#b79cff'], ['great', 'Grea
 function moveTotalsHtml(M) {
   if (!M || !M.counts) return '<div class="muted">Review a game to start counting your moves.</div>';
   const n = M.counts, all = MOVE_KINDS.reduce((t, [k]) => t + (n[k] || 0), 0);
-  return `<div class="mv-grid">${MOVE_KINDS.map(([k, label, sym, col]) => { const tag = k === 'brilliant' ? ['button type="button" data-brilliant title="See the games"', 'button'] : ['div', 'div'];
-    return `<${tag[0]} class="mv-cell"><span class="mvb" style="background:${col}">${sym}</span><span><b>${(n[k] || 0).toLocaleString()}</b><small>${label}</small></span></${tag[1]}>`; }).join('')}</div>
-    <div class="muted" style="margin-top:8px;font-size:12px">${all.toLocaleString()} moves in ${M.counted} reviewed game${M.counted === 1 ? '' : 's'}${M.reviewed > M.counted ? ` · ${M.reviewed - M.counted} older review${M.reviewed - M.counted === 1 ? ' is' : 's are'} being recounted in the background` : ''}.</div>`;
+  return `<div class="mv-grid">${MOVE_KINDS.map(([k, label, sym, col]) => { const tag = M.locked && n[k] === null ? ['a href="/pro" title="Part of Pro"', 'a'] : ['brilliant', 'speculative'].includes(k) ? [`button type="button" data-brilliant="${k}" title="See the games"`, 'button'] : ['div', 'div'];
+    return `<${tag[0]} class="mv-cell"><span class="mvb" style="background:${col}">${sym}</span><span><b>${n[k] === null ? '⭐ Pro' : (n[k] || 0).toLocaleString()}</b><small>${label}</small></span></${tag[1]}>`; }).join('')}</div>
+    <div class="muted" style="margin-top:8px;font-size:12px">${M.locked ? 'Counted from' : all.toLocaleString() + ' moves in'} ${M.counted} reviewed game${M.counted === 1 ? '' : 's'}${M.reviewed > M.counted ? ` · ${M.reviewed - M.counted} older review${M.reviewed - M.counted === 1 ? ' is' : 's are'} being recounted in the background` : ''}.</div>`;
 }
 BrilliantGames.listen(VARIANTS);
 let MOVES = null;
-const brillTile = () => MOVES ? `<button type="button" class="tile" data-brilliant title="Counted from the games you have reviewed (${MOVES.reviewed})"><b><span class="bril" title="Brilliant">!!</span> ${MOVES.brilliant}</b><span>Brilliant moves · ${MOVES.great} great<br><span class="see">See the games</span></span></button>` : '';
+const brillTile = () => MOVES && MOVES.locked ? `<a class="tile" href="/pro"><b><span class="bril" title="Brilliant">!!</span> ⭐ Pro</b><span>Brilliant moves · ${MOVES.great} great</span></a>` : MOVES ? `<button type="button" class="tile" data-brilliant title="Counted from the games you have reviewed (${MOVES.reviewed})"><b><span class="bril" title="Brilliant">!!</span> ${MOVES.brilliant}</b><span>Brilliant moves · ${MOVES.great} great<br><span class="see">See the games</span></span></button>` : '';
 function renderRating(R) {
   if (!R || !R.games) {
     $('rt-big').textContent = '—';
@@ -246,7 +246,7 @@ async function api(url) {
   // Free plan: the deeper breakdowns are Pro (the basic stats, streaks, badges and games stay free).
   if (!user.pro) for (const sec of document.querySelectorAll('.pro-only')) {
     sec.classList.add('locked');
-    sec.insertAdjacentHTML('beforeend', '<div class="lockbox"><b>⭐ Pro stats</b><div class="small" style="color:var(--warn-ink)">See this breakdown with CheckBlitz Pro.</div><a href="/pro">⭐ Get Pro</a></div>');
+    sec.insertAdjacentHTML('beforeend', '<div class="lockbox"><b>⭐ This breakdown is part of Pro.</b><br><a href="/pro">See what Pro gives</a></div>');
   }
   const reviewed = new Set((rv && rv.ids) || []);
   $('me').textContent = 'Signed in as ' + user.username;
@@ -272,7 +272,7 @@ async function api(url) {
   MOVES = stats.moves || null;
   $('mv-totals').innerHTML = moveTotalsHtml(MOVES);
   renderRating(stats.rating);
-  $('vratings').innerHTML = (stats.variantRatings || []).map(v => `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><b>${v.rating}${v.provisional ? '?' : ''}</b></td><td>${v.games}</td><td>${v.peak || '—'}</td></tr>`).join('')
+  $('vratings').innerHTML = (stats.variantRatings || []).map(v => v.locked ? `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><a href="/pro" style="color:var(--accent);font-weight:700">⭐ Pro</a></td><td>${v.games}</td><td>—</td></tr>` : `<tr><td>${esc(VARIANTS[v.variant] || v.variant)}</td><td><b>${v.rating}${v.provisional ? '?' : ''}</b></td><td>${v.games}</td><td>${v.peak || '—'}</td></tr>`).join('')
     || '<tr><td colspan="4" class="muted">Play a variant against Stockfish to get a rating for it.</td></tr>';
   api('/api/passport').then(p => { $('pass').textContent = `See your stamps (${Object.keys(p.stamps).length})`; }).catch(() => {});
   api('/api/progress?tz=' + new Date().getTimezoneOffset()).then(renderProgress);

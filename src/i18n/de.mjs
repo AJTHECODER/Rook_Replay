@@ -705,6 +705,7 @@ export default {
   'Nice game! Make a free account to save your next games and get a rating.': 'Schöne Partie! Erstelle ein kostenloses Konto, um deine nächsten Partien zu speichern und eine Wertung zu bekommen.',
   'This is the strength of your next game.': 'Das ist die Stärke für deine nächste Partie.',
   'Game saved to your stats.': 'Partie in deiner Statistik gespeichert.',
+  'Game saved. The {1=} rating is part of [Pro].': 'Partie gespeichert. Die {1=}-Wertung gehört zu [Pro].',
   'Rating {1=} → {2=}': 'Wertung {1=} → {2=}',
   '{1=} rating {2=} → {3=}': '{1=}-Wertung {2=} → {3=}',
   'Your last game was not saved. {1}': 'Deine letzte Partie wurde nicht gespeichert. {1}',
@@ -726,9 +727,12 @@ export default {
   'Finish a game': 'Eine Partie beenden',
   'Solve 5 puzzles': '5 Aufgaben lösen',
   'Win a game': 'Eine Partie gewinnen',
-  '[You’ve used today’s {1=} game reviews.] They reset at midnight.': '[Du hast deine {1=} Partieanalysen für heute verbraucht.] Um Mitternacht gibt es neue.',
-  'Review unlimited games with ⭐ Pro.': 'Analysiere unbegrenzt viele Partien mit ⭐ Pro.',
-  '[Create a free account] to use game reviews.': '[Erstelle ein kostenloses Konto], um Partien zu analysieren.',
+  'You’ve used today’s {1=} game reviews.': 'Du hast deine {1=} Partieanalysen für heute verbraucht.',
+  'They reset at midnight.': 'Um Mitternacht gibt es neue.',
+  'They reset at {1=}.': 'Um {1=} gibt es neue.',
+  'Create a free account to use game reviews.': 'Erstelle ein kostenloses Konto, um Partien zu analysieren.',
+  'Do more with Pro': 'Mehr machen mit Pro',
+  'Review unlimited games.': 'Analysiere unbegrenzt viele Partien.',
   'Sign up free': 'Kostenlos registrieren',
 
   // Playing a bot: sharing a win

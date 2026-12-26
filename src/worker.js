@@ -883,7 +883,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare('UPDATE player_reports SET reporter_id = NULL WHERE reporter_id = ?').bind(uid),
     ...clear('errors', 'UPDATE errors SET user_id = NULL WHERE user_id = ?'),
     ...clear('referrals', 'DELETE FROM referrals WHERE referrer_id = ?'),
-    ...clear('pro_orders', "DELETE FROM pro_orders WHERE user_id = ? AND status != 'paid'"),
+    ...clear('pro_orders', "DELETE FROM pro_orders WHERE user_id = ? AND status = 'created'"),
     env.DB.prepare('DELETE FROM users WHERE id = ?').bind(uid),
     // Games and puzzle battles against someone who is still here are theirs too, so those stay, without this player's name.
     // So do games against a guest, who may still be looking at one, and those that count in a tournament.
@@ -988,7 +988,7 @@ async function saveGame(request, env, user) {
   }
   if (/"vrated":true/.test(extra || '')) {
     const v = (await variantRatings(env, user.id)).find(x => x.variant === b.variant);
-    if (v && v.last && v.last.id === id) variantRating = { variant: b.variant, before: v.last.r - v.last.d, after: v.last.r, games: v.games, provisional: v.provisional };
+    if (v && v.last && v.last.id === id) variantRating = !FREE_RATINGS.has(b.variant) && !(await planOf(env, user)).pro ? { variant: b.variant, locked: true } : { variant: b.variant, before: v.last.r - v.last.d, after: v.last.r, games: v.games, provisional: v.provisional };
   }
   return json({ ok: true, id, rating, variantRating });
 }
@@ -1017,6 +1017,11 @@ function ratingFrom(rows) {
 }
 const RATED_SQL = `SELECT id, user_id, preset, result, created_at FROM games WHERE extra LIKE '%"rated":true%'`;
 // A separate rating for each variant (fair games against a Stockfish level in that variant).
+// Ganesh, 26 December 2026: playing every kind of chess is free. Of the ratings, these four are free and the others are Pro;
+// of the kinds of moves, only Brilliant and Speculative are Pro. The same on Stats and on every profile: it goes by who is looking.
+const FREE_RATINGS = new Set(['standard', 'chess960', 'atomic', 'atomic960']);
+const ratingsFor = (pro, list) => list.map(v => pro || FREE_RATINGS.has(v.variant) ? v : { variant: v.variant, games: v.games, locked: true });
+const movesFor = (pro, M) => pro ? M : { ...M, brilliant: null, counts: { ...M.counts, brilliant: null, speculative: null }, locked: true };
 async function variantRatings(env, userId) {
   const { results } = await env.DB.prepare(`SELECT id, user_id, preset, result, created_at, variant FROM games WHERE user_id = ? AND extra LIKE '%"vrated":true%' ORDER BY created_at, id`).bind(userId).all();
   const by = new Map();
@@ -1293,17 +1298,17 @@ async function profile(env, viewer, name, url) {
   await ensureExtraTables(env);
   const shares = await env.DB.prepare('SELECT game_id, token FROM game_shares WHERE user_id = ?').bind(u.id).all();
   const shareOf = Object.fromEntries(shares.results.map(x => [x.game_id, shareToken(x)]));
-  const isMe = viewer.id === u.id;
+  const isMe = viewer.id === u.id, { pro } = await planOf(env, viewer);
   // Names of games are only shown to the player who gave them.
   const names = isMe ? (await env.DB.prepare('SELECT game_id, name FROM game_names WHERE user_id = ?').bind(u.id).all()).results : [];
   const nameOf = Object.fromEntries(names.map(x => [x.game_id, x.name]));
   return json({
     username: u.username, joined: u.created_at, me: isMe, relation: isMe ? null : await relationTo(env, viewer.id, u.id),
     rating: { rating: R.rating, games: R.games, provisional: R.provisional, peak: R.peak, history: R.history.map(h => h.r) },
-    variantRatings: V.map(({ last, ...v }) => v), totals: tot,
+    variantRatings: ratingsFor(pro, V.map(({ last, ...v }) => v)), totals: tot,
     puzzles: pz ? { rating: Math.round(pz.rating), solved: pz.solved, bestStreak: pz.best_streak } : null,
     streak: P.streak, bestStreak: P.bestStreak, daily: P.daily, badges: P.badges.filter(b => b.earned).map(({ id, icon, name, desc }) => ({ id, icon, name, desc })), badgeTotal: P.badges.length,
-    moves: await brilliantTotals(env, u.id), league: await leagueOf(env, u.id),
+    moves: movesFor(pro, await brilliantTotals(env, u.id)), league: await leagueOf(env, u.id),
     bestWins: bestWins.map(w => ({ ...w, name: nameOf[w.id] || null })), recent: recent.results.map(({ extra, ...g }) => ({ ...g, name: nameOf[g.id] || null, against: botNameOf(g.preset, extra, isMe), opponent: opponentOf(extra) && (isMe ? opponentOf(extra) : 'a friend'), ...(isMe ? {} : { termination: publicEnding(g.termination), opening: publicOpening(g.opening) }), share: shareOf[g.id] || null, id: isMe || viewer.role === 'admin' ? g.id : null })),
   });
 }
@@ -1802,6 +1807,8 @@ async function ensurePlanTables(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS pro_codes (code TEXT PRIMARY KEY, days INTEGER NOT NULL, note TEXT, created_by INTEGER, created_at INTEGER NOT NULL, used_by INTEGER, used_at INTEGER)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS pro_trials (user_id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, ends_at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS pro_orders (order_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, plan TEXT NOT NULL, amount INTEGER NOT NULL, days INTEGER NOT NULL, status TEXT NOT NULL, payment_id TEXT UNIQUE, created_at INTEGER NOT NULL, paid_at INTEGER)'),
+    // One row for each Razorpay payment that gave Pro or was refunded. until_at: when the player's Pro ended right after this payment.
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS pro_payments (payment_id TEXT PRIMARY KEY, order_id TEXT, until_at INTEGER, refunded_at INTEGER)'),
     // Who invited whom (from a friend's invite link).
     env.DB.prepare('CREATE TABLE IF NOT EXISTS referrals (user_id INTEGER PRIMARY KEY, referrer_id INTEGER NOT NULL, created_at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_referrals_by ON referrals(referrer_id)'),
@@ -1938,7 +1945,9 @@ async function quotaApi(request, env, user) {
 // Until then the order/verify/webhook endpoints answer 404 and the Pro page shows no Buy button.
 // Flow: the Pro page asks for an order (price decided here on the server, never by the page) → Razorpay
 // Checkout takes the payment → the page sends the signed result to /verify, and Razorpay also calls the
-// webhook, so Pro is added even if the page is closed. Each payment adds Pro once (payment_id is unique).
+// webhook, so Pro is added even if the page is closed. Each order adds Pro once, however often it is reported.
+// A refund is made in Razorpay's dashboard. Once the money has gone back in full, the webhook takes the Pro days of that payment away.
+// The webhook in Razorpay needs these events: payment.captured, order.paid, refund.processed.
 const PRO_PLANS = { month: { amount: 9900, days: 30, label: 'CheckBlitz Pro, 1 month' }, year: { amount: 79900, days: 365, label: 'CheckBlitz Pro, 1 year' } };
 const paymentsOn = env => env.PAYMENTS_ENABLED === 'on' && !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.RAZORPAY_WEBHOOK_SECRET);
 async function hmacHex(secret, text) {
@@ -1958,10 +1967,12 @@ async function createProOrder(request, env, user) {
   const b = await readJson(request);
   const plan = PRO_PLANS[b.plan];
   if (!plan) return err('Unknown plan.');
-  const r = await fetch('https://api.razorpay.com/v1/orders', {
+  const r = await fetch((env.TEST_RAZORPAY || 'https://api.razorpay.com') + '/v1/orders', { // TEST_RAZORPAY: only set by the automatic tests
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Basic ' + btoa(env.RAZORPAY_KEY_ID + ':' + env.RAZORPAY_KEY_SECRET) },
-    body: JSON.stringify({ amount: plan.amount, currency: 'INR', receipt: `u${user.id}-${now()}`, notes: { user_id: String(user.id), plan: b.plan } }),
+    body: JSON.stringify({ amount: plan.amount, currency: 'INR', receipt: `u${user.id}-${now()}`, notes: { user_id: String(user.id), plan: b.plan },
+      // Take the money as soon as the bank says yes. Razorpay sends back a payment that nobody takes.
+      payment: { capture: 'automatic', capture_options: { automatic_expiry_period: 7200, manual_expiry_period: 7200, refund_speed: 'normal' } } }),
   });
   const o = await r.json().catch(() => ({}));
   if (!r.ok || !o.id) return err('Payment could not be started. Please try again later.', 502);
@@ -1969,18 +1980,37 @@ async function createProOrder(request, env, user) {
     .bind(o.id, user.id, b.plan, plan.amount, plan.days, 'created', now()).run();
   return json({ order_id: o.id, key_id: env.RAZORPAY_KEY_ID, amount: plan.amount, currency: 'INR', name: 'CheckBlitz', description: plan.label, username: user.username });
 }
-// Mark an order paid and add its Pro days, once per order.
+// Mark an order paid and add its Pro days, after any Pro time the player still has. The writes happen together or not at all, and
+// only while the order is open, so the page and the webhook can report the same payment at the same moment.
 async function creditOrder(env, orderId, paymentId, amount) {
-  const o = await env.DB.prepare('SELECT * FROM pro_orders WHERE order_id = ?').bind(orderId).first();
+  const o = await env.DB.prepare('SELECT amount FROM pro_orders WHERE order_id = ?').bind(orderId).first();
   if (!o) return { ok: false, error: 'Unknown order.' };
-  if (o.status === 'paid') return { ok: true, already: true, user_id: o.user_id };
   if (amount != null && Number(amount) !== o.amount) return { ok: false, error: 'Amount does not match.' };
-  const res = await env.DB.prepare("UPDATE pro_orders SET status = 'paid', payment_id = ?, paid_at = ? WHERE order_id = ? AND status != 'paid'").bind(paymentId, now(), orderId).run();
-  if (!res.meta.changes) return { ok: true, already: true, user_id: o.user_id };
-  const cur = await env.DB.prepare('SELECT pro_until FROM pro_plans WHERE user_id = ?').bind(o.user_id).first();
-  const until = Math.max(now(), cur ? cur.pro_until : 0) + o.days * 86400000;
-  await env.DB.prepare('INSERT INTO pro_plans (user_id, pro_until, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET pro_until = excluded.pro_until, updated_at = excluded.updated_at').bind(o.user_id, until, now()).run();
-  return { ok: true, user_id: o.user_id, pro_until: until };
+  // Not for a payment that was refunded: news of the payment can come after news of its refund.
+  const open = "FROM pro_orders o WHERE o.order_id = ?1 AND o.status = 'created' AND NOT EXISTS (SELECT 1 FROM pro_payments WHERE payment_id = ?2)";
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO pro_plans (user_id, pro_until, updated_at) SELECT o.user_id, ?3 + o.days * 86400000, ?3 ${open}
+      ON CONFLICT (user_id) DO UPDATE SET pro_until = MAX(pro_until, ?3) + excluded.pro_until - ?3, updated_at = ?3`).bind(orderId, paymentId, t),
+    env.DB.prepare(`UPDATE pro_orders SET status = 'paid', payment_id = ?2, paid_at = ?3 WHERE order_id IN (SELECT o.order_id ${open})`).bind(orderId, paymentId, t),
+    env.DB.prepare(`INSERT OR IGNORE INTO pro_payments (payment_id, order_id, until_at) SELECT ?2, o.order_id, p.pro_until
+      FROM pro_orders o JOIN pro_plans p ON p.user_id = o.user_id WHERE o.order_id = ?1 AND o.payment_id = ?2 AND o.status = 'paid'`).bind(orderId, paymentId),
+  ]);
+  return { ok: true };
+}
+// A payment went back in full: take away the days it gave that are still to come. Other Pro time stays (a code, invited
+// friends, another payment). A second payment for the same order gave no days, so its refund takes none.
+async function refundPayment(env, orderId, paymentId) {
+  const t = now();
+  const first = 'EXISTS (SELECT 1 FROM pro_payments WHERE payment_id = ?1 AND refunded_at IS NULL)';
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE pro_plans SET updated_at = ?2, pro_until = pro_until - (SELECT MIN(o.days * 86400000, MAX(0, p.until_at - ?2))
+        FROM pro_orders o JOIN pro_payments p ON p.payment_id = o.payment_id WHERE o.payment_id = ?1)
+      WHERE user_id = (SELECT user_id FROM pro_orders WHERE payment_id = ?1) AND ${first}`).bind(paymentId, t),
+    env.DB.prepare("UPDATE pro_orders SET status = 'refunded' WHERE payment_id = ?").bind(paymentId),
+    env.DB.prepare(`INSERT INTO pro_payments (payment_id, order_id, refunded_at) VALUES (?1, ?2, ?3)
+      ON CONFLICT (payment_id) DO UPDATE SET refunded_at = COALESCE(refunded_at, excluded.refunded_at)`).bind(paymentId, orderId, t),
+  ]);
 }
 async function verifyProPayment(request, env, user) {
   if (!paymentsOn(env)) return err('Not found.', 404);
@@ -2005,7 +2035,14 @@ async function proWebhook(request, env) {
   let ev = {}; try { ev = JSON.parse(raw); } catch (e) {}
   const p = ev.payload && ev.payload.payment && ev.payload.payment.entity;
   if ((ev.event === 'payment.captured' || ev.event === 'order.paid') && p && p.order_id) await creditOrder(env, p.order_id, p.id, p.amount);
+  // Part of the money back (something agreed with one player) leaves their Pro alone.
+  if (ev.event === 'refund.processed' && p && p.order_id && p.amount_refunded >= p.amount) await refundPayment(env, p.order_id, p.id);
   return json({ ok: true });
+}
+// The Terms and the refund page say whether people can pay yet: <!--pay:no-->…<!--pay:yes-->…<!--/pay-->
+async function payWords(env, res) {
+  if (!res.ok) return res;
+  return new Response((await res.text()).replace(/<!--pay:no-->([^]*?)<!--pay:yes-->([^]*?)<!--\/pay-->/g, paymentsOn(env) ? '$2' : '$1'), res);
 }
 async function redeemPro(request, env, user) {
   await ensurePlanTables(env);
@@ -2287,7 +2324,7 @@ async function putRepertoire(request, env, user) {
   let had = null; try { had = old ? JSON.parse(old.data) : null; } catch (e) {}
   const over = side => lines(data, side) > Math.max(FREE_REPERTOIRE_LINES, lines(had, side));
   if ((over('white') || over('black')) && !(await planOf(env, user)).pro)
-    return json({ error: `Free accounts can save ${FREE_REPERTOIRE_LINES} lines for each colour. Get Pro for unlimited lines.`, limit: true, kind: 'repertoire' }, 402);
+    return json({ error: `Free accounts can save ${FREE_REPERTOIRE_LINES} lines for each colour. With Pro you can save as many as you like.`, limit: true, kind: 'repertoire' }, 402);
   const updated = Math.max(now(), old ? old.updated_at + 1 : 0);
   const r = await env.DB.prepare('INSERT INTO repertoire (user_id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at WHERE ?4 IS NULL OR updated_at = ?4')
     .bind(user.id, JSON.stringify(data), updated, Number.isInteger(base) ? base : null).run();
@@ -3849,7 +3886,8 @@ async function myStats(env, user) {
     `SELECT preset, COUNT(*) AS games, SUM(result = 'win') AS wins, SUM(result = 'draw') AS draws, SUM(result = 'loss') AS losses
      FROM games WHERE user_id = ? GROUP BY preset ORDER BY games DESC`
   ).bind(user.id).all();
-  return json({ byVariant: results, byLevel: byLevel.results, rating: await userRating(env, user.id), variantRatings: await variantRatings(env, user.id), moves: await brilliantTotals(env, user.id) });
+  const { pro } = await planOf(env, user);
+  return json({ byVariant: results, byLevel: byLevel.results, rating: await userRating(env, user.id), variantRatings: ratingsFor(pro, await variantRatings(env, user.id)), moves: movesFor(pro, await brilliantTotals(env, user.id)) });
 }
 // Admin accounts are left off the leaderboards (the admin page asks for everyone with ?all=1).
 async function leaderboard(env, everyone = false) {
@@ -4390,13 +4428,15 @@ async function reviewedList(env, user) {
   const { results: full } = await env.DB.prepare('SELECT game_id FROM review_counts WHERE user_id = ? AND counts IS NOT NULL').bind(user.id).all();
   return json({ ids: results.map(r => r.game_id), full: full.map(r => r.game_id) });
 }
-// The player's own games with brilliant moves, newest first (the total on Stats and Profile, game by game).
-async function brilliantGames(env, user) {
+// The player's own games with brilliant or speculative moves, newest first (the total on Stats and Profile, game by game). Pro.
+async function brilliantGames(env, user, kind) {
+  if (!(await planOf(env, user)).pro) return err('This list is part of Pro.', 403);
+  const n = kind === 'speculative' ? "CASE WHEN json_valid(rc.counts) THEN COALESCE(json_extract(rc.counts, '$.speculative'), 0) ELSE 0 END" : 'rc.brilliant';
   await ensureReviewed(env); await ensureExtraTables(env);
   const { results } = await env.DB.prepare(
-    `SELECT g.id, g.variant, g.preset, g.result, g.opening, g.created_at, g.extra, n.name, rc.brilliant
+    `SELECT g.id, g.variant, g.preset, g.result, g.opening, g.created_at, g.extra, n.name, ${n} AS n
      FROM review_counts rc JOIN games g ON g.id = rc.game_id AND g.user_id = rc.user_id LEFT JOIN game_names n ON n.game_id = g.id
-     WHERE rc.user_id = ? AND rc.brilliant > 0 ORDER BY g.created_at DESC, g.id DESC`).bind(user.id).all();
+     WHERE rc.user_id = ? AND ${n} > 0 ORDER BY g.created_at DESC, g.id DESC`).bind(user.id).all();
   return json({ games: results.map(({ extra, ...g }) => ({ ...g, opponent: opponentOf(extra) })) });
 }
 // The player's latest lost games with their moves, newest first, for "What to work on next" on Stats (src/lost-games.js).
@@ -4432,7 +4472,7 @@ async function reviewedMark(request, env, user) {
     env.DB.prepare('INSERT OR REPLACE INTO reviewed_games (user_id, game_id, reviewed_at) VALUES (?, ?, ?)').bind(user.id, id, now()),
     env.DB.prepare('INSERT OR REPLACE INTO review_counts (user_id, game_id, brilliant, great, counts) VALUES (?, ?, ?, ?, ?)').bind(user.id, id, br, gr, counts),
   ]);
-  return json({ ok: true, counted, totals: await brilliantTotals(env, user.id) });
+  return json({ ok: true, counted, totals: movesFor((await planOf(env, user)).pro, await brilliantTotals(env, user.id)) });
 }
 
 // ------------------------------------------------------------ API: story mode (/story)
@@ -4755,7 +4795,7 @@ async function handleApi(request, env, path, ctx) {
   if (path === '/api/blindfold/result' && method === 'POST') return blindfoldResult(request, env, user);
   if (path === '/api/reviewed' && method === 'GET') return reviewedList(env, user);
   if (path === '/api/reviewed' && method === 'POST') return reviewedMark(request, env, user);
-  if (path === '/api/brilliant-games' && method === 'GET') return brilliantGames(env, user);
+  if (path === '/api/brilliant-games' && method === 'GET') return brilliantGames(env, user, new URL(request.url).searchParams.get('kind'));
   if (path === '/api/lost-games' && method === 'GET') return lostGames(env, user);
   if (path === '/api/games' && method === 'GET') return listGames(env, user);
   const gm = path.match(/^\/api\/games\/(\d+)$/);
@@ -5735,7 +5775,7 @@ async function handle(request, env, ctx) {
     if (clean === '/privacy') return publicPage(await page(env, request, '/privacy'), url.origin);
     if (clean === '/credits') return publicPage(await page(env, request, '/credits'), url.origin);
     if (clean === '/contact') return contactPage(await publicPage(await page(env, request, clean), url.origin), env);
-    if (clean === '/terms' || clean === '/refunds') return publicPage(await page(env, request, clean), url.origin);
+    if (clean === '/terms' || clean === '/refunds') return payWords(env, await publicPage(await page(env, request, clean), url.origin));
     if (clean === '/game-of-the-week') return publicPage(await page(env, request, '/gotw'), url.origin);
     // Logged-out visitors: the home page shows the landing page, unless they chose a side or "Play now" (/guest), which
     // lets them play the bots and use puzzles, lessons, endgames, the analysis board and the trainers without an

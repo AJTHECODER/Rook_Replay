@@ -2,6 +2,7 @@
 // temporary folder. Nothing here can reach the live site or its database.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { createInterface } from 'node:readline';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -22,8 +23,18 @@ for (const file of [resolve(here, '../schema.sql'), join(here, 'seed.sql')]) {
 // "Sign in with Google" is on, with the tests standing in for Google.
 const { n, e } = JSON.parse(process.env.TEST_GOOGLE_KEY || '{}');
 const google = n ? ['--var', 'GOOGLE_CLIENT_ID:test-client', '--var', 'TEST_GOOGLE_KEYS:' + JSON.stringify([{ kid: 'test', kty: 'RSA', n, e }])] : [];
+// Paying for Pro is on, with a stand-in for Razorpay that hands out orders (tests/payments.spec.mjs). TEST_NO_PAYMENTS: off, as on the live site.
+let orders = 0;
+const razorpay = createServer(async (req, res) => {
+  let body = ''; for await (const part of req) body += part;
+  const ask = JSON.parse(body || '{}'), known = req.headers.authorization === 'Basic ' + btoa('rzp_test_key:test-secret');
+  res.writeHead(known && req.url === '/v1/orders' ? 200 : 401, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(known ? { id: 'order_test' + ++orders, amount: ask.amount, currency: ask.currency, status: 'created' } : { error: {} }));
+});
+await new Promise(ok => razorpay.listen(0, '127.0.0.1', ok));
+const pay = process.env.TEST_NO_PAYMENTS ? [] : [`TEST_RAZORPAY:http://127.0.0.1:${razorpay.address().port}`, 'PAYMENTS_ENABLED:on', 'RAZORPAY_KEY_ID:rzp_test_key', 'RAZORPAY_KEY_SECRET:test-secret', 'RAZORPAY_WEBHOOK_SECRET:test-webhook'].flatMap(v => ['--var', v]);
 // https, because Safari only keeps the site's login cookie on a secure address.
-const dev = spawn(process.execPath, [wrangler, 'dev', '--local-protocol', 'https', '--port', port, '--log-level', 'error', '--show-interactive-dev-session=false', '--var', 'TEST_PUSH:http://127.0.0.1:', ...google, ...common], { env, stdio: ['ignore', 'inherit', 'pipe'] });
+const dev = spawn(process.execPath, [wrangler, 'dev', '--local-protocol', 'https', '--port', port, '--log-level', 'error', '--show-interactive-dev-session=false', '--var', 'TEST_PUSH:http://127.0.0.1:', ...google, ...pay, ...common], { env, stdio: ['ignore', 'inherit', 'pipe'] });
 // Browsers don't know the private copy's certificate, and wrangler reports each time one says so: leave those out.
 createInterface({ input: dev.stderr }).on('line', l => { if (l.trim() && !/CertificateUnknown/.test(l)) console.error(l); });
 const stop = () => dev.kill('SIGTERM');
