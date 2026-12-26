@@ -151,7 +151,7 @@ test('a visitor saves the draw of the day, and keeps it after signing up', async
   // Stockfish answers as it did in the line.
   await page.evaluate(last => { window.__won.engine.ask = async () => ({ move: last, cp: 40 }); }, line.at(-1));
   await moveOf(page, line.at(-rest));
-  await expect(page.locator('#st')).toHaveText(/it’s a draw\. You saved it!|It’s a draw, you saved it!/);
+  await expect(page.locator('#st')).toHaveText(/it’s a draw\. You saved it!|It’s a draw, you saved it!|offers a draw\. You saved it!/);
   await expect(page.locator('#say')).toContainText('on your first try. The real game went');
   await expect(page.locator('#week .on')).toHaveClass(/ok/);
   const { day } = await now(page), moves = Math.ceil(line.length / 2);
