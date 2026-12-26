@@ -68,16 +68,21 @@ test('a new game in one tab leaves nothing to go on with', async ({ page }) => {
 test('a legend, or a position from the analysis board, leaves the bot game that was going on to go back to', async ({ page }) => {
   await newAccount(page);
   const one = await start(page, 'e2', 'e4');
+  // As Black, so that the bot has made a move that you haven't answered.
+  await page.addInitScript(() => { Math.random = () => 0.9; });
   await page.goto('/board?legend=tal&level=600');
-  await page.waitForFunction(() => window.__chessApp && window.__chessApp.state.legend === 'tal');
+  await page.waitForFunction(() => window.__chessApp && window.__chessApp.state.legend === 'tal' && window.__chessApp.state.moves.length === 1);
   await expect(page.locator('#other-game')).toBeVisible();
   await page.reload();
   await expect(page.locator('#other-game')).toBeVisible();
   await page.locator('#other-go').click();
   await expect.poll(() => moves(page).catch(() => '')).toBe(one);
   await page.goto('/analysis');
-  await page.locator('#fen').fill('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1');
-  await page.locator('#fen-load').click();
+  await expect(async () => { // the page may still be filling in its own position
+    await page.locator('#fen').fill('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1');
+    await page.locator('#fen-load').click();
+    expect(await page.evaluate(() => window.__an.A.start)).toMatch(/^4k3/);
+  }).toPass();
   await page.locator('#play-here').click();
   await page.waitForFunction(() => window.__chessApp && window.__chessApp.state.startFen.startsWith('4k3'));
   await expect(page.locator('#other-game')).toBeVisible();
