@@ -7,12 +7,13 @@ const get = async (p, url) => (await p.request.get(url)).json();
 // The site takes 5 messages a day from one network and other tests need them, so here the answer comes from the same
 // function the server uses. That the server sends it is tested with a real message in safety.spec.mjs.
 test('a contact message is answered at once, to fit what it is about and how we can write back', async ({ page }) => {
-  await page.route('**/api/contact', r => { const b = r.request().postDataJSON(); return r.fulfill({ json: { ok: true, reply: contactReply(b.topic, null, b.email) } }); });
+  await page.route('**/api/contact', r => { const b = r.request().postDataJSON(); return r.fulfill({ json: { ok: true, reply: contactReply(b.topic, null, b.email, 'CB-7K4Q2M') } }); });
   await page.goto('/contact?topic=bug');
   await page.locator('#cf-msg').fill('The clock stops');
   await page.locator('#cf-send').click();
   const box = page.locator('#cf .ok');
   await expect(box).toContainText('Thank you for telling us about this problem!');
+  await expect(box).toContainText('Your ticket number is CB-7K4Q2M.');
   await expect(box).toContainText('we can’t write back');
   await expect(box).toContainText('This is an automatic reply.');
   await expect(box).toBeFocused();

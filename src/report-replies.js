@@ -24,12 +24,13 @@ const CONTACT = {
   other: ['Thank you for your message!', 'It has arrived, and a person will read it.'],
 };
 // username: the account they were logged in to; email: the address they gave. Either can be missing.
-export function contactReply(topic, username, email) {
+// ticket: the number of the message, which the owner sees next to it on /admin.
+export function contactReply(topic, username, email, ticket) {
   const [title, text] = CONTACT[topic];
   const here = `at the top of CheckBlitz when you’re logged in as ${username}`;
   const back = username && email ? `If we have news for you, it will come to ${email} or show ${here}.`
     : username ? `If we have news for you, it will show ${here}.`
       : email ? `If we write back, it will be to ${email}.`
         : 'You weren’t logged in and didn’t leave an email address, so we can’t write back. If you’d like an answer, log in or add your email address and send it again.';
-  return { title, lines: [text, back, SHOWN] };
+  return { title, ticket, lines: [text, back, SHOWN] };
 }

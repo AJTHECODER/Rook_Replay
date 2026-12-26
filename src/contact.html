@@ -84,6 +84,10 @@ button { margin-top:16px; font:inherit; font-weight:700; border:0; border-radius
     var box = document.createElement('div'), h = document.createElement('h2');
     box.className = 'ok'; box.tabIndex = -1; h.textContent = '✅ ' + reply.title; box.appendChild(h);
     reply.lines.forEach(function (t) { var p = document.createElement('p'); p.textContent = t; box.appendChild(p); });
+    if (reply.ticket) {
+      var n = document.createElement('p'), b = document.createElement('b');
+      b.textContent = reply.ticket; n.append('Your ticket number is ', b, '. Keep it, and give it if you write to us about this again.'); box.insertBefore(n, box.children[2] || null); // after what happens now
+    }
     var again = document.createElement('p'), a = document.createElement('a');
     a.href = '/contact'; a.textContent = 'Send another message'; again.appendChild(a);
     $('cf').replaceChildren(box, again); box.focus(); box.scrollIntoView({ block: 'nearest' });

@@ -125,7 +125,12 @@ test('the contact form: the same message sent again is there once, and no intern
   const reply = await send();
   expect(reply.lines.join(' '), 'the automatic answer').toContain(`logged in as ${name}`);
   expect(await send(), 'the same answer again').toEqual(reply);
-  expect((await get(page, '/api/admin/messages')).messages.filter(m => m.message === message)).toHaveLength(1);
+  const saved = (await get(page, '/api/admin/messages')).messages.filter(m => m.message === message);
+  expect(saved).toHaveLength(1);
+  expect(reply.ticket).toMatch(/^CB-[2-9B-DF-HJKMNP-TV-XZ]{6}$/);
+  expect([saved[0].ticket, 'ip_hash' in saved[0]], 'the same number on /admin').toEqual([reply.ticket, false]);
+  await page.goto('/admin');
+  await expect(page.locator('#msg-list .msg', { hasText: message })).toContainText(reply.ticket);
   await page.goto('/contact');
   await page.route('**/api/contact', r => r.abort());
   await page.locator('#cf-msg').fill(message + ' again');
