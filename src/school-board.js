@@ -14,8 +14,8 @@ const isLast = s => s >> 3 === 0 || s >> 3 === 7;
 // quiet: the page itself says the moves to a screen reader.
 export function Board(el, { onMove, onPick, how, quiet } = {}) {
   // upside: the colour whose pieces stand the other way up, for a player on the far side (two-players.js).
-  // sel, hint and wrong are square names; last is a list of them. live: the player may move.
-  const S = { pos: null, flip: false, upside: null, sel: null, last: [], hint: null, wrong: null, live: false };
+  // sel, hint and wrong are square names; last and chosen (a move that waits for a yes, see confirm-move.js) are lists of them. live: the player may move.
+  const S = { pos: null, flip: false, upside: null, sel: null, last: [], hint: null, wrong: null, chosen: [], live: false };
   el.className = 'board' + (onMove ? ' live' : '');
   el.innerHTML = Array.from({ length: 64 }, () => onMove ? '<span class="sq"></span>' : '<div class="sq"></div>').join('');
   const cells = [...el.children], drawn = [], keys = onMove && boardKeys(el, n => (onPick ? onPick(n) : S.live && choose(makeSquare(n))), how);
@@ -30,7 +30,7 @@ export function Board(el, { onMove, onPick, how, quiet } = {}) {
     const to = S.sel ? dests(S.sel) : new Map();
     cells.forEach((c, i) => {
       const s = at(i), n = parseSquare(s), p = S.pos.board.get(n), f = i & 7, r = i >> 3;
-      c.className = 'sq' + ((f + r) % 2 ? ' d' : '') + (S.last.includes(s) ? ' last' : '') + (S.sel === s ? ' sel' : '') + (S.hint === s ? ' hint' : '') + (S.wrong === s ? ' wrong' : '') + (to.has(n) ? ' to' + (p ? ' cap' : '') : '');
+      c.className = 'sq' + ((f + r) % 2 ? ' d' : '') + (S.last.includes(s) ? ' last' : '') + (S.sel === s ? ' sel' : '') + (S.hint === s ? ' hint' : '') + (S.wrong === s ? ' wrong' : '') + (S.chosen.includes(s) ? ' chosen' : '') + (to.has(n) ? ' to' + (p ? ' cap' : '') : '');
       c.dataset.sq = s;
       const h = (p ? `<img alt=""${p.color === S.upside ? ' class="upside"' : ''} draggable="false" src="${pieceImg(p.color, p.role)}">` : '') + (f === 0 ? `<i class="r">${s[1]}</i>` : '') + (r === 7 ? `<i class="f">${s[0]}</i>` : '');
       // Only what changed is written, so pieces that stay don't blink.
@@ -84,7 +84,7 @@ export function Board(el, { onMove, onPick, how, quiet } = {}) {
   const XY = s => { const f = s.charCodeAt(0) - 97, r = +s[1]; return S.flip ? [7.5 - f, r - .5] : [f + .5, 8.5 - r]; };
   return {
     S, draw, keys,
-    set(pos, flip) { S.pos = pos; S.flip = flip; S.sel = S.hint = S.wrong = null; S.last = []; draw(); },
+    set(pos, flip) { S.pos = pos; S.flip = flip; S.sel = S.hint = S.wrong = null; S.last = []; S.chosen = []; draw(); },
     // list: arrows such as 'e2e4'. An empty list takes them away.
     arrows(list) {
       const old = el.querySelector('.arr'); if (old) old.remove(); if (!list.length) return;
