@@ -1,27 +1,10 @@
-// Paying for Pro. The tests stand in for Razorpay: its order server is in tests/server.mjs, its payment window and its reports are here.
-import { createHmac } from 'node:crypto';
-import { test, expect, newAccount, post } from './helpers.mjs';
+// Paying for Pro. The tests stand in for Razorpay: its order server is in tests/server.mjs, its reports in tests/pay.mjs and its payment window is here.
+import { test, expect, newAccount } from './helpers.mjs';
+import { PRICE, newPayment, order, pay, refund, report, signed } from './pay.mjs';
 
-const DAY = 86400000, PRICE = { month: 9900, year: 79900 };
-const sign = (secret, text) => createHmac('sha256', secret).update(text).digest('hex');
-const signed = (order, payment) => ({ razorpay_order_id: order, razorpay_payment_id: payment, razorpay_signature: sign('test-secret', order + '|' + payment) });
-let n = 0;
-const newPayment = () => `pay_${Date.now().toString(36)}${process.pid}x${n++}`;
+const DAY = 86400000;
 // Days of Pro left, to the nearest day (0 without Pro).
 const daysLeft = async page => { const p = await (await page.request.get('/api/plan')).json(); return p.pro ? Math.round((p.pro_until - Date.now()) / DAY) : 0; };
-// Razorpay's server tells the site what happened to a payment.
-function report(page, event, order, payment, more = {}, secret = 'test-webhook') {
-  const entity = { id: payment, order_id: order, amount: PRICE.month, amount_refunded: 0, ...more };
-  const data = JSON.stringify({ entity: 'event', event, payload: { payment: { entity } } });
-  return page.request.post('/api/pro/webhook', { data, headers: { 'content-type': 'application/json', 'x-razorpay-signature': sign(secret, data) } });
-}
-const refund = (page, order, payment, amount = PRICE.month, back = amount) => report(page, 'refund.processed', order, payment, { amount, amount_refunded: back });
-const order = async (page, plan = 'month') => (await post(page, '/api/pro/order', { plan })).order_id;
-async function pay(page, plan = 'month') {
-  const id = await order(page, plan), payment = newPayment();
-  await post(page, '/api/pro/verify', signed(id, payment));
-  return { id, payment };
-}
 // Razorpay's payment window: it opens and does what the test says ('pay' or 'close').
 async function paymentWindow(page, act, payment = newPayment()) {
   await page.route('https://checkout.razorpay.com/v1/checkout.js', route => route.fulfill({ contentType: 'text/javascript', body: `

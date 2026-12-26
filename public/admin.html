@@ -892,6 +892,16 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     <div class="scroll"><table class="tbl"><thead><tr><th>Puzzle</th><th>Made by</th><th>Tried</th><th>Solved</th><th></th></tr></thead><tbody id="pp-list"></tbody></table></div>
   </section>
 
+  <section class="card" id="pay-card">
+    <h2>💳 Payments</h2>
+    <p class="muted" style="margin:0 0 10px">Someone asks for a refund, or says they paid and didn’t get Pro? Look them up here. Refunds themselves are made in Razorpay.</p>
+    <form id="f-pay" style="display:flex; gap:8px; flex-wrap:wrap">
+      <input id="pay-q" aria-label="Username or payment ID" placeholder="Username, or pay_… from Razorpay" maxlength="60" autocomplete="off" spellcheck="false" style="flex:1; min-width:200px; width:auto">
+      <button class="primary" type="submit">Look up</button>
+    </form>
+    <div id="pay-out" aria-live="polite" style="margin-top:12px"></div>
+  </section>
+
   <section class="card">
     <h2>⭐ Pro codes</h2>
     <p class="muted" style="margin:0 0 10px">Each code gives one person Pro for the number of days you choose. They enter it on the <a href="/pro">Pro page</a>.</p>
@@ -1041,6 +1051,31 @@ $('f-pro').onsubmit = async e => {
     res.codes.map(c => `<div><code>${esc(c)}</code> <button class="small" type="button" data-pcopy="${esc(c)}">Copy</button></div>`).join('');
   for (const b of box.querySelectorAll('[data-pcopy]')) b.onclick = () => { navigator.clipboard.writeText(b.dataset.pcopy).then(() => flash('Copied')); };
   loadProCodes();
+};
+// ---- payments (worked out in src/payment-lookup.js)
+const when = ms => new Date(Number(ms)).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const USED = { 'puzzle-days': n => `${some(n, 'day')} with more rated puzzles than Free allows`, 'review-days': n => `${some(n, 'day')} with more game reviews than Free allows`, lessons: n => `${some(n, 'Pro lesson')} done`,
+  traps: n => `${some(n, 'Pro opening trap')} learned`, mates: n => `${some(n, 'Pro checkmate pattern')} learned`, openings: n => `${some(n, 'line')} learned in Pro openings` };
+function payHtml(p) {
+  const paid = !!p.paid_at, tag = p.refunded_at ? '<span class="tag off">Refunded</span>' : paid ? '<span class="tag ok">Paid</span>' : '<span class="tag">Not paid</span>';
+  const line = (name, text) => `<div><span class="muted">${name}:</span> ${text}</div>`;
+  let h = `<div class="msg"><div><b>₹${(p.amount / 100).toLocaleString('en-IN')}</b> · ${p.plan === 'year' ? '1 year' : '1 month'} ${tag}</div>`;
+  if (!paid) return h + line('Payment window opened', when(p.created_at)) + line('Pro', `not added, because no payment reached the site. If Razorpay shows one as paid for order <code>${esc(p.order_id)}</code>, the player is right.`) + '</div>';
+  h += line('Paid, and Pro added', when(p.paid_at)) + line('Payment ID', `<code>${esc(p.payment_id)}</code>`);
+  if (p.from_at) h += line('Pro from this payment', `${fmt(p.from_at)} to ${fmt(p.until_at)}${p.from_at > p.paid_at + 60000 ? ' (after the Pro time they already had)' : ''}`);
+  if (p.refunded_at) h += line('Money sent back', when(p.refunded_at) + '; the days that were left were taken away');
+  if (p.used) h += line('Pro used after paying', p.used.length ? '<b>yes</b><ul style="margin:4px 0 0; padding-left:20px">' + p.used.map(u => `<li>${USED[u.what](u.n)} <span class="muted">(last on ${fmt(u.last)})</span></li>`).join('') + '</ul>' : 'nothing saved shows it. That isn’t proof: some Pro features, such as Puzzle Sprint, leave no trace.');
+  return h + '</div>';
+}
+$('f-pay').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('pay-q').value.trim(); if (!q) return;
+  const d = await api('/api/admin/payments?q=' + encodeURIComponent(q)), out = $('pay-out');
+  if (!d.found) { out.innerHTML = `<p style="margin:0">${d.byId ? 'This ID gave nobody Pro here. Look at it in Razorpay: it may have failed, or be a second payment for the same thing.' : 'No player has that name.'}</p>`; return; }
+  const u = d.user, now = Date.now();
+  out.innerHTML = (u ? `<p style="margin:0 0 10px"><b>${esc(u.username)}</b> · ${u.role === 'admin' ? 'admin, always has Pro' : u.pro_until > now ? 'has Pro until ' + fmt(u.pro_until) : 'on Free now'} · last login ${fmt(u.last_login_at)}</p>` : '<p style="margin:0 0 10px">This player deleted their account. The payments stay on record.</p>')
+    + (d.payments.map(payHtml).join('') || '<p class="muted" style="margin:0">No payments, and they never opened the payment window.</p>')
+    + d.extra.map(x => `<div class="msg"><b>Second payment for the same order</b> <span class="tag off">Refunded</span><div><code>${esc(x.payment_id)}</code>, sent back ${when(x.refunded_at)}. It gave no extra days.</div></div>`).join('');
 };
 async function loadCodes() {
   const { codes } = await api('/api/admin/codes');
