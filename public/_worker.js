@@ -9703,6 +9703,13 @@ async function payWords(env, res) {
   if (!res.ok) return res;
   return new Response((await res.text()).replace(/<!--pay:no-->([^]*?)<!--pay:yes-->([^]*?)<!--\/pay-->/g, paymentsOn(env) ? "$2" : "$1"), res);
 }
+var SELLER = ["SELLER_NAME", "SELLER_ADDRESS", "GRIEVANCE_NAME", "GRIEVANCE_EMAIL"];
+async function sellerWords(env, res) {
+  if (!res.ok) return res;
+  const known = SELLER.every((k) => String(env[k] || "").trim());
+  const text2 = (await res.text()).replace(/<!--seller:no-->([^]*?)<!--seller:yes-->([^]*?)<!--\/seller-->/g, (_, no2, yes) => known ? yes.replace(/{{(\w+)}}/g, (_2, k) => htmlEsc(env[k].trim())) : no2);
+  return new Response(text2, res);
+}
 async function redeemPro(request, env, user) {
   await ensurePlanTables(env);
   const b = await readJson(request);
@@ -13828,10 +13835,9 @@ Sitemap: ${url.origin}/sitemap-games.xml
       return user ? redirect(nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith("//") ? nx : "/") : withGoogle(env, await page(env, request, "/login"));
     }
     if (clean === "/tour") return publicPage(await page(env, request, "/tour"), url.origin);
-    if (clean === "/privacy") return publicPage(await page(env, request, "/privacy"), url.origin);
     if (clean === "/credits") return publicPage(await page(env, request, "/credits"), url.origin);
     if (clean === "/contact") return contactPage(await publicPage(await page(env, request, clean), url.origin), env);
-    if (clean === "/terms" || clean === "/refunds") return payWords(env, await publicPage(await page(env, request, clean), url.origin));
+    if (clean === "/terms" || clean === "/refunds" || clean === "/privacy") return sellerWords(env, await payWords(env, await publicPage(await page(env, request, clean), url.origin)));
     if (clean === "/game-of-the-week") return publicPage(await page(env, request, "/gotw"), url.origin);
     if (clean === "/guest") {
       const keep = new URLSearchParams();
