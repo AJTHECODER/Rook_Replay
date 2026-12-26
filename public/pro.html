@@ -839,7 +839,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
     <h2>Have a Pro code?</h2>
     <form id="redeem"><input id="code" aria-label="Your Pro code" placeholder="PRO-XXXX-XXXX" autocomplete="off" spellcheck="false"><button>Activate</button></form>
     <div class="msg" id="msg"></div>
-    <p class="muted small" style="margin:10px 0 0" id="how">Online payment is coming soon. For now, Pro is given with codes, and you get 7 days once 5 <a href="/profile#invite">friends you invited</a> have joined and finished a game, and 7 more after another 10 friends.</p>
+    <p class="muted small" style="margin:10px 0 0" id="how"><span id="soon">Online payment is coming soon. For now, Pro is given with codes. </span>You get 7 days once 5 <a href="/profile#invite">friends you invited</a> have joined and finished a game, and 7 more after another 10 friends.</p>
   </div>
   <div class="card" id="guest-card" hidden>
     <p style="margin:0"><a href="/login?signup=1&amp;next=/pro"><b>Create a free account</b></a> to get more puzzles, game reviews and Pro.</p>
@@ -865,7 +865,7 @@ async function load() {
 // Buying Pro with Razorpay. Not shown unless the server says payments are switched on.
 function showBuy(prices) {
   const rs = n => '₹' + (n / 100).toLocaleString('en-IN');
-  $('buy-card').hidden = false;
+  $('buy-card').hidden = false; $('soon').hidden = true;
   $('buy-month').textContent = `1 month · ${rs(prices.month)}`;
   $('buy-year').textContent = `1 year · ${rs(prices.year)}`;
   $('buy-month').onclick = () => buy('month');
@@ -877,7 +877,10 @@ function loadCheckout() {
     const s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s);
   });
 }
+const buying = on => { $('buy-month').disabled = $('buy-year').disabled = on; }; // one payment window at a time
+const LATE = ' If money was taken, Pro will be added automatically within a few minutes.';
 async function buy(plan) {
+  buying(true);
   $('buy-msg').className = 'msg'; $('buy-msg').textContent = 'Starting payment…';
   try {
     const r = await fetch('/api/pro/order', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan }) });
@@ -886,18 +889,19 @@ async function buy(plan) {
     await loadCheckout();
     const rz = new window.Razorpay({
       key: o.key_id, order_id: o.order_id, amount: o.amount, currency: o.currency, name: o.name, description: o.description,
-      notes: { username: o.username }, theme: { color: 'var(--accent)' },
+      notes: { username: o.username }, theme: { color: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() }, // Razorpay needs the colour itself
       handler: async resp => {
         $('buy-msg').textContent = 'Checking your payment…';
-        const v = await fetch('/api/pro/verify', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(resp) });
-        const j = await v.json().catch(() => ({}));
-        if (v.ok) { $('buy-msg').className = 'msg ok'; $('buy-msg').textContent = `⭐ Thank you! Pro is on until ${fmt(j.pro_until)}.`; load(); }
-        else { $('buy-msg').className = 'msg bad'; $('buy-msg').textContent = (j.error || 'We could not confirm the payment yet.') + ' If money was taken, Pro will be added automatically within a few minutes.'; }
+        const v = await fetch('/api/pro/verify', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(resp) }).catch(() => null);
+        const j = v ? await v.json().catch(() => ({})) : {};
+        buying(false);
+        if (v && v.ok) { $('buy-msg').className = 'msg ok'; $('buy-msg').textContent = j.pro_until ? `⭐ Thank you! Pro is on until ${fmt(j.pro_until)}.` : '⭐ Thank you! Your payment arrived.'; load(); }
+        else { $('buy-msg').className = 'msg bad'; $('buy-msg').textContent = (j.error || 'We could not confirm the payment yet.') + LATE; }
       },
-      modal: { ondismiss: () => { $('buy-msg').textContent = ''; } },
+      modal: { ondismiss: () => { buying(false); $('buy-msg').textContent = ''; } },
     });
     rz.open();
-  } catch (e) { $('buy-msg').className = 'msg bad'; $('buy-msg').textContent = e.message || 'Payment could not be started.'; }
+  } catch (e) { buying(false); $('buy-msg').className = 'msg bad'; $('buy-msg').textContent = e.message || 'Payment could not be started.'; }
 }
 $('redeem').onsubmit = async e => {
   e.preventDefault();

@@ -8302,7 +8302,7 @@ async function adminDeleteUser(env, admin, id) {
     env.DB.prepare("UPDATE player_reports SET reporter_id = NULL WHERE reporter_id = ?").bind(uid),
     ...clear("errors", "UPDATE errors SET user_id = NULL WHERE user_id = ?"),
     ...clear("referrals", "DELETE FROM referrals WHERE referrer_id = ?"),
-    ...clear("pro_orders", "DELETE FROM pro_orders WHERE user_id = ? AND status != 'paid'"),
+    ...clear("pro_orders", "DELETE FROM pro_orders WHERE user_id = ? AND status = 'created'"),
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(uid),
     // Games and puzzle battles against someone who is still here are theirs too, so those stay, without this player's name.
     // So do games against a guest, who may still be looking at one, and those that count in a tournament.
@@ -9336,6 +9336,8 @@ async function ensurePlanTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS pro_codes (code TEXT PRIMARY KEY, days INTEGER NOT NULL, note TEXT, created_by INTEGER, created_at INTEGER NOT NULL, used_by INTEGER, used_at INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS pro_trials (user_id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, ends_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS pro_orders (order_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, plan TEXT NOT NULL, amount INTEGER NOT NULL, days INTEGER NOT NULL, status TEXT NOT NULL, payment_id TEXT UNIQUE, created_at INTEGER NOT NULL, paid_at INTEGER)"),
+    // One row for each Razorpay payment that gave Pro or was refunded. until_at: when the player's Pro ended right after this payment.
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS pro_payments (payment_id TEXT PRIMARY KEY, order_id TEXT, until_at INTEGER, refunded_at INTEGER)"),
     // Who invited whom (from a friend's invite link).
     env.DB.prepare("CREATE TABLE IF NOT EXISTS referrals (user_id INTEGER PRIMARY KEY, referrer_id INTEGER NOT NULL, created_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_referrals_by ON referrals(referrer_id)"),
@@ -9480,10 +9482,18 @@ async function createProOrder(request, env, user) {
   const b = await readJson(request);
   const plan = PRO_PLANS[b.plan];
   if (!plan) return err("Unknown plan.");
-  const r = await fetch("https://api.razorpay.com/v1/orders", {
+  const r = await fetch((env.TEST_RAZORPAY || "https://api.razorpay.com") + "/v1/orders", {
+    // TEST_RAZORPAY: only set by the automatic tests
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET) },
-    body: JSON.stringify({ amount: plan.amount, currency: "INR", receipt: `u${user.id}-${now()}`, notes: { user_id: String(user.id), plan: b.plan } })
+    body: JSON.stringify({
+      amount: plan.amount,
+      currency: "INR",
+      receipt: `u${user.id}-${now()}`,
+      notes: { user_id: String(user.id), plan: b.plan },
+      // Take the money as soon as the bank says yes. Razorpay sends back a payment that nobody takes.
+      payment: { capture: "automatic", capture_options: { automatic_expiry_period: 7200, manual_expiry_period: 7200, refund_speed: "normal" } }
+    })
   });
   const o = await r.json().catch(() => ({}));
   if (!r.ok || !o.id) return err("Payment could not be started. Please try again later.", 502);
@@ -9491,16 +9501,31 @@ async function createProOrder(request, env, user) {
   return json({ order_id: o.id, key_id: env.RAZORPAY_KEY_ID, amount: plan.amount, currency: "INR", name: "CheckBlitz", description: plan.label, username: user.username });
 }
 async function creditOrder(env, orderId, paymentId, amount) {
-  const o = await env.DB.prepare("SELECT * FROM pro_orders WHERE order_id = ?").bind(orderId).first();
+  const o = await env.DB.prepare("SELECT amount FROM pro_orders WHERE order_id = ?").bind(orderId).first();
   if (!o) return { ok: false, error: "Unknown order." };
-  if (o.status === "paid") return { ok: true, already: true, user_id: o.user_id };
   if (amount != null && Number(amount) !== o.amount) return { ok: false, error: "Amount does not match." };
-  const res = await env.DB.prepare("UPDATE pro_orders SET status = 'paid', payment_id = ?, paid_at = ? WHERE order_id = ? AND status != 'paid'").bind(paymentId, now(), orderId).run();
-  if (!res.meta.changes) return { ok: true, already: true, user_id: o.user_id };
-  const cur = await env.DB.prepare("SELECT pro_until FROM pro_plans WHERE user_id = ?").bind(o.user_id).first();
-  const until = Math.max(now(), cur ? cur.pro_until : 0) + o.days * 864e5;
-  await env.DB.prepare("INSERT INTO pro_plans (user_id, pro_until, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET pro_until = excluded.pro_until, updated_at = excluded.updated_at").bind(o.user_id, until, now()).run();
-  return { ok: true, user_id: o.user_id, pro_until: until };
+  const open = "FROM pro_orders o WHERE o.order_id = ?1 AND o.status = 'created' AND NOT EXISTS (SELECT 1 FROM pro_payments WHERE payment_id = ?2)";
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO pro_plans (user_id, pro_until, updated_at) SELECT o.user_id, ?3 + o.days * 86400000, ?3 ${open}
+      ON CONFLICT (user_id) DO UPDATE SET pro_until = MAX(pro_until, ?3) + excluded.pro_until - ?3, updated_at = ?3`).bind(orderId, paymentId, t),
+    env.DB.prepare(`UPDATE pro_orders SET status = 'paid', payment_id = ?2, paid_at = ?3 WHERE order_id IN (SELECT o.order_id ${open})`).bind(orderId, paymentId, t),
+    env.DB.prepare(`INSERT OR IGNORE INTO pro_payments (payment_id, order_id, until_at) SELECT ?2, o.order_id, p.pro_until
+      FROM pro_orders o JOIN pro_plans p ON p.user_id = o.user_id WHERE o.order_id = ?1 AND o.payment_id = ?2 AND o.status = 'paid'`).bind(orderId, paymentId)
+  ]);
+  return { ok: true };
+}
+async function refundPayment(env, orderId, paymentId) {
+  const t = now();
+  const first = "EXISTS (SELECT 1 FROM pro_payments WHERE payment_id = ?1 AND refunded_at IS NULL)";
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE pro_plans SET updated_at = ?2, pro_until = pro_until - (SELECT MIN(o.days * 86400000, MAX(0, p.until_at - ?2))
+        FROM pro_orders o JOIN pro_payments p ON p.payment_id = o.payment_id WHERE o.payment_id = ?1)
+      WHERE user_id = (SELECT user_id FROM pro_orders WHERE payment_id = ?1) AND ${first}`).bind(paymentId, t),
+    env.DB.prepare("UPDATE pro_orders SET status = 'refunded' WHERE payment_id = ?").bind(paymentId),
+    env.DB.prepare(`INSERT INTO pro_payments (payment_id, order_id, refunded_at) VALUES (?1, ?2, ?3)
+      ON CONFLICT (payment_id) DO UPDATE SET refunded_at = COALESCE(refunded_at, excluded.refunded_at)`).bind(paymentId, orderId, t)
+  ]);
 }
 async function verifyProPayment(request, env, user) {
   if (!paymentsOn(env)) return err("Not found.", 404);
@@ -9529,7 +9554,12 @@ async function proWebhook(request, env) {
   }
   const p = ev.payload && ev.payload.payment && ev.payload.payment.entity;
   if ((ev.event === "payment.captured" || ev.event === "order.paid") && p && p.order_id) await creditOrder(env, p.order_id, p.id, p.amount);
+  if (ev.event === "refund.processed" && p && p.order_id && p.amount_refunded >= p.amount) await refundPayment(env, p.order_id, p.id);
   return json({ ok: true });
+}
+async function payWords(env, res) {
+  if (!res.ok) return res;
+  return new Response((await res.text()).replace(/<!--pay:no-->([^]*?)<!--pay:yes-->([^]*?)<!--\/pay-->/g, paymentsOn(env) ? "$2" : "$1"), res);
 }
 async function redeemPro(request, env, user) {
   await ensurePlanTables(env);
@@ -13639,7 +13669,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/privacy") return publicPage(await page(env, request, "/privacy"), url.origin);
     if (clean === "/credits") return publicPage(await page(env, request, "/credits"), url.origin);
     if (clean === "/contact") return contactPage(await publicPage(await page(env, request, clean), url.origin), env);
-    if (clean === "/terms" || clean === "/refunds") return publicPage(await page(env, request, clean), url.origin);
+    if (clean === "/terms" || clean === "/refunds") return payWords(env, await publicPage(await page(env, request, clean), url.origin));
     if (clean === "/game-of-the-week") return publicPage(await page(env, request, "/gotw"), url.origin);
     if (clean === "/guest") {
       const keep = new URLSearchParams();
