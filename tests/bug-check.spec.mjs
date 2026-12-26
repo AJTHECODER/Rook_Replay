@@ -84,7 +84,8 @@ test('looking at another game from a page keeps the unfinished bot game', async 
   await expect.poll(() => page.evaluate(() => window.__chessApp && __chessApp.state.mode)).toBe('explore');
   await expect(page.locator('#other-game')).toBeVisible();
   await page.locator('#other-go').click();
-  await expect.poll(() => page.evaluate(() => window.__chessApp && [__chessApp.state.gid, __chessApp.state.moves])).toEqual([gid, moves]);
+  // the question can come while the board is opening again
+  await expect.poll(() => page.evaluate(() => window.__chessApp && [__chessApp.state.gid, __chessApp.state.moves]).catch(() => null)).toEqual([gid, moves]);
 });
 
 test('any checkmate is the best move in a review, and a lost bishop taking a pawn is not brilliant', async ({ page }) => {
