@@ -13,10 +13,10 @@ html, body { margin: 0; background: var(--bg); color: var(--text);
   font: 15px/1.4 var(--body); }
 .app { max-width: 1040px; margin: 0 auto; padding: 14px 12px 28px; display: grid; gap: 16px;
   grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 860px) { .app { grid-template-columns: minmax(0, clamp(340px, 100vh - 210px, 560px)) minmax(300px, 1fr); align-items: start; padding-top: 22px; }
+@media (min-width: 860px) { .app { grid-template-columns: minmax(0, clamp(340px, 100vh - 210px - var(--cfm, 0px), 560px)) minmax(300px, 1fr); align-items: start; padding-top: 22px; }
   /* Room for the coach's words, or the line about the opening, above the board: its last row must stay on the screen. */
-  .app:has(#coach-talk:not([hidden])) { grid-template-columns: minmax(0, clamp(340px, 100vh - 276px, 560px)) minmax(300px, 1fr); }
-  .app:has(#goal:not([hidden])) { grid-template-columns: minmax(0, clamp(340px, 100vh - 250px, 560px)) minmax(300px, 1fr); } }
+  .app:has(#coach-talk:not([hidden])) { grid-template-columns: minmax(0, clamp(340px, 100vh - 276px - var(--cfm, 0px), 560px)) minmax(300px, 1fr); }
+  .app:has(#goal:not([hidden])) { grid-template-columns: minmax(0, clamp(340px, 100vh - 250px - var(--cfm, 0px), 560px)) minmax(300px, 1fr); } }
 h1 { font-size: 18px; margin: 0 0 2px; letter-spacing: .2px; }
 .sub { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
 .status { font-weight: 600; padding: 8px 10px; background: var(--panel); border-radius: 8px; margin-bottom: 8px; }
@@ -360,6 +360,7 @@ details.fold[open] > summary { margin-bottom:10px; }
       <label class="check-row"><input type="checkbox" id="count-past"> Count brilliant moves in my past games (in the background)</label>
       <div class="row"><label for="review-depth">Review</label><select id="review-depth"></select></div>
       <label class="check-row"><input type="checkbox" id="premove"> Pre-moves: line up moves while your opponent is thinking (tap an empty square to cancel them)</label>
+      <label class="check-row"><input type="checkbox" id="confirm-moves"> Confirm every move: a move is only played after you press Confirm</label>
       <label class="check-row" id="autoflip-row" style="margin-top:6px"><input type="checkbox" id="autoflip"> Two players: turn the board after each move</label>
       <div class="muted" style="font-size:12px;margin-top:8px">Tap a piece then a square, or drag it.</div>
     </details>

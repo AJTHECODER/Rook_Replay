@@ -13,6 +13,7 @@ import { loadFairy } from './fairy-loader.js';
 import { weakParams, pickWeakMove, WEAK_LIMIT, WEAK_MULTIPV } from './weak-play.js';
 import { moveSound } from './move-sounds.js';
 import { newSaveKey } from './save-key.js';
+import { boardWith, confirmBar, confirmOn, confirmSwitch, isAsked } from './confirm-move.js';
 import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
 const $ = id => document.getElementById(id);
 const ROLES = ['queen', 'rook', 'bishop', 'knight', 'pawn'];
@@ -322,16 +323,25 @@ function targetsFor(b, sq) {
   }
   return map;
 }
+// Each board can have a move that waits for a yes (confirm-move.js): { move, at, ply }. at: the square that was tapped.
+const askedOn = b => { const B = G.boards[b]; return B.asked && myTurn(b) && B.asked.ply === B.ucis.length ? B.asked : null; };
+function chooseMove(b, move, at) {
+  if (confirmOn()) { G.boards[b].asked = { move, at, ply: G.boards[b].ucis.length }; clearSel(); render(); return; }
+  play(b, move); clearSel(); render(); schedule();
+}
+function confirmYes(b) { const ask = askedOn(b); if (!ask) return; G.boards[b].asked = null; markDragDrop(); play(b, ask.move); render(); schedule(); }
+function confirmNo(b) { G.boards[b].asked = null; render(); }
 function onSquare(b, sq) {
   if (!myTurn(b)) return;
+  if (askedOn(b)) { if (sq === askedOn(b).at) return; G.boards[b].asked = null; } // the same square again is a double click; any other calls the move off
   const pos = G.boards[b].pos;
   if (G.selBoard === b && (G.selected !== null || G.drop) && G.targets.has(sq)) {
     const mv = G.targets.get(sq);
     const pc = mv.from !== undefined && pos.board.get(mv.from);
     if (pc && pc.role === 'pawn' && (squareRank(mv.to) === 7 || squareRank(mv.to) === 0)) {
-      return askPromotion(pos.turn).then(role => { if (role && myTurn(b)) { play(b, { ...mv, promotion: role }); clearSel(); render(); schedule(); } });
+      return askPromotion(pos.turn).then(role => { if (role && myTurn(b)) chooseMove(b, { ...mv, promotion: role }, sq); });
     }
-    play(b, mv); clearSel(); render(); schedule();
+    chooseMove(b, mv, sq);
     return;
   }
   const p = pos.board.get(sq);
@@ -341,12 +351,14 @@ function onSquare(b, sq) {
 }
 function onPocket(b, role) {
   if (!myTurn(b)) return;
+  G.boards[b].asked = null;
   if (G.selBoard === b && G.drop === role) { clearSel(); render(); return; }
   clearSel(); G.selBoard = b; G.drop = role;
   const pos = G.boards[b].pos;
   for (let sq = 0; sq < 64; sq++) if (pos.isLegal({ role, to: sq })) G.targets.set(sq, { role, to: sq });
   render();
 }
+const showConfirm = [];
 const keys = []; // both boards for the keyboard and screen readers (board-keys.js)
 const announce = b => { if (G.over) return b === 0 ? G.over.reason : ''; const B = G.boards[b], san = B.sans[B.sans.length - 1]; return san && B.pos.turn === humanColor(b) ? `${seat(b, opposite(B.pos.turn))} played ${spoken(san)}` : ''; };
 function clearSel() { G.selected = null; G.drop = null; G.targets = new Map(); }
@@ -388,17 +400,19 @@ function drawBoard(b) {
   const B = G.boards[b], pos = B.pos;
   const flipped = b === 0 ? G.you === 'black' : opposite(G.you) === 'black';
   const el = $(b === 0 ? 'board-a' : 'board-b');
-  const checkSq = pos.isCheck() ? pos.board.kingOf(pos.turn) : undefined;
+  const ask = askedOn(b), shown = ask ? boardWith(pos, ask.move) : pos.board;
+  const checkSq = pos.isCheck() && !ask ? pos.board.kingOf(pos.turn) : undefined;
   const frag = document.createDocumentFragment();
   for (let vr = 0; vr < 8; vr++) for (let vf = 0; vf < 8; vf++) {
     const rank = flipped ? vr : 7 - vr, file = flipped ? 7 - vf : vf, sq = rank * 8 + file;
     const d = document.createElement('div');
     d.className = 'sq ' + ((rank + file) % 2 ? 'light' : 'dark');
     d.dataset.sq = makeSquare(sq);
+    if (ask && isAsked(ask.move, sq)) d.classList.add('chosen');
     if (B.last && (sq === B.last.from || sq === B.last.to)) d.classList.add('last');
     if (b === G.selBoard && sq === G.selected) d.classList.add('sel');
     if (sq === checkSq) d.classList.add('check');
-    const p = pos.board.get(sq);
+    const p = shown.get(sq);
     if (p) { const pc = document.createElement('div'); pc.className = 'pc'; pc.style.backgroundImage = `url("${pieceImg(p.color, p.role)}")`; d.appendChild(pc); }
     if (b === G.selBoard && G.targets.has(sq)) d.classList.add(p && p.color !== pos.turn ? 'cap' : 'dot');
     if (vf === 0) { const s = document.createElement('span'); s.className = 'coord r'; s.textContent = rank + 1; d.appendChild(s); }
@@ -406,7 +420,7 @@ function drawBoard(b) {
     if (humanColor(b)) d.onclick = () => onSquare(b, sq);
     frag.appendChild(d);
   }
-  keys[b].draw(frag, flipped, sq => squareName(sq, pos.board.get(sq)) + (b !== G.selBoard ? '' : sq === G.selected ? ' · picked up' : G.targets.has(sq) ? ' · can move here' : ''));
+  keys[b].draw(frag, flipped, sq => squareName(sq, shown.get(sq)) + (b !== G.selBoard ? '' : sq === G.selected ? ' · picked up' : G.targets.has(sq) ? ' · can move here' : ''));
   keys[b].say(announce(b), B.sans.length);
   const top = flipped ? 'white' : 'black', bot = opposite(top);
   for (const [where, color] of [['top', top], ['bot', bot]]) {
@@ -445,6 +459,7 @@ function updateClocks() {
   }
 }
 function render() {
+  for (const b of [0, 1]) { const ask = !R && G ? askedOn(b) : null; showConfirm[b](confirmOn() && !R && !!G && !G.over && !!humanColor(b), ask, ask && makeSan(G.boards[b].pos, ask.move)); }
   if (R) { renderReview(); return; }
   renderReviewPanel();
   if (!G) return;
@@ -679,8 +694,10 @@ function boot() {
   for (const b of [0, 1]) {
     const el = $(b === 0 ? 'board-a' : 'board-b');
     keys[b] = boardKeys(el, sq => { if (!R) onSquare(b, sq); });
+    showConfirm[b] = confirmBar($(b === 0 ? 'a-bot' : 'b-bot').parentElement, keys[b], () => confirmYes(b), () => confirmNo(b));
     el.querySelector('.bk').setAttribute('aria-label', b === 0 ? 'Board A' : 'Board B');
   }
+  confirmSwitch($('confirm-moves'), () => { if (!confirmOn() && G) for (const B of G.boards) B.asked = null; render(); });
   $('b-new').onclick = () => { exitReview(); newGame(); if ($('board-a').getBoundingClientRect().bottom > innerHeight) $('a-top').scrollIntoView({ block: 'start' }); };
   $('b-review').onclick = () => { if (G && G.over) startReview({ timeline: G.timeline, you: G.you, partnerHuman: G.partnerHuman, result: G.over }); };
   $('rv-first').onclick = () => { R.idx = 0; render(); };
