@@ -2040,10 +2040,19 @@ async function proWebhook(request, env) {
   if (ev.event === 'refund.processed' && p && p.order_id && p.amount_refunded >= p.amount) await refundPayment(env, p.order_id, p.id);
   return json({ ok: true });
 }
-// The Terms and the refund page say whether people can pay yet: <!--pay:no-->…<!--pay:yes-->…<!--/pay-->
+// The Terms, the privacy policy and the refund page say whether people can pay yet: <!--pay:no-->…<!--pay:yes-->…<!--/pay-->
 async function payWords(env, res) {
   if (!res.ok) return res;
   return new Response((await res.text()).replace(/<!--pay:no-->([^]*?)<!--pay:yes-->([^]*?)<!--\/pay-->/g, paymentsOn(env) ? '$2' : '$1'), res);
+}
+// Who sells Pro, in the Terms: <!--seller:no-->…<!--seller:yes-->…<!--/seller-->. The names and the address are typed in Cloudflare
+// (Worker secrets with these four names), never here: this code is public. Until all four are there, the Terms leave that part out.
+const SELLER = ['SELLER_NAME', 'SELLER_ADDRESS', 'GRIEVANCE_NAME', 'GRIEVANCE_EMAIL'];
+async function sellerWords(env, res) {
+  if (!res.ok) return res;
+  const known = SELLER.every(k => String(env[k] || '').trim());
+  const text = (await res.text()).replace(/<!--seller:no-->([^]*?)<!--seller:yes-->([^]*?)<!--\/seller-->/g, (_, no, yes) => (known ? yes.replace(/{{(\w+)}}/g, (_, k) => htmlEsc(env[k].trim())) : no));
+  return new Response(text, res);
 }
 async function redeemPro(request, env, user) {
   await ensurePlanTables(env);
@@ -5788,10 +5797,9 @@ async function handle(request, env, ctx) {
     const user = await currentUser(request, env);
     if (clean === '/login') { const nx = url.searchParams.get('next'); return user ? redirect(nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/') : withGoogle(env, await page(env, request, '/login')); }
     if (clean === '/tour') return publicPage(await page(env, request, '/tour'), url.origin);
-    if (clean === '/privacy') return publicPage(await page(env, request, '/privacy'), url.origin);
     if (clean === '/credits') return publicPage(await page(env, request, '/credits'), url.origin);
     if (clean === '/contact') return contactPage(await publicPage(await page(env, request, clean), url.origin), env);
-    if (clean === '/terms' || clean === '/refunds') return payWords(env, await publicPage(await page(env, request, clean), url.origin));
+    if (clean === '/terms' || clean === '/refunds' || clean === '/privacy') return sellerWords(env, await payWords(env, await publicPage(await page(env, request, clean), url.origin)));
     if (clean === '/game-of-the-week') return publicPage(await page(env, request, '/gotw'), url.origin);
     // Logged-out visitors: the home page shows the landing page, unless they chose a side or "Play now" (/guest), which
     // lets them play the bots and use puzzles, lessons, endgames, the analysis board and the trainers without an
