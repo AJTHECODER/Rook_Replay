@@ -155,7 +155,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     }
     // No recovery code yet (accounts made before codes existed): suggest making one, at most once a week.
     var later = 0; try { later = +localStorage.getItem('cb-rc-later') || 0; } catch (e) {}
-    if (me.recovery === false && Date.now() - later > 7 * 86400000 && !document.getElementById('rc-banner')) {
+    if (me.recovery === false && !window.cbAtBoard && Date.now() - later > 7 * 86400000 && !document.getElementById('rc-banner')) {
       var bn = document.createElement('div'); bn.id = 'rc-banner';
       bn.setAttribute('style', 'background:var(--warn-bg);border-bottom:1px solid var(--warn-line);color:var(--warn-ink);padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap');
       bn.innerHTML = '<span>🔑 Make a <b>recovery code</b>, so you can get back into your account if you forget your password.</span>'
@@ -184,7 +184,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
   // seen when they close it, or after 10 seconds on screen.
   function showNotice(n) {
     var trial = /^trial-/.test(n.kind); // the free week of Pro (src/trial-notices.js)
-    if (trial && /^\/(board$|play\/|duel\/)/.test(path)) return; // not on top of a game: it comes on another page
+    if (window.cbAtBoard) return; // not on top of a game, a puzzle or a lesson (the list is in src/music.js): it comes on another page
     var rc = document.getElementById('rc-banner'); if (rc) rc.remove(); // one bar at a time; that one comes back on the next page
     var el = document.createElement('div'); el.id = 'cb-notice'; el.className = trial ? 'trial' : ''; el.setAttribute('role', 'status');
     el.setAttribute('style', 'background:var(--good-bg);border-bottom:1px solid var(--good-line);color:var(--good-ink);padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:12px;align-items:center;justify-content:center');
