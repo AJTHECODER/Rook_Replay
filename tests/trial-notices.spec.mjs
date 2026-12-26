@@ -118,6 +118,14 @@ test('never next to a daily limit, not on top of a game, and not on the Pro page
   await page.goto('/puzzles?mode=mistakes'); // only for Pro
   await expect(page.locator('.cb-limit')).toBeVisible();
   await expect(bar).toBeHidden();
+  // A limit that is reached while the bar is there: the bar goes at once.
+  for (let i = 0; i < 5; i++) await post(page, '/api/quota', { kind: 'rush', ref: 'test-' + i });
+  await page.goto('/puzzles');
+  await expect(bar).toBeVisible();
+  await page.locator('#t-rush').click();
+  await page.locator('#rush-start').click();
+  await expect(page.locator('.cb-limit').first()).toBeVisible();
+  await expect(bar).toBeHidden();
   const { id } = await post(page, '/api/online', { minutes: 5, increment: 0, variant: 'standard', color: 'white' });
   for (const game of ['/board', '/play/' + id]) {
     await page.goto(game);
