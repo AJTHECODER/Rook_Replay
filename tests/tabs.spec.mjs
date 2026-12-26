@@ -64,3 +64,27 @@ test('a new game in one tab leaves nothing to go on with', async ({ page }) => {
   await expect(square(page, 'e1')).toBeVisible();
   await expect(page.locator('#other-game')).toBeHidden();
 });
+
+test('a legend, or a position from the analysis board, leaves the bot game that was going on to go back to', async ({ page }) => {
+  await newAccount(page);
+  const one = await start(page, 'e2', 'e4');
+  await page.goto('/board?legend=tal&level=600');
+  await page.waitForFunction(() => window.__chessApp && window.__chessApp.state.legend === 'tal');
+  await expect(page.locator('#other-game')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#other-game')).toBeVisible();
+  await page.locator('#other-go').click();
+  await expect.poll(() => moves(page).catch(() => '')).toBe(one);
+  await page.goto('/analysis');
+  await page.locator('#fen').fill('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1');
+  await page.locator('#fen-load').click();
+  await page.locator('#play-here').click();
+  await page.waitForFunction(() => window.__chessApp && window.__chessApp.state.startFen.startsWith('4k3'));
+  await expect(page.locator('#other-game')).toBeVisible();
+  // Forgotten, it doesn't come back; and a board without a move of yours is nothing to go back to.
+  await page.locator('#other-no').click();
+  await expect(page.locator('#other-game')).toBeHidden();
+  await page.goto('/board?legend=morphy&level=600');
+  await page.waitForFunction(() => window.__chessApp && window.__chessApp.state.legend === 'morphy');
+  await expect(page.locator('#other-game')).toBeHidden();
+});

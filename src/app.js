@@ -4201,6 +4201,12 @@ async function boot() {
     ensureEngine(); if (engineIsReady()) kick();
     flash('Here is your game again. To start over, press “Start new game”.', false, 5000);
   };
+  // A legend, or a position from the analysis board and other pages: a bot game that isn't over yet is offered next to the new one.
+  const startBeside = start => {
+    const going = !exploring() && !derived.outcome && (human() ? state.moves.length > 0 : derived.history.some(h => h.color === state.player));
+    if (going) { save(); keepForLater(); }
+    start(); if (going) offerOther();
+  };
   if (q.get('bf')) {
     const level = Math.max(1, Math.min(5, parseInt(q.get('bf'), 10) || 1));
     let color = q.get('color'); if (color !== 'white' && color !== 'black') color = Math.random() < 0.5 ? 'white' : 'black';
@@ -4246,7 +4252,7 @@ async function boot() {
   else if (LEGENDS[q.get('legend')]) {
     history.replaceState(null, '', '/board');
     const level = LEVELS.includes(+q.get('level')) ? +q.get('level') : 600;
-    if (goOn(state.legend === q.get('legend') && state.preset === 'e' + level)) carryOn(); else startLegend(q.get('legend'), level);
+    if (goOn(state.legend === q.get('legend') && state.preset === 'e' + level)) carryOn(); else startBeside(() => startLegend(q.get('legend'), level));
   }
   else if (START_LEVELS.includes(+q.get('findelo')) || q.get('findelo') === 'next') {
     history.replaceState(null, '', '/board');
@@ -4287,7 +4293,7 @@ async function boot() {
     if (c.error) { flash(c.error); ensureEngine(); }
     else {
       const side = q.get('side') === 'white' || q.get('side') === 'black' ? q.get('side') : c.turn;
-      startGame('standard', 518, side, { tc: 'none', mode: 'engine', odds: 'none', fen: c.fen });
+      startBeside(() => startGame('standard', 518, side, { tc: 'none', mode: 'engine', odds: 'none', fen: c.fen }));
       flash(`Playing this position as ${side === 'white' ? 'White' : 'Black'} against Stockfish (${state.preset === 'max' ? 'full strength' : state.preset.replace('e', '') + ' Elo'}). Custom positions are unrated.`);
     }
   }
