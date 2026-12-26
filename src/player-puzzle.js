@@ -54,7 +54,7 @@ function reportDialog() {
     e.preventDefault(); const b = d.querySelector('[type=submit]'); b.disabled = true;
     try {
       const j = await send(`/api/player-puzzles/${V.id}/report`, { reason: $('d-why').value, note: $('d-note').value, block: $('d-block').checked });
-      d.innerHTML = `<h2>Thank you</h2><p>Your report was sent.${j.blocked ? ` You also blocked ${esc(V.maker)}.` : ''}</p><button class="primary" type="button">OK</button>`; d.querySelector('button').onclick = close;
+      d.innerHTML = `<h2>Thank you</h2><p style="white-space:pre-line">${esc(j.reply)}${j.blocked ? ` You also blocked ${esc(V.maker)}.` : ''}</p><button class="primary" type="button">OK</button>`; d.querySelector('button').onclick = close;
     } catch (er) { d.querySelector('.msg').textContent = er.message; b.disabled = false; }
   };
   document.body.appendChild(d); d.showModal();

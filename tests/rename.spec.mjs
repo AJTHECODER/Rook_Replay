@@ -75,3 +75,52 @@ test('the rules for names', async ({ page }) => {
   expect(await names(page)).toEqual([null]);
   expect((await (await name(page, id, '  a \n b' + 'x'.repeat(80))).json()).name).toBe('a b' + 'x'.repeat(47));
 });
+
+test('the GIF maker shows the game’s own name and both players, with and without a review', async ({ page, friend }) => {
+  test.setTimeout(120_000);
+  const username = await newAccount(page);
+  const { id } = await game(page);
+  await name(page, id, 'Kingdom Of Rooks');
+  // Is anything written on the line for the name? (y in 1080-wide units, tall and post)
+  const written = y => page.evaluate(y => {
+    const c = document.getElementById('stage'), k = c.width / 1080, d = c.getContext('2d').getImageData(Math.round(300 * k), Math.round((y - 20) * k), Math.round(480 * k), Math.round(40 * k)).data;
+    let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 190) n++; return n > 100;
+  }, y);
+  const own = page.getByLabel('Show the name you gave this game');
+  await page.goto('/gif');
+  await page.waitForFunction(() => window.__gifReady);
+  await expect(own).toBeHidden();
+  await page.locator(`[data-plain="${id}"]`).click();
+  await expect(page.locator('#rv-title')).toContainText(`Kingdom Of Rooks · Stockfish 400 vs ${username} · 0-1`);
+  await expect(own).toBeChecked();
+  await expect.poll(() => written(114)).toBe(true);
+  await page.locator('.shape:has([value=post])').click();
+  await expect.poll(() => written(1308)).toBe(true);
+  await page.selectOption('#size', '480');
+  await page.click('#make');
+  const year = new Date().getFullYear();
+  await expect(page.locator('#dl')).toHaveAttribute('download', `Kingdom-Of-Rooks-${year}.gif`, { timeout: 45_000 });
+  await own.uncheck();
+  await expect.poll(() => written(1308)).toBe(false);
+  await page.click('#make');
+  await expect(page.locator('#dl')).toHaveAttribute('download', `Stockfish-400-vs-${username}-${year}.gif`, { timeout: 45_000 });
+
+  await page.locator(`a[href="/board?review=${id}&gif=1"]`).click();
+  await page.waitForURL('**/gif?from=review', { timeout: 60_000 });
+  await expect(page.locator('#rv-title')).toContainText(`Kingdom Of Rooks · Stockfish 400 vs ${username} · 0-1`);
+  await expect.poll(() => written(114)).toBe(true);
+
+  // A game against a friend: both names, in both ways too.
+  const g = await onlineGame(page, friend, MOVES.slice(0, 2));
+  for (const [p, uci] of [[page, MOVES[2]], [friend, MOVES[3]]]) await post(p, `/api/online/${g.id}/move`, { uci, ver: (await (await p.request.get('/api/online/' + g.id)).json()).ver });
+  const saved = async () => (await (await page.request.get(`/api/online/${g.id}/saved`)).json()).id;
+  await expect.poll(saved).toBeTruthy();
+  const online = await saved(), both = `${g.white} vs ${g.black}`;
+  await page.goto('/gif');
+  await page.locator(`[data-plain="${online}"]`).click();
+  await expect(page.locator('#rv-title')).toHaveText(new RegExp(`^${both} · 0-1`));
+  await expect(own).toBeHidden();
+  await page.locator(`a[href="/board?review=${online}&gif=1"]`).click();
+  await page.waitForURL('**/gif?from=review', { timeout: 60_000 });
+  await expect(page.locator('#rv-title')).toHaveText(new RegExp(`^${both} · 0-1`));
+});
