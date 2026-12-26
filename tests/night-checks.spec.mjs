@@ -453,9 +453,9 @@ test('out of free reviews: nothing by itself after a game, but the Review button
   await page.evaluate(() => { const A = window.__chessApp; A.startGame('standard', 518, 'black', { tc: 'none', mode: 'engine', odds: 'none' }); for (const m of ['f2f3', 'e7e5', 'g2g4', 'd8h4']) A.applyMove(m); });
   await expect.poll(() => page.evaluate(() => window.__chessApp.state.savedId)).toBeTruthy();
   await page.waitForTimeout(3000);
-  await expect(page.locator('#flash a[href="/pro"]')).toHaveCount(0);
+  await expect(page.locator('#limit-pop')).toHaveCount(0);
   await page.locator('#review-btn').click();
-  await expect(page.locator('#flash')).toContainText('game reviews');
+  await expect(page.locator('#limit-pop')).toContainText('game reviews');
 });
 
 test('a higher place in the course from before signing up is kept, also without homework', async ({ page, browserName }) => {
