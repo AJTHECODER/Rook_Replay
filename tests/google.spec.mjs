@@ -35,7 +35,7 @@ test('a new player: Google, a username, and later the same button logs them in',
   await google(page).click();
   await expect(page.locator('#f-google')).toBeVisible();
   await expect(google(page)).toBeHidden();
-  await page.locator('#g-user').fill(name);
+  await page.locator('#g-user').fill(name + ' '); // phones add a space after a word
   await page.locator('#f-google button[type=submit]').click();
   await expect(page.locator('#rc-code')).toHaveText(/^[A-Z0-9-]{12,}$/);
   await expect(page.locator('#rc-why')).toContainText('Google account');

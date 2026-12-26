@@ -590,7 +590,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 
   <form id="f-google" hidden autocomplete="off">
     <p class="steps">This Google account is new here. Choose a username, and your account is ready.</p>
-    <label for="g-user">Choose a username</label><input id="g-user" required autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9_\-]{3,20}">
+    <label for="g-user">Choose a username</label><input id="g-user" required autocapitalize="none" spellcheck="false" pattern="\s*[A-Za-z0-9_\-]{3,20}\s*" title="3–20 letters, numbers, _ or -">
     <div class="hint">3–20 letters, numbers, _ or -</div>
     <div class="hint">Other players only see this username, never your Google name or email.</div>
     <input id="g-web" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
