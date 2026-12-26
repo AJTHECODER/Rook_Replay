@@ -333,13 +333,14 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 <h2>CheckBlitz itself</h2>
 <p>The code of CheckBlitz is free software under the <a href="/data/licences/gpl-3.0.txt">GNU General Public License, version 3</a>. You can get all of it at <a href="https://github.com/AJTHECODER/Rook_Replay">github.com/AJTHECODER/Rook_Replay</a>.</p>
 <p>The music, the move sounds, the boards, the coaches and the other drawings were made for CheckBlitz. The voice in the tour video is a computer voice, made with <a href="https://github.com/resemble-ai/chatterbox">Chatterbox</a> by Resemble AI (MIT) and <a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro</a> by hexgrad (Apache 2.0).</p>
-<p>CheckBlitz has no connection with Chess.com or Lichess. They don’t run it or stand behind it.</p>
+<p>CheckBlitz isn’t part of Chess.com or Lichess, and neither of them runs it or stands behind it.</p>
 
 <h2>Chess engines</h2>
+<p>These are exact copies of the published engine files. We didn’t build or change them. The last link of each engine is the source code of the version we use.</p>
 <ul>
-  <li><b>Stockfish 19</b> by the Stockfish developers, in the web version <b>stockfish.js</b> by Nathan Rugg. Licence: GNU GPL version 3. Source code: <a href="https://github.com/official-stockfish/Stockfish">github.com/official-stockfish/Stockfish</a> and <a href="https://github.com/nmrugg/stockfish.js">github.com/nmrugg/stockfish.js</a>. Its neural network was trained on data from the <a href="https://lczero.org/">Leela Chess Zero</a> project, shared under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License</a>.</li>
-  <li><b>Fairy-Stockfish</b> (used for the chess variants) by Fabian Fichter and contributors, web version <b>fairy-stockfish-nnue.wasm</b>. Licence: GNU GPL version 3. Source code: <a href="https://github.com/fairy-stockfish/Fairy-Stockfish">github.com/fairy-stockfish/Fairy-Stockfish</a> and <a href="https://github.com/fairy-stockfish/fairy-stockfish.wasm">github.com/fairy-stockfish/fairy-stockfish.wasm</a>.</li>
-  <li><b>Multi-variant Stockfish</b> (used for the chess variants in browsers where Fairy-Stockfish can’t run) by Daniel Dugovic, the Stockfish developers and contributors, web version <b>stockfish.js</b> by Niklas Fiekas. Licence: GNU GPL version 3. Source code: <a href="https://github.com/ddugovic/Stockfish">github.com/ddugovic/Stockfish</a> and <a href="https://github.com/niklasf/stockfish.js">github.com/niklasf/stockfish.js</a>.</li>
+  <li><b>Stockfish 19</b> by the Stockfish developers, in the web version <b>stockfish.js</b> 19.0.2 by Nathan Rugg (copyright Chess.com, LLC). Licence: GNU GPL version 3. Source code: <a href="https://github.com/official-stockfish/Stockfish">github.com/official-stockfish/Stockfish</a> and <a href="https://github.com/nmrugg/stockfish.js/tree/v19.0.2">github.com/nmrugg/stockfish.js, version 19.0.2</a>. Its neural network was trained on data from the <a href="https://lczero.org/">Leela Chess Zero</a> project, shared under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License</a>.</li>
+  <li><b>Fairy-Stockfish</b> (used for the chess variants) by Fabian Fichter and contributors, web version <b>fairy-stockfish-nnue.wasm</b> 1.1.12. Licence: GNU GPL version 3. Source code: <a href="https://github.com/fairy-stockfish/Fairy-Stockfish">github.com/fairy-stockfish/Fairy-Stockfish</a> and <a href="https://github.com/fairy-stockfish/fairy-stockfish.wasm/tree/b2e693ef1e111233ce3fb40685921708b3276ed6">github.com/fairy-stockfish/fairy-stockfish.wasm, version 1.1.12</a>.</li>
+  <li><b>Multi-variant Stockfish</b> (used for the chess variants in browsers where Fairy-Stockfish can’t run) by Daniel Dugovic, the Stockfish developers and contributors, web version <b>stockfish.js</b> 10.0.2 by Niklas Fiekas. Licence: GNU GPL version 3. Source code: <a href="https://github.com/ddugovic/Stockfish">github.com/ddugovic/Stockfish</a> and <a href="https://github.com/niklasf/stockfish.js/tree/e105072e84cf8ee5dd5219e2c5be29c3b8bf8a5a">github.com/niklasf/stockfish.js, version 10.0.2</a>.</li>
 </ul>
 
 <h2>Code, lettering and icons</h2>
@@ -355,26 +356,28 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 </ul>
 
 <h2>Chess pieces</h2>
-<p><b>Brass</b>, <b>Pirates</b>, <b>Reef</b> and <b>Origami</b> were drawn for CheckBlitz. The other piece sets come from the <a href="https://github.com/lichess-org/lila">Lichess</a> project (see its <a href="https://github.com/lichess-org/lila/blob/master/COPYING.md">COPYING.md</a>). They are used as they are, except for the king and queen of Islands.</p>
+<p><b>Brass</b>, <b>Pirates</b>, <b>Reef</b> and <b>Origami</b> were drawn for CheckBlitz and are under the GNU GPL version 3, like its code. The other piece sets come from the <a href="https://github.com/lichess-org/lila">Lichess</a> project (see its <a href="https://github.com/lichess-org/lila/blob/master/COPYING.md">COPYING.md</a>). We didn’t change them, except for the king and queen of Islands.</p>
 <ul>
-  <li><b>Islands</b>: RhosGFX, CC0 1.0, with a new king and queen drawn for CheckBlitz.</li>
-  <li><b>Classic</b> (cburnett): Colin M.L. Burnett, GNU GPL version 2 or later.</li>
-  <li><b>Merida</b>: Armando Hernandez Marroquin, GNU GPL version 2 or later.</li>
-  <li><b>Chessnut</b>: Alexis Luengas, Apache License 2.0 (<a href="/data/licences/chessnut-LICENSE.txt">licence</a>).</li>
-  <li><b>Fantasy</b>, <b>Spatial</b> and <b>Celtic</b>: Maurizio Monge, MIT (<a href="/data/licences/mit.txt">licence</a>).</li>
-  <li><b>Shapes</b>: flugsio, CC BY-SA 4.0.</li>
-  <li><b>Papercut</b>: Nikolay Anzarov, CC BY 4.0.</li>
-  <li><b>Totoy</b>: Kosal Sen, CC BY 4.0.</li>
-  <li><b>Firi</b>: James Faure, CC BY 4.0.</li>
-  <li><b>Pixel art</b> (rhosgfx): RhosGFX, CC0 1.0.</li>
-  <li><b>Kiwen Suwi</b>: neverRare, CC BY 4.0.</li>
+  <li><b>Islands</b>: RhosGFX, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>. We drew the king and the queen ourselves: those two are under the GNU GPL version 3, like the code of CheckBlitz. Source: <a href="https://github.com/lichess-org/lila/tree/master/public/piece/rhosgfx">Lichess</a>, <a href="https://rhosgfx.itch.io/vector-chess-pieces">the author’s page</a>.</li>
+  <li><b>Classic</b> (cburnett): Colin M.L. Burnett, <a href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html">GNU GPL version 2</a> or later. Source: <a href="https://github.com/lichess-org/lila/tree/master/public/piece/cburnett">Lichess</a>.</li>
+  <li><b>Merida</b>: Armando Hernandez Marroquin, <a href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html">GNU GPL version 2</a> or later. Source: <a href="https://github.com/lichess-org/lila/tree/master/public/piece/merida">Lichess</a>.</li>
+  <li><b>Chessnut</b>: Alexis Luengas, Apache License 2.0 (<a href="/data/licences/chessnut-LICENSE.txt">licence</a>). Source: <a href="https://github.com/lichess-org/lila/tree/master/public/piece/chessnut">Lichess</a>, <a href="https://github.com/LexLuengas/chessnut-pieces">the author’s page</a>.</li>
+  <li><b>Fantasy</b>: Maurizio Monge, MIT (<a href="/data/licences/mit.txt">licence</a>). Source: <a href="https://github.com/lichess-org/lila/tree/master/public/piece/fantasy">Lichess</a>, <a href="https://github.com/maurimo/chess-art">the author’s page</a>.</li>
+  <li><b>Spatial</b>: Maurizio Monge, MIT (<a href="/data/licences/mit.txt">licence</a>). Source: <a href="https://github.com/lichess-org/lila/tree/master/public/piece/spatial">Lichess</a>, <a href="https://github.com/maurimo/chess-art">the author’s page</a>.</li>
+  <li><b>Celtic</b>: Maurizio Monge, MIT (<a href="/data/licences/mit.txt">licence</a>). Source: <a href="https://github.com/lichess-org/lila/tree/master/public/piece/celtic">Lichess</a>, <a href="https://github.com/maurimo/chess-art">the author’s page</a>.</li>
+  <li><b>Shapes</b>: flugsio, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Source: <a href="https://github.com/lichess-org/lila/tree/master/public/piece/shapes">Lichess</a>, <a href="https://github.com/flugsio/chess_shapes">the author’s page</a>.</li>
+  <li><b>Papercut</b>: Nikolay Anzarov, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Source: <a href="https://github.com/lichess-org/lila/tree/master/public/piece/papercut">Lichess</a>.</li>
+  <li><b>Totoy</b>: Kosal Sen, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Source: <a href="https://github.com/lichess-org/lila/tree/master/public/piece/totoy">Lichess</a>.</li>
+  <li><b>Firi</b>: James Faure, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Source: <a href="https://github.com/lichess-org/lila/tree/master/public/piece/firi">Lichess</a>, <a href="https://github.com/jfaure/Firi-pieceset">the author’s page</a>.</li>
+  <li><b>Pixel art</b>: RhosGFX, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>. Source: <a href="https://github.com/lichess-org/lila/tree/master/public/piece/rhosgfx">Lichess</a>, <a href="https://rhosgfx.itch.io/vector-chess-pieces">the author’s page</a>.</li>
+  <li><b>Kiwen Suwi</b>: neverRare, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Source: <a href="https://github.com/lichess-org/lila/tree/master/public/piece/kiwen-suwi">Lichess</a>, <a href="https://github.com/neverRare/kiwen-suwi">the author’s page</a>.</li>
 </ul>
 
 <h2>Chess data</h2>
 <ul>
   <li><b>Puzzles</b> (including the checkmate-pattern exercises in the lessons): the <a href="https://database.lichess.org/#puzzles">Lichess puzzle database</a>, CC0 (public domain).</li>
   <li><b>How often players fall for an opening trap</b>: counted in 7 million games from the <a href="https://database.lichess.org/">Lichess game database</a>, CC0 (public domain).</li>
-  <li><b>Top events in the games database</b> (such as the World Championship): games from <a href="https://lichess.org/broadcast">Lichess broadcasts</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. We keep the players, the event and the moves, and leave out the clock times and comments. In the games database, each one links to its page on Lichess.</li>
+  <li><b>Top events in the games database</b> (such as the World Championship): games from <a href="https://lichess.org/broadcast">Lichess broadcasts</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. We keep the players, the event and the moves, and leave out the clock times and comments. Our copy of these games is shared under the same licence. In the games database, each one links to its page on Lichess.</li>
   <li><b>Opening names</b>: <a href="https://github.com/lichess-org/chess-openings">lichess-org/chess-openings</a>, CC0 (public domain).</li>
   <li><b>Play a legend</b>: the openings of Mikhail Tal, José Raúl Capablanca and Paul Morphy are counted from their own games, in the collections of <a href="https://www.pgnmentor.com/files.html">PGN Mentor</a>. Facts: Wikipedia on <a href="https://en.wikipedia.org/wiki/Mikhail_Tal">Tal</a>, <a href="https://en.wikipedia.org/wiki/Jos%C3%A9_Ra%C3%BAl_Capablanca">Capablanca</a> and <a href="https://en.wikipedia.org/wiki/Paul_Morphy">Morphy</a>. The drawings are our own. The bots only imitate a style: the players and their families have nothing to do with them.</li>
   <li><b>Opening explorer, games database and endgame tablebase look-ups</b>: the <a href="https://lichess.org/api">Lichess API</a>. The tablebases are the Syzygy tablebases by Ronald de Man.</li>
