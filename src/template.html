@@ -251,13 +251,14 @@ details.fold[open] > summary { margin-bottom:10px; }
     <div class="bwrap"><div class="evbar" id="rv-evbar" hidden><i></i><span></span></div><div id="board" class="bd"></div></div>
     <div class="pline"><div class="capline" id="cap-bot"></div><div class="clock" id="clock-bot" hidden></div></div>
     <div class="under" id="game-btns">
+      <!-- These three are only there after a game, and then they are what matters. -->
+      <button id="fix-btn" class="primary" hidden>🛠 Fix my game</button>
+      <button id="review-btn" class="primary" hidden>Review game</button>
+      <button id="win-btn" hidden>📸 Share this win</button>
       <button id="undo">Take back</button>
       <button id="hint">Hint</button>
       <button id="coach-btn" title="The coach warns you before big mistakes (games with the coach on are unrated)">🎓 Coach</button>
       <button id="resign">Resign</button>
-      <button id="fix-btn" class="primary" hidden>🛠 Fix my game</button>
-      <button id="review-btn" class="primary" hidden>Review game</button>
-      <button id="win-btn" hidden>📸 Share this win</button>
       <button id="flip">Flip board</button>
       <button id="blind-btn" title="Hide all the pieces and type your moves">🙈 Blindfold</button>
       <button id="pgn">Copy PGN</button>
@@ -314,7 +315,7 @@ details.fold[open] > summary { margin-bottom:10px; }
         <table class="rv-counts"><thead><tr><td></td><td class="n muted" id="rv-h-you">You</td><td class="n muted" id="rv-h-sf">Stockfish</td></tr></thead><tbody id="rv-counts"></tbody></table>
       </div>
     </section>
-    <section class="card">
+    <section class="card" id="new-card">
       <h2>New game</h2>
       <div class="row"><label for="mode">Opponent</label><select id="mode"><option value="engine">Stockfish</option><option value="human">Two players (this device)</option></select></div>
       <div class="row" id="bot-row"><label for="bot">Bot</label><select id="bot"></select></div>
@@ -370,7 +371,7 @@ details.fold[open] > summary { margin-bottom:10px; }
       <div class="evalbar"><div id="eval-fill"></div></div>
       <div id="lines"></div>
     </section>
-    <section class="card">
+    <section class="card" id="moves-card">
       <h2>Moves</h2>
       <div id="moves"></div>
     </section>

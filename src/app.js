@@ -2104,8 +2104,8 @@ async function loadProgress() {
     if (prev) {
       const was = new Set(prev.goals.filter(x => x.done).map(x => x.id)), now = myProgress.goals.filter(x => x.done && !was.has(x.id));
       const newBadges = myProgress.badges.filter(b => b.earned && !prev.badges.find(o => o.id === b.id && o.earned));
-      if (newBadges.length) setTimeout(() => flash(`${newBadges[0].icon} Badge earned: ${newBadges[0].name}!`), 3000);
-      else if (now.length) setTimeout(() => flash(`✅ Daily goal done: ${now[0].label}${g === myProgress.goals.length ? ' — all goals done today!' : ''}`), 3000);
+      if (newBadges.length) tell(3000, `${newBadges[0].icon} Badge earned: ${newBadges[0].name}!`);
+      else if (now.length) tell(3000, `✅ Daily goal done: ${now[0].label}${g === myProgress.goals.length ? ' — all goals done today!' : ''}`);
     }
   } catch (e) {}
 }
@@ -2113,7 +2113,7 @@ async function loadProgress() {
 async function questNews() {
   try {
     const r = await fetch('/api/quests?tz=' + new Date().getTimezoneOffset(), { credentials: 'same-origin' });
-    if (r.ok && ((await r.json()).fresh || []).length) { setTimeout(() => flash('🧰 Quest done! <a href="/quests">See your quests</a>', true, 5000), 6000); return true; }
+    if (r.ok && ((await r.json()).fresh || []).length) { tell(6000, '🧰 Quest done! <a href="/quests">See your quests</a>', true, 5000); return true; }
   } catch (e) {}
   return false;
 }
@@ -2122,7 +2122,7 @@ async function stampNews(gameId, wait) {
   try {
     const r = await fetch('/api/passport', { credentials: 'same-origin' }), { stamps } = r.ok ? await r.json() : {};
     const s = stamps && STAMPS.find(x => stamps[x.id] && stamps[x.id].game === gameId);
-    if (s) setTimeout(() => flash(`🎉 New stamp in your passport: ${s.name}! <a href="/passport?new=${s.id}">See your passport</a>`, true, 6000), wait);
+    if (s) tell(wait, `🎉 New stamp in your passport: ${s.name}! <a href="/passport?new=${s.id}">See your passport</a>`, true, 6000);
   } catch (e) {}
 }
 let myRating = null;
@@ -2185,7 +2185,7 @@ function finishBackgroundReview(R) {
   countReview(R).then(({ brilliant, j }) => {
       if (brilliant && j && j.totals && j.counted !== false && !review) {
         const when = job && job.date ? new Date(Number(job.date)).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'an older game';
-        flash(`<span class="bril" title="Brilliant">!!</span> Found ${brilliant === 1 ? 'a brilliant move' : brilliant + ' brilliant moves'} in your game from ${escH(when)}${j.totals.locked ? '' : ` — ${j.totals.brilliant} in total`}!`, true);
+        tell(0, `<span class="bril" title="Brilliant">!!</span> Found ${brilliant === 1 ? 'a brilliant move' : brilliant + ' brilliant moves'} in your game from ${escH(when)}${j.totals.locked ? '' : ` — ${j.totals.brilliant} in total`}!`, true);
       }
     }).catch(() => {});
   bgJob = null;
@@ -2292,6 +2292,16 @@ async function sendKept() {
   loadMyRating(); loadProgress(); render();
 }
 
+// Good news about a game that is over (a badge, a quest, a stamp) and about older games. If the next game has begun by then,
+// it waits until that one is over too. Before the first move of a game that was started here, it has begun as well.
+const playing = () => !!derived && !derived.outcome && !review && !exploring() && (state.moves.length > 0 || gameNo > 0);
+const news = []; let newsTimer = null;
+function tell(wait, ...message) { setTimeout(() => { news.push(message); nextNews(); }, wait); }
+function nextNews() {
+  clearTimeout(newsTimer);
+  if (news.length && !playing() && $('flash').hidden) flash(...news.shift());
+  if (news.length) newsTimer = setTimeout(nextNews, 500);
+}
 let flashTimer = null;
 function flash(msg, html = false, ms = 2800) {
   const el = $('flash'); if (html) el.innerHTML = msg; else el.textContent = msg; el.hidden = false;
@@ -3863,6 +3873,9 @@ function render() {
   // evaluation (hidden in review and in timed games)
   const showEval = state.showEval && !rv && !clockOn();
   $('eval-wrap').hidden = !showEval;
+  // During a game its moves come first and the form for another game after them; before and after a game it is the other way round.
+  { const m = $('moves-card'), first = playing() && !!state.moves.length;
+    if (first !== (m.nextElementSibling === $('new-card'))) { if (first) $('new-card').before(m); else $('eval-wrap').after(m); } }
   if (showEval) {
     const a = analysis && analysis.forPly === state.moves.length ? analysis : null;
     let whiteShare = 50, txt = '…', desc = thinking ? 'Waiting for Stockfish…' : 'Analysing…';

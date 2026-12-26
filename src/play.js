@@ -112,6 +112,9 @@ async function listGames() {
     const j = await api('/api/online');
     $('mygames').innerHTML = j.games.map(g => `<div class="g"><span>${g.status === 'waiting' ? '⏳ Waiting for a friend' : `♟ ${esc(g.white || '?')} vs ${esc(g.black || '?')}`} · ${g.base ? g.base / 60000 + '+' + g.inc / 1000 : 'no clock'}${g.variant === 'chess960' ? ' · 960' : ''}</span><span class="row" style="margin:0;flex-wrap:nowrap">${g.status === 'waiting' ? `<button data-cancel="${g.id}">Cancel</button>` : ''}<a class="btn" href="/play/${g.id}">Open</a></span></div>`).join('')
       || '<span class="muted small">No games in progress.</span>';
+    // A game that is going on comes before starting another one.
+    const card = $('mygames-card'), all = card.parentElement;
+    if (j.games.length ? all.firstElementChild !== card : all.lastElementChild !== card) all[j.games.length ? 'prepend' : 'append'](card);
     for (const b of $('mygames').querySelectorAll('[data-cancel]')) b.onclick = async () => { try { if (!(await cancelLink(b.dataset.cancel))) return; } catch (e) { alert(e.message); } listGames(); };
   } catch (e) { $('mygames').textContent = e.message; }
 }
