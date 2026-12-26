@@ -2041,7 +2041,7 @@ async function proWebhook(request, env) {
   if (ev.event === 'refund.processed' && p && p.order_id && p.amount_refunded >= p.amount) await refundPayment(env, p.order_id, p.id);
   return json({ ok: true });
 }
-// The Terms, the privacy policy and the refund page say whether people can pay yet: <!--pay:no-->…<!--pay:yes-->…<!--/pay-->
+// The Pro page, the Terms, the privacy policy and the refund page say whether people can pay yet: <!--pay:no-->…<!--pay:yes-->…<!--/pay-->
 async function payWords(env, res) {
   if (!res.ok) return res;
   return new Response((await res.text()).replace(/<!--pay:no-->([^]*?)<!--pay:yes-->([^]*?)<!--\/pay-->/g, paymentsOn(env) ? '$2' : '$1'), res);
@@ -5868,7 +5868,8 @@ async function handle(request, env, ctx) {
     if (clean === '/pro') {
       // When payments are switched on, the Pro page loads Razorpay's checkout from razorpay.com, which the
       // cross-origin isolation headers would block; the Pro page doesn't use the engine, so it goes without them.
-      const r = await page(env, request, '/pro');
+      const r = await payWords(env, await page(env, request, '/pro'));
+      r.headers.delete('x-page-version'); // filled in here
       if (paymentsOn(env)) for (const h of ['Cross-Origin-Opener-Policy', 'Cross-Origin-Embedder-Policy']) r.headers.delete(h);
       return r;
     }

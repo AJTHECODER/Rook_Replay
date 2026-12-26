@@ -1,36 +1,50 @@
 // Training, Just play and Other: the choice between the first two on the home page, what each side holds, and moving between them.
-import { test, expect, newAccount, asGuest, PASSWORD } from './helpers.mjs';
+import { test, expect, newAccount, asGuest, tap, PASSWORD } from './helpers.mjs';
 import { SIDES } from '../tools/sides.mjs';
 
 const side = page => page.locator('#cb-nav .nv-switch .on').getAttribute('data-to');
 const items = id => SIDES[id].groups.flatMap(g => g[1]);
 
-// Without an account both buttons lead to the log-in page first, and from there to the side that was picked.
+// Without an account both buttons go straight to the side, without asking anyone to log in.
 const HEADLINE = 'Learn Chess... The Right Way';
 const SIDE_BUTTONS = [['Training', '/learning', 'Training', 'A free account saves your place in Training.'], ['Play', '/playing', 'Just play', 'A free account saves your games and your rating.']];
-for (const [button, path, name, why] of SIDE_BUTTONS) test(`a visitor who presses "${button}" logs in and lands on ${name}`, async ({ page }) => {
-  const username = await newAccount(page);
-  await page.context().clearCookies();
-  await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(HEADLINE);
-  await page.getByRole('link', { name: button, exact: true }).click();
-  await expect(page).toHaveURL('/login?next=' + path);
-  await expect(page.locator('#why')).toHaveText(why);
-  await expect(page.locator('#f-signup')).toBeVisible(); // nobody has logged in on this browser yet
-  await page.locator('#t-login').click();
-  await page.locator('#l-user').fill(username);
-  await page.locator('#l-pass').fill(PASSWORD);
-  await page.locator('#f-login button[type=submit]').click();
-  await expect(page).toHaveURL(path);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
-});
+for (const [button, path, name, why] of SIDE_BUTTONS) {
+  test(`a visitor who presses "${button}" goes straight to ${name}`, async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(HEADLINE);
+    await page.getByRole('link', { name: button, exact: true }).click();
+    await expect(page).toHaveURL(path);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+  });
+  test(`the log-in page leads on to ${name}, with an account or without one`, async ({ page }) => {
+    const username = await newAccount(page);
+    await page.context().clearCookies();
+    await page.goto('/login?next=' + path);
+    await expect(page.locator('#why')).toHaveText(why);
+    await page.locator('#f-signup').getByRole('link', { name: 'Play without an account' }).click();
+    await expect(page).toHaveURL(path);
+    await page.goto('/login?next=' + path);
+    await page.locator('#t-login').click();
+    await page.locator('#l-user').fill(username);
+    await page.locator('#l-pass').fill(PASSWORD);
+    await page.locator('#f-login button[type=submit]').click();
+    await expect(page).toHaveURL(path);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+  });
+}
 
-for (const [button, path, name] of SIDE_BUTTONS) test(`looking around without an account after "${button}" opens ${name}`, async ({ page }) => {
+test('a visitor plays a bot from the opening page, and is asked about an account only after the game', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: button, exact: true }).click();
-  await page.locator('#f-signup').getByRole('link', { name: 'Play without an account' }).click();
-  await expect(page).toHaveURL(path);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+  await page.getByRole('link', { name: 'Play', exact: true }).click();
+  await page.locator('main a[href="/board?pick"]').click();
+  await expect(page).toHaveURL(/\/board/);
+  await page.goto('/board?side=white&fen=' + encodeURIComponent('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1')); // checkmate in one
+  await tap(page, 'd1', 'd8');
+  const ask = page.locator('#flash').getByRole('link', { name: 'Make a free account' });
+  await expect(ask).toBeVisible();
+  await ask.click();
+  await expect(page).toHaveURL('/login?signup=1&next=/board');
+  await expect(page.locator('#f-signup')).toBeVisible();
 });
 
 test('/guest goes to the two sides and nowhere else', async ({ page }) => {
@@ -61,7 +75,7 @@ test('a visitor makes an account, picks a side, and finds Other only there', asy
   await page.goto('/');
   await expect(page.locator('.choose a[href="/other"]')).toHaveCount(0);
   await page.getByRole('link', { name: 'Training', exact: true }).click();
-  await expect(page.locator('#f-signup')).toBeVisible();
+  await expect(page).toHaveURL('/learning');
   await newAccount(page);
   await page.goto('/');
   await expect(page.locator('.choice')).toHaveCount(2);

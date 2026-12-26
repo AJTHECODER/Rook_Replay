@@ -8,9 +8,9 @@ const choice = (id, text, href, button, more = '') => `<div class="choice" id="t
 const headline = '<h1><span>Learn Chess...</span> <span>The Right Way</span></h1>';
 // Only while a chest of the daily quests is waiting to be opened (src/home.html).
 const questChest = '<a id="quest-chest" href="/quests" hidden>Open your chest</a>';
-// Visitors log in or make an account first, and then go on to the side they picked (src/login.html).
+// Visitors go straight in, without an account: /guest (src/worker.js) remembers that and opens the side they picked.
 export const choices = visitor => `${headline}
 <div class="choices">${BOARD}
-${choice('school', 'Lessons, practice, and help with your mistakes.', (visitor ? '/login?next=' : '') + '/learning', 'Training')}
-${choice('play', 'Games against bots and friends, and puzzles for fun.', (visitor ? '/login?next=' : '') + '/playing', 'Play', '<a id="last-game" href="/board" hidden>Back to your last game</a>' + questChest)}
+${choice('school', 'Lessons, practice, and help with your mistakes.', (visitor ? '/guest?to=' : '') + '/learning', 'Training')}
+${choice('play', 'Games against bots and friends, and puzzles for fun.', (visitor ? '/guest?to=' : '') + '/playing', 'Play', '<a id="last-game" href="/board" hidden>Back to your last game</a>' + questChest)}
 </div>`;
