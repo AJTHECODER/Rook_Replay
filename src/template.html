@@ -13,7 +13,10 @@ html, body { margin: 0; background: var(--bg); color: var(--text);
   font: 15px/1.4 var(--body); }
 .app { max-width: 1040px; margin: 0 auto; padding: 14px 12px 28px; display: grid; gap: 16px;
   grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 860px) { .app { grid-template-columns: minmax(0, clamp(340px, 100vh - 210px, 560px)) minmax(300px, 1fr); align-items: start; padding-top: 22px; } }
+@media (min-width: 860px) { .app { grid-template-columns: minmax(0, clamp(340px, 100vh - 210px, 560px)) minmax(300px, 1fr); align-items: start; padding-top: 22px; }
+  /* Room for the coach's words, or the line about the opening, above the board: its last row must stay on the screen. */
+  .app:has(#coach-talk:not([hidden])) { grid-template-columns: minmax(0, clamp(340px, 100vh - 276px, 560px)) minmax(300px, 1fr); }
+  .app:has(#goal:not([hidden])) { grid-template-columns: minmax(0, clamp(340px, 100vh - 250px, 560px)) minmax(300px, 1fr); } }
 h1 { font-size: 18px; margin: 0 0 2px; letter-spacing: .2px; }
 .sub { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
 .status { font-weight: 600; padding: 8px 10px; background: var(--panel); border-radius: 8px; margin-bottom: 8px; }
