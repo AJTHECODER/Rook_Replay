@@ -30,7 +30,8 @@ li { margin:5px 0; }
 <ul>
   <li><b>Your account:</b> your username and your password, if you have one. The password is stored only in a scrambled (hashed) form, so nobody can read it. If you change your username, we keep the old one with your account, so nobody else can use it.</li>
   <li><b>Signing in with Google:</b> only if you choose it. Google then tells us that it's you, and sends your name, email address and picture along. We don't keep those: we only keep a one-way code of your Google account's number, so we know you next time. Other players can't see that you use Google. A cookie protects the sign-in for a day. On the log-in page and in Settings, the button comes from Google, so Google gets your network address and technical details about your browser there, and may use its own cookies. You can disconnect Google in Settings. See <a href="https://policies.google.com/privacy" rel="noopener">Google's privacy policy</a>.</li>
-  <li><b>Your chess:</b> the games you play, your game reviews, your puzzle and lesson progress, your daily quests and stickers, the positions saved from your mistakes, your blindfold training results and your ratings.</li>
+<!--mail:no--><!--mail:yes-->  <li><b>An email address for a forgotten password:</b> only if you add one in Settings. You don't need one to play. If you're under 18, please ask a parent or legal guardian and use their address. We use it for one thing: sending a link for choosing a new password when someone asks for it on the log-in page. We never send news or ads. We don't save the address itself, only a one-way code of it and a hint, such as p•••@example.com, so you can see which one you added. Other players can't see any of this. Cloudflare sends the emails for us, so it handles the address then and keeps a record of the emails it sent. You can remove the address in Settings at any time.</li>
+<!--/mail-->  <li><b>Your chess:</b> the games you play, your game reviews, your puzzle and lesson progress, your daily quests and stickers, the positions saved from your mistakes, your blindfold training results and your ratings.</li>
   <li><b>Your login:</b> a cookie that keeps you logged in. It is only used for logging in.</li>
   <li><b>Visiting without an account:</b> a cookie remembers for a year that this browser has been here before, so the site opens on the right page. It holds nothing about you.</li>
   <li><b>Playing a friend without an account:</b> if you open a friend's link and play without an account, a cookie keeps your place in the game for 30 days. We keep the game, but no name or anything else about you. If you make an account on the same browser within that time, the game moves to it. Puzzle duels work the same way: we keep your times, not who you are, and delete the duel after 30 days.</li>
@@ -52,12 +53,12 @@ li { margin:5px 0; }
   <li><b>Error reports:</b> if part of the site goes wrong in your browser, the error message, the page, where in our code it happened and your browser's name are sent to us so we can fix it. If you are logged in, we also keep which account it happened to. A report is deleted 30 days after that error last happened.</li>
   <li><b>Backups:</b> copies of the database are kept for up to about 6 months, so nothing is lost if something breaks.</li>
   <li><b>Sign-up limit:</b> to stop spam accounts, we keep a one-way code of the network address used to create an account, for two days.</li>
-  <li><b>Log-in tries:</b> to stop people from guessing passwords, we keep a one-way code of the network address and of the username for each wrong try, for a day.</li>
+  <li><b>Log-in tries:</b> to stop people from guessing passwords, we keep a one-way code of the network address and of the username for each wrong try, for a day.<!--mail:no--><!--mail:yes--> When someone asks for an email about a password, we count that the same way, with a one-way code of the email address.<!--/mail--></li>
 </ul>
 
 <h2>What we don't do</h2>
 <ul>
-  <li>We don't ask for or keep your real name, email address or phone number (except optionally on the contact page or when you email us, so we can reply).</li>
+  <li><!--mail:no-->We don't ask for or keep your real name, email address or phone number (except optionally on the contact page or when you email us, so we can reply).<!--mail:yes-->We don't ask for your real name or phone number, and you never have to give us an email address. You can choose to give one on the contact page or when you email us, so we can reply, and in Settings, for a forgotten password.<!--/mail--></li>
   <li>We don't show ads or use advertising or tracking cookies.</li>
   <li><!--pay:no-->We don't sell or share your data with anyone.<!--pay:yes-->We don't sell your data. We only pass on what's described on this page, such as to Razorpay when you pay.<!--/pay--></li>
 </ul>

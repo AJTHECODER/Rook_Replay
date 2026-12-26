@@ -33,8 +33,20 @@ const razorpay = createServer(async (req, res) => {
 });
 await new Promise(ok => razorpay.listen(0, '127.0.0.1', ok));
 const pay = process.env.TEST_NO_PAYMENTS ? [] : [`TEST_RAZORPAY:http://127.0.0.1:${razorpay.address().port}`, 'PAYMENTS_ENABLED:on', 'RAZORPAY_KEY_ID:rzp_test_key', 'RAZORPAY_KEY_SECRET:test-secret', 'RAZORPAY_WEBHOOK_SECRET:test-webhook'].flatMap(v => ['--var', v]);
+// A new password by email is on, with a stand-in for Cloudflare's email service. It keeps the emails: GET ?to=<address> gives them to
+// tests/reset-email.spec.mjs. It refuses addresses that start with "refused". TEST_NO_MAIL: off, as on the live site.
+const mails = [], mailPort = Number(port) + 1000;
+if (!process.env.TEST_NO_MAIL) createServer(async (req, res) => {
+  const to = new URL(req.url, 'http://x').searchParams.get('to');
+  if (req.method === 'GET') { res.end(JSON.stringify(mails.filter(m => m.to === to))); return; }
+  let body = ''; for await (const part of req) body += part;
+  const mail = JSON.parse(body), bad = mail.to.startsWith('refused');
+  if (!bad) mails.push(mail);
+  res.writeHead(bad ? 400 : 200); res.end(bad ? 'E_RECIPIENT_NOT_ALLOWED' : '');
+}).listen(mailPort, '127.0.0.1');
+const mail = process.env.TEST_NO_MAIL ? [] : ['--var', 'RESET_EMAILS:' + (process.env.TEST_MAIL_MODE || 'on'), '--var', `TEST_MAIL:http://127.0.0.1:${mailPort}`];
 // https, because Safari only keeps the site's login cookie on a secure address.
-const dev = spawn(process.execPath, [wrangler, 'dev', '--local-protocol', 'https', '--port', port, '--log-level', 'error', '--show-interactive-dev-session=false', '--var', 'TEST_PUSH:http://127.0.0.1:', '--var', 'COMPLAINTS_INBOX:inbox@example.com', ...google, ...pay, ...common], { env, stdio: ['ignore', 'inherit', 'pipe'] });
+const dev = spawn(process.execPath, [wrangler, 'dev', '--local-protocol', 'https', '--port', port, '--log-level', 'error', '--show-interactive-dev-session=false', '--var', 'TEST_PUSH:http://127.0.0.1:', '--var', 'COMPLAINTS_INBOX:inbox@example.com', ...google, ...pay, ...mail, ...common], { env, stdio: ['ignore', 'inherit', 'pipe'] });
 // Browsers don't know the private copy's certificate, and wrangler reports each time one says so: leave those out.
 createInterface({ input: dev.stderr }).on('line', l => { if (l.trim() && !/CertificateUnknown/.test(l)) console.error(l); });
 const stop = () => dev.kill('SIGTERM');

@@ -35,7 +35,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 .perks { background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:10px; padding:8px 12px; margin:0 0 12px; font-size:14px; line-height:1.5; }
 .perks:empty { display:none; }
 .google { min-height:44px; } .or { display:flex; align-items:center; gap:10px; margin:12px 0 0; color:var(--muted); font-size:13px; } .or::before, .or::after { content:""; flex:1; border-top:1px solid var(--line); }
-#g-box:not([hidden]) ~ #f-signup .perks { margin-top:12px; } .steps { margin:0 0 6px; font-size:14px; } .links { text-align:center; margin-top:10px; } .links a { color:var(--accent); }
+#g-box:not([hidden]) ~ #f-signup .perks { margin-top:12px; } .steps { margin:0 0 6px; font-size:14px; } .links { text-align:center; margin-top:10px; } .links a { color:var(--accent); } .sent { margin:14px 0 0; }
 </style>
 <script>
 // Whose progress this browser holds. Pages keep a copy of lessons, openings, the board and more in the browser, and send
@@ -376,7 +376,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=47b06081eb"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=588fb72d00"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=4f8a3b44ec"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=ed6a6d5d63"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=a39a43a9f5"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=ec3b2100f7"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=29eb488c3a"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=0516752608"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -582,6 +582,24 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
     <div class="hint" style="text-align:center;margin-top:10px">Just looking? <a href="/guest">Play without an account</a></div>
   </form>
 
+  <form id="f-mail" hidden autocomplete="on">
+    <p class="steps">Type the email address you added in Settings. We’ll send you a link to choose a new password.</p>
+    <label for="m-mail">Email address</label><input id="m-mail" type="email" autocomplete="email" required maxlength="120" autocapitalize="none" spellcheck="false">
+    <button class="go" type="submit">Send me a link</button>
+    <p class="steps sent" id="m-sent" role="status" hidden>If an account uses this address, an email is on its way. It can take a few minutes. Look in the spam folder too.</p>
+    <div class="hint links"><a href="#" id="m-code">Use my recovery code instead</a></div>
+    <div class="hint links"><a href="#" class="g-back">← Back to log in</a></div>
+  </form>
+
+  <form id="f-reset" hidden autocomplete="on">
+    <p class="steps">Choose a new password for <b id="w-name">…</b>. You’ll be logged out on your other devices.</p>
+    <input id="w-user" name="username" autocomplete="username" hidden>
+    <label for="w-pass">New password</label><input id="w-pass" type="password" autocomplete="new-password" required minlength="8" maxlength="200">
+    <div class="hint">At least 8 characters</div>
+    <button class="go" type="submit">Set new password</button>
+    <div class="hint links"><a href="#" class="g-back">← Back to log in</a></div>
+  </form>
+
   <form id="f-forgot" hidden autocomplete="on">
     <p style="margin:0 0 6px;font-size:14px">Use the <b>recovery code</b> you got when you made your account (or from <b>Settings</b> in your account menu) to choose a new password.</p>
     <label for="r-user">Username</label><input id="r-user" autocomplete="username" required autocapitalize="none" spellcheck="false">
@@ -651,6 +669,8 @@ function tab(which) {
   $('f-forgot').hidden = which !== 'forgot';
   $('f-google').hidden = which !== 'google';
   $('f-connect').hidden = which !== 'connect';
+  $('f-mail').hidden = which !== 'mail';
+  $('f-reset').hidden = which !== 'reset';
   drawGoogle(which);
   $('msg').textContent = '';
   for (const t of ['login', 'signup']) $('t-' + t).setAttribute('aria-pressed', which === t);
@@ -662,7 +682,7 @@ function drawGoogle(which) {
   $('g-box').hidden = !show;
   if (show) Google.googleButton($('g-button'), which === 'signup' ? 'signup_with' : 'signin_with', withGoogle).then(ok => { if (!ok) { googleOn = false; $('g-box').hidden = true; } });
 }
-const shownTab = () => ['login', 'signup', 'forgot', 'google', 'connect'].find(t => !$('f-' + t).hidden);
+const shownTab = () => ['login', 'signup', 'forgot', 'google', 'connect', 'mail', 'reset'].find(t => !$('f-' + t).hidden);
 Google.googleInfo().then(info => { googleOn = !!info; if (info) drawGoogle(shownTab()); });
 async function withGoogle(token) {
   googleToken = token;
@@ -673,7 +693,30 @@ $('g-have').onclick = e => { e.preventDefault(); tab('connect'); $('k-user').foc
 for (const a of document.querySelectorAll('.g-back')) a.onclick = e => { e.preventDefault(); tab('login'); };
 $('f-google').onsubmit = e => { e.preventDefault(); post('/api/google/signup', { google: googleToken, username: $('g-user').value, website: $('g-web').value, ref: params.get('ref') || '' }, e.target); };
 $('f-connect').onsubmit = e => { e.preventDefault(); post('/api/login', { google: googleToken, username: $('k-user').value, password: $('k-pass').value }, e.target); };
-$('forgot-link').onclick = e => { e.preventDefault(); tab('forgot'); };
+// "Forgot password?" asks for an email address once that is switched on (src/reset-email.js), and for the recovery code until then.
+let byEmail = null;
+const resetByEmail = () => byEmail ||= fetch('/api/reset-email', { credentials: 'same-origin' }).then(r => r.json()).then(j => j.on === 'on' || (j.on === 'test' && params.get('reset') === 'email')).catch(() => { byEmail = null; return false; });
+async function forgot() { tab(await resetByEmail() ? 'mail' : 'forgot'); }
+$('forgot-link').onclick = e => { e.preventDefault(); forgot(); };
+$('m-code').onclick = e => { e.preventDefault(); tab('forgot'); };
+$('m-mail').oninput = () => { $('m-sent').hidden = true; };
+$('f-mail').onsubmit = async e => {
+  e.preventDefault(); $('m-sent').hidden = true;
+  if (await ask('/api/reset-email/forgot', { email: $('m-mail').value }, e.target)) $('m-sent').hidden = false;
+};
+// Like post(), for answers that don't log anyone in. Null if something went wrong; the page then says what.
+async function ask(url, body, form) {
+  const btn = form ? form.querySelector('button[type=submit]') : {};
+  btn.disabled = true; $('msg').textContent = '';
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
+    const data = await r.json().catch(() => ({}));
+    if (r.ok) return data;
+    $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.');
+  } catch (e) { $('msg').textContent = 'Network problem. Please try again.'; }
+  finally { btn.disabled = false; }
+  return null;
+}
 $('back-login').onclick = e => { e.preventDefault(); tab('login'); $('l-user').focus(); };
 $('t-signup').onclick = () => tab('signup');
 if (params.get('code')) { tab('signup'); $('s-code').value = params.get('code'); $('s-code-box').open = true; }
@@ -758,6 +801,20 @@ $('f-forgot').onsubmit = async e => {
   const why = await post('/api/recover', { username: $('r-user').value, code: $('r-code').value, password: $('r-pass').value }, e.target);
   if (why === 'lost') lostRecover = true;
   else if (lostRecover && /don.t match/.test(why)) $('msg').textContent = 'Your password may already be changed from your last try. Press “Log in” and use the new password. Then make a new recovery code in Settings.';
+};
+// The link in an email: /reset-password#<token>.
+let lostReset = false;
+async function openLink() {
+  const who = await ask('/api/reset-email/look', { token: location.hash.slice(1) });
+  if (!who) { const why = $('msg').textContent; await forgot(); $('msg').textContent = why; return; } // used, or too old: they can ask for another one
+  tab('reset'); $('w-name').textContent = $('w-user').value = who.username; $('w-pass').focus();
+}
+if (location.pathname === '/reset-password') { openLink(); addEventListener('hashchange', openLink); }
+$('f-reset').onsubmit = async e => {
+  e.preventDefault();
+  const why = await post('/api/reset-email/reset', { token: location.hash.slice(1), password: $('w-pass').value }, e.target);
+  if (why === 'lost') lostReset = true;
+  else if (lostReset && /any more/.test(why)) $('msg').textContent = 'Your password may already be changed from your last try. Press “Log in” and use the new password.';
 };
 $('f-login').onsubmit = e => { e.preventDefault(); post('/api/login', { username: $('l-user').value, password: $('l-pass').value }, e.target); };
 $('f-signup').onsubmit = e => { e.preventDefault(); signup(e.target); };

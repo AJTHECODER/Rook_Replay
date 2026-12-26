@@ -19,7 +19,7 @@ label { display:block; font-size:13px; color:var(--muted); margin:12px 0 5px; }
 input { width:100%; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
 input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 .go { margin-top:14px; background:var(--go); color:var(--on-go); border:0; border-radius:6px; padding:10px 16px; font:inherit; font-weight:700; cursor:pointer; }
-.go:disabled { opacity:.6; }
+.go:disabled { opacity:.6; } .no-pass { display:none; } .plain { background:var(--panel2); color:var(--text); }
 .tick { display:flex; align-items:center; gap:10px; min-height:44px; margin:4px 0 0; font-size:15px; font-weight:700; color:var(--text); cursor:pointer; } .tick input { width:22px; height:22px; margin:0; accent-color:var(--accent); }
 .msg { margin-top:10px; font-size:14px; color:var(--bad); } .msg.ok { color:var(--good); } .msg:empty { display:none; }
 .yt { display:flex; align-items:center; gap:12px; color:var(--text) !important; text-decoration:none; }
@@ -869,6 +869,29 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     <div class="msg" role="status"></div>
   </form>
 
+  <div class="card" id="e-card" hidden>
+    <h2>Email for a forgotten password</h2>
+    <p id="e-why"></p>
+    <form id="f-email" hidden>
+      <p style="margin-top:8px"><b>Under 18?</b> Ask a parent or legal guardian, and use their email address.</p>
+      <label for="e-mail">Email address</label><input id="e-mail" type="email" autocomplete="email" required maxlength="120" autocapitalize="none" spellcheck="false">
+      <label for="e-pass">Your CheckBlitz password</label><input id="e-pass" type="password" autocomplete="current-password" required>
+      <button class="go" type="submit">Send me a code</button>
+      <div class="msg" role="status"></div>
+    </form>
+    <form id="f-digits" hidden>
+      <label for="e-code">The 6 digits from the email</label><input id="e-code" inputmode="numeric" autocomplete="one-time-code" required maxlength="8" pattern="\s*[0-9]{3}\s?[0-9]{3}\s*" title="6 digits">
+      <button class="go" type="submit">Confirm</button> <button class="go plain" type="button" id="e-other">Start again</button>
+      <div class="msg" role="status"></div>
+    </form>
+    <form id="f-unmail" hidden>
+      <label for="e-off">Your CheckBlitz password</label><input id="e-off" type="password" autocomplete="current-password" required>
+      <button class="go" type="submit">Remove this address</button>
+      <div class="msg" role="status"></div>
+    </form>
+    <div class="msg ok" id="e-done" role="status"></div>
+  </div>
+
   <form class="card" id="f-code">
     <h2>Recovery code</h2>
     <p id="c-why">This code lets you choose a new password if you forget yours.</p>
@@ -956,6 +979,7 @@ async function showGoogle(done = '') {
   const first = info.linked && !info.password;
   $('g-card').hidden = false; $('f-connect').hidden = !(info.linked && info.password); $('f-first').hidden = true;
   for (const id of ['f-name', 'f-pass', 'f-code']) $(id).hidden = first;
+  $('e-card').classList.toggle('no-pass', first);
   $('g-why').textContent = first ? 'You log in with Google, and this account has no password. To change your username or make a recovery code, choose a password first: press the button to show it’s you.'
     : info.linked ? 'Connected. You can log in with Google or with your password. Other players never see your Google name or email.'
     : 'Connect your Google account, and you can log in without your password. You keep your games, and other players never see your Google name or email.';
@@ -977,6 +1001,25 @@ onSend('f-first', '/api/google/password', () => {
   if ($('g-new').value !== $('g-again').value) { say($('f-first'), 'The two new passwords are not the same.'); return null; }
   return { google: googleToken, next: $('g-new').value };
 }, () => showGoogle('Password saved. You can log in with Google or with your password.'));
+// An email address for a forgotten password, when that is switched on (src/reset-email.js).
+function drawEmail({ hint = '', waiting = '' }, done = '') {
+  $('f-email').hidden = !!(waiting || hint); $('f-digits').hidden = !waiting; $('f-unmail').hidden = !!waiting || !hint;
+  $('e-why').textContent = waiting ? `We sent an email to ${waiting}. It can take a few minutes, and may be in the spam folder. The code in it works for 30 minutes.`
+    : hint ? `Added: ${hint}. If you forget your password, press “Forgot password?” on the log-in page and type this address. To use another one, remove this one first.`
+    : 'Add an email address, and we can send you a link if you forget your password. You don’t have to. We only use it for this, and other players never see it.';
+  $('e-done').textContent = done;
+}
+async function showEmail() {
+  try {
+    const j = await (await fetch('/api/reset-email/mine', { credentials: 'same-origin' })).json();
+    $('e-card').hidden = !j.on; if (j.on) drawEmail(j);
+  } catch (e) {}
+}
+showEmail();
+$('e-other').onclick = () => drawEmail({});
+onSend('f-email', '/api/reset-email/add', () => ({ email: $('e-mail').value, password: $('e-pass').value }), j => { drawEmail(j); $('e-code').focus(); });
+onSend('f-digits', '/api/reset-email/confirm', () => ({ code: $('e-code').value }), j => drawEmail(j, 'Your email address is added.'));
+onSend('f-unmail', '/api/reset-email/remove', () => ({ password: $('e-off').value }), () => drawEmail({}, 'The address is removed.'));
 (async () => {
   try {
     const r = await fetch('/api/me', { credentials: 'same-origin' });
