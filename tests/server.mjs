@@ -19,8 +19,11 @@ for (const file of [resolve(here, '../schema.sql'), join(here, 'seed.sql')]) {
   if (r.status !== 0) { console.error(r.stdout); process.exit(1); }
 }
 // TEST_PUSH: the tests stand in for the browser makers' notification servers (tests/alerts.spec.mjs).
+// "Sign in with Google" is on, with the tests standing in for Google.
+const { n, e } = JSON.parse(process.env.TEST_GOOGLE_KEY || '{}');
+const google = n ? ['--var', 'GOOGLE_CLIENT_ID:test-client', '--var', 'TEST_GOOGLE_KEYS:' + JSON.stringify([{ kid: 'test', kty: 'RSA', n, e }])] : [];
 // https, because Safari only keeps the site's login cookie on a secure address.
-const dev = spawn(process.execPath, [wrangler, 'dev', '--local-protocol', 'https', '--port', port, '--log-level', 'error', '--show-interactive-dev-session=false', '--var', 'TEST_PUSH:http://127.0.0.1:', ...common], { env, stdio: ['ignore', 'inherit', 'pipe'] });
+const dev = spawn(process.execPath, [wrangler, 'dev', '--local-protocol', 'https', '--port', port, '--log-level', 'error', '--show-interactive-dev-session=false', '--var', 'TEST_PUSH:http://127.0.0.1:', ...google, ...common], { env, stdio: ['ignore', 'inherit', 'pipe'] });
 // Browsers don't know the private copy's certificate, and wrangler reports each time one says so: leave those out.
 createInterface({ input: dev.stderr }).on('line', l => { if (l.trim() && !/CertificateUnknown/.test(l)) console.error(l); });
 const stop = () => dev.kill('SIGTERM');

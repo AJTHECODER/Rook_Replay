@@ -367,7 +367,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=0b48ff6e00"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=236a89a7fd"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=b445ed5c72"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=9df1be888a"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=9d8599104e"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=8a4e1f5b8b"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=baa9c6ac7d"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=8e5de19686"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -761,7 +761,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   // Updates (src/whats-new.mjs): how many there are and until when the newest is new, and how many this browser has seen.
   // Someone who has only just arrived has nothing to catch up on. No pop-up: only a dot on Other and "New" in its list.
   // The 2 is for the list that was emptied on 25 December 2026: what a browser had seen of the old one no longer counts.
-  var news = window.cbNews = [3, 1799452800000], seen = null;
+  var news = window.cbNews = [1, 1799366400000], seen = null;
   try {
     seen = localStorage.getItem('cb-news-2'); seen = seen === null ? null : Math.min(+seen || 0, news[0]);
     if (seen === null && [null, 'solved'].indexOf(localStorage.getItem('cb-first-puzzle')) >= 0) seen = news[0];

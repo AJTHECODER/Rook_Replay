@@ -9,18 +9,6 @@
 // Taking an update off the site: delete its entry too.
 // 25 December 2026: Ganesh had the list emptied, for a fresh start. What came before is in the history of this file.
 export const NEWS = [
-  { date: '2026-12-26', icon: '🎲', to: '/stats',
-    en: ['Your speculative games', 'With Pro, tap Speculative on Stats to see the games where you took a gamble.'],
-    hi: ['दाँव वाली चालों के गेम', 'Pro के साथ, आँकड़ों में 🎲 दबाएँ और वे गेम देखें जिनमें आपने दाँव लगाया।'],
-    ta: ['உங்கள் துணிச்சலான ஆட்டங்கள்', 'Pro இருந்தால், புள்ளிவிவரங்களில் 🎲 தட்டி, நீங்கள் துணிந்து ஆடிய ஆட்டங்களைப் பாருங்கள்.'],
-    de: ['Deine spekulativen Partien', 'Mit Pro: Tippe in der Statistik auf Speculative und sieh die Partien, in denen du etwas gewagt hast.'],
-    it: ['Le tue partite speculative', 'Con Pro, tocca Speculative nelle statistiche per vedere le partite in cui hai rischiato.'] },
-  { date: '2026-12-26', icon: '🔁', to: '/legends',
-    en: ['Go back to your game', 'Start a legend game or play from a position, and your unfinished bot game waits for you.'],
-    hi: ['अपने गेम पर लौटें', 'किसी दिग्गज से खेलें या किसी स्थिति से शुरू करें, आपका अधूरा गेम आपका इंतज़ार करेगा।'],
-    ta: ['உங்கள் ஆட்டத்துக்குத் திரும்புங்கள்', 'ஒரு ஜாம்பவானுடன் ஆடினாலும், ஒரு நிலையிலிருந்து தொடங்கினாலும், முடியாத ஆட்டம் உங்களுக்காகக் காத்திருக்கும்.'],
-    de: ['Zurück zu deiner Partie', 'Spiel gegen eine Legende oder ab einer Stellung: Deine offene Partie gegen den Computer wartet auf dich.'],
-    it: ['Torna alla tua partita', 'Gioca contro una leggenda o da una posizione: la partita non finita contro il computer ti aspetta.'] },
   { date: '2026-12-25', icon: '📘', to: '/opening-study',
     en: ['Opening study', '20 openings to learn move by move, and then to play from memory.'],
     hi: ['ओपनिंग की पढ़ाई', '20 ओपनिंग एक-एक चाल करके सीखें, फिर याद से खेलें।'],
