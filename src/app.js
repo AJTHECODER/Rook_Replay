@@ -1577,7 +1577,7 @@ function blindHides(p, rv) {
 function typedMove(text) {
   const pos = derived.pos, t = text.trim().replace(/0/g, 'O');
   if (!t) return null;
-  const tries = [t, t[0].toUpperCase() + t.slice(1), t.toLowerCase()];
+  const tries = [t, t[0].toUpperCase() + t.slice(1), t.toLowerCase(), t.toUpperCase()]; // the last one for o-o
   if (/^[nbrqk]/i.test(t) && t.length > 2) tries.push(t[0].toUpperCase() + t.slice(1).toLowerCase());
   for (const x of tries) { const m = parseSan(pos, x); if (m) return m; }
   const u = parseUci(t.toLowerCase());
@@ -1846,7 +1846,7 @@ function newGame() {
     if (STORY[state.story]) startStory(state.story, easierBy(state.story, DIFFICULTY[state.preset].elo), opts);
     else if (Number.isInteger(state.ladder)) startLadder(state.ladder, opts);
     else if (state.school) startSchool(COURSE.findIndex(k => k.bot === state.bot), opts);
-    else startFind(state.find.rec.start, { color });
+    else return startFind(state.find.rec.start, { color });
     return;
   }
   const botId = mode === 'engine' && (BOTS[$('bot').value] || $('bot').value === 'coach') ? $('bot').value : null;
@@ -1864,7 +1864,7 @@ function newGame() {
 }
 
 // The coach's question about a move belongs to the position it was asked in.
-function dropWarning() { if (coachPending) { coachPending = null; $('coach').hidden = true; } }
+function dropWarning() { if (coachPending) { coachPending = null; $('coach').hidden = true; if (coachTalk.warn) { coachTalk.warn = ''; renderCoachTalk(); } } }
 function undo() {
   clearPremoves();
   if (!state.moves.length || clockOn() || state.resigned || state.flag || state.find) return;
@@ -2097,7 +2097,7 @@ async function loadMyRating() {
 function renderMyRating() {
   const el = $('ub-rating'); if (!el || !myRating) return;
   el.hidden = false;
-  el.textContent = myRating.games ? `${myRating.rating}${myRating.provisional ? '?' : ''}` : 'Unrated';
+  el.textContent = myRating.games ? `${myRating.rating}${myRating.provisional ? '?' : ''}` : 'No rating yet';
   el.title = myRating.games ? `Your CheckBlitz rating vs the bots (${myRating.games} rated game${myRating.games === 1 ? '' : 's'}${myRating.provisional ? ', provisional' : ''})` : 'Play a rated game against Stockfish to get a rating';
 }
 let autoReviewing = false;
@@ -3745,7 +3745,7 @@ function render() {
   const botColor = opposite(topColor);
   // Ratings next to the names while playing: yours (CheckBlitz rating) and the bot's Elo.
   const myTag = () => !myRating ? '' : myRating.games ? ` <span class="elo" title="Your CheckBlitz rating">${myRating.rating}${myRating.provisional ? '?' : ''}</span>`
-    : ' <span class="elo" title="Finish a rated game against Stockfish to get a rating">Unrated</span>';
+    : ' <span class="elo" title="Finish a rated game against Stockfish to get a rating">No rating yet</span>';
   const botTag = () => ` <span class="elo" title="Bot strength (Elo)">${state.preset === 'max' ? 'Max' : DIFFICULTY[state.preset] ? DIFFICULTY[state.preset].elo : ''}</span>`;
   const name = c => (rv && rv.names ? escH(rv.names[c]) : !rv && exploring() ? escH(state.explore.names[c]) : !rv && human() ? escH(sideName(c))
     : c === player ? (me ? escH(me.username) : 'You') + (!rv ? myTag() : '')
@@ -4079,7 +4079,7 @@ async function boot() {
     if (state.showEval && !human() && !review && !derived.outcome) state.evalUsed = true;
     save(); render(); if (state.showEval) runAnalysis();
   };
-  $('new-game').onclick = () => { const no = gameNo; newGame(); if (gameNo !== no) showBoard(); };
+  $('new-game').onclick = async () => { const no = gameNo; await newGame(); if (gameNo !== no) showBoard(); };
   $('random-id').onclick = () => { $('pos-id').value = Math.floor(Math.random() * 960); };
   $('undo').onclick = undo;
   $('resign').onclick = resign;

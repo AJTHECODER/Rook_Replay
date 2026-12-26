@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TCS = [['3+2', '3 + 2'], ['5+0', '5 min'], ['5+3', '5 + 3'], ['10+0', '10 min'], ['10+5', '10 + 5'], ['15+10', '15 + 10'], ['30+0', '30 min'], ['0+0', 'No clock']];
 const tcText = (base, inc) => base ? `${base / 60000}+${inc / 1000}` : 'no clock';
+const pts = n => `${half(n)} ${n > 1 || n === 0 ? 'points' : 'point'}`;
 const half = x => (Math.floor(x) || (x % 1 ? '' : '0')) + (x % 1 ? '½' : '');
 
 async function api(url, body) {
@@ -16,6 +17,8 @@ async function api(url, body) {
 
 // ---------------------------------------------------------------- list + create
 async function home() {
+  // Back from the next page, which some browsers keep in memory: the buttons work again and the page looks afresh.
+  addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   $('home').hidden = false;
   $('n-tc').innerHTML = TCS.map(([v, l]) => `<option value="${v}"${v === '5+3' ? ' selected' : ''}>${l}</option>`).join('');
   $('n-max').innerHTML = [3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option${n === 8 ? ' selected' : ''}>${n}</option>`).join('');
@@ -51,7 +54,7 @@ function render() {
   $('t-sub').textContent = `${label} · ${t.players.length} of ${t.maxPlayers} players · ${tcText(t.base, t.inc)}${t.variant === 'chess960' ? ' · Chess960' : ''}${t.double ? ' · everyone twice' : ''} · made by ${t.creator}`;
   const top = t.standings[0];
   $('t-winner').hidden = !(t.status === 'finished' && top && top.played);
-  if (top) $('t-winner').textContent = `🥇 Winner: ${t.standings.filter(p => p.rank === 1).map(p => p.name).join(' and ')} with ${half(top.pts)} points`;
+  if (top) $('t-winner').textContent = `🥇 Winner: ${t.standings.filter(p => p.rank === 1).map(p => p.name).join(' and ')} with ${pts(top.pts)}`;
 
   // Join / leave
   const jb = $('t-joinbox');

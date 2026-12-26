@@ -108,7 +108,7 @@
   var news = window.cbNews = [/*NEWS*/0, 0], seen = null;
   try {
     seen = localStorage.getItem('cb-news-2'); seen = seen === null ? null : Math.min(+seen || 0, news[0]);
-    if (seen === null && !localStorage.getItem('cb-first-puzzle')) seen = news[0];
+    if (seen === null && [null, 'solved'].indexOf(localStorage.getItem('cb-first-puzzle')) >= 0) seen = news[0];
     if (path === '/whats-new' || seen !== null) localStorage.setItem('cb-news-2', path === '/whats-new' ? news[0] : seen);
   } catch (e) { seen = news[0]; }
   window.cbNewsSeen = seen;
@@ -321,7 +321,7 @@
     setup(d.user);
     api('/api/rating').then(function (r) {
       var el = document.getElementById('ub-rating'); el.hidden = false;
-      el.textContent = r.games ? r.rating + (r.provisional ? '?' : '') : 'Unrated';
+      el.textContent = r.games ? r.rating + (r.provisional ? '?' : '') : 'No rating yet';
       el.title = r.games ? 'Your CheckBlitz rating against the bots' : 'Play a rated game against Stockfish to get a rating';
     }).catch(function () {});
     api('/api/progress?tz=' + new Date().getTimezoneOffset()).then(function (p) {

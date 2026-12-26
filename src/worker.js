@@ -452,7 +452,8 @@ async function acceptFriend(env, user, other) {
   if (n.n >= FRIENDS_MAX) return err(`You can have up to ${FRIENDS_MAX} friends.`, 409);
   const [added] = await env.DB.batch([
     env.DB.prepare(`INSERT OR IGNORE INTO friends (a_id, b_id, since) SELECT MIN(?1, ?2), MAX(?1, ?2), ?3 ${waiting}`).bind(user.id, other.id, now()),
-    env.DB.prepare('DELETE FROM friend_requests WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)').bind(user.id, other.id),
+    // Only once they are friends: a request that was turned down stays turned down.
+    env.DB.prepare('DELETE FROM friend_requests WHERE ((from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)) AND EXISTS (SELECT 1 FROM friends WHERE a_id = MIN(?1, ?2) AND b_id = MAX(?1, ?2))').bind(user.id, other.id),
   ]);
   return added.meta.changes || (await relationTo(env, user.id, other.id)) === 'friend' ? null : err('That request is no longer there.', 409);
 }
@@ -1292,7 +1293,7 @@ async function gamesIndex(env, request) {
   let list = '';
   for (const [k, gs] of groups) {
     list += `<h3>${htmlEsc(k)}</h3>`;
-    for (const g of gs) list += `<a href="${gamePath(g)}"><span class="y">${g.year || ''}</span><span>${htmlEsc(personName(g.white))} vs ${htmlEsc(personName(g.black))}</span><span class="r">${htmlEsc(g.result || '')}</span></a>`;
+    for (const g of gs) list += `<a href="${gamePath(g)}"${g.event ? ` data-e="${htmlEsc(g.event)}"` : ''}><span class="y">${g.year || ''}</span><span>${htmlEsc(personName(g.white))} vs ${htmlEsc(personName(g.black))}</span><span class="r">${htmlEsc(g.result || '')}</span></a>`;
   }
   const content = `<h1>Famous chess games</h1>
 <p class="sub">${results.length} games, from the oldest recorded games to this year’s top events. Tap one to play through it move by move.</p>
@@ -2634,13 +2635,15 @@ async function onlineAction(request, env, user, id, action) {
     // Everyone plays everyone once in a tournament or team battle, so calling a game off would be a way round an opponent:
     // there it is a loss from the start. (In the holiday tournament players get another game, and one can be called off.)
     const early = () => (g.moves ? g.moves.split(' ').length : 0) < 2, tour = early() ? await gameTournament(env, id) : null;
-    const abort = early() && !(tour && !tour.arena);
+    const abort = early() && !(tour && !tour.arena), late = () => err('Your opponent has moved too, so the game can’t be called off any more. You can still resign.', 409);
+    if (b.abort && !abort) return late(); // they asked to call it off, not to lose it
     // If the other player moves at the same moment, it is tried again; but a game that is under way by then isn't called off.
     for (let i = 0; i < 4 && g.status === 'active' && !(abort && !early()); i++) {
       if (abort) { if (await onlineUpdate(env, g, { status: 'aborted', termination: 'Aborted' })) await touchGameRoom(env, id); }
       else await onlineFinish(env, g, you === 'white' ? '0-1' : '1-0', 'Resignation');
       g = await onlineLoad(env, id);
     }
+    if (b.abort && g.status === 'active') return late();
     return json(await onlineView(env, g, user));
   }
   if (action === 'draw') {
@@ -3533,7 +3536,7 @@ async function arenaWatch(env, live, user, players) {
     all('SELECT user_id AS id FROM watch_off WHERE user_id IN (SELECT value FROM json_each(?))', ids),
     all('SELECT CASE WHEN user_id = ?1 THEN blocked_id ELSE user_id END AS id FROM blocks WHERE user_id = ?1 OR blocked_id = ?1', user.id),
     all('SELECT CASE WHEN a_id = ?1 THEN b_id ELSE a_id END AS id FROM friends WHERE a_id = ?1 OR b_id = ?1', user.id),
-    all('SELECT id FROM online_games WHERE no_watch = 1 AND id IN (SELECT value FROM json_each(?))', games),
+    all('SELECT id FROM online_games WHERE no_watch != 0 AND id IN (SELECT value FROM json_each(?))', games),
   ]);
   const inside = players.some(p => p.user_id === user.id);
   return g => { const both = [g.white_id, g.black_id]; return both.includes(user.id) || (!shut.has(g.game_id) && !both.some(x => off.has(x) || apart.has(x)) && (inside || both.some(x => friends.has(x)))); };
@@ -5527,7 +5530,7 @@ async function handle(request, env, ctx) {
     { const pm = path.match(PP_PAGE); if (pm && env.DB && (request.method === 'GET' || request.method === 'HEAD')) return PP().show(request, env, await currentUser(request, env), pm[1], url.origin); }
     { const dm = path.match(DU_PAGE); if (dm && env.DB && (request.method === 'GET' || request.method === 'HEAD')) return DU().show(request, env, await currentUser(request, env), dm[1], url.origin); }
     { const gm = path.match(/^\/games\/(\d+)(?:-[a-z0-9-]*)?$/); if (gm && env.DB) return gamePage(env, request, parseInt(gm[1], 10)); }
-    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /find-my-elo$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /learning$\nAllow: /playing$\nAllow: /other$\nAllow: /whats-new$\nAllow: /school$\nAllow: /opening-study$\nAllow: /traps$\nAllow: /mates$\nAllow: /two-minute-lesson$\nAllow: /won-game$\nAllow: /story$\nAllow: /legends$\nAllow: /endgames$\nAllow: /endgames/ladder$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /tour$\nAllow: /video/\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /find-my-elo$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /learning$\nAllow: /playing$\nAllow: /other$\nAllow: /whats-new$\nAllow: /school$\nAllow: /opening-study$\nAllow: /traps$\nAllow: /mates$\nAllow: /two-minute-lesson$\nAllow: /two-players$\nAllow: /won-game$\nAllow: /story$\nAllow: /legends$\nAllow: /endgames$\nAllow: /endgames/ladder$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /tour$\nAllow: /video/\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${url.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${url.origin}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.

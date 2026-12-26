@@ -181,7 +181,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
     var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
     var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
     if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
-    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆). If you don\'t see it, first tap <b>•••</b> or <b>☰</b> next to the address.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
     if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
     if (/Android/.test(ua)) return '<ol><li>Open the browser menu (⋮ or ☰).</li><li>Tap <b>Add to Home screen</b> or <b>Install app</b>. In Samsung Internet, tap <b>Add page to</b> → <b>Home screen</b>.</li><li>Tap <b>Install</b> or <b>Add</b>.</li></ol>';
     return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
@@ -370,7 +370,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=91f2813249"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=84ef9e4aaf"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=650b4cf4ce"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=86ee8ce9da"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=167329e8a2"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=adff834244"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=254e8d625a"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=b171c35e2a"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -592,7 +592,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 
   <form id="f-signup" hidden autocomplete="on">
     <div id="s-perks" class="perks"></div>
-    <label for="s-user">Choose a username</label><input id="s-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9_\-]{3,20}">
+    <label for="s-user">Choose a username</label><input id="s-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false" pattern="\s*[A-Za-z0-9_\-]{3,20}\s*" title="3–20 letters, numbers, _ or -">
     <div class="hint">3–20 letters, numbers, _ or -</div>
     <label for="s-pass">Choose a password</label><input id="s-pass" name="password" type="password" autocomplete="new-password" required minlength="8">
     <div class="hint">At least 8 characters</div>

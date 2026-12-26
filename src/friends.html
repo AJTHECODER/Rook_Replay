@@ -81,7 +81,7 @@ let last = '', sent = new Set(), asked = 0, quiet = 0, busy = 0, pollT = null;
 function draw(d) {
   // Your friend said yes while this page was open: straight to the board. In a hidden tab, only the tab's title changes until you come back.
   const go = d.playing.find(g => sent.has(g.id));
-  if (go && !document.hidden) { location.href = '/play/' + go.id; return; }
+  if (go && !document.hidden) { sent.delete(go.id); location.href = '/play/' + go.id; return; }
   document.title = go ? `♟ ${go.name} is ready to play` : title;
   for (const c of d.challenges) if (c.mine) sent.add(c.id);
   const now = JSON.stringify(d); if (now === last) return; last = now; quiet = 0;
@@ -107,6 +107,8 @@ async function poll() {
   schedule();
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { quiet = 0; poll(); } });
+// Back from the next page, which some browsers keep in memory: the buttons work again and the page looks afresh.
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 // Your last choice of clock and variant is remembered, so the next challenge is one tap.
 for (const [id, key] of [['o-tc', 'cb-ch-clock'], ['o-var', 'cb-ch-variant']]) {
   try { const v = localStorage.getItem(key); if (v && [...$(id).options].some(o => o.value === v)) $(id).value = v; } catch (e) {}

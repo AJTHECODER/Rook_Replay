@@ -239,6 +239,8 @@ if (SAVE) { $('name').textContent = 'Save the draw'; $('sub').textContent = 'It 
 $(SAVE ? 'go-save' : 'go-win').setAttribute('aria-current', 'page');
 bd = Board($('board'), { onMove: moved });
 open(D);
+// Left open overnight: the new day has a new one. A game that is under way goes on.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && dayKey() !== today && (T.end || !T.moves.length)) location.reload(); });
 (async () => {
   try {
     const j = await api(D); if (!j) return;

@@ -241,6 +241,7 @@ function edTap(sq) {
   }
   edRefresh();
 }
+function edClose() { editing = null; $('editor').hidden = true; }
 function edDone() {
   const r = Chess.fromSetup(edSetup());
   if (r.isErr) {
@@ -249,7 +250,7 @@ function edDone() {
     return;
   }
   A.start = makeFen(r.value.toSetup()); A.moves = []; A.idx = 0;
-  editing = null; $('editor').hidden = true; rebuild(); save(); render(); analyse();
+  edClose(); rebuild(); save(); render(); analyse(); return true;
 }
 
 // ---------------------------------------------------------------- input
@@ -310,21 +311,22 @@ function boot() {
   $('b-flip').onclick = () => { A.flipped = !A.flipped; save(); render(); $('evbar').classList.toggle('flip', A.flipped); renderLines(); };
   $('b-drawmode').onclick = () => { drawMode = !drawMode; selected = null; targets = new Map(); render(); };
   $('b-clear').onclick = () => { delete A.marks[posKey(cur())]; save(); renderDraw(); };
-  $('b-reset').onclick = () => { A.start = INITIAL_FEN; A.moves = []; A.idx = 0; rebuild(); save(); render(); analyse(); };
+  $('b-reset').onclick = () => { edClose(); A.start = INITIAL_FEN; A.moves = []; A.idx = 0; rebuild(); save(); render(); analyse(); };
   $('b-edit').onclick = openEditor;
   $('ed-done').onclick = edDone;
-  $('ed-cancel').onclick = () => { editing = null; $('editor').hidden = true; render(); };
+  $('ed-cancel').onclick = () => { edClose(); render(); };
   $('ed-start').onclick = () => { editing.was = null; editing.board = Chess.default().board.clone(); $('ed-turn').value = 'white'; edRefresh(); };
   $('ed-empty').onclick = () => { editing.was = null; editing.board = Chess.default().board.clone(); for (const sq of [...editing.board.occupied]) editing.board.take(sq); edRefresh(); };
   $('ed-turn').onchange = edRefresh;
   $('eng-on').onchange = analyse;
   $('note').oninput = () => { const k = posKey(cur()), t = $('note').value; if (t.trim()) A.notes[k] = t; else delete A.notes[k]; save(); };
   $('fen-load').onclick = () => {
-    try { const p = Chess.fromSetup(parseFen($('fen').value.trim()).unwrap()).unwrap(); A.start = makeFen(p.toSetup()); A.moves = []; A.idx = 0; $('fen-err').textContent = ''; rebuild(); save(); render(); analyse(); }
+    try { const p = Chess.fromSetup(parseFen($('fen').value.trim()).unwrap()).unwrap(); edClose(); A.start = makeFen(p.toSetup()); A.moves = []; A.idx = 0; $('fen-err').textContent = ''; rebuild(); save(); render(); analyse(); }
     catch (e) { $('fen-err').textContent = 'That FEN is not a legal position.'; }
   };
   $('fen-copy').onclick = () => navigator.clipboard && navigator.clipboard.writeText($('fen').value);
   $('play-here').onclick = () => {
+    if (editing && !edDone()) { $('ed-err').scrollIntoView({ block: 'center' }); return; } // the position that is being set up
     const p = cur();
     if (p.isEnd()) { $('fen-err').textContent = 'This position is already over.'; return; }
     location.href = '/guest?fen=' + encodeURIComponent(makeFen(p.toSetup())) + '&side=' + p.turn; // /guest passes it on (and lets visitors without an account play)

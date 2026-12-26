@@ -36,7 +36,7 @@ if (!done && box.showModal) {
   const onDone = () => {
     last = at;
     countUse('first-puzzle');
-    try { localStorage.setItem(KEY, '1'); } catch (e) {}
+    try { localStorage.setItem(KEY, 'solved'); } catch (e) {}
     $('fp-title').textContent = 'Checkmate! You did it.';
     say.textContent = 'The rook attacks the whole back row, and the king’s own pawns block his way out.';
     $('fp-later').hidden = true;

@@ -72,6 +72,8 @@ function playPremove() {
 
 // ---------------------------------------------------------------- lobby
 async function lobby() {
+  // Back from the next page, which some browsers keep in memory: the buttons work again and the page looks afresh.
+  addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   $('lobby').hidden = false;
   $('c-tc').innerHTML = TCS.map(([v, l]) => `<option value="${v}"${v === '5+3' ? ' selected' : ''}>${l}</option>`).join('');
   $('c-go').onclick = async () => {
@@ -421,7 +423,7 @@ async function send(action, body = {}) {
   let known = true; // whether the server has said how the game stands
   try { apply(await api(`/api/online/${S.id}/${action}`, body)); if (action === 'resign') leaving = null; } catch (e) {
     if (action === 'move' && e.offline && sent && sent.tries < 5) unsent = { ...sent, before: S.moves.slice(0, -1).join(' ') };
-    if (e.offline && action === 'resign') { const tries = leaving ? leaving.tries + 1 : 0; leaving = tries < 5 ? { abort: canAbort(), tries } : null; }
+    if (e.offline && action === 'resign') { const tries = leaving ? leaving.tries + 1 : 0; leaving = tries < 5 ? { abort: !!body.abort, tries } : null; }
     else if (e.offline && action === 'draw') e.message = 'No connection. Press the button again when it is back.';
     try { apply(await api(`/api/online/${S.id}`)); } catch (e2) { if (e2.gone) { sending = false; showGone(e2.message); return; } known = false; S.ver = -1; if (!unsent) premoves = []; sent = null; } trouble = !!e.offline; oops = e.message; $('status-text').textContent = e.message;
   }
@@ -435,7 +437,7 @@ async function send(action, body = {}) {
 // if it did arrive, or the game is over, there is nothing to send.
 function sendAgain() {
   if (leaving && !sending) {
-    if (S.status === 'active' && canAbort() === leaving.abort) { send('resign'); return true; }
+    if (S.status === 'active' && canAbort() === leaving.abort) { send('resign', leaving.abort ? { abort: true } : {}); return true; }
     leaving = null;
   }
   const m = unsent;
@@ -537,7 +539,7 @@ function game() {
   setupInput();
   chatSetup();
   $('b-flip').onclick = () => { flipped = !flipped; render(); };
-  $('b-resign').onclick = () => { if (confirm(canAbort() ? 'Abort this game?' : 'Resign this game?' + (inCup() ? ` It counts as a loss in the ${S.tournament.battle ? 'team battle' : 'tournament'}.` : ''))) send('resign'); };
+  $('b-resign').onclick = () => { const abort = canAbort(); if (confirm(abort ? 'Abort this game?' : 'Resign this game?' + (inCup() ? ` It counts as a loss in the ${S.tournament.battle ? 'team battle' : 'tournament'}.` : ''))) send('resign', abort ? { abort } : {}); }; // the other player may move while the question is open
   $('b-draw').onclick = () => send('draw', { action: 'offer' });
   $('b-accept').onclick = async () => { $('b-accept').disabled = true; acceptedAt = performance.now(); await send('draw', { action: 'accept' }); $('b-accept').disabled = false; };
   $('b-decline').onclick = () => send('draw', { action: 'decline' });

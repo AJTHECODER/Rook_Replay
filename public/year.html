@@ -188,7 +188,7 @@ html[data-theme="dark"] #year :is(.btn, button):not(.primary) { background:var(-
     var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
     var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
     if (ios && !safari) return '<ol><li>Open this site in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow ⬆), then <b>Add to Home Screen</b>.</li></ol>';
-    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆) at the top of Safari. If you don\'t see it, tap the <b>•••</b> button first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
+    if (ios) return '<ol><li>Tap the <b>Share</b> button (the square with an arrow ⬆). If you don\'t see it, first tap <b>•••</b> or <b>☰</b> next to the address.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. CheckBlitz appears on your home screen.</li></ol>';
     if (mac && safari) return '<ol><li>In the menu bar, click <b>File</b> → <b>Add to Dock…</b></li><li>Click <b>Add</b>. CheckBlitz opens in its own window from the Dock.</li></ol>';
     if (/Android/.test(ua)) return '<ol><li>Open the browser menu (⋮ or ☰).</li><li>Tap <b>Add to Home screen</b> or <b>Install app</b>. In Samsung Internet, tap <b>Add page to</b> → <b>Home screen</b>.</li><li>Tap <b>Install</b> or <b>Add</b>.</li></ol>';
     return '<ol><li>Click the <b>install</b> icon at the right of the address bar, or open the browser menu (⋮) → <b>Cast, save and share</b> → <b>Install page as app</b>.</li><li>Click <b>Install</b>.</li></ol>';
@@ -555,7 +555,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
   var news = window.cbNews = [1, 1799366400000], seen = null;
   try {
     seen = localStorage.getItem('cb-news-2'); seen = seen === null ? null : Math.min(+seen || 0, news[0]);
-    if (seen === null && !localStorage.getItem('cb-first-puzzle')) seen = news[0];
+    if (seen === null && [null, 'solved'].indexOf(localStorage.getItem('cb-first-puzzle')) >= 0) seen = news[0];
     if (path === '/whats-new' || seen !== null) localStorage.setItem('cb-news-2', path === '/whats-new' ? news[0] : seen);
   } catch (e) { seen = news[0]; }
   window.cbNewsSeen = seen;
@@ -768,7 +768,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
     setup(d.user);
     api('/api/rating').then(function (r) {
       var el = document.getElementById('ub-rating'); el.hidden = false;
-      el.textContent = r.games ? r.rating + (r.provisional ? '?' : '') : 'Unrated';
+      el.textContent = r.games ? r.rating + (r.provisional ? '?' : '') : 'No rating yet';
       el.title = r.games ? 'Your CheckBlitz rating against the bots' : 'Play a rated game against Stockfish to get a rating';
     }).catch(function () {});
     api('/api/progress?tz=' + new Date().getTimezoneOffset()).then(function (p) {
