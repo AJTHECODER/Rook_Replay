@@ -10,10 +10,10 @@ const BIG = new Set(['brilliant', 'great', 'miss', 'blunder']); // these moves s
 
 // The two shapes, at 1080 pixels wide. Tall leaves the top, the bottom and the lower right free, where Shorts and
 // Reels put their own buttons and text. The evaluation bar stands to the left of the board, which moves over a little to
-// make room for it (x: where the board starts without the bar, beside: with it).
+// make room for it (x: where the board starts without the bar, beside: with it). title: the middle of the line with the game's own name.
 export const SHAPES = {
-  tall: { w: 1080, h: 1920, sq: 114, x: 84, beside: 98, bar: { x: 32, w: 44 }, caption: 152, top: 278, board: 394, low: 1340, sea: 1526, brand: 1486 },
-  post: { w: 1080, h: 1350, sq: 120, x: 60, beside: 86, bar: { x: 22, w: 44 }, caption: null, top: 28, board: 144, low: 1140, sea: 1262, brand: null },
+  tall: { w: 1080, h: 1920, sq: 114, x: 84, beside: 98, bar: { x: 32, w: 44 }, title: 114, caption: 152, top: 278, board: 394, low: 1340, sea: 1526, brand: 1486 },
+  post: { w: 1080, h: 1350, sq: 120, x: 60, beside: 86, bar: { x: 22, w: 44 }, title: 1308, caption: null, top: 28, board: 144, low: 1140, sea: 1262, brand: null },
 };
 // Flat colours only: a GIF has 256 of them, and smooth shading turns into stripes.
 const LOOKS = {
@@ -103,7 +103,7 @@ const smooth = t => t * t * (3 - 2 * t);
 const pop = t => t >= 1 ? 1 : 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2; // grows a little too big, then settles
 const clamp = t => Math.max(0, Math.min(1, t));
 
-// G: the game { frames, white, black, result }; o: { shape, night, flip, names, coords, last, smooth, labels, evalbar, speed, from, to }
+// G: the game { frames, white, black, result }; o: { shape, night, flip, names, title, coords, last, smooth, labels, evalbar, speed, from, to }
 // (from and to are positions in the game, counted in half-moves). Times are in milliseconds.
 export function makeFilm(G, o, art, { endHold = 2200 } = {}) {
   const base = SHAPES[o.shape] || SHAPES.tall, bar = o.evalbar && G.frames.some(f => f.ev);
@@ -261,6 +261,11 @@ function drawStill(S, L, o, art, k) {
     const im = light ? art.light : art.dark; if (im) ctx.drawImage(im, x0, y0, w, h);
     base();
     if (o.coords) coordinate(ctx, S, o, s, { x, y }, light ? art.colors.dark : art.colors.light);
+  }
+  // The name the player gave the game: above the moves, or below the board in the lower shape.
+  if (o.title) {
+    ctx.font = `800 ${tall ? 54 : 46}px ${HEAD}`; ctx.fillStyle = L.text; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(shorten(ctx, o.title, B), S.w / 2, S.title);
   }
   // The website's address.
   ctx.textBaseline = 'middle';
