@@ -119,9 +119,12 @@ test('reminders only go to browsers’ own addresses', async ({ page }) => {
 });
 
 test('the contact form: the same message sent again is there once, and no internet is said in plain words', async ({ page }) => {
-  await newAccount(page, { admin: true });
+  const name = await newAccount(page, { admin: true });
   const message = 'The board is upside down ' + wild();
-  await post(page, '/api/contact', { topic: 'bug', message }); await post(page, '/api/contact', { topic: 'bug', message });
+  const send = async () => (await (await page.request.post('/api/contact', { data: { topic: 'bug', message } })).json()).reply;
+  const reply = await send();
+  expect(reply.lines.join(' '), 'the automatic answer').toContain(`logged in as ${name}`);
+  expect(await send(), 'the same answer again').toEqual(reply);
   expect((await get(page, '/api/admin/messages')).messages.filter(m => m.message === message)).toHaveLength(1);
   await page.goto('/contact');
   await page.route('**/api/contact', r => r.abort());

@@ -1,6 +1,7 @@
 // The server side of the puzzle maker: puzzles that players make on /puzzle-maker and send to a friend as /p/<id>.
 // There is no public list of them: a puzzle is only seen by people who have its link. The helpers come from src/worker.js.
 import { checkLine, taskText } from './puzzle-check.js';
+import { reportReply } from './report-replies.js';
 
 const TITLE_MAX = 50, A_DAY = 20, IN_ALL = 100, DAY = 86400000;
 export const PUZZLE_ID = '[A-Za-z0-9_-]{12}';
@@ -70,8 +71,8 @@ export function playerPuzzles({ json, err, readJson, cleanLine, roomTextProblem,
     if (n.today >= REPORTS_A_DAY) return err('You’ve sent a lot of reports today. Please try again tomorrow.', 429);
     await env.DB.prepare('INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note, context) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .bind(t, user.id, p.user_id, p.maker, b.reason, String(b.note || '').trim().slice(0, 500) || null, JSON.stringify({ puzzle: id, title: p.title })).run();
-    const no = b.block ? await blockPlayer(env, user, { id: p.user_id }) : null;
-    return json({ ok: true, blocked: !!b.block && !no });
+    const no = b.block ? await blockPlayer(env, user, { id: p.user_id }) : null, blocked = !!b.block && !no;
+    return json({ ok: true, blocked, reply: reportReply(b.reason, 'page', blocked) });
   }
   // The admin page: the newest puzzles, and taking one off (or putting it back).
   async function admin(request, env) {
