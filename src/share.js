@@ -71,7 +71,7 @@ function reportDialog(token) {
       if (r.status === 401) { location.href = '/contact?topic=other&about=' + encodeURIComponent(location.pathname); return; }
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
-      d.innerHTML = `<h2>Thank you</h2><p>Your report was sent.${j.blocked ? ` You also blocked ${esc(G.username)}.` : ''}</p><button class="primary" type="button">OK</button>`; d.querySelector('button').onclick = close;
+      d.innerHTML = `<h2>Thank you</h2><p style="white-space:pre-line">${esc(j.reply)}${j.blocked ? ` You also blocked ${esc(G.username)}.` : ''}</p><button class="primary" type="button">OK</button>`; d.querySelector('button').onclick = close;
     } catch (er) { d.querySelector('.msg').textContent = er.message; b.disabled = false; }
   };
   document.body.appendChild(d); d.showModal();

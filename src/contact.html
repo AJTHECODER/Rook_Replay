@@ -21,7 +21,7 @@ label { display:block; margin:14px 0 5px; font-weight:600; }
 input, select, textarea { width:100%; box-sizing:border-box; font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; }
 button { margin-top:16px; font:inherit; font-weight:700; border:0; border-radius:6px; padding:11px 20px; background:var(--go); color:var(--on-go); cursor:pointer; }
 #cf-check:not(:empty) { margin-top:16px; min-height:65px; } button:disabled { opacity:.6; } .hp { position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden; }
-.bad { color:var(--bad); } .ok { background:var(--good-bg); color:var(--good-ink); border-radius:10px; padding:14px; font-weight:600; }
+.bad { color:var(--bad); } .ok { background:var(--good-bg); color:var(--good-ink); border-radius:10px; padding:14px 16px; outline:none; overflow-wrap:anywhere; } .ok h2 { margin:0; } .ok p { margin:8px 0 0; } .ok p:last-child { font-size:14px; }
 </style>
 </head>
 <body>
@@ -79,6 +79,15 @@ button { margin-top:16px; font:inherit; font-weight:700; border:0; border-radius
     s.onerror = function () { clearTimeout(slow); note(BLOCKED); };
     document.head.appendChild(s);
   }
+  // The automatic answer (src/report-replies.js) takes the place of the form.
+  function showReply(reply) {
+    var box = document.createElement('div'), h = document.createElement('h2');
+    box.className = 'ok'; box.tabIndex = -1; h.textContent = '✅ ' + reply.title; box.appendChild(h);
+    reply.lines.forEach(function (t) { var p = document.createElement('p'); p.textContent = t; box.appendChild(p); });
+    var again = document.createElement('p'), a = document.createElement('a');
+    a.href = '/contact'; a.textContent = 'Send another message'; again.appendChild(a);
+    $('cf').replaceChildren(box, again); box.focus(); box.scrollIntoView({ block: 'nearest' });
+  }
   $('cf').addEventListener('submit', async function (e) {
     e.preventDefault();
     var st = $('cf-status'), b = $('cf-send');
@@ -94,7 +103,7 @@ button { margin-top:16px; font:inherit; font-weight:700; border:0; border-radius
         topic: $('cf-topic').value, message: $('cf-msg').value, name: $('cf-name').value, email: $('cf-email').value, website: $('cf-web').value, turnstile: token }) }).catch(function () { throw new Error('We couldn’t reach CheckBlitz. Please check your internet connection and press Send again.'); });
       var j = await r.json().catch(function () { return {}; });
       if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
-      $('cf').innerHTML = '<p class="ok">✅ Thanks! Your message has been sent.' + ($('cf-email') && $('cf-email').value ? '' : '') + '</p>';
+      showReply(j.reply);
     } catch (err) { st.className = 'bad'; st.textContent = err.message; b.disabled = false;
       if (widget !== null) { token = ''; window.turnstile.reset(widget); } // each check can be used only once
     }

@@ -23,9 +23,9 @@ const PICTURES = {
   'opening-board.webp': { width: 2448, height: 1700, html: board({ size: 272, x: 476, y: 1326, light: '#0000', things: [['wR', 0, 0], ['wR', 4, 0], ['bR', 5, 0]] }) },
   // On a phone the choices stand one above the other, next to a tall board: only its sides are cut off.
   'opening-board-phone.webp': { width: 1400, height: 1800, html: board({ size: 360, x: 520, y: 270, light: '#0000', things: [['wR', 0, 0], ['wR', 0, 2], ['bR', 0, 3]] }) },
-  // Next to the log-in form, and above it on a phone.
-  'club-login.webp': { width: 960, height: 1280, html: board({ size: 440, x: 260, y: 400, fade: '#24121a', things: [['wR', 0, 0]] }) },
-  'club-login-phone.webp': { width: 1000, height: 260, html: board({ size: 220, x: 390, y: 16, fade: '#24121a', things: [['wR', 0, 0], ['bR', 1, 0], ['bR', -1, 0]] }) },
+  // Next to the log-in form, and above it on a phone: an empty board, because the headline is written on it (src/login.html).
+  'club-login.webp': { width: 960, height: 1280, html: board({ size: 440, x: 260, y: 400, fade: '#24121a', things: [] }) },
+  'club-login-phone.webp': { width: 1000, height: 260, html: board({ size: 220, x: 390, y: 16, fade: '#24121a', things: [] }) },
   'og.jpg': { width: 1200, height: 630, html: `<div style="position:absolute;left:560px;top:0;width:640px;height:630px;overflow:hidden">${board({ size: 270, x: 70, y: 180, fade: '#24121a', things: [['wR', 0, 0], ['bR', 1, 0]] })}</div>
     <div class="all" style="background:linear-gradient(90deg, #24121a 47%, #24121a00 62%)"></div>
     <div style="position:absolute;left:70px;top:70px;display:flex;align-items:center;gap:14px;font:36px Head"><img src="${data('src/icons/icon-192.png', 'image/png')}" style="width:54px;border-radius:10px">CheckBlitz</div>
