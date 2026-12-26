@@ -31,6 +31,8 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 [hidden] { display:none !important; }
 .perks { background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:10px; padding:8px 12px; margin:0 0 12px; font-size:14px; line-height:1.5; }
 .perks:empty { display:none; }
+.google { min-height:44px; } .or { display:flex; align-items:center; gap:10px; margin:12px 0 0; color:var(--muted); font-size:13px; } .or::before, .or::after { content:""; flex:1; border-top:1px solid var(--line); }
+#g-box:not([hidden]) ~ #f-signup .perks { margin-top:12px; } .steps { margin:0 0 6px; font-size:14px; } .links { text-align:center; margin-top:10px; } .links a { color:var(--accent); }
 </style>
 </head>
 <body>
@@ -42,6 +44,8 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
   <div class="sub" id="sub">Learn chess by playing it</div>
   <p class="why" id="why" hidden></p>
   <div class="tabs"><button id="t-login" class="on" type="button" aria-pressed="true">Log in</button><button id="t-signup" type="button" aria-pressed="false">Create account</button></div>
+
+  <div id="g-box" hidden><div class="google" id="g-button"></div><div class="or">or</div></div>
 
   <form id="f-login" autocomplete="on">
     <label for="l-user">Username</label><input id="l-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false">
@@ -59,6 +63,25 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
     <button class="go" type="submit">Set new password</button>
     <div class="hint" style="margin-top:10px">No recovery code? <a href="/contact?topic=help" style="color:var(--accent)">Send us a message</a> with your username and we'll help.</div>
     <div class="hint" style="text-align:center;margin-top:8px"><a href="#" id="back-login" style="color:var(--accent)">← Back to log in</a></div>
+  </form>
+
+  <form id="f-google" hidden autocomplete="off">
+    <p class="steps">This Google account is new here. Choose a username, and your account is ready.</p>
+    <label for="g-user">Choose a username</label><input id="g-user" required autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9_\-]{3,20}">
+    <div class="hint">3–20 letters, numbers, _ or -</div>
+    <div class="hint">Other players only see this username, never your Google name or email.</div>
+    <input id="g-web" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+    <button class="go" type="submit">Create account</button>
+    <div class="hint links"><a href="#" id="g-have">I already have a CheckBlitz account</a></div>
+    <div class="hint links"><a href="#" class="g-back">← Back to log in</a></div>
+  </form>
+
+  <form id="f-connect" hidden autocomplete="on">
+    <p class="steps">Log in once with your username and password. Then your Google account is connected, and you keep your games.</p>
+    <label for="k-user">Username</label><input id="k-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false">
+    <label for="k-pass">Password</label><input id="k-pass" name="password" type="password" autocomplete="current-password" required>
+    <button class="go" type="submit">Log in and connect Google</button>
+    <div class="hint links"><a href="#" class="g-back">← Back to log in</a></div>
   </form>
 
   <div id="rc-show" hidden>
@@ -85,22 +108,43 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 </div>
 </main>
 <script>/*__VISITOR__*/</script>
+<script>/*__GOOGLE__*/</script>
 <script>
 const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
 function tab(which) {
   $('t-login').classList.toggle('on', which === 'login');
   $('t-signup').classList.toggle('on', which === 'signup');
   $('f-login').hidden = which !== 'login';
   $('f-signup').hidden = which !== 'signup';
   $('f-forgot').hidden = which !== 'forgot';
+  $('f-google').hidden = which !== 'google';
+  $('f-connect').hidden = which !== 'connect';
+  drawGoogle(which);
   $('msg').textContent = '';
   for (const t of ['login', 'signup']) $('t-' + t).setAttribute('aria-pressed', which === t);
 }
+// "Sign in with Google" stands above both forms when it is switched on (src/google-button.js).
+let googleOn = false, googleToken = '';
+function drawGoogle(which) {
+  const show = googleOn && (which === 'login' || which === 'signup');
+  $('g-box').hidden = !show;
+  if (show) Google.googleButton($('g-button'), which === 'signup' ? 'signup_with' : 'signin_with', withGoogle).then(ok => { if (!ok) { googleOn = false; $('g-box').hidden = true; } });
+}
+const shownTab = () => ['login', 'signup', 'forgot', 'google', 'connect'].find(t => !$('f-' + t).hidden);
+Google.googleInfo().then(info => { googleOn = !!info; if (info) drawGoogle(shownTab()); });
+async function withGoogle(token) {
+  googleToken = token;
+  await post('/api/google/login', { google: token });
+}
 $('t-login').onclick = () => tab('login');
+$('g-have').onclick = e => { e.preventDefault(); tab('connect'); $('k-user').focus(); };
+for (const a of document.querySelectorAll('.g-back')) a.onclick = e => { e.preventDefault(); tab('login'); };
+$('f-google').onsubmit = e => { e.preventDefault(); post('/api/google/signup', { google: googleToken, username: $('g-user').value, website: $('g-web').value, ref: params.get('ref') || '' }, e.target); };
+$('f-connect').onsubmit = e => { e.preventDefault(); post('/api/login', { google: googleToken, username: $('k-user').value, password: $('k-pass').value }, e.target); };
 $('forgot-link').onclick = e => { e.preventDefault(); tab('forgot'); };
 $('back-login').onclick = e => { e.preventDefault(); tab('login'); $('l-user').focus(); };
 $('t-signup').onclick = () => tab('signup');
-const params = new URLSearchParams(location.search);
 if (params.get('code')) { tab('signup'); $('s-code').value = params.get('code'); $('s-code-box').open = true; }
 else if (params.get('signup')) tab('signup');
 // Sent here by a page that needs an account: say what the account is for, and start with making one if nobody has
@@ -139,12 +183,13 @@ if (next) {
 
 // Gives back what went wrong, in English: the message on the page may be translated already.
 async function post(url, body, form) {
-  const btn = form.querySelector('button[type=submit]');
+  const btn = form ? form.querySelector('button[type=submit]') : {}; // Google's own button has no form
   btn.disabled = true; $('msg').textContent = '';
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) { $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.'); return data.error || ''; }
+    if (data.isNew) { tab('google'); $('g-user').focus(); return; }
     if (data.user && window.cbPlayer) window.cbPlayer(data.user.id);
     const code = data.recoveryCode || data.code;
     // A new account: what they did here without one goes to it now, not only when they open the ladder or the puzzles.
@@ -167,7 +212,8 @@ function safeNext() { const nx = params.get('next'); return nx && /^\/[A-Za-z0-9
 function goOn() { location.href = safeNext() || '/'; }
 // After sign-up (or after using a recovery code): show the (new) recovery code once before going on.
 function showCode(code, isNew) {
-  for (const id of ['f-login', 'f-signup', 'f-forgot']) $(id).hidden = true;
+  for (const id of ['f-login', 'f-signup', 'f-forgot', 'f-google', 'g-box']) $(id).hidden = true;
+  if (googleToken) $('rc-why').innerHTML = 'If you can’t get into your Google account one day, this code lets you choose a password here. <b>Write it down or take a photo</b> and keep it private. It is shown only now.';
   document.querySelector('.tabs').hidden = $('why').hidden = true;
   if (!isNew) $('rc-why').innerHTML = '✅ Your password has been changed and you are logged in. Your old recovery code is used up; <b>here is your new one</b>. Write it down and keep it private.';
   $('rc-code').textContent = code; $('rc-show').hidden = false; $('rc-show').tabIndex = -1; $('rc-show').focus();

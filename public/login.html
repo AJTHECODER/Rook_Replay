@@ -31,6 +31,8 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 [hidden] { display:none !important; }
 .perks { background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:10px; padding:8px 12px; margin:0 0 12px; font-size:14px; line-height:1.5; }
 .perks:empty { display:none; }
+.google { min-height:44px; } .or { display:flex; align-items:center; gap:10px; margin:12px 0 0; color:var(--muted); font-size:13px; } .or::before, .or::after { content:""; flex:1; border-top:1px solid var(--line); }
+#g-box:not([hidden]) ~ #f-signup .perks { margin-top:12px; } .steps { margin:0 0 6px; font-size:14px; } .links { text-align:center; margin-top:10px; } .links a { color:var(--accent); }
 </style>
 <script>
 // Whose progress this browser holds. Pages keep a copy of lessons, openings, the board and more in the browser, and send
@@ -370,7 +372,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=91f2813249"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=84ef9e4aaf"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=650b4cf4ce"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=86ee8ce9da"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=ad52421cf5"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=e0572eac04"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=2a77a1c109"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=82fe8d3693"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -564,6 +566,8 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   <p class="why" id="why" hidden></p>
   <div class="tabs"><button id="t-login" class="on" type="button" aria-pressed="true">Log in</button><button id="t-signup" type="button" aria-pressed="false">Create account</button></div>
 
+  <div id="g-box" hidden><div class="google" id="g-button"></div><div class="or">or</div></div>
+
   <form id="f-login" autocomplete="on">
     <label for="l-user">Username</label><input id="l-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false">
     <label for="l-pass">Password</label><input id="l-pass" name="password" type="password" autocomplete="current-password" required>
@@ -580,6 +584,25 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
     <button class="go" type="submit">Set new password</button>
     <div class="hint" style="margin-top:10px">No recovery code? <a href="/contact?topic=help" style="color:var(--accent)">Send us a message</a> with your username and we'll help.</div>
     <div class="hint" style="text-align:center;margin-top:8px"><a href="#" id="back-login" style="color:var(--accent)">← Back to log in</a></div>
+  </form>
+
+  <form id="f-google" hidden autocomplete="off">
+    <p class="steps">This Google account is new here. Choose a username, and your account is ready.</p>
+    <label for="g-user">Choose a username</label><input id="g-user" required autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9_\-]{3,20}">
+    <div class="hint">3–20 letters, numbers, _ or -</div>
+    <div class="hint">Other players only see this username, never your Google name or email.</div>
+    <input id="g-web" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+    <button class="go" type="submit">Create account</button>
+    <div class="hint links"><a href="#" id="g-have">I already have a CheckBlitz account</a></div>
+    <div class="hint links"><a href="#" class="g-back">← Back to log in</a></div>
+  </form>
+
+  <form id="f-connect" hidden autocomplete="on">
+    <p class="steps">Log in once with your username and password. Then your Google account is connected, and you keep your games.</p>
+    <label for="k-user">Username</label><input id="k-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false">
+    <label for="k-pass">Password</label><input id="k-pass" name="password" type="password" autocomplete="current-password" required>
+    <button class="go" type="submit">Log in and connect Google</button>
+    <div class="hint links"><a href="#" class="g-back">← Back to log in</a></div>
   </form>
 
   <div id="rc-show" hidden>
@@ -607,22 +630,44 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 </main>
 <script>var Visitor=(()=>{var c=Object.defineProperty;var p=Object.getOwnPropertyDescriptor;var y=Object.getOwnPropertyNames;var m=Object.prototype.hasOwnProperty;var w=(e,t)=>{for(var n in t)c(e,n,{get:t[n],enumerable:!0})},b=(e,t,n,a)=>{if(t&&typeof t=="object"||typeof t=="function")for(let o of y(t))!m.call(e,o)&&o!==n&&c(e,o,{get:()=>t[o],enumerable:!(a=p(t,o))||a.enumerable});return e};var S=e=>b(c({},"__esModule",{value:!0}),e);var C={};w(C,{alertsBack:()=>N,carryOver:()=>P});var g=(e=new Date)=>`${e.getFullYear()}-${String(e.getMonth()+1).padStart(2,"0")}-${String(e.getDate()).padStart(2,"0")}`;var v=()=>"serviceWorker"in navigator&&"PushManager"in window&&"Notification"in window;var x=async(e,t)=>{let n=await fetch(e,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(t)}),a=await n.json().catch(()=>({}));if(!n.ok)throw new Error(a.error||"Something went wrong. Please try again.");return a},k=async()=>{let e=await navigator.serviceWorker.getRegistration();return e?e.pushManager.getSubscription():null};async function f(){let e=v()&&Notification.permission==="granted"?await k():null;return e?x("/api/push/state",{endpoint:e.endpoint}):{daily:!1,turns:!1}}var O=[{elo:200,icon:"\u{1F41B}",name:"Wiggly Worm",desc:"Still learning how the pieces move."},{elo:400,bot:"rio",desc:"Often leaves pieces hanging. Punish every mistake!"},{elo:600,icon:"\u{1F422}",name:"Steady Shelly",desc:"Slow and careful, but misses tactics."},{elo:800,icon:"\u{1F98A}",name:"Foxy Finn",desc:"Sets little traps. Watch for forks."},{elo:1e3,bot:"sam",desc:"Moves instantly. Keep your nerve."},{elo:1200,icon:"\u{1F989}",name:"Wise Willow",desc:"Knows the openings and develops well."},{elo:1300,bot:"gabi",desc:"Loves gambits and sacrifices."},{elo:1500,bot:"fio",desc:"Castles early and waits for your mistakes."},{elo:1700,bot:"ash",desc:"Throws everything at your king."},{elo:1800,bot:"edie",desc:"Trades down and grinds endgames."},{elo:2e3,icon:"\u{1F43A}",name:"Lone Wolf",desc:"A strong club player. Few mistakes."},{elo:2200,icon:"\u{1F985}",name:"Eagle Eye",desc:"Sees tactics from far away."},{elo:2400,bot:"pax",desc:"Very strong, calm and principled."},{elo:2600,icon:"\u{1F409}",name:"The Dragon",desc:"Grandmaster strength."},{elo:2800,icon:"\u{1F451}",name:"The Champion",desc:"The top of the ladder. Beat this and you\u2019ve climbed it all."}],l="cb-ladder";function u(){try{let e=parseInt(localStorage.getItem(l),10);return Number.isFinite(e)?Math.max(-1,Math.min(O.length-1,e)):-1}catch{return-1}}var d=e=>{try{return JSON.parse(localStorage.getItem(e)||"null")}catch{return null}};async function T(){let e=d("cb-school");if(!e||!e.state)return;(await fetch("/api/school",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({today:g(),ev:{kind:"adopt",state:e.state,lessons:Array.isArray(e.lessons)?e.lessons:[]}})})).ok&&localStorage.removeItem("cb-school")}var N=()=>Promise.race([f().catch(()=>{}),new Promise(e=>setTimeout(e,1500))]);async function P(){await T().catch(()=>{});let e=d("cb-guest-daily"),t=d("cb-guest-puzzles")||{},n={};u()>=0&&(n.ladder=u()),Array.isArray(e)&&e.length&&(n.days=e.slice(-10)),t.rating&&(n.rating=t.rating,n.survival=t.survival_best||0);let a=["3","5"].filter(o=>t[`rush${o}_best`]>0);if(!Object.keys(n).length&&!a.length)return!1;try{n.owner=localStorage.getItem("cb-owner")||"";let o=await fetch("/api/visitor",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(n)});if(!o.ok||!(await o.json()).ok)return!1;let s={};for(let r of a){let h=t[`rush${r}_best`],i=await fetch("/api/puzzles/rush",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({mode:r,score:h})}).catch(()=>null);(!i||i.status>=500||i.status===429)&&(s[`rush${r}_best`]=h)}for(let r of[l,"cb-guest-daily","cb-guest-puzzles"])localStorage.removeItem(r);return Object.keys(s).length&&localStorage.setItem("cb-guest-puzzles",JSON.stringify(s)),!0}catch{return!1}}return S(C);})();
 </script>
+<script>var Google=(()=>{var l=Object.defineProperty;var i=Object.getOwnPropertyDescriptor;var s=Object.getOwnPropertyNames;var u=Object.prototype.hasOwnProperty;var d=(e,t)=>{for(var n in t)l(e,n,{get:t[n],enumerable:!0})},g=(e,t,n,c)=>{if(t&&typeof t=="object"||typeof t=="function")for(let o of s(t))!u.call(e,o)&&o!==n&&l(e,o,{get:()=>t[o],enumerable:!(c=i(t,o))||c.enumerable});return e};var m=e=>g(l({},"__esModule",{value:!0}),e);var y={};d(y,{googleButton:()=>w,googleInfo:()=>h});var r=null,a=null;async function h(){try{let e=await fetch("/api/google",{credentials:"same-origin",cache:"no-store"}),t=e.ok?await e.json():{};return r=t.clientId?t:null}catch{return null}}var p=null,f=()=>p||(p=new Promise((e,t)=>{let n=document.createElement("script");n.src="https://accounts.google.com/gsi/client?hl="+encodeURIComponent(document.documentElement.lang||"en"),n.async=!0,n.onload=e,n.onerror=t,document.head.append(n)}));async function w(e,t,n){try{await f();let c=window.google.accounts.id;return a||c.initialize({client_id:r.clientId,nonce:r.nonce,callback:o=>a(o.credential)}),a=n,e.textContent="",e.style.colorScheme="light",c.renderButton(e,{type:"standard",theme:"outline",size:"large",shape:"rectangular",logo_alignment:"center",text:t,locale:document.documentElement.lang||"en",width:Math.max(200,Math.min(400,Math.floor(e.clientWidth)))}),!0}catch{return!1}}return m(y);})();
+</script>
 <script>
 const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
 function tab(which) {
   $('t-login').classList.toggle('on', which === 'login');
   $('t-signup').classList.toggle('on', which === 'signup');
   $('f-login').hidden = which !== 'login';
   $('f-signup').hidden = which !== 'signup';
   $('f-forgot').hidden = which !== 'forgot';
+  $('f-google').hidden = which !== 'google';
+  $('f-connect').hidden = which !== 'connect';
+  drawGoogle(which);
   $('msg').textContent = '';
   for (const t of ['login', 'signup']) $('t-' + t).setAttribute('aria-pressed', which === t);
 }
+// "Sign in with Google" stands above both forms when it is switched on (src/google-button.js).
+let googleOn = false, googleToken = '';
+function drawGoogle(which) {
+  const show = googleOn && (which === 'login' || which === 'signup');
+  $('g-box').hidden = !show;
+  if (show) Google.googleButton($('g-button'), which === 'signup' ? 'signup_with' : 'signin_with', withGoogle).then(ok => { if (!ok) { googleOn = false; $('g-box').hidden = true; } });
+}
+const shownTab = () => ['login', 'signup', 'forgot', 'google', 'connect'].find(t => !$('f-' + t).hidden);
+Google.googleInfo().then(info => { googleOn = !!info; if (info) drawGoogle(shownTab()); });
+async function withGoogle(token) {
+  googleToken = token;
+  await post('/api/google/login', { google: token });
+}
 $('t-login').onclick = () => tab('login');
+$('g-have').onclick = e => { e.preventDefault(); tab('connect'); $('k-user').focus(); };
+for (const a of document.querySelectorAll('.g-back')) a.onclick = e => { e.preventDefault(); tab('login'); };
+$('f-google').onsubmit = e => { e.preventDefault(); post('/api/google/signup', { google: googleToken, username: $('g-user').value, website: $('g-web').value, ref: params.get('ref') || '' }, e.target); };
+$('f-connect').onsubmit = e => { e.preventDefault(); post('/api/login', { google: googleToken, username: $('k-user').value, password: $('k-pass').value }, e.target); };
 $('forgot-link').onclick = e => { e.preventDefault(); tab('forgot'); };
 $('back-login').onclick = e => { e.preventDefault(); tab('login'); $('l-user').focus(); };
 $('t-signup').onclick = () => tab('signup');
-const params = new URLSearchParams(location.search);
 if (params.get('code')) { tab('signup'); $('s-code').value = params.get('code'); $('s-code-box').open = true; }
 else if (params.get('signup')) tab('signup');
 // Sent here by a page that needs an account: say what the account is for, and start with making one if nobody has
@@ -661,12 +706,13 @@ if (next) {
 
 // Gives back what went wrong, in English: the message on the page may be translated already.
 async function post(url, body, form) {
-  const btn = form.querySelector('button[type=submit]');
+  const btn = form ? form.querySelector('button[type=submit]') : {}; // Google's own button has no form
   btn.disabled = true; $('msg').textContent = '';
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) { $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.'); return data.error || ''; }
+    if (data.isNew) { tab('google'); $('g-user').focus(); return; }
     if (data.user && window.cbPlayer) window.cbPlayer(data.user.id);
     const code = data.recoveryCode || data.code;
     // A new account: what they did here without one goes to it now, not only when they open the ladder or the puzzles.
@@ -689,7 +735,8 @@ function safeNext() { const nx = params.get('next'); return nx && /^\/[A-Za-z0-9
 function goOn() { location.href = safeNext() || '/'; }
 // After sign-up (or after using a recovery code): show the (new) recovery code once before going on.
 function showCode(code, isNew) {
-  for (const id of ['f-login', 'f-signup', 'f-forgot']) $(id).hidden = true;
+  for (const id of ['f-login', 'f-signup', 'f-forgot', 'f-google', 'g-box']) $(id).hidden = true;
+  if (googleToken) $('rc-why').innerHTML = 'If you can’t get into your Google account one day, this code lets you choose a password here. <b>Write it down or take a photo</b> and keep it private. It is shown only now.';
   document.querySelector('.tabs').hidden = $('why').hidden = true;
   if (!isNew) $('rc-why').innerHTML = '✅ Your password has been changed and you are logged in. Your old recovery code is used up; <b>here is your new one</b>. Write it down and keep it private.';
   $('rc-code').textContent = code; $('rc-show').hidden = false; $('rc-show').tabIndex = -1; $('rc-show').focus();
