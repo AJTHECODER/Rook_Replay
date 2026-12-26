@@ -19,7 +19,7 @@ button { font:inherit; color:var(--text); background:var(--panel2); border:1px s
 button:disabled { opacity:.45; cursor:default; }
 button.primary { background:var(--go); border-color:var(--go); color:var(--on-go); font-weight:700; }
 .layout { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
-@media (min-width: 860px) { .layout { grid-template-columns:minmax(0,1fr) 360px; align-items:start; } #g-layout { grid-template-columns:minmax(0, clamp(340px, 100vh - 205px, 704px)) minmax(300px, 1fr); } } /* The whole board and both clocks fit on a small laptop's screen. */
+@media (min-width: 860px) { .layout { grid-template-columns:minmax(0,1fr) 360px; align-items:start; } #g-layout { grid-template-columns:minmax(0, clamp(340px, 100vh - 205px - var(--cfm, 0px), 704px)) minmax(300px, 1fr); } } /* The whole board and both clocks fit on a small laptop's screen. */
 .card { background:var(--panel); border-radius:8px; padding:12px; margin-bottom:12px; }
 .card h2 { font-size:17px;   color:var(--muted); margin:0 0 8px; }
 .lesson-title { font-size:18px; font-weight:800; margin:0 0 4px; }
@@ -127,6 +127,7 @@ a.big { background:var(--go); color:var(--on-go); font-weight:700; }
         <div class="board" id="board"></div>
         <div class="pl" id="pl-bot"><span class="name"><span class="dotc" id="dot-bot"></span><span id="name-bot" class="who"></span></span><span class="bubble" id="say-bot" hidden></span><span class="clk" id="clk-bot"></span></div>
         <div class="row" id="g-btns"><button id="b-resign">Resign</button><button id="b-draw">½ Offer draw</button><button id="b-flip">Flip</button><button id="b-say" aria-expanded="false" aria-controls="say" hidden>💬 Say</button></div>
+        <label class="row small muted" id="confirm-row" hidden><input type="checkbox" id="confirm-moves"> Confirm every move before it is played</label>
         <div class="card" id="say" hidden><div class="chatbtns" id="say-btns"></div><div class="small" id="say-note" role="status"></div><button class="small" id="say-mute"></button></div>
         <div class="sr" id="say-aloud" aria-live="polite"></div>
       </div>
