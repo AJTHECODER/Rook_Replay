@@ -38,6 +38,12 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
     <button class="go" type="button" id="looks">Change pieces and colours</button>
   </div>
 
+  <div class="card" id="confirm">
+    <h2>Confirm every move</h2>
+    <p>For when the mouse or a finger slips. A move shows on the board first, and is only played after you press Confirm. It works in every game, against bots and friends. Your clock keeps running until you confirm.</p>
+    <label class="tick"><input type="checkbox" id="confirm-moves"> Confirm every move on this device</label>
+  </div>
+
   <div class="card" id="music">
     <h2>Music</h2>
     <p>The speaker at the top of every page turns the music off and on, and makes it louder or quieter. During games and puzzles it is quiet by itself.</p>
@@ -115,6 +121,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 <script>/*__TURN_ALERTS__*/</script>
 <script>/*__REST_NOTE__*/</script>
 <script>/*__GOOGLE__*/</script>
+<script>/*__CONFIRM_MOVE__*/</script>
 <script>
 const $ = id => document.getElementById(id);
 function showName(name) { $('me').textContent = name; $('p-user').value = name; $('ub-name').textContent = name; }
@@ -138,6 +145,7 @@ function onSend(id, url, body, done) {
 }
 $('looks').onclick = e => { e.stopPropagation(); scrollTo(0, 0); window.cbPickPieces(); };
 if (window.cbMusic) { $('m-all').checked = window.cbMusic.always(); $('m-all').onchange = () => { window.cbMusic.always($('m-all').checked); }; $('music-all').addEventListener('change', e => { $('m-all').checked = e.target.checked; }); } else $('music').hidden = true;
+ConfirmMove.confirmSwitch($('confirm-moves'));
 $('b-on').checked = !RestNote.restOff(); $('b-on').onchange = () => RestNote.setRestOff(!$('b-on').checked);
 // Whether friends can watch this player's games. Called without a choice, it only asks.
 async function watching(on) {
