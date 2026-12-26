@@ -7,14 +7,15 @@
 // it, because browsers add a little silence at the edges of an mp3. For another tune, change the file and SECONDS.
 (function () {
   var FILE = '__MUSIC__', LEAD = 0.25, SECONDS = 1440 / 28; // Sneaky Knight: 96 beats, 112 a minute
-  var QUIET = /^\/(board|two-players|play\/.+|p\/.+|puzzles|bughouse|find-my-elo|blindfold|vision|coords|opening-quiz|level|training|lessons|mates|school|opening-study|traps|repertoire|endgames|games\/guess|clock)(\/|$)/;
+  var QUIET = /^\/(board|two-players|play\/.+|p\/.+|puzzles|bughouse|find-my-elo|blindfold|vision|coords|opening-quiz|level|training|lessons|two-minute-lesson|learn\/.+|won-game|duel\/.+|v\/.+|mates|school|opening-study|traps|repertoire|endgames|games\/guess|clock)(\/|$)/;
+  window.cbAtBoard = QUIET.test(location.pathname); // the messages at the top of the page (src/nav.html) wait on these pages too
   var box = document.getElementById('cb-music'), Audio = window.AudioContext || window.webkitAudioContext;
   if (!box || !Audio) return;
   var button = document.getElementById('music-btn'), panel = document.getElementById('music-panel'), slider = document.getElementById('music-vol'), all = document.getElementById('music-all');
   function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function keep(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   var on = read('cb-music') !== 'off', always = read('cb-music-always') === '1', volume = read('cb-music-volume') === null ? 60 : Math.max(0, Math.min(100, +read('cb-music-volume') || 0));
-  var quiet = QUIET.test(location.pathname), pressed = false, film = null, first = null;
+  var quiet = window.cbAtBoard, pressed = false, film = null, first = null;
   var ctx, tune, source, gain, from = 0, since = 0;
   box.hidden = false;
 
