@@ -224,3 +224,6 @@ CREATE TABLE IF NOT EXISTS coach_letters (user_id INTEGER NOT NULL, week TEXT NO
 
 -- The endgame ladder (/endgames/ladder): tries on each step, on which one it was won (0: not yet) and the fewest moves.
 CREATE TABLE IF NOT EXISTS endgame_ladder (user_id INTEGER NOT NULL, step TEXT NOT NULL, tries INTEGER NOT NULL, won INTEGER NOT NULL, moves INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, step));
+
+-- Players who sign in with Google: a one-way code of the Google account's number (also created automatically by the Worker). users.password_hash is 'none' until such a player chooses a password.
+CREATE TABLE IF NOT EXISTS google_accounts (google_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL UNIQUE, created_at INTEGER NOT NULL);

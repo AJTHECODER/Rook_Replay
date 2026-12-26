@@ -37,6 +37,7 @@ import { rivalry } from './rivals-core.js';
 import { b64u, encryptPush, goodKeys } from './web-push.js';
 import { nameProblem, roomTextProblem, tourNameProblem } from './text-check.js';
 import { usualStart } from './brilliant-count.js';
+import { readGoogleToken } from './google-token.js';
 import { CARDS_A_DAY, LEARNED, answered } from './mistake-cards.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
 // Needs a D1 binding named DB (Pages project > Settings > Bindings).
@@ -71,7 +72,10 @@ async function hashPassword(password, saltB64, iterations = PBKDF2_ITERATIONS) {
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256);
   return { hash: iterations + '$' + b64(bits), salt: b64(salt) };
 }
+// An account made with Google has this in place of a hash until its player chooses a password: no password fits it.
+const NO_PASSWORD = 'none';
 async function checkPassword(password, stored, saltB64) {
+  if (stored === NO_PASSWORD) { await hashPassword(password); return false; } // takes as long as a wrong password
   const [it, h] = String(stored).includes('$') ? String(stored).split('$') : ['100000', stored];
   const { hash } = await hashPassword(password, saltB64, parseInt(it, 10));
   return safeEqual(unb64(hash.split('$')[1]), unb64(h));
@@ -117,6 +121,7 @@ async function confirmPassword(env, userId, password, wrong) {
   const t = now(), key = 'p:' + userId, [tries] = await countTry(env, [key], t, LOCK_MINUTES * 60000);
   if (tries > MAX_FAILED) { await uncount(env, [key], t); return err('Too many attempts. Try again in a few minutes.', 429); }
   const u = await env.DB.prepare('SELECT password_hash, password_salt FROM users WHERE id = ?').bind(userId).first();
+  if (u.password_hash === NO_PASSWORD) return err('Your account has no password yet. Choose one in Settings first.', 403);
   if (!(await checkPassword(password, u.password_hash, u.password_salt))) return err(wrong, 403);
   await env.DB.prepare('DELETE FROM recover_log WHERE k = ?').bind(key).run();
   return null;
@@ -174,6 +179,34 @@ async function countTry(env, keys, t, ms) {
 const uncount = (env, keys, t) => env.DB.prepare('DELETE FROM recover_log WHERE rowid IN (SELECT MAX(rowid) FROM recover_log WHERE t = ? AND k IN (SELECT value FROM json_each(?)) GROUP BY k)').bind(t, JSON.stringify(keys)).run();
 
 // ------------------------------------------------------------ API: accounts
+// Makes a player's account and logs them in. To stop floods of accounts: at most 3 new accounts per network per hour, and
+// 300 a day in all. googleId: the Google account it is made with, if it is; the two are saved together or not at all.
+async function openAccount(env, request, body, username, { hash, salt }, googleId = null) {
+  const t = now();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS signup_log (ip_hash TEXT NOT NULL, t INTEGER NOT NULL)').run();
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const ipHash = (await sha256('signup:' + ip)).slice(0, 32);
+  // The place is taken first and counted at the same moment, so several requests at once can't all slip through.
+  const took = await env.DB.prepare('INSERT INTO signup_log (ip_hash, t) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM signup_log WHERE ip_hash = ?1 AND t > ?3) < 3').bind(ipHash, t, t - 3600 * 1000).run();
+  const giveBack = () => env.DB.prepare('DELETE FROM signup_log WHERE rowid = ?').bind(took.meta.last_row_id).run();
+  if (!took.meta.changes) return err('Too many new accounts from your network. Please try again in an hour.', 429);
+  const day = await env.DB.prepare('SELECT COUNT(*) AS n FROM signup_log WHERE t > ?').bind(t - 86400 * 1000).first();
+  if (day && day.n > 300) { await giveBack(); return err('Lots of people are signing up today. Please try again tomorrow.', 429); }
+  let userId;
+  try {
+    const [res] = await env.DB.batch([
+      env.DB.prepare('INSERT INTO users (username, password_hash, password_salt, role, invite_code, created_at, last_login_at) VALUES (?, ?, ?, ?, NULL, ?, ?)').bind(username, hash, salt, 'player', t, t),
+      ...(googleId ? [env.DB.prepare('INSERT INTO google_accounts (google_id, user_id, created_at) SELECT ?, id, ? FROM users WHERE username = ?').bind(googleId, t, username)] : []),
+    ]);
+    userId = res.meta.last_row_id;
+  } catch (e) { await giveBack(); return err(/google_accounts/.test(e && e.message) ? GOOGLE_AGAIN : 'That username is already taken.'); }
+  await env.DB.prepare('DELETE FROM signup_log WHERE t < ?').bind(t - 2 * 86400 * 1000).run();
+  await startTrial(env, userId);
+  await afterSignup(env, request, body, userId);
+  await adoptFriendGames(env, request, userId);
+  const cookie = await startSession(env, userId);
+  return json({ ok: true, recoveryCode: await newRecoveryCode(env, userId), user: { id: userId, username, role: 'player' } }, 200, { 'set-cookie': cookie });
+}
 async function signup(request, env) {
   const body = await readJson(request);
   const username = String(body.username || '').trim();
@@ -191,32 +224,7 @@ async function signup(request, env) {
 
   const t = now();
   // Sign-up is open to everyone. An invite code is optional (admin codes still give the admin role).
-  // To stop floods of accounts: at most 3 new accounts per network per hour, and 300 a day in all.
-  if (!code) {
-    await env.DB.prepare('CREATE TABLE IF NOT EXISTS signup_log (ip_hash TEXT NOT NULL, t INTEGER NOT NULL)').run();
-    const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-    const ipHash = (await sha256('signup:' + ip)).slice(0, 32);
-    // The place is taken first and counted at the same moment, so several requests at once can't all slip through.
-    const took = await env.DB.prepare('INSERT INTO signup_log (ip_hash, t) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM signup_log WHERE ip_hash = ?1 AND t > ?3) < 3').bind(ipHash, t, t - 3600 * 1000).run();
-    const giveBack = () => env.DB.prepare('DELETE FROM signup_log WHERE rowid = ?').bind(took.meta.last_row_id).run();
-    if (!took.meta.changes) return err('Too many new accounts from your network. Please try again in an hour.', 429);
-    const day = await env.DB.prepare('SELECT COUNT(*) AS n FROM signup_log WHERE t > ?').bind(t - 86400 * 1000).first();
-    if (day && day.n > 300) { await giveBack(); return err('Lots of people are signing up today. Please try again tomorrow.', 429); }
-    const { hash, salt } = await hashPassword(password);
-    let userId;
-    try {
-      const res = await env.DB.prepare(
-        'INSERT INTO users (username, password_hash, password_salt, role, invite_code, created_at, last_login_at) VALUES (?, ?, ?, ?, NULL, ?, ?)'
-      ).bind(username, hash, salt, 'player', t, t).run();
-      userId = res.meta.last_row_id;
-    } catch (e) { await giveBack(); return err('That username is already taken.'); }
-    await env.DB.prepare('DELETE FROM signup_log WHERE t < ?').bind(t - 2 * 86400 * 1000).run();
-    await startTrial(env, userId);
-    await afterSignup(env, request, body, userId);
-    await adoptFriendGames(env, request, userId);
-    const cookie = await startSession(env, userId);
-    return json({ ok: true, recoveryCode: await newRecoveryCode(env, userId), user: { id: userId, username, role: 'player' } }, 200, { 'set-cookie': cookie });
-  }
+  if (!code) return openAccount(env, request, body, username, await hashPassword(password));
   // Claim one use of the code atomically.
   const claim = await env.DB.prepare(
     `UPDATE invite_codes SET uses = uses + 1 WHERE code = ? AND revoked = 0 AND uses < max_uses AND (expires_at IS NULL OR expires_at > ?)`
@@ -262,10 +270,115 @@ async function login(request, env) {
   if (!(await checkPassword(password, u.password_hash, u.password_salt))) return err(generic, 401);
   await env.DB.prepare('DELETE FROM recover_log WHERE k IN (?, ?)').bind(here, 'p:' + u.id).run(); await uncount(env, all, t); // it was right, so it doesn't count
   if (u.disabled) return err('This account has been disabled.', 403);
-  await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?').bind(t, u.id).run();
+  // They came with a Google account that is new here and said that this is their account: the password was right, so connect the two.
+  if (body.google) { const { googleId, bad } = await googleAccount(request, env, body.google), no = bad || await connectGoogle(env, u.id, googleId); if (no) return no; }
+  return logIn(request, env, u);
+}
+async function logIn(request, env, u) {
+  await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?').bind(now(), u.id).run();
   await adoptFriendGames(env, request, u.id);
   const cookie = await startSession(env, u.id);
   return json({ ok: true, user: { id: u.id, username: u.username, role: u.role } }, 200, { 'set-cookie': cookie });
+}
+
+// ------------------------------------------------------------ sign in with Google
+// On when GOOGLE_CLIENT_ID is set (wrangler.jsonc). Google's button gives the page a signed token (src/google-button.js),
+// and src/google-token.js checks it. All that is kept is a one-way code of the Google account's number: no name, no email
+// address. An account here is never found by its email address, only connected by someone who knows its password.
+const GOOGLE_TABLE = 'CREATE TABLE IF NOT EXISTS google_accounts (google_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL UNIQUE, created_at INTEGER NOT NULL)';
+const GOOGLE_AGAIN = 'Please press the Google button again.';
+const GOOGLE_COOKIE = 'cb_google';
+let googleTable = false;
+async function ensureGoogle(env) {
+  if (googleTable) return;
+  await env.DB.prepare(GOOGLE_TABLE).run();
+  googleTable = true;
+}
+// The token has to be made for this browser: Google puts the nonce in it, which only fits this browser's cookie.
+const googleNonce = secret => sha256('google-nonce:' + secret);
+async function googleInfo(request, env) {
+  if (!env.GOOGLE_CLIENT_ID) return json({ clientId: '' });
+  await ensureGoogle(env);
+  const user = await currentUser(request, env);
+  const old = getCookie(request, GOOGLE_COOKIE), secret = /^[A-Za-z0-9_-]{43}$/.test(old || '') ? old : b64(randomBytes(32)).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
+  const mine = user ? await env.DB.prepare('SELECT password_hash != ?2 AS password, EXISTS (SELECT 1 FROM google_accounts WHERE user_id = ?1) AS linked FROM users WHERE id = ?1').bind(user.id, NO_PASSWORD).first() : null;
+  return json({ clientId: env.GOOGLE_CLIENT_ID, nonce: await googleNonce(secret), ...(mine ? { linked: !!mine.linked, password: !!mine.password } : {}) }, 200,
+    { 'set-cookie': `${GOOGLE_COOKIE}=${secret}; Path=/api; HttpOnly; Secure; SameSite=Lax; Max-Age=86400` });
+}
+// Which Google account is this token for? Gives { googleId }, or { bad } with what to answer.
+async function googleAccount(request, env, token) {
+  if (!env.GOOGLE_CLIENT_ID) return { bad: err('Not found.', 404) };
+  await ensureGoogle(env);
+  const secret = getCookie(request, GOOGLE_COOKIE);
+  let who;
+  try { who = secret && await readGoogleToken(String(token || ''), { clientId: env.GOOGLE_CLIENT_ID, nonce: await googleNonce(secret), testKeys: env.TEST_GOOGLE_KEYS && JSON.parse(env.TEST_GOOGLE_KEYS) }); }
+  catch (e) { await logError(env, 'server', 'google sign-in', e && e.message, e && e.stack); return { bad: err('Google can’t be reached right now. Please try again.', 503) }; }
+  if (!who) return { bad: err(GOOGLE_AGAIN, 403) };
+  return { googleId: await sha256('google:' + who.sub), iat: who.iat };
+}
+const googlePlayer = (env, googleId) => env.DB.prepare('SELECT u.id, u.username, u.role, u.disabled FROM google_accounts g JOIN users u ON u.id = g.user_id WHERE g.google_id = ?').bind(googleId).first();
+// Gives an error response, or null when the two are connected.
+async function connectGoogle(env, userId, googleId) {
+  await env.DB.prepare('INSERT OR IGNORE INTO google_accounts (google_id, user_id, created_at) VALUES (?, ?, ?)').bind(googleId, userId, now()).run();
+  const theirs = await googlePlayer(env, googleId);
+  if (!theirs) return err('This CheckBlitz account is connected to another Google account. Log in without Google, and disconnect that one in Settings first.', 409);
+  return theirs.id === userId ? null : err('That Google account is already connected to another CheckBlitz account.', 409);
+}
+async function googleAction(request, env, what) {
+  const body = await readJson(request);
+  if (what === 'login' || what === 'signup') {
+    const { googleId, bad } = await googleAccount(request, env, body.google);
+    if (bad) return bad;
+    const u = await googlePlayer(env, googleId);
+    if (u) return u.disabled ? err('This account has been disabled.', 403) : logIn(request, env, u); // also when the answer to their sign-up got lost
+    if (what === 'login') return json({ ok: true, isNew: true });
+    const username = String(body.username || '').trim();
+    if (!/^[A-Za-z0-9_-]{3,20}$/.test(username)) return err('Username must be 3–20 letters, numbers, _ or -.');
+    if (body.website) return err('Sign-up failed.'); // a hidden field only bots fill in
+    const rude = nameProblem(username, false);
+    if (rude) return err(rude);
+    if (await nameTaken(env, username)) return err('That username is already taken.');
+    return openAccount(env, request, body, username, { hash: NO_PASSWORD, salt: '' }, googleId);
+  }
+  const user = await currentUser(request, env);
+  if (!user) return err('Not logged in.', 401);
+  if (what === 'connect') {
+    const { googleId, bad } = await googleAccount(request, env, body.google);
+    return bad || await confirmPassword(env, user.id, String(body.password || ''), 'That password is not right.') || await connectGoogle(env, user.id, googleId) || json({ ok: true });
+  }
+  if (what === 'disconnect') { // only with a password, so nobody shuts themselves out
+    if (!env.GOOGLE_CLIENT_ID) return err('Not found.', 404);
+    await ensureGoogle(env);
+    const wrong = await confirmPassword(env, user.id, String(body.password || ''), 'That password is not right.');
+    if (wrong) return wrong;
+    await env.DB.prepare('DELETE FROM google_accounts WHERE user_id = ?').bind(user.id).run();
+    return json({ ok: true });
+  }
+  // The first password of an account made with Google. Google is asked again just before, so someone at a device that was
+  // left logged in can't do it.
+  const next = String(body.next || '');
+  if (next.length < 8) return err('Password must be at least 8 characters.');
+  if (next.length > 200) return err('Password can’t be longer than 200 characters.');
+  const { googleId, iat, bad } = await googleAccount(request, env, body.google);
+  if (bad) return bad;
+  const owner = await googlePlayer(env, googleId);
+  if (!owner || owner.id !== user.id) return err('That is not the Google account you log in with.', 403);
+  if (now() - iat > 15 * 60000) return err(GOOGLE_AGAIN, 403);
+  const { hash, salt } = await hashPassword(next);
+  const [set] = await env.DB.batch([
+    env.DB.prepare('UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ? AND password_hash = ?').bind(hash, salt, user.id, NO_PASSWORD),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').bind(user.id, await sha256(getCookie(request, SESSION_COOKIE))),
+  ]);
+  return set.meta.changes ? json({ ok: true }) : err('Your account already has a password.', 409);
+}
+// The log-in page and Settings when the button is on. Google's window has to be able to answer the page, and its script and
+// button come from another site: the cross-origin isolation headers would block both. These pages don't use the engine.
+// Without a version, a browser never goes on with a copy it saved with the old headers (src/sw.js).
+function withGoogle(env, res) {
+  if (!env.GOOGLE_CLIENT_ID || !res.ok) return res;
+  res.headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  for (const h of ['Cross-Origin-Embedder-Policy', 'x-page-version']) res.headers.delete(h);
+  return res;
 }
 
 async function logout(request, env) {
@@ -4573,6 +4686,8 @@ async function handleApi(request, env, path, ctx) {
 
   if (path === '/api/signup' && method === 'POST') return signup(request, env);
   if (path === '/api/login' && method === 'POST') return login(request, env);
+  if (path === '/api/google' && method === 'GET') return googleInfo(request, env);
+  { const go = path.match(/^\/api\/google\/(login|signup|connect|disconnect|password)$/); if (go && method === 'POST') return googleAction(request, env, go[1]); }
   if (path === '/api/logout' && method === 'POST') return logout(request, env);
   if (path === '/api/recover' && method === 'POST') return recover(request, env);
 
@@ -5602,7 +5717,7 @@ async function handle(request, env, ctx) {
     if (!env.DB) return noDbPage();
 
     const user = await currentUser(request, env);
-    if (clean === '/login') { const nx = url.searchParams.get('next'); return user ? redirect(nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/') : page(env, request, '/login'); }
+    if (clean === '/login') { const nx = url.searchParams.get('next'); return user ? redirect(nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/') : withGoogle(env, await page(env, request, '/login')); }
     if (clean === '/tour') return publicPage(await page(env, request, '/tour'), url.origin);
     if (clean === '/privacy') return publicPage(await page(env, request, '/privacy'), url.origin);
     if (clean === '/credits') return publicPage(await page(env, request, '/credits'), url.origin);
@@ -5645,7 +5760,7 @@ async function handle(request, env, ctx) {
     if (clean === '/two-players') return page(env, request, '/two-players');
     if (clean === '/offline') return page(env, request, '/offline');
     if (clean === '/profile') return page(env, request, '/profile');
-    if (clean === '/settings') return page(env, request, '/settings');
+    if (clean === '/settings') return withGoogle(env, await page(env, request, '/settings'));
     if (clean === '/friends') return page(env, request, '/friends');
     if (clean === '/rivals') return page(env, request, '/rivals');
     if (clean === '/coords') return page(env, request, '/coords');

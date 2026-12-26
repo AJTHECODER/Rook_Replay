@@ -185,6 +185,17 @@ export default {
   'Chess clock': 'Schachuhr',
 
   // Log in and sign up
+  'or': 'oder',
+  'This Google account is new here. Choose a username, and your account is ready.': 'Dieses Google-Konto ist hier neu. Wähle einen Benutzernamen, dann ist dein Konto fertig.',
+  'Other players only see this username, never your Google name or email.': 'Andere sehen nur diesen Benutzernamen, nie deinen Google-Namen oder deine E-Mail-Adresse.',
+  'I already have a CheckBlitz account': 'Ich habe schon ein CheckBlitz-Konto',
+  'Log in once with your username and password. Then your Google account is connected, and you keep your games.': 'Melde dich einmal mit Benutzername und Passwort an. Dann ist dein Google-Konto verbunden, und du behältst deine Partien.',
+  'Log in and connect Google': 'Anmelden und Google verbinden',
+  'If you can’t get into your Google account one day, this code lets you choose a password here. [Write it down or take a photo] and keep it private. It is shown only now.': 'Falls du einmal nicht in dein Google-Konto kommst, kannst du mit diesem Code hier ein Passwort wählen. [Schreib ihn auf oder mach ein Foto] und halte ihn geheim. Er wird nur jetzt angezeigt.',
+  'Please press the Google button again.': 'Bitte drück noch einmal auf den Google-Knopf.',
+  'Google can’t be reached right now. Please try again.': 'Google ist gerade nicht erreichbar. Bitte versuch es noch einmal.',
+  'That Google account is already connected to another CheckBlitz account.': 'Dieses Google-Konto ist schon mit einem anderen CheckBlitz-Konto verbunden.',
+  'This CheckBlitz account is connected to another Google account. Log in without Google, and disconnect that one in Settings first.': 'Dieses CheckBlitz-Konto ist mit einem anderen Google-Konto verbunden. Melde dich ohne Google an und trenne es zuerst in den Einstellungen.',
   'CheckBlitz · Log in': 'CheckBlitz · Anmelden',
   'by Rook_Replay': 'von Rook_Replay',
   'Learn chess by playing it': 'Schach lernen durch Spielen',

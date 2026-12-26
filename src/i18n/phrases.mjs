@@ -246,6 +246,17 @@ export const PHRASES = {
   ],
 
   'Log in and sign up': [
+    ['or', 'या', 'அல்லது'],
+    ['This Google account is new here. Choose a username, and your account is ready.', 'यह Google खाता यहाँ नया है। एक यूज़रनेम चुनें और आपका खाता तैयार है।', 'இந்த Google கணக்கு இங்கே புதியது. ஒரு பயனர்பெயரைத் தேர்ந்தெடுங்கள், உங்கள் கணக்கு தயார்.'],
+    ['Other players only see this username, never your Google name or email.', 'दूसरे खिलाड़ी सिर्फ़ यह यूज़रनेम देखते हैं, आपका Google नाम या ईमेल कभी नहीं।', 'மற்ற வீரர்களுக்கு இந்தப் பயனர்பெயர் மட்டுமே தெரியும், உங்கள் Google பெயரோ மின்னஞ்சலோ தெரியாது.'],
+    ['I already have a CheckBlitz account', 'मेरा CheckBlitz खाता पहले से है', 'எனக்கு ஏற்கெனவே CheckBlitz கணக்கு உள்ளது'],
+    ['Log in once with your username and password. Then your Google account is connected, and you keep your games.', 'एक बार अपने यूज़रनेम और पासवर्ड से लॉग इन करें। फिर आपका Google खाता जुड़ जाएगा और आपके गेम बने रहेंगे।', 'ஒருமுறை உங்கள் பயனர்பெயர், கடவுச்சொல்லுடன் உள்நுழையுங்கள். பிறகு உங்கள் Google கணக்கு இணைக்கப்படும், உங்கள் ஆட்டங்கள் அப்படியே இருக்கும்.'],
+    ['Log in and connect Google', 'लॉग इन करें और Google जोड़ें', 'உள்நுழைந்து Google-ஐ இணை'],
+    ['If you can’t get into your Google account one day, this code lets you choose a password here. [Write it down or take a photo] and keep it private. It is shown only now.', 'अगर कभी आप अपने Google खाते में न जा पाएँ, तो इस कोड से यहाँ पासवर्ड चुन सकते हैं। [इसे लिख लें या फ़ोटो खींच लें] और किसी को न दिखाएँ। यह सिर्फ़ अभी दिखाया जा रहा है।', 'ஒருநாள் உங்கள் Google கணக்கில் நுழைய முடியாவிட்டால், இந்தக் குறியீட்டைக் கொண்டு இங்கே கடவுச்சொல்லைத் தேர்ந்தெடுக்கலாம். [இதை எழுதி வையுங்கள் அல்லது புகைப்படம் எடுங்கள்], யாரிடமும் காட்ட வேண்டாம். இது இப்போது மட்டுமே காட்டப்படும்.'],
+    ['Please press the Google button again.', 'कृपया Google वाला बटन फिर से दबाएँ।', 'Google பொத்தானை மீண்டும் அழுத்துங்கள்.'],
+    ['Google can’t be reached right now. Please try again.', 'अभी Google से संपर्क नहीं हो पा रहा। कृपया फिर कोशिश करें।', 'இப்போது Google-ஐத் தொடர்புகொள்ள முடியவில்லை. மீண்டும் முயலுங்கள்.'],
+    ['That Google account is already connected to another CheckBlitz account.', 'यह Google खाता पहले से किसी दूसरे CheckBlitz खाते से जुड़ा है।', 'அந்த Google கணக்கு ஏற்கெனவே வேறொரு CheckBlitz கணக்குடன் இணைக்கப்பட்டுள்ளது.'],
+    ['This CheckBlitz account is connected to another Google account. Log in without Google, and disconnect that one in Settings first.', 'यह CheckBlitz खाता किसी दूसरे Google खाते से जुड़ा है। बिना Google के लॉग इन करें और पहले सेटिंग्स में उसे हटाएँ।', 'இந்த CheckBlitz கணக்கு வேறொரு Google கணக்குடன் இணைக்கப்பட்டுள்ளது. Google இல்லாமல் உள்நுழைந்து, முதலில் அமைப்புகளில் அதைத் துண்டியுங்கள்.'],
     ['CheckBlitz · Log in', 'CheckBlitz · लॉग इन', 'CheckBlitz · உள்நுழை'],
     ['by Rook_Replay', 'Rook_Replay की ओर से', 'வழங்குவது Rook_Replay'],
     ['Learn chess by playing it', 'खेल-खेल में शतरंज सीखें', 'விளையாடியே செஸ் கற்றுக்கொள்ளுங்கள்'],

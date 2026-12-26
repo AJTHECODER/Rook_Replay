@@ -7,7 +7,7 @@ const phrases = [...shared, ...morePhrases['whats-new.html']];
 const say = (lang, en) => phrases.find(p => p.en === en)[lang];
 const LANGS = Object.keys(LANGUAGES), OWN_LETTERS = ['hi', 'ta'], LATIN = LANGS.filter(l => !OWN_LETTERS.includes(l));
 // English that belongs there: names, moves, codes and the owner’s Admin link.
-const NAMES = /^Admin$|CheckBlitz|Rook_Replay|YouTube|Shorts|Stockfish|stockfish\.js|Fairy|Chess960|Bughouse|\bPro\b|PRO|\bPGN\b|\bFEN\b|\bGIF\b|\bElo\b|\bGPL\b|CC0|Colin M\.L\. Burnett|GPLv2|RhosGFX|\blite\b|\b[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](=[QRBN])?[+#]?/g;
+const NAMES = /^Admin$|CheckBlitz|\bGoogle\b|Rook_Replay|YouTube|Shorts|Stockfish|stockfish\.js|Fairy|Chess960|Bughouse|\bPro\b|PRO|\bPGN\b|\bFEN\b|\bGIF\b|\bElo\b|\bGPL\b|CC0|Colin M\.L\. Burnett|GPLv2|RhosGFX|\blite\b|\b[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](=[QRBN])?[+#]?/g;
 const choose = (page, lang, where = '.cb-langs-line') => page.locator(where + ' select').selectOption(lang);
 // The texts in English letters, without names. The ones that can
 const texts = (page, hidden = false) => page.evaluate(hidden => {
