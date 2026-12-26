@@ -84,6 +84,12 @@ async function save() {
     } else { note('Not saved yet. Check your internet connection. Trying again…'); saveSoon(8000); }
   } finally { sending = false; }
 }
+// Saved in another tab: this one gets those lines too.
+window.addEventListener('storage', e => {
+  if (e.key !== LOCAL || !e.newValue) return;
+  let theirs = null; try { theirs = JSON.parse(e.newValue); } catch (x) {}
+  if (theirs && !(theirs.todo || []).length) { loaded = false; saveSoon(0); }
+});
 window.addEventListener('online', () => { if (!loaded || todo.length) saveSoon(0); });
 
 // ---------------------------------------------------------------- positions and cards

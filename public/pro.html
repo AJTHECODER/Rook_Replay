@@ -354,6 +354,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 #cb-nav .nv-caret { font-size:10px; opacity:.7; }
 #cb-nav .nv-dd { display:none; position:absolute; top:calc(100% + 4px); left:0; min-width:260px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.25); }
 #cb-nav .nv-grp.open > .nv-dd { display:block; }
+#nv-out { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:0 14px; padding:2px 14px; background:var(--panel2); color:var(--text); font:600 14px/1.5 var(--body); } #nv-out a, #nv-out button { display:inline-flex; align-items:center; min-height:40px; padding:0 4px; border:0; background:none; font:inherit; color:var(--accent); } #nv-out button { color:var(--muted); }
 #cb-nav .nv-dd a, #cb-nav .nv-dd button { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; padding:8px 10px; }
 #cb-nav .nv-dd a:hover, #cb-nav .nv-dd button:hover { background:var(--panel2); }
 #cb-nav .nv-dd .ic { width:22px; text-align:center; flex:none; }
@@ -568,7 +569,8 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
     account.classList.toggle('open', on); document.getElementById('nv-user').setAttribute('aria-expanded', on);
   }
   document.getElementById('nv-user').addEventListener('click', function () { openMenu(!account.classList.contains('open')); });
-  document.addEventListener('click', function (e) { if (!account.contains(e.target)) openMenu(false); });
+  // (Safari on an iPhone sends no click for a tap on an empty part of the page.)
+  ['click', 'pointerdown'].forEach(function (k) { document.addEventListener(k, function (e) { if (account.classList.contains('open') && !account.contains(e.target)) openMenu(false); }); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) openMenu(false); });
   // Account: on the main page the app fills these in itself; elsewhere the menu does it.
   function api(u, o) { return fetch(u, Object.assign({ credentials: 'same-origin' }, o || {})).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }); }
@@ -646,6 +648,15 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
     setTimeout(function () { if (document.visibilityState === 'visible') seen(); }, 10000);
   }
   window.cbNavReady = function (me) { setup(me); };
+  // Nobody is logged in. A login ends after 30 days: the player who was in here should know why their things are gone.
+  window.cbNoLogin = function () {
+    document.getElementById('nv-login').hidden = false;
+    try { if (!localStorage.getItem('cb-owner') || sessionStorage.getItem('cb-out-seen') || document.getElementById('nv-out')) return; } catch (e) { return; }
+    nav.insertAdjacentHTML('afterend', '<div id="nv-out" role="status"><span>You are logged out.</span> <a>Log in again</a> <button type="button">Not now</button></div>');
+    var bar = document.getElementById('nv-out');
+    bar.querySelector('a').href = '/login?login=1&next=' + encodeURIComponent(location.pathname + location.search);
+    bar.querySelector('button').onclick = function () { bar.remove(); try { sessionStorage.setItem('cb-out-seen', '1'); } catch (e) {} };
+  };
   document.getElementById('ub-logout').addEventListener('click', function () {
     var note = document.getElementById('ub-logout-d'); note.textContent = '';
     api('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(function () {
@@ -769,7 +780,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
       el.textContent = '🔥 ' + p.streak; el.classList.toggle('cold', !p.todayDone);
       el.title = p.streak + '-day streak' + (p.todayDone ? '' : ', play today to keep it going');
     }).catch(function () {});
-  }).catch(function (status) { if (status === 401) document.getElementById('nv-login').hidden = false; }); // not when the internet is away: they may be logged in
+  }).catch(function (status) { if (status === 401) window.cbNoLogin(); }); // not when the internet is away: they may be logged in
 })();
 </script>
 

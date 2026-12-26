@@ -181,6 +181,8 @@ function route() {
 }
 main.onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  // The list is drawn anew: with the keyboard, stay on the button that was pressed.
+  if (!e.detail && (d.pick || d.side)) setTimeout(() => { const same = main.querySelector(d.pick ? `[data-pick="${d.pick}"]` : `[data-side="${d.side}"]`); if (same) same.focus(); });
   if (d.side) { side = d.side; picked = null; list(); }
   else if (d.pick) { picked = trapById(d.pick); if (location.hash) history.replaceState(null, '', '/traps'); list(); if (window.innerWidth <= 760) window.scrollTo(0, 0); }
   else if (d.go) location.hash === '#' + d.go ? route() : location.hash = d.go;

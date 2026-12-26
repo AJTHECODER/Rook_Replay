@@ -3,7 +3,7 @@ export default {
   // Notes not shown in English
   '(note on the Training list)': 'Le pagine di questo elenco si aprono ancora in inglese.',
   '(note on the Just play list)': '“Gioca contro un bot” è in italiano. Le altre pagine si aprono ancora in inglese.',
-  '(note on the Other list)': 'Le pagine di questo elenco si aprono ancora in inglese.',
+  '(note on the Other list)': 'Quasi tutte le pagine di questo elenco si aprono ancora in inglese.',
   '(note on parts that are still English)': 'Questa parte è ancora in inglese.',
 
   // Opening screen
@@ -257,6 +257,9 @@ export default {
   // Menu bar and account menu
   'Account': 'Account',
   'Sign up free or log in': 'Iscriviti gratis o accedi',
+  'You are logged out.': 'Non hai effettuato l’accesso.',
+  'Log in again': 'Accedi di nuovo',
+  'You are logged out. [Log in again]': 'Non hai effettuato l’accesso. [Accedi di nuovo]',
   'Save your games and rating': 'Salva le tue partite e il tuo punteggio',
   'My profile': 'Il mio profilo',
   'Your friends and requests': 'I tuoi amici e le richieste',
@@ -539,6 +542,8 @@ export default {
   'Your move': 'Tocca a te',
   'Stockfish\'s move': 'Tocca a Stockfish',
   'Stockfish is thinking…': 'Stockfish sta pensando…',
+  '{1} is thinking…': '{1} sta pensando…',
+  '{1}\'s move': 'Tocca a {1}',
   'Stockfish plays a book move…': 'Stockfish gioca una mossa di teoria…',
   'White to move': 'Muove il Bianco',
   'Black to move': 'Muove il Nero',
@@ -652,6 +657,7 @@ export default {
   '{1} — {2} ({3=})': '{1}: {2} ({3=})',
   'You win': 'Hai vinto',
   'Stockfish wins': 'Vince Stockfish',
+  '{1} wins': 'Vince {1}',
   'White wins': 'Vince il Bianco',
   'Black wins': 'Vince il Nero',
   'Draw': 'Patta',

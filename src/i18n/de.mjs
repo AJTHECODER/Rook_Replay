@@ -3,7 +3,7 @@ export default {
   // Notes not shown in English
   '(note on the Training list)': 'Die Seiten in dieser Liste öffnen sich noch auf Englisch.',
   '(note on the Just play list)': '„Gegen einen Bot spielen“ gibt es auf Deutsch. Die anderen Seiten öffnen sich noch auf Englisch.',
-  '(note on the Other list)': 'Die Seiten in dieser Liste öffnen sich noch auf Englisch.',
+  '(note on the Other list)': 'Die meisten Seiten in dieser Liste öffnen sich noch auf Englisch.',
   '(note on parts that are still English)': 'Dieser Teil ist noch auf Englisch.',
 
   // Opening screen
@@ -257,6 +257,9 @@ export default {
   // Menu bar and account menu
   'Account': 'Konto',
   'Sign up free or log in': 'Kostenlos registrieren oder anmelden',
+  'You are logged out.': 'Du bist abgemeldet.',
+  'Log in again': 'Wieder anmelden',
+  'You are logged out. [Log in again]': 'Du bist abgemeldet. [Wieder anmelden]',
   'Save your games and rating': 'Speichere deine Partien und deine Wertung',
   'My profile': 'Mein Profil',
   'Your friends and requests': 'Deine Freunde und Anfragen',
@@ -539,6 +542,8 @@ export default {
   'Your move': 'Du bist am Zug',
   'Stockfish\'s move': 'Stockfish ist am Zug',
   'Stockfish is thinking…': 'Stockfish denkt nach …',
+  '{1} is thinking…': '{1} denkt nach …',
+  '{1}\'s move': '{1} ist am Zug',
   'Stockfish plays a book move…': 'Stockfish spielt einen Buchzug …',
   'White to move': 'Weiß am Zug',
   'Black to move': 'Schwarz am Zug',
@@ -652,6 +657,7 @@ export default {
   '{1} — {2} ({3=})': '{1} – {2} ({3=})',
   'You win': 'Du gewinnst',
   'Stockfish wins': 'Stockfish gewinnt',
+  '{1} wins': '{1} gewinnt',
   'White wins': 'Weiß gewinnt',
   'Black wins': 'Schwarz gewinnt',
   'Draw': 'Remis',
