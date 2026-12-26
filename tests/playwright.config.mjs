@@ -21,7 +21,7 @@ export default defineConfig({
     baseURL: `https://localhost:${port}`,
     ignoreHTTPSErrors: true, // the private copy makes its own certificate
     serviceWorkers: 'block', // otherwise pages could come from the offline cache
-    trace: 'retain-on-failure',
+    trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure', // recording every test costs a lot of time: a test that failed is recorded when it is tried again
   },
   projects: [
     { name: 'chrome', use: { ...devices['Desktop Chrome'] } },
