@@ -16,7 +16,8 @@ async function opens(page, path) {
 for (const path of EVERYONE) test(`visitor: ${path}`, async ({ page }) => { await opens(page, path); });
 for (const path of GUEST) test(`guest: ${path}`, async ({ page }) => { await asGuest(page); await opens(page, path); });
 for (const path of [...GUEST, ...ACCOUNT]) test(`player: ${path}`, async ({ page }) => { await newAccount(page); await opens(page, path); });
-test('admin: /admin', async ({ page }) => { await newAccount(page, { admin: true }); await opens(page, '/admin'); await opens(page, '/admin/puzzle'); });
+// Leaving while a long list is still arriving looks like an error in Safari's engine, so the first page finishes loading first.
+test('admin: /admin', async ({ page }) => { await newAccount(page, { admin: true }); await opens(page, '/admin'); await page.waitForLoadState('networkidle'); await opens(page, '/admin/puzzle'); });
 
 test('pages for players ask visitors to log in, and /admin is only for admins', async ({ page }) => {
   for (const path of [...ACCOUNT, '/admin', '/admin/puzzle']) {
