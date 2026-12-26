@@ -180,19 +180,24 @@ async function countTry(env, keys, t, ms) {
 const uncount = (env, keys, t) => env.DB.prepare('DELETE FROM recover_log WHERE rowid IN (SELECT MAX(rowid) FROM recover_log WHERE t = ? AND k IN (SELECT value FROM json_each(?)) GROUP BY k)').bind(t, JSON.stringify(keys)).run();
 
 // ------------------------------------------------------------ API: accounts
-// Makes a player's account and logs them in. To stop floods of accounts: at most 3 new accounts per network per hour, and
-// 300 a day in all. googleId: the Google account it is made with, if it is; the two are saved together or not at all.
+// Makes a player's account and logs them in. To stop floods of accounts: at most 10 new accounts per network per hour, and
+// 300 a day in all. One network gets no more than 72 of those, so that it can't use them up for everyone. googleId: the Google account it is made with, if it is; the two are saved together or not at all.
+const SIGNUPS_AN_HOUR = 10, SIGNUPS_A_DAY = 72, SIGNUPS_A_DAY_ALL = 300;
 async function openAccount(env, request, body, username, { hash, salt }, googleId = null) {
   const t = now();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS signup_log (ip_hash TEXT NOT NULL, t INTEGER NOT NULL)').run();
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
   const ipHash = (await sha256('signup:' + ip)).slice(0, 32);
   // The place is taken first and counted at the same moment, so several requests at once can't all slip through.
-  const took = await env.DB.prepare('INSERT INTO signup_log (ip_hash, t) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM signup_log WHERE ip_hash = ?1 AND t > ?3) < 3').bind(ipHash, t, t - 3600 * 1000).run();
+  const took = await env.DB.prepare('INSERT INTO signup_log (ip_hash, t) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM signup_log WHERE ip_hash = ?1 AND t > ?3) < ?4 AND (SELECT COUNT(*) FROM signup_log WHERE ip_hash = ?1 AND t > ?5) < ?6')
+    .bind(ipHash, t, t - 3600 * 1000, SIGNUPS_AN_HOUR, t - 86400 * 1000, SIGNUPS_A_DAY).run();
   const giveBack = () => env.DB.prepare('DELETE FROM signup_log WHERE rowid = ?').bind(took.meta.last_row_id).run();
-  if (!took.meta.changes) return err('Too many new accounts from your network. Please try again in an hour.', 429);
+  if (!took.meta.changes) {
+    const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM signup_log WHERE ip_hash = ? AND t > ?').bind(ipHash, t - 86400 * 1000).first();
+    return err(n >= SIGNUPS_A_DAY ? 'Lots of people are signing up today. Please try again tomorrow.' : 'Too many new accounts from your network. Please try again in an hour.', 429);
+  }
   const day = await env.DB.prepare('SELECT COUNT(*) AS n FROM signup_log WHERE t > ?').bind(t - 86400 * 1000).first();
-  if (day && day.n > 300) { await giveBack(); return err('Lots of people are signing up today. Please try again tomorrow.', 429); }
+  if (day && day.n > SIGNUPS_A_DAY_ALL) { await giveBack(); return err('Lots of people are signing up today. Please try again tomorrow.', 429); }
   let userId;
   try {
     const [res] = await env.DB.batch([

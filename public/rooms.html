@@ -95,12 +95,13 @@ details > summary { cursor:pointer; color:var(--muted); font-size:14px; padding:
   var mine = function () { try { return localStorage.getItem('cb-logged-out') ? '' : localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
   owner = mine();
   function check() {
+    if (window.cbLeaving) return; // logging out (src/nav.html): already on the way to the log-in page, and opening this one again would stop that
     if (!owner) { owner = mine(); return; }
     // (With the browser's storage full, the new name can't be written down: opening the page again would then never end.)
     if (mine() !== owner && !unwritten && Date.now() - asked > 3000) { asked = Date.now(); location.reload(); }
   }
   addEventListener('storage', function (e) { unwritten = false; if (e.key === null || e.key === 'cb-owner' || e.key === 'cb-logged-out') check(); });
-  addEventListener('pageshow', check);
+  addEventListener('pageshow', function () { window.cbLeaving = false; check(); });
   document.addEventListener('visibilitychange', check);
   addEventListener('focus', check);
   setInterval(check, 5000);
@@ -683,6 +684,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
   document.getElementById('ub-logout').addEventListener('click', function () {
     var note = document.getElementById('ub-logout-d'); note.textContent = '';
     api('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(function () {
+      window.cbLeaving = true;
       try { localStorage.setItem('cb-logged-out', '1'); } catch (e) {}
       location.href = '/login';
     }, function () { note.textContent = 'That didn’t work: you are still logged in. Check your internet and try again.'; });
