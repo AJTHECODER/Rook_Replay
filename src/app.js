@@ -1288,6 +1288,7 @@ async function coachCheck(move) {
       <button class="primary" id="coach-back">↩ Choose another move</button><button id="coach-go">Play ${escHtml(san)} anyway</button><button id="coach-hint">💡 Hint</button></div>`;
     if (mine) { coachThinking(false); coachSay(`<b>${escHtml(coachLine(C.personality, 'warn', {}))}</b> ${escHtml(reason)}${buttons}`, 'warn', true); }
     else el.innerHTML = `<b>🎓 Coach: careful with ${escHtml(san)}!</b> ${escHtml(reason)}${buttons}`;
+    if (!mine && settings.confirmMoves) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // the line for confirming moves pushes it down
     const close = () => { if (mine) coachSay('', 'you'); else el.hidden = true; };
     $('coach-back').onclick = () => { coachPending = null; state.coachSaves = (state.coachSaves || 0) + 1; save(); close(); render(); };
     $('coach-go').onclick = () => { const m = coachPending; coachPending = null; close(); if (m && same()) play(); };

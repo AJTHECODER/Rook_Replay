@@ -101,10 +101,10 @@ test('bot: the coach looks at a move after its yes', async ({ page }) => {
   await bot(page, '3qk3/4p3/8/8/8/8/4P3/3QK3 w - - 0 1');
   await page.locator('#coach-btn').click();
   await tap(page, 'd1', 'd7'); await confirm(page); // gives the queen away
-  await expect(page.locator('#coach-go')).toBeVisible({ timeout: 30_000 });
-  expect(await pieceOn(page, 'c8')).toBe('');
+  await expect(page.locator('#coach-go')).toBeInViewport({ timeout: 30_000 });
+  expect(await pieceOn(page, 'd7')).toBe('');
   await page.locator('#coach-go').click();
-  await expect.poll(async () => (await moves(page))[4]).toBe('d1d7');
+  await expect.poll(async () => (await moves(page))[0]).toBe('d1d7');
 });
 
 const online = async (page, id) => (await (await page.request.get('/api/online/' + id)).json()).moves;
