@@ -87,12 +87,14 @@ const currentGame = () => useReviewed() ? reviewed : readGame($('pgn').value);
 // ---------------------------------------------------------------- the choices on the page
 function options(G) {
   const from = Math.max(0, parseInt($('from').value, 10) || 0), to = parseInt($('to').value, 10) || 0, end = G.frames.length - 1;
+  // A game from a set-up position can begin at a later move, and with Black's.
+  const at = /^(\d+)(\.|…)/.exec((G.frames[1] || {}).label || ''), before = at ? (at[1] - 1) * 2 + (at[2] === '…' ? 1 : 0) : 0;
   return {
     shape: document.querySelector('input[name=shape]:checked').value, night: $('night').value === 'night',
     flip: $('flip').checked, names: $('names').checked, coords: $('coords').checked, last: $('last').checked, smooth: $('smooth').checked,
     labels: G.reviewed ? $('labels').value : 'off', evalbar: !!G.reviewed && $('evalbar').checked, speed: +$('speed').value,
     // "From move 10" starts just before White's 10th move; "to move 20" ends after Black's 20th.
-    from: Math.min(end, Math.max(0, (from - 1) * 2)), to: to > 0 ? Math.min(end, to * 2) : end,
+    from: Math.min(end, Math.max(0, (from - 1) * 2 - before)), to: to > 0 ? Math.max(0, Math.min(end, to * 2 - before)) : end,
   };
 }
 const clock = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -189,7 +191,10 @@ async function make(kind) {
       const uhd = $('video-size').value === '4k', video = await filmToVideo(film, { ...work, uhd });
       if (video) { blob = video.blob; note = uhd && !video.uhd ? 'This device could not make a 4K video, so this one is Full HD.' : ''; }
     }
-    if (blob) { useQuota('gif', ref).then(showLeft); finished(blob, kind, G, film); say(G.bad ? `Stopped at “${G.bad}”: I couldn’t read that move.` : note, !!G.bad); } else say('');
+    // Counted before it is handed over: another tab may have made today's last one meanwhile.
+    const got = blob && await useQuota('gif', ref);
+    if (got) showLeft(got);
+    if (got && !got.ok) { say(''); $('limit-box').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } else if (blob) { finished(blob, kind, G, film); say(G.bad ? `Stopped at “${G.bad}”: I couldn’t read that move.` : note, !!G.bad); } else say('');
   } catch (e) {
     console.warn(e);
     say(kind === 'gif' ? 'Something went wrong while making the GIF. A smaller size may work.' : 'This browser could not make the video. Try Chrome or Safari, or make a GIF instead.', true);
@@ -292,6 +297,6 @@ async function boot() {
       }
     } catch (e) {}
   }
-  window.__gifReady = true;
+  window.__gifReady = true; window.__gifOptions = () => options(currentGame()); // for the tests
 }
 boot();

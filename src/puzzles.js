@@ -1156,7 +1156,7 @@ async function boot() {
     stats = { rating: 1200, played: 0, solved: 0, streak: 0, best_streak: 0, rush3_best: 0, rush5_best: 0, survival_best: 0 };
     if (!guest) { const last = lastMe(me); if (last) stats = last; lastKnown = !!last; stats.user_id = +me; stale = true; waitTimer = setTimeout(sendWaiting, 10000); }
     else try { Object.assign(stats, JSON.parse(localStorage.getItem('cb-guest-puzzles') || '{}')); } catch (e2) {}
-    const l = document.getElementById('nv-login'); if (l && e.message === 'login') l.hidden = false;
+    if (e.message === 'login' && window.cbNoLogin) window.cbNoLogin();
   }
   renderStats();
   loadLeaderboard();
