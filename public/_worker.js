@@ -7704,7 +7704,7 @@ async function readGoogleToken(token, { clientId, nonce, t = Date.now(), testKey
 }
 
 // ../src/reset-email.js
-var FROM = { name: "CheckBlitz", email: "no-reply@checkblitz.com" };
+var FROM = "CheckBlitz <no-reply@checkblitz.com>";
 var SITE = "https://checkblitz.com";
 var MINUTE = 6e4;
 var HOUR = 60 * MINUTE;
@@ -7714,9 +7714,12 @@ var CODE_TRIES = 5;
 var ACCOUNTS_EACH = 5;
 var CODES_A_DAY = 5;
 var LINKS_AN_HOUR = 3;
+var LINKS_A_DAY = 6;
 var ASKS_AN_HOUR = 30;
-var EMAILS_A_DAY = 300;
-var resetMode = (env) => (env.RESET_EMAILS === "on" || env.RESET_EMAILS === "test") && (env.EMAIL || env.TEST_MAIL) ? env.RESET_EMAILS : "";
+var EMAILS_A_DAY = 95;
+var CODES_A_DAY_ALL = 60;
+var FROM_ONE_NETWORK = 20;
+var resetMode = (env) => (env.RESET_EMAILS === "on" || env.RESET_EMAILS === "test") && env.RESEND_API_KEY ? env.RESET_EMAILS : "";
 function cleanEmail(text2) {
   const e = String(text2 || "").trim();
   return e.length <= 120 && /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/.test(e) ? e.toLowerCase() : "";
@@ -7778,11 +7781,27 @@ function resetEmails({ now: now2, json: json2, err: err2, readJson: readJson2, s
   const log = (env, what, e) => logError2(env, "server", "email: " + what, [e && e.code, String(e && e.message || e).replace(/\S+@\S+/g, "(address)")].filter(Boolean).join(" "));
   const LATER = "We can\u2019t send emails right now. Please try again later.";
   async function send(env, to, mail) {
-    const message = { from: FROM, to, ...mail, headers: { "Auto-Submitted": "auto-generated", "X-Auto-Response-Suppress": "All" } };
-    if (env.TEST_MAIL) {
-      const r = await fetch(env.TEST_MAIL, { method: "POST", body: JSON.stringify(message) });
-      if (!r.ok) throw Object.assign(new Error("refused: " + to), { code: await r.text() });
-    } else await env.EMAIL.send(message);
+    const ask = {
+      method: "POST",
+      body: JSON.stringify({ from: FROM, to: [to], ...mail, headers: { "Auto-Submitted": "auto-generated", "X-Auto-Response-Suppress": "All" } }),
+      // Resend turns requests without a User-Agent away. With the same Idempotency-Key, a second try never sends a second email.
+      headers: { authorization: "Bearer " + env.RESEND_API_KEY.trim(), "content-type": "application/json", "user-agent": "CheckBlitz/1.0", "idempotency-key": crypto.randomUUID() }
+    };
+    for (let again = true; ; again = false) {
+      let r, why = {};
+      try {
+        r = await fetch((env.TEST_RESEND || "https://api.resend.com") + "/emails", { ...ask, signal: AbortSignal.timeout(1e4) });
+        if (r.ok) return;
+        why = await r.json().catch(() => ({}));
+      } catch (e) {
+        if (!again) throw e;
+      }
+      if (again && (!r || r.status >= 500 || why.name === "rate_limit_exceeded")) {
+        await new Promise((ok) => setTimeout(ok, 1e3));
+        continue;
+      }
+      throw Object.assign(new Error(why.message || "no reason given"), { code: `${r.status} ${why.name || ""}`.trim(), badAddress: r.status === 422 });
+    }
   }
   async function tooMany(env, limits) {
     const t = now2(), keys = limits.map((l) => l[0]);
@@ -7806,7 +7825,7 @@ function resetEmails({ now: now2, json: json2, err: err2, readJson: readJson2, s
     if (!email) return err2("That email address doesn\u2019t look right.");
     const wrong = await confirmPassword2(env, user.id, String(b.password || ""), "That password is not right.");
     if (wrong) return wrong;
-    if (await tooMany(env, [["ec:" + user.id, CODES_A_DAY, DAY13], ["ea:" + await shortHash2("mail:" + email), CODES_A_DAY, DAY13], ["mail:all", EMAILS_A_DAY, DAY13]])) return err2("Too many codes were sent today. Please try again tomorrow.", 429);
+    if (await tooMany(env, [["ec:" + user.id, CODES_A_DAY, DAY13], ["ea:" + await shortHash2("mail:" + email), CODES_A_DAY, DAY13], ["en:" + await shortHash2("codes:" + networkOf2(request)), FROM_ONE_NETWORK, DAY13], ["mail:codes", CODES_A_DAY_ALL, DAY13], ["mail:all", EMAILS_A_DAY, DAY13]])) return err2("Too many codes were sent today. Please try again tomorrow.", 429);
     await ensure(env);
     const code = String(new DataView(randomBytes2(4).buffer).getUint32(0) % 1e6).padStart(6, "0"), hint = hintOf(email);
     await env.DB.prepare("INSERT OR REPLACE INTO email_codes (user_id, email_hash, hint, code_hash, until, tries) VALUES (?, ?, ?, ?, ?, 0)").bind(user.id, await emailHash(email), hint, await sha2562(`email-code:${user.id}:${code}`), now2() + WORKS_FOR).run();
@@ -7815,7 +7834,7 @@ function resetEmails({ now: now2, json: json2, err: err2, readJson: readJson2, s
     } catch (e) {
       await env.DB.prepare("DELETE FROM email_codes WHERE user_id = ?").bind(user.id).run();
       await log(env, "code not sent", e);
-      return /^E_(RECIPIENT|DELIVERY|VALIDATION)/.test(e && e.code || "") ? err2("We couldn\u2019t send an email to that address. Please check it.") : err2(LATER, 503);
+      return e && e.badAddress ? err2("We couldn\u2019t send an email to that address. Please check it.") : err2(LATER, 503);
     }
     return json2({ ok: true, waiting: hint });
   }
@@ -7854,6 +7873,8 @@ function resetEmails({ now: now2, json: json2, err: err2, readJson: readJson2, s
     const email = cleanEmail((await readJson2(request)).email);
     if (!email) return err2("That email address doesn\u2019t look right.");
     if (await tooMany(env, [["fn:" + await shortHash2("forgot:" + networkOf2(request)), ASKS_AN_HOUR, HOUR], ["fa:" + await shortHash2("mail:" + email), LINKS_AN_HOUR, HOUR]])) return err2("Too many tries. Please wait an hour and try again.", 429);
+    const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM recover_log WHERE k = 'mail:all' AND t > ?").bind(now2() - DAY13).first();
+    if (n >= EMAILS_A_DAY) return err2("We can\u2019t send any more emails today. Please use your recovery code, or try again tomorrow.", 503);
     later(sendLinks(request, env, email).catch((e) => log(env, "reset link not sent", e)));
     return json2({ ok: true });
   }
@@ -7861,8 +7882,8 @@ function resetEmails({ now: now2, json: json2, err: err2, readJson: readJson2, s
     await ensure(env);
     const { results } = await env.DB.prepare("SELECT u.id, u.username, u.password_salt AS salt FROM account_emails a JOIN users u ON u.id = a.user_id WHERE a.email_hash = ? AND u.disabled = 0 ORDER BY u.username LIMIT ?").bind(await emailHash(email), ACCOUNTS_EACH).all();
     if (!results.length) return;
-    if (await tooMany(env, [["mail:all", EMAILS_A_DAY, DAY13]])) throw new Error(`more than ${EMAILS_A_DAY} emails in a day`);
-    const links = results.map((u) => ({ ...u, token: letters(randomBytes2(32)) })), until = now2() + WORKS_FOR, site = env.TEST_MAIL ? new URL(request.url).origin : SITE;
+    if (await tooMany(env, [["fd:" + await shortHash2("mail:" + email), LINKS_A_DAY, DAY13], ["fs:" + await shortHash2("forgot:" + networkOf2(request)), FROM_ONE_NETWORK, DAY13], ["mail:all", EMAILS_A_DAY, DAY13]])) throw new Error("a daily limit was reached");
+    const links = results.map((u) => ({ ...u, token: letters(randomBytes2(32)) })), until = now2() + WORKS_FOR, site = env.TEST_RESEND ? new URL(request.url).origin : SITE;
     await env.DB.batch(await Promise.all(links.map(async (l) => env.DB.prepare("INSERT INTO reset_links (token_hash, user_id, salt, until) VALUES (?, ?, ?, ?)").bind(await sha2562("reset:" + l.token), l.id, l.salt, until))));
     await send(env, email, linkEmail(links.map((l) => ({ username: l.username, url: `${site}/reset-password#${l.token}` }))));
   }

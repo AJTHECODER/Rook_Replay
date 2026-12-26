@@ -1,6 +1,6 @@
 // A new password by email (src/reset-email.js). Nothing is really sent: tests/server.mjs keeps the emails.
 import { test, expect, newAccount, post, PASSWORD } from './helpers.mjs';
-import { cleanEmail, hintOf, resetMode } from '../src/reset-email.js';
+import { cleanEmail, hintOf, resetEmails, resetMode } from '../src/reset-email.js';
 
 let count = 0;
 const address = () => `p${Date.now().toString(36)}${process.pid}${count++}@example.com`;
@@ -30,7 +30,7 @@ test('adding an address in Settings, then a forgotten password and the link', as
   await page.locator('#f-email button').click();
   await expect(page.locator('#e-why')).toContainText('We sent an email to ' + hintOf(email));
   const mail = await lastMail(page, email), code = codeIn(mail);
-  expect([mail.from.email, mail.subject]).toEqual(['no-reply@checkblitz.com', 'Your CheckBlitz code']);
+  expect([mail.from, mail.subject]).toEqual(['CheckBlitz <no-reply@checkblitz.com>', 'Your CheckBlitz code']);
   expect(mail.text).toContain(name);
   await page.reload(); // the page still waits for the code
   await page.locator('#e-code').fill(code === '123456' ? '654321' : '123456');
@@ -118,6 +118,18 @@ test.describe('the server', () => {
     const refused = await send(page, 'add', { email: 'refused' + address(), password: PASSWORD });
     expect([refused.status(), (await refused.json()).error]).toEqual([400, 'We couldn’t send an email to that address. Please check it.']);
     expect((await mine(page)).waiting).toBe('');
+    const full = await send(page, 'add', { email: 'full' + address(), password: PASSWORD });
+    expect([full.status(), (await full.json()).error]).toEqual([503, 'We can’t send emails right now. Please try again later.']);
+    const busy = 'busy' + address();
+    expect(await status(page, 'add', { email: busy, password: PASSWORD }), 'a second try after a busy moment').toBe(200);
+    expect(await mailsTo(page, busy)).toHaveLength(1);
+  });
+
+  test('one player gets five codes a day', async ({ page }) => {
+    await newAccount(page);
+    const email = address();
+    for (const s of [200, 200, 200, 200, 200, 429]) expect(await status(page, 'add', { email, password: PASSWORD })).toBe(s);
+    expect(await mailsTo(page, email)).toHaveLength(5);
   });
 
   test('brothers and sisters can share a parent’s address, and the address itself is not saved', async ({ page, friend }) => {
@@ -145,14 +157,25 @@ test.describe('the server', () => {
     expect(cleanEmail(' Pat.Smith+chess@Mail.Example.com ')).toBe('pat.smith+chess@mail.example.com');
     for (const bad of ['', 'a', 'a@b', 'a@b.', 'a b@c.com', 'a@b.com,c@d.com', 'a@b.com\nBcc: c@d.com', '<a@b.com>', 'mi\u212Ae@example.com', 'a@ex\u00e4mple.com', 'a'.repeat(120) + '@b.com']) expect(cleanEmail(bad), bad).toBe('');
     expect(hintOf('pat@example.com')).toBe('p•••@example.com');
-    const EMAIL = {};
-    expect(['', 'yes', 'test', 'on'].map(RESET_EMAILS => resetMode({ RESET_EMAILS, EMAIL }))).toEqual(['', '', 'test', 'on']);
-    expect(resetMode({ RESET_EMAILS: 'on' }), 'nothing to send with').toBe('');
+    const RESEND_API_KEY = 're_x';
+    expect(['', 'yes', 'test', 'on'].map(RESET_EMAILS => resetMode({ RESET_EMAILS, RESEND_API_KEY }))).toEqual(['', '', 'test', 'on']);
+    expect(resetMode({ RESET_EMAILS: 'on' }), 'no key').toBe('');
+  });
+
+  test('when the emails of the day are used up, the log-in page says so', async () => {
+    const forgot = async n => {
+      const DB = { prepare: () => ({ bind: () => ({ first: async () => ({ n }) }) }) }, later = [];
+      const api = resetEmails({ now: Date.now, json: j => j, err: (text, status) => ({ text, status }), readJson: async () => ({ email: 'pat@example.com' }), shortHash: async s => s, countTry: async () => [1], networkOf: () => 'home', logError: async () => {} });
+      return [await api({ method: 'POST' }, { RESET_EMAILS: 'on', RESEND_API_KEY: 're_x', DB }, '/api/reset-email/forgot', async () => null, w => later.push(w)), later.length];
+    };
+    expect(await forgot(94)).toEqual([{ ok: true }, 1]);
+    expect(await forgot(95)).toEqual([{ text: 'We can’t send any more emails today. Please use your recovery code, or try again tomorrow.', status: 503 }, 0]);
   });
 
   test('the privacy policy tells about it', async ({ page }) => {
     const text = await (await page.request.get('/privacy')).text();
     expect(text).toContain('An email address for a forgotten password');
+    expect(text).toContain('Resend, a company in the United States');
     expect(text).not.toContain('We don\'t ask for or keep your real name, email address');
     expect(text).not.toContain('<!--mail');
   });

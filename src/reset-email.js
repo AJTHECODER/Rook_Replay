@@ -4,20 +4,22 @@
 // The address is typed again whenever an email has to go to it, and the code tells which accounts it belongs to. Several
 // accounts can share one, because brothers and sisters may use the same parent's address.
 //
-// The switch is RESET_EMAILS in wrangler.jsonc: empty = off, 'test' = only admins see it in Settings, and the log-in page only
-// offers it at /login?reset=email, 'on' = for everyone. It also needs the binding "send_email": [{ "name": "EMAIL" }] and
-// checkblitz.com under Cloudflare > Email Service > Email Sending. Sending to players needs the Workers Paid plan; the free
-// plan only reaches the account's own verified addresses, which is enough for 'test'.
-// How send() works: https://developers.cloudflare.com/email-service/api/send-emails/workers-api/
-const FROM = { name: 'CheckBlitz', email: 'no-reply@checkblitz.com' };
+// The emails go out through Resend (https://resend.com/docs/api-reference/emails/send-email). It is off until the Worker secret
+// RESEND_API_KEY is there: a key with "Sending access" for checkblitz.com only. Never put it in this file: the repository is
+// public. Then RESET_EMAILS in wrangler.jsonc decides who gets it: 'test' = only admins see it in Settings, and the log-in
+// page only offers it at /login?reset=email, 'on' = everyone, empty = nobody.
+// Click tracking has to stay off at Resend: it would send players through another address before they reach the link.
+const FROM = 'CheckBlitz <no-reply@checkblitz.com>';
 const SITE = 'https://checkblitz.com';
 const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const WORKS_FOR = 30 * MINUTE; // links and codes; the emails and the pages say so too
 const CODE_TRIES = 5, ACCOUNTS_EACH = 5; // wrong codes, and accounts that can share one address
-const CODES_A_DAY = 5, LINKS_AN_HOUR = 3, ASKS_AN_HOUR = 30; // for one player or address, for one address, from one network (a whole school may share it)
-const EMAILS_A_DAY = 300; // in all, so nobody can use us to flood people or run up the bill
+const CODES_A_DAY = 5, LINKS_AN_HOUR = 3, LINKS_A_DAY = 6, ASKS_AN_HOUR = 30; // for one player or address, for one address (twice), from one network (a whole school may share it)
+// Resend's free plan sends 100 emails a day and 3,000 a month; 95 a day stays under both. Codes, which can wait, get no more
+// than 60 of them, so a forgotten password still gets its link. One network gets 20 of each, so nobody can use them all up.
+const EMAILS_A_DAY = 95, CODES_A_DAY_ALL = 60, FROM_ONE_NETWORK = 20;
 
-export const resetMode = env => (env.RESET_EMAILS === 'on' || env.RESET_EMAILS === 'test') && (env.EMAIL || env.TEST_MAIL) ? env.RESET_EMAILS : '';
+export const resetMode = env => (env.RESET_EMAILS === 'on' || env.RESET_EMAILS === 'test') && env.RESEND_API_KEY ? env.RESET_EMAILS : '';
 
 // Only plain letters: some others turn into a plain one in small letters (the Kelvin sign into k), and a link must never go
 // to an address that only looks like the player's. The email is sent to exactly what comes out here.
@@ -88,11 +90,22 @@ export function resetEmails({ now, json, err, readJson, sha256, shortHash, hashP
   const LATER = 'We can’t send emails right now. Please try again later.';
 
   async function send(env, to, mail) {
-    const message = { from: FROM, to, ...mail, headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' } };
-    if (env.TEST_MAIL) { // the tests stand in for Cloudflare (tests/server.mjs)
-      const r = await fetch(env.TEST_MAIL, { method: 'POST', body: JSON.stringify(message) });
-      if (!r.ok) throw Object.assign(new Error('refused: ' + to), { code: await r.text() });
-    } else await env.EMAIL.send(message);
+    const ask = {
+      method: 'POST', body: JSON.stringify({ from: FROM, to: [to], ...mail, headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' } }),
+      // Resend turns requests without a User-Agent away. With the same Idempotency-Key, a second try never sends a second email.
+      headers: { authorization: 'Bearer ' + env.RESEND_API_KEY.trim(), 'content-type': 'application/json', 'user-agent': 'CheckBlitz/1.0', 'idempotency-key': crypto.randomUUID() },
+    };
+    for (let again = true; ; again = false) {
+      let r, why = {};
+      try {
+        r = await fetch((env.TEST_RESEND || 'https://api.resend.com') + '/emails', { ...ask, signal: AbortSignal.timeout(10000) }); // TEST_RESEND: the tests stand in for Resend (tests/server.mjs)
+        if (r.ok) return;
+        why = await r.json().catch(() => ({}));
+      } catch (e) { if (!again) throw e; }
+      // Busy, or trouble on their side: one more try. A daily or monthly limit is a 429 too, but trying again doesn't help there.
+      if (again && (!r || r.status >= 500 || why.name === 'rate_limit_exceeded')) { await new Promise(ok => setTimeout(ok, 1000)); continue; }
+      throw Object.assign(new Error(why.message || 'no reason given'), { code: `${r.status} ${why.name || ''}`.trim(), badAddress: r.status === 422 });
+    }
   }
   // Counts these tries, each with its own limit: [key, limit, ms]. True if one of them is over; then none of them counts.
   async function tooMany(env, limits) {
@@ -120,7 +133,7 @@ export function resetEmails({ now, json, err, readJson, sha256, shortHash, hashP
     if (!email) return err('That email address doesn’t look right.');
     const wrong = await confirmPassword(env, user.id, String(b.password || ''), 'That password is not right.');
     if (wrong) return wrong;
-    if (await tooMany(env, [['ec:' + user.id, CODES_A_DAY, DAY], ['ea:' + await shortHash('mail:' + email), CODES_A_DAY, DAY], ['mail:all', EMAILS_A_DAY, DAY]])) return err('Too many codes were sent today. Please try again tomorrow.', 429);
+    if (await tooMany(env, [['ec:' + user.id, CODES_A_DAY, DAY], ['ea:' + await shortHash('mail:' + email), CODES_A_DAY, DAY], ['en:' + await shortHash('codes:' + networkOf(request)), FROM_ONE_NETWORK, DAY], ['mail:codes', CODES_A_DAY_ALL, DAY], ['mail:all', EMAILS_A_DAY, DAY]])) return err('Too many codes were sent today. Please try again tomorrow.', 429);
     await ensure(env);
     const code = String(new DataView(randomBytes(4).buffer).getUint32(0) % 1000000).padStart(6, '0'), hint = hintOf(email); // a code of six digits, with five tries
     await env.DB.prepare('INSERT OR REPLACE INTO email_codes (user_id, email_hash, hint, code_hash, until, tries) VALUES (?, ?, ?, ?, ?, 0)')
@@ -129,7 +142,7 @@ export function resetEmails({ now, json, err, readJson, sha256, shortHash, hashP
     catch (e) {
       await env.DB.prepare('DELETE FROM email_codes WHERE user_id = ?').bind(user.id).run();
       await log(env, 'code not sent', e);
-      return /^E_(RECIPIENT|DELIVERY|VALIDATION)/.test((e && e.code) || '') ? err('We couldn’t send an email to that address. Please check it.') : err(LATER, 503);
+      return e && e.badAddress ? err('We couldn’t send an email to that address. Please check it.') : err(LATER, 503);
     }
     return json({ ok: true, waiting: hint });
   }
@@ -166,10 +179,13 @@ export function resetEmails({ now, json, err, readJson, sha256, shortHash, hashP
 
   // ---------------------------------------------------------- the log-in page
   // The answer never says whether an account has this address: everything that depends on that happens after it (`later`).
+  // That today's emails are used up is said, because it is the same for every address.
   async function forgot(request, env, later) {
     const email = cleanEmail((await readJson(request)).email);
     if (!email) return err('That email address doesn’t look right.');
     if (await tooMany(env, [['fn:' + await shortHash('forgot:' + networkOf(request)), ASKS_AN_HOUR, HOUR], ['fa:' + await shortHash('mail:' + email), LINKS_AN_HOUR, HOUR]])) return err('Too many tries. Please wait an hour and try again.', 429);
+    const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM recover_log WHERE k = 'mail:all' AND t > ?").bind(now() - DAY).first();
+    if (n >= EMAILS_A_DAY) return err('We can’t send any more emails today. Please use your recovery code, or try again tomorrow.', 503);
     later(sendLinks(request, env, email).catch(e => log(env, 'reset link not sent', e)));
     return json({ ok: true });
   }
@@ -177,9 +193,9 @@ export function resetEmails({ now, json, err, readJson, sha256, shortHash, hashP
     await ensure(env);
     const { results } = await env.DB.prepare('SELECT u.id, u.username, u.password_salt AS salt FROM account_emails a JOIN users u ON u.id = a.user_id WHERE a.email_hash = ? AND u.disabled = 0 ORDER BY u.username LIMIT ?').bind(await emailHash(email), ACCOUNTS_EACH).all();
     if (!results.length) return;
-    if (await tooMany(env, [['mail:all', EMAILS_A_DAY, DAY]])) throw new Error(`more than ${EMAILS_A_DAY} emails in a day`);
+    if (await tooMany(env, [['fd:' + await shortHash('mail:' + email), LINKS_A_DAY, DAY], ['fs:' + await shortHash('forgot:' + networkOf(request)), FROM_ONE_NETWORK, DAY], ['mail:all', EMAILS_A_DAY, DAY]])) throw new Error('a daily limit was reached');
     // The part after # stays in the browser: it is in no server's logs, and programs that check links in emails don't use the link up.
-    const links = results.map(u => ({ ...u, token: letters(randomBytes(32)) })), until = now() + WORKS_FOR, site = env.TEST_MAIL ? new URL(request.url).origin : SITE;
+    const links = results.map(u => ({ ...u, token: letters(randomBytes(32)) })), until = now() + WORKS_FOR, site = env.TEST_RESEND ? new URL(request.url).origin : SITE;
     await env.DB.batch(await Promise.all(links.map(async l => env.DB.prepare('INSERT INTO reset_links (token_hash, user_id, salt, until) VALUES (?, ?, ?, ?)').bind(await sha256('reset:' + l.token), l.id, l.salt, until))));
     await send(env, email, linkEmail(links.map(l => ({ username: l.username, url: `${site}/reset-password#${l.token}` }))));
   }
