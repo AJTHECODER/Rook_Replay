@@ -246,7 +246,7 @@ async function api(url) {
   // Free plan: the deeper breakdowns are Pro (the basic stats, streaks, badges and games stay free).
   if (!user.pro) for (const sec of document.querySelectorAll('.pro-only')) {
     sec.classList.add('locked');
-    sec.insertAdjacentHTML('beforeend', '<div class="lockbox"><b>⭐ Pro stats</b><div class="small" style="color:var(--warn-ink)">See this breakdown with CheckBlitz Pro.</div><a href="/pro">⭐ Get Pro</a></div>');
+    sec.insertAdjacentHTML('beforeend', '<div class="lockbox"><b>⭐ This breakdown is part of Pro.</b><br><a href="/pro">See what Pro gives</a></div>');
   }
   const reviewed = new Set((rv && rv.ids) || []);
   $('me').textContent = 'Signed in as ' + user.username;

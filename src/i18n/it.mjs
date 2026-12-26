@@ -714,9 +714,13 @@ export default {
   'Finish a game': 'Finisci una partita',
   'Solve 5 puzzles': 'Risolvi 5 problemi',
   'Win a game': 'Vinci una partita',
-  '[You’ve used today’s {1=} game reviews.] They reset at midnight.': '[Hai usato le {1=} analisi di oggi.] Si rinnovano a mezzanotte.',
-  'Review unlimited games with ⭐ Pro.': 'Analizza partite senza limiti con ⭐ Pro.',
-  '[Create a free account] to use game reviews.': '[Crea un account gratis] per analizzare le partite.',
+  'You’ve used today’s {1=} game reviews.': 'Hai usato le {1=} analisi di oggi.',
+  'They reset at midnight.': 'Si rinnovano a mezzanotte.',
+  'They reset at {1=}.': 'Si rinnovano alle {1=}.',
+  'Create a free account to use game reviews.': 'Crea un account gratis per analizzare le partite.',
+  'Do more with Pro': 'Fai di più con Pro',
+  'Review unlimited games.': 'Analizza partite senza limiti.',
+  'See what Pro gives': 'Scopri cosa offre Pro',
   'Sign up free': 'Iscriviti gratis',
 
   // Playing a bot: sharing a win

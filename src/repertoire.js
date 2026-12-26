@@ -6,7 +6,7 @@ import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
 import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop } from './style.js';
 import { destsFor } from './moves.js';
 import { loadOpenings, openingsList, openingFor } from './opening-names.js';
-import { loadPlan } from './plan.js';
+import { limitPopup, loadPlan } from './plan.js';
 import { moveSound, moveKind, tone } from './move-sounds.js';
 import { replay, keyOf, answersIn, nextCardState, DAY } from './repertoire-core.js';
 import { boardKeys, promoKeys, saidMove, squareName } from './board-keys.js';
@@ -235,8 +235,8 @@ function renderHits() {
 
 // What addLine said: 'PRO:' in front means that Pro has no such limit.
 function showErr(e) {
-  if (e && e.startsWith('PRO:')) $('err').innerHTML = esc(e.slice(4)) + ' <a href="/pro" style="color:var(--gold);font-weight:700">⭐ Get Pro</a> for unlimited lines.';
-  else $('err').textContent = e || '';
+  $('err').textContent = (e || '').replace('PRO:', '');
+  if (e && e.startsWith('PRO:')) return limitPopup('lines', { limit: FREE_LINES, colour: side === 'white' ? 'White' : 'Black' });
   // The list of openings is far below the board on a phone.
   const at = $('err').getBoundingClientRect(); if (e && (at.top < 56 || at.bottom > innerHeight)) $('err').scrollIntoView({ block: 'center', behavior: 'smooth' });
 }

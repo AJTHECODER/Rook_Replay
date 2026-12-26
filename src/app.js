@@ -11,7 +11,7 @@ import { STAMPS, stampById } from './passport-core.js';
 import STUDY_LINES from './opening-study-lines.json';
 import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey } from './opening-names.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
-import { isPro, useQuota, limitHtml } from './plan.js';
+import { isPro, useQuota, limitPopup } from './plan.js';
 import { clearAnswer } from './mistake-cards.js';
 import { showExplain } from './explain.js';
 import { describeTactic } from './tactics.js';
@@ -2929,7 +2929,7 @@ async function startReview(g, opts = {}) {
   if (!headless) {
     const q = await useQuota('review', reviewRef(g));
     if (!q.ok && opts.auto) { winAfterReview = autoReviewing = false; return; } // nobody asked for this one
-    if (!q.ok) { winAfterReview = false; flash(limitHtml('review', q), true, 60000); return; }
+    if (!q.ok) { winAfterReview = false; limitPopup('review', q); return; }
   }
   if (!headless) { cancelBackgroundReview(); clearPremoves(); stopEngines(); thinking = false; clearSelection(); hintMove = null; }
   const rules = VARIANTS[g.variant].rules;
