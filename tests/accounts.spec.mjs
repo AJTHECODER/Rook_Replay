@@ -109,3 +109,16 @@ test('someone sent to log in reads why, starts on the right tab, and can go home
   await page.reload();
   await expect(page.locator('#f-login')).toBeVisible();
 });
+
+test('whoever makes an account sees the Terms, the privacy policy and the line for under-18s, with Google too', async ({ page }) => {
+  await page.goto('/login?signup=1');
+  for (const form of ['#f-signup', '#f-google']) {
+    if (form === '#f-google') await page.evaluate(() => tab('google')); // where a new Google player picks a username
+    const line = page.locator(form + ' .agree');
+    await expect(line).toBeVisible();
+    await expect(line).toContainText('If you’re under 18, you need a parent’s or legal guardian’s permission.');
+    expect(await line.locator('a').evaluateAll(l => l.map(a => a.getAttribute('href')))).toEqual(['/terms', '/privacy']);
+  }
+  await page.locator('#t-login').click();
+  await expect(page.locator('.agree:visible')).toHaveCount(0);
+});

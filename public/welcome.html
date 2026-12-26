@@ -427,7 +427,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=4d483d8f19"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=f305a1b1da"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=2d462b86b4"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=d3f0a1b416"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=47b06081eb"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=588fb72d00"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=4f8a3b44ec"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=ed6a6d5d63"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -634,14 +634,15 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // it, because browsers add a little silence at the edges of an mp3. For another tune, change the file and SECONDS.
 (function () {
   var FILE = '/data/music/home.mp3?v=b01bf40797', LEAD = 0.25, SECONDS = 1440 / 28; // Sneaky Knight: 96 beats, 112 a minute
-  var QUIET = /^\/(board|two-players|play\/.+|p\/.+|puzzles|bughouse|find-my-elo|blindfold|vision|coords|opening-quiz|level|training|lessons|mates|school|opening-study|traps|repertoire|endgames|games\/guess|clock)(\/|$)/;
+  var QUIET = /^\/(board|two-players|play\/.+|p\/.+|puzzles|bughouse|find-my-elo|blindfold|vision|coords|opening-quiz|level|training|lessons|two-minute-lesson|learn\/.+|won-game|duel\/.+|v\/.+|mates|school|opening-study|traps|repertoire|endgames|games\/guess|clock)(\/|$)/;
+  window.cbAtBoard = QUIET.test(location.pathname); // the messages at the top of the page (src/nav.html) wait on these pages too
   var box = document.getElementById('cb-music'), Audio = window.AudioContext || window.webkitAudioContext;
   if (!box || !Audio) return;
   var button = document.getElementById('music-btn'), panel = document.getElementById('music-panel'), slider = document.getElementById('music-vol'), all = document.getElementById('music-all');
   function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function keep(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   var on = read('cb-music') !== 'off', always = read('cb-music-always') === '1', volume = read('cb-music-volume') === null ? 60 : Math.max(0, Math.min(100, +read('cb-music-volume') || 0));
-  var quiet = QUIET.test(location.pathname), pressed = false, film = null, first = null;
+  var quiet = window.cbAtBoard, pressed = false, film = null, first = null;
   var ctx, tune, source, gain, from = 0, since = 0;
   box.hidden = false;
 
@@ -727,9 +728,9 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
   <h1><span>Learn Chess...</span> <span>The Right Way</span></h1>
 <div class="choices"><picture><source media="(max-width:640px), (max-width:1200px) and (orientation:portrait)" srcset="/landing/opening-board-phone.webp?v=c7162186"><img src="/landing/opening-board.webp?v=da48992e" width="2448" height="1700" alt=""></picture>
 <div class="choice" id="to-school">
-  <div class="say"><p>Lessons, practice, and help with your mistakes.</p><a class="btn primary" href="/login?next=/learning">Training</a></div></div>
+  <div class="say"><p>Lessons, practice, and help with your mistakes.</p><a class="btn primary" href="/guest?to=/learning">Training</a></div></div>
 <div class="choice" id="to-play">
-  <div class="say"><p>Games against bots and friends, and puzzles for fun.</p><a class="btn primary" href="/login?next=/playing">Play</a><a id="last-game" href="/board" hidden>Back to your last game</a><a id="quest-chest" href="/quests" hidden>Open your chest</a></div></div>
+  <div class="say"><p>Games against bots and friends, and puzzles for fun.</p><a class="btn primary" href="/guest?to=/playing">Play</a><a id="last-game" href="/board" hidden>Back to your last game</a><a id="quest-chest" href="/quests" hidden>Open your chest</a></div></div>
 </div>
   <a class="to-tour" href="#tour">Watch the 44-second tour</a>
   <button id="boat" type="button" hidden>Try a quick puzzle</button>

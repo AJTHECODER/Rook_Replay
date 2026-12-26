@@ -51,13 +51,36 @@ test.describe('in the browser', () => {
     expect((await report(page, 'payment.captured', await page.evaluate(() => window.asked.order_id), payment)).ok()).toBe(true);
     expect(await daysLeft(page)).toBe(30);
   });
+  test('the words about buying: adults only, what Razorpay gets, and no unfinished part about the seller', async ({ page }) => {
+    await newAccount(page, { free: true });
+    await page.goto('/pro');
+    await expect(page.locator('#buy-card')).toContainText('Only adults (18 or older) can buy Pro.');
+    await page.goto('/terms');
+    await expect(page.locator('main')).toContainText('Only adults (18 or older) may buy Pro.');
+    // The names and the address aren't set in the tests, as on the live site for now.
+    await expect(page.getByRole('heading', { name: 'Contact', exact: true })).toBeVisible();
+    for (const path of ['/terms', '/terms.html']) expect(await (await page.request.get(path)).text()).not.toMatch(/Grievance|\{\{|seller:/);
+    await page.goto('/privacy');
+    await expect(page.locator('main')).toContainText('Payments go through Razorpay');
+    await expect(page.locator('main')).not.toContainText("sell or share your data with anyone");
+  });
   test('the Terms and the refund page no longer say that paying is not open', async ({ page }) => {
-    for (const path of ['/terms', '/refunds']) {
+    for (const path of ['/terms', '/refunds', '/privacy', '/pro']) {
       await page.goto(path);
-      await expect(page.locator('main')).not.toContainText('not open yet');
+      await expect(page.locator('body')).not.toContainText(/not open yet|Payments open soon/);
       expect(await page.content()).not.toContain('<!--pay');
     }
   });
+});
+
+test('the Pro page shows the prices: to visitors in a card, to players on the buttons', async ({ page }) => {
+  await page.goto('/pro');
+  for (const price of [PRICE.month, PRICE.year]) await expect(page.locator('#price-card')).toContainText('₹' + price / 100);
+  await expect(page.locator('#price-card')).toContainText('make a free account to buy it');
+  await newAccount(page, { free: true });
+  await page.reload();
+  await expect(page.getByRole('button', { name: '1 month · ₹99' })).toBeVisible();
+  await expect(page.locator('#price-card')).toBeHidden();
 });
 
 test.describe('on the server', () => {

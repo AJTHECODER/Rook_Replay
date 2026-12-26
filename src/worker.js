@@ -8,6 +8,7 @@ import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { cleanCoach } from './coach-avatar.js';
 import { reportReply, contactReply } from './report-replies.js';
+import { complaintCleanup, complaintEmail, complaintList } from './complaint-email.js';
 import { RUNGS } from './ladder-data.js';
 import LESSONS from './lesson-data.json';
 import { lessonOpenFor } from './lesson-access.js';
@@ -2040,10 +2041,19 @@ async function proWebhook(request, env) {
   if (ev.event === 'refund.processed' && p && p.order_id && p.amount_refunded >= p.amount) await refundPayment(env, p.order_id, p.id);
   return json({ ok: true });
 }
-// The Terms and the refund page say whether people can pay yet: <!--pay:no-->…<!--pay:yes-->…<!--/pay-->
+// The Pro page, the Terms, the privacy policy and the refund page say whether people can pay yet: <!--pay:no-->…<!--pay:yes-->…<!--/pay-->
 async function payWords(env, res) {
   if (!res.ok) return res;
   return new Response((await res.text()).replace(/<!--pay:no-->([^]*?)<!--pay:yes-->([^]*?)<!--\/pay-->/g, paymentsOn(env) ? '$2' : '$1'), res);
+}
+// Who sells Pro, in the Terms: <!--seller:no-->…<!--seller:yes-->…<!--/seller-->. The names and the address are typed in Cloudflare
+// (Worker secrets with these four names), never here: this code is public. Until all four are there, the Terms leave that part out.
+const SELLER = ['SELLER_NAME', 'SELLER_ADDRESS', 'GRIEVANCE_NAME', 'GRIEVANCE_EMAIL'];
+async function sellerWords(env, res) {
+  if (!res.ok) return res;
+  const known = SELLER.every(k => String(env[k] || '').trim());
+  const text = (await res.text()).replace(/<!--seller:no-->([^]*?)<!--seller:yes-->([^]*?)<!--\/seller-->/g, (_, no, yes) => (known ? yes.replace(/{{(\w+)}}/g, (_, k) => htmlEsc(env[k].trim())) : no));
+  return new Response(text, res);
 }
 async function redeemPro(request, env, user) {
   await ensurePlanTables(env);
@@ -5599,7 +5609,7 @@ async function adminMessages(env) {
   await env.DB.prepare(CONTACT_TABLE).run();
   const { results } = await env.DB.prepare(`SELECT m.id, m.t, m.ip_hash, m.name, m.reply_to, m.topic, m.message, m.done, u.username FROM contact_messages m LEFT JOIN users u ON u.id = m.user_id
     ORDER BY m.done > 0, m.t DESC LIMIT 100`).all();
-  return json({ messages: await Promise.all(results.map(async ({ ip_hash, ...m }) => ({ ...m, ticket: await ticketOf({ ...m, ip_hash }), thanks: thanksFor(m) }))), open: results.filter(m => !m.done).length });
+  return json({ emails: await complaintList(env), messages: await Promise.all(results.map(async ({ ip_hash, ...m }) => ({ ...m, ticket: await ticketOf({ ...m, ip_hash }), thanks: thanksFor(m) }))), open: results.filter(m => !m.done).length });
 }
 async function adminMessageAction(request, env) {
   await env.DB.prepare(CONTACT_TABLE).run();
@@ -5625,12 +5635,15 @@ async function adminMessageAction(request, env) {
 }
 
 export default {
+  // An email to complaints@checkblitz.com.
+  email: (message, env) => complaintEmail(message, env, { now, hash: async s => (await sha256(s)).slice(0, 32), ticketOf, logError }),
   // Cron trigger (see wrangler.jsonc): add finished games from World Championships and other top events.
   async scheduled(event, env, ctx) {
     if (!env.DB) return;
     // Daily puzzle reminders: several runs in the evening (India time), each sending to up to 40 people.
     if (event.cron === REMINDER_CRON) { ctx.waitUntil(sendDailyReminders(env).catch(e => console.log('reminders failed', e && e.message))); return; }
     ctx.waitUntil(importTopEvents(env).catch(e => console.log('top-event import failed', e && e.message)));
+    ctx.waitUntil(complaintCleanup(env, now()).catch(e => logError(env, 'server', 'cron: complaint emails', e && e.message, e && e.stack)));
     ctx.waitUntil(errorCleanup(env).catch(e => console.log('error clean-up failed', e && e.message)));
     ctx.waitUntil(challengeCleanup(env).catch(e => logError(env, 'server', 'cron: challenges', e && e.message, e && e.stack)));
     ctx.waitUntil(watchCleanup(env).catch(e => logError(env, 'server', 'cron: watchers', e && e.message, e && e.stack)));
@@ -5788,10 +5801,9 @@ async function handle(request, env, ctx) {
     const user = await currentUser(request, env);
     if (clean === '/login') { const nx = url.searchParams.get('next'); return user ? redirect(nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/') : withGoogle(env, await page(env, request, '/login')); }
     if (clean === '/tour') return publicPage(await page(env, request, '/tour'), url.origin);
-    if (clean === '/privacy') return publicPage(await page(env, request, '/privacy'), url.origin);
     if (clean === '/credits') return publicPage(await page(env, request, '/credits'), url.origin);
     if (clean === '/contact') return contactPage(await publicPage(await page(env, request, clean), url.origin), env);
-    if (clean === '/terms' || clean === '/refunds') return payWords(env, await publicPage(await page(env, request, clean), url.origin));
+    if (clean === '/terms' || clean === '/refunds' || clean === '/privacy') return sellerWords(env, await payWords(env, await publicPage(await page(env, request, clean), url.origin)));
     if (clean === '/game-of-the-week') return publicPage(await page(env, request, '/gotw'), url.origin);
     // Logged-out visitors: the home page shows the landing page, unless they chose a side or "Play now" (/guest), which
     // lets them play the bots and use puzzles, lessons, endgames, the analysis board and the trainers without an
@@ -5856,7 +5868,8 @@ async function handle(request, env, ctx) {
     if (clean === '/pro') {
       // When payments are switched on, the Pro page loads Razorpay's checkout from razorpay.com, which the
       // cross-origin isolation headers would block; the Pro page doesn't use the engine, so it goes without them.
-      const r = await page(env, request, '/pro');
+      const r = await payWords(env, await page(env, request, '/pro'));
+      r.headers.delete('x-page-version'); // filled in here
       if (paymentsOn(env)) for (const h of ['Cross-Origin-Opener-Policy', 'Cross-Origin-Embedder-Policy']) r.headers.delete(h);
       return r;
     }

@@ -68,7 +68,7 @@ test('the music goes on from page to page, and is quiet during games and puzzles
   await tapPage(page);
   await plays(page, true);
   expect((await heard.played())[0].at).toBeGreaterThan(1); // not from the beginning again
-  for (const quiet of ['/board', '/puzzles', '/lessons']) {
+  for (const quiet of ['/board', '/puzzles', '/lessons', '/won-game', '/two-minute-lesson']) {
     await page.goto(quiet);
     await tapPage(page);
     await quietFor(page);
