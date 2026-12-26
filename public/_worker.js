@@ -2692,6 +2692,36 @@ function cleanCoach(c) {
   };
 }
 
+// ../src/report-replies.js
+var SHOWN = "This is an automatic reply.";
+function reportReply(reason, kind, blocked) {
+  const it = kind === "club" ? "the club" : kind === "page" ? "this page" : "what happened";
+  const said = {
+    cheating: "A person will look at it. Winning a lot doesn\u2019t always mean cheating, so we check before we do anything.",
+    username: "A person will look at the name.",
+    behaviour: `A person will look at ${it}. ` + (kind === "player" && !blocked ? "You don\u2019t have to answer someone who is unkind, and you can block them. " : "") + "If anyone makes you feel unsafe, tell an adult you trust.",
+    pretending: `A person will look at ${it}. Never give anyone your password or private details, whoever they say they are.`,
+    other: `A person will look at ${it}.`
+  }[reason];
+  return `Your report was sent. ${said}
+
+${kind === "club" ? "Nobody in the club is" : "The player isn\u2019t"} told about your report. ${SHOWN} You may not hear from us again about it.`;
+}
+var CONTACT = {
+  help: ["Thank you for your question!", "It has arrived, and a person will read it."],
+  bug: ["Thank you for telling us about this problem!", "Your message has arrived, and a person will read it. Until then, it can help to reload the page or try another browser."],
+  idea: ["Thank you for your idea!", "It has arrived, and a person will read it. We can\u2019t build every idea, but we\u2019re glad to have them all."],
+  payment: ["Thank you for your message!", "It has arrived, and a person will read it. If you have a receipt, keep it: the payment ID on it helps us find your payment. We never need your password or card number."],
+  refund: ["Your refund request has arrived.", "A person will read it. If you left out your username or the date you paid, please send them in another message. The Refunds page, linked below, says how refunds work."],
+  other: ["Thank you for your message!", "It has arrived, and a person will read it."]
+};
+function contactReply(topic2, username, email) {
+  const [title, text2] = CONTACT[topic2];
+  const here = `at the top of CheckBlitz when you\u2019re logged in as ${username}`;
+  const back = username && email ? `If we have news for you, it will come to ${email} or show ${here}.` : username ? `If we have news for you, it will show ${here}.` : email ? `If we write back, it will be to ${email}.` : "You weren\u2019t logged in and didn\u2019t leave an email address, so we can\u2019t write back. If you\u2019d like an answer, log in or add your email address and send it again.";
+  return { title, lines: [text2, back, SHOWN] };
+}
+
 // ../src/ladder-data.js
 var RUNGS = [
   { elo: 200, icon: "\u{1F41B}", name: "Wiggly Worm", desc: "Still learning how the pieces move." },
@@ -6723,8 +6753,8 @@ function playerPuzzles({ json: json2, err: err2, readJson: readJson2, cleanLine:
     if (n.same) return err2("You already reported this puzzle. It\u2019s waiting to be looked at.", 409);
     if (n.today >= REPORTS_A_DAY2) return err2("You\u2019ve sent a lot of reports today. Please try again tomorrow.", 429);
     await env.DB.prepare("INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note, context) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(t, user.id, p.user_id, p.maker, b.reason, String(b.note || "").trim().slice(0, 500) || null, JSON.stringify({ puzzle: id, title: p.title })).run();
-    const no2 = b.block ? await blockPlayer2(env, user, { id: p.user_id }) : null;
-    return json2({ ok: true, blocked: !!b.block && !no2 });
+    const no2 = b.block ? await blockPlayer2(env, user, { id: p.user_id }) : null, blocked = !!b.block && !no2;
+    return json2({ ok: true, blocked, reply: reportReply(b.reason, "page", blocked) });
   }
   async function admin(request, env) {
     await ensurePlayerPuzzles(env);
@@ -8162,7 +8192,8 @@ async function reportPlayer(request, env, user) {
   if (n.today >= REPORTS_A_DAY) return err("You\u2019ve sent a lot of reports today. Please try again tomorrow.", 429);
   await env.DB.prepare("INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note) VALUES (?, ?, ?, ?, ?, ?)").bind(t, user.id, other2.id, other2.username, b.reason, note || null).run();
   const bad = b.block ? await blockPlayer(env, user, other2) : null;
-  return json({ ok: true, blocked: !!b.block && !bad, relation: await relationTo(env, user.id, other2.id) });
+  const blocked = !!b.block && !bad;
+  return json({ ok: true, blocked, reply: reportReply(b.reason, "player", blocked), relation: await relationTo(env, user.id, other2.id) });
 }
 async function adminReports(env) {
   await ensureRoomTables(env);
@@ -10721,7 +10752,7 @@ async function clubReport(env, r, user, b) {
   if (n.same) return err("You already reported this club. It\u2019s waiting to be looked at.", 409);
   if (n.today >= REPORTS_A_DAY) return err("You\u2019ve sent a lot of reports today. Please try again tomorrow.", 429);
   await env.DB.prepare("INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note, context) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(t, user.id, r.creator_id, r.creator, b.reason, String(b.note || "").trim().slice(0, 500) || null, JSON.stringify({ club: r.id, room: r.name, about: clubOf(r).about, creator: r.creator, lines: [] })).run();
-  return json({ ok: true, blocked: false });
+  return json({ ok: true, blocked: false, reply: reportReply(b.reason, "club") });
 }
 async function roomReport(env, r, user, b) {
   if (r.club && b.message == null) return clubReport(env, r, user, b);
@@ -10737,8 +10768,8 @@ async function roomReport(env, r, user, b) {
   const { results } = await env.DB.prepare("SELECT m.id, m.t, m.text, u.username FROM room_messages m LEFT JOIN users u ON u.id = m.user_id WHERE m.room_id = ? AND m.id <= ? ORDER BY m.id DESC LIMIT 6").bind(r.id, id).all();
   const context = JSON.stringify({ room: r.name, creator: r.creator, lines: results.reverse().map((x) => ({ who: x.username || "?", text: x.text, t: x.t, it: x.id === id })) });
   await env.DB.prepare("INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note, msg_id, context) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(t, user.id, m.user_id, m.username, b.reason, String(b.note || "").trim().slice(0, 500) || null, id, context).run();
-  const no2 = b.block ? await blockPlayer(env, user, { id: m.user_id }) : null;
-  return json({ ok: true, blocked: !!b.block && !no2 });
+  const no2 = b.block ? await blockPlayer(env, user, { id: m.user_id }) : null, blocked = !!b.block && !no2;
+  return json({ ok: true, blocked, reply: reportReply(b.reason, "player", blocked) });
 }
 async function endLateGames(env, id) {
   await ensureTourTables(env);
@@ -11565,8 +11596,8 @@ async function reportShared(request, env, user, token) {
   if (n.same) return err("You already reported this game. It\u2019s waiting to be looked at.", 409);
   if (n.today >= REPORTS_A_DAY) return err("You\u2019ve sent a lot of reports today. Please try again tomorrow.", 429);
   await env.DB.prepare("INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note, context) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(t, user.id, g.user_id, g.username, b.reason, String(b.note || "").trim().slice(0, 500) || null, JSON.stringify({ share: token, title: g.name || "Shared game" })).run();
-  const no2 = b.block ? await blockPlayer(env, user, { id: g.user_id }) : null;
-  return json({ ok: true, blocked: !!b.block && !no2 });
+  const no2 = b.block ? await blockPlayer(env, user, { id: g.user_id }) : null, blocked = !!b.block && !no2;
+  return json({ ok: true, blocked, reply: reportReply(b.reason, "page", blocked) });
 }
 async function sharedGame(env, token) {
   await ensureExtraTables(env);
@@ -13358,7 +13389,7 @@ async function contactPage(res, env) {
 }
 async function contactSend(request, env) {
   const b = await readJson(request);
-  if (b.website) return json({ ok: true });
+  if (b.website) return json({ ok: true, reply: contactReply("other", null, String(b.email || "").slice(0, 120)) });
   const message = String(b.message || "").trim();
   if (message.length < 5) return err("Please write a message.");
   if (message.length > 3e3) return err("Please keep your message under 3,000 characters.");
@@ -13367,15 +13398,16 @@ async function contactSend(request, env) {
   await env.DB.prepare(CONTACT_TABLE).run();
   const ipHash = (await sha256("contact:" + networkOf(request))).slice(0, 32), t = now();
   const topic2 = ["help", "payment", "refund", "bug", "idea", "other"].includes(b.topic) ? b.topic : "other";
+  const u = await currentUser(request, env).catch(() => null);
+  const sent = () => json({ ok: true, reply: contactReply(topic2, u && u.username, replyTo) });
   const same = "SELECT 1 FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ?", sameIs = [ipHash, t - 864e5, topic2, message, replyTo || null];
-  if (await env.DB.prepare(same).bind(...sameIs).first()) return json({ ok: true });
+  if (await env.DB.prepare(same).bind(...sameIs).first()) return sent();
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM contact_messages WHERE ip_hash = ? AND t > ?").bind(ipHash, t - 864e5).first();
   if (n.n >= 5) return err("You\u2019ve sent a lot of messages today. Please try again tomorrow.", 429);
   const spam = await turnstileProblem(request, env, b.turnstile, "contact");
   if (spam) return spam;
-  const u = await currentUser(request, env).catch(() => null);
   await env.DB.prepare(`INSERT INTO contact_messages (t, user_id, name, reply_to, topic, message, ip_hash) SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (${same})`).bind(t, u ? u.id : null, String(b.name || "").trim().slice(0, 80) || null, replyTo || null, topic2, message, ipHash, ...sameIs).run();
-  return json({ ok: true });
+  return sent();
 }
 function thanksFor(m) {
   const said = Array.from(m.message.replace(/\s+/g, " ").trim());
