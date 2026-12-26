@@ -29,6 +29,7 @@ form { display:flex; gap:8px; flex-wrap:wrap; }
 input { flex:1; min-width:180px; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:9px 10px; font-size:15px; text-transform:uppercase; }
 button { background:var(--go); color:var(--on-go); border:0; border-radius:6px; padding:9px 16px; font-weight:700; font-size:15px; cursor:pointer; }
 .buy-row { display:flex; gap:10px; flex-wrap:wrap; }
+.prices { display:flex; gap:6px 28px; flex-wrap:wrap; font-size:16px; } .prices b { font-size:26px; line-height:1.2; }
 .policy { margin-top:16px; padding-top:14px; border-top:1px solid var(--line); font-size:16px; line-height:1.5; }
 .policy h3 { font-size:19px; margin:0 0 8px; } .policy ul { margin:0 0 12px; padding-left:20px; } .policy li { margin:7px 0; } .policy p { margin:0; }
 .msg { margin-top:8px; font-size:14px; } .ok { color:var(--accent); } .bad { color:var(--bad); }
@@ -806,6 +807,12 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     <div class="used" id="me-used"></div>
   </div>
 
+  <div class="card" id="price-card"<!--pay:no--><!--pay:yes--> hidden<!--/pay-->>
+    <h2>What ⭐ Pro costs</h2>
+    <div class="prices"><div><b>₹99</b> for 1 month</div><div><b>₹799</b> for 1 year</div></div>
+    <p style="margin:10px 0 0"><!--pay:no--><b>Payments open soon.</b> You can’t buy Pro yet.<!--pay:yes--><a href="/login?signup=1&amp;next=/pro">Log in or make a free account</a> to buy it.<!--/pay--> You pay once, and it does not renew by itself.</p>
+  </div>
+
   <div class="card">
     <h2>Free and Pro</h2>
     <table>
@@ -876,7 +883,7 @@ const fmt = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', mon
 const NAMES = { review: 'Game reviews', puzzle: 'Rated puzzles', rush: 'Puzzle Sprint runs', survival: 'Puzzle Survival runs', weak: 'Tactic training', gif: 'GIFs and videos' };
 async function load() {
   const r = await fetch('/api/plan', { credentials: 'same-origin' });
-  if (r.status === 401) { $('redeem-card').hidden = true; $('guest-card').hidden = false; return; }
+  if (r.status === 401) { $('redeem-card').hidden = true; $('guest-card').hidden = $('price-card').hidden = false; return; }
   const p = await r.json();
   $('me-card').hidden = false;
   $('me-status').innerHTML = p.pro

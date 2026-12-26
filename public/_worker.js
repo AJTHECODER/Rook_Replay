@@ -13978,7 +13978,8 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/two-minute-lesson") return page(env, request, "/two-minute-lesson");
     if (clean === "/won-game") return page(env, request, "/won-game");
     if (clean === "/pro") {
-      const r = await page(env, request, "/pro");
+      const r = await payWords(env, await page(env, request, "/pro"));
+      r.headers.delete("x-page-version");
       if (paymentsOn(env)) for (const h of ["Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy"]) r.headers.delete(h);
       return r;
     }

@@ -30,6 +30,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 .go:disabled { opacity:.6; }
 .msg { margin-top:12px; font-size:14px; color:var(--bad); } .msg:empty { margin:0; }
 .hint { color:var(--muted); font-size:12px; margin-top:6px; }
+.agree { color:var(--muted); font-size:13px; line-height:1.45; margin:14px 0 0; } .agree a { color:var(--accent); } .agree + .go { margin-top:12px; }
 [hidden] { display:none !important; }
 .perks { background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:10px; padding:8px 12px; margin:0 0 12px; font-size:14px; line-height:1.5; }
 .perks:empty { display:none; }
@@ -375,7 +376,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=4d483d8f19"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=f305a1b1da"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=2d462b86b4"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=d3f0a1b416"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=47b06081eb"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=588fb72d00"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=4f8a3b44ec"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=ed6a6d5d63"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -597,6 +598,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
     <div class="hint">3–20 letters, numbers, _ or -</div>
     <div class="hint">Other players only see this username, never your Google name or email.</div>
     <input id="g-web" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+    <p class="agree">By creating an account, you agree to the <a href="/terms" target="_blank">Terms</a>. The <a href="/privacy" target="_blank">Privacy policy</a> says what we save. If you’re under 18, you need a parent’s or legal guardian’s permission.</p>
     <button class="go" type="submit">Create account</button>
     <div class="hint links"><a href="#" id="g-have">I already have a CheckBlitz account</a></div>
     <div class="hint links"><a href="#" class="g-back">← Back to log in</a></div>
@@ -626,6 +628,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
     <div class="hint">At least 8 characters</div>
     <details class="hint" id="s-code-box"><summary>Have an invite code?</summary><input id="s-code" name="code" autocapitalize="characters" spellcheck="false" placeholder="ABCD-1234"></details>
     <input id="s-web" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+    <p class="agree">By creating an account, you agree to the <a href="/terms" target="_blank">Terms</a>. The <a href="/privacy" target="_blank">Privacy policy</a> says what we save. If you’re under 18, you need a parent’s or legal guardian’s permission.</p>
     <button class="go" type="submit">Create account</button>
     <div class="hint" style="text-align:center;margin-top:10px">Just looking? <a href="/guest">Play without an account</a></div>
   </form>

@@ -65,12 +65,22 @@ test.describe('in the browser', () => {
     await expect(page.locator('main')).not.toContainText("sell or share your data with anyone");
   });
   test('the Terms and the refund page no longer say that paying is not open', async ({ page }) => {
-    for (const path of ['/terms', '/refunds', '/privacy']) {
+    for (const path of ['/terms', '/refunds', '/privacy', '/pro']) {
       await page.goto(path);
-      await expect(page.locator('main')).not.toContainText('not open yet');
+      await expect(page.locator('body')).not.toContainText(/not open yet|Payments open soon/);
       expect(await page.content()).not.toContain('<!--pay');
     }
   });
+});
+
+test('the Pro page shows the prices: to visitors in a card, to players on the buttons', async ({ page }) => {
+  await page.goto('/pro');
+  for (const price of [PRICE.month, PRICE.year]) await expect(page.locator('#price-card')).toContainText('₹' + price / 100);
+  await expect(page.locator('#price-card')).toContainText('make a free account to buy it');
+  await newAccount(page, { free: true });
+  await page.reload();
+  await expect(page.getByRole('button', { name: '1 month · ₹99' })).toBeVisible();
+  await expect(page.locator('#price-card')).toBeHidden();
 });
 
 test.describe('on the server', () => {

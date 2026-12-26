@@ -66,5 +66,5 @@ test('pages filled in by the site carry no version', async ({ page }) => {
   expect([same.headers()['x-page-same'], (await same.body()).length, same.headers()['cache-control']]).toEqual(['1', 0, 'no-store']);
   const other = await page.request.get('/analysis', { headers: { 'x-have-page': '"older"' } });
   expect((await other.body()).length).toBeGreaterThan(1000);
-  for (const path of ['/tour', '/contact', '/privacy']) expect((await page.request.get(path)).headers()['x-page-version'], path).toBeUndefined();
+  for (const path of ['/tour', '/contact', '/privacy', '/pro']) expect((await page.request.get(path)).headers()['x-page-version'], path).toBeUndefined();
 });

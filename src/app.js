@@ -2248,7 +2248,7 @@ async function saveGameToServer() {
     if (state.find) { sending.delete(key); return; }
     failed(`You are logged out: <a href="/login?login=1&next=${encodeURIComponent(location.pathname + location.search)}">log in</a> and it will be saved.`); return;
   }
-  if (!me) { sending.delete(key); countUse('guest-game'); if (state.find) return; if (state.school) render(); flash('Nice game! Make a free account to save your next games and get a rating.'); return; }
+  if (!me) { sending.delete(key); countUse('guest-game'); if (state.find) return; if (state.school) render(); flash('Nice game! <a href="/login?signup=1&next=/board">Make a free account</a> to save your next games and get a rating.', true, 10000); return; }
   try {
     keepGame({ key, data: JSON.stringify(body), who: String(me.id) });
     const data = JSON.stringify(gameBody(key, JSON.stringify(body)));
