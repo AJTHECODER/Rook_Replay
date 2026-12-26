@@ -160,7 +160,7 @@ test.describe('3 GIFs and videos a day without Pro', () => {
   }
   test('a visitor', async ({ page }) => {
     await open(page); await useAll(page);
-    await expect(page.locator('#limit-box')).toContainText('You can make more tomorrow');
+    await expect(page.locator('#limit-box')).toContainText('New accounts get ⭐ Pro free for 7 days');
   });
   test('a free account, and the Pro page shows the same count', async ({ page }) => {
     await newAccount(page, { free: true });

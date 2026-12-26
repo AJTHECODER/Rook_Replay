@@ -59,7 +59,7 @@ function list() {
     <section class="panel list">${all.map((x, i) => `<button data-pick="${x.id}" class="${x === t ? 'on' : ''}"><span class="n ${done.has(x.id) ? 'ok' : ''}">${done.has(x.id) ? '✓' : open(x) ? i + 1 : lockIcon}</span>${esc(x.name)}${done.has(x.id) ? '<span class="muted small">done</span>' : open(x) ? '' : '<span class="muted small">Pro</span>'}</button>`).join('')}</section>`;
   Board($('peek')).set(moment(t), side === 'black');
 }
-const go = t => `<div class="row">${open(t) ? `<button class="primary" data-go="${t.id}">${done.has(t.id) ? 'See it again' : 'Learn this trap'}</button>` : '<a class="btn primary" href="/pro">See what Pro opens</a><span class="muted">This trap is part of Pro.</span>'}</div>`;
+const go = t => `<div class="row">${open(t) ? `<button class="primary" data-go="${t.id}">${done.has(t.id) ? 'See it again' : 'Learn this trap'}</button>` : me.guest ? '<a class="btn primary" href="/login?signup=1&amp;next=/traps">Sign up free</a><span class="muted">This trap is part of Pro. New accounts get Pro free for 7 days.</span>' : '<a class="btn primary" href="/pro">See what Pro gives</a><span class="muted">This trap is part of Pro.</span>'}</div>`;
 
 // ---------------------------------------------------------------- one trap
 let T, bd, pos, turn = 0; // turn: anything that starts drops whatever was still about to happen on the board

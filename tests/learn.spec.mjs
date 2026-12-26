@@ -146,7 +146,7 @@ test('repertoire: the limit message has no "PRO:" in it, also from the opening l
   await page.goto('/repertoire');
   await expect(async () => { await page.locator('#search').fill(''); await page.locator('#search').fill('Italian Game'); await expect(page.locator('#hits button').first()).toBeVisible({ timeout: 500 }); }).toPass();
   for (let i = 0; i < 12 && !(await page.locator('#err a').count()); i++) { await page.locator('#hits button').nth(i).click(); await page.waitForTimeout(100); }
-  await expect(page.locator('#err')).toContainText('Get Pro');
+  await expect(page.locator('#err')).toContainText('See what Pro gives');
   await expect(page.locator('#err')).not.toContainText('PRO:');
 });
 
@@ -289,7 +289,7 @@ test('the level test in Pawn to Queen: the second tap of a double tap doesn’t 
 test('lessons: a visitor is told which lessons need Pro', async ({ page }) => {
   await asGuest(page);
   await page.goto('/lessons?l=reti');
-  await expect(page.locator('#l-text')).toContainText('This lesson is a Pro feature');
+  await expect(page.locator('#l-text')).toContainText('This lesson is part of Pro');
   await expect(page.locator('#l-text')).not.toContainText('Create a free account');
   await page.goto('/lessons?l=pin');
   await expect(page.locator('#l-text')).toContainText('Create a free account');

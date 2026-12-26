@@ -72,33 +72,55 @@ export async function useQuota(kind, ref, look = false) {
 }
 
 const WHAT = {
-  review: ['game reviews', 'Review unlimited games'],
-  puzzle: ['rated puzzles', 'Solve unlimited puzzles'],
-  rush: ['Puzzle Sprint runs', 'Play unlimited Puzzle Sprint'],
-  survival: ['Puzzle Survival runs', 'Play unlimited Puzzle Survival'],
-  gif: ['GIFs and videos', 'Make as many GIFs and videos as you like'],
-  weak: ['tactic training', 'Train every tactic, every day'],
-  mistakes: ['your mistakes as puzzles', 'Turn your mistakes into puzzles'],
+  review: ['game reviews', 'Review unlimited games.'],
+  puzzle: ['rated puzzles', 'Solve unlimited puzzles.'],
+  rush: ['Puzzle Sprint runs', 'Play unlimited Puzzle Sprint.'],
+  survival: ['Puzzle Survival runs', 'Play unlimited Puzzle Survival.'],
+  gif: ['GIFs and videos', 'Make as many GIFs and videos as you like.'],
+  weak: ['tactic training', 'Train every tactic, every day.'],
 };
 // A free account gets the same number of these, so it isn't offered as a way to get more of them.
-const GUEST_MORE = { gif: 'You can make more tomorrow. New accounts get ⭐ Pro free for 7 days, with no daily limit.' };
-const BOX = 'background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:14px 16px;margin:10px 0;color:var(--text);line-height:1.45';
-const BTN = 'display:inline-block;margin-top:10px;background:var(--sun);color:var(--on-sun);font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px';
-const BTN2 = 'display:inline-block;margin-top:10px;background:var(--go);color:var(--on-go);font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px';
+const GUEST_MORE = { gif: 'New accounts get ⭐ Pro free for 7 days, with no daily limit.' };
+const BOX = 'background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:14px 16px;margin:10px 0;color:var(--text);line-height:1.45;text-align:left';
+const BTN = 'display:inline-block;margin:0;font:inherit;font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px;cursor:pointer;border:1px solid transparent;';
+const GOLD = BTN + 'background:var(--sun);color:var(--on-sun)', GO = BTN + 'background:var(--go);color:var(--on-go)', PLAIN = BTN + 'background:none;color:var(--text);border-color:var(--warn-line)';
+const CLOSE = `<button type="button" data-close-note style="${PLAIN}">Close</button>`;
+const signUp = `<a href="/login?signup=1" style="${GO}">Sign up free</a>`, seePro = `<a href="/pro" style="${GOLD}">See what Pro gives</a>`;
+// The one look of these messages: a line on what is going on, more about it, and the buttons.
+// cb-limit: other messages about Pro (src/nav.html) stay away while one of these is on the page.
+const note = (lead, more, buttons) => `<div class="cb-limit" data-note style="${BOX}"><p style="margin:0">${lead}</p>${more ? `<p style="margin:6px 0 0">${more}</p>` : ''}<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">${buttons}</div></div>`;
+if (typeof document !== 'undefined') document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-close-note]'), box = b && b.closest('[data-note]'); if (!box) return;
+  const bubble = box.closest('#flash'); if (bubble) bubble.hidden = true; // the board page shows it in its pop-up message
+  box.remove();
+  if (brought) brought = 'closed';
+});
 
 // A new day begins at midnight in India. Elsewhere that is another time of the day.
-function resetTime() {
+export function resetTime() {
   const day = 864e5, india = 5.5 * 3600e3, next = new Date((Math.floor((Date.now() + india) / day) + 1) * day - india);
   return next.getHours() === 0 && next.getMinutes() === 0 ? 'midnight' : next.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
-// The message shown when a daily limit is reached (or a guest needs an account).
-export function limitHtml(kind, q = {}) {
-  const [name, pro] = WHAT[kind] || ['this feature', 'No daily limits'];
-  if (q.signup) return `<div style="${BOX}"><b>Create a free account</b> to use ${name}.<br><a href="/login?signup=1" style="${BTN2}">Sign up free</a></div>`;
-  if (q.guest) return `<div style="${BOX}"><b>You’ve used today’s ${q.limit} free ${name}.</b><br>${GUEST_MORE[kind] || 'Create a free account to get more every day, or come back tomorrow.'}<br><a href="/login?signup=1" style="${BTN2}">Sign up free</a></div>`;
-  return `<div style="${BOX}"><b>You’ve used today’s ${q.limit === 1 ? 'free' : q.limit || ''} ${name}.</b> ${q.limit === 1 ? 'It comes back' : 'They reset'} at ${resetTime()}.<br>${pro} with ⭐ Pro.<br><a href="/pro" style="${BTN}">⭐ Get Pro</a></div>`;
+// Pro is brought up once a day, with the first limit a player reaches. After that, or once it is closed, a limit only says
+// that it is reached and when it resets: many players are children, and nobody should feel pushed.
+const PRO_KEY = 'cb-pro-said';
+let brought = ''; // the limit it came up with while this page is open: drawn again, that message stays the same
+function bringUpPro(kind) {
+  if (brought) return brought === kind;
+  const mark = today() + ' ' + owner();
+  try { if (localStorage.getItem(PRO_KEY) === mark) return false; localStorage.setItem(PRO_KEY, mark); } catch (e) {}
+  brought = kind;
+  return true;
 }
-// A feature that only Pro has.
-export function proLockHtml(name, why = '') {
-  return `<div style="${BOX}"><b>⭐ ${name} is a Pro feature.</b>${why ? '<br>' + why : ''}<br><a href="/pro" style="${BTN}">⭐ Get Pro</a></div>`;
+// The message shown when a daily limit is reached (or a guest needs an account). A guest hears about a free account, never about buying.
+export function limitHtml(kind, q = {}) {
+  const [name, pro] = WHAT[kind];
+  if (q.signup) return note(`<b>Create a free account</b> to use ${name}.`, '', signUp + CLOSE);
+  const one = q.limit === 1, lead = `<b>You’ve used today’s ${one ? 'free' : q.guest ? q.limit + ' free' : q.limit || ''} ${name}.</b> ${one ? 'It comes back' : 'They reset'} at ${resetTime()}.`;
+  if (q.guest) return note(lead, GUEST_MORE[kind] || 'A free account gives you more every day.', signUp + CLOSE);
+  return bringUpPro(kind) ? note(lead, `<b>⭐ Do more with Pro</b><br>${pro}`, seePro + CLOSE) : note(lead, '', CLOSE);
+}
+// A feature that only Pro has. It stands where the feature would be, so there is nothing to close.
+export function proLockHtml(name, why = '', guest = false) {
+  return note(`<b>⭐ ${name} is part of Pro.</b>`, why, guest ? signUp : seePro);
 }

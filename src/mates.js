@@ -51,7 +51,7 @@ function mated(m) { const pos = setup(m.show[0]); pos.play(parseUci(m.show[1]));
 let picked = null;
 function list() {
   const m = picked || next() || MATES[0], phone = window.innerWidth <= 760, n = known().length;
-  const go = `<div class="row">${open(m) ? `<button class="primary" data-go="${m.id}">${done.has(m.id) ? 'See it again' : 'Learn this one'}</button>` : '<a class="btn primary" href="/pro">See what Pro opens</a><span class="muted">This pattern is part of Pro.</span>'}</div>`;
+  const go = `<div class="row">${open(m) ? `<button class="primary" data-go="${m.id}">${done.has(m.id) ? 'See it again' : 'Learn this one'}</button>` : guest ? '<a class="btn primary" href="/login?signup=1&amp;next=/mates">Sign up free</a><span class="muted">This pattern is part of Pro. New accounts get Pro free for 7 days.</span>' : '<a class="btn primary" href="/pro">See what Pro gives</a><span class="muted">This pattern is part of Pro.</span>'}</div>`;
   main.innerHTML = `<div class="top"><div><h1>Checkmate patterns</h1><p class="muted">Learn a pattern, then find it yourself.</p></div>
     ${n >= MIX_FROM ? '<button data-go="mix">Mix them up</button>' : ''}</div>
     <section class="panel next"><div id="peek" aria-hidden="true"></div><div><h2>${esc(m.name)}</h2><p>${esc(m.idea)}</p>${phone ? '' : go}</div>${phone ? go : ''}</section>

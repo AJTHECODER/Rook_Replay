@@ -2279,7 +2279,7 @@ async function putRepertoire(request, env, user) {
   let had = null; try { had = old ? JSON.parse(old.data) : null; } catch (e) {}
   const over = side => lines(data, side) > Math.max(FREE_REPERTOIRE_LINES, lines(had, side));
   if ((over('white') || over('black')) && !(await planOf(env, user)).pro)
-    return json({ error: `Free accounts can save ${FREE_REPERTOIRE_LINES} lines for each colour. Get Pro for unlimited lines.`, limit: true, kind: 'repertoire' }, 402);
+    return json({ error: `Free accounts can save ${FREE_REPERTOIRE_LINES} lines for each colour. With Pro you can save as many as you like.`, limit: true, kind: 'repertoire' }, 402);
   const updated = Math.max(now(), old ? old.updated_at + 1 : 0);
   const r = await env.DB.prepare('INSERT INTO repertoire (user_id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at WHERE ?4 IS NULL OR updated_at = ?4')
     .bind(user.id, JSON.stringify(data), updated, Number.isInteger(base) ? base : null).run();

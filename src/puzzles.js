@@ -4,7 +4,7 @@ import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare, squareFile, squareRank, opposite } from 'chessops/util';
 import { pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
-import { useQuota, limitHtml, proLockHtml } from './plan.js';
+import { useQuota, limitHtml, proLockHtml, resetTime } from './plan.js';
 import { CARDS_A_DAY, cardQuestion, comesBack, inDays } from './mistake-cards.js';
 import { setupReminder } from './remind.js';
 import { addWaiting, ask, dropWaiting, oneTab, rememberMe, rememberedMe, waiting, withAge } from './waiting.js';
@@ -216,7 +216,7 @@ function noPuzzle() {
 }
 function showLimit(html, signup) {
   P = null; render();
-  setStatus('neutral', signup ? 'You need a free account for this.' : 'Daily limit reached.');
+  setStatus('neutral', signup ? 'You need a free account for this.' : `Daily limit reached. It resets at ${resetTime()}.`);
   $('limit-box').innerHTML = html;
   $('b-next').hidden = true;
   const b = $('limit-box').getBoundingClientRect(); if (b.top < 60 || b.bottom > innerHeight) $('limit-box').scrollIntoView({ block: 'center' }); // on a phone the button is far from it
@@ -404,11 +404,11 @@ let mkLocked = false; // Free plan: your mistakes as puzzles is a Pro feature
 let mkFailed = false; // the server gave no answer
 let mkMore = false; // today's cards are done, and there are others for a player who wants them
 async function mistakeNext() {
-  if (guest) { showLimit(limitHtml('mistakes', { signup: true }), true); return; }
+  if (guest) { showLimit(proLockHtml('Seeing your mistakes again as puzzles', 'New accounts get Pro free for 7 days, and every account saves the mistakes from your games.', true), true); return; }
   const n = ++asked;
   if (!mkQueue.length) await loadMistakes(mkMore);
   if (n !== asked) return;
-  if (mkLocked) { showLimit(proLockHtml('Your mistakes as puzzles', 'The mistakes you made in your games come back as puzzles after a day, a week and a month, until you get them right. Your mistakes are still being saved, so they’ll be waiting for you.')); setStatus('neutral', 'A Pro feature.'); return; }
+  if (mkLocked) { showLimit(proLockHtml('Seeing your mistakes again as puzzles', 'The mistakes you made in your games come back as puzzles after a day, a week and a month, until you get them right. Your mistakes are still being saved, so they’ll be waiting for you.')); setStatus('neutral', 'Part of Pro.'); return; }
   const it = mkQueue.shift();
   if (!it && mkFailed) { P = null; render(); setStatus('bad', 'Your mistakes could not be loaded. Check your internet and try again.'); $('b-next').hidden = false; $('b-next').textContent = 'Try again'; return; }
   mkMore = !it && !!(mkCounts && mkCounts.due);
