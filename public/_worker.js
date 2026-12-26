@@ -7676,16 +7676,22 @@ async function countTry(env, keys, t, ms) {
   return keys.map((k) => (results.find((r) => r.k === k) || { n: 0 }).n);
 }
 var uncount = (env, keys, t) => env.DB.prepare("DELETE FROM recover_log WHERE rowid IN (SELECT MAX(rowid) FROM recover_log WHERE t = ? AND k IN (SELECT value FROM json_each(?)) GROUP BY k)").bind(t, JSON.stringify(keys)).run();
+var SIGNUPS_AN_HOUR = 10;
+var SIGNUPS_A_DAY = 72;
+var SIGNUPS_A_DAY_ALL = 300;
 async function openAccount(env, request, body, username, { hash, salt }, googleId = null) {
   const t = now();
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS signup_log (ip_hash TEXT NOT NULL, t INTEGER NOT NULL)").run();
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   const ipHash = (await sha256("signup:" + ip)).slice(0, 32);
-  const took = await env.DB.prepare("INSERT INTO signup_log (ip_hash, t) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM signup_log WHERE ip_hash = ?1 AND t > ?3) < 3").bind(ipHash, t, t - 3600 * 1e3).run();
+  const took = await env.DB.prepare("INSERT INTO signup_log (ip_hash, t) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM signup_log WHERE ip_hash = ?1 AND t > ?3) < ?4 AND (SELECT COUNT(*) FROM signup_log WHERE ip_hash = ?1 AND t > ?5) < ?6").bind(ipHash, t, t - 3600 * 1e3, SIGNUPS_AN_HOUR, t - 86400 * 1e3, SIGNUPS_A_DAY).run();
   const giveBack = () => env.DB.prepare("DELETE FROM signup_log WHERE rowid = ?").bind(took.meta.last_row_id).run();
-  if (!took.meta.changes) return err("Too many new accounts from your network. Please try again in an hour.", 429);
+  if (!took.meta.changes) {
+    const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM signup_log WHERE ip_hash = ? AND t > ?").bind(ipHash, t - 86400 * 1e3).first();
+    return err(n >= SIGNUPS_A_DAY ? "Lots of people are signing up today. Please try again tomorrow." : "Too many new accounts from your network. Please try again in an hour.", 429);
+  }
   const day = await env.DB.prepare("SELECT COUNT(*) AS n FROM signup_log WHERE t > ?").bind(t - 86400 * 1e3).first();
-  if (day && day.n > 300) {
+  if (day && day.n > SIGNUPS_A_DAY_ALL) {
     await giveBack();
     return err("Lots of people are signing up today. Please try again tomorrow.", 429);
   }
