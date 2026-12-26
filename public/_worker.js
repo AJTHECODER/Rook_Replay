@@ -2755,11 +2755,11 @@ var CONTACT = {
   refund: ["Your refund request has arrived.", "A person will read it. If you left out your username or the date you paid, please send them in another message. The Refunds page, linked below, says how refunds work."],
   other: ["Thank you for your message!", "It has arrived, and a person will read it."]
 };
-function contactReply(topic2, username, email) {
+function contactReply(topic2, username, email, ticket) {
   const [title, text2] = CONTACT[topic2];
   const here = `at the top of CheckBlitz when you\u2019re logged in as ${username}`;
   const back = username && email ? `If we have news for you, it will come to ${email} or show ${here}.` : username ? `If we have news for you, it will show ${here}.` : email ? `If we write back, it will be to ${email}.` : "You weren\u2019t logged in and didn\u2019t leave an email address, so we can\u2019t write back. If you\u2019d like an answer, log in or add your email address and send it again.";
-  return { title, lines: [text2, back, SHOWN] };
+  return { title, ticket, lines: [text2, back, SHOWN] };
 }
 
 // ../src/ladder-data.js
@@ -13547,6 +13547,10 @@ async function contactPage(res, env) {
   if (on) for (const h of ["Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy"]) r.headers.delete(h);
   return r;
 }
+async function ticketOf(m) {
+  const bytes2 = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`ticket:${m.id}:${m.t}:${m.ip_hash}`)));
+  return "CB-" + [...bytes2.slice(0, 6)].map((x) => "23456789BCDFGHJKMNPQRSTVWXZ"[x % 27]).join("");
+}
 async function contactSend(request, env) {
   const b = await readJson(request);
   if (b.website) return json({ ok: true, reply: contactReply("other", null, String(b.email || "").slice(0, 120)) });
@@ -13559,15 +13563,16 @@ async function contactSend(request, env) {
   const ipHash = (await sha256("contact:" + networkOf(request))).slice(0, 32), t = now();
   const topic2 = ["help", "payment", "refund", "bug", "idea", "other"].includes(b.topic) ? b.topic : "other";
   const u = await currentUser(request, env).catch(() => null);
-  const sent = () => json({ ok: true, reply: contactReply(topic2, u && u.username, replyTo) });
-  const same = "SELECT 1 FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ?", sameIs = [ipHash, t - 864e5, topic2, message, replyTo || null];
-  if (await env.DB.prepare(same).bind(...sameIs).first()) return sent();
+  const sent = async (m) => json({ ok: true, reply: contactReply(topic2, u && u.username, replyTo, await ticketOf(m)) });
+  const same = "SELECT id, t, ip_hash FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ?", sameIs = [ipHash, t - 864e5, topic2, message, replyTo || null];
+  const here = await env.DB.prepare(same).bind(...sameIs).first();
+  if (here) return sent(here);
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM contact_messages WHERE ip_hash = ? AND t > ?").bind(ipHash, t - 864e5).first();
   if (n.n >= 5) return err("You\u2019ve sent a lot of messages today. Please try again tomorrow.", 429);
   const spam = await turnstileProblem(request, env, b.turnstile, "contact");
   if (spam) return spam;
   await env.DB.prepare(`INSERT INTO contact_messages (t, user_id, name, reply_to, topic, message, ip_hash) SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (${same})`).bind(t, u ? u.id : null, String(b.name || "").trim().slice(0, 80) || null, replyTo || null, topic2, message, ipHash, ...sameIs).run();
-  return sent();
+  return sent(await env.DB.prepare(same).bind(...sameIs).first());
 }
 function thanksFor(m) {
   const said = Array.from(m.message.replace(/\s+/g, " ").trim());
@@ -13578,9 +13583,9 @@ function thanksFor(m) {
 }
 async function adminMessages(env) {
   await env.DB.prepare(CONTACT_TABLE).run();
-  const { results } = await env.DB.prepare(`SELECT m.id, m.t, m.name, m.reply_to, m.topic, m.message, m.done, u.username FROM contact_messages m LEFT JOIN users u ON u.id = m.user_id
+  const { results } = await env.DB.prepare(`SELECT m.id, m.t, m.ip_hash, m.name, m.reply_to, m.topic, m.message, m.done, u.username FROM contact_messages m LEFT JOIN users u ON u.id = m.user_id
     ORDER BY m.done > 0, m.t DESC LIMIT 100`).all();
-  return json({ messages: results.map((m) => ({ ...m, thanks: thanksFor(m) })), open: results.filter((m) => !m.done).length });
+  return json({ messages: await Promise.all(results.map(async ({ ip_hash, ...m }) => ({ ...m, ticket: await ticketOf({ ...m, ip_hash }), thanks: thanksFor(m) }))), open: results.filter((m) => !m.done).length });
 }
 async function adminMessageAction(request, env) {
   await env.DB.prepare(CONTACT_TABLE).run();

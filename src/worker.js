@@ -5555,6 +5555,12 @@ async function contactPage(res, env) {
   if (on) for (const h of ['Cross-Origin-Opener-Policy', 'Cross-Origin-Embedder-Policy']) r.headers.delete(h);
   return r;
 }
+// The number of a message, for the person who sent it and for /admin. It is worked out from what is saved with the message, so
+// it isn't stored, and it says nothing about how many messages there are. It opens nothing: it's only for talking about a message.
+async function ticketOf(m) {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`ticket:${m.id}:${m.t}:${m.ip_hash}`)));
+  return 'CB-' + [...bytes.slice(0, 6)].map(x => '23456789BCDFGHJKMNPQRSTVWXZ'[x % 27]).join(''); // no letters that look like digits, and no vowels, so no words
+}
 async function contactSend(request, env) {
   const b = await readJson(request);
   if (b.website) return json({ ok: true, reply: contactReply('other', null, String(b.email || '').slice(0, 120)) }); // honeypot: bots fill in the hidden field
@@ -5567,17 +5573,18 @@ async function contactSend(request, env) {
   const ipHash = (await sha256('contact:' + networkOf(request))).slice(0, 32), t = now();
   const topic = ['help', 'payment', 'refund', 'bug', 'idea', 'other'].includes(b.topic) ? b.topic : 'other';
   const u = await currentUser(request, env).catch(() => null);
-  const sent = () => json({ ok: true, reply: contactReply(topic, u && u.username, replyTo) });
+  const sent = async m => json({ ok: true, reply: contactReply(topic, u && u.username, replyTo, await ticketOf(m)) });
   // The same message again is a re-send after a lost answer (its Turnstile token is used up by then): it's already here.
-  const same = 'SELECT 1 FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ?', sameIs = [ipHash, t - 86400000, topic, message, replyTo || null];
-  if (await env.DB.prepare(same).bind(...sameIs).first()) return sent();
+  const same = 'SELECT id, t, ip_hash FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ?', sameIs = [ipHash, t - 86400000, topic, message, replyTo || null];
+  const here = await env.DB.prepare(same).bind(...sameIs).first();
+  if (here) return sent(here);
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM contact_messages WHERE ip_hash = ? AND t > ?').bind(ipHash, t - 86400000).first();
   if (n.n >= 5) return err('You’ve sent a lot of messages today. Please try again tomorrow.', 429);
   const spam = await turnstileProblem(request, env, b.turnstile, 'contact');
   if (spam) return spam;
   await env.DB.prepare(`INSERT INTO contact_messages (t, user_id, name, reply_to, topic, message, ip_hash) SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (${same})`)
     .bind(t, u ? u.id : null, String(b.name || '').trim().slice(0, 80) || null, replyTo || null, topic, message, ipHash, ...sameIs).run();
-  return sent();
+  return sent(await env.DB.prepare(same).bind(...sameIs).first());
 }
 // The "done" column: 0 = open, 1 = closed without a thank-you, 2 = fixed, and the player was thanked on the site.
 // The thank-you for a fixed message. It repeats the start of what they wrote, so they know which message it is about.
@@ -5590,9 +5597,9 @@ function thanksFor(m) {
 }
 async function adminMessages(env) {
   await env.DB.prepare(CONTACT_TABLE).run();
-  const { results } = await env.DB.prepare(`SELECT m.id, m.t, m.name, m.reply_to, m.topic, m.message, m.done, u.username FROM contact_messages m LEFT JOIN users u ON u.id = m.user_id
+  const { results } = await env.DB.prepare(`SELECT m.id, m.t, m.ip_hash, m.name, m.reply_to, m.topic, m.message, m.done, u.username FROM contact_messages m LEFT JOIN users u ON u.id = m.user_id
     ORDER BY m.done > 0, m.t DESC LIMIT 100`).all();
-  return json({ messages: results.map(m => ({ ...m, thanks: thanksFor(m) })), open: results.filter(m => !m.done).length });
+  return json({ messages: await Promise.all(results.map(async ({ ip_hash, ...m }) => ({ ...m, ticket: await ticketOf({ ...m, ip_hash }), thanks: thanksFor(m) }))), open: results.filter(m => !m.done).length });
 }
 async function adminMessageAction(request, env) {
   await env.DB.prepare(CONTACT_TABLE).run();
