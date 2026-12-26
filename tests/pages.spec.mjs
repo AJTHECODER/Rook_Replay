@@ -92,3 +92,24 @@ test('small things that were wrong: Pro labels can be read, one name for Puzzle 
   const gap = await page.evaluate(() => document.querySelector('.hero .board').getBoundingClientRect().top - document.querySelector('.top .btn').getBoundingClientRect().bottom);
   expect(gap).toBeGreaterThanOrEqual(16);
 });
+
+// Payments are off in the tests, so the plan the page asks for is changed to show the box where people pay.
+test('the refund policy is shown next to the pay buttons', async ({ page }) => {
+  await newAccount(page, { free: true });
+  await page.route('**/api/plan', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), payments: { month: 9900, year: 79900 } } });
+  });
+  await page.setViewportSize({ width: 360, height: 700 });
+  await page.goto('/pro');
+  const box = page.locator('#buy-card');
+  await expect(box.getByRole('button', { name: '1 month · ₹99' })).toBeVisible();
+  await expect(box).toContainText('Money back within 7 days of paying, for any reason.');
+  const policy = box.getByRole('region', { name: 'Refunds and cancellation' });
+  await expect(policy).toContainText('within 7 days of paying');
+  await expect(policy.getByRole('link', { name: 'Read the full refunds and cancellation policy' })).toHaveAttribute('href', '/refunds');
+  expect(await policy.evaluate(el => Math.min(...[...el.querySelectorAll('li, p')].map(x => parseFloat(getComputedStyle(x).fontSize))))).toBeGreaterThanOrEqual(16); // not in tiny print
+  // The page that the link opens states the same rule.
+  await page.goto('/refunds');
+  await expect(page.locator('main')).toContainText('within 7 days of paying');
+});

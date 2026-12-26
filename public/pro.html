@@ -28,6 +28,9 @@ th.pro, td.pro { background:var(--warn-bg); } th.pro { color:var(--gold); }
 form { display:flex; gap:8px; flex-wrap:wrap; }
 input { flex:1; min-width:180px; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:9px 10px; font-size:15px; text-transform:uppercase; }
 button { background:var(--go); color:var(--on-go); border:0; border-radius:6px; padding:9px 16px; font-weight:700; font-size:15px; cursor:pointer; }
+.buy-row { display:flex; gap:10px; flex-wrap:wrap; }
+.policy { margin-top:16px; padding-top:14px; border-top:1px solid var(--line); font-size:16px; line-height:1.5; }
+.policy h3 { font-size:19px; margin:0 0 8px; } .policy ul { margin:0 0 12px; padding-left:20px; } .policy li { margin:7px 0; } .policy p { margin:0; }
 .msg { margin-top:8px; font-size:14px; } .ok { color:var(--accent); } .bad { color:var(--bad); }
 .muted { color:var(--muted); } .small { font-size:13px; } a { color:var(--accent); }
 @media (max-width:640px) { .used { grid-template-columns:repeat(2, 1fr); } table { font-size:13px; } }
@@ -832,7 +835,18 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
     <h2>Get ⭐ Pro</h2>
     <div class="buy-row"><button id="buy-month"></button><button id="buy-year"></button></div>
     <div class="msg" id="buy-msg"></div>
-    <p class="muted small" style="margin:10px 0 0">Pay with UPI, card or net banking. Pro is a one-off payment for the time you choose; it does not renew by itself.</p>
+    <p style="margin:10px 0 0"><b>Money back within 7 days of paying, for any reason.</b></p>
+    <p style="margin:6px 0 0">Pay with UPI, card or net banking.</p>
+    <section class="policy" aria-labelledby="policy-title">
+      <h3 id="policy-title">Refunds and cancellation</h3>
+      <ul>
+        <li><b>7 days, any reason:</b> if you're not happy with Pro, ask for a refund within 7 days of paying and you'll get your money back in full.</li>
+        <li><b>Charged twice, or didn't get Pro?</b> Tell us at any time and we'll fix it or refund the extra payment.</li>
+        <li><b>Nothing to cancel:</b> Pro is a one-time payment for the time you choose. It does not renew by itself.</li>
+        <li><b>How to ask:</b> use the <a href="/contact?topic=refund">contact page</a> and choose "Refund". When a refund is approved, Pro is removed from your account for that payment, and the money is sent within 5–7 working days.</li>
+      </ul>
+      <p><a href="/refunds"><b>Read the full refunds and cancellation policy</b></a></p>
+    </section>
   </div>
 
   <div class="card" id="redeem-card">
