@@ -376,6 +376,8 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 #cb-nav .nv-caret { font-size:10px; opacity:.7; }
 #cb-nav .nv-dd { display:none; position:absolute; top:calc(100% + 4px); left:0; min-width:260px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.25); }
 #cb-nav .nv-grp.open > .nv-dd { display:block; }
+#cb-notice.trial { flex-wrap:wrap; } #cb-notice.trial > div { flex:1 1 280px; }
+body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next to "You've used today's puzzles" (src/plan.js) */
 #nv-out { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:0 14px; padding:2px 14px; background:var(--panel2); color:var(--text); font:600 14px/1.5 var(--body); } #nv-out a, #nv-out button { display:inline-flex; align-items:center; min-height:40px; padding:0 4px; border:0; background:none; font:inherit; color:var(--accent); } #nv-out button { color:var(--muted); }
 #cb-nav .nv-dd a, #cb-nav .nv-dd button { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; padding:8px 10px; }
 #cb-nav .nv-dd a:hover, #cb-nav .nv-dd button:hover { background:var(--panel2); }
@@ -643,31 +645,35 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
   // A short message for this player, such as "the problem you wrote about is fixed". It is shown once: it counts as
   // seen when they close it, or after 10 seconds on screen.
   function showNotice(n) {
+    var trial = /^trial-/.test(n.kind); // the free week of Pro (src/trial-notices.js)
+    if (trial && /^\/(board$|play\/|duel\/)/.test(path)) return; // not on top of a game: it comes on another page
     var rc = document.getElementById('rc-banner'); if (rc) rc.remove(); // one bar at a time; that one comes back on the next page
-    var el = document.createElement('div'); el.id = 'cb-notice'; el.setAttribute('role', 'status');
+    var el = document.createElement('div'); el.id = 'cb-notice'; el.className = trial ? 'trial' : ''; el.setAttribute('role', 'status');
     el.setAttribute('style', 'background:var(--good-bg);border-bottom:1px solid var(--good-line);color:var(--good-ink);padding:8px 14px;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;gap:12px;align-items:center;justify-content:center');
     var tx = document.createElement('div'), t = document.createElement('b'), b = document.createElement('div');
     tx.setAttribute('style', 'min-width:0;max-width:720px;overflow-wrap:anywhere');
-    t.textContent = (n.kind === 'fixed' ? '🎉 ' : n.kind === 'league' ? '🏆 ' : n.kind === 'letter' ? '✉ ' : '') + n.title;
+    t.textContent = (n.kind === 'fixed' ? '🎉 ' : n.kind === 'league' ? '🏆 ' : n.kind === 'letter' ? '✉ ' : trial ? '⭐ ' : '') + n.title;
     b.textContent = n.body || ''; b.setAttribute('style', 'font-size:13px;opacity:.85;white-space:pre-line');
     tx.appendChild(t); tx.appendChild(b);
     var x = document.createElement('button'); x.type = 'button'; x.textContent = 'OK'; x.setAttribute('aria-label', 'Close this message');
     x.setAttribute('style', 'flex:none;font:inherit;background:none;color:inherit;border:1px solid var(--good-line);border-radius:8px;padding:5px 14px;cursor:pointer');
     el.appendChild(tx);
-    if (n.kind === 'letter') {
-      var go = document.createElement('a'); go.href = '/report'; go.textContent = 'Read it'; go.onclick = function () { seen(); };
+    var links = { letter: [['Read it', '/report']], 'trial-start': [['Play a game', '/board'], ['Solve puzzles', '/puzzles']], 'trial-over': [['See what Pro gives', '/pro']] }[n.kind] || [];
+    links.forEach(function (l) {
+      if (l[1] === path) return;
+      var go = document.createElement('a'); go.href = l[1]; go.textContent = l[0]; go.onclick = function () { seen(); };
       go.setAttribute('style', 'flex:none;font-weight:700;background:var(--go);color:var(--on-go);border-radius:8px;padding:6px 14px;text-decoration:none');
       el.appendChild(go);
-    }
+    });
     el.appendChild(x); nav.insertAdjacentElement('afterend', el);
     var told = false;
     function seen() {
       if (told) return; told = true;
       fetch('/api/notices/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', keepalive: true, body: JSON.stringify({ id: n.id }) }).catch(function () {});
     }
-    if (n.kind === 'letter' && path === '/report') { seen(); el.remove(); return; } // they are reading it
+    if ((n.kind === 'letter' && path === '/report') || (n.kind === 'trial-over' && path === '/pro')) { seen(); el.remove(); return; } // they are reading it
     x.onclick = function () { seen(); el.remove(); };
-    setTimeout(function () { if (document.visibilityState === 'visible') seen(); }, 10000);
+    setTimeout(function () { if (document.visibilityState === 'visible' && el.offsetHeight) seen(); }, 10000);
   }
   window.cbNavReady = function (me) { setup(me); };
   // Nobody is logged in. A login ends after 30 days: the player who was in here should know why their things are gone.
