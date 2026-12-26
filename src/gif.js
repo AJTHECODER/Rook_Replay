@@ -52,7 +52,7 @@ function readReviewed() {
       const last = i ? parseUci(d.last[i - 1]) : null;
       frames.push({ pos: { board: st.value.board }, last, label: i ? d.labels[i - 1] : '', cls: i ? d.cls[i - 1] : null, ev: d.evals ? d.evals[i] : null });
     }
-    return { frames, white: d.white || 'White', black: d.black || 'Black', result: d.result || '', event: '', year: new Date(d.t).getFullYear() + '', flip: !!d.flip, sans: d.sans || [], reviewed: true };
+    return { frames, white: d.white || 'White', black: d.black || 'Black', result: d.result || '', event: '', year: new Date(d.t).getFullYear() + '', flip: !!d.flip, sans: d.sans || [], title: d.name || '', reviewed: true };
   } catch (e) { return null; }
 }
 // One of your saved games without a review: just the moves, ready straight away (no daily review used).
@@ -77,11 +77,12 @@ async function loadPlain(id) {
   const names = ex.names ? [ex.names.white, ex.names.black] : g.player_color === 'black' ? [bot, g.username] : [g.username, bot];
   const winner = g.result === 'draw' ? null : g.result === 'win' ? g.player_color : g.player_color === 'white' ? 'black' : 'white';
   return { frames, white: names[0], black: names[1], result: winner ? (winner === 'white' ? '1-0' : '0-1') : '½-½', event: '', year: new Date(g.created_at).getFullYear() + '',
-    flip: g.player_color === 'black' && !ex.names, reviewed: false, plain: true };
+    flip: g.player_color === 'black' && !ex.names, title: g.name || '', reviewed: false, plain: true };
 }
 // Shown until there is a game: Morphy's Opera game (Paris, 1858).
 const EXAMPLE = '[White "Paul Morphy"]\n[Black "Duke & Count"]\n[Date "1858"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0';
 const useReviewed = () => reviewed && !$('use-pgn').checked;
+const about = G => `${G.title ? G.title + ' · ' : ''}${G.white} vs ${G.black}`;
 const currentGame = () => useReviewed() ? reviewed : readGame($('pgn').value);
 
 // ---------------------------------------------------------------- the choices on the page
@@ -91,7 +92,7 @@ function options(G) {
   const at = /^(\d+)(\.|…)/.exec((G.frames[1] || {}).label || ''), before = at ? (at[1] - 1) * 2 + (at[2] === '…' ? 1 : 0) : 0;
   return {
     shape: document.querySelector('input[name=shape]:checked').value, night: $('night').value === 'night',
-    flip: $('flip').checked, names: $('names').checked, coords: $('coords').checked, last: $('last').checked, smooth: $('smooth').checked,
+    flip: $('flip').checked, names: $('names').checked, title: (G.title && $('game-name').checked && G.title) || undefined, coords: $('coords').checked, last: $('last').checked, smooth: $('smooth').checked,
     labels: G.reviewed ? $('labels').value : 'off', evalbar: !!G.reviewed && $('evalbar').checked, speed: +$('speed').value,
     // "From move 10" starts just before White's 10th move; "to move 20" ends after Black's 20th.
     from: Math.min(end, Math.max(0, (from - 1) * 2 - before)), to: to > 0 ? Math.max(0, Math.min(end, to * 2 - before)) : end,
@@ -136,14 +137,14 @@ async function refresh() {
   if (o.from >= o.to) { say('Those move numbers leave nothing to show.', true); return; }
   if ($('msg').classList.contains('bad')) say('');
   let art;
-  try { art = await loadArt(G.white + G.black); } catch (e) { say('The pieces could not be loaded. Check your connection and reload the page.', true); return; }
+  try { art = await loadArt(G.white + G.black + (G.title || '')); } catch (e) { say('The pieces could not be loaded. Check your connection and reload the page.', true); return; }
   if (turn !== show.turn) return;
   const old = show.film, film = makeFilm(G, o, art);
   if (!old || old.G.white !== G.white || old.frames[0].pos !== film.frames[0].pos && old.G !== G) show.at = 0;
   else { const i = old.frames.findIndex(f => f.stop > show.at), same = film.frames.find(f => f.pos === old.frames[i]?.pos); show.at = same ? same.start + same.slide + same.settle : 0; }
   show.film = film; show.example = !!mine.error;
   $('example').hidden = !show.example;
-  stage.setAttribute('aria-label', `Preview: ${G.white} against ${G.black}`);
+  stage.setAttribute('aria-label', `Preview: ${o.title ? o.title + ', ' : ''}${G.white} against ${G.black}`);
   $('film-card').classList.toggle('post', o.shape === 'post');
   backToPreview(); sizeStage(); drawStage();
 }
@@ -169,7 +170,9 @@ const checkLeft = async () => showLeft(await useQuota('gif', 'look', true));
 
 // ---------------------------------------------------------------- making the file
 let busy = false, stop = false, lastUrl = null;
-const fileName = (G, ext) => (`${G.white}-vs-${G.black}${G.year ? '-' + G.year : ''}`).replace(/[^A-Za-z0-9 _.-]+/g, '').replace(/\s+/g, '-').slice(0, 60) + '.' + ext;
+// The game's own name when it is on the picture, else the two players. Letters of every language stay.
+const clean = t => [...String(t).replace(/[^\p{L}\p{M}\p{N} _.-]+/gu, '').trim().replace(/\s+/g, '-').replace(/^[.-]+/, '')].slice(0, 55).join('');
+const fileName = (G, title, ext) => (clean(title || '') || clean(`${G.white}-vs-${G.black}`)) + (G.year ? '-' + G.year : '') + '.' + ext;
 async function make(kind) {
   if (busy) return;
   const G = currentGame();
@@ -185,7 +188,7 @@ async function make(kind) {
   const work = { progress: p => { $('bar-i').style.width = Math.round(100 * p) + '%'; }, stopped: () => stop };
   let blob = null, note = '';
   try {
-    const film = makeFilm(G, o, await loadArt(G.white + G.black), { endHold: kind === 'gif' ? 3000 : 1500 });
+    const film = makeFilm(G, o, await loadArt(G.white + G.black + (G.title || '')), { endHold: kind === 'gif' ? 3000 : 1500 });
     if (kind === 'gif') blob = await filmToGif(film, +$('size').value, work);
     else {
       const uhd = $('video-size').value === '4k', video = await filmToVideo(film, { ...work, uhd });
@@ -194,7 +197,7 @@ async function make(kind) {
     // Counted before it is handed over: another tab may have made today's last one meanwhile.
     const got = blob && await useQuota('gif', ref);
     if (got) showLeft(got);
-    if (got && !got.ok) { say(''); $('limit-box').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } else if (blob) { finished(blob, kind, G, film); say(G.bad ? `Stopped at “${G.bad}”: I couldn’t read that move.` : note, !!G.bad); } else say('');
+    if (got && !got.ok) { say(''); $('limit-box').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } else if (blob) { finished(blob, kind, G, film, o.title); say(G.bad ? `Stopped at “${G.bad}”: I couldn’t read that move.` : note, !!G.bad); } else say('');
   } catch (e) {
     console.warn(e);
     say(kind === 'gif' ? 'Something went wrong while making the GIF. A smaller size may work.' : 'This browser could not make the video. Try Chrome or Safari, or make a GIF instead.', true);
@@ -202,11 +205,11 @@ async function make(kind) {
   $('bar').hidden = $('stop').hidden = true;
   busy = false; $('make').disabled = false; $('make-video').disabled = !videoWorks;
 }
-function finished(blob, kind, G, film) {
+function finished(blob, kind, G, film, title) {
   countUse('gif');
   if (lastUrl) URL.revokeObjectURL(lastUrl);
   lastUrl = URL.createObjectURL(blob);
-  const gif = kind === 'gif', name = fileName(G, gif ? 'gif' : 'mp4'), what = gif ? 'GIF' : 'video';
+  const gif = kind === 'gif', name = fileName(G, title, gif ? 'gif' : 'mp4'), what = gif ? 'GIF' : 'video';
   $('made').innerHTML = gif ? `<img id="gif-img" src="${lastUrl}" alt="Animated chess game">` : `<video id="video" src="${lastUrl}" controls autoplay muted loop playsinline></video>`;
   $('dl').href = lastUrl; $('dl').download = name; $('dl').textContent = `⬇ Download ${what}`;
   $('facts').textContent = `${clock(film.duration)} long · ${(blob.size / 1048576).toFixed(1)} MB`;
@@ -221,6 +224,7 @@ function describe() {
   const useRv = useReviewed(), full = !!(useRv && reviewed.reviewed);
   $('rv-box').hidden = !reviewed; $('pgn-box').hidden = !!useRv;
   for (const id of ['labels', 'evalbar']) $(id).disabled = !full;
+  $('game-name-row').hidden = !(useRv && reviewed.title);
   $('rv-need').hidden = full;
   if (useRv) { $('info').textContent = ''; return; }
   const G = readGame($('pgn').value);
@@ -245,7 +249,7 @@ async function loadMyGames() {
     try {
       reviewed = await loadPlain(b.dataset.plain);
       $('use-pgn').checked = false; $('flip').checked = reviewed.flip;
-      $('rv-title').textContent = `${reviewed.white} vs ${reviewed.black} · ${reviewed.result} · ${Math.ceil((reviewed.frames.length - 1) / 2)} moves`;
+      $('rv-title').textContent = `${about(reviewed)} · ${reviewed.result} · ${Math.ceil((reviewed.frames.length - 1) / 2)} moves`;
       $('rv-sub').textContent = 'Without review: no move labels or evaluation bar';
       await refresh(); $('film-card').scrollIntoView({ behavior: 'smooth' });
     } catch (e) { $('msg').className = 'msg bad'; $('msg').textContent = e.message || 'Could not open that game.'; }
@@ -273,7 +277,7 @@ async function boot() {
   if (q.get('from') === 'review') {
     reviewed = readReviewed();
     if (reviewed) {
-      $('rv-title').textContent = `${reviewed.white} vs ${reviewed.black}${reviewed.result ? ' · ' + reviewed.result : ''} · ${Math.ceil((reviewed.frames.length - 1) / 2)} moves`;
+      $('rv-title').textContent = `${about(reviewed)}${reviewed.result ? ' · ' + reviewed.result : ''} · ${Math.ceil((reviewed.frames.length - 1) / 2)} moves`;
       $('flip').checked = reviewed.flip;
       const n = c => reviewed.frames.filter(f => f.cls === c).length;
       const bits = [['brilliant', '!!'], ['great', '!'], ['book', '📖']].filter(([c]) => n(c)).map(([c, sym]) => `${n(c)} ${CLASSES[c].label.toLowerCase()}`);

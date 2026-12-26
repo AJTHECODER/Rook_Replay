@@ -28,7 +28,7 @@ async function standIn(page, sub) {
 const google = page => page.getByRole('button', { name: /^Google:/ });
 
 test('a new player: Google, a username, and later the same button logs them in', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'the site allows 3 sign-ups an hour from one network');
+  test.skip(browserName !== 'chromium', 'the site allows 10 sign-ups an hour from one network');
   const sub = newGoogle(), name = 'g' + Date.now().toString(36);
   await standIn(page, sub);
   await page.goto('/login?next=/settings');
