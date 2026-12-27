@@ -35,7 +35,12 @@ let todo = [], loaded = false, base = 0, sending = false, saveTimer = null;
 const lineKey = l => l.moves.join(' ');
 function apply(c) {
   if (c.add) { const [color, line] = c.add; if (!R[color].some(l => lineKey(l) === lineKey(line))) R[color].push(line); }
-  if (c.del) { const [color, moves] = c.del; R[color] = R[color].filter(l => lineKey(l) !== moves); }
+  if (c.del) {
+    const [color, moves] = c.del; R[color] = R[color].filter(l => lineKey(l) !== moves);
+    // Its cards go too, unless another line has the same position: another move there would be taken for learned.
+    const left = answersIn(R, color);
+    for (const k of Object.keys(R.cards)) if (k.startsWith(color + ':') && !left.has(k)) delete R.cards[k];
+  }
   if (c.card) R.cards[c.card[0]] = c.card[1];
 }
 const keep = () => { try { localStorage.setItem(LOCAL, JSON.stringify({ ...R, todo })); } catch (e) {} };

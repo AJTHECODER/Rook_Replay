@@ -1199,7 +1199,7 @@ async function rateMove(before, after, move, b, a, ply = state.moves.length) {
   const judge = unreal => {
     const { sac, target } = sacrificeIn(rules, before, after, uci, a.pv, unreal);
     return { target, cls: classify({
-      forced: onlyMove(before), book, chance, isBest: b.best === uci || a.end === before.turn, wBest: b.w, wAfter: w, wSecond: b.w2, sacrifice: sac >= 2,
+      forced: onlyMove(before), book, chance, isBest: b.best === uci || a.end === before.turn, wBest: b.w, wAfter: w, wSecond: b.w2, sacrifice: sac >= 2, allowsMate: walksIntoMate(b, a),
       forcesMate: !!(a.sc && a.sc.type === 'mate' && a.sc.value < 0) || a.end === before.turn,
       allowBrilliant: !NO_SACRIFICE_RULES.includes(rules), sets: problemSet(rules, before, after, uci, a),
     }).cls };
@@ -1806,6 +1806,9 @@ function startGame(variant, id, color, opts = {}) {
     bf: opts.bf ? { level: opts.bf, peeks: BF_LEVELS[opts.bf].peeks, recorded: false } : null,
   });
   gameNo++; coachPending = null; $('coach').hidden = true;
+  // A message about the game before would lie over the new board, and a tap on it could open its link. News comes back later.
+  if (newsShown && !$('flash').hidden) { news.unshift(newsShown); keepNews(); nextNews(); }
+  $('flash').hidden = true;
   closeExplorerDialog();
   $('show-eval').checked = state.showEval;
   if (state.mode === 'human') { state.player = 'white'; state.flipped = false; state.opening = null; }
@@ -2248,7 +2251,7 @@ async function saveGameToServer() {
     if (state.find) { sending.delete(key); return; }
     failed(`You are logged out: <a href="/login?login=1&next=${encodeURIComponent(location.pathname + location.search)}">log in</a> and it will be saved.`); return;
   }
-  if (!me) { sending.delete(key); countUse('guest-game'); if (state.find) return; if (state.school) render(); flash('Nice game! <a href="/login?signup=1&next=/board">Make a free account</a> to save your next games and get a rating.', true, 10000); return; }
+  if (!me) { sending.delete(key); countUse('guest-game'); if (state.find) return; if (state.school) render(); flash('Nice game! <a href="/login?signup=1&next=/board">Make a free account</a> to save your next games and get a rating.', true, 10000); $('flash').classList.add('up'); return; }
   try {
     keepGame({ key, data: JSON.stringify(body), who: String(me.id) });
     const data = JSON.stringify(gameBody(key, JSON.stringify(body)));
@@ -2295,16 +2298,24 @@ async function sendKept() {
 // Good news about a game that is over (a badge, a quest, a stamp) and about older games. If the next game has begun by then,
 // it waits until that one is over too. Before the first move of a game that was started here, it has begun as well.
 const playing = () => !!derived && !derived.outcome && !review && !exploring() && (state.moves.length > 0 || gameNo > 0);
-const news = []; let newsTimer = null;
-function tell(wait, ...message) { setTimeout(() => { news.push(message); nextNews(); }, wait); }
+// It is kept for this tab, so that it isn't lost when the page is left before that.
+const NEWS = 'cb-board-news';
+let news = [], newsTimer = null, newsShown = null; // { at: not before, message: for flash() }
+const keepNews = () => { try { if (me && news.length) sessionStorage.setItem(NEWS, JSON.stringify({ who: me.id, news })); else sessionStorage.removeItem(NEWS); } catch (e) {} };
+function tell(wait, ...message) { news.push({ at: Date.now() + wait, message }); keepNews(); nextNews(); }
+function loadNews() {
+  let kept = null; try { kept = JSON.parse(sessionStorage.getItem(NEWS)); } catch (e) {}
+  if (kept && me && kept.who === me.id && !news.length) { news = kept.news; nextNews(); }
+}
 function nextNews() {
   clearTimeout(newsTimer);
-  if (news.length && !playing() && $('flash').hidden) flash(...news.shift());
+  const next = playing() || !$('flash').hidden ? -1 : news.findIndex(n => n.at <= Date.now());
+  if (next >= 0) { const [n] = news.splice(next, 1); keepNews(); flash(...n.message); newsShown = n; }
   if (news.length) newsTimer = setTimeout(nextNews, 500);
 }
 let flashTimer = null;
 function flash(msg, html = false, ms = 2800) {
-  const el = $('flash'); if (html) el.innerHTML = msg; else el.textContent = msg; el.hidden = false;
+  const el = $('flash'); newsShown = null; el.classList.remove('up'); if (html) el.innerHTML = msg; else el.textContent = msg; el.hidden = false;
   clearTimeout(flashTimer); flashTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
 
@@ -2312,6 +2323,7 @@ function flash(msg, html = false, ms = 2800) {
 let pgnChoices = [];
 const NO_DATE = '????.??.??', yearDate = y => (y ? NO_DATE.replace('????', y) : NO_DATE);
 const cleanComment = c => c.replace(/\[%[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+const hasSideLines = node => { for (let n = node; n.children.length; n = n.children[0]) if (n.children.length > 1) return true; return false; };
 // PGN text -> [{ variant, startFen, moves, notes, names, event, result, error? }]
 function gamesFromPgn(text) {
   const out = [];
@@ -2345,7 +2357,7 @@ function gamesFromPgn(text) {
     }
     if (!moves.length && !h.get('FEN')) { out.push({ names, event, error: bad ? `“${bad}” is not a legal move` : 'no moves found' }); continue; }
     const day = h.get('UTCDate') || h.get('Date');
-    out.push({ variant, startFen, moves, notes, intro: pre, names, event, date: /^[\d?]{4}\.[\d?]{2}\.[\d?]{2}$/.test(day || '') ? day : yearDate(parseInt(day, 10)), result, warning: bad ? `stopped at an illegal move (${bad})` : null });
+    out.push({ variant, startFen, moves, notes, intro: pre, names, event, date: /^[\d?]{4}\.[\d?]{2}\.[\d?]{2}$/.test(day || '') ? day : yearDate(parseInt(day, 10)), result, warning: bad ? `stopped at an illegal move (${bad})` : null, sideLines: hasSideLines(game.moves) });
   }
   return out;
 }
@@ -2429,7 +2441,7 @@ function loadPgnText(text) {
   const ok = list.filter(g => !g.error && g.moves.length + 0 >= 0 && (g.moves.length || g.startFen));
   if (!list.length) { msg.textContent = 'No games found. Paste a PGN (it starts with tags like [White "..."] or with moves like 1. e4 e5).'; return; }
   if (!ok.length) { msg.textContent = 'Could not open this PGN: ' + list[0].error + '. Paste moves like 1. e4 e5 2. Nf3, or a full PGN with tags.'; return; }
-  if (ok.length === 1) { openExplorer(ok[0]); if (ok[0].warning) flash('Note: the PGN ' + ok[0].warning + '.'); return; }
+  if (ok.length === 1) { openExplorer(ok[0]); if (ok[0].warning) flash('Note: the PGN ' + ok[0].warning + '.'); else if (ok[0].sideLines) flash('The side lines in this PGN are left out. Only the moves of the game are shown.', false, 5000); return; }
   pgnChoices = ok;
   msg.textContent = `${ok.length} games in this PGN${list.length > ok.length ? ` (${list.length - ok.length} skipped)` : ''} — pick one:`;
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -2551,7 +2563,9 @@ function moveWords({ i, h, a, b, cls, bestSan, mateChance, forcesMate, target, c
         : `A miss — ${opp}'s last move was a mistake, and this move didn't punish it. ${chances}`;
       if (bestSan) t += ` Better was ${bestSan}.`;
       if (b.sc && b.sc.type === 'mate' && b.sc.value > 0) t += ` Now ${opp} has a forced mate in ${b.sc.value}${reply ? ', starting with ' + reply : ''}.`;
-      else if (reply) { const cap = after.board.get(replyTo); t += ` ${opp}'s best reply is ${reply}${cap && cap.color === h.color ? ', winning the ' + ROLE_NAME[cap.role] + ' on ' + makeSquare(replyTo) : ''}.`; }
+      else if (reply) {
+        const cap = after.board.get(replyTo), winsIt = cap && see(after.board, replyTo, after.turn, engineMove(after, b.pv[0]).from) >= pieceValue(cap.role); // not in a swap or a sacrifice
+        t += ` ${opp}'s best reply is ${reply}${cap && cap.color === h.color ? (winsIt ? ', winning the ' : ', taking the ') + ROLE_NAME[cap.role] + ' on ' + makeSquare(replyTo) : ''}.`; }
       return t;
     }
   }
@@ -2829,11 +2843,15 @@ function reviewRef(g) {
 }
 // One engine search as the review uses it: winning chances for the side to move after the best and second-best moves.
 function readSearch(pos, res) {
-  const l1 = res.lines[0], l2 = res.lines[1];
+  const l1 = res.lines[0];
+  // When the time runs out, line 2 can be left over from the depth before, with the move that is line 1 now.
+  const l2 = res.lines[1] && l1 && l1.pv[0] === res.lines[1].pv[0] ? null : res.lines[1];
   const bm = engineMove(pos, (l1 && l1.pv[0]) || res.bestmove);
   const am = l2 && l2.pv && l2.pv[0] ? engineMove(pos, l2.pv[0]) : null;
   return { w: l1 ? winPct(l1.score) : 50, w2: l2 && l2.score ? winPct(l2.score) : null, best: bm ? makeUci(bm) : null, alt: am ? makeUci(am) : null, pv: l1 ? l1.pv : [], sc: l1 ? l1.score : null };
 }
+// The move played between these two searches lets the other side force mate, and before it they couldn't.
+const walksIntoMate = (before, after) => !!(after.sc && after.sc.type === 'mate' && after.sc.value > 0 && !(before.sc && before.sc.type === 'mate' && before.sc.value < 0));
 const readEnd = (pos, over) => ({ w: !over.winner ? 50 : over.winner === pos.turn ? 100 : 0, w2: null, best: null, pv: [], end: over.winner || 'draw' });
 // Book moves: a move is "book" while the game is still in opening theory, which means one of:
 //  - the position after it is on one of the 3,865 named opening lines (any move order),
@@ -3020,7 +3038,7 @@ async function startReview(g, opts = {}) {
       const chance = !!(gain >= 10 && a.w >= 60 && wAfter >= mineBefore - 3 && wAfter - mineBefore < gain / 2)
         || !!(a.sc && a.sc.type === 'mate' && a.sc.value > 0 && wAfter >= 50);
       const judge = sacrifice => classify({
-        forced, chance, book, isBest: a.best === h.uci || mates, wBest: a.w, wAfter: 100 - b.w, wSecond: a.w2, sacrifice,
+        forced, chance, book, isBest: a.best === h.uci || mates, wBest: a.w, wAfter: 100 - b.w, wSecond: a.w2, sacrifice, allowsMate: walksIntoMate(a, b),
         forcesMate: !!(b.sc && b.sc.type === 'mate' && b.sc.value < 0) || (b.end && b.end === h.color),
         allowBrilliant: !NO_SACRIFICE_RULES.includes(rules), sets: problemSet(rules, r.positions[i], r.positions[i + 1], h.uci, b),
       });
@@ -4031,7 +4049,7 @@ async function askWhoPlays() {
   if (!me) return;
   // The menu bar at the top (src/nav.html) shows the account menu; the rating and streak chips are filled in here.
   if (window.cbNavReady) window.cbNavReady(me);
-  loadMyRating(); loadProgress();
+  loadMyRating(); loadProgress(); loadNews();
   if (state.saveFailed && !human() && derived.outcome) saveGameToServer(); // a finished game that could not be saved last time
   sendKept();
   scheduleBackgroundReview(20000);
@@ -4353,6 +4371,8 @@ async function boot() {
   }
   else {
     if (state.find && !derived.outcome) findLoad(); ensureEngine(); if (engineIsReady()) kick();
+    // From a quest: that variant is chosen under "New game", and the form is in view.
+    if (VARIANTS[q.get('variant')]) { history.replaceState(null, '', '/board'); $('variant').value = q.get('variant'); syncNew(); $('new-card').scrollIntoView({ block: 'start' }); $('variant').focus({ preventScroll: true }); }
     if (q.get('pick') !== null) { history.replaceState(null, '', '/board'); if (!review) pickElo(); }
   }
   if (innerHeight < 480 && ['strength', 'challenge', 'ladder', 'story', 'stamp', 'study', 'legend', 'findelo', 'school', 'coach', 'odds', 'fen'].some(k => q.has(k))) showBoard(); // a phone on its side: the game that was opened is in view

@@ -3339,6 +3339,7 @@ function tourStandings(players, games) {
 const LATE_SQL = "(t.status = 'finished' AND o.status = 'finished' AND o.updated_at > t.finished_at) AS late";
 // A tournament or team battle, with its room (or two rooms), as the functions below expect it.
 const loadTour = (env, id) => env.DB.prepare(`SELECT t.*, b.t_id AS battle, EXISTS (SELECT 1 FROM arenas a WHERE a.t_id = t.id) AS arena, b.room_b, COALESCE(ra.name, b.name_a) AS name_a, COALESCE(rb.name, b.name_b) AS name_b, b.games, b.days, b.ready_a, b.ready_b, b.ends_at,
+  EXISTS (SELECT 1 FROM room_members m WHERE m.room_id = t.room_id AND m.user_id = t.creator_id AND m.removed = 0) AS creator_in,
   ra.club IS NOT NULL AS in_club, ra.name AS room_name, ra.creator_id AS owner_a, ra.expires_at AS expires_a, rb.creator_id AS owner_b, rb.expires_at AS expires_b
   FROM tournaments t LEFT JOIN team_battles b ON b.t_id = t.id LEFT JOIN rooms ra ON ra.id = t.room_id LEFT JOIN rooms rb ON rb.id = b.room_b WHERE t.id = ?`).bind(id).first();
 const touchTour = (env, t) => env.DB.prepare('UPDATE rooms SET ver = ver + 1 WHERE id = ?1 OR id = ?2').bind(t.room_id || '', t.room_b || '').run();
@@ -3375,8 +3376,8 @@ const tourGames = (games, players, user) => {
   return games.map(g => ({ id: g.game_id, round: g.round, white: nm[g.white_id] || '?', black: nm[g.black_id] || '?', status: g.status || 'aborted', result: g.result,
     termination: g.termination, late: !!g.late, plies: g.moves ? g.moves.split(' ').length : 0, mine: g.white_id === user.id || g.black_id === user.id }));
 };
-// Who may end or start it: whoever made it, and the person who made the room it is in.
-const runsTour = (t, user) => t.creator_id === user.id || t.owner_a === user.id;
+// Who may end or start it: whoever made it, unless they are no longer in its room, and the person who made the room it is in.
+const runsTour = (t, user) => t.owner_a === user.id || (t.creator_id === user.id && (!t.owner_a || !!t.creator_in));
 async function tourView(env, t0, user) {
   if (t0.battle) return teamView(env, t0, user);
   const { t, players, games } = await tourState(env, t0);
@@ -5595,9 +5596,13 @@ async function contactSend(request, env) {
   const u = await currentUser(request, env).catch(() => null);
   const sent = async m => json({ ok: true, reply: contactReply(topic, u && u.username, replyTo, await ticketOf(m)) });
   // The same message again is a re-send after a lost answer (its Turnstile token is used up by then): it's already here.
-  const same = 'SELECT id, t, ip_hash FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ?', sameIs = [ipHash, t - 86400000, topic, message, replyTo || null];
+  const same = 'SELECT id, t, ip_hash FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ? AND (user_id IS NULL OR ? IS NULL OR user_id = ?)', sameIs = [ipHash, t - 86400000, topic, message, replyTo || null, u && u.id, u && u.id];
   const here = await env.DB.prepare(same).bind(...sameIs).first();
-  if (here) return sent(here);
+  if (here) {
+    // They logged in and sent it again, as the first answer says: now we know whose it is and can write back.
+    if (u) await env.DB.prepare('UPDATE contact_messages SET user_id = ? WHERE id = ? AND user_id IS NULL').bind(u.id, here.id).run();
+    return sent(here);
+  }
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM contact_messages WHERE ip_hash = ? AND t > ?').bind(ipHash, t - 86400000).first();
   if (n.n >= 5) return err('You’ve sent a lot of messages today. Please try again tomorrow.', 429);
   const spam = await turnstileProblem(request, env, b.turnstile, 'contact');

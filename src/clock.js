@@ -24,6 +24,15 @@ function beep(f, d, g = 0.15) {
     o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + d + 0.02);
   } catch (e) {}
 }
+const GAME = 'cb-otb-clock-game';
+function keepGame() {
+  if (C.running !== null && !C.paused && C.flag === null) tick();
+  try { if (C.running === null || C.flag !== null) sessionStorage.removeItem(GAME); else sessionStorage.setItem(GAME, JSON.stringify(C)); } catch (e) {}
+}
+function lastGame() {
+  let g = null; try { g = JSON.parse(sessionStorage.getItem(GAME)); } catch (e) {}
+  if (g && Array.isArray(g.left) && [0, 1].includes(g.running)) { C = { ...g, last: 0, paused: true }; render(); }
+}
 let wake = null;
 async function keepAwake(on) {
   try {
@@ -78,26 +87,30 @@ function render() {
 }
 function openSetup() {
   if (C.running !== null && !C.paused && C.flag === null) pause();
-  $('setup').hidden = false;
+  $('setup').hidden = false; $('c-msg').textContent = '';
   $('c-min').value = cfg.min; $('c-inc').value = cfg.inc; $('c-min-b').value = cfg.minB || '';
   $('presets').innerHTML = PRESETS.map(([m, i]) => `<button data-m="${m}" data-i="${i}" class="${m === cfg.min && i === cfg.inc && !cfg.minB ? 'on' : ''}">${m}+${i}</button>`).join('');
   for (const b of $('presets').querySelectorAll('button')) b.onclick = () => { $('c-min').value = b.dataset.m; $('c-inc').value = b.dataset.i; $('c-min-b').value = ''; apply(); };
 }
 function apply() {
   const m = parseFloat($('c-min').value), i = parseInt($('c-inc').value, 10) || 0, mb = parseFloat($('c-min-b').value);
-  if (!(m > 0 && m <= 300) || i < 0 || i > 120) return;
+  const wrong = !(m > 0 && m <= 300) || mb > 300 ? 'The minutes can be from 0.25 to 300.' : i < 0 || i > 120 ? 'The increment can be from 0 to 120 seconds.' : '';
+  $('c-msg').textContent = wrong; if (wrong) return;
   cfg = { min: m, inc: i, minB: mb > 0 && mb <= 300 ? mb : null };
   try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {}
   $('setup').hidden = true; reset(); keepAwake(false);
 }
 function boot() {
-  reset();
+  reset(); lastGame();
   for (const s of [0, 1]) $('side-' + s).addEventListener('pointerdown', e => { e.preventDefault(); tap(s); });
   $('b-pause').onclick = pause;
   $('b-reset').onclick = () => { if (C.running === null || confirm('Reset the clock?')) { reset(); keepAwake(false); } };
   $('b-setup').onclick = openSetup;
   $('c-ok').onclick = apply;
   $('c-cancel').onclick = () => { $('setup').hidden = true; };
+  $('setup').addEventListener('keydown', e => { if (e.key === 'Escape') $('setup').hidden = true; else if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); apply(); } });
+  // A refresh or a wrong tap doesn't lose the game: the clocks are there again, paused.
+  addEventListener('pagehide', keepGame);
   // Space is a tap for the player whose clock runs. On a button or in a box it does what it does there. A button that was
   // clicked lets go of the keyboard, so that Space is a tap again.
   document.addEventListener('keydown', e => {
