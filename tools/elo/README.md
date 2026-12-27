@@ -1,40 +1,54 @@
 # Find my Elo: how the numbers were made
 
-`src/elo-find.js` judges a player's moves with `MODEL`, and Echo, the bot on `/find-my-elo`, picks its own moves with the
-same numbers, aiming a bit higher. These scripts fit and test them. The site doesn't need them to run.
+`src/elo-find.js` judges a player's moves with `JUDGE`. The bots, and Echo on `/find-my-elo`, pick their moves with `MODEL`, an older
+fit of the same kind; their levels are measured with it, so don't change it. These scripts fit and test them. The site doesn't need them to run.
 
 1. `python3 games.py <two files of the dataset>` picks games by people of known rating from Lichess's open database
    (needs `pyarrow`).
 2. `node judge.mjs 0 4`, `1 4`, `2 4` and `3 4`, at the same time: the site's own Stockfish looks at every move from the
-   6th on (about 40 minutes).
-3. `python3 fit.py judged-*.jsonl` prints `MODEL`, and how close the estimate gets for players it hasn't seen (needs
-   `numpy` and `scipy`).
+   6th on (about an hour).
+3. `python3 fit.py judged-*.jsonl` prints `JUDGE`, and how close the estimate gets for players it hasn't seen (a
+   minute; needs `numpy` and `scipy`).
 4. `node simulate.mjs 500,900,1300,1700,2100 5 4` lets simulated players play Echo.
 
-Data: 836 rapid games of September 2025 from the Lichess open database (CC0), read from its copy on Hugging Face; 26,061
-judged moves.
+Data: 1,248 rapid games of September 2025 from the Lichess open database (CC0), read from its copy on Hugging Face; 36,283 judged
+moves. Nearly half are by people of about 300 to 1000 on Chess.com. (`MODEL` was fitted on 836 games, fewer of them by beginners and no short ones.)
 
-How close it gets, from moves alone, for people who were not used in the fit (average distance from the real rating):
+## Why it guessed too high for beginners (changed in December 2026)
 
-| Games | Everyone | Range holds it | Rated 500 to 1900 | Range holds it |
-|---|---|---|---|---|
-| 1 | 492 | 67% | 317 | 92% |
-| 2 | 403 | 71% | 285 | 93% |
-| 4 | 319 | 73% | 235 | 90% |
+A player of about 600 was told 1150. On the moves of real people, the older sums put players of 400 to 800 some 500 points too high after
+one game. Three causes: the guess started from 1100, the middle of the scale; `MODEL` reads people below about 900 some 200 points too high; and
+easy moves in a game that was already won counted as strong ones. Now it starts from 700, the middle of Chess.com's players, with more room above than
+below; `JUDGE` knows how decided a position is; and no number is shown before three games.
 
-With 20 simulated players (500, 900, 1300, 1700 and 2100, four each) in full games against Echo, it was off by 366 after
-one game, 234 after three and 165 after five, and the range held the real level for 19 of 20. That is a kinder test: the
-simulated players go wrong exactly as `MODEL` says people do. It shows that the whole thing hangs together.
+How close it gets. The moves are real, by people who were not used in the fit. The results are drawn, against an Echo that follows as on the site:
+the first number is for results as sure as in ratings, the second for twice as many upsets.
+
+| Rated | Games | Off by, before | Off by, now | Too high (+) or low, before | Now | Range holds it, now |
+|---|---|---|---|---|---|---|
+| 400 to 800 | 1 | 343, 385 | 278, 316 | +324, +365 | +233, +267 | 92%, 86% |
+| | 3 | 199, 242 | 162, 197 | +145, +192 | +97, +125 | 94%, 88% |
+| | 6 | 152, 190 | 128, 164 | +101, +142 | +74, +98 | 97%, 92% |
+| 800 to 1500 | 3 | 191, 214 | 171, 195 | +20, +18 | -30, -29 | 96%, 92% |
+| | 6 | 147, 178 | 136, 165 | +8, +4 | -29, -31 | 96%, 92% |
+| 1500 to 1900 | 3 | 171, 204 | 194, 218 | -89, -114 | -101, -121 | 93%, 90% |
+| | 6 | 114, 144 | 122, 167 | -67, -93 | -86, -113 | 98%, 92% |
+| 1900 and up | 3 | 189, 226 | 181, 213 | -131, -172 | -71, -108 | 90%, 84% |
+| | 6 | 136, 165 | 124, 152 | -98, -127 | -52, -78 | 99%, 92% |
+
+A page that shows no number after one game is part of the change: a beginner's first number used to be off by 343 to 385, now by 162 to 197.
 
 What to keep in mind:
 
 - Ratings are converted from Lichess to Chess.com with `SCALE`, made from a published comparison of about 20,000 players
   (https://chessiro.com/chess-rating-converter). Below about 800 it is stretched on from there, so low numbers are the
   least certain.
-- The people in the test played other people with a clock. Nobody of known rating has played Echo yet.
+- The people in the test played other people with a clock; Echo has none, and people may play better with time to think.
+- The moves of a 600 and a 1000 look nearly the same, so for beginners most of the guess comes from the results. It is only as good as Echo's
+  label, which was set by how much people lose per move and never by games against people of known rating. A 600
+  who wins half their games against Echo at 1000 still comes out near 1000.
 - A bot that draws its moves straight from `MODEL` loses more than people do from about 1000 up. So Echo aims higher than its label,
   like the other bots (`pickEchoMove` in `src/weak-play.js`). Before 25 December 2026 it didn't, and its 1600 played about 1300.
-  The simulated games above are from then.
 - From 1900 up Echo is set by games against Stockfish's own limit (`sf:2200` in `bots.mjs`). Above 2200 it is not measured.
 
 # The other bots below 2000

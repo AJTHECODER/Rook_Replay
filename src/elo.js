@@ -1,6 +1,6 @@
 // The "Find my Elo" page (/find-my-elo): your estimate so far and your games against Echo. The games are played on
 // the main page (/board?findelo=...); the sums are in elo-find.js.
-import { GRID, estimate, averageLevel, loadGames, toLichess } from './elo-find.js';
+import { GRID, NUMBER_AFTER, estimate, averageLevel, loadGames, toLichess } from './elo-find.js';
 
 const $ = id => document.getElementById(id);
 const RESULT = { win: 'Won', draw: 'Draw', loss: 'Lost' };
@@ -16,14 +16,17 @@ function render({ member, games, rating }) {
   }
   if (!games.length) return;
   const E = estimate(games), n = games.length;
-  $('elo').textContent = E.elo;
-  $('range').innerHTML = `Most likely between <b>${E.lo}</b> and <b>${E.hi}</b>`;
+  // Too few games for a number: only the range.
+  $('about').textContent = E.sure ? 'Your Elo is about' : `${n} of ${NUMBER_AFTER} games played`;
+  $('elo').textContent = E.sure ? E.elo : 'Not sure yet'; $('elo').classList.toggle('words', !E.sure); $('dot').hidden = !E.sure;
+  $('range').innerHTML = `${E.sure ? 'Most likely' : 'It could be anywhere'} between <b>${E.lo}</b> and <b>${E.hi}</b>`;
   $('bar').style.left = place(E.lo) + '%'; $('bar').style.width = place(E.hi) - place(E.lo) + '%'; $('dot').style.left = place(E.elo) + '%';
-  $('sure').textContent = n === 1 ? 'This is a first guess from one game. Play a few more to make it surer.' : n < 5 ? `From ${n} games. The next few will make it surer.` : `From ${n} games. More games keep it up to date as you improve.`;
-  $('other').textContent = `on Lichess, about ${Math.round(toLichess(E.elo) / 50) * 50} would be the same strength.`;
+  const left = NUMBER_AFTER - n;
+  $('sure').textContent = left > 0 ? `${n === 1 ? 'One game says' : 'Two games say'} too little about your Elo. Play ${left === 1 ? 'one more' : `${left} more`} to see a number.` : n < 6 ? `From ${n} games. The next few will make it surer.` : `From ${n} games. More games keep it up to date as you improve.`;
+  if (E.sure) $('other').textContent = `on Lichess, about ${Math.round(toLichess(E.elo) / 50) * 50} would be the same strength.`;
   $('games').replaceChildren(...games.map((g, i) => {
     const tr = document.createElement('tr'), now = estimate(games.slice(0, i + 1));
-    for (const t of [RESULT[g.result], Math.round(averageLevel(g.find) / 50) * 50, `${now.elo} (${now.lo}–${now.hi})`]) { const td = document.createElement('td'); td.textContent = t; tr.append(td); }
+    for (const t of [RESULT[g.result], Math.round(averageLevel(g.find) / 50) * 50, `${now.sure ? now.elo + ' ' : ''}(${now.lo}–${now.hi})`]) { const td = document.createElement('td'); td.textContent = t; tr.append(td); }
     return tr;
   }).reverse());
 }
