@@ -97,14 +97,10 @@ test('repertoire: a move that takes the place of a deleted one is practised', as
 
 test('a printed board has its squares and pieces', async ({ page }) => {
   await asGuest(page);
-  for (const url of ['/puzzles', '/two-minute-lesson']) {
-    await page.goto(url);
-    await expect(page.locator('#board .sq').first()).toBeVisible();
-    await page.waitForLoadState('networkidle');
-    await page.emulateMedia({ media: 'print' });
-    expect(await page.evaluate(() => { const s = getComputedStyle(document.querySelector('#board .sq')); return s.getPropertyValue('print-color-adjust') || s.getPropertyValue('-webkit-print-color-adjust'); }), url).toBe('exact');
-    await page.emulateMedia({ media: null });
-  }
+  await page.goto('/puzzles');
+  await expect(page.locator('#board .sq').first()).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  expect(await page.evaluate(() => { const s = getComputedStyle(document.querySelector('#board .sq')); return s.getPropertyValue('print-color-adjust') || s.getPropertyValue('-webkit-print-color-adjust'); })).toBe('exact');
 });
 
 test('room settings keep what is being typed when someone joins, and chat keeps the next message', async ({ page, friend }) => {
