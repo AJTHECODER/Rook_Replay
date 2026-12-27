@@ -27,7 +27,7 @@ import { LEGENDS, LEVELS, BOOK_PLIES, legendBookMove, pickLegendMove, saveLegend
 import { legendPicture } from './legend-art.js';
 import { RUNGS, localLadder, setLocalLadder } from './ladder-data.js';
 import { beatenName, rivalOf } from './bot-name.js';
-import { SCAN, SKIP_MOVES, START_LEVELS, judgeMove, newRecord, addMove, averageLevel, validRecord, counts, estimate, aim, nextLevel, loadGames, addLocalGame } from './elo-find.js';
+import { SCAN, SKIP_MOVES, NUMBER_AFTER, START_LEVELS, judgeMove, newRecord, addMove, averageLevel, validRecord, counts, estimate, aim, nextLevel, loadGames, addLocalGame } from './elo-find.js';
 import { COURSE } from './school-core.js';
 import { loadCoach, syncCoachFromServer, coachSvg, coachLine, PERSONALITIES, STYLES } from './coach-avatar.js';
 import { moveSound, tone } from './move-sounds.js';
@@ -3414,7 +3414,7 @@ function findOnEnd() {
   const was = findPast(), game = { find: F.rec, result, t: Date.now() };
   if (!me) addLocalGame(game);
   if (!findGames) return; // the page with your Elo has the full count
-  findResult = { ply: state.moves.length, before: was.length ? estimate(was) : null, now: estimate([...was, game]) };
+  findResult = { ply: state.moves.length, now: estimate([...was, game]) };
   findGames = [...was, game];
 }
 function renderFindNote(el) {
@@ -3422,7 +3422,8 @@ function renderFindNote(el) {
   const R = findResult && findResult.ply === state.moves.length && derived.outcome ? findResult : null;
   let html;
   if (R && R.short) html = `🪞 That game was too short to say anything about your Elo, so it doesn’t count. ${again('Play again →')}`;
-  else if (R) html = `🪞 <b>Your Elo is about ${R.now.elo}</b>, most likely between ${R.now.lo} and ${R.now.hi} (${R.now.games} game${R.now.games === 1 ? '' : 's'}). ${R.now.games < 5 ? 'Each game makes this surer.' : ''} ${again('Play the next game →')} ${more('What does this mean?')}`;
+  else if (R && !R.now.sure) html = `🪞 <b>${R.now.games} of ${NUMBER_AFTER} games played.</b> Echo can’t tell your Elo yet: it could be anywhere between ${R.now.lo} and ${R.now.hi}. ${again('Play the next game →')} ${more('What does this mean?')}`;
+  else if (R) html = `🪞 <b>Your Elo is about ${R.now.elo}</b>, most likely between ${R.now.lo} and ${R.now.hi} (${R.now.games} games). ${R.now.games < 6 ? 'Each game makes this surer.' : ''} ${again('Play the next game →')} ${more('What does this mean?')}`;
   else if (derived.outcome) html = `🪞 This game is over. ${more('See your Elo →')}`;
   else html = `🪞 <b>Echo is playing at ${DIFFICULTY[state.preset].elo}.</b> ${state.find.rec.n < FIND_STEP ? 'After a few moves it starts to follow your level.' : 'It goes up or down with how well you play.'} No take-backs, hints or evaluation. ${more('How it works')}`;
   el.classList.toggle('win', !!R && !R.short);

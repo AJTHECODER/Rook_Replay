@@ -3,13 +3,12 @@
 // Two kinds of evidence, both turned into "how likely is this if the player were rated R?" for every R in GRID:
 //   1. Every move from the 6th on. Before you move, Stockfish scores its 10 best moves (depth 11, the same look
 //      the weak bots use). Strong players pick moves that lose little winning chance, weaker ones lose more, more
-//      often. MODEL says how often players of each rating choose a move that loses that much. It was fitted on
+//      often. JUDGE says how often players of each rating choose a move that loses that much. It was fitted on
 //      real rapid games by people of known rating (tools/elo/README.md says which, and how close it gets).
-//   2. The result, against the average level Echo played at.
-// Moves in one game are alike (a good day, an easy opening), so each game counts for less than its number of
-// moves suggests (GAME_WEIGHT), and some players' style reads a bit high or low however long they play (STYLE_SD).
-// Both were measured on the same kind of games. For players it had not seen, the range held the rating about 9 times
-// in 10 between 500 and 1900, and less often at the far ends (tools/elo/README.md).
+//   2. The result, against the average level Echo played at. Below about 1000 this says more than the moves do.
+// One game says little: the moves of a 600 and of a 1000 look nearly the same. So the guess starts from where most players
+// are (PRIOR), and no number is shown before NUMBER_AFTER games. Some players' style reads a bit high or low however long
+// they play (STYLE_SD). tools/elo/README.md says how close it gets.
 //
 // Ratings are on the scale of the site's bots: about Chess.com rapid. The fitted games come from Lichess, whose
 // numbers run higher, so they are converted with SCALE.
@@ -17,6 +16,7 @@
 export const GRID = Array.from({ length: 28 }, (_, i) => 100 + 100 * i); // 100 to 2800
 export const SKIP_MOVES = 5;      // your first moves are mostly opening knowledge: not judged
 export const MIN_MOVES = 8;       // judged moves a game needs to count, unless it ends in checkmate
+export const NUMBER_AFTER = 3;   // games before the player sees a number; until then only the range
 export const LAST_GAMES = 12;     // older games no longer count: people get better
 export const SCAN = { multipv: 10, depth: 11, ms: 2500 };
 export const START_LEVELS = [400, 800, 1200, 1700];
@@ -30,17 +30,25 @@ export function toLichess(elo) {
 }
 
 const MODEL = [-3.648, -0.369, -0.463, -0.777, 0.124, 0.049, -0.349, -3.729, -2.64, 2.374, -0.535];
-const GAME_WEIGHT = 0.6, STYLE_SD = 200;
-const PRIOR = { mean: 1100, sd: 1000 };   // before the first game: nearly anything is possible
-// Echo's mistakes come at random, so upsets are common: levels 400 apart in MODEL score 71 to 29 against each other, not
+// MODEL is what the bots play by (weak-play.js), and their levels were measured with it: leave it alone. JUDGE judges people. Its
+// last five numbers are for how decided the position already is: when far ahead or behind, good moves are easier to find and
+// matter less. Without that, a player who won a piece early was taken for a master.
+const JUDGE = [-3.608, -0.683, -0.18, -0.759, 0.041, 0.251, -0.403, -3.994, -3.253, 2.109, -0.499, -0.606, 0.554, -0.438, 0.426, 0.334];
+const STYLE_SD = 200;
+// Games judged before 28 December 2026 (v: 1) used MODEL, which reads people below about 900 some 200 points too high: they count for less.
+const OLD_WEIGHT = 0.6;
+// Before the first game: most likely around 700, about the middle of Chess.com's rapid players, with more room above than below.
+// It was 1100 with 1000 both ways, and players of 400 to 800 came out hundreds of points too high.
+const PRIOR = { mean: 700, below: 350, above: 1000 };
+// Results: Echo's mistakes come at random, so upsets are common: levels 400 apart in MODEL score 71 to 29 against each other, not
 // the 91 to 9 of real ratings (spread 1000 instead of Elo's 400). A person is steadier than that, so somewhere between.
-const RESULT_SPREAD = 800;
+const RESULT_SPREAD = 600;
 
-const paramsFor = elo => {
-  const x = (toLichess(elo) - 1500) / 1000, p = MODEL;
-  return { s: Math.exp(p[0] + p[1] * x + p[2] * x * x), c: Math.exp(p[3] + p[4] * x), other: p[5] + p[6] * x, clear: Math.exp(p[9] + p[10] * x), slip: 1 / (1 + Math.exp(-(p[7] + p[8] * x))) };
+// decided: 0 in a level position, 1 in one that is won or lost.
+const paramsFor = (elo, p = MODEL, decided = 0) => {
+  const x = (toLichess(elo) - 1500) / 1000, d = decided, [ds = 0, dsx = 0, dother = 0, dotherx = 0, dclear = 0] = p.slice(11);
+  return { s: Math.exp(p[0] + p[1] * x + p[2] * x * x + d * (ds + dsx * x)), c: Math.exp(p[3] + p[4] * x), other: p[5] + p[6] * x + d * (dother + dotherx * x), clear: Math.exp(p[9] + p[10] * x + d * dclear), slip: 1 / (1 + Math.exp(-(p[7] + p[8] * x))) };
 };
-const PARAMS = GRID.map(paramsFor);
 // Winning chances (0 to 1) for the side to move. A mate counts like being ten pawns up.
 export const chance = s => 1 / (1 + Math.exp(-0.00368208 * (s.type === 'mate' ? (s.value > 0 ? 1000 : -1000) : Math.max(-1000, Math.min(1000, s.value)))));
 
@@ -75,8 +83,9 @@ export function judgeMove(lines, uci, legal, obvious = []) {
   if (seen.length < 2 || legal < 2) return null; // nothing to choose from
   const loss = losses(seen), plain = seen.map(l => obvious.includes(l.pv[0])), i = seen.findIndex(l => l.pv[0] === uci), others = Math.max(0, legal - seen.length);
   if (i < 0 && !others) return null;
-  return PARAMS.map(params => {
-    const { say, rest } = weights(params, loss, plain, others), slip = params.slip;
+  const decided = (2 * Math.max(...seen.map(l => chance(l.score))) - 1) ** 2;
+  return GRID.map(elo => {
+    const params = paramsFor(elo, JUDGE, decided), { say, rest } = weights(params, loss, plain, others), slip = params.slip;
     const p = (i < 0 ? rest : say[i]) / (say.reduce((a, b) => a + b, 0) + rest);
     return Math.log((1 - slip) * p + slip * (i < 0 ? others : 1) / (seen.length + others));
   });
@@ -85,42 +94,43 @@ export function judgeMove(lines, uci, legal, obvious = []) {
 // What a game remembers. ll: the moves' evidence so far (a number for each rating in GRID), n: moves judged,
 // lv and k: the levels Echo made its moves at, added up, and how many there were; start: the level the player picked
 // before their first game.
-export const newRecord = start => ({ v: 1, start, ll: GRID.map(() => 0), n: 0, lv: 0, k: 0 });
+export const newRecord = start => ({ v: 2, start, ll: GRID.map(() => 0), n: 0, lv: 0, k: 0 });
 export const averageLevel = r => (r.k ? r.lv / r.k : null);
 export function addMove(record, ll) {
   const sum = record.ll.map((x, i) => x + ll[i]), top = Math.max(...sum);
   return { ...record, n: record.n + 1, ll: sum.map(x => Math.round((x - top) * 100) / 100) };
 }
-export const validRecord = r => !!r && r.v === 1 && Array.isArray(r.ll) && r.ll.length === GRID.length && r.ll.every(Number.isFinite) && [r.n, r.lv, r.k].every(Number.isFinite);
+export const validRecord = r => !!r && (r.v === 1 || r.v === 2) && Array.isArray(r.ll) && r.ll.length === GRID.length && r.ll.every(Number.isFinite) && [r.n, r.lv, r.k].every(Number.isFinite);
 export const counts = (record, termination) => validRecord(record) && record.k > 0 && (record.n >= MIN_MOVES || termination === 'Checkmate');
 
 // games: [{ find: record, result: 'win' | 'draw' | 'loss' | null (still going) }]
-// -> { elo, lo, hi, sd, games }: the best guess, and the range that should hold the real number 8 times in 10.
+// -> { elo, lo, hi, games, sure }: the best guess (as likely too high as too low), and the range that should hold the real
+// number 8 times in 10. sure: enough games to show the player a number.
 export function estimate(games, prior = PRIOR) {
   const list = games.filter(g => validRecord(g.find)).slice(-LAST_GAMES);
-  let log = GRID.map(r => -0.5 * ((r - prior.mean) / prior.sd) ** 2);
+  let log = GRID.map(r => -0.5 * ((r - prior.mean) / (r < prior.mean ? prior.below : prior.above)) ** 2);
   for (const g of list) {
     const level = averageLevel(g.find), score = { win: 1, draw: 0.5, loss: 0 }[g.result];
     log = log.map((x, i) => {
       const e = level === null ? 0.5 : 1 / (1 + Math.pow(10, (level - GRID[i]) / RESULT_SPREAD));
-      return x + GAME_WEIGHT * g.find.ll[i] + (score === undefined || level === null ? 0 : score * Math.log(e) + (1 - score) * Math.log(1 - e));
+      return x + (g.find.v === 1 ? OLD_WEIGHT : 1) * g.find.ll[i] + (score === undefined || level === null ? 0 : score * Math.log(e) + (1 - score) * Math.log(1 - e));
     });
   }
   const top = Math.max(...log), raw = log.map(x => Math.exp(x - top));
   // Blur it by how much style alone can mislead.
   const p = GRID.map(r => GRID.reduce((a, q, j) => a + raw[j] * Math.exp(-0.5 * ((r - q) / STYLE_SD) ** 2), 0));
   const all = p.reduce((a, b) => a + b, 0);
-  const elo = GRID.reduce((a, r, i) => a + r * p[i], 0) / all, sd = Math.sqrt(GRID.reduce((a, r, i) => a + (r - elo) ** 2 * p[i], 0) / all);
   // The point below which a share q of the probability lies, between the grid's points.
   const point = q => { let c = 0; for (let i = 0; i < p.length; i++) { const s = p[i] / all; if (c + s >= q) return GRID[i] - 50 + 100 * (q - c) / s; c += s; } return GRID[GRID.length - 1]; };
   const tidy = (x, step) => Math.max(GRID[0], Math.min(GRID[GRID.length - 1], Math.round(x / step) * step));
-  return { elo: tidy(elo, 10), lo: tidy(point(0.1), 50), hi: tidy(point(0.9), 50), sd, games: list.filter(g => g.result).length };
+  const played = list.filter(g => g.result).length;
+  return { elo: tidy(point(0.5), 10), lo: tidy(point(0.1), 50), hi: tidy(point(0.9), 50), games: played, sure: played >= NUMBER_AFTER };
 }
 // Where Echo should play: the estimate, leaning on the start the player picked while there is little else to go on
 // (one game alone says so little that Echo would jump about). The number shown to the player never leans on it.
 export function aim(games) {
   const start = games.length && games[games.length - 1].find.start;
-  return estimate(games, start ? { mean: start, sd: 400 } : PRIOR).elo;
+  return estimate(games, start ? { mean: start, below: 400, above: 400 } : PRIOR).elo;
 }
 // Echo's next level: towards that, at most 200 at a time, in steps of 100.
 export function nextLevel(now, elo) {

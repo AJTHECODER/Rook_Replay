@@ -31,6 +31,32 @@ test('better moves and better results mean a higher Elo, and more games a narrow
   expect(sixth.hi - sixth.lo).toBeLessThan(first.hi - first.lo);
   for (const e of [one, first, sixth]) { expect(e.lo).toBeLessThan(e.elo); expect(e.elo).toBeLessThan(e.hi); }
 });
+test('a beginner isn’t taken for a much stronger player, and a strong one still gets there', () => {
+  const beginner = { find: at(played(many(30, [0, 1, 4, 0, 7, 2, 0, 9, 3, 1])), 700), result: 'loss' }, strong = { find: at(played(many(30, [0, 0, 1, 0, 0, 2])), 2000), result: 'draw' };
+  expect(estimate([beginner]).elo).toBeLessThan(800);
+  expect(estimate(Array(3).fill(beginner)).elo).toBeLessThan(700);
+  expect(estimate(Array(3).fill(strong)).elo).toBeGreaterThan(1600);
+  expect([1, 2, 3].map(n => estimate(Array(n).fill(beginner)).sure)).toEqual([false, false, true]);
+  // Easy moves in a position that is already won say less than the same moves in a level one.
+  const won = lines.map(l => ({ ...l, score: { type: 'cp', value: l.score.value + 900 } })), gap = ls => { const ll = judgeMove(ls, 'a0', 30); return ll[GRID.indexOf(2000)] - ll[GRID.indexOf(600)]; };
+  expect(gap(won)).toBeLessThan(gap(lines));
+});
+test('games judged the old way still count, for less', () => {
+  const g = { find: at(played(many(30, [0, 0, 1])), 1500), result: 'draw' }, old = { ...g, find: { ...g.find, v: 1 } };
+  expect(counts(old.find, 'Checkmate')).toBe(true);
+  expect(estimate([old]).elo).toBeLessThan(estimate([g]).elo);
+});
+test('after three games a player sees a number', async ({ page }) => {
+  await asGuest(page);
+  const g = { find: at(played(many(30, [0, 1, 4, 0, 7])), 800), result: 'draw' }, E = estimate([g, g, g]);
+  await page.goto('/find-my-elo');
+  await page.evaluate(x => localStorage.setItem('cb-elo-find', x), JSON.stringify([g, g, g]));
+  await page.reload();
+  await expect(page.locator('#elo')).toHaveText(String(E.elo));
+  await expect(page.locator('#range')).toHaveText(`Most likely between ${E.lo} and ${E.hi}`);
+  await expect(page.locator('#games tr').first()).toContainText(`${E.elo} (${E.lo}–${E.hi})`);
+  await expect(page.locator('#games tr').last()).not.toContainText(`${estimate([g]).elo} (`);
+});
 test('Echo moves towards the estimate step by step, and very short games don’t count', () => {
   expect([nextLevel(800, 1530), nextLevel(1400, 1530), nextLevel(1500, 1530), nextLevel(300, 50)]).toEqual([1000, 1500, 1500, 100]);
   expect(judgeMove(lines.slice(0, 1), 'a0', 1), 'a forced move says nothing').toBe(null);
@@ -78,14 +104,20 @@ for (const member of [false, true]) test(`after a game ${member ? 'a player' : '
   await game(page, 'f2f3 e7e5 g2g4', 'black', played(many(12, [0, 1, 4])));
   const saved = member ? page.waitForResponse(r => r.url().endsWith('/api/games') && r.request().method() === 'POST') : null;
   await tap(page, 'd8', 'h4');
-  await expect(page.locator('#ladder-note')).toContainText(/Your Elo is about \d+, most likely between \d+ and \d+ \(1 game\)/);
+  const note = page.locator('#ladder-note');
+  await expect(note, 'one game is too little for a number').toContainText(/1 of 3 games played\. Echo can’t tell your Elo yet: it could be anywhere between \d+ and \d+\./);
+  await expect(note).not.toContainText('Your Elo is about');
   if (member) expect((await (await saved).json()).rating, 'it doesn’t change the CheckBlitz rating').toBe(null);
-  const elo = (await page.locator('#ladder-note b').first().textContent()).match(/\d+/)[0];
+  const [, lo, hi] = (await note.textContent()).match(/between (\d+) and (\d+)/);
   await page.goto('/find-my-elo');
-  await expect(page.locator('#elo')).toHaveText(elo);
+  await expect(page.locator('#elo')).toHaveText('Not sure yet');
+  await expect(page.locator('#dot')).toBeHidden();
+  await expect(page.locator('#range')).toHaveText(`It could be anywhere between ${lo} and ${hi}`);
+  await expect(page.locator('#sure')).toContainText('Play 2 more');
   await expect(page.locator('#games tr')).toHaveCount(1);
   await expect(page.locator('#guest')).toBeVisible({ visible: !member });
   await page.getByRole('link', { name: 'Play the next game' }).click();
   await ready(page);
-  await expect(page.locator('#ladder-note')).toContainText(`Echo is playing at ${Math.round(elo / 100) * 100}`);
+  expect(await level(page), 'Echo goes on from the last game').toBeGreaterThanOrEqual(+lo);
+  expect(await level(page)).toBeLessThanOrEqual(+hi);
 });

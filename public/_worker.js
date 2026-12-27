@@ -5046,20 +5046,7 @@ function islandsWon(wins, have = 0) {
 var GRID = Array.from({ length: 28 }, (_, i) => 100 + 100 * i);
 var MIN_MOVES = 8;
 var LAST_GAMES = 12;
-var SCALE = [[100, 755], [400, 980], [815, 1290], [995, 1425], [1170, 1555], [1340, 1680], [1500, 1795], [1655, 1905], [1800, 2015], [1995, 2165], [2215, 2355], [2375, 2530], [2800, 2990]];
-function toLichess(elo) {
-  let k = 1;
-  while (k < SCALE.length - 1 && elo > SCALE[k][0]) k++;
-  const [a, b] = SCALE[k - 1], [c, d] = SCALE[k];
-  return b + (d - b) * (elo - a) / (c - a);
-}
-var MODEL = [-3.648, -0.369, -0.463, -0.777, 0.124, 0.049, -0.349, -3.729, -2.64, 2.374, -0.535];
-var paramsFor = (elo) => {
-  const x = (toLichess(elo) - 1500) / 1e3, p = MODEL;
-  return { s: Math.exp(p[0] + p[1] * x + p[2] * x * x), c: Math.exp(p[3] + p[4] * x), other: p[5] + p[6] * x, clear: Math.exp(p[9] + p[10] * x), slip: 1 / (1 + Math.exp(-(p[7] + p[8] * x))) };
-};
-var PARAMS = GRID.map(paramsFor);
-var validRecord = (r) => !!r && r.v === 1 && Array.isArray(r.ll) && r.ll.length === GRID.length && r.ll.every(Number.isFinite) && [r.n, r.lv, r.k].every(Number.isFinite);
+var validRecord = (r) => !!r && (r.v === 1 || r.v === 2) && Array.isArray(r.ll) && r.ll.length === GRID.length && r.ll.every(Number.isFinite) && [r.n, r.lv, r.k].every(Number.isFinite);
 var counts = (record, termination) => validRecord(record) && record.k > 0 && (record.n >= MIN_MOVES || termination === "Checkmate");
 
 // ../src/weak-play.js
