@@ -1,5 +1,6 @@
 import { addWaiting, ask, post } from './waiting.js';
 import { limitArt } from './limit-art.js';
+import { popup } from './popup.js';
 
 // Free and Pro (see /pro). Account limits are counted by the server; guests' smaller limits are kept in this browser.
 export const GUEST_LIMITS = { puzzle: 3, rush: 3, survival: 3, gif: 3 };
@@ -112,31 +113,12 @@ export function proLockHtml(name, why = '', guest = false) {
   return note(`<b>⭐ ${name} is part of Pro.</b>`, why, guest ? signUp : seePro);
 }
 
-const POP_CSS = `#limit-pop { box-sizing:border-box; width:min(420px, calc(100vw - 24px)); max-height:calc(100dvh - 20px); overflow-y:auto; padding:0; border:1px solid var(--line); border-radius:12px; background:var(--panel); color:var(--text); text-align:center; outline:none; font-size:16px; line-height:1.45; }
-#limit-pop::backdrop { background:rgba(20,8,14,.72); }
-#limit-pop svg { display:block; width:100%; height:auto; } #limit-pop .in { padding:18px 20px 20px; }
-#limit-pop h2 { margin:0; padding:0; color:var(--text); font-size:25px; line-height:1.2; text-transform:none; letter-spacing:0; } #limit-pop p { margin:8px 0 0; color:var(--muted); } #limit-pop p.more { margin-top:12px; color:var(--text); } #limit-pop p.more b { color:var(--gold); font-size:18px; }
-#limit-pop .go, #limit-pop .shut { box-sizing:border-box; display:flex; align-items:center; justify-content:center; width:100%; min-height:46px; margin:10px 0 0; padding:8px 14px; border:1px solid transparent; border-radius:8px; font:700 16px/1.25 var(--body); text-decoration:none; cursor:pointer; }
-#limit-pop .go { margin-top:16px; background:var(--go); color:var(--on-go); } #limit-pop .shut { background:none; border-color:var(--line); color:var(--text); }
-@media (max-width:359px) { #limit-pop h2 { font-size:21px; } }
-@media (max-height:600px) { #limit-pop svg { height:110px; } #limit-pop .in { padding:12px 18px 14px; } #limit-pop h2 { font-size:21px; } }`;
 // The pop-up when a player asks for more of something that is used up, or a guest for something that needs an account. Never by
 // itself or during a game. A guest hears about a free account. Closing it (button, Escape, a tap beside it) leaves all as it was.
 export function limitPopup(kind, q = {}) {
   if (document.getElementById('limit-pop')) return;
   const guest = q.guest || q.signup, [lead, back] = limitWords(kind, q);
   const more = q.signup ? '' : guest ? GUEST_MORE[kind] || 'A free account gives you more every day.' : `<b>⭐ Do more with Pro</b><br>${WHAT[kind][1]}`;
-  const d = document.createElement('dialog'); d.id = 'limit-pop'; d.className = 'cb-limit'; d.tabIndex = -1;
-  d.setAttribute('aria-labelledby', 'lp-title'); d.setAttribute('aria-describedby', 'lp-text');
-  d.innerHTML = `<style>${POP_CSS}</style>${limitArt()}<div class="in"><h2 id="lp-title">${lead}</h2><div id="lp-text">${back ? `<p>${back}</p>` : ''}${more ? `<p class="more">${more}</p>` : ''}</div>
-    <a class="go" href="${guest ? '/login?signup=1' : '/pro'}">${guest ? 'Sign up free' : 'See what Pro gives'}</a><button type="button" class="shut">Close</button></div>`;
-  d.querySelector('.shut').onclick = () => d.close();
-  // Beside it: only a press that also began there, and not the second click of a double click on the button that opened it.
-  const opened = Date.now(); let beside = false;
-  const outside = e => { const r = d.getBoundingClientRect(); return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
-  d.onpointerdown = e => { beside = outside(e) && Date.now() - opened > 400; };
-  d.onclick = e => { if (beside && outside(e)) d.close(); };
-  d.onkeydown = e => e.stopPropagation(); // the board behind it has keys of its own
-  d.onclose = () => d.remove();
-  document.body.append(d); d.showModal(); d.focus(); // on no button yet: the message is read first
+  popup('limit-pop', `${limitArt()}<div class="in"><h2>${lead}</h2><div class="text">${back ? `<p>${back}</p>` : ''}${more ? `<p class="more">${more}</p>` : ''}</div>
+    <a class="go" href="${guest ? '/login?signup=1' : '/pro'}">${guest ? 'Sign up free' : 'See what Pro gives'}</a><button type="button" class="shut">Close</button></div>`, 'cb-limit');
 }

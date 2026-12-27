@@ -186,8 +186,12 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
   });
   var promptEvent = null;
   var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
-  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
-  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  var tell = null;
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; if (tell) tell(); });
+  addEventListener('appinstalled', function () {
+    promptEvent = null; try { localStorage.setItem('cb-app-offer', '1'); } catch (e) {}
+    fetch('/api/count', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'content-type': 'application/json' }, body: '{"what":"app-install"}' }).catch(function () {}); // for the owner's dashboard
+    document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
   function steps() {
     var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
     var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
@@ -213,6 +217,15 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
   window.rrInstall = function () {
     if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
     sheet();
+  };
+  // For the offer in src/nav.html: calls back once this browser can install the site, with 'button' (it opens the browser's own
+  // box), or 'iphone' in Safari and Chrome there, where only the player can do it. Other browsers, and the app itself: never.
+  window.cbCanInstall = function (yes) {
+    var ua = navigator.userAgent, ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (standalone()) return;
+    if (ios) { if (/(Version|CriOS)\/[\d.]+ .*Safari\//.test(ua) && !/FxiOS|EdgiOS/.test(ua)) yes('iphone'); return; } // not in the browser inside Instagram and such: it can't
+    tell = function () { tell = null; yes('button'); };
+    if (promptEvent) tell();
   };
   addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('.install-app').forEach(function (b) {
@@ -382,7 +395,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=85ce40827c"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=3f7fa0280c"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=83e8df0073"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=ecbdc56ecc"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=33e94e90e3"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=e518e44083"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=6ab67d9280"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=082c37d567"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.

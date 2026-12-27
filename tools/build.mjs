@@ -15,7 +15,10 @@ const SOUNDS = (await build({ entryPoints: ['../src/sound-menu.js'], bundle: tru
 mkdirSync('../public/data', { recursive: true });
 writeFileSync('../public/data/move-sounds.js', SOUNDS);
 const SOUNDS_FILE = '/data/move-sounds.js?v=' + createHash('sha256').update(SOUNDS).digest('hex').slice(0, 10);
-const NAV = withMusic(readFileSync('../src/nav.html', 'utf8')).replace('<!--SWITCH-->', sideSwitch).replace('/*SIDE_PAGES*/{}', sidePages).replace('/*NEWS*/0, 0', newsMark).replace('__SOUNDS__', SOUNDS_FILE);
+// The offer to install the app, fetched only when it is about to show.
+const APP_OFFER = (await build({ entryPoints: ['../src/app-offer.js'], bundle: true, format: 'iife', globalName: 'cbAppOffer', minify: true, write: false, target: ['es2020'], loader: { '.json': 'json' } })).outputFiles[0].text;
+writeFileSync('../public/data/app-offer.js', APP_OFFER);
+const NAV = withMusic(readFileSync('../src/nav.html', 'utf8')).replace('<!--SWITCH-->', sideSwitch).replace('/*SIDE_PAGES*/{}', sidePages).replace('/*NEWS*/0, 0', newsMark).replace('__SOUNDS__', SOUNDS_FILE).replace('__APP_OFFER__', '/data/app-offer.js?v=' + createHash('sha256').update(APP_OFFER).digest('hex').slice(0, 10));
 const NO_NAV = ['login.html', 'welcome.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'clock.html', 'share.html', 'embed.html', 'tour.html'];
 // The opening screen is itself the choice between the sides, so there the switch is hidden from the start: hidden by a script
 // only, it shows for a moment while the page is still loading.

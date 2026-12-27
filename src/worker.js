@@ -4811,6 +4811,11 @@ async function handleApi(request, env, path, ctx) {
   if (ol && !user) { const res = await guestOnline(request, env, ol[1], ol[2] || 'view'); return moves ? alertAfter(res) : res; }
   if (!user) return err('Not logged in.', 401);
   if (path === '/api/password' && method === 'POST') return changePassword(request, env, user);
+  // Has this player done enough to be offered the app? Three games or ten puzzles (src/nav.html asks, at most until it has been shown).
+  if (path === '/api/app-offer' && method === 'GET') {
+    const n = await env.DB.prepare('SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM games WHERE user_id = ?1 LIMIT 3)) AS games, (SELECT COUNT(*) FROM (SELECT 1 FROM puzzle_attempts WHERE user_id = ?1 LIMIT 10)) AS puzzles').bind(user.id).first();
+    return json({ offer: n.games >= 3 || n.puzzles >= 10 });
+  }
   if (path === '/api/notices/seen' && method === 'POST') return noticeSeen(request, env, user);
   if (path === '/api/username' && method === 'POST') return changeUsername(request, env, user);
   if (path === '/api/recovery' && method === 'POST') return recoveryCreate(request, env, user);
