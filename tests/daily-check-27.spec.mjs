@@ -38,14 +38,16 @@ test('a message sent again after logging in gets its sender', async ({ page, fri
   await newAccount(friend, { admin: true });
   await asGuest(page);
   const body = { topic: 'refund', message: 'Please send it back ' + Date.now(), email: '' };
-  await post(page, '/api/contact', body);
+  // From a network of its own: the other tests share the five messages a day of theirs.
+  const send = async () => expect((await page.request.post('/api/contact', { headers: { 'cf-connecting-ip': '203.0.113.27' }, data: body })).ok()).toBe(true);
+  await send();
   const name = await newAccount(page);
-  await post(page, '/api/contact', body);
+  await send();
   const mine = (await get(friend, '/api/admin/messages')).messages.filter(m => m.message === body.message);
   expect(mine.map(m => m.username)).toEqual([name]);
   // Somebody else with the same words has a message of their own.
   const other = await newAccount(page);
-  await post(page, '/api/contact', body);
+  await send();
   expect((await get(friend, '/api/admin/messages')).messages.filter(m => m.message === body.message).map(m => m.username).sort()).toEqual([name, other].sort());
 });
 
