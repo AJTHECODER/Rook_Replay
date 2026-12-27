@@ -45,8 +45,8 @@ export function classify(m) {
   else if (loss <= 10) cls = 'inaccuracy';
   else if (loss <= 20) cls = 'mistake';
   else cls = 'blunder';
-  // Already totally winning (or lost) and still so: don't punish small slips.
-  if ((cls === 'inaccuracy' || cls === 'mistake') && ((m.wBest >= 97 && m.wAfter >= 90) || (m.wBest <= 10 && m.wAfter <= 3))) cls = 'good';
+  // Already totally winning (or lost) and still so: don't punish small slips. Walking into a forced mate isn't one (allowsMate).
+  if (!m.allowsMate && (cls === 'inaccuracy' || cls === 'mistake') && ((m.wBest >= 97 && m.wAfter >= 90) || (m.wBest <= 10 && m.wAfter <= 3))) cls = 'good';
   // Brilliant: a real sacrifice (material left en prise or given up) on a best or near-best move,
   // leaving you no worse, when you weren't already totally winning anyway.
   if ((cls === 'best' || (cls === 'excellent' && loss <= 1.5)) && m.allowBrilliant && m.sacrifice && m.wAfter >= 45 && (m.wBest <= 97 || m.forcesMate)) cls = 'brilliant';

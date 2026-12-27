@@ -50,6 +50,7 @@ button.primary { background:var(--go); border-color:var(--go); color:var(--on-go
     <div class="row"><label>Minutes each</label><input type="number" id="c-min" min="0.25" max="300" step="0.25"></div>
     <div class="row"><label>Increment (sec)</label><input type="number" id="c-inc" min="0" max="120" step="1"></div>
     <div class="row"><label>Different time?</label><input type="number" id="c-min-b" min="0" max="300" step="0.25" placeholder="Black min"><span class="muted">leave empty for the same</span></div>
+    <div id="c-msg" role="status"></div>
     <div class="row" style="justify-content:flex-end"><button id="c-cancel">Cancel</button><button class="primary" id="c-ok">Set clock</button></div>
     <div class="muted">White sits at the bottom. White taps their side after each move to start Black's clock.</div>
   </div>

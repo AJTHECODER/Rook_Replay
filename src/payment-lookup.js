@@ -24,16 +24,16 @@ async function proUse(env, d, userId, from, to) {
 // q: a username (also one the player had before), or a payment or order ID from Razorpay.
 export async function findPayments(env, d, q) {
   await d.ensure(env);
-  const byId = /^(pay|order)_/.test(q);
+  let byId = /^(pay|order)_/i.test(q);
   let userId = null;
   if (byId) {
-    const o = await env.DB.prepare('SELECT user_id FROM pro_orders WHERE order_id = ?1 OR payment_id = ?1 OR order_id = (SELECT order_id FROM pro_payments WHERE payment_id = ?1)').bind(q).first();
-    if (!o) return { found: false, byId };
-    userId = o.user_id;
-  } else {
+    const o = await env.DB.prepare('SELECT user_id FROM pro_orders WHERE order_id = ?1 OR payment_id = ?1 OR order_id = (SELECT order_id FROM pro_payments WHERE payment_id = ?1)').bind(q.replace(/^[a-z]+/i, w => w.toLowerCase())).first(); // a phone may have made it Pay_…
+    if (o) userId = o.user_id;
+  }
+  if (!userId) { // a username can begin with pay_ too
     const u = await env.DB.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').bind(q).first() || await d.playerByName(env, q);
     if (!u) return { found: false, byId };
-    userId = u.id;
+    userId = u.id; byId = false;
   }
   const [user, plan, { results }, { results: extra }] = await Promise.all([
     env.DB.prepare('SELECT username, role, created_at, last_login_at FROM users WHERE id = ?').bind(userId).first(),

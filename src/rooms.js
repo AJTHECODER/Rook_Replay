@@ -376,6 +376,8 @@ function settings(first) {
     $('settings').innerHTML = '<div class="small muted" style="margin-top:8px">You can come back with the same link.</div><div class="row"><button class="danger" data-act="leave">Leave the room</button></div>';
     return;
   }
+  // What is being typed or chosen isn't thrown away when news arrives.
+  const was = !first && $('e-name') ? { name: $('e-name').value, saved: $('e-name').defaultValue, end: $('e-end').value, date: $('e-date').value } : null;
   $('settings').innerHTML = `<form id="f-name"><label for="e-name">Name of the room or group</label><div class="line"><input id="e-name" maxlength="40" required value="${esc(r.name)}"><button type="submit">Save</button></div></form>
     <form id="f-end"><label for="e-end">${r.open ? 'Change the end date: open for' : 'Open it again for'}</label><div class="line"><select id="e-end"></select><button type="submit">Save</button></div><input type="date" id="e-date" aria-label="End date" style="margin-top:8px" hidden></form>
     <div class="msg" id="e-msg" role="status"></div>
@@ -383,6 +385,10 @@ function settings(first) {
     ${removedList(r)}
     <div class="row"><button class="danger" data-act="delete">Delete the room</button></div>`;
   setupEnd($('e-end'), $('e-date'));
+  if (was) {
+    if (was.name !== was.saved) $('e-name').value = was.name;
+    $('e-end').value = was.end; $('e-end').dispatchEvent(new Event('change')); if (was.date) $('e-date').value = was.date;
+  }
   $('f-name').onsubmit = async e => { e.preventDefault(); if (await act('rename', { name: $('e-name').value }, 'e-msg')) say('e-msg', 'Name saved.', true); };
   $('f-end').onsubmit = async e => {
     e.preventDefault();
@@ -442,7 +448,7 @@ async function room() {
     say('s-msg', ''); b.disabled = true;
     // The same text again after a lost answer: the server checks if it already has it, so it isn't posted twice.
     const again = unsure && unsure.text === text, after = again ? unsure.after : log.length ? log[log.length - 1].id : 0;
-    if (await act('say', again ? { text, again, after } : { text }, 's-msg')) { $('say').value = ''; unsure = null; }
+    if (await act('say', again ? { text, again, after } : { text }, 's-msg')) { if ($('say').value.trim() === text) $('say').value = ''; unsure = null; }
     else unsure = lost ? { text, after } : null;
     b.disabled = false; $('say').focus();
   };

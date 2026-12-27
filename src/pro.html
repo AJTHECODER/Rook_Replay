@@ -155,8 +155,8 @@ async function buy(plan) {
   buying(true);
   $('buy-msg').className = 'msg'; $('buy-msg').textContent = 'Starting payment…';
   try {
-    const r = await fetch('/api/pro/order', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan }) });
-    const o = await r.json();
+    const r = await fetch('/api/pro/order', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan }) }).catch(() => { throw new Error('We couldn’t reach CheckBlitz. Check your internet and try again.'); });
+    const o = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(o.error || 'Payment could not be started.');
     await loadCheckout();
     const rz = new window.Razorpay({

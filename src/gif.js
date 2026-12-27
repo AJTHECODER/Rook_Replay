@@ -37,7 +37,7 @@ function readGame(text) {
   }
   if (frames.length < 2) return { error: bad ? `I couldn’t read the move “${bad}”.` : 'That game has no moves.' };
   const name = k => { const v = (h.get(k) || '').trim(); return v && v !== '?' ? v : ''; };
-  return { frames, white: name('White') || 'White', black: name('Black') || 'Black', result: name('Result'), event: name('Event'), year: (/^\d{4}/.exec(name('Date')) || [''])[0], bad };
+  return { frames, white: name('White') || 'White', black: name('Black') || 'Black', result: name('Result'), event: name('Event'), year: (/^\d{4}/.exec(name('Date')) || [''])[0], bad, of: games.length };
 }
 
 // A game handed over from a game review: positions plus each move's label and the evaluation.
@@ -228,7 +228,7 @@ function describe() {
   $('rv-need').hidden = full;
   if (useRv) { $('info').textContent = ''; return; }
   const G = readGame($('pgn').value);
-  $('info').textContent = !$('pgn').value.trim() ? '' : G.error ? G.error : `${G.white} vs ${G.black}${G.year ? ' (' + G.year + ')' : ''} · ${Math.ceil((G.frames.length - 1) / 2)} moves${G.bad ? ` · stops at “${G.bad}”, which I couldn’t read` : ''}`;
+  $('info').textContent = !$('pgn').value.trim() ? '' : G.error ? G.error : `${G.white} vs ${G.black}${G.year ? ' (' + G.year + ')' : ''} · ${Math.ceil((G.frames.length - 1) / 2)} moves${G.bad ? ` · stops at “${G.bad}”, which I couldn’t read` : ''}${G.of > 1 ? ` · the first of ${G.of} games in this text` : ''}`;
 }
 // Your own saved games: picking one reviews it, then comes back here with labels and the evaluation bar.
 async function loadMyGames() {

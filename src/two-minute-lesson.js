@@ -29,7 +29,7 @@ function open(d) {
 const ACT = { again: () => open(D) };
 document.querySelector('main').onclick = e => {
   const b = e.target.closest('button'); if (!b || secondTap(e)) return; const { day, a } = b.dataset;
-  if (day) { if (day !== D) open(day); } else if (a) (ACT[a] || ctl[a])();
+  if (day) { if (day !== D) { open(day); scrollTo(0, 0); } } else if (a) (ACT[a] || ctl[a])();
 };
 // On a phone the line that says what to do stands above the board, and what came of a move is scrolled to.
 if (small) {
