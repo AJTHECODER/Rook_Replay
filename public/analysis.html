@@ -196,6 +196,11 @@ button.on { border-color:var(--accent); color:var(--accent); }
   .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
   .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
 }
+/* Browsers leave backgrounds out when they print, and the squares and pieces are backgrounds. The rest of the page prints dark on white. */
+@media print {
+  .board, #board, .bwrap, .sq, .mini { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  html:root, html:root body { --bg:#fff; --panel:#fff; --panel2:#fff; --text:#111; --muted:#444; --line:#bbb; --accent-text:#111; }
+}
 /* The little square that says who is to move: black on a dark page needs a light edge. */
 .status .dot, .dotc { border-color:var(--muted) !important; }
 </style>
@@ -481,14 +486,14 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
 (function () {
   var FILE = '/data/music/home.mp3?v=b01bf40797', LEAD = 0.25, SECONDS = 1440 / 28; // Sneaky Knight: 96 beats, 112 a minute
   var QUIET = /^\/(board|two-players|play\/.+|p\/.+|puzzles|bughouse|find-my-elo|blindfold|vision|coords|opening-quiz|level|training|lessons|two-minute-lesson|learn\/.+|won-game|duel\/.+|v\/.+|mates|school|opening-study|traps|repertoire|endgames|games\/guess|clock)(\/|$)/;
-  window.cbAtBoard = QUIET.test(location.pathname); // the messages at the top of the page (src/nav.html) wait on these pages too
+  window.cbAtBoard = QUIET.test(location.pathname) || /^\/(analysis|puzzle-maker)(\/|$)/.test(location.pathname); // the messages at the top of the page (src/nav.html) wait on these pages too, and on two more with a board
   var box = document.getElementById('cb-music'), Audio = window.AudioContext || window.webkitAudioContext;
   if (!box || !Audio) return;
   var button = document.getElementById('music-btn'), panel = document.getElementById('music-panel'), slider = document.getElementById('music-vol'), all = document.getElementById('music-all');
   function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function keep(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   var on = read('cb-music') !== 'off', always = read('cb-music-always') === '1', volume = read('cb-music-volume') === null ? 60 : Math.max(0, Math.min(100, +read('cb-music-volume') || 0));
-  var quiet = window.cbAtBoard, pressed = false, film = null, first = null;
+  var quiet = QUIET.test(location.pathname), pressed = false, film = null, first = null;
   var ctx, tune, source, gain, from = 0, since = 0;
   box.hidden = false;
 

@@ -139,7 +139,7 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
     <h2>💳 Payments</h2>
     <p class="muted" style="margin:0 0 10px">Someone asks for a refund, or says they paid and didn’t get Pro? Look them up here. Refunds themselves are made in Razorpay.</p>
     <form id="f-pay" style="display:flex; gap:8px; flex-wrap:wrap">
-      <input id="pay-q" aria-label="Username or payment ID" placeholder="Username, or pay_… from Razorpay" maxlength="60" autocomplete="off" spellcheck="false" style="flex:1; min-width:200px; width:auto">
+      <input id="pay-q" autocapitalize="off" aria-label="Username or payment ID" placeholder="Username, or pay_… from Razorpay" maxlength="60" autocomplete="off" spellcheck="false" style="flex:1; min-width:200px; width:auto">
       <button class="primary" type="submit">Look up</button>
     </form>
     <div id="pay-out" aria-live="polite" style="margin-top:12px"></div>

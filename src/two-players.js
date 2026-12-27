@@ -11,6 +11,7 @@ import { promoKeys } from './board-keys.js';
 import { moveSound, moveKind } from './move-sounds.js';
 import { confirmCss, confirmOn, confirmSwitch, tooSoon } from './confirm-move.js';
 import { countUse } from './count-use.js';
+import { secondTap } from './school-drill.js';
 import { spoken } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
@@ -269,7 +270,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('played-list').onclick = e => { const b = e.target.closest('[data-game]'); if (b) review(load(PLAYED, [])[+b.dataset.game]); };
   $('game').addEventListener('click', e => {
     const p = e.target.closest('[data-promo]'); if (p && promo) { const uci = promo + p.dataset.promo; promoClose(); choose(uci); return; }
-    const b = e.target.closest('[data-act]'); if (!b) return;
+    const b = e.target.closest('[data-act]'); if (!b || secondTap(e)) return; // a double tap on "Yes, resign": "Play again" stands there now
     const s = b.closest('.seat'), what = b.dataset.act; act(what, s && +s.dataset.player, s && s.id === 'seat-top' ? 'top' : 'bottom');
     // With the keyboard: on to the question that took the button's place.
     if (!e.detail && !sure && (what === 'sure' || what === 'unsure')) { board.keys.focus(); return; }

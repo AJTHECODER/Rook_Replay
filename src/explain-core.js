@@ -211,6 +211,7 @@ function whatWentWrong(r) {
   const sure = o => Math.abs(o.value) >= 2 || o.n <= 4;
   // The piece Stockfish takes next, by counting the captures on its square.
   const v = reply && reply.took, swap = v ? see(after.board, v.sq, them, reply.move.from) : 0;
+  const taker = v ? reply.before.board.get(reply.move.from).role : null;
   const net = (first.took ? pieceValue(first.took.role) : 0) - swap, 
     follows = v && v.role === 'pawn' && r.loss.value <= -3 && sure(r.loss), // the pawn is the least of it
     takes = !follows && swap >= 1 && net <= -1 && r.gain.value > net;
@@ -256,7 +257,8 @@ function whatWentWrong(r) {
     text.push('No piece is lost here. It is a small thing about the position, not a big accident.');
     if (v && v.role !== 'pawn') text[0] = `Pieces come off the board, and what is left is better for ${opp}.`;
     else if (m.loss > 10) text[0] = 'No piece is lost straight away, but the position gets clearly worse.';
-    if (reply) { const p = purposes(after, reply.move, !!first.took && reply.move.to === first.move.to); text.push(`Stockfish’s answer is ${reply.san}${p.length ? `: it ${list(p)}` : ''}.`); }
+    if (reply) { const p = purposes(after, reply.move, !!first.took && reply.move.to === first.move.to); text.push(`Stockfish’s answer is ${reply.san}${p.length ? `: it ${list(p)}` : ''}.`);
+      if (v && !first.took && !swap && pieceValue(taker) - pieceValue(v.role) >= 2) text.push(`That ${taker} is given up on purpose: taking it doesn’t save ${you}.`); }
     if (bestSan && why.length) text.push(`${bestSan} was better: it ${list(why)}.`);
     n = 2;
   }
@@ -281,6 +283,11 @@ function whyGood(r) {
   const o = r.loss, mate = b.sc && b.sc.type === 'mate' && b.sc.value < 0 ? -b.sc.value : 0;
   if (p.length) text.push(`It ${list(p)}.`);
   if (m.cls === 'forced') text.push('It was the only legal move.');
+  const lost = r.reply ? mateIn(b.sc) : 0; // the other side mates: what is taken on the way there doesn't count
+  if (lost) {
+    text.push(r.reply.after.isCheckmate() ? `But it allows ${r.reply.san}, which is checkmate.` : `But ${W.name(them)} can force checkmate in ${moves(lost)}, starting with ${r.reply.san}.`);
+    return { text, steps: show(line, 1 + showUpTo(r.pv, b.sc, 3), W) };
+  }
   if (mate) text.push(`${cap(W.name(them))} can’t stop checkmate any more: it comes in ${moves(mate)}.`);
   else if (o.value >= 2 && o.n > 1) text.push(tellTrade(flipOutcome(o), me, W, 'After the next few moves, '));
   if (r.isBest && m.cls !== 'forced' && a.w2 != null && a.w - a.w2 >= 15) text.push('Every other move was clearly worse.');

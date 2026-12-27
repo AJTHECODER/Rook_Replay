@@ -145,6 +145,11 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
   .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
   .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
 }
+/* Browsers leave backgrounds out when they print, and the squares and pieces are backgrounds. The rest of the page prints dark on white. */
+@media print {
+  .board, #board, .bwrap, .sq, .mini { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  html:root, html:root body { --bg:#fff; --panel:#fff; --panel2:#fff; --text:#111; --muted:#444; --line:#bbb; --accent-text:#111; }
+}
 /* The little square that says who is to move: black on a dark page needs a light edge. */
 .status .dot, .dotc { border-color:var(--muted) !important; }
 </style>

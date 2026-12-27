@@ -33,9 +33,9 @@ export const PLACES = [
   { id: 'legend', icon: '🎩', title: 'Play a game against a legend', how: 'Tal, Capablanca or Morphy. Win or lose, it counts.', go: '/legends' },
   { id: 'daily', icon: '📅', title: 'Solve the daily puzzle', how: 'Everybody gets the same one.', go: '/puzzles?mode=daily' },
   { id: 'story', icon: '⛵', title: 'Play a pirate boss in story mode', how: 'Win or lose, it counts.', go: '/story' },
-  { id: 'chess960', icon: '🔀', title: 'Finish a game of Chess960', how: 'The back row is shuffled. Pick it next to “Variant”.', go: '/board' },
+  { id: 'chess960', icon: '🔀', title: 'Finish a game of Chess960', how: 'The back row is shuffled. Pick it next to “Variant”.', go: '/board?variant=chess960' },
   { id: 'find-elo', icon: '🪞', title: 'Play Echo, the bot that adapts to you', how: 'One game is enough.', go: '/find-my-elo' },
-  { id: 'variant', icon: '💥', title: 'Finish a game with strange rules', how: 'Atomic, Crazyhouse, Antichess… Pick one next to “Variant”.', go: '/board' },
+  { id: 'variant', icon: '💥', title: 'Finish a game with strange rules', how: 'Atomic, Crazyhouse, Antichess… Pick one next to “Variant”.', go: '/board?variant=atomic' },
   { id: 'ladder', icon: '🪜', title: 'Play a game on the bot ladder', how: 'Win or lose, it counts.', go: '/ladder' },
 ];
 // The three quests of a day. The lists have 9, 8 and 7 quests, so the same three only come back after 504 days.

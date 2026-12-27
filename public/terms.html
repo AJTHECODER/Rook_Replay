@@ -125,6 +125,11 @@ li { margin:5px 0; }
   .board, #board { max-width:calc(100vh - 64px); max-width:calc(100dvh - 64px); margin-left:auto; margin-right:auto; }
   .bwrap { max-width:calc(100vh - 36px); max-width:calc(100dvh - 36px); margin-left:auto; margin-right:auto; }
 }
+/* Browsers leave backgrounds out when they print, and the squares and pieces are backgrounds. The rest of the page prints dark on white. */
+@media print {
+  .board, #board, .bwrap, .sq, .mini { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  html:root, html:root body { --bg:#fff; --panel:#fff; --panel2:#fff; --text:#111; --muted:#444; --line:#bbb; --accent-text:#111; }
+}
 /* The little square that says who is to move: black on a dark page needs a light edge. */
 .status .dot, .dotc { border-color:var(--muted) !important; }
 </style>
@@ -353,7 +358,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
   <li>CheckBlitz is free to use. Some features have daily limits on the free plan; see the <a href="/pro">plans page</a> for the current list.</li>
   <li>⭐ Pro removes those limits and unlocks extra features for a set number of days. New accounts get Pro free for their first 7 days.</li>
   <li>When 5 people have joined with your invite link and each finished a game, you get 7 days of Pro. After another 10 people (15 in all), you get 7 more. You can get each of these once. The days are added after any Pro time you still have. Accounts made just to collect this don't count.</li>
-  <li>Pro can be given with a Pro code. <!--pay:no-->Online payment for Pro is not open yet. When it opens, the prices will be shown on the plans page before you pay: currently planned at ₹99 for one month or ₹799 for one year.<!--pay:yes-->You can also buy it on the <a href="/pro">plans page</a>, which shows the price before you pay: ₹99 for one month or ₹799 for one year.<!--/pay--></li>
+  <li>Pro can be given with a Pro code. <!--pay:no-->Online payment for Pro is not open yet. The <a href="/pro">plans page</a> shows the planned prices: ₹99 for one month or ₹799 for one year. You will see the price again before you pay.<!--pay:yes-->You can also buy it on the <a href="/pro">plans page</a>, which shows the price before you pay: ₹99 for one month or ₹799 for one year.<!--/pay--></li>
   <li>Only adults (18 or older) may buy Pro. If you are under 18, a parent or legal guardian must buy it for you, using their own payment method. This is only about paying: the free 7 days, and Pro from invites or a Pro code, cost nothing.</li>
   <li>Pro is a one-time payment for a fixed time. It does not renew by itself, and you are never charged again unless you choose to buy more time.</li>
   <li>Pro is a digital service: nothing is posted to you. It starts on your account as soon as the payment is confirmed.</li>

@@ -8,7 +8,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const numbered = line => line.split(' ').map((san, i) => (i % 2 ? san : `${i / 2 + 1}.${san}`)).join(' ');
 const fresh = new URLSearchParams(location.search).get('new'); // the stamp that was just won: it is pressed onto the page
 let D = null; // what the server said: { stamps, least }, or { guest: true } without an account
-let error = false;
+let error = false, opened = 0;
 
 const won = s => (D && D.stamps && D.stamps[s.id]) || null;
 const least = () => (D && D.least) || 0;
@@ -31,10 +31,10 @@ function open(s) {
     <p class="mv">${numbered(s.line)} · as ${s.side === 'white' ? 'White' : 'Black'}</p><p><b>${s.place}.</b> ${s.why}</p>${w ? `<p>You won this stamp against ${against(w)}.</p>` : ''}
     <div class="do"><a class="btn primary" href="${w ? '/board?review=' + w.game : `/board?stamp=${s.id}${least() ? '&amp;least=' + least() : ''}`}">${w ? 'See the game' : 'Play it against a bot'}</a><button type="button" class="close">Close</button></div></div>`;
   $('one').querySelector('.close').onclick = () => $('one').close();
-  $('one').showModal();
+  $('one').showModal(); opened = performance.now();
 }
 $('book').onclick = e => { const b = e.target.closest('[data-s]'); if (b) open(stampById(b.dataset.s)); };
-$('one').onclick = e => { if (e.target === $('one')) $('one').close(); }; // a click beside it
+$('one').onclick = e => { if (e.target === $('one') && performance.now() - opened > 500) $('one').close(); }; // a click beside it, but not the second tap of a double tap on the stamp
 async function load() {
   try {
     const r = await fetch('/api/passport', { credentials: 'same-origin' });

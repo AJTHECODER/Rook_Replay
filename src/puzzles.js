@@ -618,7 +618,7 @@ async function survivalStart() {
   if ((!survival || survival.over) && survivalLoad()) { survivalOpen(); return; } // a run that another tab began goes on; it is never written over
   survivalBusy = true;
   try {
-    if (!await gate('survival', Date.now().toString(36) + Math.random().toString(36).slice(2, 6))) return;
+    if (!await gate('survival', Date.now().toString(36) + Math.random().toString(36).slice(2, 6))) { if (mode === 'survival' && survival && !survival.over) survivalOpen(); return; } // no more runs today: the one that is going on stays
     if (survival && !survival.over) survivalFinish(survival); // starting over: what was reached still counts
     survival = { score: 0, strikes: 0, used: [], marks: '', current: null, over: false };
     survivalSave();

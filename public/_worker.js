@@ -6093,9 +6093,9 @@ var PLACES = [
   { id: "legend", icon: "\u{1F3A9}", title: "Play a game against a legend", how: "Tal, Capablanca or Morphy. Win or lose, it counts.", go: "/legends" },
   { id: "daily", icon: "\u{1F4C5}", title: "Solve the daily puzzle", how: "Everybody gets the same one.", go: "/puzzles?mode=daily" },
   { id: "story", icon: "\u26F5", title: "Play a pirate boss in story mode", how: "Win or lose, it counts.", go: "/story" },
-  { id: "chess960", icon: "\u{1F500}", title: "Finish a game of Chess960", how: "The back row is shuffled. Pick it next to \u201CVariant\u201D.", go: "/board" },
+  { id: "chess960", icon: "\u{1F500}", title: "Finish a game of Chess960", how: "The back row is shuffled. Pick it next to \u201CVariant\u201D.", go: "/board?variant=chess960" },
   { id: "find-elo", icon: "\u{1FA9E}", title: "Play Echo, the bot that adapts to you", how: "One game is enough.", go: "/find-my-elo" },
-  { id: "variant", icon: "\u{1F4A5}", title: "Finish a game with strange rules", how: "Atomic, Crazyhouse, Antichess\u2026 Pick one next to \u201CVariant\u201D.", go: "/board" },
+  { id: "variant", icon: "\u{1F4A5}", title: "Finish a game with strange rules", how: "Atomic, Crazyhouse, Antichess\u2026 Pick one next to \u201CVariant\u201D.", go: "/board?variant=atomic" },
   { id: "ladder", icon: "\u{1FA9C}", title: "Play a game on the bot ladder", how: "Win or lose, it counts.", go: "/ladder" }
 ];
 var questsFor = (day) => [MOVES, WINS, PLACES].map((list) => ({ go: "/board", ...list[day % list.length] }));
@@ -7493,16 +7493,17 @@ async function proUse(env, d, userId, from, to) {
 }
 async function findPayments(env, d, q) {
   await d.ensure(env);
-  const byId = /^(pay|order)_/.test(q);
+  let byId = /^(pay|order)_/i.test(q);
   let userId = null;
   if (byId) {
-    const o = await env.DB.prepare("SELECT user_id FROM pro_orders WHERE order_id = ?1 OR payment_id = ?1 OR order_id = (SELECT order_id FROM pro_payments WHERE payment_id = ?1)").bind(q).first();
-    if (!o) return { found: false, byId };
-    userId = o.user_id;
-  } else {
+    const o = await env.DB.prepare("SELECT user_id FROM pro_orders WHERE order_id = ?1 OR payment_id = ?1 OR order_id = (SELECT order_id FROM pro_payments WHERE payment_id = ?1)").bind(q.replace(/^[a-z]+/i, (w) => w.toLowerCase())).first();
+    if (o) userId = o.user_id;
+  }
+  if (!userId) {
     const u = await env.DB.prepare("SELECT id FROM users WHERE username = ? COLLATE NOCASE").bind(q).first() || await d.playerByName(env, q);
     if (!u) return { found: false, byId };
     userId = u.id;
+    byId = false;
   }
   const [user, plan, { results }, { results: extra }] = await Promise.all([
     env.DB.prepare("SELECT username, role, created_at, last_login_at FROM users WHERE id = ?").bind(userId).first(),
@@ -11190,6 +11191,7 @@ function tourStandings(players, games2) {
 }
 var LATE_SQL = "(t.status = 'finished' AND o.status = 'finished' AND o.updated_at > t.finished_at) AS late";
 var loadTour = (env, id) => env.DB.prepare(`SELECT t.*, b.t_id AS battle, EXISTS (SELECT 1 FROM arenas a WHERE a.t_id = t.id) AS arena, b.room_b, COALESCE(ra.name, b.name_a) AS name_a, COALESCE(rb.name, b.name_b) AS name_b, b.games, b.days, b.ready_a, b.ready_b, b.ends_at,
+  EXISTS (SELECT 1 FROM room_members m WHERE m.room_id = t.room_id AND m.user_id = t.creator_id AND m.removed = 0) AS creator_in,
   ra.club IS NOT NULL AS in_club, ra.name AS room_name, ra.creator_id AS owner_a, ra.expires_at AS expires_a, rb.creator_id AS owner_b, rb.expires_at AS expires_b
   FROM tournaments t LEFT JOIN team_battles b ON b.t_id = t.id LEFT JOIN rooms ra ON ra.id = t.room_id LEFT JOIN rooms rb ON rb.id = b.room_b WHERE t.id = ?`).bind(id).first();
 var touchTour = (env, t) => env.DB.prepare("UPDATE rooms SET ver = ver + 1 WHERE id = ?1 OR id = ?2").bind(t.room_id || "", t.room_b || "").run();
@@ -11242,7 +11244,7 @@ var tourGames = (games2, players, user) => {
     mine: g.white_id === user.id || g.black_id === user.id
   }));
 };
-var runsTour = (t, user) => t.creator_id === user.id || t.owner_a === user.id;
+var runsTour = (t, user) => t.owner_a === user.id || t.creator_id === user.id && (!t.owner_a || !!t.creator_in);
 async function tourView(env, t0, user) {
   if (t0.battle) return teamView(env, t0, user);
   const { t, players, games: games2 } = await tourState(env, t0);
@@ -13647,9 +13649,12 @@ async function contactSend(request, env) {
   const topic2 = ["help", "payment", "refund", "bug", "idea", "other"].includes(b.topic) ? b.topic : "other";
   const u = await currentUser(request, env).catch(() => null);
   const sent = async (m) => json({ ok: true, reply: contactReply(topic2, u && u.username, replyTo, await ticketOf(m)) });
-  const same = "SELECT id, t, ip_hash FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ?", sameIs = [ipHash, t - 864e5, topic2, message, replyTo || null];
+  const same = "SELECT id, t, ip_hash FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ? AND (user_id IS NULL OR ? IS NULL OR user_id = ?)", sameIs = [ipHash, t - 864e5, topic2, message, replyTo || null, u && u.id, u && u.id];
   const here = await env.DB.prepare(same).bind(...sameIs).first();
-  if (here) return sent(here);
+  if (here) {
+    if (u) await env.DB.prepare("UPDATE contact_messages SET user_id = ? WHERE id = ? AND user_id IS NULL").bind(u.id, here.id).run();
+    return sent(here);
+  }
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM contact_messages WHERE ip_hash = ? AND t > ?").bind(ipHash, t - 864e5).first();
   if (n.n >= 5) return err("You\u2019ve sent a lot of messages today. Please try again tomorrow.", 429);
   const spam = await turnstileProblem(request, env, b.turnstile, "contact");
