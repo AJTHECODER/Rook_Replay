@@ -199,6 +199,10 @@ export default {
 
   // Log in and sign up
   'or': 'oppure',
+  'Log in with a passkey': 'Accedi con una passkey',
+  'No passkey was used. Try again, or log in with your password and add one in Settings.': 'Non è stata usata nessuna passkey. Riprova, oppure accedi con la password e aggiungine una nelle Impostazioni.',
+  'That didn’t work. Please press the passkey button again.': 'Non ha funzionato. Premi di nuovo il pulsante della passkey.',
+  'That passkey doesn’t belong to a CheckBlitz account any more. Log in with your password, and add a new one in Settings.': 'Questa passkey non appartiene più a nessun account CheckBlitz. Accedi con la password e aggiungine una nuova nelle Impostazioni.',
   'This Google account is new here. Choose a username, and your account is ready.': 'Questo account Google è nuovo qui. Scegli un nome utente e il tuo account è pronto.',
   'Other players only see this username, never your Google name or email.': 'Gli altri giocatori vedono solo questo nome utente, mai il tuo nome Google o la tua email.',
   'I already have a CheckBlitz account': 'Ho già un account CheckBlitz',

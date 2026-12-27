@@ -28,6 +28,7 @@ input { width:100%; font:inherit; color:var(--text); background:var(--bg); borde
 input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 .go { width:100%; margin-top:18px; background:var(--go); color:var(--on-go); border:0; border-radius:6px; padding:12px; font:inherit; font-weight:700; cursor:pointer; }
 .go:disabled { opacity:.6; }
+.key { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:10px; background:var(--panel2); color:var(--text); border:1px solid var(--line); }
 .msg { margin-top:12px; font-size:14px; color:var(--bad); } .msg:empty { margin:0; }
 .hint { color:var(--muted); font-size:12px; margin-top:6px; }
 .agree { color:var(--muted); font-size:13px; line-height:1.45; margin:14px 0 0; } .agree a { color:var(--accent); } .agree + .go { margin-top:12px; }
@@ -381,7 +382,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=5e56eadaeb"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=a0f4a838e5"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=7a2d4104c3"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=29edd0f4ec"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=85ce40827c"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=3f7fa0280c"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=83e8df0073"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=ecbdc56ecc"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -583,6 +584,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
     <label for="l-user">Username</label><input id="l-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false">
     <label for="l-pass">Password</label><input id="l-pass" name="password" type="password" autocomplete="current-password" required>
     <button class="go" type="submit">Log in</button>
+    <button class="go key" type="button" id="p-go" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="15" r="4.500"/><path d="M11.200 11.800 20 3m-4 4 3 3"/></svg><span>Log in with a passkey</span></button>
     <div class="hint" style="text-align:center;margin-top:10px"><a href="#" id="forgot-link" style="color:var(--accent)">Forgot password?</a></div>
     <div class="hint" style="text-align:center;margin-top:10px">Just looking? <a href="/guest">Play without an account</a></div>
   </form>
@@ -663,6 +665,8 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 </script>
 <script>var Google=(()=>{var l=Object.defineProperty;var i=Object.getOwnPropertyDescriptor;var s=Object.getOwnPropertyNames;var u=Object.prototype.hasOwnProperty;var d=(e,t)=>{for(var n in t)l(e,n,{get:t[n],enumerable:!0})},g=(e,t,n,c)=>{if(t&&typeof t=="object"||typeof t=="function")for(let o of s(t))!u.call(e,o)&&o!==n&&l(e,o,{get:()=>t[o],enumerable:!(c=i(t,o))||c.enumerable});return e};var m=e=>g(l({},"__esModule",{value:!0}),e);var y={};d(y,{googleButton:()=>w,googleInfo:()=>h});var r=null,a=null;async function h(){try{let e=await fetch("/api/google",{credentials:"same-origin",cache:"no-store"}),t=e.ok?await e.json():{};return r=t.clientId?t:null}catch{return null}}var p=null,f=()=>p||(p=new Promise((e,t)=>{let n=document.createElement("script");n.src="https://accounts.google.com/gsi/client?hl="+encodeURIComponent(document.documentElement.lang||"en"),n.async=!0,n.onload=e,n.onerror=t,document.head.append(n)}));async function w(e,t,n){try{await f();let c=window.google.accounts.id;return a||c.initialize({client_id:r.clientId,nonce:r.nonce,callback:o=>a(o.credential)}),a=n,e.textContent="",e.style.colorScheme="light",c.renderButton(e,{type:"standard",theme:"outline",size:"large",shape:"rectangular",logo_alignment:"center",text:t,locale:document.documentElement.lang||"en",width:Math.max(200,Math.min(400,Math.floor(e.clientWidth)))}),!0}catch{return!1}}return m(y);})();
 </script>
+<script>var Passkey=(()=>{var s=Object.defineProperty;var y=Object.getOwnPropertyDescriptor;var p=Object.getOwnPropertyNames;var h=Object.prototype.hasOwnProperty;var g=(e,t)=>{for(var a in t)s(e,a,{get:t[a],enumerable:!0})},f=(e,t,a,i)=>{if(t&&typeof t=="object"||typeof t=="function")for(let r of p(t))!h.call(e,r)&&r!==a&&s(e,r,{get:()=>t[r],enumerable:!(i=y(t,r))||i.enumerable});return e};var w=e=>f(s({},"__esModule",{value:!0}),e);var P={};g(P,{canAdd:()=>m,forget:()=>u,makePasskey:()=>K,passkeyLogin:()=>k,usePasskey:()=>b});var n=e=>btoa(String.fromCharCode(...new Uint8Array(e))).replace(/[+/=]/g,t=>({"+":"-","/":"_","=":""})[t]),o=e=>Uint8Array.from(atob(e.replace(/-/g,"+").replace(/_/g,"/")),t=>t.charCodeAt(0)),c=()=>!!(window.PublicKeyCredential&&navigator.credentials),m=()=>c()&&!!window.AuthenticatorAttestationResponse&&"getPublicKey"in AuthenticatorAttestationResponse.prototype,d="Network problem. Please try again.",l=(e,t)=>fetch(e,{method:"POST",headers:{"content-type":"application/json"},credentials:"same-origin",body:JSON.stringify(t)});async function k(){if(!c())return!1;try{return!!(await(await fetch("/api/passkey",{credentials:"same-origin"})).json()).on}catch{return!1}}async function b(){let e;try{let t=await l("/api/passkey/start",{});if(e=await t.json(),!t.ok)return{error:e.error}}catch{return{error:d}}try{let t=await navigator.credentials.get({publicKey:{challenge:o(e.challenge),rpId:e.rpId,userVerification:"required",timeout:24e4}}),a=t.response;return{answer:{id:n(t.rawId),client:n(a.clientDataJSON),auth:n(a.authenticatorData),signature:n(a.signature),player:a.userHandle?n(a.userHandle):void 0}}}catch{return{error:"No passkey was used. Try again, or log in with your password and add one in Settings."}}}function u(e){try{PublicKeyCredential.signalUnknownCredential({rpId:location.hostname,credentialId:e}).catch(()=>{})}catch{}}async function K(e){let t;try{t=await navigator.credentials.create({publicKey:{challenge:o(e.challenge),rp:{id:e.rpId,name:"CheckBlitz"},user:{id:o(e.player),name:e.username,displayName:e.username},pubKeyCredParams:e.algs.map(a=>({type:"public-key",alg:a})),excludeCredentials:e.have.map(a=>({type:"public-key",id:o(a)})),authenticatorSelection:{residentKey:"required",requireResidentKey:!0,userVerification:"required"},attestation:"none",timeout:24e4}})}catch(a){return a.name==="InvalidStateError"?"This device already has a passkey for your account.":"No passkey was made. Your device needs a fingerprint, face or screen lock that is switched on. Then try again."}try{let a=t.response,i=a.getPublicKey();if(!i)return"This kind of passkey doesn\u2019t work here. Please try another device.";let r=await l("/api/passkey/add",{client:n(a.clientDataJSON),auth:n(a.getAuthenticatorData()),key:n(i),alg:a.getPublicKeyAlgorithm()});return r.ok?"":(u(t.id),(await r.json()).error)}catch{return d}}return w(P);})();
+</script>
 <script>
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -693,6 +697,16 @@ async function withGoogle(token) {
   googleToken = token;
   await post('/api/google/login', { google: token });
 }
+// "Log in with a passkey", for players who added one in Settings (src/passkeys.js).
+Passkey.passkeyLogin().then(on => { $('p-go').hidden = !on; });
+$('p-go').onclick = async () => {
+  $('p-go').disabled = true; $('msg').textContent = '';
+  try {
+    const { answer, error } = await Passkey.usePasskey();
+    if (error) $('msg').textContent = error;
+    else await post('/api/passkey/login', answer);
+  } finally { $('p-go').disabled = false; }
+};
 $('t-login').onclick = () => tab('login');
 $('g-have').onclick = e => { e.preventDefault(); tab('connect'); $('k-user').focus(); };
 for (const a of document.querySelectorAll('.g-back')) a.onclick = e => { e.preventDefault(); tab('login'); };
@@ -767,7 +781,7 @@ async function post(url, body, form) {
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) { $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.'); return data.error || ''; }
+    if (!r.ok) { $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.'); if (data.unknown) Passkey.forget(body.id); return data.error || ''; }
     if (data.isNew) { tab('google'); $('g-user').focus(); return; }
     if (data.user && window.cbPlayer) window.cbPlayer(data.user.id);
     const code = data.recoveryCode || data.code;

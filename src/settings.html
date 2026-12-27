@@ -22,6 +22,8 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 .go:disabled { opacity:.6; } .no-pass { display:none; } .plain { background:var(--panel2); color:var(--text); }
 .tick { display:flex; align-items:center; gap:10px; min-height:44px; margin:4px 0 0; font-size:15px; font-weight:700; color:var(--text); cursor:pointer; } .tick input { width:22px; height:22px; margin:0; accent-color:var(--accent); }
 .msg { margin-top:10px; font-size:14px; color:var(--bad); } .msg.ok { color:var(--good); } .msg:empty { display:none; }
+.keys { list-style:none; margin:10px 0 0; padding:0; } .keys:empty { display:none; } .keys li { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); } .keys span { flex:1; min-width:0; } .keys b { display:block; } .keys small { color:var(--muted); font-size:13px; }
+.keys button { min-height:44px; padding:8px 12px; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; font:inherit; cursor:pointer; }
 .yt { display:flex; align-items:center; gap:12px; color:var(--text) !important; text-decoration:none; }
 .yt:hover { background:var(--panel2); }
 .yt i { font-style:normal; color:var(--bad); font-size:20px; } .yt b { display:block; } .yt small { color:var(--muted); font-size:13px; }
@@ -90,6 +92,19 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
     <div class="msg" id="g-done" role="status"></div>
   </div>
 
+  <div class="card" id="k-card" hidden>
+    <h2>Passkeys</h2>
+    <p id="k-why"></p>
+    <ul class="keys" id="k-list"></ul>
+    <button class="go" type="button" id="k-new">Add a passkey</button>
+    <form id="f-key" hidden>
+      <label for="k-pass">Your CheckBlitz password</label><input id="k-pass" type="password" autocomplete="current-password" required>
+      <button class="go" type="submit"></button> <button class="go plain" type="button" id="k-back">Cancel</button>
+      <div class="msg" role="status"></div>
+    </form>
+    <div class="msg" id="k-done" role="status"></div>
+  </div>
+
   <form class="card" id="f-name">
     <h2>Username</h2>
     <p>You are <b id="me">…</b>. Your games, ratings and badges stay with you, and you log in with the new name.</p>
@@ -144,6 +159,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 <script>/*__TURN_ALERTS__*/</script>
 <script>/*__REST_NOTE__*/</script>
 <script>/*__GOOGLE__*/</script>
+<script>/*__PASSKEY__*/</script>
 <script>/*__CONFIRM_MOVE__*/</script>
 <script>
 const $ = id => document.getElementById(id);
@@ -227,7 +243,40 @@ showGoogle();
 onSend('f-first', '/api/google/password', () => {
   if ($('g-new').value !== $('g-again').value) { say($('f-first'), 'The two new passwords are not the same.'); return null; }
   return { google: googleToken, next: $('g-new').value };
-}, () => showGoogle('Password saved. You can log in with Google or with your password.'));
+}, () => { showGoogle('Password saved. You can log in with Google or with your password.'); showKeys(); });
+// Passkeys, when they are switched on (src/passkeys.js). Adding and removing one share a form, because both ask for the password.
+let removing = null;
+function keyForm(open, id = null) {
+  removing = id; $('f-key').hidden = !open; $('k-new').hidden = open || !Passkey.canAdd(); say($('f-key'), '');
+  $('f-key').querySelector('.go').textContent = id ? 'Remove this passkey' : 'Go on';
+  if (open) { $('k-done').textContent = ''; $('k-pass').value = ''; $('k-pass').focus(); }
+}
+function keyDone(text, ok) { $('k-done').textContent = text; $('k-done').classList.toggle('ok', ok); }
+async function showKeys() {
+  let j; try { j = await (await fetch('/api/passkey/mine', { credentials: 'same-origin' })).json(); } catch (e) { return; }
+  $('k-card').hidden = !j.on; if (!j.on) return;
+  const day = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  $('k-why').textContent = 'Log in with your fingerprint, your face or your screen lock instead of your password. '
+    + (!j.password ? 'Choose a password first, under “Sign in with Google”.' : Passkey.canAdd() ? 'Only add one on your own device. Your fingerprint and face never leave it, and your password keeps working.' : 'This browser can’t add one. Try it on another phone or computer.');
+  $('k-list').replaceChildren(...j.keys.map(k => {
+    const li = document.createElement('li'), text = document.createElement('span'), name = document.createElement('b'), when = document.createElement('small'), b = document.createElement('button');
+    name.textContent = k.name; when.textContent = `Added ${day(k.added)}` + (k.used ? `, last used ${day(k.used)}` : ', not used yet');
+    b.type = 'button'; b.textContent = 'Remove'; b.setAttribute('aria-label', `Remove ${k.name}, added ${day(k.added)}`); b.onclick = () => keyForm(true, k.id);
+    text.append(name, when); li.append(text, b); return li;
+  }));
+  keyForm(false); if (!j.password) $('k-new').hidden = true;
+}
+showKeys();
+$('k-new').onclick = () => keyForm(true);
+$('k-back').onclick = () => keyForm(false);
+onSend('f-key', () => '/api/passkey/' + (removing ? 'remove' : 'new'), () => ({ password: $('k-pass').value, id: removing || undefined }), async j => {
+  if (removing) { await showKeys(); keyDone('The passkey is removed. You can also delete it from your device’s saved passwords.', true); return; }
+  keyForm(false); $('k-new').disabled = true; keyDone('Follow the steps on your device.', true);
+  const error = await Passkey.makePasskey(j);
+  $('k-new').disabled = false;
+  if (!error) await showKeys();
+  keyDone(error || 'Done. Next time, press “Log in with a passkey”.', !error);
+});
 // An email address for a forgotten password, when that is switched on (src/reset-email.js).
 function drawEmail({ hint = '', waiting = '' }, done = '') {
   $('f-email').hidden = !!(waiting || hint); $('f-digits').hidden = !waiting; $('f-unmail').hidden = !!waiting || !hint;

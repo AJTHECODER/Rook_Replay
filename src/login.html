@@ -28,6 +28,7 @@ input { width:100%; font:inherit; color:var(--text); background:var(--bg); borde
 input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 .go { width:100%; margin-top:18px; background:var(--go); color:var(--on-go); border:0; border-radius:6px; padding:12px; font:inherit; font-weight:700; cursor:pointer; }
 .go:disabled { opacity:.6; }
+.key { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:10px; background:var(--panel2); color:var(--text); border:1px solid var(--line); }
 .msg { margin-top:12px; font-size:14px; color:var(--bad); } .msg:empty { margin:0; }
 .hint { color:var(--muted); font-size:12px; margin-top:6px; }
 .agree { color:var(--muted); font-size:13px; line-height:1.45; margin:14px 0 0; } .agree a { color:var(--accent); } .agree + .go { margin-top:12px; }
@@ -54,6 +55,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
     <label for="l-user">Username</label><input id="l-user" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false">
     <label for="l-pass">Password</label><input id="l-pass" name="password" type="password" autocomplete="current-password" required>
     <button class="go" type="submit">Log in</button>
+    <button class="go key" type="button" id="p-go" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="15" r="4.500"/><path d="M11.200 11.800 20 3m-4 4 3 3"/></svg><span>Log in with a passkey</span></button>
     <div class="hint" style="text-align:center;margin-top:10px"><a href="#" id="forgot-link" style="color:var(--accent)">Forgot password?</a></div>
     <div class="hint" style="text-align:center;margin-top:10px">Just looking? <a href="/guest">Play without an account</a></div>
   </form>
@@ -132,6 +134,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 </main>
 <script>/*__VISITOR__*/</script>
 <script>/*__GOOGLE__*/</script>
+<script>/*__PASSKEY__*/</script>
 <script>
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -162,6 +165,16 @@ async function withGoogle(token) {
   googleToken = token;
   await post('/api/google/login', { google: token });
 }
+// "Log in with a passkey", for players who added one in Settings (src/passkeys.js).
+Passkey.passkeyLogin().then(on => { $('p-go').hidden = !on; });
+$('p-go').onclick = async () => {
+  $('p-go').disabled = true; $('msg').textContent = '';
+  try {
+    const { answer, error } = await Passkey.usePasskey();
+    if (error) $('msg').textContent = error;
+    else await post('/api/passkey/login', answer);
+  } finally { $('p-go').disabled = false; }
+};
 $('t-login').onclick = () => tab('login');
 $('g-have').onclick = e => { e.preventDefault(); tab('connect'); $('k-user').focus(); };
 for (const a of document.querySelectorAll('.g-back')) a.onclick = e => { e.preventDefault(); tab('login'); };
@@ -236,7 +249,7 @@ async function post(url, body, form) {
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) { $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.'); return data.error || ''; }
+    if (!r.ok) { $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.'); if (data.unknown) Passkey.forget(body.id); return data.error || ''; }
     if (data.isNew) { tab('google'); $('g-user').focus(); return; }
     if (data.user && window.cbPlayer) window.cbPlayer(data.user.id);
     const code = data.recoveryCode || data.code;
