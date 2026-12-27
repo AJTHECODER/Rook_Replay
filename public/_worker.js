@@ -2798,7 +2798,7 @@ function fromMachine(from, headers) {
   const [, name, domain] = /^(.*)@([^@]+)$/.exec(from.trim().toLowerCase()) || [];
   return !name || domain === "checkblitz.com" || /^(mailer-daemon|postmaster|(.*[-_.])?bounces?|(.*[-_.])?(no|do-?not|donot)[-_.]?reply)([-+=_.].*)?$/.test(name) || !/^(no\b.*)?$/i.test(h("auto-submitted")) || /\b(all|oof|autoreply)\b/i.test(h("x-auto-response-suppress")) || /\b(bulk|junk|list|auto_reply)\b/i.test(h("precedence")) || /^multipart\/report\b/i.test(h("content-type")) || ["list-id", "list-unsubscribe", "x-autoreply", "x-autorespond"].some((n) => headers.has(n));
 }
-async function complaintEmail(message, env, { now: now2, hash, ticketOf: ticketOf2, logError: logError2 }) {
+async function complaintEmail(message, env, { now: now2, hash: hash2, ticketOf: ticketOf2, logError: logError2 }) {
   const log = (what, e) => logError2(env, "server", "email: " + what, String(e && e.message || e).replace(/\S+@\S+/g, "(address)"));
   try {
     if (!env.COMPLAINTS_INBOX) throw new Error("The secret COMPLAINTS_INBOX is missing");
@@ -2810,10 +2810,10 @@ async function complaintEmail(message, env, { now: now2, hash, ticketOf: ticketO
   try {
     if (message.to.toLowerCase().replace(/\+[^@]*/, "") !== ADDRESS || fromMachine(message.from, message.headers)) return;
     await env.DB.prepare(TABLE).run();
-    const t = now2(), from = await hash("complaint:" + message.from.trim().toLowerCase());
+    const t = now2(), from = await hash2("complaint:" + message.from.trim().toLowerCase());
     const known = /\bCB-[2-9B-DF-HJKMNP-TV-XZ]{6}\b/.exec(message.headers.get("subject") || "");
     if (known && await env.DB.prepare("SELECT 1 FROM complaint_emails WHERE ticket = ? AND from_hash = ?").bind(known[0], from).first()) return;
-    const mail = await hash("complaint-mail:" + from + (message.headers.get("message-id") || crypto.randomUUID()));
+    const mail = await hash2("complaint-mail:" + from + (message.headers.get("message-id") || crypto.randomUUID()));
     const ticket = await ticketOf2({ id: mail, t, ip_hash: from });
     const saved = await env.DB.prepare(`INSERT INTO complaint_emails (mail_hash, t, ticket, from_hash, replied)
       SELECT ?1, ?2, ?3, ?4, (SELECT COUNT(*) < ?6 AND COALESCE(SUM(from_hash = ?4), 0) < ?5 FROM complaint_emails WHERE replied = 1 AND t > ?7)
@@ -6974,9 +6974,9 @@ function positionAt([fen, line], n) {
 function judge(puzzle, step, uci) {
   const m = parseUci(String(uci || "")), pos = positionAt(puzzle, 2 * step + 1);
   if (!m || !pos.isLegal(m)) return null;
-  const same = (u) => makeUci(normalizeMove(pos, u)), after = pos.clone();
+  const same2 = (u) => makeUci(normalizeMove(pos, u)), after = pos.clone();
   after.play(m);
-  return { right: after.isCheckmate() || same(m) === same(parseUci(puzzle[1].split(" ")[2 * step + 1])), mate: after.isCheckmate() };
+  return { right: after.isCheckmate() || same2(m) === same2(parseUci(puzzle[1].split(" ")[2 * step + 1])), mate: after.isCheckmate() };
 }
 function duels({ json: json2, err: err2, readJson: readJson2, newToken: newToken2, htmlEsc: htmlEsc2, fillTemplate: fillTemplate2, page: page2, blockedApart: blockedApart2, ensureSocialTables: ensureSocialTables2, friendGuest: friendGuest2, newFriendGuest: newFriendGuest2 }) {
   const find = async (env, id) => {
@@ -7704,13 +7704,197 @@ async function readGoogleToken(token, { clientId, nonce, t = Date.now(), testKey
   return { sub: body.sub, iat: body.iat * 1e3 };
 }
 
+// ../src/passkeys.js
+var MINUTE = 6e4;
+var WORKS_FOR = 5 * MINUTE;
+var KEYS_EACH = 10;
+var STARTS = 60;
+var STARTS_MS = 15 * MINUTE;
+var COOKIE = "cb_passkey";
+var ALGS = { [-7]: { name: "ECDSA", namedCurve: "P-256" }, [-257]: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } };
+var PRESENT = 1;
+var VERIFIED = 4;
+var HAS_KEY = 64;
+var passkeysOn = (env) => env.PASSKEYS === "on";
+var encode = (bytes2) => btoa(String.fromCharCode(...new Uint8Array(bytes2))).replace(/[+/=]/g, (c) => ({ "+": "-", "/": "_", "=": "" })[c]);
+function decode(text2, most) {
+  if (typeof text2 !== "string" || !text2 || text2.length > most || !/^[A-Za-z0-9_-]+$/.test(text2)) throw new Error("not base64url");
+  return Uint8Array.from(atob(text2.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+}
+var hash = async (data) => new Uint8Array(await crypto.subtle.digest("SHA-256", typeof data === "string" ? new TextEncoder().encode(data) : data));
+var same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+function rawSignature(der) {
+  let at2 = 2;
+  const number = () => {
+    if (der[at2] !== 2) throw new Error("bad signature");
+    const n = der[at2 + 1], from = at2 + 2;
+    at2 = from + n;
+    let v = der.slice(from, at2);
+    while (v.length > 32 && v[0] === 0) v = v.slice(1);
+    if (!v.length || v.length > 32) throw new Error("bad signature");
+    const out = new Uint8Array(32);
+    out.set(v, 32 - v.length);
+    return out;
+  };
+  if (der[0] !== 48 || der[1] !== der.length - 2) throw new Error("bad signature");
+  const r = number(), s = number();
+  if (at2 !== der.length) throw new Error("bad signature");
+  return new Uint8Array([...r, ...s]);
+}
+var importKey = (spki, alg) => crypto.subtle.importKey("spki", spki, ALGS[alg], false, ["verify"]);
+function checkClient(bytes2, type, challenge, origin) {
+  const c = JSON.parse(new TextDecoder().decode(bytes2));
+  if (c.type !== type || c.challenge !== challenge || c.origin !== origin || c.crossOrigin === true) throw new Error("not for this page");
+}
+async function checkDevice(auth, host, flags) {
+  if (auth.length < 37 || !same(auth.slice(0, 32), await hash(host)) || (auth[32] & flags) !== flags) throw new Error("not checked by the device");
+  return new DataView(auth.buffer, auth.byteOffset).getUint32(33);
+}
+function deviceName(agent) {
+  const a = String(agent || "");
+  return /iPhone/.test(a) ? "iPhone" : /iPad/.test(a) ? "iPad" : /Android/.test(a) ? "Android device" : /CrOS/.test(a) ? "Chromebook" : /Windows/.test(a) ? "Windows computer" : /Macintosh/.test(a) ? "Mac" : /Linux/.test(a) ? "Linux computer" : "Passkey";
+}
+var ready6 = false;
+async function ensure(env) {
+  if (ready6) return;
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, public_key TEXT NOT NULL, alg INTEGER NOT NULL, uses INTEGER NOT NULL, name TEXT NOT NULL, created_at INTEGER NOT NULL, last_used_at INTEGER)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id)"),
+    // Each question for a device works once. user_id: who is adding a passkey, or 0 for a log-in.
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS passkey_asks (ask_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, until INTEGER NOT NULL)")
+  ]);
+  ready6 = true;
+}
+var AGAIN = "That didn\u2019t work. Please press the passkey button again.";
+var UNKNOWN = "That passkey doesn\u2019t belong to a CheckBlitz account any more. Log in with your password, and add a new one in Settings.";
+function passkeys({ now: now2, json: json2, err: err2, readJson: readJson2, shortHash: shortHash2, randomBytes: randomBytes2, getCookie: getCookie2, currentUser: currentUser2, confirmPassword: confirmPassword2, countTry: countTry2, uncount: uncount2, networkOf: networkOf2, logIn: logIn2, ensureNotices: ensureNotices2, NO_PASSWORD: NO_PASSWORD2 }) {
+  const handleOf = async (userId) => encode(await hash("passkey-player:" + userId));
+  async function ask(env, userId) {
+    const challenge = encode(randomBytes2(32)), t = now2();
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM passkey_asks WHERE until < ?").bind(t),
+      env.DB.prepare("INSERT INTO passkey_asks (ask_hash, user_id, until) VALUES (?, ?, ?)").bind(encode(await hash(challenge)), userId, t + WORKS_FOR)
+    ]);
+    return { challenge, headers: { "set-cookie": `${COOKIE}=${challenge}; Path=/api/passkey; HttpOnly; Secure; SameSite=Strict; Max-Age=${WORKS_FOR / 1e3}` } };
+  }
+  async function asked(request, env, userId) {
+    const challenge = getCookie2(request, COOKIE);
+    if (!challenge) return null;
+    const used = await env.DB.prepare("DELETE FROM passkey_asks WHERE ask_hash = ? AND user_id = ? AND until > ? RETURNING until").bind(encode(await hash(challenge)), userId, now2()).first();
+    return used ? challenge : null;
+  }
+  const notice = (env, userId, title, body) => env.DB.prepare("INSERT INTO notices (user_id, kind, title, body, created_at) VALUES (?, 'passkey', ?, ?, ?)").bind(userId, title, body, now2());
+  async function startLogin(request, env) {
+    const t = now2(), key = "pk:" + await shortHash2("passkey:" + networkOf2(request));
+    if ((await countTry2(env, [key], t, STARTS_MS))[0] > STARTS) {
+      await uncount2(env, [key], t);
+      return err2("Too many attempts. Try again in a few minutes.", 429);
+    }
+    const { challenge, headers } = await ask(env, 0);
+    return json2({ challenge, rpId: new URL(request.url).hostname }, 200, headers);
+  }
+  async function login2(request, env) {
+    const b = await readJson2(request), { origin, hostname } = new URL(request.url);
+    const challenge = await asked(request, env, 0);
+    if (!challenge) return err2(AGAIN, 403);
+    let id, client, auth, signature;
+    try {
+      id = encode(decode(b.id, 1400));
+      client = decode(b.client, 4e3);
+      auth = decode(b.auth, 4e3);
+      signature = decode(b.signature, 2e3);
+      checkClient(client, "webauthn.get", challenge, origin);
+    } catch (e) {
+      return err2(AGAIN, 403);
+    }
+    const k = await env.DB.prepare("SELECT k.public_key, k.alg, k.uses, u.id, u.username, u.role, u.disabled FROM passkeys k JOIN users u ON u.id = k.user_id WHERE k.id = ?").bind(id).first();
+    if (!k) return json2({ error: UNKNOWN, unknown: true }, 403);
+    let uses;
+    try {
+      uses = await checkDevice(auth, hostname, PRESENT | VERIFIED);
+      if (b.player && b.player !== await handleOf(k.id)) throw new Error("another player");
+      const how = k.alg === -7 ? { name: "ECDSA", hash: "SHA-256" } : ALGS[k.alg], signed = new Uint8Array([...auth, ...await hash(client)]);
+      if (!await crypto.subtle.verify(how, await importKey(decode(k.public_key, 4e3), k.alg), k.alg === -7 ? rawSignature(signature) : signature, signed)) throw new Error("wrong signature");
+    } catch (e) {
+      return err2(AGAIN, 403);
+    }
+    if (k.disabled) return err2("This account has been disabled.", 403);
+    const counted = await env.DB.prepare("UPDATE passkeys SET uses = ?1, last_used_at = ?2 WHERE id = ?3 AND (uses < ?1 OR (uses = 0 AND ?1 = 0))").bind(uses, now2(), id).run();
+    if (!counted.meta.changes) return err2(AGAIN, 403);
+    const net = "pk:" + await shortHash2("passkey:" + networkOf2(request));
+    await env.DB.prepare("DELETE FROM recover_log WHERE rowid = (SELECT MAX(rowid) FROM recover_log WHERE k = ?)").bind(net).run();
+    return logIn2(request, env, k);
+  }
+  async function mine(env, user) {
+    const [{ results }, u] = await Promise.all([
+      env.DB.prepare("SELECT id, name, created_at AS added, last_used_at AS used FROM passkeys WHERE user_id = ? ORDER BY created_at").bind(user.id).all(),
+      env.DB.prepare("SELECT password_hash != ? AS password FROM users WHERE id = ?").bind(NO_PASSWORD2, user.id).first()
+    ]);
+    return json2({ on: true, keys: results, password: !!u.password });
+  }
+  const password = (env, user, b) => confirmPassword2(env, user.id, String(b.password || ""), "That password is not right.");
+  const FULL2 = `You already have ${KEYS_EACH} passkeys, and that is the most. Remove one first.`;
+  async function startAdd(request, env, user) {
+    const wrong = await password(env, user, await readJson2(request));
+    if (wrong) return wrong;
+    const { results } = await env.DB.prepare("SELECT id FROM passkeys WHERE user_id = ?").bind(user.id).all();
+    if (results.length >= KEYS_EACH) return err2(FULL2, 409);
+    const { challenge, headers } = await ask(env, user.id);
+    return json2({ challenge, rpId: new URL(request.url).hostname, player: await handleOf(user.id), username: user.username, algs: Object.keys(ALGS).map(Number).sort((a, b) => b - a), have: results.map((r) => r.id) }, 200, headers);
+  }
+  async function add(request, env, user) {
+    const b = await readJson2(request), { origin, hostname } = new URL(request.url);
+    const challenge = await asked(request, env, user.id);
+    if (!challenge) return err2(AGAIN, 403);
+    let id, uses, key;
+    try {
+      checkClient(decode(b.client, 4e3), "webauthn.create", challenge, origin);
+      const auth = decode(b.auth, 8e3);
+      uses = await checkDevice(auth, hostname, PRESENT | VERIFIED | HAS_KEY);
+      const n = auth[53] * 256 + auth[54];
+      if (!n || n > 1023 || auth.length < 55 + n) throw new Error("no key");
+      id = encode(auth.slice(55, 55 + n));
+      if (!Object.hasOwn(ALGS, b.alg)) throw new Error("unknown kind of key");
+      key = decode(b.key, 4e3);
+      await importKey(key, b.alg);
+    } catch (e) {
+      return err2(AGAIN, 403);
+    }
+    await ensureNotices2(env);
+    const t = now2(), name = deviceName(request.headers.get("user-agent"));
+    const made = await env.DB.prepare("INSERT OR IGNORE INTO passkeys (id, user_id, public_key, alg, uses, name, created_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE (SELECT COUNT(*) FROM passkeys WHERE user_id = ?2) < ?8").bind(id, user.id, encode(key), Number(b.alg), uses, name, t, KEYS_EACH).run();
+    if (!made.meta.changes) return err2("This passkey could not be added. Please try again.", 409);
+    await notice(env, user.id, "You can now log in with a passkey", "If you didn\u2019t add one, remove it in Settings and change your password.").run();
+    return json2({ ok: true });
+  }
+  async function remove(request, env, user) {
+    const b = await readJson2(request), wrong = await password(env, user, b);
+    if (wrong) return wrong;
+    await ensureNotices2(env);
+    const gone = await env.DB.prepare("DELETE FROM passkeys WHERE id = ? AND user_id = ?").bind(String(b.id || ""), user.id).run();
+    if (gone.meta.changes) await notice(env, user.id, "A passkey was removed from your account", "If that wasn\u2019t you, change your password in Settings.").run();
+    return json2({ ok: true });
+  }
+  return async function passkeyApi2(request, env, path) {
+    const what = path.slice("/api/passkey".length), post = request.method === "POST", gone = () => err2("Not found.", 404);
+    if (what === "" && !post) return json2({ on: passkeysOn(env) });
+    if (!passkeysOn(env)) return what === "/mine" && !post ? json2({ on: false }) : gone();
+    const act = post ? { "/start": startLogin, "/login": login2, "/new": startAdd, "/add": add, "/remove": remove }[what] : what === "/mine" ? (request2, env2, user2) => mine(env2, user2) : null;
+    if (!act) return gone();
+    await ensure(env);
+    if (act === startLogin || act === login2) return act(request, env);
+    const user = await currentUser2(request, env);
+    return user ? act(request, env, user) : err2("Not logged in.", 401);
+  };
+}
+
 // ../src/reset-email.js
 var FROM = "CheckBlitz <no-reply@checkblitz.com>";
 var SITE = "https://checkblitz.com";
-var MINUTE = 6e4;
-var HOUR = 60 * MINUTE;
+var MINUTE2 = 6e4;
+var HOUR = 60 * MINUTE2;
 var DAY13 = 24 * HOUR;
-var WORKS_FOR = 30 * MINUTE;
+var WORKS_FOR2 = 30 * MINUTE2;
 var CODE_TRIES = 5;
 var ACCOUNTS_EACH = 5;
 var CODES_A_DAY = 5;
@@ -7759,9 +7943,9 @@ CheckBlitz
 https://checkblitz.com
 `
 });
-var ready6 = false;
-async function ensure(env) {
-  if (ready6) return;
+var ready7 = false;
+async function ensure2(env) {
+  if (ready7) return;
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS account_emails (user_id INTEGER PRIMARY KEY, email_hash TEXT NOT NULL, hint TEXT NOT NULL, created_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_account_emails_hash ON account_emails(email_hash)"),
@@ -7770,10 +7954,10 @@ async function ensure(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS reset_links (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, salt TEXT NOT NULL, until INTEGER NOT NULL)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_reset_links_user ON reset_links(user_id)")
   ]);
-  ready6 = true;
+  ready7 = true;
 }
 async function resetCleanup(env, t) {
-  await ensure(env);
+  await ensure2(env);
   await env.DB.batch([env.DB.prepare("DELETE FROM email_codes WHERE until < ?").bind(t), env.DB.prepare("DELETE FROM reset_links WHERE until < ?").bind(t)]);
 }
 function resetEmails({ now: now2, json: json2, err: err2, readJson: readJson2, sha256: sha2562, shortHash: shortHash2, hashPassword: hashPassword2, randomBytes: randomBytes2, confirmPassword: confirmPassword2, countTry: countTry2, uncount: uncount2, networkOf: networkOf2, startSession: startSession2, ensureNotices: ensureNotices2, logError: logError2 }) {
@@ -7814,7 +7998,7 @@ function resetEmails({ now: now2, json: json2, err: err2, readJson: readJson2, s
   const mayUse = (env, user) => !!user && (resetMode(env) === "on" || resetMode(env) === "test" && user.role === "admin");
   async function view2(env, user) {
     if (!mayUse(env, user)) return json2({ on: false });
-    await ensure(env);
+    await ensure2(env);
     const [mine, code] = await Promise.all([
       env.DB.prepare("SELECT hint FROM account_emails WHERE user_id = ?").bind(user.id).first(),
       env.DB.prepare("SELECT hint FROM email_codes WHERE user_id = ? AND until > ? AND tries < ?").bind(user.id, now2(), CODE_TRIES).first()
@@ -7827,9 +8011,9 @@ function resetEmails({ now: now2, json: json2, err: err2, readJson: readJson2, s
     const wrong = await confirmPassword2(env, user.id, String(b.password || ""), "That password is not right.");
     if (wrong) return wrong;
     if (await tooMany(env, [["ec:" + user.id, CODES_A_DAY, DAY13], ["ea:" + await shortHash2("mail:" + email), CODES_A_DAY, DAY13], ["en:" + await shortHash2("codes:" + networkOf2(request)), FROM_ONE_NETWORK, DAY13], ["mail:codes", CODES_A_DAY_ALL, DAY13], ["mail:all", EMAILS_A_DAY, DAY13]])) return err2("Too many codes were sent today. Please try again tomorrow.", 429);
-    await ensure(env);
+    await ensure2(env);
     const code = String(new DataView(randomBytes2(4).buffer).getUint32(0) % 1e6).padStart(6, "0"), hint = hintOf(email);
-    await env.DB.prepare("INSERT OR REPLACE INTO email_codes (user_id, email_hash, hint, code_hash, until, tries) VALUES (?, ?, ?, ?, ?, 0)").bind(user.id, await emailHash(email), hint, await sha2562(`email-code:${user.id}:${code}`), now2() + WORKS_FOR).run();
+    await env.DB.prepare("INSERT OR REPLACE INTO email_codes (user_id, email_hash, hint, code_hash, until, tries) VALUES (?, ?, ?, ?, ?, 0)").bind(user.id, await emailHash(email), hint, await sha2562(`email-code:${user.id}:${code}`), now2() + WORKS_FOR2).run();
     try {
       await send(env, email, codeEmail(user.username, code));
     } catch (e) {
@@ -7842,7 +8026,7 @@ function resetEmails({ now: now2, json: json2, err: err2, readJson: readJson2, s
   const notice = (env, user, title) => env.DB.prepare("INSERT INTO notices (user_id, kind, title, body, created_at) VALUES (?, 'email', ?, ?, ?)").bind(user.id, title, "If that wasn\u2019t you, change your password in Settings.", now2());
   async function confirm(request, env, user) {
     const code = String((await readJson2(request)).code || "").replace(/\s/g, "");
-    await ensure(env);
+    await ensure2(env);
     await ensureNotices2(env);
     const c = await env.DB.prepare("UPDATE email_codes SET tries = tries + 1 WHERE user_id = ? AND until > ? AND tries < ? RETURNING email_hash, hint, code_hash, tries").bind(user.id, now2(), CODE_TRIES).first();
     if (!c) return err2("That code doesn\u2019t work any more. Please ask for a new one.", 410);
@@ -7861,7 +8045,7 @@ function resetEmails({ now: now2, json: json2, err: err2, readJson: readJson2, s
   async function remove(request, env, user) {
     const wrong = await confirmPassword2(env, user.id, String((await readJson2(request)).password || ""), "That password is not right.");
     if (wrong) return wrong;
-    await ensure(env);
+    await ensure2(env);
     await ensureNotices2(env);
     const had = await env.DB.prepare("SELECT 1 FROM account_emails WHERE user_id = ?").bind(user.id).first();
     await env.DB.batch([
@@ -7880,11 +8064,11 @@ function resetEmails({ now: now2, json: json2, err: err2, readJson: readJson2, s
     return json2({ ok: true });
   }
   async function sendLinks(request, env, email) {
-    await ensure(env);
+    await ensure2(env);
     const { results } = await env.DB.prepare("SELECT u.id, u.username, u.password_salt AS salt FROM account_emails a JOIN users u ON u.id = a.user_id WHERE a.email_hash = ? AND u.disabled = 0 ORDER BY u.username LIMIT ?").bind(await emailHash(email), ACCOUNTS_EACH).all();
     if (!results.length) return;
     if (await tooMany(env, [["fd:" + await shortHash2("mail:" + email), LINKS_A_DAY, DAY13], ["fs:" + await shortHash2("forgot:" + networkOf2(request)), FROM_ONE_NETWORK, DAY13], ["mail:all", EMAILS_A_DAY, DAY13]])) throw new Error("a daily limit was reached");
-    const links = results.map((u) => ({ ...u, token: letters(randomBytes2(32)) })), until = now2() + WORKS_FOR, site = env.TEST_RESEND ? new URL(request.url).origin : SITE;
+    const links = results.map((u) => ({ ...u, token: letters(randomBytes2(32)) })), until = now2() + WORKS_FOR2, site = env.TEST_RESEND ? new URL(request.url).origin : SITE;
     await env.DB.batch(await Promise.all(links.map(async (l) => env.DB.prepare("INSERT INTO reset_links (token_hash, user_id, salt, until) VALUES (?, ?, ?, ?)").bind(await sha2562("reset:" + l.token), l.id, l.salt, until))));
     await send(env, email, linkEmail(links.map((l) => ({ username: l.username, url: `${site}/reset-password#${l.token}` }))));
   }
@@ -7892,7 +8076,7 @@ function resetEmails({ now: now2, json: json2, err: err2, readJson: readJson2, s
   const LINK = "FROM reset_links l JOIN users u ON u.id = l.user_id AND u.password_salt = l.salt AND u.disabled = 0 WHERE l.token_hash = ? AND l.until > ?";
   async function look(request, env) {
     const token = String((await readJson2(request)).token || "");
-    await ensure(env);
+    await ensure2(env);
     const u = await env.DB.prepare("SELECT u.username " + LINK).bind(await sha2562("reset:" + token), now2()).first();
     return u ? json2({ username: u.username }) : err2(GONE, 410);
   }
@@ -7900,7 +8084,7 @@ function resetEmails({ now: now2, json: json2, err: err2, readJson: readJson2, s
     const b = await readJson2(request), password = String(b.password || ""), t = now2();
     if (password.length < 8) return err2("The new password must be at least 8 characters.");
     if (password.length > 200) return err2("The new password can\u2019t be longer than 200 characters.");
-    await ensure(env);
+    await ensure2(env);
     const link = await sha2562("reset:" + String(b.token || ""));
     const u = await env.DB.prepare("SELECT u.id, u.username, u.role " + LINK).bind(link, t).first();
     if (!u) return err2(GONE, 410);
@@ -7984,8 +8168,8 @@ async function checkPassword(password, stored, saltB64) {
     return false;
   }
   const [it, h] = String(stored).includes("$") ? String(stored).split("$") : ["100000", stored];
-  const { hash } = await hashPassword(password, saltB64, parseInt(it, 10));
-  return safeEqual(unb64(hash.split("$")[1]), unb64(h));
+  const { hash: hash2 } = await hashPassword(password, saltB64, parseInt(it, 10));
+  return safeEqual(unb64(hash2.split("$")[1]), unb64(h));
 }
 function makeCode() {
   const r = randomBytes(8);
@@ -8083,7 +8267,7 @@ var uncount = (env, keys, t) => env.DB.prepare("DELETE FROM recover_log WHERE ro
 var SIGNUPS_AN_HOUR = 10;
 var SIGNUPS_A_DAY = 72;
 var SIGNUPS_A_DAY_ALL = 300;
-async function openAccount(env, request, body, username, { hash, salt }, googleId = null) {
+async function openAccount(env, request, body, username, { hash: hash2, salt }, googleId = null) {
   const t = now();
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS signup_log (ip_hash TEXT NOT NULL, t INTEGER NOT NULL)").run();
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
@@ -8102,7 +8286,7 @@ async function openAccount(env, request, body, username, { hash, salt }, googleI
   let userId;
   try {
     const [res] = await env.DB.batch([
-      env.DB.prepare("INSERT INTO users (username, password_hash, password_salt, role, invite_code, created_at, last_login_at) VALUES (?, ?, ?, ?, NULL, ?, ?)").bind(username, hash, salt, "player", t, t),
+      env.DB.prepare("INSERT INTO users (username, password_hash, password_salt, role, invite_code, created_at, last_login_at) VALUES (?, ?, ?, ?, NULL, ?, ?)").bind(username, hash2, salt, "player", t, t),
       ...googleId ? [env.DB.prepare("INSERT INTO google_accounts (google_id, user_id, created_at) SELECT ?, id, ? FROM users WHERE username = ?").bind(googleId, t, username)] : []
     ]);
     userId = res.meta.last_row_id;
@@ -8136,12 +8320,12 @@ async function signup(request, env) {
     `UPDATE invite_codes SET uses = uses + 1 WHERE code = ? AND revoked = 0 AND uses < max_uses AND (expires_at IS NULL OR expires_at > ?)`
   ).bind(code, t).run();
   if (!invite || !claim.meta || claim.meta.changes !== 1) return err("That invite code is not valid, already used, or expired.");
-  const { hash, salt } = await hashPassword(password);
+  const { hash: hash2, salt } = await hashPassword(password);
   let userId;
   try {
     const res = await env.DB.prepare(
       "INSERT INTO users (username, password_hash, password_salt, role, invite_code, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
-    ).bind(username, hash, salt, invite.role, code, t, t).run();
+    ).bind(username, hash2, salt, invite.role, code, t, t).run();
     userId = res.meta.last_row_id;
   } catch (e) {
     await env.DB.prepare("UPDATE invite_codes SET uses = uses - 1 WHERE code = ? AND uses > 0").bind(code).run();
@@ -8268,9 +8452,9 @@ async function googleAction(request, env, what) {
   const owner = await googlePlayer(env, googleId);
   if (!owner || owner.id !== user.id) return err("That is not the Google account you log in with.", 403);
   if (now() - iat > 15 * 6e4) return err(GOOGLE_AGAIN, 403);
-  const { hash, salt } = await hashPassword(next);
+  const { hash: hash2, salt } = await hashPassword(next);
   const [set] = await env.DB.batch([
-    env.DB.prepare("UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ? AND password_hash = ?").bind(hash, salt, user.id, NO_PASSWORD),
+    env.DB.prepare("UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ? AND password_hash = ?").bind(hash2, salt, user.id, NO_PASSWORD),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?").bind(user.id, await sha256(getCookie(request, SESSION_COOKIE)))
   ]);
   return set.meta.changes ? json({ ok: true }) : err("Your account already has a password.", 409);
@@ -8518,8 +8702,8 @@ async function friendNews(env, userId) {
       WHERE (o.white_id = ?1 OR o.black_id = ?1) AND o.creator_id = ?1 AND o.status = 'active' AND instr(o.moves, ' ') = 0 AND o.ver > (o.moves != '') AND o.updated_at > ?2
       AND NOT EXISTS (SELECT 1 FROM room_games g WHERE g.game_id = o.id) AND NOT EXISTS (SELECT 1 FROM friend_challenges c WHERE c.game_id = o.id) ORDER BY o.updated_at DESC LIMIT 1`).bind(userId, now() - 36e5).first()
   ]);
-  const ready7 = results.find((r) => r.status === "active") || joined;
-  return { friends: !!(any.n || any.link), waiting: results.filter((r) => r.status === "waiting").map((r) => r.username), ready: ready7 ? { id: ready7.game_id, name: ready7.username } : null };
+  const ready8 = results.find((r) => r.status === "active") || joined;
+  return { friends: !!(any.n || any.link), waiting: results.filter((r) => r.status === "waiting").map((r) => r.username), ready: ready8 ? { id: ready8.game_id, name: ready8.username } : null };
 }
 async function friendChallenge(request, env, user) {
   const b = await readJson(request), t = now();
@@ -10040,8 +10224,8 @@ async function adminProCodes(env) {
 async function adminPayments(request, env) {
   const q = (new URL(request.url).searchParams.get("q") || "").trim().slice(0, 60);
   if (!q) return err("Type a username or a payment ID.");
-  const ensure2 = (env2) => Promise.all([ensurePlanTables(env2), ensureFeatureTables(env2), ensureTraps(env2), ensureMates(env2), ensureOpeningStudy(env2)]);
-  return json(await findPayments(env, { ensure: ensure2, playerByName, limits: FREE_LIMITS, lessonOpenFor, trapById, trapOpen, mateById, mateOpen, studyOfPart, studyOpen }, q));
+  const ensure3 = (env2) => Promise.all([ensurePlanTables(env2), ensureFeatureTables(env2), ensureTraps(env2), ensureMates(env2), ensureOpeningStudy(env2)]);
+  return json(await findPayments(env, { ensure: ensure3, playerByName, limits: FREE_LIMITS, lessonOpenFor, trapById, trapOpen, mateById, mateOpen, studyOfPart, studyOpen }, q));
 }
 async function adminMakeProCodes(request, env, user) {
   await ensurePlanTables(env);
@@ -12978,6 +13162,7 @@ async function handleApi(request, env, path, ctx) {
   }
   if (path === "/api/logout" && method === "POST") return logout(request, env);
   if (path === "/api/recover" && method === "POST") return recover(request, env);
+  if (path === "/api/passkey" || path.startsWith("/api/passkey/")) return passkeyApi(request, env, path);
   if (path.startsWith("/api/reset-email")) return resetApi(request, env, path, () => currentUser(request, env), (work) => ctx.waitUntil(work));
   const sg = path.match(/^\/api\/shared\/([A-Za-z0-9_-]+)$/);
   if (sg && method === "GET") return sharedGame(env, sg[1]);
@@ -13468,6 +13653,7 @@ async function recover(request, env) {
   return json({ ok: true, code: next, user: { id: u.id, username: u.username, role: u.role } }, 200, { "set-cookie": cookie });
 }
 var resetApi = resetEmails({ now, json, err, readJson, sha256, shortHash, hashPassword, randomBytes, confirmPassword, countTry, uncount, networkOf, startSession, ensureNotices: (env) => ensureNotices(env), logError });
+var passkeyApi = passkeys({ now, json, err, readJson, shortHash, randomBytes, getCookie, currentUser, confirmPassword, countTry, uncount, networkOf, logIn, ensureNotices: (env) => ensureNotices(env), NO_PASSWORD });
 var IST_MS = 5.5 * 36e5;
 function weekStart(t = now()) {
   const day = Math.floor((t + IST_MS) / DAY14), dow = (day + 3) % 7;
@@ -13880,8 +14066,8 @@ async function contactSend(request, env) {
   const topic2 = ["help", "payment", "refund", "bug", "idea", "other"].includes(b.topic) ? b.topic : "other";
   const u = await currentUser(request, env).catch(() => null);
   const sent = async (m) => json({ ok: true, reply: contactReply(topic2, u && u.username, replyTo, await ticketOf(m)) });
-  const same = "SELECT id, t, ip_hash FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ? AND (user_id IS NULL OR ? IS NULL OR user_id = ?)", sameIs = [ipHash, t - 864e5, topic2, message, replyTo || null, u && u.id, u && u.id];
-  const here = await env.DB.prepare(same).bind(...sameIs).first();
+  const same2 = "SELECT id, t, ip_hash FROM contact_messages WHERE ip_hash = ? AND t > ? AND topic = ? AND message = ? AND reply_to IS ? AND (user_id IS NULL OR ? IS NULL OR user_id = ?)", sameIs = [ipHash, t - 864e5, topic2, message, replyTo || null, u && u.id, u && u.id];
+  const here = await env.DB.prepare(same2).bind(...sameIs).first();
   if (here) {
     if (u) await env.DB.prepare("UPDATE contact_messages SET user_id = ? WHERE id = ? AND user_id IS NULL").bind(u.id, here.id).run();
     return sent(here);
@@ -13890,8 +14076,8 @@ async function contactSend(request, env) {
   if (n.n >= 5) return err("You\u2019ve sent a lot of messages today. Please try again tomorrow.", 429);
   const spam = await turnstileProblem(request, env, b.turnstile, "contact");
   if (spam) return spam;
-  await env.DB.prepare(`INSERT INTO contact_messages (t, user_id, name, reply_to, topic, message, ip_hash) SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (${same})`).bind(t, u ? u.id : null, String(b.name || "").trim().slice(0, 80) || null, replyTo || null, topic2, message, ipHash, ...sameIs).run();
-  return sent(await env.DB.prepare(same).bind(...sameIs).first());
+  await env.DB.prepare(`INSERT INTO contact_messages (t, user_id, name, reply_to, topic, message, ip_hash) SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (${same2})`).bind(t, u ? u.id : null, String(b.name || "").trim().slice(0, 80) || null, replyTo || null, topic2, message, ipHash, ...sameIs).run();
+  return sent(await env.DB.prepare(same2).bind(...sameIs).first());
 }
 function thanksFor(m) {
   const said = Array.from(m.message.replace(/\s+/g, " ").trim());

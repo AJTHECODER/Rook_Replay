@@ -260,6 +260,10 @@ export const PHRASES = {
 
   'Log in and sign up': [
     ['or', 'या', 'அல்லது'],
+    ['Log in with a passkey', 'पासकी से लॉग इन करें', 'பாஸ்கீ மூலம் உள்நுழை'],
+    ['No passkey was used. Try again, or log in with your password and add one in Settings.', 'कोई पासकी इस्तेमाल नहीं हुई। फिर कोशिश करें, या पासवर्ड से लॉग इन करके सेटिंग्स में एक पासकी जोड़ें।', 'பாஸ்கீ எதுவும் பயன்படுத்தப்படவில்லை. மீண்டும் முயலுங்கள், அல்லது கடவுச்சொல்லால் உள்நுழைந்து அமைப்புகளில் ஒன்றைச் சேருங்கள்.'],
+    ['That didn’t work. Please press the passkey button again.', 'यह काम नहीं किया। कृपया पासकी वाला बटन फिर से दबाएँ।', 'அது வேலை செய்யவில்லை. பாஸ்கீ பொத்தானை மீண்டும் அழுத்துங்கள்.'],
+    ['That passkey doesn’t belong to a CheckBlitz account any more. Log in with your password, and add a new one in Settings.', 'यह पासकी अब किसी CheckBlitz खाते की नहीं है। पासवर्ड से लॉग इन करें और सेटिंग्स में नई पासकी जोड़ें।', 'அந்த பாஸ்கீ இனி எந்த CheckBlitz கணக்குக்கும் உரியதல்ல. கடவுச்சொல்லால் உள்நுழைந்து அமைப்புகளில் புதிய ஒன்றைச் சேருங்கள்.'],
     ['This Google account is new here. Choose a username, and your account is ready.', 'यह Google खाता यहाँ नया है। एक यूज़रनेम चुनें और आपका खाता तैयार है।', 'இந்த Google கணக்கு இங்கே புதியது. ஒரு பயனர்பெயரைத் தேர்ந்தெடுங்கள், உங்கள் கணக்கு தயார்.'],
     ['Other players only see this username, never your Google name or email.', 'दूसरे खिलाड़ी सिर्फ़ यह यूज़रनेम देखते हैं, आपका Google नाम या ईमेल कभी नहीं।', 'மற்ற வீரர்களுக்கு இந்தப் பயனர்பெயர் மட்டுமே தெரியும், உங்கள் Google பெயரோ மின்னஞ்சலோ தெரியாது.'],
     ['I already have a CheckBlitz account', 'मेरा CheckBlitz खाता पहले से है', 'எனக்கு ஏற்கெனவே CheckBlitz கணக்கு உள்ளது'],

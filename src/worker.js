@@ -42,6 +42,7 @@ import { b64u, encryptPush, goodKeys } from './web-push.js';
 import { nameProblem, roomTextProblem, tourNameProblem } from './text-check.js';
 import { usualStart } from './brilliant-count.js';
 import { readGoogleToken } from './google-token.js';
+import { passkeys } from './passkeys.js';
 import { resetCleanup, resetEmails, resetMode } from './reset-email.js';
 import { CARDS_A_DAY, LEARNED, answered } from './mistake-cards.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
@@ -4763,6 +4764,7 @@ async function handleApi(request, env, path, ctx) {
   { const go = path.match(/^\/api\/google\/(login|signup|connect|disconnect|password)$/); if (go && method === 'POST') return googleAction(request, env, go[1]); }
   if (path === '/api/logout' && method === 'POST') return logout(request, env);
   if (path === '/api/recover' && method === 'POST') return recover(request, env);
+  if (path === '/api/passkey' || path.startsWith('/api/passkey/')) return passkeyApi(request, env, path);
   if (path.startsWith('/api/reset-email')) return resetApi(request, env, path, () => currentUser(request, env), work => ctx.waitUntil(work));
 
   const sg = path.match(/^\/api\/shared\/([A-Za-z0-9_-]+)$/);
@@ -5210,6 +5212,9 @@ async function recover(request, env) {
 
 // Or by email, for players who added an address (src/reset-email.js).
 const resetApi = resetEmails({ now, json, err, readJson, sha256, shortHash, hashPassword, randomBytes, confirmPassword, countTry, uncount, networkOf, startSession, ensureNotices: env => ensureNotices(env), logError });
+
+// Logging in with a fingerprint, face or screen lock (src/passkeys.js).
+const passkeyApi = passkeys({ now, json, err, readJson, shortHash, randomBytes, getCookie, currentUser, confirmPassword, countTry, uncount, networkOf, logIn, ensureNotices: env => ensureNotices(env), NO_PASSWORD });
 
 // ------------------------------------------------------------ weekly leaderboards
 // The week starts on Monday at midnight, India time. Admin accounts are left off, like the other boards.
