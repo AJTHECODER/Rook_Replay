@@ -33,8 +33,24 @@ const razorpay = createServer(async (req, res) => {
 });
 await new Promise(ok => razorpay.listen(0, '127.0.0.1', ok));
 const pay = process.env.TEST_NO_PAYMENTS ? [] : [`TEST_RAZORPAY:http://127.0.0.1:${razorpay.address().port}`, 'PAYMENTS_ENABLED:on', 'RAZORPAY_KEY_ID:rzp_test_key', 'RAZORPAY_KEY_SECRET:test-secret', 'RAZORPAY_WEBHOOK_SECRET:test-webhook'].flatMap(v => ['--var', v]);
+// A new password by email is on, with a stand-in for Resend. It keeps the emails: GET ?to=<address> gives them to
+// tests/reset-email.spec.mjs. An address that starts with "refused" or "full" gets Resend's answer for a bad address or a used-up day, and
+// "busy" works the second time. TEST_NO_MAIL: off, as on the live site.
+const mails = [], tried = new Set(), mailPort = Number(port) + 1000;
+if (!process.env.TEST_NO_MAIL) createServer(async (req, res) => {
+  const to = new URL(req.url, 'http://x').searchParams.get('to');
+  if (req.method === 'GET') { res.end(JSON.stringify(mails.filter(m => m.to[0] === to))); return; }
+  let body = ''; for await (const part of req) body += part;
+  const mail = JSON.parse(body), to1 = mail.to[0], key = req.headers['idempotency-key'], h = req.headers;
+  const no = req.url !== '/emails' || !h['user-agent'] ? [403, 'validation_error'] : h.authorization !== 'Bearer re_test' ? [401, 'validation_error'] : to1.startsWith('refused') ? [422, 'validation_error']
+    : to1.startsWith('full') ? [429, 'daily_quota_exceeded'] : to1.startsWith('busy') && !tried.has(key) ? [429, 'rate_limit_exceeded'] : null;
+  tried.add(key);
+  if (!no) mails.push(mail);
+  res.writeHead(no ? no[0] : 200, { 'content-type': 'application/json' }); res.end(JSON.stringify(no ? { statusCode: no[0], name: no[1], message: 'No: ' + to1 } : { id: key }));
+}).listen(mailPort, '127.0.0.1');
+const mail = process.env.TEST_NO_MAIL ? [] : ['--var', 'RESET_EMAILS:' + (process.env.TEST_MAIL_MODE || 'on'), '--var', `TEST_RESEND:http://127.0.0.1:${mailPort}`, '--var', 'RESEND_API_KEY:re_test'];
 // https, because Safari only keeps the site's login cookie on a secure address.
-const dev = spawn(process.execPath, [wrangler, 'dev', '--local-protocol', 'https', '--port', port, '--log-level', 'error', '--show-interactive-dev-session=false', '--var', 'TEST_PUSH:http://127.0.0.1:', '--var', 'COMPLAINTS_INBOX:inbox@example.com', ...google, ...pay, ...common], { env, stdio: ['ignore', 'inherit', 'pipe'] });
+const dev = spawn(process.execPath, [wrangler, 'dev', '--local-protocol', 'https', '--port', port, '--log-level', 'error', '--show-interactive-dev-session=false', '--var', 'TEST_PUSH:http://127.0.0.1:', '--var', 'COMPLAINTS_INBOX:inbox@example.com', ...google, ...pay, ...mail, ...common], { env, stdio: ['ignore', 'inherit', 'pipe'] });
 // Browsers don't know the private copy's certificate, and wrangler reports each time one says so: leave those out.
 createInterface({ input: dev.stderr }).on('line', l => { if (l.trim() && !/CertificateUnknown/.test(l)) console.error(l); });
 const stop = () => dev.kill('SIGTERM');

@@ -10,7 +10,8 @@
   // get no database, so they can never touch the live site's data.
   "previews": {},
   // "Sign in with Google": the Client ID from Google (not a secret). Empty: no Google button. See src/google-token.js.
-  "vars": { "GOOGLE_CLIENT_ID": "327267804638-1a1825bfp5n5u834eg2ghjrm9qu7f4ua.apps.googleusercontent.com" },
+  // RESET_EMAILS: a new password by email. Off until the secret RESEND_API_KEY is there; then "test" = only for admins, "on" = for everyone. See src/reset-email.js.
+  "vars": { "RESET_EMAILS": "test", "GOOGLE_CLIENT_ID": "327267804638-1a1825bfp5n5u834eg2ghjrm9qu7f4ua.apps.googleusercontent.com" },
   "observability": { "enabled": true },
   "triggers": { "crons": ["17 */3 * * *", "7,17,27,37,47,57 12 * * *"] },
   "assets": {

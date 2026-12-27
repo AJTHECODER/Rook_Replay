@@ -134,6 +134,10 @@ for (const lang of LANGS) test(`the log-in page’s reasons and "Forgot password
   await expect(page.locator('#why')).toHaveText(say(lang, 'You need a free account to add friends and play with them.'));
   await page.locator('#t-login').click();
   await page.locator('#forgot-link').click();
+  await page.locator('#m-mail').fill('pat@example'); // the browser lets this through, the site doesn't
+  await page.locator('#f-mail button').click();
+  await expect(page.locator('#msg')).toHaveText(say(lang, 'That email address doesn’t look right.'));
+  await page.locator('#m-code').click();
   await page.locator('#r-user').fill('nobody_' + lang);
   await page.locator('#r-code').fill('AAAA-BBBB-CCCC');
   await page.locator('#r-pass').fill('a-new-password');

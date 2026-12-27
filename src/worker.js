@@ -42,6 +42,7 @@ import { b64u, encryptPush, goodKeys } from './web-push.js';
 import { nameProblem, roomTextProblem, tourNameProblem } from './text-check.js';
 import { usualStart } from './brilliant-count.js';
 import { readGoogleToken } from './google-token.js';
+import { resetCleanup, resetEmails, resetMode } from './reset-email.js';
 import { CARDS_A_DAY, LEARNED, answered } from './mistake-cards.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
 // Needs a D1 binding named DB (Pages project > Settings > Bindings).
@@ -2045,6 +2046,11 @@ async function proWebhook(request, env) {
 async function payWords(env, res) {
   if (!res.ok) return res;
   return new Response((await res.text()).replace(/<!--pay:no-->([^]*?)<!--pay:yes-->([^]*?)<!--\/pay-->/g, paymentsOn(env) ? '$2' : '$1'), res);
+}
+// The same for email addresses in the privacy policy: <!--mail:no-->…<!--mail:yes-->…<!--/mail-->
+async function mailWords(env, res) {
+  if (!res.ok) return res;
+  return new Response((await res.text()).replace(/<!--mail:no-->([^]*?)<!--mail:yes-->([^]*?)<!--\/mail-->/g, resetMode(env) === 'on' ? '$2' : '$1'), res);
 }
 // Who sells Pro, in the Terms: <!--seller:no-->…<!--seller:yes-->…<!--/seller-->. The names and the address are typed in Cloudflare
 // (Worker secrets with these four names), never here: this code is public. Until all four are there, the Terms leave that part out.
@@ -4757,6 +4763,7 @@ async function handleApi(request, env, path, ctx) {
   { const go = path.match(/^\/api\/google\/(login|signup|connect|disconnect|password)$/); if (go && method === 'POST') return googleAction(request, env, go[1]); }
   if (path === '/api/logout' && method === 'POST') return logout(request, env);
   if (path === '/api/recover' && method === 'POST') return recover(request, env);
+  if (path.startsWith('/api/reset-email')) return resetApi(request, env, path, () => currentUser(request, env), work => ctx.waitUntil(work));
 
   const sg = path.match(/^\/api\/shared\/([A-Za-z0-9_-]+)$/);
   if (sg && method === 'GET') return sharedGame(env, sg[1]);
@@ -5146,7 +5153,7 @@ async function extraStats(env, userId) {
 }
 
 // ------------------------------------------------------------ password recovery codes
-// Accounts have no email address, so each account gets a recovery code (shown once, when it's made). With
+// An email address is only optional (src/reset-email.js), so each account gets a recovery code (shown once, when it's made). With
 // the username and the code, anyone who forgot their password can choose a new one; the code is then used
 // up and a new one is shown. Only a hash of the code is stored. Admins can also set a new password.
 const RECOVERY_TABLE = 'CREATE TABLE IF NOT EXISTS recovery_codes (user_id INTEGER PRIMARY KEY, code_hash TEXT NOT NULL, created_at INTEGER NOT NULL)';
@@ -5200,6 +5207,9 @@ async function recover(request, env) {
   const cookie = await startSession(env, u.id);
   return json({ ok: true, code: next, user: { id: u.id, username: u.username, role: u.role } }, 200, { 'set-cookie': cookie });
 }
+
+// Or by email, for players who added an address (src/reset-email.js).
+const resetApi = resetEmails({ now, json, err, readJson, sha256, shortHash, hashPassword, randomBytes, confirmPassword, countTry, uncount, networkOf, startSession, ensureNotices: env => ensureNotices(env), logError });
 
 // ------------------------------------------------------------ weekly leaderboards
 // The week starts on Monday at midnight, India time. Admin accounts are left off, like the other boards.
@@ -5395,7 +5405,7 @@ async function adminGotw(request, env) {
 // 1st of a month for 190 days. Each cron run copies one slice (~150 KB) so a run never uses much CPU; a full
 // copy takes a few runs. Sessions (log-in tokens), visit logs, daily usage counters and preview pictures are
 // left out, and so is the chat in rooms, so it is really gone when its room is deleted: they can't be needed to rebuild the site. Admins can list and download copies on the admin page.
-const BK_SKIP = new Set(['sessions', 'visits', 'usage', 'signup_log', 'share_images', 'errors', 'room_messages', 'room_wrong_codes', 'turn_alerts', 'turn_sent', 'sqlite_sequence']);
+const BK_SKIP = new Set(['sessions', 'visits', 'usage', 'signup_log', 'share_images', 'errors', 'email_codes', 'reset_links', 'room_messages', 'room_wrong_codes', 'turn_alerts', 'turn_sent', 'sqlite_sequence']);
 const BK_BUDGET = 150000, BK_PAGE = 250;
 const bkCell = v => v instanceof ArrayBuffer ? { $b64: b64(v) } : Array.isArray(v) ? { $b64: b64(new Uint8Array(v)) } : v;
 async function backupStep(env, force = false) {
@@ -5649,6 +5659,7 @@ export default {
     if (event.cron === REMINDER_CRON) { ctx.waitUntil(sendDailyReminders(env).catch(e => console.log('reminders failed', e && e.message))); return; }
     ctx.waitUntil(importTopEvents(env).catch(e => console.log('top-event import failed', e && e.message)));
     ctx.waitUntil(complaintCleanup(env, now()).catch(e => logError(env, 'server', 'cron: complaint emails', e && e.message, e && e.stack)));
+    if (resetMode(env)) ctx.waitUntil(resetCleanup(env, now()).catch(e => logError(env, 'server', 'cron: reset links', e && e.message, e && e.stack)));
     ctx.waitUntil(errorCleanup(env).catch(e => console.log('error clean-up failed', e && e.message)));
     ctx.waitUntil(challengeCleanup(env).catch(e => logError(env, 'server', 'cron: challenges', e && e.message, e && e.stack)));
     ctx.waitUntil(watchCleanup(env).catch(e => logError(env, 'server', 'cron: watchers', e && e.message, e && e.stack)));
@@ -5795,7 +5806,7 @@ async function handle(request, env, ctx) {
     }
     // Open to visitors too: they are asked to log in when they join.
     if (clean === '/holiday' && env.DB) return await currentUser(request, env) ? page(env, request, '/holiday') : publicPage(await page(env, request, '/holiday'), url.origin);
-    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/other' || clean === '/whats-new' || clean === '/login' || clean === '/admin' || clean === '/admin/puzzle' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/two-players' || clean === '/offline' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/rivals' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-study' || clean === '/traps' || clean === '/mates' || clean === '/two-minute-lesson' || clean === '/won-game' || clean === '/puzzle-maker' || clean === '/story' || clean === '/quests' || clean === '/passport' || clean === '/legends' || clean === '/games/guess' || clean === '/find-my-elo' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/clubs' || clean === '/endgames/ladder' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/other' || clean === '/whats-new' || clean === '/login' || clean === '/reset-password' || clean === '/admin' || clean === '/admin/puzzle' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/two-players' || clean === '/offline' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/rivals' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-study' || clean === '/traps' || clean === '/mates' || clean === '/two-minute-lesson' || clean === '/won-game' || clean === '/puzzle-maker' || clean === '/story' || clean === '/quests' || clean === '/passport' || clean === '/legends' || clean === '/games/guess' || clean === '/find-my-elo' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/clubs' || clean === '/endgames/ladder' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -5805,10 +5816,12 @@ async function handle(request, env, ctx) {
 
     const user = await currentUser(request, env);
     if (clean === '/login') { const nx = url.searchParams.get('next'); return user ? redirect(nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/') : withGoogle(env, await page(env, request, '/login')); }
+    // The link in an email. It works on any device, also one where someone is logged in.
+    if (clean === '/reset-password') return resetMode(env) ? withGoogle(env, await page(env, request, '/login')) : redirect('/login');
     if (clean === '/tour') return publicPage(await page(env, request, '/tour'), url.origin);
     if (clean === '/credits') return publicPage(await page(env, request, '/credits'), url.origin);
     if (clean === '/contact') return contactPage(await publicPage(await page(env, request, clean), url.origin), env);
-    if (clean === '/terms' || clean === '/refunds' || clean === '/privacy') return sellerWords(env, await payWords(env, await publicPage(await page(env, request, clean), url.origin)));
+    if (clean === '/terms' || clean === '/refunds' || clean === '/privacy') return mailWords(env, await sellerWords(env, await payWords(env, await publicPage(await page(env, request, clean), url.origin))));
     if (clean === '/game-of-the-week') return publicPage(await page(env, request, '/gotw'), url.origin);
     // Logged-out visitors: the home page shows the landing page, unless they chose a side or "Play now" (/guest), which
     // lets them play the bots and use puzzles, lessons, endgames, the analysis board and the trainers without an
