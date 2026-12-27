@@ -167,6 +167,28 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     }
     if (me.notice) showNotice(me.notice);
     BackOnline.player(me); // what was played without internet
+    offerApp();
+  }
+  // "Get CheckBlitz as an app" (src/app-offer.js): once ever in a browser, after a few games or puzzles (/api/app-offer), and only on
+  // the pages between things, just after they open. Whatever the answer, it doesn't come again; the account menu keeps its line.
+  function offerApp() {
+    var KEY = 'cb-app-offer', until = 0;
+    if (!/^\/(learning|playing|other|stats)?$/.test(path)) return;
+    try { if (localStorage.getItem(KEY)) return; } catch (e) { return; }
+    var busy = function () { return document.hidden || account.classList.contains('open') || document.querySelector('dialog[open], #cb-notice, #rc-banner, .cb-limit') || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName); };
+    window.cbCanInstall(function (way) {
+      if (until && Date.now() > until) return; // the browser took long to say so: the player is busy here by now
+      api('/api/app-offer').then(function (r) {
+        if (!r.offer || busy()) return;
+        var s = document.createElement('script'); s.src = '__APP_OFFER__';
+        s.onload = function () {
+          try { if (busy() || localStorage.getItem(KEY)) return; localStorage.setItem(KEY, '1'); if (!localStorage.getItem(KEY)) return; } catch (e) { return; }
+          window.cbAppOffer.offer(way);
+        };
+        document.head.appendChild(s);
+      }).catch(function () {});
+    });
+    until = Date.now() + 10000;
   }
   // A friend who wants to play: a small dot on the account button and a line in its menu. No pop-up, no sound.
   var friendsLine = 'Your friends and requests', newsAt = Date.now();

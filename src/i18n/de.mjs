@@ -403,6 +403,14 @@ export default {
   'The first time you open the app you may need to log in once.': 'Beim ersten Öffnen der App musst du dich vielleicht einmal anmelden.',
   'Got it': 'Verstanden',
 
+  // The offer to install the app
+  'Get CheckBlitz as an app': 'Hol dir CheckBlitz als App',
+  'It opens from your home screen, full screen, and you can play bots without internet.': 'Es öffnet sich vom Startbildschirm im Vollbild, und gegen Bots spielst du auch ohne Internet.',
+  'It opens in its own window, and you can play bots without internet.': 'Es öffnet sich in einem eigenen Fenster, und gegen Bots spielst du auch ohne Internet.',
+  'Install': 'Installieren',
+  'Tap [Share], then [Add to Home Screen].': 'Tippe auf [Teilen], dann auf [Zum Home-Bildschirm].',
+  'No Share button? Tap ••• first.': 'Kein Teilen-Knopf? Tippe zuerst auf •••.',
+
   // After three quick losses in a row
   'Time for a little break?': 'Zeit für eine kleine Pause?',
   'Tough games happen to everyone, champions too. A short break or a quick puzzle can feel good, and the board will still be here.': 'Schwere Partien erlebt jeder, auch Champions. Eine kurze Pause oder eine kleine Aufgabe kann guttun, und das Brett ist danach noch da.',

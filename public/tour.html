@@ -194,8 +194,12 @@ video { width:100%; height:auto; aspect-ratio:16/9; display:block; margin:18px 0
   });
   var promptEvent = null;
   var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
-  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; });
-  addEventListener('appinstalled', function () { promptEvent = null; document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
+  var tell = null;
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptEvent = e; if (tell) tell(); });
+  addEventListener('appinstalled', function () {
+    promptEvent = null; try { localStorage.setItem('cb-app-offer', '1'); } catch (e) {}
+    fetch('/api/count', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'content-type': 'application/json' }, body: '{"what":"app-install"}' }).catch(function () {}); // for the owner's dashboard
+    document.querySelectorAll('.install-app').forEach(function (b) { b.hidden = true; }); });
   function steps() {
     var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
     var ios = /iPad|iPhone|iPod/.test(ua) || touchMac, mac = /Macintosh/.test(ua) && !touchMac;
@@ -221,6 +225,15 @@ video { width:100%; height:auto; aspect-ratio:16/9; display:block; margin:18px 0
   window.rrInstall = function () {
     if (promptEvent) { var p = promptEvent; promptEvent = null; p.prompt(); return; }
     sheet();
+  };
+  // For the offer in src/nav.html: calls back once this browser can install the site, with 'button' (it opens the browser's own
+  // box), or 'iphone' in Safari and Chrome there, where only the player can do it. Other browsers, and the app itself: never.
+  window.cbCanInstall = function (yes) {
+    var ua = navigator.userAgent, ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (standalone()) return;
+    if (ios) { if (/(Version|CriOS)\/[\d.]+ .*Safari\//.test(ua) && !/FxiOS|EdgiOS/.test(ua)) yes('iphone'); return; } // not in the browser inside Instagram and such: it can't
+    tell = function () { tell = null; yes('button'); };
+    if (promptEvent) tell();
   };
   addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('.install-app').forEach(function (b) {

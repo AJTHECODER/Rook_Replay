@@ -7295,7 +7295,7 @@ var DAY11 = 864e5;
 var IST3 = 5.5 * 36e5;
 var indiaDay2 = (t) => new Date(t + IST3).toISOString().slice(0, 10);
 var COUNTS_TABLE = "CREATE TABLE IF NOT EXISTS feature_counts (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))";
-var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "guest-won-game", "guest-saved-draw", "guest-endgame-ladder", "guest-friend", "watch", "sprint", "survival", "gif", "two-players", "two-minute-lesson", "win-picture", "year-picture", "first-puzzle-open", "first-puzzle", "fix-game-open", "fix-game"];
+var COUNTED = ["guest-game", "guest-puzzle", "guest-daily", "guest-won-game", "guest-saved-draw", "guest-endgame-ladder", "guest-friend", "watch", "sprint", "survival", "gif", "two-players", "two-minute-lesson", "win-picture", "year-picture", "first-puzzle-open", "first-puzzle", "fix-game-open", "fix-game", "app-offer", "app-install"];
 async function countUse(env, what) {
   if (!COUNTED.includes(what)) return false;
   await env.DB.prepare(COUNTS_TABLE).run();
@@ -7362,6 +7362,8 @@ var FEATURES = [
   { name: "Opening quiz", pages: ["/opening-quiz"] },
   { name: "Analysis board", pages: ["/analysis"] },
   { name: "Game review", pages: [], table: "reviewed_games", t: "reviewed_at", done: "review" },
+  { name: "Installed as an app", pages: [], tried: "app-offer", everyone: "app-install", done: "install" },
+  // installs on an iPhone can't be seen
   { name: "GIF maker", pages: ["/gif"], everyone: "gif", done: "GIF" },
   { name: "Share a win", pages: [], everyone: "win-picture", done: "picture" },
   { name: "Year in chess", pages: ["/year"], everyone: "year-picture", done: "picture" },
@@ -13234,6 +13236,10 @@ async function handleApi(request, env, path, ctx) {
   }
   if (!user) return err("Not logged in.", 401);
   if (path === "/api/password" && method === "POST") return changePassword(request, env, user);
+  if (path === "/api/app-offer" && method === "GET") {
+    const n = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM games WHERE user_id = ?1 LIMIT 3)) AS games, (SELECT COUNT(*) FROM (SELECT 1 FROM puzzle_attempts WHERE user_id = ?1 LIMIT 10)) AS puzzles").bind(user.id).first();
+    return json({ offer: n.games >= 3 || n.puzzles >= 10 });
+  }
   if (path === "/api/notices/seen" && method === "POST") return noticeSeen(request, env, user);
   if (path === "/api/username" && method === "POST") return changeUsername(request, env, user);
   if (path === "/api/recovery" && method === "POST") return recoveryCreate(request, env, user);

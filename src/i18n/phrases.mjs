@@ -468,6 +468,15 @@ export const PHRASES = {
     ['Got it', 'समझ गया', 'புரிந்தது'],
   ],
 
+  'The offer to install the app': [
+    ['Get CheckBlitz as an app', 'CheckBlitz को ऐप की तरह पाएँ', 'CheckBlitz-ஐ ஆப்பாகப் பெறுங்கள்'],
+    ['It opens from your home screen, full screen, and you can play bots without internet.', 'यह होम स्क्रीन से पूरी स्क्रीन पर खुलता है, और बॉट के साथ बिना इंटरनेट के भी खेल सकते हैं।', 'முகப்புத் திரையிலிருந்து முழுத்திரையில் திறக்கும், இணையம் இல்லாமலும் கணினியுடன் விளையாடலாம்.'],
+    ['It opens in its own window, and you can play bots without internet.', 'यह अपनी अलग विंडो में खुलता है, और बॉट के साथ बिना इंटरनेट के भी खेल सकते हैं।', 'தனி விண்டோவில் திறக்கும், இணையம் இல்லாமலும் கணினியுடன் விளையாடலாம்.'],
+    ['Install', 'इंस्टॉल करें', 'நிறுவு'],
+    ['Tap [Share], then [Add to Home Screen].', '[Share] दबाएँ, फिर [Add to Home Screen]।', '[Share] தட்டி, பிறகு [Add to Home Screen] தட்டவும்.'],
+    ['No Share button? Tap ••• first.', 'Share बटन नहीं दिखता? पहले ••• दबाएँ।', 'Share பட்டன் இல்லையா? முதலில் ••• தட்டவும்.'],
+  ],
+
   'After three quick losses in a row': [
     ['Time for a little break?', 'थोड़ा आराम करें?', 'சிறிது ஓய்வு எடுக்கலாமா?'],
     ['Tough games happen to everyone, champions too. A short break or a quick puzzle can feel good, and the board will still be here.', 'मुश्किल बाज़ियाँ सबके साथ होती हैं, चैंपियनों के साथ भी। थोड़ा आराम या एक छोटी पहेली अच्छी लग सकती है, और बोर्ड यहीं रहेगा।', 'கடினமான ஆட்டங்கள் எல்லோருக்கும் வரும், சாம்பியன்களுக்கும் கூட. சிறிது ஓய்வோ ஒரு சிறு புதிரோ இதமாக இருக்கும்; பலகை இங்கேயே இருக்கும்.'],
