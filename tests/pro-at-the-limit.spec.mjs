@@ -60,7 +60,7 @@ test('a visitor hears about a free account first', async ({ page }) => {
   await expect(box(page).getByRole('link')).toHaveText(['Sign up free']);
   await page.goto('/mates');
   await page.locator('.list button', { hasText: 'Pro' }).first().click();
-  await expect(page.locator('.next')).toContainText('New accounts get Pro free for 7 days');
+  await expect(page.locator('.next')).toContainText('New accounts start with Pro for free');
   await expect(page.locator('.next .btn')).toHaveAttribute('href', /signup=1/);
   await page.goto('/lessons?l=reti');
   await expect(page.locator('#l-text').getByRole('link')).toHaveText(['Sign up free']);

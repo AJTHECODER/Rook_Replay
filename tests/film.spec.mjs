@@ -164,7 +164,7 @@ test.describe('3 GIFs and videos a day without Pro', () => {
     await open(page); await useAll(page);
     await open(page); await small(page); await page.selectOption('#speed', '2000');
     await page.click('#make');
-    await expect(page.locator('#limit-pop')).toContainText('New accounts get ⭐ Pro free for 7 days');
+    await expect(page.locator('#limit-pop')).toContainText('New accounts start with ⭐ Pro for free');
   });
   test('a free account, and the Pro page shows the same count', async ({ page }) => {
     await newAccount(page, { free: true });

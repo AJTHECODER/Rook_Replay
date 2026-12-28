@@ -83,7 +83,7 @@ const WHAT = {
   lines: ['opening lines', 'Save as many opening lines as you like.'],
 };
 // A free account gets the same number of these, so it isn't offered as a way to get more of them.
-const GUEST_MORE = { gif: 'New accounts get ⭐ Pro free for 7 days, with no daily limit.' };
+const GUEST_MORE = { gif: 'New accounts start with ⭐ Pro for free, with no daily limit.' };
 
 // A new day begins at midnight in India. Elsewhere that is another time of the day.
 export function resetTime() {
