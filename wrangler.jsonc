@@ -12,9 +12,10 @@
   // "Sign in with Google": the Client ID from Google (not a secret). Empty: no Google button. See src/google-token.js.
   // RESET_EMAILS: a new password by email. Off until the secret RESEND_API_KEY is there; then "test" = only for admins, "on" = for everyone. See src/reset-email.js.
   // PASSKEYS: logging in with a passkey. "on", or empty to take the buttons away; the passkeys players added stay saved. See src/passkeys.js.
+  // The secret INSTAGRAM_TOKEN (not here) switches on /admin/instagram. See src/instagram.js.
   "vars": { "PASSKEYS": "on", "RESET_EMAILS": "on", "GOOGLE_CLIENT_ID": "327267804638-1a1825bfp5n5u834eg2ghjrm9qu7f4ua.apps.googleusercontent.com" },
   "observability": { "enabled": true },
-  "triggers": { "crons": ["17 */3 * * *", "7,17,27,37,47,57 12 * * *"] },
+  "triggers": { "crons": ["17 */3 * * *", "7,17,27,37,47,57 12 * * *", "*/5 * * * *"] },
   "assets": {
     "directory": "public",
     "binding": "ASSETS",
@@ -25,7 +26,7 @@
     // Their headers come from public/_headers.
     "run_worker_first": ["/*", "!/pieces/*", "!/engine/*", "!/data/*", "!/icons/*", "!/landing/*", "!/openings/*", "!/learn/*", "!/sitemap.xml"]
   },
-  // Daily copies of the database (see backupStep in src/worker.js).
+  // Daily copies of the database (see backupStep in src/worker.js), and the files of Instagram posts that wait for their time (src/instagram.js).
   "kv_namespaces": [{ "binding": "BACKUPS", "id": "0912bf0ac3f44cb0be0675d127f435a2" }],
   "d1_databases": [
     {

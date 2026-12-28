@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d0e15">
+<meta name="robots" content="noindex">
+<title>CheckBlitz · Instagram poster</title>
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+* { box-sizing:border-box; }
+body { margin:0; font-size:16px; line-height:1.45; }
+.wrap { max-width:760px; margin:0 auto; padding:20px 14px 40px; }
+h1 { font-size:32px; margin:0 0 4px; } h2 { font-size:23px; line-height:1.2; margin:0 0 12px; }
+.how { margin:0 0 18px; color:var(--muted); }
+.card { background:var(--panel); padding:16px; margin-bottom:18px; min-width:0; }
+label, .lab { display:block; font-weight:700; margin:16px 0 6px; } .card > label:first-of-type { margin-top:0; }
+input[type=file], textarea, input[type=datetime-local] { display:block; width:100%; font:inherit; } textarea { height:150px; resize:vertical; line-height:1.4; }
+input[type=datetime-local] { max-width:280px; min-height:46px; }
+button { font:inherit; font-weight:700; min-height:46px; padding:8px 18px; border-radius:6px; border:1px solid var(--line); background:var(--panel2); color:var(--text); cursor:pointer; }
+button:disabled { opacity:.5; cursor:default; }
+.acts { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+.muted, .hint { color:var(--muted); } .hint { font-size:15px; margin:4px 0 0; }
+#video { display:block; max-width:100%; max-height:420px; margin-top:12px; border-radius:8px; background:#000; }
+#pictures { display:flex; flex-wrap:wrap; gap:12px; margin-top:12px; }
+#pictures figure { margin:0; width:132px; } #pictures img { display:block; width:132px; height:132px; object-fit:contain; background:var(--panel2); border-radius:6px; }
+#pictures figcaption { display:flex; align-items:center; justify-content:space-between; margin-top:4px; } #pictures button { min-height:40px; width:44px; padding:0; }
+.when { display:flex; flex-wrap:wrap; gap:6px 22px; } .when label { margin:0; font-weight:400; min-height:32px; } #at { margin-top:8px; }
+#sure { margin-top:16px; padding:14px; border-radius:8px; background:var(--warn-bg); color:var(--warn-ink); }
+#note { min-height:23px; margin-top:12px; } #note.bad, .bad { color:var(--bad); font-weight:700; }
+.info { padding:10px 14px; border-radius:8px; background:var(--warn-bg); color:var(--warn-ink); }
+.post { border-top:1px solid var(--line); padding:12px 0; } .post:first-child { border-top:0; padding-top:0; }
+.post p { margin:0; overflow-wrap:anywhere; } .post .acts { margin-top:8px; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Instagram poster</h1>
+  <p class="how" id="who" role="status">Asking Instagram…</p>
+  <section class="card" id="off" hidden>
+    <h2>Not connected yet</h2>
+    <p>This page needs a key from Meta, the company behind Instagram. The key goes in Cloudflare as a secret with the name <b>INSTAGRAM_TOKEN</b>. Never send it in a chat or an email: anyone who has it can post as you.</p>
+  </section>
+  <form class="card" id="form" hidden>
+    <h2>New post</h2>
+    <label for="files">Video or pictures</label>
+    <input type="file" id="files" accept="video/mp4,video/quicktime,image/*" multiple>
+    <p class="hint">One video makes a Reel. One picture makes a post. 2 to 10 pictures make a swipe set.</p>
+    <video id="video" controls playsinline hidden></video>
+    <div id="cover" hidden><div class="acts"><button type="button" id="set-cover">Use this moment as the cover</button></div><p class="hint" id="cover-now">Cover: the first moment</p></div>
+    <div id="pictures" hidden></div>
+    <label for="caption">Text under the post</label>
+    <textarea id="caption"></textarea>
+    <p class="hint" id="count"></p>
+    <span class="lab" id="when-lab">When</span>
+    <div class="when" role="radiogroup" aria-labelledby="when-lab"><label><input type="radio" name="when" value="now" checked> Now</label><label><input type="radio" name="when" value="later"> Later</label></div>
+    <input type="datetime-local" id="at" step="300" aria-label="Day and time" hidden>
+    <div class="acts" id="go"><button type="submit" class="primary" id="submit">Post now</button></div>
+    <div id="sure" hidden><b id="sure-text"></b><div class="acts"><button type="button" class="primary" id="yes">Yes, post it</button><button type="button" id="no">No, go back</button></div></div>
+    <div id="note" role="status"></div>
+  </form>
+  <section class="card" id="list" hidden><h2>Your posts</h2><div id="posts"></div></section>
+</div>
+<script>/*__APP__*/</script>
+</body>
+</html>

@@ -2,7 +2,9 @@
 // temporary folder. Nothing here can reach the live site or its database.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
+import { get as httpsGet } from 'node:https';
 import { createInterface } from 'node:readline';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -49,8 +51,44 @@ if (!process.env.TEST_NO_MAIL) createServer(async (req, res) => {
   res.writeHead(no ? no[0] : 200, { 'content-type': 'application/json' }); res.end(JSON.stringify(no ? { statusCode: no[0], name: no[1], message: 'No: ' + to1 } : { id: key }));
 }).listen(mailPort, '127.0.0.1');
 const mail = process.env.TEST_NO_MAIL ? [] : ['--var', 'RESET_EMAILS:' + (process.env.TEST_MAIL_MODE || 'on'), '--var', `TEST_RESEND:http://127.0.0.1:${mailPort}`, '--var', 'RESEND_API_KEY:re_test'];
+// A stand-in for Instagram (tests/instagram.spec.mjs). It fetches the files as Instagram does, and GET /seen?caption=<words> tells what was
+// published. Words in the caption cause trouble: "slow" (still busy at first), "refused" (a file it can't use), "lost" (published, but the answer
+// never arrives), "badkey".
+const data0 = data, boxes = new Map(), seen = [], igPort = Number(port) + 2000;
+createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x'), what = url.pathname.replace(/^\/v[\d.]+/, ''); let body = ''; for await (const part of req) body += part;
+  const ask = Object.fromEntries(req.method === 'POST' ? new URLSearchParams(body) : url.searchParams);
+  const answer = (data, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+  const no = (code, message, status = 400) => answer({ error: { code, message } }, status);
+  if (what === '/seen') return answer(seen.filter(b => b.caption === ask.caption).map(({ files, kind }) => ({ files, kind })));
+  if (what === '/data') return answer(data0); // where the database is, for the test that writes to it
+  if (ask.access_token !== 'ig-test') return no(190, 'Invalid token ' + ask.access_token);
+  if (what === '/me') return answer({ user_id: '178', username: 'tester', account_type: 'MEDIA_CREATOR' });
+  if (what === '/178/media' && req.method === 'POST') {
+    if (/badkey/.test(ask.caption)) return no(190, 'Expired');
+    const id = 'c' + (boxes.size + 1), from = ask.video_url || ask.image_url;
+    const files = ask.children ? ask.children.split(',').flatMap(c => boxes.get(c).files) : [await new Promise((ok, bad) => httpsGet(from, { rejectUnauthorized: false }, r => {
+      const hash = createHash('sha256'); let size = 0; r.on('data', d => { hash.update(d); size += d.length; }).on('end', () => ok({ status: r.statusCode, type: r.headers['content-type'], size, sha: hash.digest('hex'), url: from })).on('error', bad);
+    }).on('error', bad))];
+    if (files.some(f => f.status !== 200)) return no(9004, 'The media could not be fetched');
+    boxes.set(id, { files, caption: ask.caption, kind: ask.media_type || 'IMAGE', busy: /slow/.test(ask.caption) ? 1 : 0, state: /refused/.test(ask.caption) ? 'ERROR' : 'FINISHED' });
+    return answer({ id });
+  }
+  if (what === '/178/media_publish') {
+    const b = boxes.get(ask.creation_id);
+    if (b.state !== 'FINISHED') return no(100, 'Cannot publish this');
+    b.state = 'PUBLISHED'; seen.push(b);
+    return /lost/.test(b.caption) ? no(2, 'Unexpected', 500) : answer({ id: 'm1' });
+  }
+  if (what === '/178/media') return answer({ data: [{ permalink: 'https://www.instagram.com/p/last/', timestamp: new Date().toISOString() }] });
+  if (what === '/m1') return answer({ permalink: 'https://www.instagram.com/p/test/' });
+  const b = boxes.get(what.slice(1));
+  if (!b) return no(100, 'Unknown');
+  answer({ status_code: b.busy-- > 0 ? 'IN_PROGRESS' : b.state, status: b.state === 'ERROR' ? 'Error: the video format is not supported' : '' });
+}).listen(igPort, '127.0.0.1');
+const instagram = ['--var', `TEST_INSTAGRAM:http://127.0.0.1:${igPort}`, '--var', `TEST_SITE:https://localhost:${port}`, '--var', 'INSTAGRAM_TOKEN:ig-test'];
 // https, because Safari only keeps the site's login cookie on a secure address.
-const dev = spawn(process.execPath, [wrangler, 'dev', '--local-protocol', 'https', '--port', port, '--log-level', 'error', '--show-interactive-dev-session=false', '--var', 'TEST_PUSH:http://127.0.0.1:', '--var', 'COMPLAINTS_INBOX:inbox@example.com', ...google, ...pay, ...mail, ...common], { env, stdio: ['ignore', 'inherit', 'pipe'] });
+const dev = spawn(process.execPath, [wrangler, 'dev', '--local-protocol', 'https', '--port', port, '--log-level', 'error', '--show-interactive-dev-session=false', '--var', 'TEST_PUSH:http://127.0.0.1:', '--var', 'COMPLAINTS_INBOX:inbox@example.com', ...google, ...pay, ...mail, ...instagram, ...common], { env, stdio: ['ignore', 'inherit', 'pipe'] });
 // Browsers don't know the private copy's certificate, and wrangler reports each time one says so: leave those out.
 createInterface({ input: dev.stderr }).on('line', l => { if (l.trim() && !/CertificateUnknown/.test(l)) console.error(l); });
 const stop = () => dev.kill('SIGTERM');
