@@ -18,7 +18,7 @@ const FAMILIES = ['Sicilian Defense', 'French Defense', 'Caro-Kann Defense', 'It
 const LEVELS = { easy: { icon: '🌱', name: 'Families', desc: 'Sicilian, French, Ruy Lopez…', key: 'open-easy' }, hard: { icon: '🔥', name: 'Variations', desc: 'Najdorf, Winawer, Marshall Attack…', key: 'open-hard' } };
 const BEST_KEY = 'cb-quiz-best';
 let best = {}; try { best = JSON.parse(localStorage.getItem(BEST_KEY) || '{}') || {}; } catch (e) {}
-let level = 'easy', DATA = null, byFam = new Map(), Q = null, run = null, loggedIn = false;
+let level = 'easy', DATA = null, byFam = new Map(), byMoves = new Map(), Q = null, run = null, loggedIn = false;
 const fam = name => name.split(':')[0].trim();
 const rnd = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -30,7 +30,16 @@ async function load() {
     const f = fam(name), plies = line.split(' ').length;
     if (!byFam.has(f)) byFam.set(f, []);
     byFam.get(f).push({ eco, name, line, plies });
+    const key = keyOf(line.split(' ')); if (!byMoves.has(key)) byMoves.set(key, []);
+    byMoves.get(key).push(name);
   }
+}
+// The same moves by the same players, in any order, give the same position. For every position on the way of a line: the names it has.
+const keyOf = sans => sans.filter((s, i) => i % 2 === 0).sort().join() + '|' + sans.filter((s, i) => i % 2).sort().join();
+function namesOnTheWay(line) {
+  const sans = line.split(' '), names = new Set();
+  for (let n = 1; n <= sans.length; n++) for (const name of byMoves.get(keyOf(sans.slice(0, n))) || []) names.add(name);
+  return names;
 }
 function play(line) {
   const pos = Chess.default(), sans = [];
@@ -43,14 +52,16 @@ function question() {
       const f = rnd(FAMILIES), list = (byFam.get(f) || []).filter(o => o.plies >= 3 && o.plies <= 10);
       if (!list.length) continue;
       const o = rnd(list), r = play(o.line); if (!r) continue;
-      const wrong = shuffle(FAMILIES.filter(x => x !== f && byFam.has(x))).slice(0, 3);
+      const also = new Set([...namesOnTheWay(o.line)].map(fam)); // true as well, so not a wrong answer
+      const wrong = shuffle(FAMILIES.filter(x => x !== f && byFam.has(x) && !also.has(x))).slice(0, 3);
       return { pos: r.pos, sans: r.sans, answer: f, options: shuffle([f, ...wrong]) };
     }
     const f = rnd(FAMILIES), list = (byFam.get(f) || []).filter(o => o.name.includes(':') && o.plies >= 4 && o.plies <= 16);
     const names = [...new Set(list.map(o => o.name))];
     if (names.length < 4) continue;
     const o = rnd(list), r = play(o.line); if (!r) continue;
-    const wrong = shuffle(names.filter(n => n !== o.name && !o.name.startsWith(n) && !n.startsWith(o.name))).slice(0, 3);
+    const also = namesOnTheWay(o.line);
+    const wrong = shuffle(names.filter(n => n !== o.name && !also.has(n) && !o.name.startsWith(n) && !n.startsWith(o.name))).slice(0, 3);
     if (wrong.length < 3) continue;
     return { pos: r.pos, sans: r.sans, answer: o.name, options: shuffle([o.name, ...wrong]) };
   }
@@ -144,6 +155,6 @@ function boot() {
     for (const [k, v] of Object.entries(j.best || {})) best[k] = Math.max(best[k] || 0, v);
     renderLevels();
   }).catch(() => {});
-  window.__quiz = { get Q() { return Q; }, get run() { return run; }, answer, setLevel: l => { level = l; renderLevels(); } };
+  window.__quiz = { make: async l => { level = l; await load(); return question(); }, get Q() { return Q; }, get run() { return run; }, answer, setLevel: l => { level = l; renderLevels(); } };
 }
 document.addEventListener('DOMContentLoaded', boot);

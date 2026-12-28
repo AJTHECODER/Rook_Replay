@@ -192,15 +192,17 @@ $('f-mail').onsubmit = async e => {
   if (await ask('/api/reset-email/forgot', { email: $('m-mail').value }, e.target)) $('m-sent').hidden = false;
 };
 // Like post(), for answers that don't log anyone in. Null if something went wrong; the page then says what.
+let askLost = false; // no answer came, or the site had trouble: that says nothing about what was asked
 async function ask(url, body, form) {
   const btn = form ? form.querySelector('button[type=submit]') : {};
   btn.disabled = true; $('msg').textContent = '';
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
     const data = await r.json().catch(() => ({}));
+    askLost = r.status >= 500;
     if (r.ok) return data;
     $('msg').textContent = data.error || ('Something went wrong (error ' + r.status + '). Please try again.');
-  } catch (e) { $('msg').textContent = 'Network problem. Please try again.'; }
+  } catch (e) { askLost = true; $('msg').textContent = 'Network problem. Please try again.'; }
   finally { btn.disabled = false; }
   return null;
 }
@@ -292,7 +294,10 @@ $('f-forgot').onsubmit = async e => {
 // The link in an email: /reset-password#<token>.
 let lostReset = false;
 async function openLink() {
-  const who = await ask('/api/reset-email/look', { token: location.hash.slice(1) });
+  const look = () => ask('/api/reset-email/look', { token: location.hash.slice(1) });
+  let who = await look();
+  for (const wait of [1000, 3000]) if (!who && askLost) { await new Promise(ok => setTimeout(ok, wait)); who = await look(); }
+  if (!who && askLost) { $('msg').textContent = 'Network problem. Your link still works: refresh this page to try again.'; return; }
   if (!who) { const why = $('msg').textContent; await forgot(); $('msg').textContent = why; return; } // used, or too old: they can ask for another one
   tab('reset'); $('w-name').textContent = $('w-user').value = who.username; $('w-pass').focus();
 }

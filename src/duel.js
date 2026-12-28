@@ -100,7 +100,8 @@ function puzzle(focus) {
   const stale = v => { V = v; show(false); };
   async function timeUp() {
     asking = true;
-    try { const v = await api('/' + V.id); if (v.puzzle) sync(v.puzzle.used); else if (v.you.results.length === n + 1) end(v, false, v.answer); else stale(v); }
+    try { const v = await api('/' + V.id); if (v.puzzle) sync(v.puzzle.used); else if (v.you.results.length === n + 1) { const won = !!v.you.results[n][0]; if (won) ctl.stop(); end(v, won, v.answer); } // solved in another tab, or the answer got lost
+       else stale(v); }
     catch (e) { status(e.message, 'bad'); await new Promise(r => setTimeout(r, 2000)); } finally { asking = false; }
   }
   ctl = mountPuzzle($('board'), { fen: V.puzzle.fen, moves: [V.puzzle.last] }, {

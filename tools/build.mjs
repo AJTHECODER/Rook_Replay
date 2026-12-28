@@ -101,6 +101,7 @@ mkdirSync('../public', { recursive: true });
 writeFileSync('../public/_headers', ['/pieces/*', '/engine/*', '/data/*', '/icons/*', '/landing/*', '/openings/*', '/learn/*'].map(p =>
   `${p}\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  Cross-Origin-Resource-Policy: same-origin\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: SAMEORIGIN\n  Referrer-Policy: strict-origin-when-cross-origin\n` +
   (p === '/openings/*' || p === '/learn/*' ? '  Cache-Control: public, max-age=3600\n' : '  Cache-Control: public, max-age=86400\n')).join('\n'));
+writeFileSync('../public/404.html', (await import('../src/not-found.js')).notFoundHtml());
 await page('app.js', 'template.html', 'index.html');
 await page('database.js', 'database.html', 'database.html');
 await page('bughouse.js', 'bughouse.html', 'bughouse.html');

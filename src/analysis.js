@@ -136,6 +136,7 @@ function renderDraw() {
 
 // ---------------------------------------------------------------- board
 function render() {
+  $('fen-err').textContent = ''; // it was about the position before
   const pos = editing ? editing.pos : cur();
   const last = !editing && A.idx ? mvs[A.idx - 1] : null;
   const frag = document.createDocumentFragment();

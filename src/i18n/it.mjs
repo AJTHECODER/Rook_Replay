@@ -277,6 +277,7 @@ export default {
   'Your password may already be changed from your last try. Press “Log in” and use the new password. Then make a new recovery code in Settings.': 'Forse la password è già cambiata con l’ultimo tentativo. Premi “Accedi” e usa la nuova password. Poi crea un nuovo codice di recupero nelle impostazioni.',
   'Password can’t be longer than 200 characters.': 'La password può avere al massimo 200 caratteri.',
   'You’ve saved a lot of games today. Please try again tomorrow.': 'Oggi hai salvato molte partite. Riprova domani.',
+  'Network problem. Your link still works: refresh this page to try again.': 'Problema di rete. Il tuo link è ancora valido: ricarica la pagina per riprovare.',
   'Network problem. Please try again.': 'Problema di rete. Riprova.',
   'Wrong username or password.': 'Nome utente o password errati.',
   'Too many attempts. Try again in a few minutes.': 'Troppi tentativi. Riprova tra qualche minuto.',

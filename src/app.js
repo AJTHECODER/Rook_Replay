@@ -671,7 +671,7 @@ function load() {
       story: STORY[s.story] ? s.story : null,
       legend: LEGENDS[s.legend] ? s.legend : null,
       find: s.find && validRecord(s.find.rec) ? s.find : null,
-      fix: s.fix && FIX_KINDS.includes(s.fix.kind) ? { kind: s.fix.kind, move: String(s.fix.move || '') } : null,
+      fix: s.fix && FIX_KINDS.includes(s.fix.kind) ? { kind: s.fix.kind, move: String(s.fix.move || ''), story: STORY[s.fix.story] ? s.fix.story : null } : null,
       think: s.think === 'instant' ? 'instant' : 'human',
       ratings: s.ratings && typeof s.ratings === 'object' ? s.ratings : {},
       humanOpenings: s.humanOpenings !== false,
@@ -712,7 +712,7 @@ function followTab() {
   if (review) { missed = state.gid; return; }
   followed = true; missed = null;
   stopEngines(); thinking = false; gameNo++; coachPending = null; $('coach').hidden = true;
-  clearPremoves(); load(); recompute();
+  clearPremoves(); load(); recompute(); turnBoard();
   analysis = null; hintMove = null; clearSelection(); render();
   if (derived.outcome || human() || derived.pos.turn === state.player) runAnalysis();
 }
@@ -1085,6 +1085,8 @@ function gameOverEval() {
 }
 
 // ---------------------------------------------------------------- moves
+// Two players: the side to move sits at the bottom, if they want that.
+function turnBoard() { if (state.mode === 'human' && settings.autoFlip && !derived.outcome) state.flipped = derived.pos.turn === 'black'; }
 function applyMove(uci) {
   const before = derived.pos;
   const mv = parseUci(uci);
@@ -1114,7 +1116,7 @@ function applyMove(uci) {
       setTimeout(playPremove, 0);
     } else keepPicked();
   }
-  if (state.mode === 'human' && settings.autoFlip && !derived.outcome) state.flipped = derived.pos.turn === 'black';
+  turnBoard();
   save(); render();
   playSound(derived.outcome ? 'end' : derived.pos.isCheck() && VARIANTS[state.variant].rules !== 'antichess' ? 'check' : capture ? 'capture' : 'move');
   kick();
@@ -1144,6 +1146,7 @@ function tryPlayerMove(move) {
       return;
     }
   }
+  dropWarning(); // another move instead of an answer to the coach's question
   if (coachActive() && coachNeedsEval()) { if (!state.coached) { state.coached = true; save(); } coachCheck(move); return; }
   applyMove(makeUci(move));
 }
@@ -1335,7 +1338,8 @@ function coachAv() {
 }
 function coachBot() {
   if (!myCoach) return null;
-  return { name: myCoach.name, icon: `<span class="mini-av">${coachAv().mini}</span>`, elo: myCoach.elo, style: myCoach.style,
+  // The strength is the game's own: the coach may have been changed since it started.
+  return { name: myCoach.name, icon: `<span class="mini-av">${coachAv().mini}</span>`, elo: state.bot === 'coach' && DIFFICULTY[state.preset] ? DIFFICULTY[state.preset].elo : myCoach.elo, style: myCoach.style,
     desc: `${PERSONALITIES[myCoach.personality].icon} ${PERSONALITIES[myCoach.personality].name} · ${STYLES[myCoach.style].name}` };
 }
 const coachTalk = { you: '', me: '', warn: '', thinking: false, hello: '' };
@@ -1435,6 +1439,12 @@ function coachEndLine() {
   const o = derived.outcome;
   coachSay(cl(!o.winner ? 'draw' : o.winner === state.player ? 'win' : 'lose'), 'end');
 }
+// Left on from an earlier game, coach mode would spoil a game that only counts without help. True if it was on.
+function coachOff() {
+  if (!settings.coach) return false;
+  settings.coach = false; saveSettings();
+  return true;
+}
 function toggleCoach() {
   settings.coach = !settings.coach; saveSettings();
   if (settings.coach && !human() && state.moves.length && !derived.outcome && !state.coached) {
@@ -1478,7 +1488,8 @@ const currentBot = () => (human() ? null : state.bot === 'coach' ? coachBot() : 
 const ladderBot = () => { const r = Number.isInteger(state.ladder) ? RUNGS[state.ladder] : null; return r && !r.bot ? { name: r.name, icon: r.icon, elo: r.elo, style: 'none', desc: r.desc } : null; };
 // A boss of story mode (/story). The strength is the game's own, because the player can ask for an easier game.
 const bossPicture = (i, px) => `<svg viewBox="-10 -14 220 236" width="${px}" height="${px}" aria-hidden="true">${boss(STORY[i].piece)}</svg>`;
-const storyBot = () => { const s = STORY[state.story]; return s ? { name: s.name, icon: `<span class="mini-av boss">${bossPicture(state.story, 24)}</span>`, elo: DIFFICULTY[state.preset].elo, style: s.style, desc: s.place } : null; };
+// Fix my game goes on against the same boss, but winning there opens no island: that game isn't one of the story (state.story).
+const storyBot = () => { const i = STORY[state.story] ? state.story : state.fix ? state.fix.story : null, s = STORY[i]; return s ? { name: s.name, icon: `<span class="mini-av boss">${bossPicture(i, 24)}</span>`, elo: DIFFICULTY[state.preset].elo, style: s.style, desc: s.place } : null; };
 // A bot in the style of a great player (/legends), at the level the player picked.
 const legendOn = () => (!human() && LEGENDS[state.legend] && state.variant === 'standard' ? state.legend : null);
 const legendBot = () => { const id = legendOn(), l = LEGENDS[id]; return l ? { name: l.bot, icon: `<span class="mini-av boss">${legendPicture(id, 24)}</span>`, elo: DIFFICULTY[state.preset].elo, style: 'none', desc: l.style } : null; };
@@ -1895,6 +1906,8 @@ function newGame() {
     if ($('color').value === 'random' || mode === 'human') color = c.turn; // play the side to move unless a colour was picked
     if (legend) startLegend(legend, DIFFICULTY[state.preset].elo, { color, tc: $('tc').value, fen: c.fen });
     else startGame('standard', 518, color, { tc: $('tc').value, mode, odds: 'none', bot: botId, fen: c.fen });
+    $('start-fen').value = ''; // or it would beat the kind of chess picked for the game after this one
+    if (variant !== 'standard' || $('odds').value !== 'none') flash('A game from a pasted position is normal chess, without odds.', false, 6000);
     return;
   }
   if (legend) { startLegend(legend, DIFFICULTY[state.preset].elo, { color, tc: $('tc').value, odds: $('odds').value }); return; }
@@ -1932,6 +1945,7 @@ function undo() {
   else { state.takebacks = (state.takebacks || 0) + 1; do { state.moves.pop(); recompute(); } while (state.moves.length && derived.pos.turn !== state.player); }
   for (const ply of Object.keys(state.ratings || {})) if (+ply >= state.moves.length) delete state.ratings[ply];
   state.resumedAt = counted ? state.moves.length : Math.min(state.resumedAt || 0, state.moves.length);
+  turnBoard();
   analysis = null; hintMove = null; clearSelection();
   save(); render();
   kick();
@@ -1995,7 +2009,7 @@ function showCoach() {
   else { const m = parseUci(hintMove); el.textContent = '💡 Best move: ' + (m ? sanOf(derived.pos, normalizeMove(derived.pos, m)) : hintMove); }
 }
 async function hint() {
-  if (!myTurn() || state.find) return;
+  if (!myTurn() || state.find || coachBusy) return;
   if (hintMove && hintMove !== 'pending' && hintStage === 1) { hintStage = 2; render(); return; }
   if (!human()) { state.hintsUsed = (state.hintsUsed || 0) + 1; save(); }
   setTimeout(() => { if (!$('coach').hidden && innerHeight > 480) $('coach').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 400); // on a small phone it is below the screen
@@ -2952,12 +2966,19 @@ function problemSet(rules, before, after, uci, b) {
     || pieceValue(victim.role) >= pieceValue(after.board.get(reply.from).role) || see(after.board, reply.to, after.turn, reply.from) >= 2));
   return { wIfMissed: 100 - b.w2, obvious };
 }
+// A review that can't be opened: the game on the board goes on.
+function backToBoard() {
+  if (location.search.includes('review=')) history.replaceState(null, '', '/board');
+  if (review || exploring()) return;
+  ensureEngine(state.variant);
+  if (engineIsReady()) kick();
+}
 async function startReview(g, opts = {}) {
   const headless = !!opts.headless;
   if (!headless) {
     const q = await useQuota('review', reviewRef(g));
     if (!q.ok && opts.auto) { winAfterReview = autoReviewing = false; return; } // nobody asked for this one
-    if (!q.ok) { winAfterReview = false; limitPopup('review', q); return; }
+    if (!q.ok) { winAfterReview = gifAfterReview = false; limitPopup('review', q); backToBoard(); return; }
   }
   if (!headless) { cancelBackgroundReview(); clearPremoves(); stopEngines(); thinking = false; clearSelection(); hintMove = null; }
   const rules = VARIANTS[g.variant].rules;
@@ -3165,7 +3186,7 @@ function startFix(g, t, byKey) {
   if (LEGENDS[g.legend]) loadLegendBook();
   countUse('fix-game-open');
   startGame(g.variant, g.variant === 'chess960' ? -1 : 518, g.player, { tc: 'none', mode: 'engine', fen: makeFen(g.positions[t.at].toSetup()),
-    bot: BOTS[g.bot] || (g.bot === 'coach' && myCoach) ? g.bot : null, legend: g.legend, fix: { kind: t.kind, move: fixMove(g, t) } });
+    bot: BOTS[g.bot] || (g.bot === 'coach' && myCoach) ? g.bot : null, legend: g.legend, fix: { kind: t.kind, move: fixMove(g, t), story: STORY[g.story] ? g.story : null } });
   if (leaving) offerOther();
   showBoard();
   if (byKey) keys.focus();
@@ -3213,7 +3234,7 @@ function renderFixOffer(rv) {
     : t.kind === 'end' ? 'You were still in this game when it ended. Play on from there and try to win this time.'
     : 'There was no single big mistake. Start again from your best chance and try to win this time.') + ' <button class="primary" id="rv-fix-go">🛠 Fix my game</button>';
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
-  $('rv-fix-go').onclick = e => startFix({ ...rv, bot: (rv.extra || {}).bot, legend: (rv.extra || {}).legend }, rv.fix, !e.detail);
+  $('rv-fix-go').onclick = e => startFix({ ...rv, bot: (rv.extra || {}).bot, legend: (rv.extra || {}).legend, story: (rv.extra || {}).story }, rv.fix, !e.detail);
 }
 // Above the board while a game is being fixed, and how it went.
 function renderFixNote() {
@@ -3339,10 +3360,11 @@ async function ladderReport(key, id, here) {
   sending.delete(key);
 }
 function startLadder(i, { color = randomSide(), ...opts } = {}) {
-  const r = RUNGS[i];
+  const r = RUNGS[i], off = coachOff();
   state.preset = 'e' + r.elo;
   ladderResult = null;
   startGame('standard', 518, color, { tc: 'none', ...opts, mode: 'engine', bot: r.bot || null, ladder: i });
+  if (off) flash('🎓 The coach is off now: a ladder game is won without help.', false, 6000);
 }
 
 // ---------------------------------------------------------------- find my Elo (/find-my-elo)
@@ -3530,7 +3552,7 @@ function startForStamp(s, least) {
     const enough = levels.find(k => DIFFICULTY[k].elo >= Math.max(least || 0, DIFFICULTY[state.preset] ? DIFFICULTY[state.preset].elo : 0));
     state.preset = enough || 'max'; $('difficulty').value = state.preset;
   }
-  if (settings.coach) { settings.coach = false; saveSettings(); } // a stamp is won without help
+  coachOff(); // a stamp is won without help
   startGame('standard', 518, s.side, { opening: id, openingHow: 'play', customOpening: custom });
   flash(`Win with the ${name} to get its stamp, without hints, take-backs, evaluation or coach mode.`, false, 6000);
 }
@@ -3607,7 +3629,7 @@ async function openSavedGame(id, show = null, at = null) {
     startReview({ variant: VARIANTS[g.variant] ? g.variant : 'standard', startFen: g.start_fen, moves: g.moves, player: g.player_color, names: ex.names || null,
       preset: g.preset, tc: g.time_control || 'none', opening: g.opening, outcome: ending, you: g.username,
       gameId: g.id, date: Number(g.created_at), mine: !!g.mine, notes: g.notes || [], share: g.share || null, name: g.name || null, extra: ex, show: g.mine ? show : null, at });
-  } catch (e) { flash('Could not open that game.'); }
+  } catch (e) { flash('Could not open that game.'); ensureEngine(); }
 }
 
 function renderReviewPanel() {
@@ -3643,12 +3665,13 @@ function renderReviewPanel() {
   const f = v => (v == null ? '–' : v.toFixed(1) + '%');
   $('rv-acc-you').textContent = f(rv.acc[you]);
   $('rv-acc-sf').textContent = f(rv.acc[sf]);
-  const nm = c => (rv.names ? rv.names[c] : c === rv.player ? 'Your' : 'Stockfish');
+  const bot = rivalName(rv).replace(/ \d+$| \(\d+\)$/, '');
+  const nm = c => (rv.names ? rv.names[c] : c === rv.player ? 'Your' : bot);
   const accLabel = c => (rv.names[c] === sideName(c) ? `${sideName(c)} accuracy` : `${rv.names[c]} (${sideName(c)}) accuracy`);
   $('rv-acc-you-l').textContent = rv.names ? accLabel(you) : 'Your accuracy';
-  $('rv-acc-sf-l').textContent = rv.names ? accLabel(sf) : 'Stockfish accuracy';
+  $('rv-acc-sf-l').textContent = rv.names ? accLabel(sf) : bot + ' accuracy';
   $('rv-h-you').textContent = rv.names ? 'White' : 'You';
-  $('rv-h-sf').textContent = rv.names ? 'Black' : 'Stockfish';
+  $('rv-h-sf').textContent = rv.names ? 'Black' : bot;
   const counts = { white: {}, black: {} };
   rv.moves.forEach((m, i) => { const c = rv.history[i].color; counts[c][m.cls] = (counts[c][m.cls] || 0) + 1; });
   $('rv-counts').innerHTML = CLASS_ORDER.map(k => `<tr><td><span class="badge" style="background:${CLASSES[k].color}">${CLASSES[k].sym}</span> ${CLASSES[k].label}</td>
@@ -3667,7 +3690,7 @@ function renderReviewPanel() {
   let note;
   if (rv.idx > 0) {
     const h = rv.history[rv.idx - 1], m = rv.moves[rv.idx - 1];
-    const who = rv.names ? rv.names[h.color] : h.color === rv.player ? 'You' : 'Stockfish';
+    const who = rv.names ? rv.names[h.color] : h.color === rv.player ? 'You' : bot;
     const c = CLASSES[m.cls];
     note = `<b>${h.moveNumber}${h.color === 'black' ? '…' : '.'} ${h.san}</b> <span class="badge" style="background:${c.color}">${c.sym}</span> ${who}: <b>${c.label}</b>`;
     if (m.bestSan && !['best', 'brilliant', 'great', 'book'].includes(m.cls)) note += ` · Best was <b>${m.bestSan}</b> (marked on the board)`;
@@ -3732,7 +3755,7 @@ function render() {
       if (last && (sq === last.from || sq === last.to) && !bfHidesMoves()) el.classList.add('last');
       if (sq === selected && !rv) el.classList.add('sel');
       if (!rv) { if (sq === preSel) el.classList.add('pre'); markPremoves(el, sq, premoves); if (asked && isAsked(asked.move, sq)) el.classList.add('chosen'); }
-      if (!rv && preTargets.has(sq)) el.classList.add('pdot');
+      if (!rv && preTargets.has(sq) && !(state.bf && !peek && !derived.outcome)) el.classList.add('pdot');
       if (sq === checkSq) el.classList.add('check');
       if (hm && (sq === hm.from || (hintStage === 2 && sq === hm.to))) el.classList.add('hint');
       if (bestSq && (sq === bestSq.from || sq === bestSq.to)) el.classList.add('best');
@@ -3940,7 +3963,7 @@ function render() {
     if (split < ex.idx) note = `You're exploring your own moves from move ${Math.floor(split / 2) + 1}. Tap “Back to game” to return to the game.`;
     if (note) { $('ex-note').textContent = note; $('ex-note').hidden = false; }
   }
-  $('hint').disabled = !myTurn() || !!state.find || (!engineIsReady() && !inPractice());
+  $('hint').disabled = coachBusy || !myTurn() || !!state.find || (!engineIsReady() && !inPractice());
   renderBlind();
   setLabel($('hint'), hintMove === 'pending' ? 'Thinking…' : hintMove && hintStage === 1 ? 'Show move' : 'Hint');
   showCoach();
@@ -4068,6 +4091,7 @@ async function boot() {
   applyTheme();
   load();
   recompute();
+  turnBoard();
   if (clockOn()) botClockWaits(Date.now());
   setupBoardInput();
   // The opening names (50 KB) wait until the engine has downloaded or 4 seconds have passed, so on a slow
@@ -4291,8 +4315,9 @@ async function boot() {
     // The weekly challenge: a rated game of normal chess against this week's bot, random colour.
     state.preset = q.get('challenge'); $('difficulty').value = state.preset;
     history.replaceState(null, '', '/board');
+    const off = coachOff();
     startGame('standard', 518, Math.random() < 0.5 ? 'white' : 'black', { tc: 'none', mode: 'engine' });
-    flash(`🏁 Weekly challenge: beat the ${DIFFICULTY[state.preset].elo} bot in as few moves as you can. No takebacks or hints, or it won’t count.`, false, 7000);
+    flash(`🏁 Weekly challenge: beat the ${DIFFICULTY[state.preset].elo} bot in as few moves as you can. No takebacks, hints or coach, or it won’t count.${off ? ' The coach is off now.' : ''}`, false, 7000);
   }
   else if (q.get('strength') && DIFFICULTY[q.get('strength')]) {
     // From the level test: set the suggested bot and start a game against it.
@@ -4340,11 +4365,15 @@ async function boot() {
     history.replaceState(null, '', '/board');
     if (!myCoach) myCoach = await syncCoachFromServer().catch(() => null) || null; // made on another device
     if (!myCoach) location.href = '/coach';
-    else if (goOn(state.bot === 'coach')) carryOn();
     else {
-      let color = q.get('coach'); if (color !== 'white' && color !== 'black') color = Math.random() < 0.5 ? 'white' : 'black';
-      state.preset = 'e' + myCoach.elo; $('difficulty').value = state.preset;
-      startGame('standard', 518, color, { tc: 'none', mode: 'engine', bot: 'coach' });
+      let color = q.get('coach'); const any = color !== 'white' && color !== 'black';
+      // Changed since: a game with the new strength or colour. The old one is offered next to it.
+      if (goOn(state.bot === 'coach' && state.preset === 'e' + myCoach.elo && (any || state.player === color))) carryOn();
+      else startBeside(() => {
+        if (any) color = Math.random() < 0.5 ? 'white' : 'black';
+        state.preset = 'e' + myCoach.elo; $('difficulty').value = state.preset;
+        startGame('standard', 518, color, { tc: 'none', mode: 'engine', bot: 'coach' });
+      });
     }
   }
   else if (q.get('review')) { if (q.get('win') === '1') winAfterReview = true; if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞 Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } const show = ['brilliant', 'speculative'].find(k => k === q.get('show')) || null; if (show) flash(show === 'speculative' ? 'Finding your speculative move. The review takes a moment.' : 'Finding your brilliant move. The review takes a moment.', false, 6000); openSavedGame(q.get('review'), show, parseInt(q.get('at'), 10)); }

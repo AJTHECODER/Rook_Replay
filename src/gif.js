@@ -217,7 +217,9 @@ function finished(blob, kind, G, film, title) {
   $('share').hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
   $('share').onclick = () => navigator.share({ files: [file] }).catch(() => {});
   $('preview').hidden = true; $('result').hidden = false; $('step3').textContent = `Your ${what}`; $('video-row').hidden = !gif;
-  const box = $('film-card').getBoundingClientRect(); if (box.top < 0 || box.top > innerHeight * 0.6) $('film-card').scrollIntoView({ behavior: 'smooth' });
+  // Only once the picture is there and has its height: before that the page still grows, and the phone would end up beside it.
+  const show = () => { const box = $('film-card').getBoundingClientRect(); if (box.top < 0 || box.top > innerHeight * 0.6) $('film-card').scrollIntoView({ behavior: 'smooth' }); };
+  $('made').firstElementChild.addEventListener(gif ? 'load' : 'loadedmetadata', () => requestAnimationFrame(show), { once: true });
 }
 
 function describe() {
