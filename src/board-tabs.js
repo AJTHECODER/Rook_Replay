@@ -31,8 +31,8 @@ export function keepForLater() { last = null; }
 export function readBoard() {
   const shared = parse(localStorage.getItem(KEY));
   let mine = null; try { mine = parse(sessionStorage.getItem(MINE)); } catch (e) {}
-  const own = mine && mine.who === owner() && mine.game;
-  const game = own && unfinished(own) && (!shared || shared.gid !== own.gid) ? own : shared;
+  const own = mine && (mine.who === owner() || !mine.who) && mine.game; // nobody's: played in this tab just before logging in
+  const game = own && (unfinished(own) || !mine.who && owner() && !own.savedId && own.mode === 'engine' && own.moves.length > 0) && (!shared || shared.gid !== own.gid) ? own : shared;
   last = game && game.gid;
   return game;
 }
