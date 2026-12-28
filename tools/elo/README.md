@@ -78,7 +78,7 @@ older one (54 and 57 games). The new 1900 scored 50% against the 2000 bot, which
 # Harder bots, and the levels from 2000 up (28 December 2026)
 
 **Below 2000, and Echo.** Losing as much per move as people of the same rating made the bots too easy to beat. In the unaided games saved since
-24 December the owner of the site, about 600 by their own account, scored 9.5 out of 13 against bots and Echo at 800 to 1200, and other players
+24 December one player, about 600 by their own account, scored 9.5 out of 13 against bots and Echo at 800 to 1200, and other players
 9 out of 11 against bots at 200 to 800. Why isn't known: there is no clock in most of those games, and a bot's mistakes come at random, while a person's come
 when the position is hard. So `playsAt` in `src/elo-find.js` makes every bot below 1900 play some levels up (600 plays as 850 did). Up to 800 that is
 between the bots before 24 December and those after. **It is a judgement, not a fit**: few games, and nobody of confirmed rating. When there are more
