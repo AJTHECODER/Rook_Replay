@@ -2237,6 +2237,7 @@ function gameToSave(o) {
     extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, resumedAt: state.resumedAt || undefined, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, find: state.find ? state.find.rec : undefined, bf: state.bf ? state.bf.level : undefined, fix: state.fix ? true : undefined }),
   };
 }
+let endedHere = null; // a game that ended on this page while it couldn't tell who is playing. Whoever turns out to be logged in played it.
 async function saveGameToServer() {
   const o = derived.outcome, won = o.winner === state.player, no = gameNo, end = endNo, here = () => gameNo === no && endNo === end;
   // The same for the same game: when it is open in two tabs, both save it, and the server keeps it once.
@@ -2260,6 +2261,7 @@ async function saveGameToServer() {
   let body = gameNow();
   sending.add(key);
   if (me || meUnknown) keepGame({ key, ladder, data: JSON.stringify(body) });
+  if (meUnknown) endedHere = key;
   if (meUnknown) {
     const again = state.saveFailed;
     await setupUserBar(); // this also saves a game that could not be saved before
@@ -4109,7 +4111,7 @@ async function askWhoPlays() {
   // The menu bar at the top (src/nav.html) shows the account menu; the rating and streak chips are filled in here.
   if (window.cbNavReady) window.cbNavReady(me);
   loadMyRating(); loadProgress(); loadNews();
-  if (state.saveFailed && !human() && derived.outcome && !ofVisitor(state.saveKey)) saveGameToServer(); // a finished game that could not be saved last time
+  if (state.saveFailed && !human() && derived.outcome && (!ofVisitor(state.saveKey) || endedHere === state.saveKey)) saveGameToServer(); // a finished game that could not be saved last time
   sendKept();
   scheduleBackgroundReview(20000);
   render();
