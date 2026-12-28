@@ -113,8 +113,12 @@ footer a { color:var(--muted); }
       L.setItem('cb-owner', id);
       if (id && (v = L.getItem('cb-kept-' + id))) {
         kept = JSON.parse(v);
+        var board = 'chess960-vs-stockfish-v1', now = null; try { now = JSON.parse(L.getItem(board)); } catch (e) {} // what a visitor was playing a moment ago
         if (/"moves":\[\]/.test(kept['chess960-vs-stockfish-v1'] || '') && L.getItem('chess960-vs-stockfish-v1')) delete kept['chess960-vs-stockfish-v1']; // no game to go back to
         for (k in kept) if (FIRST.indexOf(k) >= 0 || L.getItem(k) === null) L.setItem(k, kept[k]);
+        // The player's own board is back. The visitor's game, if it isn't over, is offered next to it (src/board-tabs.js).
+        if (kept[board] && now && now.gid && now.mode !== 'explore' && now.moves && now.moves.length > 1 && !now.saved && !now.resigned && !now.flag && !now.clock)
+          L.setItem('cb-board-others', JSON.stringify(JSON.parse(L.getItem('cb-board-others') || '[]').concat(now).slice(-3)));
         L.removeItem('cb-kept-' + id);
       }
       return !!was;
@@ -445,7 +449,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=7b7289150f"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=11b3afaeaf"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=ff61b97b2b"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=7eb409d599"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=4500571e50"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=79c21eb0fd"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=baa117e1fd"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=5da529cfb4"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.

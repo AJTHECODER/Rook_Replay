@@ -96,8 +96,12 @@ dialog label { display:block; font-weight:800; margin:10px 0 4px; } dialog selec
       L.setItem('cb-owner', id);
       if (id && (v = L.getItem('cb-kept-' + id))) {
         kept = JSON.parse(v);
+        var board = 'chess960-vs-stockfish-v1', now = null; try { now = JSON.parse(L.getItem(board)); } catch (e) {} // what a visitor was playing a moment ago
         if (/"moves":\[\]/.test(kept['chess960-vs-stockfish-v1'] || '') && L.getItem('chess960-vs-stockfish-v1')) delete kept['chess960-vs-stockfish-v1']; // no game to go back to
         for (k in kept) if (FIRST.indexOf(k) >= 0 || L.getItem(k) === null) L.setItem(k, kept[k]);
+        // The player's own board is back. The visitor's game, if it isn't over, is offered next to it (src/board-tabs.js).
+        if (kept[board] && now && now.gid && now.mode !== 'explore' && now.moves && now.moves.length > 1 && !now.saved && !now.resigned && !now.flag && !now.clock)
+          L.setItem('cb-board-others', JSON.stringify(JSON.parse(L.getItem('cb-board-others') || '[]').concat(now).slice(-3)));
         L.removeItem('cb-kept-' + id);
       }
       return !!was;

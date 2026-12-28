@@ -50,13 +50,14 @@ test('a daily puzzle solved without internet counts up to a week later', async (
   expect((await get(page, '/api/puzzles/daily?today=' + day(0))).total).toBe(1);
 });
 
-test('a visitor’s kept game goes to an account made after it, not to someone else’s', async ({ page }) => {
+test('a visitor’s kept game goes to an account made after it, and an older account is asked', async ({ page }) => {
   await newAccount(page);
   const game = t => JSON.stringify([{ who: '', t, key: 'visitorgame1', data: JSON.stringify({ key: 'visitorgame1', variant: 'standard', start_fen: START, moves: ['e2e4', 'e7e5'], player_color: 'white', preset: 'e800', result: 'loss', termination: 'Resignation', extra: '{}' }) }]);
   const open = async t => { await page.goto('/ladder'); await page.evaluate(v => localStorage.setItem('cb-unsaved-games', v), game(t)); await page.goto('/school'); };
   const left = () => page.evaluate(() => localStorage.getItem('cb-unsaved-games'));
   await open(Date.now() + 60000); // played after this account was made
-  await expect.poll(left).toBe(null);
+  await page.goto('/playing'); // the question doesn’t come on top of a lesson
+  await expect(page.locator('#nv-mine')).toContainText('Is it yours?');
   expect((await get(page, '/api/games')).games).toEqual([]);
   await open(Date.now() - 3600000);
   await expect.poll(left).toBe(null);
