@@ -91,6 +91,7 @@ export const centre = (page, name) => page.evaluate(name => {
 }, name);
 export async function drag(page, from, to) {
   await page.locator('#board').scrollIntoViewIfNeeded();
+  await square(page, from).waitFor(); // some boards are drawn only after the server has answered
   const a = await centre(page, from), b = await centre(page, to);
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
