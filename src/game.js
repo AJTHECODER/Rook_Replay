@@ -58,10 +58,9 @@ const plain = t => String(t || '').normalize('NFKD').replace(/[\u0300-\u036f]/g,
 function list() {
   const f = $('filter'); if (!f) return;
   const rows = [...document.querySelectorAll('.list a')], heads = [...document.querySelectorAll('.list h3')];
-  const texts = rows.map(a => plain(a.textContent + ' ' + (a.dataset.e || '')));
   f.oninput = () => {
     const q = plain(f.value), words = q.split(/\s+/);
-    rows.forEach((a, i) => { a.hidden = !!q && !words.every(w => texts[i].includes(w)); });
+    for (const a of rows) { const t = plain(a.textContent + ' ' + (a.dataset.e || '')); a.hidden = !!q && !words.every(w => t.includes(w)); }
     for (const h of heads) { let n = h.nextElementSibling, any = false; while (n && n.tagName === 'A') { if (!n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !any; }
     $('shown').textContent = q ? rows.filter(a => !a.hidden).length + ' found' : '';
   };
