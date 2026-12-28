@@ -74,3 +74,27 @@ they nearly never missed a chance to punish a mistake. The new 600 scores 57% ag
 older one (54 and 57 games). The new 1900 scored 50% against the 2000 bot, which is Stockfish's own limit (13 games).
 
 `AIM` was measured at three ratings. Below 400 and between them it's a straight line.
+
+# Harder bots, and the levels from 2000 up (28 December 2026)
+
+**Below 2000, and Echo.** Losing as much per move as people of the same rating made the bots too easy to beat. In the unaided games saved since
+24 December one player, about 600 by their own account, scored 9.5 out of 13 against bots and Echo at 800 to 1200, and other players
+9 out of 11 against bots at 200 to 800. Why isn't known: there is no clock in most of those games, and a bot's mistakes come at random, while a person's come
+when the position is hard. So `playsAt` in `src/elo-find.js` makes every bot below 1900 play some levels up (600 plays as 850 did). Up to 800 that is
+between the bots before 24 December and those after. **It is a judgement, not a fit**: few games, and nobody of confirmed rating. When there are more
+games, change the numbers in `HARDER` only. The tables above are about the levels as measured, which are on the right in `HARDER`.
+
+Echo moved along, so that a number means the same everywhere. A game against Echo from before (`v` 1 or 2) counts at what that level is called now.
+
+| | Against the bot of 24 to 28 December | Against the one before 24 December |
+|---|---|---|
+| 400 | 65% (10 games) | 0% (14) |
+| 600 | 85% (10) | 12% (13) |
+| 800 | 67% (9) | 35% (13) |
+
+Each level against the one 400 higher: 200 scores 24%, 600 39%, 1000 24% and 1400 21% (33 to 36 games each).
+
+**From 2000 up.** Stockfish holds itself back by answering with a weaker move, but its lines still show the best ones. The page chose from the lines
+("Balanced Variety"), so the limit did nothing: the 2000 bot scored 75% against Stockfish's real 2000 (12 games), 44% against its 2800 (8) and 83%
+against the 1900 bot (12). Now its answer is played. 1900 scores 30% against 2000 (15), 2000 17% against 2400 (9), 2400 22% against 2800 (9). The variants had the
+same fault; there a crazyhouse bot at 2000 still beat the one at 1900 in all 12 games. Bughouse already played the answer.

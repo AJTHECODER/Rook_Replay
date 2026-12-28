@@ -5046,7 +5046,7 @@ function islandsWon(wins, have = 0) {
 var GRID = Array.from({ length: 28 }, (_, i) => 100 + 100 * i);
 var MIN_MOVES = 8;
 var LAST_GAMES = 12;
-var validRecord = (r) => !!r && (r.v === 1 || r.v === 2) && Array.isArray(r.ll) && r.ll.length === GRID.length && r.ll.every(Number.isFinite) && [r.n, r.lv, r.k].every(Number.isFinite);
+var validRecord = (r) => !!r && [1, 2, 3].includes(r.v) && Array.isArray(r.ll) && r.ll.length === GRID.length && r.ll.every(Number.isFinite) && [r.n, r.lv, r.k].every(Number.isFinite);
 var counts = (record, termination) => validRecord(record) && record.k > 0 && (record.n >= MIN_MOVES || termination === "Checkmate");
 
 // ../src/weak-play.js

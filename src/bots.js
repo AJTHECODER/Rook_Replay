@@ -65,6 +65,12 @@ export function styleBonus(style, pos, move, toMove) {
   }
   return b;
 }
+// From 2000 up the engine is held back to the bot's level by the move it answers with; its lines still show the best moves. These are the
+// lines about as good as that move, for a style to choose from without making the bot stronger than its label.
+export function asGoodAs(lines, uci) {
+  const seen = lines.filter(l => l && l.pv && l.pv.length && l.score), mine = seen.find(l => l.pv[0] === uci);
+  return mine ? seen.filter(l => Math.abs(cpOf(l.score) - cpOf(mine.score)) <= 30) : [];
+}
 // Choose among the engine's lines: anything close to the best counts, then the bot's taste decides.
 export function pickStyled(lines, pos, style, toMove, parseMove) {
   const scored = lines.filter(l => l && l.pv && l.pv.length && l.score).map(l => ({ uci: l.pv[0], cp: cpOf(l.score) }));
