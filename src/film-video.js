@@ -58,10 +58,17 @@ function schedule(film, fps) {
 }
 
 async function encode(film, config, progress, stopped) {
-  const canvas = document.createElement('canvas'); canvas.width = config.width; canvas.height = config.height;
-  const ctx = canvas.getContext('2d', { alpha: false });
+  const { width, height } = config, canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  film.inMemory = true;
   const fps = config.framerate, pictures = schedule(film, fps), chunks = [], queue = config.width > 1080 ? 3 : 6;
   let shown = null; // the canvas as a video picture: used again while nothing changes, which saves reading the canvas
+  // The encoder gets a finished copy of the pixels, never the canvas itself. A canvas lives in the graphics chip, and on some
+  // computers a hardware encoder read it before it was ready: black blocks in single pictures, always just after drawing.
+  const finished = () => {
+    const { data } = ctx.getImageData(0, 0, width, height);
+    try { return new VideoFrame(data, { format: 'RGBX', codedWidth: width, codedHeight: height, timestamp: 0 }); } catch (e) { return new VideoFrame(canvas, { timestamp: 0 }); } // a browser that doesn't take pixels
+  };
   let failed = null, meta = null, heard = performance.now(), lastKey = -Infinity;
   const encoder = new VideoEncoder({
     output(chunk, m) {
@@ -74,7 +81,7 @@ async function encode(film, config, progress, stopped) {
     encoder.configure(config);
     for (let i = 0; i < pictures.length; i++) {
       const p = pictures[i];
-      if (p.changed || !shown) { film.draw(ctx, p.t); if (shown) shown.close(); shown = new VideoFrame(canvas, { timestamp: 0 }); }
+      if (p.changed || !shown) { film.draw(ctx, p.t); if (shown) shown.close(); shown = finished(); }
       const picture = new VideoFrame(shown, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
       const key = p.whole || i - lastKey >= fps * 2; if (key) lastKey = i;
       try { encoder.encode(picture, { keyFrame: key }); } finally { picture.close(); }

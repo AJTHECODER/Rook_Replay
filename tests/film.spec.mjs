@@ -53,6 +53,29 @@ test('a video has 60 pictures in every second, and can be 4K', async ({ page }) 
   await expect(page.locator('#msg')).toHaveText('');
 });
 
+// On some computers the encoder read a canvas before the graphics chip had finished it: black blocks in single pictures.
+// Here every canvas that is handed over directly is black, so the video is only right when it is made from finished pixels.
+test('a video is made from finished pixels, not from a canvas that may not be ready', async ({ page }) => {
+  await page.addInitScript(() => {
+    const Real = VideoFrame;
+    window.VideoFrame = class extends Real {
+      constructor(source, init) {
+        if (source instanceof HTMLCanvasElement) { const c = document.createElement('canvas'); c.width = source.width; c.height = source.height; c.getContext('2d').fillRect(0, 0, c.width, c.height); source = c; }
+        super(source, init);
+      }
+    };
+  });
+  await open(page);
+  await page.locator('.shape:has([value=post])').click();
+  await page.fill('#from', '16'); await page.locator('#from').blur();
+  await page.click('#make-video'); await finished(page);
+  // The white pieces and light squares make the picture bright.
+  await expect.poll(() => page.locator('#video').evaluate(v => {
+    const c = document.createElement('canvas'); c.width = c.height = 40; const x = c.getContext('2d'); x.drawImage(v, 0, 0, 40, 40);
+    return Math.max(...x.getImageData(0, 0, 40, 40).data.filter((_, i) => i % 4 !== 3));
+  })).toBeGreaterThan(150);
+});
+
 test('a device that says it can make 4K, but can’t, makes Full HD and says so', async ({ page }) => {
   await page.addInitScript(() => {
     const real = VideoEncoder.prototype.configure;
