@@ -19,7 +19,7 @@ import { hangingMap, hanging, pieceValue, see } from './sacrifice.js';
 import { attacks } from 'chessops/attacks';
 import { loadFairy, loadSimpleVariantEngine } from './fairy-loader.js';
 import { weakParams, pickWeakMove, pickHumanMove, pickEchoMove, WEAK_LIMIT, WEAK_MULTIPV, WEAK_MS } from './weak-play.js';
-import { BOTS, bookMove, pickStyled } from './bots.js';
+import { BOTS, asGoodAs, bookMove, pickStyled } from './bots.js';
 import { followOpening, openingReply } from './opening-play.js';
 import { STORY, bossElo, easierBy, localStory, setLocalStory } from './story-data.js';
 import { boss } from './story-bosses.js';
@@ -950,6 +950,8 @@ async function maybeEngineMove() {
   const preset = state.find ? { limit: false, elo: DIFFICULTY[state.preset].elo, skill: 20, ms: SCAN.ms, depth: SCAN.depth } : strengthFor(state.preset, VARIANTS[state.variant].engine);
   if (legend) Object.assign(preset, { limit: false, ms: 1200, depth: SCAN.depth, human: true }); // also at 2000
   const variety = VARIETY[state.variety];
+  // Held back by the engine itself (from 2000 up, not Max): then its answer counts, not its best lines.
+  const held = !preset.weak && !preset.human && !state.find && (preset.limit || preset.skill < 20);
   const plyAtStart = state.moves.length;
   const variantAtStart = state.variant;
   let ms = preset.ms;
@@ -965,7 +967,7 @@ async function maybeEngineMove() {
   const res = await engine.search({
     variant: VARIANTS[state.variant].uci, c960: !!VARIANTS[state.variant].c960, position: enginePositionFor(state.variant, state.startFen, derived.history),
     skill: finish === 'finish' ? 20 : preset.skill, limit: finish === 'finish' ? false : preset.limit, elo: preset.elo,
-    multipv: Math.max(preset.weak ? WEAK_MULTIPV : preset.human || state.find ? SCAN.multipv : 1, variety.multipv, bot && bot.style !== 'none' ? 6 : 1), ms, depth: preset.depth,
+    multipv: Math.max(preset.weak ? WEAK_MULTIPV : preset.human || state.find ? SCAN.multipv : 1, held ? 4 : variety.multipv, bot && bot.style !== 'none' && !held ? 6 : 1), ms, depth: preset.depth,
   });
   thinking = false;
   if (!res || review || derived.outcome || state.moves.length !== plyAtStart || state.variant !== variantAtStart) { render(); return; }
@@ -989,7 +991,8 @@ async function maybeEngineMove() {
     choice = pickEchoMove(res.lines, legalAll(), preset.elo, obviousMoves(derived.pos, derived.history), hangs) || res.bestmove;
   } else if (bot && bot.style !== 'none' && !preset.weak && !preset.human) {
     // Bot personality: among the good moves, the one that suits its style.
-    choice = pickStyled(res.lines, derived.pos, bot.style, derived.pos.turn, u => engineMove(derived.pos, u)) || res.bestmove;
+    const lines = held ? asGoodAs(res.lines, res.bestmove) : res.lines;
+    choice = pickStyled(lines, derived.pos, bot.style, derived.pos.turn, u => engineMove(derived.pos, u)) || res.bestmove;
   } else if (legend) {
     choice = pickLegendMove(legend, res.lines, legalAll(), preset.elo, derived.pos, u => engineMove(derived.pos, u), obviousMoves(derived.pos, derived.history), hangs) || res.bestmove;
   } else if (preset.human) {
@@ -1014,7 +1017,7 @@ async function maybeEngineMove() {
       let r = Math.random() * w.reduce((a, b) => a + b, 0);
       for (let i = 0; i < scored.length; i++) { r -= w[i]; if (r <= 0) { choice = scored[i].uci; break; } }
     }
-  } else if (variety.multipv > 1) {
+  } else if (!held && variety.multipv > 1) {
     const scored = res.lines.slice(0, variety.multipv).filter(l => l.pv.length && l.score).map(l => {
       const v = l.score.value;
       const cp = l.score.type === 'mate' ? (v > 0 ? 10000 - v * 10 : -10000 - v * 10) : v;
@@ -4421,7 +4424,7 @@ async function boot() {
   };
   window.__chessApp = { get bgJob() { return bgJob; }, state, strengthFor, openExplorer, exploreGo, gamesFromPgn, loadPgnText, get derived() { return derived; }, applyMove, setPosition, startGame, startReview, reviewGo, chess960BackRank, chess960Fen, pgnText,
     variantStartFen, get thinking() { return thinking; }, get engineReady() { return engineIsReady(); }, get review() { return review; },
-    get engineName() { const e = currentEngine(); return e && e.name; }, get analysis() { return analysis; }, settings, openingFor, tryMove: m => tryPlayerMove(m), unratedReason };
+    get engineName() { const e = currentEngine(); return e && e.name; }, get engine() { return currentEngine(); }, get analysis() { return analysis; }, settings, openingFor, tryMove: m => tryPlayerMove(m), unratedReason };
 }
 
 document.addEventListener('DOMContentLoaded', boot);

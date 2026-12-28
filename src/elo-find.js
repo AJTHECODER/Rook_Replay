@@ -53,6 +53,15 @@ const paramsFor = (elo, p = MODEL, decided = 0) => {
 export const chance = s => 1 / (1 + Math.exp(-0.00368208 * (s.type === 'mate' ? (s.value > 0 ? 1000 : -1000) : Math.max(-1000, Math.min(1000, s.value)))));
 
 const losses = seen => { const w = seen.map(l => chance(l.score)), best = Math.max(...w); return w.map(x => best - x); };
+// How hard the bots below 2000 and Echo really play. [the level on the label, the level it plays at as measured on 24 December 2026,
+// see AIM in weak-play.js]. Those levels lost as much per move as people of the rating on the label, and were still too easy: players
+// won most games against bots well above their own level. So on 28 December each got harder, most of all from 400 to 1000.
+// tools/elo/README.md has the numbers behind it.
+const HARDER = [[100, 200], [200, 390], [400, 650], [600, 850], [800, 1030], [1000, 1200], [1200, 1370], [1400, 1540], [1600, 1710], [1800, 1845], [1900, 1900], [2000, 2000], [2800, 2800]];
+const along = (table, x, from, to) => { let k = 1; while (k < table.length - 1 && x > table[k][from]) k++; const a = table[k - 1], b = table[k]; return a[to] + (b[to] - a[to]) * (x - a[from]) / (b[from] - a[from]); };
+export const playsAt = label => along(HARDER, label, 0, 1);
+const labelNow = level => Math.max(GRID[0], along(HARDER, level, 1, 0));
+
 // How much a player is drawn to each of Stockfish's moves, and to all the other legal moves together (rest).
 // plain: which moves anyone sees, like taking back.
 function weights({ s, c, other, clear }, loss, plain, others) {
@@ -94,13 +103,14 @@ export function judgeMove(lines, uci, legal, obvious = []) {
 // What a game remembers. ll: the moves' evidence so far (a number for each rating in GRID), n: moves judged,
 // lv and k: the levels Echo made its moves at, added up, and how many there were; start: the level the player picked
 // before their first game.
-export const newRecord = start => ({ v: 2, start, ll: GRID.map(() => 0), n: 0, lv: 0, k: 0 });
-export const averageLevel = r => (r.k ? r.lv / r.k : null);
+export const newRecord = start => ({ v: 3, start, ll: GRID.map(() => 0), n: 0, lv: 0, k: 0 });
+// Before version 3 Echo played easier at the same number: what it was then is called something lower now.
+export const averageLevel = r => (!r.k ? null : r.v === 3 ? r.lv / r.k : labelNow(r.lv / r.k));
 export function addMove(record, ll) {
   const sum = record.ll.map((x, i) => x + ll[i]), top = Math.max(...sum);
   return { ...record, n: record.n + 1, ll: sum.map(x => Math.round((x - top) * 100) / 100) };
 }
-export const validRecord = r => !!r && (r.v === 1 || r.v === 2) && Array.isArray(r.ll) && r.ll.length === GRID.length && r.ll.every(Number.isFinite) && [r.n, r.lv, r.k].every(Number.isFinite);
+export const validRecord = r => !!r && [1, 2, 3].includes(r.v) && Array.isArray(r.ll) && r.ll.length === GRID.length && r.ll.every(Number.isFinite) && [r.n, r.lv, r.k].every(Number.isFinite);
 export const counts = (record, termination) => validRecord(record) && record.k > 0 && (record.n >= MIN_MOVES || termination === 'Checkmate');
 
 // games: [{ find: record, result: 'win' | 'draw' | 'loss' | null (still going) }]

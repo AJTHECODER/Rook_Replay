@@ -1,4 +1,4 @@
-import { pickMove, chance } from './elo-find.js';
+import { pickMove, chance, playsAt } from './elo-find.js';
 
 // How the bots play below 2000 Elo. (From 2000 up, Stockfish's own strength limit is used.)
 //
@@ -144,9 +144,10 @@ const AIM = [[100, 100], [400, 420], [1000, 1220], [1600, 2070], [2200, 2700]];
 // at 2200 it scored 76% aiming at 2700 and 63% at 2540 (37 and 36 games). Above 2200 it is not measured.
 const ECHO_AIM = [...AIM.slice(0, -1), [1900, 2385], [2200, 2460], [2800, 2900]];
 const between = (table, elo) => { let k = 1; while (k < table.length - 1 && elo > table[k][0]) k++; const [a, b] = table[k - 1], [c, d] = table[k]; return b + (d - b) * (elo - a) / (c - a); };
-const aimFor = elo => between(AIM, elo);
+// The numbers on the left of both tables are levels as they were measured; playsAt says which of them a bot's label stands for now.
+const aimFor = elo => between(AIM, playsAt(elo));
 // Echo's move (/find-my-elo), at the level it says it plays at.
-export const pickEchoMove = (lines, legal, elo, obvious, hangs, rnd) => pickMove(lines, legal, between(ECHO_AIM, elo), obvious, hangs, rnd);
+export const pickEchoMove = (lines, legal, elo, obvious, hangs, rnd) => pickMove(lines, legal, between(ECHO_AIM, playsAt(elo)), obvious, hangs, rnd);
 export function pickHumanMove(lines, legal, elo, obvious = [], hangs = () => false, like = null, rnd = Math.random) {
   const uci = pickMove(lines, legal, aimFor(elo), obvious, hangs, rnd);
   const seen = like && uci ? lines.filter(l => l && l.score && l.pv && l.pv.length) : [], mine = seen.find(l => l.pv[0] === uci);
