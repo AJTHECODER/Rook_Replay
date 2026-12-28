@@ -1,4 +1,4 @@
-// The owner's Instagram poster (/admin/instagram, admins only). Pictures are turned into JPEGs here, because Instagram takes
+// The owner's Instagram poster (/admin/instagram, only for the owner's account). Pictures are turned into JPEGs here, because Instagram takes
 // nothing else. The posting itself is in src/instagram.js.
 import { captionProblem, filesProblem, LIMITS } from './instagram.js';
 
@@ -132,7 +132,7 @@ function row(p) {
   const d = document.createElement('div'), head = document.createElement('p'), text = document.createElement('p'), acts = document.createElement('div');
   d.className = 'post'; text.className = 'muted'; acts.className = 'acts';
   const b = document.createElement('b'), due = p.post_at <= Date.now();
-  b.textContent = KINDS[p.kind]; head.append(b, ' · ' + (p.status === 'posted' ? `posted ${time(p.posted_at)}` : p.status === 'failed' ? 'not posted' : due ? 'going out now' : time(p.post_at)));
+  b.textContent = KINDS[p.kind]; head.append(b, ' · ' + (p.status === 'posted' ? `posted ${time(p.posted_at)}` : p.status === 'failed' ? 'not posted' : due ? 'going out now' : time(p.post_at)) + (p.by_claude ? ' · added by Claude' : ''));
   text.textContent = p.caption.length > 140 ? p.caption.slice(0, 140) + '…' : p.caption || '(no text)';
   d.append(head, text);
   if (p.error) { const e = document.createElement('p'); e.className = p.status === 'failed' ? 'bad' : 'muted'; e.textContent = p.error; d.append(e); }

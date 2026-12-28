@@ -8116,13 +8116,14 @@ var SITE2 = "https://checkblitz.com";
 var MINUTE3 = 6e4;
 var HOUR2 = 60 * MINUTE3;
 var DAY14 = 24 * HOUR2;
-var PART = 10 * 1024 * 1024;
+var PART = 4 * 1024 * 1024;
 var LIMITS = { video: 100 * 1024 * 1024, picture: 8 * 1024 * 1024, pictures: 10, caption: 2200, hashtags: 30, mentions: 20, ahead: 60 * DAY14 };
 var KEEP = 70 * 86400;
 var EARLY = 10 * MINUTE3;
 var TRIES = 3;
 var TYPES = { "video/mp4": "mp4", "video/quicktime": "mov", "image/jpeg": "jpg" };
 var INSTAGRAM_CRON = "*/5 * * * *";
+var isOwner = (env, user) => !!user && user.role === "admin" && (user.id === 1 || !!env.TEST_INSTAGRAM && !user.username.startsWith("free"));
 var partsOf2 = (size) => Math.ceil(size / PART);
 var keyOf3 = (id, n, part2) => `ig:f:${id}:${n}:${part2}`;
 var isVideo = (f) => f.type.startsWith("video/");
@@ -8145,7 +8146,7 @@ async function ensure3(env) {
   if (ready8) return;
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS ig_posts (id TEXT PRIMARY KEY, kind TEXT NOT NULL, caption TEXT NOT NULL, files TEXT NOT NULL, cover INTEGER NOT NULL DEFAULT 0, got TEXT NOT NULL DEFAULT ',',
     post_at INTEGER, status TEXT NOT NULL DEFAULT 'draft', container TEXT, container_at INTEGER, asked_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, lock_until INTEGER NOT NULL DEFAULT 0,
-    permalink TEXT, error TEXT, created_at INTEGER NOT NULL, posted_at INTEGER)`).run();
+    permalink TEXT, error TEXT, created_at INTEGER NOT NULL, posted_at INTEGER, by_claude INTEGER NOT NULL DEFAULT 0)`).run();
   ready8 = true;
 }
 var lockOf = async (secret) => crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ig-token:" + secret)), "AES-GCM", false, ["encrypt", "decrypt"]);
@@ -8289,7 +8290,25 @@ async function instagramFile(env, method, path) {
   }));
   return new Response(readable, { headers });
 }
-var COLUMNS = "id, kind, caption, post_at, status, error, permalink, posted_at";
+var complete = (files, got) => files.every((f, n) => Array.from({ length: partsOf2(f.size) }, (_, part2) => got.includes(`,${n}.${part2},`)).every(Boolean));
+async function takePiece(request, env, path) {
+  const say = (text2, status) => new Response(text2, { status }), m = path.match(/^\/ig\/([A-Za-z0-9_-]{22})\/(\d)\/(\d\d?)$/);
+  if (!m || !env.DB || !env.BACKUPS || !secretOf(env)) return say("Not found", 404);
+  await ensure3(env);
+  const [, id, n, part2] = m, p = await env.DB.prepare("SELECT files FROM ig_posts WHERE id = ? AND status = 'draft' AND by_claude = 1").bind(id).first();
+  const files = p && JSON.parse(p.files), f = files && files[+n], sha = f && f.parts && f.parts[+part2];
+  if (!sha || filesProblem(files)) return say("Not found", 404);
+  const size = Math.min(PART, f.size - part2 * PART);
+  if (Number(request.headers.get("content-length")) !== size) return say("Wrong size", 400);
+  const data = await request.arrayBuffer(), is = [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (data.byteLength !== size || is !== sha) return say("Not the piece that was announced", 400);
+  await env.BACKUPS.put(keyOf3(id, n, +part2), data, { expirationTtl: KEEP });
+  const now2 = await env.DB.prepare("UPDATE ig_posts SET got = got || ? WHERE id = ? RETURNING got").bind(`${n}.${+part2},`, id).first();
+  if (!now2 || !complete(files, now2.got)) return say("Saved", 200);
+  await env.DB.prepare("UPDATE ig_posts SET status = 'waiting' WHERE id = ? AND status = 'draft' AND post_at IS NOT NULL").bind(id).run();
+  return say("Complete", 200);
+}
+var COLUMNS = "by_claude, id, kind, caption, post_at, status, error, permalink, posted_at";
 function instagramAdmin({ now: now2, json: json2, err: err2, readJson: readJson2, randomBytes: randomBytes2, logError: logError2 }) {
   const newId = () => btoa(String.fromCharCode(...randomBytes2(16))).replace(/[+/=]/g, (c) => ({ "+": "-", "/": "_", "=": "" })[c]);
   async function view2(env) {
@@ -8321,7 +8340,7 @@ function instagramAdmin({ now: now2, json: json2, err: err2, readJson: readJson2
     if (b.at && !(+b.at > t) || !(at2 <= t + LIMITS.ahead)) return err2("Choose a time in the next 60 days.");
     const p = await env.DB.prepare("SELECT files, got FROM ig_posts WHERE id = ? AND status = 'draft'").bind(id).first();
     if (!p) return err2("Not found.", 404);
-    if (!JSON.parse(p.files).every((f, n) => Array.from({ length: partsOf2(f.size) }, (_, part2) => p.got.includes(`,${n}.${part2},`)).every(Boolean))) return err2("The file didn\u2019t arrive completely. Please try again.");
+    if (!complete(JSON.parse(p.files), p.got)) return err2("The file didn\u2019t arrive completely. Please try again.");
     await env.DB.prepare("UPDATE ig_posts SET status = 'waiting', post_at = ? WHERE id = ? AND status = 'draft'").bind(at2, id).run();
     return json2({ ok: true, at: at2 });
   }
@@ -13664,7 +13683,7 @@ async function handleApi(request, env, path, ctx) {
   }
   if (path.startsWith("/api/admin/")) {
     if (user.role !== "admin") return err("Admins only.", 403);
-    if (path === "/api/admin/instagram" || path.startsWith("/api/admin/instagram/")) return instagramApi(request, env, path, (work) => ctx.waitUntil(work));
+    if (path === "/api/admin/instagram" || path.startsWith("/api/admin/instagram/")) return !isOwner(env, user) ? err("Only for the owner.", 403) : instagramApi(request, env, path, (work) => ctx.waitUntil(work));
     if (path === "/api/admin/codes" && method === "GET") return adminListCodes(env);
     if (path === "/api/admin/payments" && method === "GET") return adminPayments(request, env);
     if (path === "/api/admin/pro-codes" && method === "GET") return adminProCodes(env);
@@ -14484,6 +14503,7 @@ async function handle(request, env, ctx) {
     }
     if (/^\/video\/[a-z0-9-]+\.mp4$/.test(path) && (request.method === "GET" || request.method === "HEAD")) return videoFile(env, request);
     if (path.startsWith("/ig/") && (request.method === "GET" || request.method === "HEAD")) return instagramFile(env, request.method, path);
+    if (path.startsWith("/ig/") && request.method === "PUT") return takePiece(request, env, path);
     if ((path === "/embed/daily" || path === "/embed") && (request.method === "GET" || request.method === "HEAD")) {
       const res = await env.ASSETS.fetch(new Request(new URL(path === "/embed" ? "/embedinfo" : "/embed", url).toString(), { headers: request.headers }));
       const r = new Response(res.body, res);
@@ -14638,7 +14658,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/gif") return page(env, request, "/gif");
     if (!user && !GUEST_PAGES.has(clean)) return redirect("/login?next=" + encodeURIComponent(clean + url.search));
     if (clean === "/admin") return user.role === "admin" ? page(env, request, "/admin") : redirect("/");
-    if (clean === "/admin/instagram") return user.role === "admin" ? page(env, request, "/instagram") : redirect("/");
+    if (clean === "/admin/instagram") return isOwner(env, user) ? page(env, request, "/instagram") : redirect("/");
     if (clean === "/admin/puzzle") return user.role === "admin" ? page(env, request, "/post") : redirect("/");
     if (clean === "/stats") return page(env, request, "/stats");
     if (clean === "/database") return page(env, request, "/database");

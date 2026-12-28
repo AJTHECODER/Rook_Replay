@@ -54,13 +54,14 @@ const mail = process.env.TEST_NO_MAIL ? [] : ['--var', 'RESET_EMAILS:' + (proces
 // A stand-in for Instagram (tests/instagram.spec.mjs). It fetches the files as Instagram does, and GET /seen?caption=<words> tells what was
 // published. Words in the caption cause trouble: "slow" (still busy at first), "refused" (a file it can't use), "lost" (published, but the answer
 // never arrives), "badkey".
-const boxes = new Map(), seen = [], igPort = Number(port) + 2000;
+const data0 = data, boxes = new Map(), seen = [], igPort = Number(port) + 2000;
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), what = url.pathname.replace(/^\/v[\d.]+/, ''); let body = ''; for await (const part of req) body += part;
   const ask = Object.fromEntries(req.method === 'POST' ? new URLSearchParams(body) : url.searchParams);
   const answer = (data, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
   const no = (code, message, status = 400) => answer({ error: { code, message } }, status);
   if (what === '/seen') return answer(seen.filter(b => b.caption === ask.caption).map(({ files, kind }) => ({ files, kind })));
+  if (what === '/data') return answer(data0); // where the database is, for the test that writes to it
   if (ask.access_token !== 'ig-test') return no(190, 'Invalid token ' + ask.access_token);
   if (what === '/me') return answer({ user_id: '178', username: 'tester', account_type: 'MEDIA_CREATOR' });
   if (what === '/178/media' && req.method === 'POST') {

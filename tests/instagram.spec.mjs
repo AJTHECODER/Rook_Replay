@@ -1,8 +1,11 @@
 // The owner's Instagram poster (src/instagram.js). Nothing reaches Instagram: tests/server.mjs stands in for it.
 import { createHash, randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { test, expect, newAccount, post } from './helpers.mjs';
-import { captionProblem, filesProblem, lockToken, openToken, PART } from '../src/instagram.js';
+import { captionProblem, filesProblem, isOwner, lockToken, openToken, PART } from '../src/instagram.js';
+import { plan } from '../tools/instagram-post.mjs';
 
 const BASE = '/api/admin/instagram', MIN = 60000;
 let count = 0;
@@ -12,6 +15,13 @@ const find = async (page, id) => (await (await page.request.get(BASE)).json()).p
 const put = (page, id, n, part, data) => page.request.put(`${BASE}/${id}/${n}/${part}`, { data, headers: { 'content-type': 'application/octet-stream' } });
 // The timed job, as if it were that moment.
 const cron = async (page, t) => expect((await page.request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent('*/5 * * * *')}&time=${t}`)).ok()).toBe(true);
+// A command straight to the private copy's database, as Claude's connection to Cloudflare does on the live one.
+async function database(sql) {
+  const port = new URL(test.info().project.use.baseURL).port, r = await fetch(`http://127.0.0.1:${Number(port) + 2000}/data`);
+  const here = p => fileURLToPath(new URL(p, import.meta.url));
+  const done = spawnSync(process.execPath, [here('node_modules/wrangler/bin/wrangler.js'), 'd1', 'execute', 'rook-replay-db', '--local', '--yes', '--command', sql, '--config', here('../wrangler.jsonc'), '--persist-to', await r.json()], { encoding: 'utf8', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } });
+  expect(done.status, done.stderr + done.stdout).toBe(0);
+}
 async function make(page, caption, files = [{ type: 'image/jpeg', data: randomBytes(5000) }]) {
   const { id } = await post(page, BASE, { caption, files: files.map(f => ({ type: f.type, size: f.data.length })) });
   for (const [n, f] of files.entries()) for (let i = 0; i * PART < f.data.length; i++) expect((await put(page, id, n, i, f.data.subarray(i * PART, (i + 1) * PART))).ok()).toBe(true);
@@ -30,11 +40,18 @@ test('the rules for files and texts, and the locked key', async () => {
   expect([await openToken('secret', kept), await openToken('another', kept), await openToken('secret', null)]).toEqual([{ token: 'newer' }, null, null]);
 });
 
-test('only an admin can use it', async ({ page, friend }) => {
+test('only the owner can use it', async ({ page, friend }) => {
   const visitor = await friend.request.get(BASE); expect(visitor.status()).toBe(401);
   await newAccount(friend);
   expect((await friend.request.get(BASE)).status()).toBe(403);
   expect((await friend.request.post(BASE, { data: { caption: '', files: [{ type: 'image/jpeg', size: 1 }] } })).status()).toBe(403);
+  const other = await friend.context().browser().newContext({ baseURL: test.info().project.use.baseURL, ignoreHTTPSErrors: true }), admin = await other.newPage();
+  await newAccount(admin, { admin: true, free: true }); // another admin
+  expect((await admin.request.get('/api/admin/users')).ok()).toBe(true);
+  expect((await admin.request.get(BASE)).status()).toBe(403);
+  await admin.goto('/admin/instagram'); expect(new URL(admin.url()).pathname).toBe('/');
+  await other.close();
+  expect([1, 2].map(id => isOwner({}, { id, role: 'admin', username: 'x' })).concat(isOwner({}, { id: 1, role: 'player', username: 'x' }))).toEqual([true, false, false]);
   await newAccount(page, { admin: true });
   const id = await make(page, words('mine'));
   expect((await friend.request.delete(`${BASE}/${id}`)).status()).toBe(403);
@@ -149,4 +166,28 @@ test('a video can be scheduled and cancelled on the page', async ({ page, browse
   await expect(row).toContainText('Reel');
   await row.getByRole('button', { name: 'Cancel' }).click();
   await expect(row).toHaveCount(0);
+});
+
+test('Claude can add a post through the database, and only the announced files are taken', async ({ page }, info) => {
+  await newAccount(page, { admin: true });
+  await page.request.get(BASE); // makes the table
+  const caption = words('Claude’s it\'s'), file = info.outputPath('a.mp4'), data = randomBytes(PART + 77);
+  writeFileSync(file, data);
+  expect(() => plan('2027-01-03T18:00', caption, [file])).toThrow('zone');
+  expect(() => plan('now', caption, [file, file])).toThrow('one video');
+  const { id, sql } = plan('now', caption, [file]), url = `/ig/${id}/0/`;
+  const send = (i, body) => page.request.put(url + i, { data: body, headers: { 'content-type': 'application/octet-stream' } });
+  const first = data.subarray(0, PART), wrong = Buffer.from(first); wrong[5] ^= 1;
+  expect((await send(0, first)).status()).toBe(404); // not announced yet
+  await database(sql);
+  expect((await send(0, wrong)).status()).toBe(400);
+  expect((await send(0, first)).status()).toBe(200);
+  expect(await find(page, id)).toBeUndefined();
+  expect(await (await send(1, data.subarray(PART))).text()).toBe('Complete');
+  expect((await send(0, first)).status()).toBe(404); // nothing can be changed any more
+  await expect.poll(async () => { await cron(page, Date.now() + MIN); return (await find(page, id)).status; }).toBe('posted');
+  const got = await seen(page, caption);
+  expect(got.map(g => g.files[0].sha)).toEqual([createHash('sha256').update(data).digest('hex')]);
+  await page.goto('/admin/instagram');
+  await expect(page.locator('.post', { hasText: caption })).toContainText('added by Claude');
 });

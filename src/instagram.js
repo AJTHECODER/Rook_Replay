@@ -1,4 +1,4 @@
-// The owner's own Instagram poster (/admin/instagram, admins only). A video, a picture or a swipe set is posted now or at a
+// The owner's own Instagram poster (/admin/instagram, only for the owner's account, not for other admins). A video, a picture or a swipe set is posted now or at a
 // set time, straight through Meta's "Instagram API with Instagram Login", without another company in between:
 // https://developers.facebook.com/docs/instagram-platform/content-publishing/
 //
@@ -10,14 +10,21 @@
 // are served at /ig/<id>/<number>, an address nobody can guess, only until the post is out. Instagram first makes a "container"
 // from them (a video takes a while), and publishing that container is what puts it on the profile. Each step() does as much of
 // this as it can; the timed job runs it every five minutes, and the page runs it for "Post now".
+//
+// Claude, the owner's assistant, can add a post too, after the owner's yes to it (tools/instagram-post.mjs). It has no key or
+// password for that. It writes the post in the database, which it reaches through the owner's own Cloudflare connection, with the
+// SHA-256 of every piece of the files. After that the site takes exactly those pieces and nothing else (takePiece).
 const API = 'https://graph.instagram.com', VERSION = 'v26.0', SITE = 'https://checkblitz.com';
 const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
-export const PART = 10 * 1024 * 1024; // files come in pieces: a KV value can be 25 MB, an upload to the site 100 MB
+export const PART = 4 * 1024 * 1024; // files come in pieces: a KV value can be 25 MB, and checking a small piece takes little computing time
 export const LIMITS = { video: 100 * 1024 * 1024, picture: 8 * 1024 * 1024, pictures: 10, caption: 2200, hashtags: 30, mentions: 20, ahead: 60 * DAY };
 const KEEP = 70 * 86400; // seconds the files stay at most: longer than a post can be set ahead
 const EARLY = 10 * MINUTE; // the container is made this long before the time, so that the post is on time
 const TRIES = 3, TYPES = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'image/jpeg': 'jpg' };
 export const INSTAGRAM_CRON = '*/5 * * * *'; // must match wrangler.jsonc
+
+// The first account is the owner's. In the tests everyone signs up, so there an admin called "free…" stands in for another admin.
+export const isOwner = (env, user) => !!user && user.role === 'admin' && (user.id === 1 || (!!env.TEST_INSTAGRAM && !user.username.startsWith('free')));
 
 const partsOf = size => Math.ceil(size / PART);
 const keyOf = (id, n, part) => `ig:f:${id}:${n}:${part}`;
@@ -44,7 +51,7 @@ async function ensure(env) {
   // got: the pieces that have arrived, as ",0.0,0.1,". lock_until: nobody works on this post before then, so two runs never post it twice.
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS ig_posts (id TEXT PRIMARY KEY, kind TEXT NOT NULL, caption TEXT NOT NULL, files TEXT NOT NULL, cover INTEGER NOT NULL DEFAULT 0, got TEXT NOT NULL DEFAULT ',',
     post_at INTEGER, status TEXT NOT NULL DEFAULT 'draft', container TEXT, container_at INTEGER, asked_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, lock_until INTEGER NOT NULL DEFAULT 0,
-    permalink TEXT, error TEXT, created_at INTEGER NOT NULL, posted_at INTEGER)`).run();
+    permalink TEXT, error TEXT, created_at INTEGER NOT NULL, posted_at INTEGER, by_claude INTEGER NOT NULL DEFAULT 0)`).run();
   ready = true;
 }
 
@@ -194,9 +201,31 @@ export async function instagramFile(env, method, path) {
   return new Response(readable, { headers });
 }
 
+// ------------------------------------------------------------ the files of a post that Claude added
+const complete = (files, got) => files.every((f, n) => Array.from({ length: partsOf(f.size) }, (_, part) => got.includes(`,${n}.${part},`)).every(Boolean));
+// PUT /ig/<id>/<file>/<piece>. Open to everyone, but only the bytes that the database already names are taken, and only until the
+// post is complete. The last piece hands the post over, for the time that was written down with it.
+export async function takePiece(request, env, path) {
+  const say = (text, status) => new Response(text, { status }), m = path.match(/^\/ig\/([A-Za-z0-9_-]{22})\/(\d)\/(\d\d?)$/);
+  if (!m || !env.DB || !env.BACKUPS || !secretOf(env)) return say('Not found', 404);
+  await ensure(env);
+  const [, id, n, part] = m, p = await env.DB.prepare("SELECT files FROM ig_posts WHERE id = ? AND status = 'draft' AND by_claude = 1").bind(id).first();
+  const files = p && JSON.parse(p.files), f = files && files[+n], sha = f && f.parts && f.parts[+part];
+  if (!sha || filesProblem(files)) return say('Not found', 404);
+  const size = Math.min(PART, f.size - part * PART);
+  if (Number(request.headers.get('content-length')) !== size) return say('Wrong size', 400);
+  const data = await request.arrayBuffer(), is = [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(b => b.toString(16).padStart(2, '0')).join('');
+  if (data.byteLength !== size || is !== sha) return say('Not the piece that was announced', 400);
+  await env.BACKUPS.put(keyOf(id, n, +part), data, { expirationTtl: KEEP });
+  const now = await env.DB.prepare('UPDATE ig_posts SET got = got || ? WHERE id = ? RETURNING got').bind(`${n}.${+part},`, id).first();
+  if (!now || !complete(files, now.got)) return say('Saved', 200);
+  await env.DB.prepare("UPDATE ig_posts SET status = 'waiting' WHERE id = ? AND status = 'draft' AND post_at IS NOT NULL").bind(id).run();
+  return say('Complete', 200);
+}
+
 // ------------------------------------------------------------ the page
-const COLUMNS = 'id, kind, caption, post_at, status, error, permalink, posted_at';
-// tools: what this shares with worker.js. Everything under /api/admin/instagram; only called for admins.
+const COLUMNS = 'by_claude, id, kind, caption, post_at, status, error, permalink, posted_at';
+// tools: what this shares with worker.js. Everything under /api/admin/instagram; only called for the owner.
 export function instagramAdmin({ now, json, err, readJson, randomBytes, logError }) {
   const newId = () => btoa(String.fromCharCode(...randomBytes(16))).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
   async function view(env) {
@@ -229,7 +258,7 @@ export function instagramAdmin({ now, json, err, readJson, randomBytes, logError
     if ((b.at && !(+b.at > t)) || !(at <= t + LIMITS.ahead)) return err('Choose a time in the next 60 days.');
     const p = await env.DB.prepare("SELECT files, got FROM ig_posts WHERE id = ? AND status = 'draft'").bind(id).first();
     if (!p) return err('Not found.', 404);
-    if (!JSON.parse(p.files).every((f, n) => Array.from({ length: partsOf(f.size) }, (_, part) => p.got.includes(`,${n}.${part},`)).every(Boolean))) return err('The file didn’t arrive completely. Please try again.');
+    if (!complete(JSON.parse(p.files), p.got)) return err('The file didn’t arrive completely. Please try again.');
     await env.DB.prepare("UPDATE ig_posts SET status = 'waiting', post_at = ? WHERE id = ? AND status = 'draft'").bind(at, id).run();
     return json({ ok: true, at });
   }

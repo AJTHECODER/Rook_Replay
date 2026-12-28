@@ -45,7 +45,7 @@ import { usualStart } from './brilliant-count.js';
 import { readGoogleToken } from './google-token.js';
 import { passkeys } from './passkeys.js';
 import { resetCleanup, resetEmails, resetMode } from './reset-email.js';
-import { INSTAGRAM_CRON, instagramAdmin, instagramCare, instagramFile, instagramTick } from './instagram.js';
+import { INSTAGRAM_CRON, instagramAdmin, instagramCare, instagramFile, instagramTick, isOwner, takePiece } from './instagram.js';
 import { CARDS_A_DAY, LEARNED, answered } from './mistake-cards.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
 // Needs a D1 binding named DB (Pages project > Settings > Bindings).
@@ -4979,7 +4979,7 @@ async function handleApi(request, env, path, ctx) {
 
   if (path.startsWith('/api/admin/')) {
     if (user.role !== 'admin') return err('Admins only.', 403);
-    if (path === '/api/admin/instagram' || path.startsWith('/api/admin/instagram/')) return instagramApi(request, env, path, work => ctx.waitUntil(work));
+    if (path === '/api/admin/instagram' || path.startsWith('/api/admin/instagram/')) return !isOwner(env, user) ? err('Only for the owner.', 403) : instagramApi(request, env, path, work => ctx.waitUntil(work));
     if (path === '/api/admin/codes' && method === 'GET') return adminListCodes(env);
     if (path === '/api/admin/payments' && method === 'GET') return adminPayments(request, env);
     if (path === '/api/admin/pro-codes' && method === 'GET') return adminProCodes(env);
@@ -5781,6 +5781,7 @@ async function handle(request, env, ctx) {
     if (/^\/video\/[a-z0-9-]+\.mp4$/.test(path) && (request.method === 'GET' || request.method === 'HEAD')) return videoFile(env, request);
     // The files of an Instagram post that is on its way, for Instagram to fetch (robots.txt has to allow it too).
     if (path.startsWith('/ig/') && (request.method === 'GET' || request.method === 'HEAD')) return instagramFile(env, request.method, path);
+    if (path.startsWith('/ig/') && request.method === 'PUT') return takePiece(request, env, path);
     // Search engines: only the public pages are listed; everything else needs a login anyway.
     // The embeddable daily puzzle (shown inside other websites) and the page that explains it.
     if ((path === '/embed/daily' || path === '/embed') && (request.method === 'GET' || request.method === 'HEAD')) {
@@ -5877,7 +5878,7 @@ async function handle(request, env, ctx) {
     if (clean === '/gif') return page(env, request, '/gif');
     if (!user && !GUEST_PAGES.has(clean)) return redirect('/login?next=' + encodeURIComponent(clean + url.search));
     if (clean === '/admin') return user.role === 'admin' ? page(env, request, '/admin') : redirect('/');
-    if (clean === '/admin/instagram') return user.role === 'admin' ? page(env, request, '/instagram') : redirect('/');
+    if (clean === '/admin/instagram') return isOwner(env, user) ? page(env, request, '/instagram') : redirect('/');
     if (clean === '/admin/puzzle') return user.role === 'admin' ? page(env, request, '/post') : redirect('/');
     if (clean === '/stats') return page(env, request, '/stats');
     if (clean === '/database') return page(env, request, '/database');
