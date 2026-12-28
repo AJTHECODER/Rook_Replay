@@ -933,7 +933,8 @@ function realResult(b) {
 }
 // Rated games start from the normal position (the page never sends a rated game from another one).
 const normalStart = b => (b.variant === 'standard' ? /^rnbqkbnr\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/RNBQKBNR w / : b.variant === 'chess960' ? /^[nbrqk]{8}\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/[NBRQK]{8} w / : /./).test(b.start_fen);
-const NOT_VISITOR = `COALESCE(extra, '') NOT LIKE '%"visitor":true%'`; // for SQL: leaves out games from before logging in, see saveGame
+// For SQL: leaves out the games a player picked to add, from before logging in or from "Fix my game" (see saveGame).
+const COUNTED = `COALESCE(extra, '') NOT LIKE '%"visitor":true%' AND COALESCE(extra, '') NOT LIKE '%"fix":true%'`;
 const NOT_REAL = '"unproven":true'; // in `extra` of a game that failed
 const GAMES_A_DAY = 500; // far more than anyone can play: it stops a script from filling the database
 const SAVE_AGAIN = 60 * 86400000; // how long a saved game's key is looked for: a page can keep a game for weeks while it is offline
@@ -969,13 +970,15 @@ async function saveGame(request, env, user) {
     mark = `"key":"${b.key}"`;
   } catch (e) { /* unreadable: saved as it is */ }
   const real = realResult(b);
-  // Played before logging in (unsaved.js). The player picks which of those games to add, so they are in the list of games,
-  // in its totals and in the player's own story and ladder, but don't count for a rating, a board, a league, a quest or the streak.
-  if (b.visitor === true) { let x = {}; try { x = JSON.parse(extra || '{}') || {}; } catch (e) {} extra = JSON.stringify({ visitor: true, unproven: true, ...x }); }
+  // Played before logging in (unsaved.js), or a lost game that was won in "Fix my game". The player picks which of those to add, so
+  // they are in the list of games and in its totals, but don't count for a rating, a board, a league, a quest or the streak.
+  let x = {}; try { x = JSON.parse(extra || '{}') || {}; } catch (e) {}
+  const added = b.visitor === true || x.fix === true;
+  if (added) extra = JSON.stringify({ ...(b.visitor === true ? { visitor: true } : {}), ...x, unproven: true });
   if (!real && b.preset) try { extra = JSON.stringify({ ...JSON.parse(extra || '{}'), unproven: true }); } catch (e) { /* the same */ }
   // Only normal chess and Chess960 count for the main rating, and only the other games for their own. LIKE (RATED_SQL) doesn't see
   // capitals, so neither does this.
-  const main = b.variant === 'standard' || b.variant === 'chess960', counts = real && normalStart(b) && b.visitor !== true;
+  const main = b.variant === 'standard' || b.variant === 'chess960', counts = real && normalStart(b) && !added;
   if (extra) extra = String(extra).replace(/"(v?rated)":true/gi, (all, k) => counts && (k === 'rated' ? main : k === 'vrated' && !main) ? all : `"${k.toLowerCase()}":false`);
   const today = await env.DB.prepare('SELECT COUNT(*) AS n FROM games WHERE user_id = ? AND created_at > ?').bind(user.id, now() - DAY).first();
   if (today.n >= GAMES_A_DAY && !(mark && await env.DB.prepare('SELECT 1 FROM games WHERE user_id = ? AND created_at > ? AND instr(extra, ?)').bind(user.id, now() - SAVE_AGAIN, mark).first()))
@@ -1059,7 +1062,7 @@ async function progressData(env, user, url) {
   const dayOf = t => Math.floor((Number(t) - tz * 60000) / DAY);
   await env.DB.prepare(DAILY_TABLE).run();
   const [gm, pz, rated, dailies] = await Promise.all([
-    env.DB.prepare(`SELECT created_at, result, variant, preset, NOT (${NOT_VISITOR}) AS visitor FROM games WHERE user_id = ?`).bind(user.id).all(),
+    env.DB.prepare(`SELECT created_at, result, variant, preset, NOT (${COUNTED}) AS added FROM games WHERE user_id = ?`).bind(user.id).all(),
     env.DB.prepare('SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?').bind(user.id).all(),
     env.DB.prepare(RATED_SQL + ' AND user_id = ? ORDER BY created_at, id').bind(user.id).all(),
     env.DB.prepare('SELECT day FROM daily_puzzle WHERE user_id = ?').bind(user.id).all(),
@@ -1067,7 +1070,7 @@ async function progressData(env, user, url) {
   const days = new Map(); // day -> { game, puzzles, win, active }
   const get = d => { if (!days.has(d)) days.set(d, { game: 0, puzzles: 0, win: 0 }); return days.get(d); };
   let games = 0, wins = 0, solved = 0;
-  for (const g of gm.results) { if (g.visitor) { games++; if (g.result === 'win') wins++; continue; } const x = get(dayOf(g.created_at)); x.game++; games++; if (g.result === 'win') { x.win++; wins++; } }
+  for (const g of gm.results) { if (g.added) { games++; if (g.result === 'win') wins++; continue; } const x = get(dayOf(g.created_at)); x.game++; games++; if (g.result === 'win') { x.win++; wins++; } }
   for (const p of pz.results) { const x = get(dayOf(p.created_at)); if (p.ok) { x.puzzles++; solved++; } else x.tried = (x.tried || 0) + 1; }
   for (const p of dailies.results) get(dayNum(p.day)); // the daily puzzle keeps the streak too; its day is the player's own date
   const today = dayOf(Date.now());
@@ -2319,7 +2322,7 @@ async function visitorAdopt(request, env, user) {
 // Your coach (built on /coach): one per account, kept as JSON and cleaned by the same code as the page.
 // Find my Elo (/find-my-elo): the evidence from a player's latest games against Echo. elo-find.js turns it into a number.
 async function findElo(env, user) {
-  const { results } = await env.DB.prepare(`SELECT id, result, termination, preset, created_at AS t, extra FROM games WHERE user_id = ? AND extra LIKE '%"find":{%' AND ${NOT_VISITOR} ORDER BY id DESC LIMIT ?`).bind(user.id, LAST_GAMES * 2).all();
+  const { results } = await env.DB.prepare(`SELECT id, result, termination, preset, created_at AS t, extra FROM games WHERE user_id = ? AND extra LIKE '%"find":{%' AND ${COUNTED} ORDER BY id DESC LIMIT ?`).bind(user.id, LAST_GAMES * 2).all();
   const games = [];
   for (const { extra, termination, ...g } of results) {
     let find = null; try { find = JSON.parse(extra).find; } catch (e) {}
@@ -4592,7 +4595,7 @@ async function schoolData(env, user) {
     // A clean enough win: the bot itself at its own strength, from the normal start, without hints. Take-backs are fine.
     env.DB.prepare(`SELECT DISTINCT json_extract(extra, '$.bot') AS bot FROM games WHERE user_id = ? AND result = 'win' AND variant = 'standard' AND json_valid(extra)
       AND (${SCHOOL_BOTS.map(b => `(json_extract(extra, '$.bot') = '${b}' AND preset = 'e${BOTS[b].elo}')`).join(' OR ')})
-      AND COALESCE(json_extract(extra, '$.hints'), 0) = 0 AND COALESCE(json_extract(extra, '$.odds'), 'none') = 'none'`).bind(user.id).all(),
+      AND COALESCE(json_extract(extra, '$.hints'), 0) = 0 AND COALESCE(json_extract(extra, '$.odds'), 'none') = 'none' AND COALESCE(json_extract(extra, '$.fix'), 0) = 0`).bind(user.id).all(),
   ]);
   return { pro, state: row ? JSON.parse(row.data) : null, lessons: done.results.map(r => r.id).filter(placeOfLesson), bots: SCHOOL_BOTS.map(b => wins.results.some(w => w.bot === b)) };
 }

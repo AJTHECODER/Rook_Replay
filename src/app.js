@@ -2234,7 +2234,7 @@ function gameToSave(o) {
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op && playedIt() ? op.name : null, pgn: pgnText(),
-    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, resumedAt: state.resumedAt || undefined, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, find: state.find ? state.find.rec : undefined, bf: state.bf ? state.bf.level : undefined }),
+    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, resumedAt: state.resumedAt || undefined, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, find: state.find ? state.find.rec : undefined, bf: state.bf ? state.bf.level : undefined, fix: state.fix ? true : undefined }),
   };
 }
 let endedHere = null; // a game that ended on this page while it couldn't tell who is playing. Whoever turns out to be logged in played it.
@@ -3193,7 +3193,7 @@ async function startReview(g, opts = {}) {
 
 // ---------------------------------------------------------------- fix my game
 // After a lost game: play on from the move that lost it (fix-game.js finds it), against the same bot. Such a game is only practice. It is
-// not saved, so it can't change ratings, stats, badges, quests or the count of brilliant moves.
+// not saved by itself, so it can't change ratings, badges or quests. After a win the player can add it to their games.
 // state.fix = { kind: what turningPoint() found, move: "23. Qxb7", the move that was played there }.
 let fixing = null; // the search for the move, while it is going on
 const lostGame = () => !review && !human() && !!derived.outcome && derived.outcome.winner === opposite(state.player) && state.moves.length > 1;
@@ -3266,13 +3266,24 @@ function renderFixOffer(rv) {
 function renderFixNote() {
   const el = $('fix-note'), f = state.fix, show = !!f && !human() && !review; el.hidden = !show; if (!show) return;
   const o = derived.outcome, won = !!o && o.winner === state.player;
-  const html = won ? '🎉 <b>You fixed it!</b> <span>This time you won.</span>'
+  const html = won ? '🎉 <b>You fixed it!</b> <span>This time you won.</span>' + (state.savedId ? ' <a href="/stats">See your games</a>' : me ? ' <button id="fix-save">Save this game</button>' : '')
     : o ? `<span>${o.winner ? 'Not this time.' : 'A draw this time. That is already better than a loss.'}</span> <button id="fix-again">Try again</button>`
     : '🛠 <b>Fix my game</b><br>' + (f.kind === 'move' ? `Your move here was <b>${escHtml(f.move)}</b>, and it lost the game. Find something better and win this time.`
       : f.kind === 'end' ? 'You were still in this game when it ended. Play on and win this time.'
       : 'There was no single big mistake. This was your best chance: win it this time.');
   el.classList.toggle('win', won);
-  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; const b = $('fix-again'); if (b) b.onclick = e => fixAgain(!e.detail); }
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; const b = $('fix-again'); if (b) b.onclick = e => fixAgain(!e.detail); const s = $('fix-save'); if (s) s.onclick = saveFixed; }
+}
+// "Save this game" after a win: it goes to the player's games, and counts for nothing else (saveGame in worker.js).
+async function saveFixed() {
+  if (!me || !derived.outcome || state.savedId) return;
+  const key = state.saveKey = saveKeyFor(state.gid, state.takebacks || 0, state.moves.join(' '));
+  $('fix-save').disabled = true; save();
+  keepGame({ key, data: JSON.stringify(gameToSave(derived.outcome)), who: String(me.id) });
+  const done = await sendUnsaved(me);
+  if (done.length) keptSaved(done, false);
+  if (done.some(g => g.key === key)) flash('Game saved to your stats.');
+  else { flash('Not saved yet. This device keeps it and tries again later.', false, 6000); if ($('fix-save')) $('fix-save').disabled = false; }
 }
 
 // ---------------------------------------------------------------- bot ladder (/ladder)
