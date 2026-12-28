@@ -159,6 +159,7 @@ await page('duel.js', 'duel.html', 'duel.html'); // /duel and /duel/<id>
 await page('level.js', 'level.html', 'level.html');
 await page('embed.js', 'embed.html', 'embed.html');
 await page('post.js', 'post.html', 'post.html'); // /admin/puzzle
+await page('instagram-page.js', 'instagram.html', 'instagram.html'); // /admin/instagram
 await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
 await page('first-puzzle.js', 'welcome.html', 'welcome.html');
 // For the pages with plain scripts: the windows "Name this game" and the games with brilliant moves, "What to work on next", the coach's letter, and the alerts and break suggestions in Settings.

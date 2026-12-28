@@ -45,6 +45,7 @@ import { usualStart } from './brilliant-count.js';
 import { readGoogleToken } from './google-token.js';
 import { passkeys } from './passkeys.js';
 import { resetCleanup, resetEmails, resetMode } from './reset-email.js';
+import { INSTAGRAM_CRON, instagramAdmin, instagramCare, instagramFile, instagramTick } from './instagram.js';
 import { CARDS_A_DAY, LEARNED, answered } from './mistake-cards.js';
 // CheckBlitz — accounts, invite codes and admin, running on Cloudflare Pages (advanced mode).
 // Needs a D1 binding named DB (Pages project > Settings > Bindings).
@@ -4978,6 +4979,7 @@ async function handleApi(request, env, path, ctx) {
 
   if (path.startsWith('/api/admin/')) {
     if (user.role !== 'admin') return err('Admins only.', 403);
+    if (path === '/api/admin/instagram' || path.startsWith('/api/admin/instagram/')) return instagramApi(request, env, path, work => ctx.waitUntil(work));
     if (path === '/api/admin/codes' && method === 'GET') return adminListCodes(env);
     if (path === '/api/admin/payments' && method === 'GET') return adminPayments(request, env);
     if (path === '/api/admin/pro-codes' && method === 'GET') return adminProCodes(env);
@@ -5232,6 +5234,7 @@ async function recover(request, env) {
 }
 
 // Or by email, for players who added an address (src/reset-email.js).
+const instagramApi = instagramAdmin({ now, json, err, readJson, randomBytes, logError });
 const resetApi = resetEmails({ now, json, err, readJson, sha256, shortHash, hashPassword, randomBytes, confirmPassword, countTry, uncount, networkOf, startSession, adoptFriendGames, clearTries, ensureNotices: env => ensureNotices(env), logError });
 
 // Logging in with a fingerprint, face or screen lock (src/passkeys.js).
@@ -5429,9 +5432,9 @@ async function adminGotw(request, env) {
 // Cloudflare already keeps every minute of the last 7 days (D1 Time Travel). On top of that, a copy of the
 // database is written to Workers KV (binding BACKUPS) about once a day: kept 15 days, and copies made on the
 // 1st of a month for 190 days. Each cron run copies one slice (~150 KB) so a run never uses much CPU; a full
-// copy takes a few runs. Sessions (log-in tokens), visit logs, daily usage counters and preview pictures are
-// left out, and so is the chat in rooms, so it is really gone when its room is deleted: they can't be needed to rebuild the site. Admins can list and download copies on the admin page.
-const BK_SKIP = new Set(['sessions', 'visits', 'usage', 'signup_log', 'share_images', 'errors', 'email_codes', 'reset_links', 'room_messages', 'room_wrong_codes', 'turn_alerts', 'turn_sent', 'sqlite_sequence']);
+// copy takes a few runs. Sessions (log-in tokens), visit logs, daily usage counters, preview pictures and
+// Instagram posts (their files are in KV) are left out, and so is the chat in rooms, so it is really gone when its room is deleted: they can't be needed to rebuild the site. Admins can list and download copies on the admin page.
+const BK_SKIP = new Set(['ig_posts', 'sessions', 'visits', 'usage', 'signup_log', 'share_images', 'errors', 'email_codes', 'reset_links', 'room_messages', 'room_wrong_codes', 'turn_alerts', 'turn_sent', 'sqlite_sequence']);
 const BK_BUDGET = 150000, BK_PAGE = 250;
 const bkCell = v => v instanceof ArrayBuffer ? { $b64: b64(v) } : Array.isArray(v) ? { $b64: b64(new Uint8Array(v)) } : v;
 async function backupStep(env, force = false) {
@@ -5683,6 +5686,8 @@ export default {
     if (!env.DB) return;
     // Daily puzzle reminders: several runs in the evening (India time), each sending to up to 40 people.
     if (event.cron === REMINDER_CRON) { ctx.waitUntil(sendDailyReminders(env).catch(e => console.log('reminders failed', e && e.message))); return; }
+    if (event.cron === INSTAGRAM_CRON) { ctx.waitUntil(instagramTick(env, event.scheduledTime, logError).catch(e => logError(env, 'server', 'cron: instagram', e && e.message, e && e.stack))); return; }
+    ctx.waitUntil(instagramCare(env, now()).catch(e => logError(env, 'server', 'cron: instagram key', e && e.message)));
     ctx.waitUntil(importTopEvents(env).catch(e => console.log('top-event import failed', e && e.message)));
     ctx.waitUntil(complaintCleanup(env, now()).catch(e => logError(env, 'server', 'cron: complaint emails', e && e.message, e && e.stack)));
     if (resetMode(env)) ctx.waitUntil(resetCleanup(env, now()).catch(e => logError(env, 'server', 'cron: reset links', e && e.message, e && e.stack)));
@@ -5774,6 +5779,8 @@ async function handle(request, env, ctx) {
     }
     // The tour video on the landing page (public).
     if (/^\/video\/[a-z0-9-]+\.mp4$/.test(path) && (request.method === 'GET' || request.method === 'HEAD')) return videoFile(env, request);
+    // The files of an Instagram post that is on its way, for Instagram to fetch (robots.txt has to allow it too).
+    if (path.startsWith('/ig/') && (request.method === 'GET' || request.method === 'HEAD')) return instagramFile(env, request.method, path);
     // Search engines: only the public pages are listed; everything else needs a login anyway.
     // The embeddable daily puzzle (shown inside other websites) and the page that explains it.
     if ((path === '/embed/daily' || path === '/embed') && (request.method === 'GET' || request.method === 'HEAD')) {
@@ -5792,7 +5799,7 @@ async function handle(request, env, ctx) {
     { const pm = path.match(PP_PAGE); if (pm && env.DB && (request.method === 'GET' || request.method === 'HEAD')) return PP().show(request, env, await currentUser(request, env), pm[1], url.origin); }
     { const dm = path.match(DU_PAGE); if (dm && env.DB && (request.method === 'GET' || request.method === 'HEAD')) return DU().show(request, env, await currentUser(request, env), dm[1], url.origin); }
     { const gm = path.match(/^\/games\/(\d+)(?:-[a-z0-9-]*)?$/); if (gm && env.DB) return gamePage(env, request, parseInt(gm[1], 10)); }
-    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /find-my-elo$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /learning$\nAllow: /playing$\nAllow: /other$\nAllow: /whats-new$\nAllow: /school$\nAllow: /opening-study$\nAllow: /traps$\nAllow: /mates$\nAllow: /two-minute-lesson$\nAllow: /two-players$\nAllow: /won-game$\nAllow: /story$\nAllow: /legends$\nAllow: /endgames$\nAllow: /endgames/ladder$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /tour$\nAllow: /video/\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /$\nAllow: /level$\nAllow: /find-my-elo$\nAllow: /embed$\nAllow: /privacy\nAllow: /credits\nAllow: /terms$\nAllow: /refunds$\nAllow: /contact$\nAllow: /game-of-the-week$\nAllow: /vision$\nAllow: /opening-quiz$\nAllow: /api/gotw$\nAllow: /openings/\nAllow: /learn/\nAllow: /puzzles$\nAllow: /lessons$\nAllow: /learning$\nAllow: /playing$\nAllow: /other$\nAllow: /whats-new$\nAllow: /school$\nAllow: /opening-study$\nAllow: /traps$\nAllow: /mates$\nAllow: /two-minute-lesson$\nAllow: /two-players$\nAllow: /won-game$\nAllow: /story$\nAllow: /legends$\nAllow: /endgames$\nAllow: /endgames/ladder$\nAllow: /endgames/tablebase$\nAllow: /coords$\nAllow: /analysis$\nAllow: /games\nAllow: /tour$\nAllow: /video/\nAllow: /ig/\nAllow: /v/\nAllow: /gif$\nAllow: /challenge$\nAllow: /data/\nAllow: /sitemap.xml\nAllow: /pieces/\nAllow: /icons/\nAllow: /landing/\nDisallow: /\n\nSitemap: ${url.origin}/sitemap.xml\nSitemap: ${url.origin}/sitemap-games.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${url.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${url.origin}/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
@@ -5832,7 +5839,7 @@ async function handle(request, env, ctx) {
     }
     // Open to visitors too: they are asked to log in when they join.
     if (clean === '/holiday' && env.DB) return await currentUser(request, env) ? page(env, request, '/holiday') : publicPage(await page(env, request, '/holiday'), url.origin);
-    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/other' || clean === '/whats-new' || clean === '/login' || clean === '/reset-password' || clean === '/admin' || clean === '/admin/puzzle' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/two-players' || clean === '/offline' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/rivals' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-study' || clean === '/traps' || clean === '/mates' || clean === '/two-minute-lesson' || clean === '/won-game' || clean === '/puzzle-maker' || clean === '/story' || clean === '/quests' || clean === '/passport' || clean === '/legends' || clean === '/games/guess' || clean === '/find-my-elo' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/clubs' || clean === '/endgames/ladder' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/other' || clean === '/whats-new' || clean === '/login' || clean === '/reset-password' || clean === '/admin' || clean === '/admin/puzzle' || clean === '/admin/instagram' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/two-players' || clean === '/offline' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/rivals' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-study' || clean === '/traps' || clean === '/mates' || clean === '/two-minute-lesson' || clean === '/won-game' || clean === '/puzzle-maker' || clean === '/story' || clean === '/quests' || clean === '/passport' || clean === '/legends' || clean === '/games/guess' || clean === '/find-my-elo' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/clubs' || clean === '/endgames/ladder' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -5870,6 +5877,7 @@ async function handle(request, env, ctx) {
     if (clean === '/gif') return page(env, request, '/gif');
     if (!user && !GUEST_PAGES.has(clean)) return redirect('/login?next=' + encodeURIComponent(clean + url.search));
     if (clean === '/admin') return user.role === 'admin' ? page(env, request, '/admin') : redirect('/');
+    if (clean === '/admin/instagram') return user.role === 'admin' ? page(env, request, '/instagram') : redirect('/');
     if (clean === '/admin/puzzle') return user.role === 'admin' ? page(env, request, '/post') : redirect('/');
     if (clean === '/stats') return page(env, request, '/stats');
     if (clean === '/database') return page(env, request, '/database');
