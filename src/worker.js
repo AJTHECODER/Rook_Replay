@@ -13,6 +13,7 @@ import { RUNGS } from './ladder-data.js';
 import LESSONS from './lesson-data.json';
 import { lessonOpenFor } from './lesson-access.js';
 import { rivalOf } from './bot-name.js';
+import { notFoundHtml } from './not-found.js';
 import { CHALLENGES } from './endgame-lessons.js';
 import { OPENINGS } from './openings.js';
 import { LAST_GAMES, counts as findCounts } from './elo-find.js';
@@ -285,6 +286,8 @@ async function login(request, env) {
   if (body.google) { const { googleId, bad } = await googleAccount(request, env, body.google), no = bad || await connectGoogle(env, u.id, googleId); if (no) return no; }
   return logIn(request, env, u);
 }
+// A new password, chosen with a code or an email link: wrong tries with the old one no longer count, on any network.
+const clearTries = async (env, u) => env.DB.prepare("DELETE FROM recover_log WHERE k = ?1 OR k LIKE 'l:%:' || ?2").bind('p:' + u.id, await shortHash('name:' + u.username.toLowerCase())).run();
 async function logIn(request, env, u) {
   await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?').bind(now(), u.id).run();
   await adoptFriendGames(env, request, u.id);
@@ -1258,8 +1261,11 @@ async function report(env, user, url) {
   const R = ratingFrom(rated.results), cards = (await cardsLeft(env, user, new Date(today * DAY).toISOString().slice(0, 10)).catch(() => ({ today: 0 }))).today;
   // Puzzle rating: the last rating before this week compared with the latest.
   const rows = pz.results, before = rows.filter(r => Number(r.created_at) < weekMs), inWeek = rows.filter(r => Number(r.created_at) >= weekMs);
-  const startR = before.length ? before[before.length - 1].rating_after : 1200;
-  const puzzles = { tried: inWeek.length, solved: inWeek.filter(r => r.ok).length, ratingNow: rows.length ? rows[rows.length - 1].rating_after : null, change: inWeek.length ? inWeek[inWeek.length - 1].rating_after - startR : 0 };
+  // Added up puzzle by puzzle. One puzzle moves it by 60 at most, so a bigger step is the level test, or a visitor's own rating
+  // coming along with a new account: a new start, not a gain or a loss.
+  let was = before.length ? before[before.length - 1].rating_after : 1200, change = 0;
+  for (const r of inWeek) { if (Math.abs(r.rating_after - was) <= 61) change += r.rating_after - was; was = r.rating_after; }
+  const puzzles = { tried: inWeek.length, solved: inWeek.filter(r => r.ok).length, ratingNow: rows.length ? rows[rows.length - 1].rating_after : null, change };
   // Tactics: all-time results per theme, weakest first (at least 5 tried).
   const overall = rows.length ? Math.round(100 * rows.filter(r => r.ok).length / rows.length) : null;
   const { weakest, strongest } = tacticScores(F.themes, overall);
@@ -3424,6 +3430,13 @@ async function tourList(env, user) {
     FROM tournaments t JOIN tournament_players p ON p.t_id = t.id AND p.user_id = ? ORDER BY CASE t.status WHEN 'playing' THEN 0 WHEN 'joining' THEN 1 ELSE 2 END, t.created_at DESC LIMIT 30`).bind(user.id).all();
   return json({ tournaments: results.map(r => ({ id: r.id, name: r.name, status: r.status, base: r.base_ms, inc: r.inc_ms, variant: r.variant, players: r.players, created: r.created_at, battle: !!r.battle })) });
 }
+// Joining, leaving and starting at the same moment: people only come and go while a tournament is waiting (STILL_JOINING), and it
+// only starts with exactly the players its games are made for (beginTour), or somebody would be in the table without games.
+const STILL_JOINING = " AND EXISTS (SELECT 1 FROM tournaments WHERE id = ?1 AND status = 'joining')";
+const PLAYERS_SQL = 'SELECT p.user_id, p.team FROM tournament_players p JOIN users u ON u.id = p.user_id AND u.disabled = 0 WHERE p.t_id = ?1 ORDER BY p.joined_at';
+const PLAYERS_CHANGED = 'Someone joined or left at this very moment. Please try again.';
+const beginTour = (env, id, players) => env.DB.prepare(`UPDATE tournaments SET status = 'playing', started_at = ?2 WHERE id = ?1 AND status = 'joining' AND (SELECT COUNT(*) FROM (${PLAYERS_SQL})) = ?3
+  AND NOT EXISTS (SELECT 1 FROM (${PLAYERS_SQL}) WHERE user_id || ':' || COALESCE(team, 0) NOT IN (SELECT value FROM json_each(?4)))`).bind(id, now(), players.length, JSON.stringify(players.map(p => p.user_id + ':' + (p.team || 0)))).run();
 async function tourAction(request, env, user, id, action) {
   await ensureTourTables(env);
   await ensureRoomTables(env);
@@ -3445,22 +3458,23 @@ async function tourAction(request, env, user, id, action) {
     const apart = await blockedApart(env, user, inIt.map(p => p.user_id), 'You can’t join this tournament.');
     if (apart) return apart;
     // Counted while joining, so several people at the same moment can't go over the limit.
-    await env.DB.prepare('INSERT OR IGNORE INTO tournament_players (t_id, user_id, joined_at) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM tournament_players WHERE t_id = ?1) < ?4').bind(id, user.id, now(), t.max_players).run();
-    if (!(await env.DB.prepare('SELECT 1 FROM tournament_players WHERE t_id = ? AND user_id = ?').bind(id, user.id).first())) return err('This tournament is full.', 409);
+    await env.DB.prepare('INSERT OR IGNORE INTO tournament_players (t_id, user_id, joined_at) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM tournament_players WHERE t_id = ?1) < ?4' + STILL_JOINING).bind(id, user.id, now(), t.max_players).run();
+    if (!(await env.DB.prepare('SELECT 1 FROM tournament_players WHERE t_id = ? AND user_id = ?').bind(id, user.id).first())) return (await loadTour(env, id))?.status === 'joining' ? err('This tournament is full.', 409) : err('This tournament has already started.', 409);
     await touchTour(env, t);
     return json(await tourView(env, t, user));
   }
   if (action === 'leave') {
     if (t.status !== 'joining') return err('You can only leave before the tournament starts.', 409);
     if (t.creator_id === user.id) return err('You made this tournament, so you can’t leave it. You can cancel it instead.', 400);
-    await env.DB.prepare('DELETE FROM tournament_players WHERE t_id = ? AND user_id = ?').bind(id, user.id).run();
+    const out = await env.DB.prepare('DELETE FROM tournament_players WHERE t_id = ?1 AND user_id = ?2' + STILL_JOINING).bind(id, user.id).run();
+    if (!out.meta.changes && (await loadTour(env, id))?.status === 'playing') return err('You can only leave before the tournament starts.', 409);
     await touchTour(env, t);
     return json(await tourView(env, t, user));
   }
   if (!runsTour(t, user) && user.role !== 'admin') return err('Only the person who made the tournament can do that.', 403);
   if (action === 'start') {
     if (t.status !== 'joining') return err('The tournament has already started.', 409);
-    const { results: pl } = await env.DB.prepare('SELECT p.user_id FROM tournament_players p JOIN users u ON u.id = p.user_id AND u.disabled = 0 WHERE p.t_id = ? ORDER BY p.joined_at').bind(id).all();
+    const { results: pl } = await env.DB.prepare(PLAYERS_SQL).bind(id).all();
     if (pl.length < 3) return err('A tournament needs at least 3 players. Share the link with more friends.', 400);
     // Random order, so the person who joined first doesn't always get the same pairings.
     const ids = pl.map(p => p.user_id);
@@ -3469,8 +3483,8 @@ async function tourAction(request, env, user, id, action) {
     const apart = await blocksIn(env, id);
     const pairs = roundRobin(ids.length, !!t.double).filter(([, wi, bi]) => !apart.has(ids[wi] + ':' + ids[bi]));
     if (!pairs.length) return err('These players can’t be paired with each other.', 409);
-    const ok = await env.DB.prepare("UPDATE tournaments SET status = 'playing', started_at = ? WHERE id = ? AND status = 'joining'").bind(now(), id).run();
-    if (ok.meta.changes !== 1) return err('The tournament has already started.', 409);
+    const ok = await beginTour(env, id, pl);
+    if (ok.meta.changes !== 1) return (await loadTour(env, id))?.status === 'joining' ? err(PLAYERS_CHANGED, 409) : err('The tournament has already started.', 409);
     await addTourGames(env, t, pairs.map(([round, wi, bi]) => [round, ids[wi], ids[bi]]));
     await touchTour(env, t);
     return json(await tourView(env, await loadTour(env, id), user));
@@ -3600,7 +3614,8 @@ async function teamAction(env, t, user, action, b) {
   }
   if (t.status !== 'joining') return err('This team battle has already started.', 409);
   if (action === 'leave') {
-    await env.DB.prepare('DELETE FROM tournament_players WHERE t_id = ? AND user_id = ?').bind(t.id, user.id).run();
+    const out = await env.DB.prepare('DELETE FROM tournament_players WHERE t_id = ?1 AND user_id = ?2' + STILL_JOINING).bind(t.id, user.id).run();
+    if (!out.meta.changes && (await loadTour(env, t.id))?.status === 'playing') return err('This team battle has already started.', 409);
     await touchTour(env, t);
     return show();
   }
@@ -3625,15 +3640,15 @@ async function teamAction(env, t, user, action, b) {
     // Someone in both rooms chooses which team to play for.
     const team = inA && inB ? (Number(b.team) === 1 ? 1 : 0) : inA ? 0 : inB ? 1 : null;
     if (team === null) return err(`You need to be in one of the two ${w}s to play.`, 403);
-    await env.DB.prepare('INSERT OR IGNORE INTO tournament_players (t_id, user_id, joined_at, team) SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM tournament_players WHERE t_id = ?1 AND team = ?4) < ?5').bind(t.id, user.id, now(), team, TEAM_MAX).run();
-    if (!(await env.DB.prepare('SELECT 1 FROM tournament_players WHERE t_id = ? AND user_id = ?').bind(t.id, user.id).first())) return err(`This team is full (${TEAM_MAX} players).`, 409);
+    await env.DB.prepare('INSERT OR IGNORE INTO tournament_players (t_id, user_id, joined_at, team) SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM tournament_players WHERE t_id = ?1 AND team = ?4) < ?5' + STILL_JOINING).bind(t.id, user.id, now(), team, TEAM_MAX).run();
+    if (!(await env.DB.prepare('SELECT 1 FROM tournament_players WHERE t_id = ? AND user_id = ?').bind(t.id, user.id).first())) return (await loadTour(env, t.id))?.status !== 'joining' ? err('This team battle has already started.', 409) : err(`This team is full (${TEAM_MAX} players).`, 409);
     await touchTour(env, t);
     return show();
   }
   if (action === 'ready') {
     if (!ownA && !ownB) return err(`Only the ${t.in_club ? 'club’s leader' : 'person who made the room'} can do that.`, 403);
     if (!t.room_b) return err(`Wait until another ${w} has said yes.`, 409);
-    const { results: pl } = await env.DB.prepare('SELECT p.user_id, p.team FROM tournament_players p JOIN users u ON u.id = p.user_id AND u.disabled = 0 WHERE p.t_id = ?').bind(t.id).all();
+    const { results: pl } = await env.DB.prepare(PLAYERS_SQL).bind(t.id).all();
     const A = pl.filter(p => p.team === 0).map(p => p.user_id), B = pl.filter(p => p.team === 1).map(p => p.user_id);
     if ((ownA && A.length < TEAM_MIN) || (ownB && B.length < TEAM_MIN)) return err(`Each team needs at least ${TEAM_MIN} players.`, 409);
     // A team that was ready but has lost players has to say so again.
@@ -3642,7 +3657,8 @@ async function teamAction(env, t, user, action, b) {
     if (f.ready_a && f.ready_b) {
       const pairs = battlePairs(shuffle(A), shuffle(B), t.games, await blocksIn(env, t.id));
       if (!pairs.length) return err('These players can’t be paired with each other.', 409);
-      const ok = await env.DB.prepare("UPDATE tournaments SET status = 'playing', started_at = ? WHERE id = ? AND status = 'joining'").bind(now(), t.id).run();
+      const ok = await beginTour(env, t.id, pl);
+      if (ok.meta.changes !== 1 && (await loadTour(env, t.id))?.status === 'joining') return err(PLAYERS_CHANGED, 409);
       if (ok.meta.changes === 1) {
         await env.DB.prepare('UPDATE team_battles SET ends_at = ? WHERE t_id = ?').bind(now() + t.days * DAY, t.id).run();
         await addTourGames(env, t, pairs);
@@ -5053,10 +5069,9 @@ async function publicPage(res, origin) {
   return r;
 }
 // A link that leads nowhere: say so, and show the way back.
-function notFoundPage(what = 'This page doesn’t exist, or it isn’t here any more.') {
-  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Not found · CheckBlitz</title>
-<style>:root{color-scheme:light dark}body{font:18px/1.5 "Hanken Grotesk",system-ui,sans-serif;background:light-dark(#fdf8f4,#1d0e15);color:light-dark(#2b1620,#f3e7da);margin:0;min-height:90vh;display:grid;place-items:center;text-align:center;padding:24px}h1{font:400 32px/1.2 Gloock,Georgia,serif;margin:16px 0 8px}a{color:inherit;font-weight:700}</style>
-<main><img src="/icons/icon-192.png" alt="" width="72" height="72"><h1>Not found</h1><p>${what}</p><p><a href="/">Go to CheckBlitz</a></p></main></html>`,
+// tools/build.mjs writes the same page to public/404.html, for the addresses that skip the Worker (run_worker_first in wrangler.jsonc).
+function notFoundPage(what) {
+  return new Response(notFoundHtml(what),
     { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
 function noDbPage() {
@@ -5209,6 +5224,7 @@ async function recover(request, env) {
     env.DB.prepare('UPDATE users SET password_hash = ?, password_salt = ?, failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?').bind(fresh.hash, fresh.salt, t, u.id),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
   ]);
+  await clearTries(env, u);
   const next = await newRecoveryCode(env, u.id);
   await adoptFriendGames(env, request, u.id);
   const cookie = await startSession(env, u.id);
@@ -5216,7 +5232,7 @@ async function recover(request, env) {
 }
 
 // Or by email, for players who added an address (src/reset-email.js).
-const resetApi = resetEmails({ now, json, err, readJson, sha256, shortHash, hashPassword, randomBytes, confirmPassword, countTry, uncount, networkOf, startSession, ensureNotices: env => ensureNotices(env), logError });
+const resetApi = resetEmails({ now, json, err, readJson, sha256, shortHash, hashPassword, randomBytes, confirmPassword, countTry, uncount, networkOf, startSession, adoptFriendGames, clearTries, ensureNotices: env => ensureNotices(env), logError });
 
 // Logging in with a fingerprint, face or screen lock (src/passkeys.js).
 const passkeyApi = passkeys({ now, json, err, readJson, shortHash, randomBytes, getCookie, currentUser, confirmPassword, countTry, uncount, networkOf, logIn, ensureNotices: env => ensureNotices(env), NO_PASSWORD });

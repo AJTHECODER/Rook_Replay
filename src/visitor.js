@@ -18,6 +18,10 @@ export async function carryLearned() {
   for (const [url, ids] of [['/api/lessons/done', lessons], ['/api/traps', list('cb-traps')], ['/api/mates', list('cb-mates')]]) {
     if (ids.length) await fetch(url, { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids }) }).catch(() => {});
   }
+  // The best scores of Vision and the Opening quiz, which badges are given for.
+  for (const [drill, score] of Object.entries({ ...read('cb-vision-best'), ...read('cb-quiz-best') })) {
+    if (score > 0) await fetch('/api/vision/best', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ drill, score }) }).catch(() => {});
+  }
 }
 // "It's your move" alerts belong to one login: after a new one, this device gets its alerts back.
 export const alertsBack = () => Promise.race([pushState().catch(() => {}), new Promise(ok => setTimeout(ok, 1500))]);

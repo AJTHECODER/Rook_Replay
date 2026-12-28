@@ -70,6 +70,32 @@ test('adding an address in Settings, then a forgotten password and the link', as
   await expect(page.locator('#f-email')).toBeVisible();
 });
 
+test('a friend who played without an account keeps the game after a new password by email', async ({ page, friend }) => {
+  const email = address(), name = await withEmail(page, email);
+  await post(page, '/api/logout');
+  await newAccount(friend);
+  const { id } = await post(friend, '/api/online', { variant: 'standard', color: 'white', minutes: 5, increment: 0 });
+  await page.goto('/play/' + id);
+  await page.locator('#b-join').click();
+  await expect.poll(async () => (await (await friend.request.get('/api/online/' + id)).json()).status).toBe('active');
+  // Wrong tries on this network, too many of them.
+  for (let i = 0; i < 11; i++) await page.request.post('/api/login', { data: { username: name, password: 'wrong-' + i } });
+  expect((await page.request.post('/api/login', { data: { username: name, password: PASSWORD } })).status()).toBe(429);
+  await send(page, 'forgot', { email });
+  const [link] = linksIn(await lastMail(page, email, 2));
+  // The first request gets lost: the page tries again by itself.
+  let lost = 0;
+  await page.route('**/api/reset-email/look', r => lost++ ? r.fallback() : r.abort());
+  await page.goto(link);
+  await expect(page.locator('#w-name')).toHaveText(name);
+  await page.locator('#w-pass').fill('a-new-password');
+  await page.locator('#f-reset button').click();
+  await page.waitForURL('/');
+  const g = await (await page.request.get('/api/online/' + id)).json();
+  expect([g.you, g.black]).toEqual(['black', name]);
+  await post(page, '/api/login', { username: name, password: 'a-new-password' }); // no wait any more
+});
+
 test.describe('the server', () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== 'chrome', 'the same in every browser'));
 

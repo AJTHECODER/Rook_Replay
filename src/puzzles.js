@@ -774,7 +774,7 @@ const battleMe = () => battle && battle.view ? battle.view[battle.view.you] : nu
 const battleThem = () => battle && battle.view ? battle.view[battle.view.you === 'c' ? 'o' : 'c'] : null;
 function battleTop() {
   const v = battle && battle.view, el = $('battle-top');
-  if (!v || mode !== 'battle' || v.status === 'waiting') { el.hidden = true; return; }
+  if (!v || mode !== 'battle' || v.status === 'waiting' || !v.you) { el.hidden = true; return; }
   el.hidden = false;
   const clockOffset = battle.offset || 0, t = Date.now() + clockOffset;
   let clock = '';
@@ -799,6 +799,13 @@ function battleSide() {
     if ($('bt-join')) $('bt-join').onclick = async () => { try { battleSet(await battleApi(`/api/battles/${v.id}/join`, {})); } catch (e) { alert(e.message); } };
     return;
   }
+  // The link was opened by someone else: two people are in this battle already.
+  if (!v.you) {
+    box.innerHTML = `<b>${v.status === 'finished' ? 'This battle is over.' : 'Two people are already playing this battle.'}</b><div class="row"><button class="primary" id="bt-new">Make a battle of your own</button></div>`;
+    $('bt-new').onclick = () => { location.href = '/puzzles?mode=battle'; };
+    setStatus('neutral', 'You can make a battle and send the link to a friend.');
+    return;
+  }
   if (v.status === 'finished') {
     const me = battleMe(), them = battleThem();
     const res = v.winner === 'draw' ? '🤝 It’s a draw!' : v.winner === v.you ? '🏆 You win!' : `${esc(them.name)} wins!`;
@@ -818,6 +825,7 @@ function battleSet(v) {
   if (!battle.rng) battle.rng = seeded(v.seed);
   if (v.you && v[v.you]) { battle.known = v[v.you].score + v[v.you].misses; battle.score = Math.max(battle.score, v[v.you].score); battle.misses = Math.max(battle.misses, v[v.you].misses); }
   battleSide(); battleTop();
+  if (!v.you) return;
   if (v.status === 'finished' && prev !== 'finished') { closePromotion(); if (P) P.done = true; busy = false; setStatus('neutral', 'Battle over!'); render(); }
   if (v.rematch && v.status === 'finished' && !battle.toldRematch) { battle.toldRematch = true; setStatus('good', `${esc((battleThem() || {}).name || 'Your friend')} wants a rematch! Press "Join the rematch".`); }
 }
@@ -829,6 +837,7 @@ async function battlePoll() {
   // A result that got lost on the way is sent again.
   if (B.view && B.view.you && B.view.status === 'playing' && B.score + B.misses > (B.known || 0) && !B.sending) battleSend(B.out || B.ended);
   const st = battle.view && battle.view.status;
+  if (st && st !== 'waiting' && !battle.view.you) return; // nothing more to hear about someone else's battle
   battle.poll = setTimeout(battlePoll, st === 'playing' || st === 'countdown' ? 2000 : st === 'finished' ? 6000 : 2500);
 }
 function battleClock() {
@@ -879,7 +888,7 @@ async function battleOpen(id) {
   battle.idx = battle.score + battle.misses; battle.out = battle.misses >= v.strikes;
   if (v.status === 'playing' && v.you) { battle.started = true; if (battle.out) { battleSide(); setStatus('neutral', 'You’re out of hearts. Waiting for the battle to end…'); } else battleNext(); }
   else if (v.status === 'waiting') setStatus('neutral', v.you === 'c' ? 'Waiting for your friend to join…' : 'Join the battle when you’re ready!');
-  else if (v.status === 'countdown') setStatus('neutral', 'Get ready…');
+  else if (v.status === 'countdown' && v.you) setStatus('neutral', 'Get ready…');
   battle.tick = setInterval(battleClock, 200);
   battlePoll();
 }

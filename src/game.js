@@ -53,12 +53,14 @@ function viewer(G) {
   void makeSquare;
 }
 
+// Réti is found with Reti, and the other way round (as in database.js).
+const plain = t => String(t || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\./g, ' ').trim();
 function list() {
   const f = $('filter'); if (!f) return;
   const rows = [...document.querySelectorAll('.list a')], heads = [...document.querySelectorAll('.list h3')];
   f.oninput = () => {
-    const q = f.value.trim().toLowerCase(), words = q.split(/\s+/);
-    for (const a of rows) { const t = (a.textContent + ' ' + (a.dataset.e || '')).toLowerCase(); a.hidden = !!q && !words.every(w => t.includes(w)); }
+    const q = plain(f.value), words = q.split(/\s+/);
+    for (const a of rows) { const t = plain(a.textContent + ' ' + (a.dataset.e || '')); a.hidden = !!q && !words.every(w => t.includes(w)); }
     for (const h of heads) { let n = h.nextElementSibling, any = false; while (n && n.tagName === 'A') { if (!n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !any; }
     $('shown').textContent = q ? rows.filter(a => !a.hidden).length + ' found' : '';
   };

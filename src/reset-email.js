@@ -81,7 +81,7 @@ export async function resetCleanup(env, t) {
 }
 
 // tools: what this shares with worker.js.
-export function resetEmails({ now, json, err, readJson, sha256, shortHash, hashPassword, randomBytes, confirmPassword, countTry, uncount, networkOf, startSession, ensureNotices, logError }) {
+export function resetEmails({ now, json, err, readJson, sha256, shortHash, hashPassword, randomBytes, confirmPassword, countTry, uncount, networkOf, startSession, adoptFriendGames, clearTries, ensureNotices, logError }) {
   // Slow on purpose, like a password's hash, so that someone with a copy of the database can't quickly try a list of addresses.
   const emailHash = async email => (await hashPassword(email, btoa('checkblitz-email'))).hash;
   const letters = bytes => btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
@@ -225,6 +225,8 @@ export function resetEmails({ now, json, err, readJson, sha256, shortHash, hashP
       env.DB.prepare('DELETE FROM reset_links WHERE user_id = ?1 AND (SELECT password_salt FROM users WHERE id = ?1) = ?2').bind(u.id, fresh.salt),
     ]);
     if (!done.meta.changes) return err(GONE, 410);
+    await clearTries(env, u);
+    await adoptFriendGames(env, request, u.id); // like any other way of logging in
     return json({ ok: true, user: u }, 200, { 'set-cookie': await startSession(env, u.id) });
   }
 

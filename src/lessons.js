@@ -117,7 +117,8 @@ function tryMove(move) {
     S.wrong++;
     S.busy = true;
     const keep = S.pos; S.pos = after; S.last = n; render(); sound.bad();
-    const msg = after.isStalemate() ? "That's stalemate — the opponent has no legal move but isn't in check, so it's a draw. Try again!"
+    const msg = after.isCheckmate() ? 'That’s checkmate too! But here you’re looking for another one, the one this lesson shows. Try again!'
+      : after.isStalemate() ? "That's stalemate — the opponent has no legal move but isn't in check, so it's a draw. Try again!"
       : e.mate && after.isCheck() ? "That's check, but not checkmate — the king can escape. Try again!"
       : 'Not quite — try again.';
     setStatus('bad', msg);

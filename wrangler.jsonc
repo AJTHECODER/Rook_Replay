@@ -18,6 +18,7 @@
   "assets": {
     "directory": "public",
     "binding": "ASSETS",
+    "not_found_handling": "404-page", // public/404.html, for the addresses below that skip the Worker
     // The Worker runs for pages and the API (it checks logins). Static files (pieces, engine, puzzle and
     // opening data, icons, landing pictures) are served straight from Cloudflare's cache: free, not counted
     // in the free plan's 100,000 Worker requests a day, and still served if that limit is ever reached.

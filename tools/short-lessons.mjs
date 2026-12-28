@@ -79,7 +79,7 @@ export default [
 
   { title: 'Pull the guard away', idea: 'A piece that has one important job can’t do anything else. Attack something it wants to take, and it leaves its post.',
     from: 'tIahP', fen: '4r3/4P3/p7/1p1K3k/1P6/P7/6p1/4R3 b - - 0 53', line: 'Rxe7 Rxe7 g1=Q', q: 'White’s rook has one job: watching g1.', hint: 'Take the pawn on e7. If the rook takes back, what happens on g1?',
-    why: 'Your rook takes the pawn on e7. If White’s rook takes back, it no longer watches g1, and your pawn becomes a queen. If it stays, you are a rook ahead.', soft: 'you miss the big chance', arrows: ['e8e7', 'g2g1'] },
+    why: 'Your rook takes the pawn on e7. If White’s rook takes back, it no longer watches g1, and your pawn becomes a queen. If it doesn’t, White’s strong pawn is still gone.', soft: 'you miss the big chance', arrows: ['e8e7', 'g2g1'] },
   { title: 'Win a piece with a small pawn', idea: 'When a piece is pinned to its king, it can’t run away. So attack it with something cheap, best of all a pawn.',
     fen: '4k3/pp3ppp/3p4/4n3/8/8/PP3PPP/4R1K1 w - - 0 1', line: 'f4', q: 'The knight on e5 can’t move. How do you win it?', hint: 'Don’t take it with the rook. Attack it with a pawn.',
     why: 'Your rook on e1 pins the knight to the king on e8, so it has to stay. The pawn on f4 attacks it now, and you take it next move. If you take with the rook at once, Black’s pawn takes your rook.', soft: 'the knight gets time to escape', arrows: ['f4e5', 'e1e8'] },
