@@ -1,5 +1,5 @@
 // Fix my game: after a loss, playing on from the move that lost it.
-import { test, expect, newAccount, asGuest, tap, pieceOn } from './helpers.mjs';
+import { test, expect, newAccount, asGuest, tap, pieceOn, PASSWORD } from './helpers.mjs';
 import { loadSrc } from './load-src.mjs';
 import { phrases } from '../tools/languages.mjs';
 
@@ -91,6 +91,13 @@ test('the review of a lost game offers it, and the fixed game changes nothing', 
   await page.waitForTimeout(1500); // time for a game to be saved, if it were
   expect(await games()).toHaveLength(1);
   expect(await rating()).toEqual(before);
+  // Unless the player wants to keep it. It still counts for nothing.
+  const day = async () => { const p = await (await page.request.get('/api/progress?tz=0')).json(); return [p.streak, p.goals]; }, was = await day();
+  await page.locator('#fix-note').getByRole('button', { name: 'Save this game' }).click();
+  await expect(page.locator('#fix-note').getByRole('link', { name: 'See your games' })).toBeVisible();
+  expect((await games()).map(g => g.result).sort()).toEqual(['loss', 'win']);
+  expect(await rating()).toEqual(before);
+  expect(await day()).toEqual(was);
   await page.locator('#other-go').click();
   await expect.poll(() => app(page, () => window.__chessApp && window.__chessApp.state.moves[0])).toBe('d2d4');
 });
@@ -138,4 +145,28 @@ test('a lost game against a friend goes on against a bot, also in Chess960 and a
   await expect(page.locator('#pos-label')).toContainText('Unrated (fixing a lost game)');
   await play(page, ['b8c6']);
   await expect.poll(async () => (await board(page)).moves, { message: 'the bot answers' }).toBeGreaterThan(1);
+});
+
+test('a visitor’s fixed game can be saved after logging in', async ({ page, friend }) => {
+  test.slow();
+  const name = await newAccount(friend);
+  await asGuest(page);
+  await page.goto('/board');
+  await lose(page);
+  await page.locator('#fix-btn').click();
+  await expect(page.locator('#fix-note')).toContainText('Your move here was 3. Qxe5+', { timeout: 40_000 });
+  await play(page, ['f1c4', 'g8f6', 'h5f7']);
+  await expect(page.locator('#fix-note')).toContainText('You fixed it!');
+  await expect(page.locator('#fix-save')).toBeHidden();
+  await page.goto('/login?login=1&next=/board');
+  await page.locator('#l-user').fill(name);
+  await page.locator('#l-pass').fill(PASSWORD);
+  await page.locator('#f-login button[type=submit]').click();
+  await page.locator('#fix-save').click();
+  await expect(page.locator('#fix-note')).toContainText('See your games');
+  const { games } = await (await page.request.get('/api/games')).json();
+  expect(games.map(g => [g.result, g.ply_count])).toEqual([['win', 3]]);
+  await page.reload();
+  await expect(page.locator('#fix-note')).toContainText('See your games');
+  await expect(page.locator('#nv-mine')).toContainText('Is it yours?'); // the game that was lost first
 });

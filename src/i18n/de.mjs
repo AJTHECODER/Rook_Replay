@@ -539,6 +539,7 @@ export default {
   'You were still in this game when it ended. Play on and win this time.': 'Als die Partie endete, war noch alles drin. Spiel weiter und gewinne diesmal.',
   'There was no single big mistake. This was your best chance: win it this time.': 'Es gab keinen einzelnen großen Fehler. Das hier war deine beste Chance: Gewinne diesmal.',
   'You fixed it!': 'Partie gerettet!',
+  'Save this game': 'Diese Partie speichern',
   'This time you won.': 'Diesmal hast du gewonnen.',
   'Not this time.': 'Diesmal nicht.',
   'A draw this time. That is already better than a loss.': 'Diesmal ein Remis. Das ist schon besser als eine Niederlage.',
