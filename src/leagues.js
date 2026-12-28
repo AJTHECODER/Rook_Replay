@@ -47,7 +47,7 @@ const POINTS_SQL = `
   SELECT user_id, SUM(p) AS games, 0 AS puzzles, 0 AS daily FROM (
     SELECT user_id, p, ROW_NUMBER() OVER (PARTITION BY user_id, day ORDER BY p DESC) AS n FROM (
       SELECT user_id, ${dayOf('created_at')} AS day, CASE result WHEN 'win' THEN ${P.win} WHEN 'draw' THEN ${P.draw} ELSE ${P.loss} END AS p
-      FROM games WHERE created_at >= ?1 AND created_at < ?2 AND ply_count >= ${P.minMoves * 2}))
+      FROM games WHERE created_at >= ?1 AND created_at < ?2 AND ply_count >= ${P.minMoves * 2} AND COALESCE(extra, '') NOT LIKE '%"visitor":true%'))
   WHERE n <= ${P.gamesADay} GROUP BY user_id
   UNION ALL
   SELECT user_id, 0, SUM(p), 0 FROM (

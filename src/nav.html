@@ -15,7 +15,7 @@
 #cb-nav .nv-grp.open > .nv-dd { display:block; }
 #cb-notice.trial { flex-wrap:wrap; } #cb-notice.trial > div { flex:1 1 280px; }
 body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next to "You've used today's puzzles" (src/plan.js) */
-#nv-out { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:0 14px; padding:2px 14px; background:var(--panel2); color:var(--text); font:600 14px/1.5 var(--body); } #nv-out a, #nv-out button { display:inline-flex; align-items:center; min-height:40px; padding:0 4px; border:0; background:none; font:inherit; color:var(--accent); } #nv-out button { color:var(--muted); }
+#nv-out, #nv-mine { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:0 14px; padding:2px 14px; background:var(--panel2); color:var(--text); font:600 14px/1.5 var(--body); } #nv-out a, #nv-out button, #nv-mine a, #nv-mine button { display:inline-flex; align-items:center; min-height:40px; padding:0 4px; border:0; background:none; font:inherit; color:var(--accent); } #nv-out button, #nv-mine button + button { color:var(--muted); }
 #cb-nav .nv-dd a, #cb-nav .nv-dd button { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; padding:8px 10px; }
 #cb-nav .nv-dd a:hover, #cb-nav .nv-dd button:hover { background:var(--panel2); }
 #cb-nav .nv-dd .ic { width:22px; text-align:center; flex:none; }

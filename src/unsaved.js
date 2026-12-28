@@ -1,23 +1,40 @@
 // Finished games against the bots, kept in the browser until the server has them: a game is put here before it is sent
 // and goes only when the answer has come. So a lost connection, or the next game, loses nothing. Each has its own key
 // (save-key.js), so the server keeps a game once however often it is sent.
+// A game of a visitor waits here too, without a name (who: ''). It goes by itself to an account made within a day after it.
+// Anyone else is asked first (visitor-games.js), because more than one person may use this browser. The server keeps
+// it, but not for the rating and the like (visitorGame in worker.js).
 import { oneTab, post, withAge } from './waiting.js';
 
 const KEY = 'cb-unsaved-games';
-const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } };
+const DAY = 86400000, KEEP_VISITOR = 30 * DAY, VISITOR_GAMES = 20;
+const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]').filter(g => g.who || !(Date.now() - g.t > KEEP_VISITOR)); } catch (e) { return []; } };
 const write = list => { try { if (list.length) localStorage.setItem(KEY, JSON.stringify(list.slice(-200))); else localStorage.removeItem(KEY); } catch (e) {} };
 const owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } }; // whose browser this is (src/pwa-head.html)
 
 // g: { key, data: what /api/games gets, ladder: true for a win that counts for the bot ladder, win: its id once it is saved }.
 export function keepGame(g) {
   const list = read(), old = list.find(x => x.key === g.key);
-  write([...list.filter(x => x !== old), { who: owner(), t: Date.now(), ...old, ...g }]);
+  const now = [...list.filter(x => x !== old), { who: owner(), t: Date.now(), ...old, ...g }], visitors = now.filter(x => !x.who);
+  write(now.filter(x => x.who || visitors.indexOf(x) >= visitors.length - VISITOR_GAMES));
 }
 // What /api/games gets, with how long ago the game ended.
-export const gameBody = (key, data) => withAge(JSON.parse(data), (read().find(x => x.key === key) || {}).t);
-export const unsavedCount = id => read().filter(g => !g.who || g.who === String(id)).length;
+export function gameBody(key, data) {
+  const g = read().find(x => x.key === key) || {};
+  return withAge({ ...JSON.parse(data), ...(!g.who || g.visitor ? { visitor: true } : {}) }, g.t);
+}
+export const unsavedCount = id => read().filter(g => g.who === String(id)).length;
 export const dropGame = key => write(read().filter(x => x.key !== key));
 export const sending = new Set(); // the keys of games this page is sending now
+
+// The visitor's games in this browser that this player has not been asked about, or has not answered for.
+const newHere = (g, me) => me.joined >= g.t && me.joined - g.t < DAY;
+export const ofVisitor = key => read().some(g => g.key === key && !g.who);
+export const visitorGames = me => (owner() && owner() !== String(me.id) ? [] : read().filter(g => !g.who && !g.win && !newHere(g, me) && !sending.has(g.key) && !(g.not || []).includes(me.id)));
+// The answer: theirs, or not. Someone else's game stays for that person.
+export function answerVisitorGames(keys, me, yes) {
+  write(read().map(g => (g.who || !keys.includes(g.key) ? g : yes ? { ...g, who: String(me.id), visitor: true } : { ...g, not: [...(g.not || []), me.id] })));
+}
 
 // Tells the server about a saved ladder win. Returns its answer; throws when there is none, and the win stays here.
 export async function countLadderWin(key, id) {
@@ -45,7 +62,7 @@ async function send(me) {
   if (owner() && owner() !== String(id)) return done; // someone else has logged in since
   for (const g of read()) {
     if ((g.who && g.who !== String(id)) || sending.has(g.key)) continue;
-    if (!g.who && g.t && me.joined < g.t && !g.win) { dropGame(g.key); continue; } // played by a visitor: only an account made after it gets it
+    if (!g.who && !g.win && !newHere(g, me)) continue; // played by a visitor: they are asked first
     try {
       if (!g.win) {
         const r = await post('/api/games', gameBody(g.key, g.data));

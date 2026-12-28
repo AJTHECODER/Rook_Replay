@@ -39,7 +39,8 @@ import { tooManyPieces } from './moves.js';
 import { newSaveKey, saveKeyFor } from './save-key.js';
 import { offeredBefore } from './brilliant-count.js';
 import { keepBoard, readBoard, watchTabs, otherGame, forgetOther, goOnWith, keepForLater } from './board-tabs.js';
-import { keepGame, dropGame, gameBody, sending, countLadderWin, sendUnsaved } from './unsaved.js';
+import { keepGame, dropGame, gameBody, sending, countLadderWin, sendUnsaved, ofVisitor } from './unsaved.js';
+import { askVisitorGames } from './visitor-games.js';
 import { turningPoint } from './fix-game.js';
 import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
 import { pgnLetters } from './pgn-letters.js';
@@ -2225,6 +2226,18 @@ function guestMode() {
   if (window.cbNoLogin) window.cbNoLogin();
 }
 const lastPlayer = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } }; // see src/pwa-head.html
+// The finished game on the board, as /api/games gets it.
+function gameToSave(o) {
+  const op = openingById(state.opening);
+  return {
+    key: state.saveKey, variant: state.variant, pos_id: state.variant === 'chess960' ? state.posId : null, start_fen: state.startFen,
+    moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
+    result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
+    time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op && playedIt() ? op.name : null, pgn: pgnText(),
+    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, resumedAt: state.resumedAt || undefined, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, find: state.find ? state.find.rec : undefined, bf: state.bf ? state.bf.level : undefined }),
+  };
+}
+let endedHere = null; // a game that ended on this page while it couldn't tell who is playing. Whoever turns out to be logged in played it.
 async function saveGameToServer() {
   const o = derived.outcome, won = o.winner === state.player, no = gameNo, end = endNo, here = () => gameNo === no && endNo === end;
   // The same for the same game: when it is open in two tabs, both save it, and the server keeps it once.
@@ -2244,22 +2257,16 @@ async function saveGameToServer() {
     $('save-again').onclick = () => { $('flash').hidden = true; if (here() && derived.outcome) saveGameToServer(); };
   };
   // Read now: by the time we know who is playing, another game may be on the board.
-  const op = openingById(state.opening), gameNow = () => ({
-    key: state.saveKey, variant: state.variant, pos_id: state.variant === 'chess960' ? state.posId : null, start_fen: state.startFen,
-    moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
-    result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
-    time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op && playedIt() ? op.name : null, pgn: pgnText(),
-    extra: JSON.stringify({ bot: currentBot() ? state.bot : undefined, coachName: state.bot === 'coach' && myCoach ? myCoach.name : undefined, rated: ratedGame(), vrated: variantRatedGame(), odds: state.odds || 'none', takebacks: state.takebacks || 0, resumedAt: state.resumedAt || undefined, hints: state.hintsUsed || 0, coach: !!state.coached, evalShown: !!state.evalUsed, ladder: Number.isInteger(state.ladder) ? state.ladder : undefined, story: STORY[state.story] ? state.story : undefined, legend: legendOn() || undefined, find: state.find ? state.find.rec : undefined, bf: state.bf ? state.bf.level : undefined }),
-  });
+  const gameNow = () => gameToSave(o);
   let body = gameNow();
   sending.add(key);
   if (me || meUnknown) keepGame({ key, ladder, data: JSON.stringify(body) });
+  if (meUnknown) endedHere = key;
   if (meUnknown) {
     const again = state.saveFailed;
     await setupUserBar(); // this also saves a game that could not be saved before
     if (meUnknown) { failed('Check your internet connection.'); return; }
     if (me && again) return;
-    if (!me && !lastPlayer()) dropGame(key);
     if (here() && derived.outcome) body = gameNow(); // now with the player's name
   }
   // Their login ran out (after 30 days): the browser still knows whose it is, so the game waits for them. Logging out clears that.
@@ -2268,7 +2275,7 @@ async function saveGameToServer() {
     if (state.find) { sending.delete(key); return; }
     failed(`You are logged out: <a href="/login?login=1&next=${encodeURIComponent(location.pathname + location.search)}">log in</a> and it will be saved.`); return;
   }
-  if (!me) { sending.delete(key); countUse('guest-game'); if (state.find) return; if (state.school) render(); flash('Nice game! <a href="/login?signup=1&next=/board">Make a free account</a> to save your next games and get a rating.', true, 10000); $('flash').classList.add('up'); return; }
+  if (!me) { keepGame({ key, ladder, data: JSON.stringify(body) }); sending.delete(key); countUse('guest-game'); if (state.find) return; if (state.school) render(); flash('Nice game! <a href="/login?signup=1&next=/board">Make a free account</a> or <a href="/login?login=1&next=/board">log in</a> to save it.', true, 10000); $('flash').classList.add('up'); return; }
   try {
     keepGame({ key, data: JSON.stringify(body), who: String(me.id) });
     const data = JSON.stringify(gameBody(key, JSON.stringify(body)));
@@ -2301,14 +2308,30 @@ async function saveGameToServer() {
 
 // Games that couldn't be saved before, from this page or an earlier one.
 async function sendKept() {
+  await findUnsaved();
   const done = await sendUnsaved(me);
-  if (!done.length) return;
+  if (!playing()) askVisitorGames(me, saved => { if (saved.length) keptSaved(saved, false); });
+  if (done.length) keptSaved(done, true);
+}
+// A finished game on the board that says nothing about being saved: the answer was lost, or it was played before logging in and
+// the browser didn't keep it for that yet (until 28 December 2026). The server knows. Looked up once.
+async function findUnsaved() {
+  if (human() || state.fix || !derived.outcome || !state.saved || state.savedId !== null || state.saveFailed || state.endedAs || !state.saveKey || !state.moves.length || sending.has(state.saveKey) || ofVisitor(state.saveKey)) return;
+  const key = state.saveKey, data = JSON.stringify(gameToSave(derived.outcome));
+  try {
+    const r = await fetch('/api/games?key=' + key, { credentials: 'same-origin' }); if (!r.ok) return;
+    const { id } = await r.json();
+    if (!id) keepGame({ key, data, who: '' });
+    if (state.saveKey === key) { state.savedId = id || 0; save(); render(); }
+  } catch (e) {} // no internet: next time
+}
+function keptSaved(done, say) {
   const mine = done.find(g => g.key === state.saveKey);
   if (mine && derived.outcome) {
     state.savedId = mine.id; state.saveFailed = false; save();
     if (ladderCleanWin() && !mine.refused) ladderClimbed(state.ladder);
   }
-  flash(done.length === 1 ? 'Your unsaved game is saved now.' : 'Your unsaved games are saved now.');
+  if (say) flash(done.length === 1 ? 'Your unsaved game is saved now.' : 'Your unsaved games are saved now.');
   loadMyRating(); loadProgress(); render();
 }
 
@@ -4077,7 +4100,7 @@ async function askWhoPlays() {
   // The menu bar at the top (src/nav.html) shows the account menu; the rating and streak chips are filled in here.
   if (window.cbNavReady) window.cbNavReady(me);
   loadMyRating(); loadProgress(); loadNews();
-  if (state.saveFailed && !human() && derived.outcome) saveGameToServer(); // a finished game that could not be saved last time
+  if (state.saveFailed && !human() && derived.outcome && (!ofVisitor(state.saveKey) || endedHere === state.saveKey)) saveGameToServer(); // a finished game that could not be saved last time
   sendKept();
   scheduleBackgroundReview(20000);
   render();
