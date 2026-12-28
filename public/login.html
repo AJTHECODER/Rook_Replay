@@ -399,7 +399,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=13b0a5a1d0"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=b4a9f21e77"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=3ff216e719"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=3dba4cf6c6"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/hi.js?v=35392c25fc"},"ta":{"name":"தமிழ்","words":"/data/lang/ta.js?v=8e69bec095"},"de":{"name":"Deutsch","words":"/data/lang/de.js?v=9cc25b7d82"},"it":{"name":"Italiano","words":"/data/lang/it.js?v=9a8bd7da9a"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -789,9 +789,9 @@ if (next) {
   let known = true; try { known = !!localStorage.getItem('cb-owner') || Object.keys(localStorage).some(k => k.startsWith('cb-kept-')); } catch (e) {}
   if (!known && !params.get('login')) tab('signup');
 }
-// Came from a friend's invite link, and new accounts get a week of Pro.
+// Came from a friend's invite link, and new accounts start with Pro.
 { const ref = params.get('ref'), box = document.getElementById('s-perks');
-  if (box) box.innerHTML = (ref && /^[A-Za-z0-9_-]{3,20}$/.test(ref) ? `🤝 <b>${ref}</b> invited you to CheckBlitz!<br>` : '') + '⭐ New accounts get <b>7 days of Pro free</b>.'; }
+  if (box) box.innerHTML = (ref && /^[A-Za-z0-9_-]{3,20}$/.test(ref) ? `🤝 <b>${ref}</b> invited you to CheckBlitz!<br>` : '') + '⭐ New accounts start with <b>Pro for free</b>.'; }
 
 // Gives back what went wrong, in English: the message on the page may be translated already.
 async function post(url, body, form) {

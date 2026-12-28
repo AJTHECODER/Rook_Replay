@@ -643,7 +643,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     document.getElementById('ub-name').textContent = me.username;
     var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
     document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
-    document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
+    document.getElementById('ub-pro-d').textContent = me.free ? 'Free for everyone for now' : me.pro ? 'Your plan' : 'No daily limits';
     document.getElementById('ub-admin').hidden = me.role !== 'admin';
     // Friend requests are only mentioned here, inside the menu: no pop-ups and nothing on the bar.
     if (me.friendRequests) friendsLine = me.friendRequests === 1 ? '1 friend request' : me.friendRequests + ' friend requests';
@@ -706,7 +706,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
   // A short message for this player, such as "the problem you wrote about is fixed". It is shown once: it counts as
   // seen when they close it, or after 10 seconds on screen.
   function showNotice(n) {
-    var trial = /^trial-/.test(n.kind); // the free week of Pro (src/trial-notices.js)
+    var trial = /^(trial-|pro-free$)/.test(n.kind); // about Pro (src/trial-notices.js, src/free-pro.js)
     if (window.cbAtBoard) return; // not on top of a game, a puzzle or a lesson (the list is in src/music.js): it comes on another page
     var rc = document.getElementById('rc-banner'); if (rc) rc.remove(); // one bar at a time; that one comes back on the next page
     var el = document.createElement('div'); el.id = 'cb-notice'; el.className = trial ? 'trial' : ''; el.setAttribute('role', 'status');
@@ -719,7 +719,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     var x = document.createElement('button'); x.type = 'button'; x.textContent = 'OK'; x.setAttribute('aria-label', 'Close this message');
     x.setAttribute('style', 'flex:none;font:inherit;background:none;color:inherit;border:1px solid var(--good-line);border-radius:8px;padding:5px 14px;cursor:pointer');
     el.appendChild(tx);
-    var links = { letter: [['Read it', '/report']], 'trial-start': [['Play a game', '/board'], ['Solve puzzles', '/puzzles']], 'trial-over': [['See what Pro gives', '/pro']] }[n.kind] || [];
+    var links = { letter: [['Read it', '/report']], 'trial-start': [['Play a game', '/board'], ['Solve puzzles', '/puzzles']], 'trial-over': [['See what Pro gives', '/pro']], 'pro-free': [['See what Pro gives', '/pro']] }[n.kind] || [];
     links.forEach(function (l) {
       if (l[1] === path) return;
       var go = document.createElement('a'); go.href = l[1]; go.textContent = l[0]; go.onclick = function () { seen(); };
@@ -732,7 +732,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
       if (told) return; told = true;
       fetch('/api/notices/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', keepalive: true, body: JSON.stringify({ id: n.id }) }).catch(function () {});
     }
-    if ((n.kind === 'letter' && path === '/report') || (n.kind === 'trial-over' && path === '/pro')) { seen(); el.remove(); return; } // they are reading it
+    if ((n.kind === 'letter' && path === '/report') || ((n.kind === 'trial-over' || n.kind === 'pro-free') && path === '/pro')) { seen(); el.remove(); return; } // they are reading it
     x.onclick = function () { seen(); el.remove(); };
     setTimeout(function () { if (document.visibilityState === 'visible' && el.offsetHeight) seen(); }, 10000);
   }
@@ -897,7 +897,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     <svg id="pf-graph" hidden></svg>
   </section>
   <section class="card" id="invite" hidden><h2>🤝 Invite friends</h2>
-    <p style="margin:0 0 8px">Send this link to friends. They get 7 days of Pro free. When <b>5 friends</b> have joined and finished a game, <b>you get 7 days of Pro too</b>. After <b>another 10 friends</b> (15 in all), you get <b>7 more days</b>. Each reward comes once.</p>
+    <p style="margin:0 0 8px">Send this link to friends. New accounts start with Pro for free. When <b>5 friends</b> have joined and finished a game, <b>you get 7 days of Pro</b>. After <b>another 10 friends</b> (15 in all), you get <b>7 more days</b>. Each reward comes once.<span id="inv-free" hidden> Pro is free for everyone for now, so the days you earn are saved for later.</span></p>
     <div class="inv-row"><input id="inv-link" readonly aria-label="Your invite link"><button id="inv-copy" class="btn">Copy</button><button id="inv-share" class="btn" hidden>Share</button></div>
     <div style="margin-top:10px" id="inv-prog"><div class="inv-dots" id="inv-dots" aria-hidden="true"></div><span id="inv-count"></span></div>
     <div class="muted small" style="margin-top:8px">You also earn badges when friends join: <b>Recruiter</b> (1), <b>Club builder</b> (3) and <b>Chess ambassador</b> (10).</div>
@@ -1028,6 +1028,7 @@ async function showInvite() {
     const j = await r.json();
     $('invite').hidden = false;
     $('inv-link').value = j.link;
+    $('inv-free').hidden = !j.free;
     const last = j.rewards.filter(w => w.at).pop(), next = j.rewards.find(w => !w.at), waiting = j.count - j.played;
     // Each reward counts its own friends: 5 for the first, then another 10 for the second.
     const before = next ? j.rewards[j.rewards.indexOf(next) - 1]?.friends || 0 : 0, need = next ? next.friends - before : 0;
@@ -1040,7 +1041,7 @@ async function showInvite() {
       : (last ? `⭐ You got ${last.days} days of Pro on ${day(last.at)}. For ${next.days} more days: ` : '') + `${n} of ${last ? 'another ' : ''}${need} friends.`
         + (waiting > 0 ? ` ${waiting} more joined but ${waiting === 1 ? 'hasn’t' : 'haven’t'} finished a game yet.` : '');
     $('inv-copy').onclick = () => { $('inv-link').select(); navigator.clipboard.writeText(j.link).then(() => { $('inv-copy').textContent = 'Copied!'; setTimeout(() => $('inv-copy').textContent = 'Copy', 1500); }); };
-    if (navigator.share) { $('inv-share').hidden = false; $('inv-share').onclick = () => navigator.share({ title: 'CheckBlitz', text: 'Play chess with me on CheckBlitz! New accounts get 7 days of Pro free.', url: j.link }).catch(() => {}); }
+    if (navigator.share) { $('inv-share').hidden = false; $('inv-share').onclick = () => navigator.share({ title: 'CheckBlitz', text: 'Play chess with me on CheckBlitz! New accounts start with Pro for free.', url: j.link }).catch(() => {}); }
     if (location.hash === '#invite') $('invite').scrollIntoView({ behavior: 'smooth' });
   } catch (e) {}
 }

@@ -412,7 +412,7 @@ let mkLocked = false; // Free plan: your mistakes as puzzles is a Pro feature
 let mkFailed = false; // the server gave no answer
 let mkMore = false; // today's cards are done, and there are others for a player who wants them
 async function mistakeNext() {
-  if (guest) { showLimit(proLockHtml('Seeing your mistakes again as puzzles', 'New accounts get Pro free for 7 days, and every account saves the mistakes from your games.', true), true); return; }
+  if (guest) { showLimit(proLockHtml('Seeing your mistakes again as puzzles', 'New accounts start with Pro for free, and every account saves the mistakes from your games.', true), true); return; }
   const n = ++asked;
   if (!mkQueue.length) await loadMistakes(mkMore);
   if (n !== asked) return;

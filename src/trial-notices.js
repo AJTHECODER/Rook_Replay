@@ -35,12 +35,13 @@ export function wordsOf(kind, did = {}, limits = {}) {
 // Puts the message that fits now among the player's notices, if they haven't had it. The tables must exist.
 export async function trialNotice(env, userId, t, zone, limits) {
   const w = await env.DB.prepare(`SELECT t.started_at, t.ends_at, p.pro_until,
-      (SELECT group_concat(kind || CASE WHEN seen_at IS NULL THEN '' ELSE ' seen' END) FROM notices WHERE user_id = ?1 AND kind LIKE 'trial-%') AS had
+      (SELECT group_concat(kind || CASE WHEN seen_at IS NULL THEN '' ELSE ' seen' END) FROM notices WHERE user_id = ?1 AND (kind LIKE 'trial-%' OR kind = 'pro-free')) AS had
     FROM pro_trials t JOIN pro_plans p ON p.user_id = t.user_id WHERE t.user_id = ?1`).bind(userId).first();
   if (!w) return;
-  const kind = fitting(w, t, zone), had = w.had ? w.had.split(',') : [];
+  const kind = fitting(w, t, zone), all = w.had ? w.had.split(',') : [], had = all.filter(k => k.startsWith('trial-'));
   if (had.some(k => !k.endsWith(' seen') && k !== kind)) await env.DB.prepare("UPDATE notices SET seen_at = ?1 WHERE user_id = ?2 AND kind LIKE 'trial-%' AND kind != ?3 AND seen_at IS NULL").bind(t, userId, kind || '').run();
   if (!kind || had.some(k => k.startsWith(kind))) return;
+  if (kind === 'trial-start' && all.length > had.length) return; // not new: they joined while Pro was free for everyone (src/free-pro.js)
   if (kind === 'trial-today' && had.includes('trial-tomorrow seen')) return; // they know
   const did = kind === 'trial-over' ? await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM reviewed_games WHERE user_id = ?1 AND reviewed_at >= ?2 AND reviewed_at < ?3) AS reviews,
       (SELECT COUNT(DISTINCT puzzle_id) FROM puzzle_attempts WHERE user_id = ?1 AND ok = 1 AND created_at >= ?2 AND created_at < ?3) AS puzzles`).bind(userId, w.started_at, w.ends_at).first() : {};

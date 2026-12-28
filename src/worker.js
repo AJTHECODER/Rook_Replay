@@ -2,6 +2,7 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { REPORT_THEMES } from './tactic-names.js';
 import { LOOK_AT } from './lost-games.js';
 import { trialNotice } from './trial-notices.js';
+import { freeNotice, proClock } from './free-pro.js';
 import { parseFen, makeFen } from 'chessops/fen';
 import { parseUci, makeUci } from 'chessops/util';
 import { parseSan, makeSan } from 'chessops/san';
@@ -1418,7 +1419,7 @@ async function gamePage(env, request, id) {
       <a class="main" href="/board?dbgame=${g.id}">🔍 Review with Stockfish</a>
       <a href="/gif?game=${g.id}">🎞 Make a video or GIF</a>
       <a href="/board">♟️ Play a bot</a>
-    </div><p class="muted small" style="margin:8px 0 0">Reviewing needs a free account (new accounts get 7 days of Pro).</p></div>
+    </div><p class="muted small" style="margin:8px 0 0">Reviewing needs a free account (new accounts start with Pro for free).</p></div>
     <div class="card"><h2>Moves</h2><div class="moves" id="moves">${mv || '<span class="muted">No moves recorded.</span>'}</div></div>
     <div class="card"><h2>About this game</h2><div class="facts">
       <b>White</b><span>${htmlEsc(W)}${g.white_elo ? ' (' + g.white_elo + ')' : ''}</span>
@@ -1720,8 +1721,9 @@ async function leaderboardsApi(env, user) {
       GROUP BY u.id ORDER BY ply, MIN(g.created_at) LIMIT 3`).bind(w.target, w.start, w.end).all();
     challenge = { elo: ch.elo, players: ch.others, top: mark(results.map(r => ({ username: r.username, moves: Math.ceil(r.ply / 2) }))) };
   }
+  if (proFree(env)) pros.results = [rated, puz.results, streaks, rush3.results, rush5.results, survival.results, challenge ? challenge.top : []].flat().map(r => ({ username: r.username })); // everyone on this page
   return json({
-    pro: pros.results.map(r => r.username),
+    pro: [...new Set(pros.results.map(r => r.username))],
     games: mark(rated), puzzles: mark(puz.results), streaks: mark(streaks.slice(0, 10)),
     rush3: mark(rush3.results), rush5: mark(rush5.results), survival: mark(survival.results), challenge,
   }, 200, { 'cache-control': 'no-store' });
@@ -1821,7 +1823,10 @@ const DU_PAGE = new RegExp(`^/duel(?:/(${DUEL_ID}))?$`), DU_API = new RegExp(`^/
 const FREE_LIMITS = { review: 5, puzzle: 15, rush: 5, survival: 5, weak: 1, gif: 3 }; // gif: GIFs and videos together
 const FREE_REPERTOIRE_LINES = 3; // per colour
 const dayKey = (t = Date.now()) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10);
-let planTables = false;
+// Pro free for everyone, for now (src/free-pro.js). Never while people can pay for it.
+const proFree = env => env.PRO_FREE === 'on' && !paymentsOn(env);
+let planTables = false, clockStopped = null;
+const proNow = () => clockStopped || now(); // for Pro days: they are not used up while Pro is free for everyone. After ensurePlanTables.
 async function ensurePlanTables(env) {
   if (planTables) return;
   await env.DB.batch([
@@ -1832,6 +1837,7 @@ async function ensurePlanTables(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS pro_orders (order_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, plan TEXT NOT NULL, amount INTEGER NOT NULL, days INTEGER NOT NULL, status TEXT NOT NULL, payment_id TEXT UNIQUE, created_at INTEGER NOT NULL, paid_at INTEGER)'),
     // One row for each Razorpay payment that gave Pro or was refunded. until_at: when the player's Pro ended right after this payment.
     env.DB.prepare('CREATE TABLE IF NOT EXISTS pro_payments (payment_id TEXT PRIMARY KEY, order_id TEXT, until_at INTEGER, refunded_at INTEGER)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS pro_free (id INTEGER PRIMARY KEY, since INTEGER NOT NULL)'),
     // Who invited whom (from a friend's invite link).
     env.DB.prepare('CREATE TABLE IF NOT EXISTS referrals (user_id INTEGER PRIMARY KEY, referrer_id INTEGER NOT NULL, created_at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_referrals_by ON referrals(referrer_id)'),
@@ -1840,6 +1846,8 @@ async function ensurePlanTables(env) {
     // The same for the second reward (paid at 10 friends when it was new, hence the name; those players keep it).
     env.DB.prepare('CREATE TABLE IF NOT EXISTS ambassador_rewards (user_id INTEGER PRIMARY KEY, days INTEGER NOT NULL, claim TEXT NOT NULL, created_at INTEGER NOT NULL)'),
   ]);
+  await ensureNotices(env);
+  clockStopped = await proClock(env, proFree(env), now());
   planTables = true;
 }
 // Every new account: a note of the friend who invited them (from /invite/<name>). (The Pro trial is startTrial.)
@@ -1886,8 +1894,8 @@ async function giveInviteReward(env, userId, w) {
     // Admins always have Pro, so there is nothing to give them.
     env.DB.prepare(`INSERT OR IGNORE INTO ${w.table} (user_id, claim, days, created_at) SELECT id, ?2, ?3, ?4 FROM users WHERE id = ?1 AND role != 'admin' AND disabled = 0`).bind(userId, claim, w.days, t),
     // Added after any Pro or trial time they still have, so no day is lost.
-    env.DB.prepare(`INSERT INTO pro_plans (user_id, pro_until, updated_at) SELECT ?1, ?3 + ?4, ?3 ${mine}
-      ON CONFLICT (user_id) DO UPDATE SET pro_until = MAX(pro_until, ?3) + ?4, updated_at = ?3`).bind(userId, claim, t, ms),
+    env.DB.prepare(`INSERT INTO pro_plans (user_id, pro_until, updated_at) SELECT ?1, ?3 + ?4, ?5 ${mine}
+      ON CONFLICT (user_id) DO UPDATE SET pro_until = MAX(pro_until, ?3) + ?4, updated_at = ?5`).bind(userId, claim, proNow(), ms, t),
     env.DB.prepare(`INSERT INTO notices (user_id, kind, title, body, created_at) SELECT ?1, 'invite', ?3, ?4, ?5 ${mine}`)
       .bind(userId, claim, w.title, `${w.friends} friends you invited are playing on CheckBlitz. Thank you!`, t),
   ]);
@@ -1904,12 +1912,13 @@ async function invitesInfo(env, user) {
   await rewardInviter(env, user.id); // also covers friends who joined before the reward existed
   const [count, r] = await Promise.all([friendsInvited(env, user.id),
     env.DB.prepare(`SELECT (${FRIENDS_PLAYED_SQL}) AS played, ${INVITE_REWARDS.map((w, i) => `(SELECT created_at FROM ${w.table} WHERE user_id = ?1) AS at${i}`).join(', ')}`).bind(user.id).first()]);
-  return json({ link: 'https://checkblitz.com/invite/' + encodeURIComponent(user.username), count, played: r.played, rewards: INVITE_REWARDS.map((w, i) => ({ friends: w.friends, days: w.days, at: r['at' + i] })), admin: user.role === 'admin' });
+  return json({ link: 'https://checkblitz.com/invite/' + encodeURIComponent(user.username), count, played: r.played, rewards: INVITE_REWARDS.map((w, i) => ({ friends: w.friends, days: w.days, at: r['at' + i] })), admin: user.role === 'admin', free: proFree(env) });
 }
 async function planOf(env, user) {
   if (!user) return { pro: false, pro_until: null };
   if (user.role === 'admin') return { pro: true, pro_until: null };
   await ensurePlanTables(env);
+  if (proFree(env)) return { pro: true, pro_until: null, trial: false, trial_until: null, free: true };
   const r = await env.DB.prepare('SELECT p.pro_until, t.ends_at AS trial_end FROM pro_plans p LEFT JOIN pro_trials t ON t.user_id = p.user_id WHERE p.user_id = ?').bind(user.id).first();
   const until = r ? r.pro_until : null, pro = !!(until && until > now());
   // A trial: Pro that comes only from the free week (not extended by a code or a payment).
@@ -1921,7 +1930,7 @@ const TRIAL_DAYS = 7;
 async function startTrial(env, userId) {
   try {
     await ensurePlanTables(env);
-    const t = now(), ends = t + TRIAL_DAYS * 86400000;
+    const t = proNow(), ends = t + TRIAL_DAYS * 86400000;
     const res = await env.DB.prepare('INSERT OR IGNORE INTO pro_trials (user_id, started_at, ends_at) VALUES (?, ?, ?)').bind(userId, t, ends).run();
     if (res.meta.changes) await env.DB.prepare('INSERT INTO pro_plans (user_id, pro_until, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET pro_until = MAX(pro_until, excluded.pro_until), updated_at = excluded.updated_at').bind(userId, ends, t).run();
   } catch (e) { /* the account still works without the trial */ }
@@ -1951,6 +1960,10 @@ async function planInfo(env, user) {
   const plan = await planOf(env, user);
   await ensurePlanTables(env);
   const { results } = await env.DB.prepare('SELECT kind, COUNT(*) AS n FROM usage WHERE user_id = ? AND day = ? GROUP BY kind').bind(user.id, dayKey()).all();
+  if (plan.free) { // Pro days of their own that wait until Pro isn't free for everyone any more (the free week isn't mentioned)
+    const own = await env.DB.prepare('SELECT p.pro_until, t.ends_at FROM pro_plans p LEFT JOIN pro_trials t ON t.user_id = p.user_id WHERE p.user_id = ?').bind(user.id).first();
+    plan.saved = own && own.pro_until > Math.max(proNow(), own.ends_at || 0) ? Math.ceil((own.pro_until - proNow()) / DAY) : 0;
+  }
   const used = Object.fromEntries(Object.keys(FREE_LIMITS).map(k => [k, 0]));
   for (const r of results) used[r.kind] = r.n;
   return json({ ...plan, who: user.id, limits: FREE_LIMITS, repertoireLines: FREE_REPERTOIRE_LINES, used, payments: paymentsOn(env) ? { month: PRO_PLANS.month.amount, year: PRO_PLANS.year.amount } : null });
@@ -2072,6 +2085,11 @@ async function mailWords(env, res) {
   if (!res.ok) return res;
   return new Response((await res.text()).replace(/<!--mail:no-->([^]*?)<!--mail:yes-->([^]*?)<!--\/mail-->/g, resetMode(env) === 'on' ? '$2' : '$1'), res);
 }
+// And for the time when Pro is free for everyone: <!--free:no-->…<!--free:yes-->…<!--/free-->
+async function freeWords(env, res) {
+  if (!res.ok) return res;
+  return new Response((await res.text()).replace(/<!--free:no-->([^]*?)<!--free:yes-->([^]*?)<!--\/free-->/g, proFree(env) ? '$2' : '$1'), res);
+}
 // Who sells Pro, in the Terms: <!--seller:no-->…<!--seller:yes-->…<!--/seller-->. The names and the address are typed in Cloudflare
 // (Worker secrets with these four names), never here: this code is public. Until all four are there, the Terms leave that part out.
 const SELLER = ['SELLER_NAME', 'SELLER_ADDRESS', 'GRIEVANCE_NAME', 'GRIEVANCE_EMAIL'];
@@ -2089,13 +2107,13 @@ async function redeemPro(request, env, user) {
   const c = await env.DB.prepare('SELECT days, used_by FROM pro_codes WHERE code = ?').bind(code).first();
   if (!c) return err('That code doesn’t exist.');
   if (c.used_by) return err(c.used_by === user.id ? 'You already used this code.' : 'That code has already been used.');
-  const cur = await planOf(env, user);
-  const from = Math.max(now(), cur.pro_until || 0), until = from + c.days * 86400000;
+  const cur = await env.DB.prepare('SELECT pro_until FROM pro_plans WHERE user_id = ?').bind(user.id).first();
+  const from = Math.max(proNow(), cur ? cur.pro_until : 0), until = from + c.days * 86400000;
   const res = await env.DB.prepare('UPDATE pro_codes SET used_by = ?, used_at = ? WHERE code = ? AND used_by IS NULL').bind(user.id, now(), code).run();
   if (!res.meta.changes) return err('That code has already been used.');
   await env.DB.prepare('INSERT INTO pro_plans (user_id, pro_until, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET pro_until = excluded.pro_until, updated_at = excluded.updated_at')
     .bind(user.id, until, now()).run();
-  return json({ ok: true, pro: true, pro_until: until, days: c.days });
+  return json({ ok: true, pro: true, pro_until: until, days: c.days, saved: proFree(env) });
 }
 async function adminProCodes(env) {
   await ensurePlanTables(env);
@@ -2108,7 +2126,7 @@ async function adminPayments(request, env) {
   const q = (new URL(request.url).searchParams.get('q') || '').trim().slice(0, 60);
   if (!q) return err('Type a username or a payment ID.');
   const ensure = env => Promise.all([ensurePlanTables(env), ensureFeatureTables(env), ensureTraps(env), ensureMates(env), ensureOpeningStudy(env)]);
-  return json(await findPayments(env, { ensure, playerByName, limits: FREE_LIMITS, lessonOpenFor, trapById, trapOpen, mateById, mateOpen, studyOfPart, studyOpen }, q));
+  return json({ free: proFree(env), ...await findPayments(env, { ensure, playerByName, limits: FREE_LIMITS, lessonOpenFor, trapById, trapOpen, mateById, mateOpen, studyOfPart, studyOpen }, q) });
 }
 async function adminMakeProCodes(request, env, user) {
   await ensurePlanTables(env);
@@ -5564,7 +5582,7 @@ async function ensureNotices(env) {
 async function nextNotice(env, user, zone) {
   await ensureNotices(env);
   if (user.role !== 'admin') { // admins always have Pro
-    try { await ensurePlanTables(env); await ensureReviewed(env); await trialNotice(env, user.id, now(), zone || 'Asia/Kolkata', FREE_LIMITS); }
+    try { await ensurePlanTables(env); await ensureReviewed(env); proFree(env) ? await freeNotice(env, user.id, now()) : await trialNotice(env, user.id, now(), zone || 'Asia/Kolkata', FREE_LIMITS); }
     catch (e) { await logError(env, 'server', 'trial notice', e && e.message, e && e.stack); }
   }
   return env.DB.prepare('SELECT id, kind, title, body FROM notices WHERE user_id = ? AND seen_at IS NULL ORDER BY id LIMIT 1').bind(user.id).first();
@@ -5860,7 +5878,7 @@ async function handle(request, env, ctx) {
     if (clean === '/tour') return publicPage(await page(env, request, '/tour'), url.origin);
     if (clean === '/credits') return publicPage(await page(env, request, '/credits'), url.origin);
     if (clean === '/contact') return contactPage(await publicPage(await page(env, request, clean), url.origin), env);
-    if (clean === '/terms' || clean === '/refunds' || clean === '/privacy') return mailWords(env, await sellerWords(env, await payWords(env, await publicPage(await page(env, request, clean), url.origin))));
+    if (clean === '/terms' || clean === '/refunds' || clean === '/privacy') return mailWords(env, await sellerWords(env, await payWords(env, await freeWords(env, await publicPage(await page(env, request, clean), url.origin)))));
     if (clean === '/game-of-the-week') return publicPage(await page(env, request, '/gotw'), url.origin);
     // Logged-out visitors: the home page shows the landing page, unless they chose a side or "Play now" (/guest), which
     // lets them play the bots and use puzzles, lessons, endgames, the analysis board and the trainers without an
@@ -5925,7 +5943,7 @@ async function handle(request, env, ctx) {
     if (clean === '/pro') {
       // When payments are switched on, the Pro page loads Razorpay's checkout from razorpay.com, which the
       // cross-origin isolation headers would block; the Pro page doesn't use the engine, so it goes without them.
-      const r = await payWords(env, await page(env, request, '/pro'));
+      const r = await payWords(env, await freeWords(env, await page(env, request, '/pro')));
       r.headers.delete('x-page-version'); // filled in here
       if (paymentsOn(env)) for (const h of ['Cross-Origin-Opener-Policy', 'Cross-Origin-Embedder-Policy']) r.headers.delete(h);
       return r;

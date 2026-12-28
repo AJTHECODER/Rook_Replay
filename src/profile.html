@@ -94,7 +94,7 @@ a.tile, a.mv-cell { color:inherit; text-decoration:none; } a.tile:hover, a.mv-ce
     <svg id="pf-graph" hidden></svg>
   </section>
   <section class="card" id="invite" hidden><h2>🤝 Invite friends</h2>
-    <p style="margin:0 0 8px">Send this link to friends. They get 7 days of Pro free. When <b>5 friends</b> have joined and finished a game, <b>you get 7 days of Pro too</b>. After <b>another 10 friends</b> (15 in all), you get <b>7 more days</b>. Each reward comes once.</p>
+    <p style="margin:0 0 8px">Send this link to friends. New accounts start with Pro for free. When <b>5 friends</b> have joined and finished a game, <b>you get 7 days of Pro</b>. After <b>another 10 friends</b> (15 in all), you get <b>7 more days</b>. Each reward comes once.<span id="inv-free" hidden> Pro is free for everyone for now, so the days you earn are saved for later.</span></p>
     <div class="inv-row"><input id="inv-link" readonly aria-label="Your invite link"><button id="inv-copy" class="btn">Copy</button><button id="inv-share" class="btn" hidden>Share</button></div>
     <div style="margin-top:10px" id="inv-prog"><div class="inv-dots" id="inv-dots" aria-hidden="true"></div><span id="inv-count"></span></div>
     <div class="muted small" style="margin-top:8px">You also earn badges when friends join: <b>Recruiter</b> (1), <b>Club builder</b> (3) and <b>Chess ambassador</b> (10).</div>
@@ -200,6 +200,7 @@ async function showInvite() {
     const j = await r.json();
     $('invite').hidden = false;
     $('inv-link').value = j.link;
+    $('inv-free').hidden = !j.free;
     const last = j.rewards.filter(w => w.at).pop(), next = j.rewards.find(w => !w.at), waiting = j.count - j.played;
     // Each reward counts its own friends: 5 for the first, then another 10 for the second.
     const before = next ? j.rewards[j.rewards.indexOf(next) - 1]?.friends || 0 : 0, need = next ? next.friends - before : 0;
@@ -212,7 +213,7 @@ async function showInvite() {
       : (last ? `⭐ You got ${last.days} days of Pro on ${day(last.at)}. For ${next.days} more days: ` : '') + `${n} of ${last ? 'another ' : ''}${need} friends.`
         + (waiting > 0 ? ` ${waiting} more joined but ${waiting === 1 ? 'hasn’t' : 'haven’t'} finished a game yet.` : '');
     $('inv-copy').onclick = () => { $('inv-link').select(); navigator.clipboard.writeText(j.link).then(() => { $('inv-copy').textContent = 'Copied!'; setTimeout(() => $('inv-copy').textContent = 'Copy', 1500); }); };
-    if (navigator.share) { $('inv-share').hidden = false; $('inv-share').onclick = () => navigator.share({ title: 'CheckBlitz', text: 'Play chess with me on CheckBlitz! New accounts get 7 days of Pro free.', url: j.link }).catch(() => {}); }
+    if (navigator.share) { $('inv-share').hidden = false; $('inv-share').onclick = () => navigator.share({ title: 'CheckBlitz', text: 'Play chess with me on CheckBlitz! New accounts start with Pro for free.', url: j.link }).catch(() => {}); }
     if (location.hash === '#invite') $('invite').scrollIntoView({ behavior: 'smooth' });
   } catch (e) {}
 }

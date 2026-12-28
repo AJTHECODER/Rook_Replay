@@ -240,9 +240,9 @@ if (next) {
   let known = true; try { known = !!localStorage.getItem('cb-owner') || Object.keys(localStorage).some(k => k.startsWith('cb-kept-')); } catch (e) {}
   if (!known && !params.get('login')) tab('signup');
 }
-// Came from a friend's invite link, and new accounts get a week of Pro.
+// Came from a friend's invite link, and new accounts start with Pro.
 { const ref = params.get('ref'), box = document.getElementById('s-perks');
-  if (box) box.innerHTML = (ref && /^[A-Za-z0-9_-]{3,20}$/.test(ref) ? `🤝 <b>${ref}</b> invited you to CheckBlitz!<br>` : '') + '⭐ New accounts get <b>7 days of Pro free</b>.'; }
+  if (box) box.innerHTML = (ref && /^[A-Za-z0-9_-]{3,20}$/.test(ref) ? `🤝 <b>${ref}</b> invited you to CheckBlitz!<br>` : '') + '⭐ New accounts start with <b>Pro for free</b>.'; }
 
 // Gives back what went wrong, in English: the message on the page may be translated already.
 async function post(url, body, form) {

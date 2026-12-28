@@ -72,7 +72,7 @@ function startLesson(lesson, i = 0) {
     S.busy = true; S.locked = true;
     const needsPro = !lessonOpenFor(L, 'free'); // a free account is not enough for it
     $('l-text').innerHTML = (tier === 'guest' && needsPro
-      ? proLockHtml('This lesson', 'New accounts get Pro free for 7 days. After that, a free account keeps the basics and the first tactics and checkmate patterns.', true)
+      ? proLockHtml('This lesson', 'New accounts start with Pro for free. Without Pro, a free account keeps the basics and the first tactics and checkmate patterns.', true)
       : tier === 'guest'
       ? `<div style="background:var(--good-bg);border:1px solid var(--good-line);border-radius:12px;padding:14px 16px;margin:6px 0">🔒 <b>Create a free account</b> to open this lesson and many more.<br><a href="/login?signup=1" style="display:inline-block;margin-top:10px;background:var(--go);color:var(--on-go);font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px">Sign up free</a></div>`
       : proLockHtml('This lesson', 'Free accounts get the basics and the first tactics and checkmate patterns. Pro opens every lesson.'));

@@ -633,7 +633,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     document.getElementById('ub-name').textContent = me.username;
     var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
     document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
-    document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
+    document.getElementById('ub-pro-d').textContent = me.free ? 'Free for everyone for now' : me.pro ? 'Your plan' : 'No daily limits';
     document.getElementById('ub-admin').hidden = me.role !== 'admin';
     // Friend requests are only mentioned here, inside the menu: no pop-ups and nothing on the bar.
     if (me.friendRequests) friendsLine = me.friendRequests === 1 ? '1 friend request' : me.friendRequests + ' friend requests';
@@ -696,7 +696,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
   // A short message for this player, such as "the problem you wrote about is fixed". It is shown once: it counts as
   // seen when they close it, or after 10 seconds on screen.
   function showNotice(n) {
-    var trial = /^trial-/.test(n.kind); // the free week of Pro (src/trial-notices.js)
+    var trial = /^(trial-|pro-free$)/.test(n.kind); // about Pro (src/trial-notices.js, src/free-pro.js)
     if (window.cbAtBoard) return; // not on top of a game, a puzzle or a lesson (the list is in src/music.js): it comes on another page
     var rc = document.getElementById('rc-banner'); if (rc) rc.remove(); // one bar at a time; that one comes back on the next page
     var el = document.createElement('div'); el.id = 'cb-notice'; el.className = trial ? 'trial' : ''; el.setAttribute('role', 'status');
@@ -709,7 +709,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     var x = document.createElement('button'); x.type = 'button'; x.textContent = 'OK'; x.setAttribute('aria-label', 'Close this message');
     x.setAttribute('style', 'flex:none;font:inherit;background:none;color:inherit;border:1px solid var(--good-line);border-radius:8px;padding:5px 14px;cursor:pointer');
     el.appendChild(tx);
-    var links = { letter: [['Read it', '/report']], 'trial-start': [['Play a game', '/board'], ['Solve puzzles', '/puzzles']], 'trial-over': [['See what Pro gives', '/pro']] }[n.kind] || [];
+    var links = { letter: [['Read it', '/report']], 'trial-start': [['Play a game', '/board'], ['Solve puzzles', '/puzzles']], 'trial-over': [['See what Pro gives', '/pro']], 'pro-free': [['See what Pro gives', '/pro']] }[n.kind] || [];
     links.forEach(function (l) {
       if (l[1] === path) return;
       var go = document.createElement('a'); go.href = l[1]; go.textContent = l[0]; go.onclick = function () { seen(); };
@@ -722,7 +722,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
       if (told) return; told = true;
       fetch('/api/notices/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', keepalive: true, body: JSON.stringify({ id: n.id }) }).catch(function () {});
     }
-    if ((n.kind === 'letter' && path === '/report') || (n.kind === 'trial-over' && path === '/pro')) { seen(); el.remove(); return; } // they are reading it
+    if ((n.kind === 'letter' && path === '/report') || ((n.kind === 'trial-over' || n.kind === 'pro-free') && path === '/pro')) { seen(); el.remove(); return; } // they are reading it
     x.onclick = function () { seen(); el.remove(); };
     setTimeout(function () { if (document.visibilityState === 'visible' && el.offsetHeight) seen(); }, 10000);
   }
@@ -1119,7 +1119,7 @@ $('f-pay').onsubmit = async e => {
   const d = await api('/api/admin/payments?q=' + encodeURIComponent(q)), out = $('pay-out');
   if (!d.found) { out.innerHTML = `<p style="margin:0">${d.byId ? 'This ID gave nobody Pro here. Look at it in Razorpay: it may have failed, or be a second payment for the same thing.' : 'No player has that name.'}</p>`; return; }
   const u = d.user, now = Date.now();
-  out.innerHTML = (u ? `<p style="margin:0 0 10px"><b>${esc(u.username)}</b> · ${u.role === 'admin' ? 'admin, always has Pro' : u.pro_until > now ? 'has Pro until ' + fmt(u.pro_until) : 'on Free now'} · last login ${fmt(u.last_login_at)}</p>` : '<p style="margin:0 0 10px">This player deleted their account. The payments stay on record.</p>')
+  out.innerHTML = (u ? `<p style="margin:0 0 10px"><b>${esc(u.username)}</b> · ${u.role === 'admin' ? 'admin, always has Pro' : d.free ? 'has Pro (free for everyone now)' : u.pro_until > now ? 'has Pro until ' + fmt(u.pro_until) : 'on Free now'} · last login ${fmt(u.last_login_at)}</p>` : '<p style="margin:0 0 10px">This player deleted their account. The payments stay on record.</p>')
     + (d.payments.map(payHtml).join('') || '<p class="muted" style="margin:0">No payments, and they never opened the payment window.</p>')
     + d.extra.map(x => `<div class="msg"><b>Second payment for the same order</b> <span class="tag off">Refunded</span><div><code>${esc(x.payment_id)}</code>, sent back ${when(x.refunded_at)}. It gave no extra days.</div></div>`).join('');
 };

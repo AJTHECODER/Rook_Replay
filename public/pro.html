@@ -13,6 +13,7 @@ body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 var(--b
 h1 { font-size:26px; margin:0 0 4px; } h1 .star { color:var(--gold); }
 .intro { color:var(--muted); margin:0 0 16px; }
 .card { background:var(--panel); border-radius:8px; padding:14px 16px; margin-bottom:14px; }
+.now { background:var(--good-bg); border:1px solid var(--good-line); color:var(--good-ink); font-size:16px; }
 h2 { font-size:17px;   color:var(--muted); margin:0 0 10px; }
 table { width:100%; border-collapse:collapse; font-size:14px; }
 th, td { padding:8px 6px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
@@ -610,7 +611,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     document.getElementById('ub-name').textContent = me.username;
     var pb = document.getElementById('ub-probadge'); if (pb) { pb.hidden = !me.pro; pb.textContent = me.trial ? '⭐ TRIAL' : '⭐ PRO'; pb.title = me.trial ? 'Free Pro trial' : 'CheckBlitz Pro'; }
     document.getElementById('ub-pro-t').textContent = me.pro ? 'CheckBlitz Pro' : 'Get Pro';
-    document.getElementById('ub-pro-d').textContent = me.pro ? 'Your plan' : 'No daily limits';
+    document.getElementById('ub-pro-d').textContent = me.free ? 'Free for everyone for now' : me.pro ? 'Your plan' : 'No daily limits';
     document.getElementById('ub-admin').hidden = me.role !== 'admin';
     // Friend requests are only mentioned here, inside the menu: no pop-ups and nothing on the bar.
     if (me.friendRequests) friendsLine = me.friendRequests === 1 ? '1 friend request' : me.friendRequests + ' friend requests';
@@ -673,7 +674,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
   // A short message for this player, such as "the problem you wrote about is fixed". It is shown once: it counts as
   // seen when they close it, or after 10 seconds on screen.
   function showNotice(n) {
-    var trial = /^trial-/.test(n.kind); // the free week of Pro (src/trial-notices.js)
+    var trial = /^(trial-|pro-free$)/.test(n.kind); // about Pro (src/trial-notices.js, src/free-pro.js)
     if (window.cbAtBoard) return; // not on top of a game, a puzzle or a lesson (the list is in src/music.js): it comes on another page
     var rc = document.getElementById('rc-banner'); if (rc) rc.remove(); // one bar at a time; that one comes back on the next page
     var el = document.createElement('div'); el.id = 'cb-notice'; el.className = trial ? 'trial' : ''; el.setAttribute('role', 'status');
@@ -686,7 +687,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     var x = document.createElement('button'); x.type = 'button'; x.textContent = 'OK'; x.setAttribute('aria-label', 'Close this message');
     x.setAttribute('style', 'flex:none;font:inherit;background:none;color:inherit;border:1px solid var(--good-line);border-radius:8px;padding:5px 14px;cursor:pointer');
     el.appendChild(tx);
-    var links = { letter: [['Read it', '/report']], 'trial-start': [['Play a game', '/board'], ['Solve puzzles', '/puzzles']], 'trial-over': [['See what Pro gives', '/pro']] }[n.kind] || [];
+    var links = { letter: [['Read it', '/report']], 'trial-start': [['Play a game', '/board'], ['Solve puzzles', '/puzzles']], 'trial-over': [['See what Pro gives', '/pro']], 'pro-free': [['See what Pro gives', '/pro']] }[n.kind] || [];
     links.forEach(function (l) {
       if (l[1] === path) return;
       var go = document.createElement('a'); go.href = l[1]; go.textContent = l[0]; go.onclick = function () { seen(); };
@@ -699,7 +700,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
       if (told) return; told = true;
       fetch('/api/notices/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', keepalive: true, body: JSON.stringify({ id: n.id }) }).catch(function () {});
     }
-    if ((n.kind === 'letter' && path === '/report') || (n.kind === 'trial-over' && path === '/pro')) { seen(); el.remove(); return; } // they are reading it
+    if ((n.kind === 'letter' && path === '/report') || ((n.kind === 'trial-over' || n.kind === 'pro-free') && path === '/pro')) { seen(); el.remove(); return; } // they are reading it
     x.onclick = function () { seen(); el.remove(); };
     setTimeout(function () { if (document.visibilityState === 'visible' && el.offsetHeight) seen(); }, 10000);
   }
@@ -843,7 +844,9 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
 
 <div class="wrap">
   <h1><span class="star">⭐</span> CheckBlitz Pro</h1>
-  <p class="intro">Playing the bots and your friends is free forever. Pro removes the daily limits and unlocks the extra training tools. Every new account gets <b>7 days of Pro free</b>.</p>
+  <p class="intro">Playing the bots and your friends is free forever. Pro removes the daily limits and unlocks the extra training tools. <!--free:no-->Every new account gets <b>7 days of Pro free</b>.<!--free:yes--><!--/free--></p>
+<!--free:no--><!--free:yes-->  <div class="card now"><b>⭐ Pro is free for everyone for now.</b> All you need is a free account: no daily limits, and everything in the Pro column is open. Later on, Pro will cost money. Nothing is charged unless you choose to buy it, and your games and ratings always stay.</div>
+<!--/free-->
 
   <div class="card" id="me-card" hidden>
     <h2>Your plan</h2>
@@ -852,9 +855,9 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
   </div>
 
   <div class="card" id="price-card"<!--pay:no--><!--pay:yes--> hidden<!--/pay-->>
-    <h2>What ⭐ Pro costs</h2>
+    <h2>What ⭐ Pro <!--free:no-->costs<!--free:yes-->will cost later<!--/free--></h2>
     <div class="prices"><div><b>₹99</b> for 1 month</div><div><b>₹799</b> for 1 year</div></div>
-    <p style="margin:10px 0 0"><!--pay:no--><b>Payments open soon.</b> You can’t buy Pro yet.<!--pay:yes--><a href="/login?signup=1&amp;next=/pro">Log in or make a free account</a> to buy it.<!--/pay--> You pay once, and it does not renew by itself.</p>
+    <p style="margin:10px 0 0"><!--pay:no--><!--free:no--><b>Payments open soon.</b> You can’t buy Pro yet.<!--free:yes--><b>You pay nothing now.</b> These are the prices we plan for later.<!--/free--><!--pay:yes--><a href="/login?signup=1&amp;next=/pro">Log in or make a free account</a> to buy it.<!--/pay--> You pay once, and it does not renew by itself.</p>
   </div>
 
   <div class="card">
@@ -886,7 +889,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
         <tr><td>⭐ Pro badge next to your name</td><td class="c no">—</td><td class="c no">—</td><td class="c pro yes">✓</td></tr>
       </tbody>
     </table>
-    <p class="muted small" style="margin:10px 0 0"><b>New accounts get ⭐ Pro free for their first 7 days.</b> Nothing is charged, and it simply goes back to Free afterwards.</p>
+    <p class="muted small" style="margin:10px 0 0"><!--free:no--><b>New accounts get ⭐ Pro free for their first 7 days.</b> Nothing is charged, and it simply goes back to Free afterwards.<!--free:yes--><b>For now, every free account gets the ⭐ Pro column.</b> The limits of the free account come back when Pro stops being free for everyone.<!--/free--></p>
     <p class="muted small" style="margin:6px 0 0"><a href="/terms">Terms</a> · <a href="/refunds">Refunds and cancellation</a> · <a href="/contact?topic=payment">Contact</a></p>
     <p class="muted small" style="margin:10px 0 0">Daily limits reset at midnight (India time). Opening the same game or puzzle again on the same day, or making the same GIF or video again, doesn’t use up another one.</p>
   </div>
@@ -914,7 +917,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     <h2>Have a Pro code?</h2>
     <form id="redeem"><input id="code" aria-label="Your Pro code" placeholder="PRO-XXXX-XXXX" autocomplete="off" spellcheck="false"><button>Activate</button></form>
     <div class="msg" id="msg"></div>
-    <p class="muted small" style="margin:10px 0 0" id="how"><span id="soon">Online payment is coming soon. For now, Pro is given with codes. </span>You get 7 days once 5 <a href="/profile#invite">friends you invited</a> have joined and finished a game, and 7 more after another 10 friends.</p>
+    <p class="muted small" style="margin:10px 0 0" id="how"><span id="soon"><!--free:no-->Online payment is coming soon. For now, Pro is given with codes. <!--free:yes-->Days from a code are saved, and start when Pro stops being free for everyone. <!--/free--></span>You get 7 days once 5 <a href="/profile#invite">friends you invited</a> have joined and finished a game, and 7 more after another 10 friends.</p>
   </div>
   <div class="card" id="guest-card" hidden>
     <p style="margin:0"><a href="/login?signup=1&amp;next=/pro"><b>Create a free account</b></a> to get more puzzles, game reviews and Pro.</p>
@@ -931,7 +934,7 @@ async function load() {
   const p = await r.json();
   $('me-card').hidden = false;
   $('me-status').innerHTML = p.pro
-    ? `<span class="badge">⭐ Pro${p.trial ? ' trial' : ''}</span><span>${!p.pro_until ? 'Active (admin)' : p.trial ? 'Your free 7-day trial runs until <b>' + fmt(p.pro_until) + '</b>. After that you go back to Free; nothing is charged.' : 'Active until <b>' + fmt(p.pro_until) + '</b>'}</span>`
+    ? `<span class="badge">⭐ Pro${p.trial ? ' trial' : ''}</span><span>${p.free ? 'Free for everyone for now.' + (p.saved ? ` You also have <b>${p.saved} day${p.saved === 1 ? '' : 's'}</b> of your own, saved for later.` : '') : !p.pro_until ? 'Active (admin)' : p.trial ? 'Your free 7-day trial runs until <b>' + fmt(p.pro_until) + '</b>. After that you go back to Free; nothing is charged.' : 'Active until <b>' + fmt(p.pro_until) + '</b>'}</span>`
     : `<span>You’re on the <b>Free</b> plan.</span>`;
   $('me-used').innerHTML = p.pro ? '' : Object.keys(p.limits).map(k =>
     `<div class="u"><div class="v">${Math.max(0, p.limits[k] - (p.used[k] || 0))} <span class="muted small">/ ${p.limits[k]}</span></div><div class="l">${NAMES[k]} left today</div></div>`).join('');
@@ -984,7 +987,7 @@ $('redeem').onsubmit = async e => {
   $('msg').className = 'msg'; $('msg').textContent = 'Checking…';
   const r = await fetch('/api/pro/redeem', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
   const j = await r.json().catch(() => ({}));
-  if (r.ok) { $('msg').className = 'msg ok'; $('msg').textContent = `⭐ Pro is on, until ${fmt(j.pro_until)}. Enjoy!`; $('code').value = ''; load(); }
+  if (r.ok) { $('msg').className = 'msg ok'; $('msg').textContent = j.saved ? `⭐ ${j.days} day${j.days === 1 ? '' : 's'} of Pro saved. They start when Pro stops being free for everyone.` : `⭐ Pro is on, until ${fmt(j.pro_until)}. Enjoy!`; $('code').value = ''; load(); }
   else { $('msg').className = 'msg bad'; $('msg').textContent = j.error || 'Could not use that code.'; }
 };
 load();

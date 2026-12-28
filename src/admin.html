@@ -316,7 +316,7 @@ $('f-pay').onsubmit = async e => {
   const d = await api('/api/admin/payments?q=' + encodeURIComponent(q)), out = $('pay-out');
   if (!d.found) { out.innerHTML = `<p style="margin:0">${d.byId ? 'This ID gave nobody Pro here. Look at it in Razorpay: it may have failed, or be a second payment for the same thing.' : 'No player has that name.'}</p>`; return; }
   const u = d.user, now = Date.now();
-  out.innerHTML = (u ? `<p style="margin:0 0 10px"><b>${esc(u.username)}</b> · ${u.role === 'admin' ? 'admin, always has Pro' : u.pro_until > now ? 'has Pro until ' + fmt(u.pro_until) : 'on Free now'} · last login ${fmt(u.last_login_at)}</p>` : '<p style="margin:0 0 10px">This player deleted their account. The payments stay on record.</p>')
+  out.innerHTML = (u ? `<p style="margin:0 0 10px"><b>${esc(u.username)}</b> · ${u.role === 'admin' ? 'admin, always has Pro' : d.free ? 'has Pro (free for everyone now)' : u.pro_until > now ? 'has Pro until ' + fmt(u.pro_until) : 'on Free now'} · last login ${fmt(u.last_login_at)}</p>` : '<p style="margin:0 0 10px">This player deleted their account. The payments stay on record.</p>')
     + (d.payments.map(payHtml).join('') || '<p class="muted" style="margin:0">No payments, and they never opened the payment window.</p>')
     + d.extra.map(x => `<div class="msg"><b>Second payment for the same order</b> <span class="tag off">Refunded</span><div><code>${esc(x.payment_id)}</code>, sent back ${when(x.refunded_at)}. It gave no extra days.</div></div>`).join('');
 };
