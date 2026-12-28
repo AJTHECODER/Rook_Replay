@@ -152,12 +152,13 @@ export function makeFilm(G, o, art, { endHold = 2200 } = {}) {
   const frameAt = time => { let lo = 0, hi = frames.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (frames[mid].start <= time) lo = mid; else hi = mid - 1; } return frames[lo]; };
 
   // Everything that never changes is drawn once; pieces are drawn once for each size.
+  // film.inMemory: for a video, whose every picture is read back. All drawing then stays out of the graphics chip.
   let still = null, stillFor = 0, sprites = new Map();
   const sprite = (color, role, size) => {
     const key = color + role + size; let c = sprites.get(key);
     if (!c) {
       c = document.createElement('canvas'); c.width = c.height = size;
-      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(art.images[color + role], 0, 0, size, size);
+      const x = c.getContext('2d', { willReadFrequently: !!film.inMemory }); x.imageSmoothingQuality = 'high'; x.drawImage(art.images[color + role], 0, 0, size, size);
       sprites.set(key, c);
     }
     return c;
@@ -166,7 +167,7 @@ export function makeFilm(G, o, art, { endHold = 2200 } = {}) {
   // Draws the moment `time` on a canvas of any size. area (in 1080-wide units) limits the drawing to that part.
   film.draw = (ctx, time, area = null) => {
     const k = ctx.canvas.width / S.w;
-    if (stillFor !== k) { still = drawStill(S, L, o, art, k); stillFor = k; sprites = new Map(); }
+    if (stillFor !== k) { still = drawStill(S, L, o, art, k, !!film.inMemory); stillFor = k; sprites = new Map(); }
     ctx.save();
     if (area) { ctx.beginPath(); ctx.rect(Math.floor(area.x * k), Math.floor(area.y * k), Math.ceil(area.w * k) + 1, Math.ceil(area.h * k) + 1); ctx.clip(); }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(still, 0, 0);
@@ -245,9 +246,9 @@ function logo(ctx, x, y, size) {
   ctx.fillStyle = '#24121a'; ctx.fill(new Path2D('M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z'));
   ctx.restore();
 }
-function drawStill(S, L, o, art, k) {
+function drawStill(S, L, o, art, k, inMemory) {
   const c = document.createElement('canvas'); c.width = Math.round(S.w * k); c.height = Math.round(S.h * k);
-  const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high';
+  const ctx = c.getContext('2d', { willReadFrequently: inMemory }); ctx.imageSmoothingQuality = 'high';
   const base = () => ctx.setTransform(k, 0, 0, k, 0, 0), B = S.sq * 8, tall = S.brand !== null;
   base(); ctx.fillStyle = L.back; ctx.fillRect(0, 0, S.w, S.h); floor(ctx, S, L.floor);
   // The board in its frame.
