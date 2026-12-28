@@ -6210,7 +6210,7 @@ async function lookAtNewGames(env, userId, tz) {
   const field2 = (k) => `CASE WHEN json_valid(extra) THEN json_extract(extra, '$.${k}') END`;
   const key = (d) => new Date(d * DAY5).toISOString().slice(0, 10);
   const [games2, puzzles] = await Promise.all([
-    env.DB.prepare(`SELECT id, variant, start_fen, moves, player_color, result, created_at, ${field2("legend")} AS legend, ${field2("story")} AS story, ${field2("ladder")} AS ladder, ${field2("find")} AS find, ${field2("visitor")} AS visitor
+    env.DB.prepare(`SELECT id, variant, start_fen, moves, player_color, result, created_at, ${field2("legend")} AS legend, ${field2("story")} AS story, ${field2("ladder")} AS ladder, ${field2("find")} AS find, ${field2("visitor")} AS visitor, ${field2("fix")} AS fix
       FROM games WHERE user_id = ? AND created_at >= ? AND id > ? ORDER BY id LIMIT ?`).bind(userId, from * DAY5 + tz * 6e4, seen, GAMES_AT_ONCE).all(),
     env.DB.prepare("SELECT day FROM daily_puzzle WHERE user_id = ? AND day >= ? AND day <= ?").bind(userId, key(from), key(today)).all().catch((e) => {
       if (/no such table/i.test(e && e.message)) return { results: [] };
@@ -6224,7 +6224,7 @@ async function lookAtNewGames(env, userId, tz) {
   for (const g of games2.results) {
     const day = Math.min(today, dayOf(g.created_at, tz));
     last.set(day, g.id);
-    if (!g.visitor) add(day, questsIn(g));
+    if (!g.visitor && !g.fix) add(day, questsIn(g));
   }
   for (const p of puzzles.results) add(Date.parse(p.day) / DAY5, /* @__PURE__ */ new Set(["daily"]));
   const save = [], fresh = [];
@@ -6661,7 +6661,7 @@ var POINTS_SQL = `
   SELECT user_id, SUM(p) AS games, 0 AS puzzles, 0 AS daily FROM (
     SELECT user_id, p, ROW_NUMBER() OVER (PARTITION BY user_id, day ORDER BY p DESC) AS n FROM (
       SELECT user_id, ${dayOf2("created_at")} AS day, CASE result WHEN 'win' THEN ${P.win} WHEN 'draw' THEN ${P.draw} ELSE ${P.loss} END AS p
-      FROM games WHERE created_at >= ?1 AND created_at < ?2 AND ply_count >= ${P.minMoves * 2} AND COALESCE(extra, '') NOT LIKE '%"visitor":true%'))
+      FROM games WHERE created_at >= ?1 AND created_at < ?2 AND ply_count >= ${P.minMoves * 2} AND COALESCE(extra, '') NOT LIKE '%"visitor":true%' AND COALESCE(extra, '') NOT LIKE '%"fix":true%'))
   WHERE n <= ${P.gamesADay} GROUP BY user_id
   UNION ALL
   SELECT user_id, 0, SUM(p), 0 FROM (
@@ -9015,7 +9015,7 @@ function realResult(b) {
   }
 }
 var normalStart = (b) => (b.variant === "standard" ? /^rnbqkbnr\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/RNBQKBNR w / : b.variant === "chess960" ? /^[nbrqk]{8}\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/[NBRQK]{8} w / : /./).test(b.start_fen);
-var NOT_VISITOR = `COALESCE(extra, '') NOT LIKE '%"visitor":true%'`;
+var COUNTED2 = `COALESCE(extra, '') NOT LIKE '%"visitor":true%' AND COALESCE(extra, '') NOT LIKE '%"fix":true%'`;
 var NOT_REAL = '"unproven":true';
 var GAMES_A_DAY = 500;
 var SAVE_AGAIN = 60 * 864e5;
@@ -9049,19 +9049,18 @@ async function saveGame(request, env, user) {
   } catch (e) {
   }
   const real = realResult(b);
-  if (b.visitor === true) {
-    let x = {};
-    try {
-      x = JSON.parse(extra || "{}") || {};
-    } catch (e) {
-    }
-    extra = JSON.stringify({ visitor: true, unproven: true, ...x });
+  let x = {};
+  try {
+    x = JSON.parse(extra || "{}") || {};
+  } catch (e) {
   }
+  const added = b.visitor === true || x.fix === true;
+  if (added) extra = JSON.stringify({ ...b.visitor === true ? { visitor: true } : {}, ...x, unproven: true });
   if (!real && b.preset) try {
     extra = JSON.stringify({ ...JSON.parse(extra || "{}"), unproven: true });
   } catch (e) {
   }
-  const main = b.variant === "standard" || b.variant === "chess960", counts2 = real && normalStart(b) && b.visitor !== true;
+  const main = b.variant === "standard" || b.variant === "chess960", counts2 = real && normalStart(b) && !added;
   if (extra) extra = String(extra).replace(/"(v?rated)":true/gi, (all, k) => counts2 && (k === "rated" ? main : k === "vrated" && !main) ? all : `"${k.toLowerCase()}":false`);
   const today = await env.DB.prepare("SELECT COUNT(*) AS n FROM games WHERE user_id = ? AND created_at > ?").bind(user.id, now() - DAY14).first();
   if (today.n >= GAMES_A_DAY && !(mark2 && await env.DB.prepare("SELECT 1 FROM games WHERE user_id = ? AND created_at > ? AND instr(extra, ?)").bind(user.id, now() - SAVE_AGAIN, mark2).first()))
@@ -9101,7 +9100,7 @@ async function saveGame(request, env, user) {
     if (last && last.id === id) rating = { before: last.r - last.d, after: last.r, games: r.games, provisional: r.provisional };
   }
   if (/"vrated":true/.test(extra || "")) {
-    const v = (await variantRatings(env, user.id)).find((x) => x.variant === b.variant);
+    const v = (await variantRatings(env, user.id)).find((x2) => x2.variant === b.variant);
     if (v && v.last && v.last.id === id) variantRating = !FREE_RATINGS.has(b.variant) && !(await planOf(env, user)).pro ? { variant: b.variant, locked: true } : { variant: b.variant, before: v.last.r - v.last.d, after: v.last.r, games: v.games, provisional: v.provisional };
   }
   return json({ ok: true, id, rating, variantRating });
@@ -9161,7 +9160,7 @@ async function progressData(env, user, url) {
   const dayOf3 = (t2) => Math.floor((Number(t2) - tz * 6e4) / DAY14);
   await env.DB.prepare(DAILY_TABLE).run();
   const [gm, pz, rated, dailies] = await Promise.all([
-    env.DB.prepare(`SELECT created_at, result, variant, preset, NOT (${NOT_VISITOR}) AS visitor FROM games WHERE user_id = ?`).bind(user.id).all(),
+    env.DB.prepare(`SELECT created_at, result, variant, preset, NOT (${COUNTED2}) AS added FROM games WHERE user_id = ?`).bind(user.id).all(),
     env.DB.prepare("SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?").bind(user.id).all(),
     env.DB.prepare(RATED_SQL + " AND user_id = ? ORDER BY created_at, id").bind(user.id).all(),
     env.DB.prepare("SELECT day FROM daily_puzzle WHERE user_id = ?").bind(user.id).all()
@@ -9173,7 +9172,7 @@ async function progressData(env, user, url) {
   };
   let games2 = 0, wins = 0, solved = 0;
   for (const g of gm.results) {
-    if (g.visitor) {
+    if (g.added) {
       games2++;
       if (g.result === "win") wins++;
       continue;
@@ -10511,7 +10510,7 @@ async function visitorAdopt(request, env, user) {
   return json({ ok: true });
 }
 async function findElo(env, user) {
-  const { results } = await env.DB.prepare(`SELECT id, result, termination, preset, created_at AS t, extra FROM games WHERE user_id = ? AND extra LIKE '%"find":{%' AND ${NOT_VISITOR} ORDER BY id DESC LIMIT ?`).bind(user.id, LAST_GAMES * 2).all();
+  const { results } = await env.DB.prepare(`SELECT id, result, termination, preset, created_at AS t, extra FROM games WHERE user_id = ? AND extra LIKE '%"find":{%' AND ${COUNTED2} ORDER BY id DESC LIMIT ?`).bind(user.id, LAST_GAMES * 2).all();
   const games2 = [];
   for (const { extra, termination, ...g } of results) {
     let find = null;
@@ -13054,7 +13053,7 @@ async function schoolData(env, user) {
     // A clean enough win: the bot itself at its own strength, from the normal start, without hints. Take-backs are fine.
     env.DB.prepare(`SELECT DISTINCT json_extract(extra, '$.bot') AS bot FROM games WHERE user_id = ? AND result = 'win' AND variant = 'standard' AND json_valid(extra)
       AND (${SCHOOL_BOTS.map((b) => `(json_extract(extra, '$.bot') = '${b}' AND preset = 'e${BOTS[b].elo}')`).join(" OR ")})
-      AND COALESCE(json_extract(extra, '$.hints'), 0) = 0 AND COALESCE(json_extract(extra, '$.odds'), 'none') = 'none'`).bind(user.id).all()
+      AND COALESCE(json_extract(extra, '$.hints'), 0) = 0 AND COALESCE(json_extract(extra, '$.odds'), 'none') = 'none' AND COALESCE(json_extract(extra, '$.fix'), 0) = 0`).bind(user.id).all()
   ]);
   return { pro, state: row ? JSON.parse(row.data) : null, lessons: done.results.map((r) => r.id).filter(placeOfLesson), bots: SCHOOL_BOTS.map((b) => wins.results.some((w) => w.bot === b)) };
 }

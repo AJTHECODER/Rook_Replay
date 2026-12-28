@@ -542,6 +542,7 @@ export default {
   'You were still in this game when it ended. Play on and win this time.': 'Quando la partita è finita eri ancora in gioco. Continua e stavolta vinci.',
   'There was no single big mistake. This was your best chance: win it this time.': 'Non c’è stato un solo grande errore. Questa era la tua occasione migliore: stavolta vinci.',
   'You fixed it!': 'Partita riparata!',
+  'Save this game': 'Salva questa partita',
   'This time you won.': 'Stavolta hai vinto.',
   'Not this time.': 'Non stavolta.',
   'A draw this time. That is already better than a loss.': 'Stavolta è patta. È già meglio di una sconfitta.',

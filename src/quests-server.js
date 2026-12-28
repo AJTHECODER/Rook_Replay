@@ -74,14 +74,14 @@ async function lookAtNewGames(env, userId, tz) {
   const field = k => `CASE WHEN json_valid(extra) THEN json_extract(extra, '$.${k}') END`;
   const key = d => new Date(d * DAY).toISOString().slice(0, 10);
   const [games, puzzles] = await Promise.all([
-    env.DB.prepare(`SELECT id, variant, start_fen, moves, player_color, result, created_at, ${field('legend')} AS legend, ${field('story')} AS story, ${field('ladder')} AS ladder, ${field('find')} AS find, ${field('visitor')} AS visitor
+    env.DB.prepare(`SELECT id, variant, start_fen, moves, player_color, result, created_at, ${field('legend')} AS legend, ${field('story')} AS story, ${field('ladder')} AS ladder, ${field('find')} AS find, ${field('visitor')} AS visitor, ${field('fix')} AS fix
       FROM games WHERE user_id = ? AND created_at >= ? AND id > ? ORDER BY id LIMIT ?`).bind(userId, from * DAY + tz * 60000, seen, GAMES_AT_ONCE).all(),
     env.DB.prepare('SELECT day FROM daily_puzzle WHERE user_id = ? AND day >= ? AND day <= ?').bind(userId, key(from), key(today)).all()
       .catch(e => { if (/no such table/i.test(e && e.message)) return { results: [] }; throw e; }),
   ]);
   const found = new Map(), last = new Map();
   const add = (day, did) => questsFor(day).forEach((q, i) => { if (did.has(q.id)) found.set(day, (found.get(day) || 0) | 1 << i); });
-  for (const g of games.results) { const day = Math.min(today, dayOf(g.created_at, tz)); last.set(day, g.id); if (!g.visitor) add(day, questsIn(g)); }
+  for (const g of games.results) { const day = Math.min(today, dayOf(g.created_at, tz)); last.set(day, g.id); if (!g.visitor && !g.fix) add(day, questsIn(g)); }
   for (const p of puzzles.results) add(Date.parse(p.day) / DAY, new Set(['daily']));
 
   const save = [], fresh = [];
