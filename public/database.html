@@ -425,6 +425,9 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 #cb-nav .nv-caret { font-size:10px; opacity:.7; }
 #cb-nav .nv-dd { display:none; position:absolute; top:calc(100% + 4px); left:0; min-width:260px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.25); }
 #cb-nav .nv-grp.open > .nv-dd { display:block; }
+#cb-notice.spark { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; justify-content:center; padding:10px 14px; background:var(--good-bg); border-bottom:1px solid var(--good-line); color:var(--good-ink); font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+#cb-notice.spark > div { flex:1 1 300px; min-width:0; max-width:640px; } #cb-notice.spark > div > :not(b) { font-size:13px; } #cb-notice.spark a { color:inherit; } #cb-notice.spark .bad { font-weight:700; }
+#cb-notice.spark > span { flex:0 1 auto; display:flex; flex-wrap:wrap; gap:8px; } #cb-notice.spark button { flex:1 1 150px; min-height:44px; font:inherit; font-weight:700; background:none; color:inherit; border:1px solid currentColor; border-radius:8px; padding:6px 14px; cursor:pointer; }
 #cb-notice.trial { flex-wrap:wrap; } #cb-notice.trial > div { flex:1 1 280px; }
 body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next to "You've used today's puzzles" (src/plan.js) */
 #nv-out, #nv-mine { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:0 14px; padding:2px 14px; background:var(--panel2); color:var(--text); font:600 14px/1.5 var(--body); } #nv-out a, #nv-out button, #nv-mine a, #nv-mine button { display:inline-flex; align-items:center; min-height:40px; padding:0 4px; border:0; background:none; font:inherit; color:var(--accent); } #nv-out button, #nv-mine button + button { color:var(--muted); }
@@ -719,6 +722,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
   // A short message for this player, such as "the problem you wrote about is fixed". It is shown once: it counts as
   // seen when they close it, or after 10 seconds on screen.
   function showNotice(n) {
+    if (n.kind === 'spark') { askSpark(); return; }
     var trial = /^(trial-|pro-free$)/.test(n.kind); // about Pro (src/trial-notices.js, src/free-pro.js)
     if (window.cbAtBoard) return; // not on top of a game, a puzzle or a lesson (the list is in src/music.js): it comes on another page
     var rc = document.getElementById('rc-banner'); if (rc) rc.remove(); // one bar at a time; that one comes back on the next page
@@ -748,6 +752,36 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     if ((n.kind === 'letter' && path === '/report') || ((n.kind === 'trial-over' || n.kind === 'pro-free') && path === '/pro')) { seen(); el.remove(); return; } // they are reading it
     x.onclick = function () { seen(); el.remove(); };
     setTimeout(function () { if (document.visibilityState === 'visible' && el.offsetHeight) seen(); }, 10000);
+  }
+  // "Help train Spark!" (src/spark.js). Yes and No thanks are the same size and one tap each. Someone who does neither sees it again after a
+  // week, three times at most; the choice is always in Settings.
+  function askSpark() {
+    if (window.cbAtBoard || path === '/settings') return;
+    var KEY = 'cb-spark-asked', was = {}; try { was = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+    if (was.n >= 3 || Date.now() - was.t < 7 * 86400000) return;
+    var rc = document.getElementById('rc-banner'); if (rc) rc.remove(); // one bar at a time
+    var el = document.createElement('div'); el.id = 'cb-notice'; el.className = 'spark'; el.setAttribute('role', 'status');
+    el.innerHTML = '<div><b>Help train Spark! ⚡ Can we use your games to make it smarter?</b>'
+      + '<div>Spark is our own chess engine. If you say yes, we save a copy of your next games against the bots, and Spark learns from them. You can stop in Settings.</div>'
+      + '<div><b>Only your chess games will be used. We will not use any of your details.</b></div>'
+      + '<a href="/privacy#spark">Read more</a></div>'
+      + '<span><button type="button">Yes</button><button type="button">No thanks</button></span>';
+    nav.insertAdjacentElement('afterend', el);
+    try { localStorage.setItem(KEY, JSON.stringify({ n: (was.n || 0) + 1, t: Date.now() })); } catch (e) {}
+    var buttons = el.querySelectorAll('button');
+    function answer(on) {
+      buttons[0].disabled = buttons[1].disabled = true;
+      api('/api/spark', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: on }) }).then(function () {
+        if (!on) { el.remove(); return; }
+        el.innerHTML = '<div><b>Thank you! Your next games against the bots will help Spark.</b></div><span><button type="button">OK</button></span>';
+        el.querySelector('button').onclick = function () { el.remove(); };
+      }, function () {
+        buttons[0].disabled = buttons[1].disabled = false;
+        if (!el.querySelector('.bad')) el.firstChild.insertAdjacentHTML('beforeend', '<div class="bad">That didn’t work. Please try again.</div>');
+      });
+    }
+    buttons[0].onclick = function () { answer(true); };
+    buttons[1].onclick = function () { answer(false); };
   }
   window.cbNavReady = function (me) { setup(me); };
   // Nobody is logged in. A login ends after 30 days: the player who was in here should know why their things are gone.

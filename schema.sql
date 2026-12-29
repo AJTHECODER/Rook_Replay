@@ -181,6 +181,10 @@ CREATE TABLE IF NOT EXISTS training (user_id INTEGER NOT NULL, day TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT, created_at INTEGER NOT NULL, seen_at INTEGER);
 CREATE INDEX IF NOT EXISTS idx_notices_user ON notices(user_id, seen_at);
 
+-- "Help train Spark!" (src/spark.js): each player's answer, and copies of games from those who said yes, without whose they are (also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS spark_choice (user_id INTEGER PRIMARY KEY, yes INTEGER NOT NULL, t INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS spark_games (id TEXT PRIMARY KEY, moves TEXT NOT NULL, result TEXT NOT NULL, player TEXT NOT NULL) WITHOUT ROWID;
+
 -- Season leagues: the result of each month that is over (also created automatically by the Worker). Points for the
 -- month being played are added up from games, puzzle_attempts and daily_puzzle; see src/leagues.js.
 CREATE TABLE IF NOT EXISTS league_seasons (season TEXT PRIMARY KEY, players INTEGER NOT NULL, closed_at INTEGER NOT NULL);

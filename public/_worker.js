@@ -1575,6 +1575,52 @@ async function freeNotice(env, userId, t) {
   await env.DB.prepare("INSERT INTO notices (user_id, kind, title, body, created_at) SELECT ?1, 'pro-free', ?2, ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM notices WHERE user_id = ?1 AND kind = 'pro-free')").bind(userId, FREE_NOTICE[0], FREE_NOTICE[1], t).run();
 }
 
+// ../src/spark.js
+var AFTER_GAMES = 3;
+var FILE_GAMES = 2e4;
+var sparkAsks = (env) => env.SPARK_ASK === "on";
+var ready = false;
+async function ensureSpark(env) {
+  if (ready) return;
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS spark_choice (user_id INTEGER PRIMARY KEY, yes INTEGER NOT NULL, t INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS spark_games (id TEXT PRIMARY KEY, moves TEXT NOT NULL, result TEXT NOT NULL, player TEXT NOT NULL) WITHOUT ROWID")
+  ]);
+  ready = true;
+}
+async function sparkChoice(env, userId) {
+  await ensureSpark(env);
+  const r = await env.DB.prepare("SELECT yes FROM spark_choice WHERE user_id = ?").bind(userId).first();
+  return { on: r ? !!r.yes : null, asks: sparkAsks(env) };
+}
+async function setSparkChoice(env, userId, on, t) {
+  await ensureSpark(env);
+  const keep = env.DB.prepare("INSERT INTO spark_choice (user_id, yes, t) VALUES (?1, ?2, ?3) ON CONFLICT(user_id) DO UPDATE SET yes = excluded.yes, t = excluded.t WHERE yes != excluded.yes").bind(userId, on ? 1 : 0, t);
+  await env.DB.batch(on ? [keep] : [keep, withoutSpark(env, userId)]);
+}
+var withoutSpark = (env, userId) => env.DB.prepare("DELETE FROM spark_games WHERE moves IN (SELECT moves FROM games WHERE user_id = ?)").bind(userId);
+async function sparkQuestion(env, userId) {
+  if (!sparkAsks(env)) return null;
+  await ensureSpark(env);
+  const r = await env.DB.prepare(`SELECT EXISTS (SELECT 1 FROM spark_choice WHERE user_id = ?1) AS answered, (SELECT COUNT(*) FROM (SELECT 1 FROM games WHERE user_id = ?1 LIMIT ${AFTER_GAMES})) AS games`).bind(userId).first();
+  return r.answered || r.games < AFTER_GAMES ? null : { kind: "spark" };
+}
+async function sparkGame(env, userId, g, began) {
+  if (!sparkAsks(env) || began === null) return;
+  await ensureSpark(env);
+  const result = g.result === "draw" ? "1/2-1/2" : g.result === "win" === (g.player_color === "white") ? "1-0" : "0-1";
+  await env.DB.prepare("INSERT INTO spark_games (id, moves, result, player) SELECT lower(hex(randomblob(16))), ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM spark_choice WHERE user_id = ?4 AND yes = 1 AND t <= ?5)").bind(g.moves.join(" "), result, g.player_color, userId, began).run();
+}
+async function sparkCount(env) {
+  await ensureSpark(env);
+  return env.DB.prepare("SELECT (SELECT COUNT(*) FROM spark_games) AS games, (SELECT COUNT(*) FROM spark_choice WHERE yes = 1) AS players").first();
+}
+async function sparkFile(env) {
+  await ensureSpark(env);
+  const { results } = await env.DB.prepare(`SELECT moves, result, player FROM spark_games ORDER BY random() LIMIT ${FILE_GAMES}`).all();
+  return results.map((g) => JSON.stringify(g) + "\n").join("");
+}
+
 // node_modules/chessops/dist/san.js
 var makeSanWithoutSuffix = (pos, move2) => {
   let san = "";
@@ -6152,11 +6198,11 @@ var DAY5 = 864e5;
 var LOOK_BACK = 6;
 var GAMES_AT_ONCE = 12;
 var MIDDLE = /* @__PURE__ */ new Set([27, 28, 35, 36]);
-var ready = false;
+var ready2 = false;
 async function ensureQuests(env) {
-  if (ready) return;
+  if (ready2) return;
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS quest_days (user_id INTEGER NOT NULL, day INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, sticker INTEGER, t INTEGER NOT NULL, PRIMARY KEY (user_id, day))").run();
-  ready = true;
+  ready2 = true;
 }
 function questsIn(g) {
   const did = /* @__PURE__ */ new Set(), me = g.player_color, won = g.result === "win";
@@ -6641,9 +6687,9 @@ function season(key) {
   };
 }
 var seasonAt = (t) => season(new Date(t + IST).toISOString().slice(0, 7));
-var ready2 = false;
+var ready3 = false;
 async function ensureLeagueTables(env) {
-  if (ready2) return;
+  if (ready3) return;
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS league_seasons (season TEXT PRIMARY KEY, players INTEGER NOT NULL, closed_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS league_results (season TEXT NOT NULL, user_id INTEGER NOT NULL, league INTEGER NOT NULL, points INTEGER NOT NULL, place INTEGER, reached INTEGER NOT NULL, PRIMARY KEY (season, user_id))"),
@@ -6653,7 +6699,7 @@ async function ensureLeagueTables(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_games_created ON games(created_at)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_puzzle_attempts_created ON puzzle_attempts(created_at)")
   ]);
-  ready2 = true;
+  ready3 = true;
 }
 var dayOf2 = (col) => `(${col} + ${IST}) / ${DAY7}`;
 var P = POINTS;
@@ -6830,16 +6876,16 @@ var A_DAY2 = 20;
 var IN_ALL = 100;
 var DAY8 = 864e5;
 var PUZZLE_ID = "[A-Za-z0-9_-]{12}";
-var ready3 = false;
+var ready4 = false;
 async function ensurePlayerPuzzles(env) {
-  if (ready3) return;
+  if (ready4) return;
   await env.DB.batch([
     // moves: the answer, the solver's move first. goal: mate, material, stalemate or win. hidden: taken off by an admin.
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS player_puzzles (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT NOT NULL, fen TEXT NOT NULL, moves TEXT NOT NULL, goal TEXT NOT NULL,
       created_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, solves INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0)`),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_player_puzzles_user ON player_puzzles(user_id, created_at)")
   ]);
-  ready3 = true;
+  ready4 = true;
 }
 var task = (p) => taskText(p.fen.split(" ")[1] === "b" ? "black" : "white", p.goal, Math.ceil(p.moves.split(" ").length / 2));
 function playerPuzzles({ json: json2, err: err2, readJson: readJson2, cleanLine: cleanLine2, roomTextProblem: roomTextProblem2, newToken: newToken2, htmlEsc: htmlEsc2, fillTemplate: fillTemplate2, page: page2, blockPlayer: blockPlayer2, blockedApart: blockedApart2, ensureSocialTables: ensureSocialTables2, REPORT_REASONS: REPORT_REASONS2, REPORTS_A_DAY: REPORTS_A_DAY2 }) {
@@ -6942,9 +6988,9 @@ var A_DAY3 = 30;
 var PLAYERS_MAX = 30;
 var DUEL_ID = "[A-Za-z0-9_-]{12}";
 var BANDS = { easy: [600, 900], medium: [1200, 1500], hard: [1800, 2200] };
-var ready4 = false;
+var ready5 = false;
 async function ensureDuels(env) {
-  if (ready4) return;
+  if (ready5) return;
   await env.DB.batch([
     // puzzles: [[fen, moves], ...] in the Lichess format, the other side's move first.
     env.DB.prepare("CREATE TABLE IF NOT EXISTS puzzle_duels (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, level TEXT NOT NULL, puzzles TEXT NOT NULL, created_at INTEGER NOT NULL)"),
@@ -6955,7 +7001,7 @@ async function ensureDuels(env) {
       misses INTEGER NOT NULL DEFAULT 0, opened_at INTEGER, joined_at INTEGER NOT NULL, done_at INTEGER, ver INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (duel_id, user_id))`),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_puzzle_duel_players_user ON puzzle_duel_players(user_id)")
   ]);
-  ready4 = true;
+  ready5 = true;
 }
 async function duelCleanup(env) {
   await ensureDuels(env);
@@ -7169,11 +7215,11 @@ var sundayOf = (t) => {
   return keyOf2(d - (d + 4) % 7);
 };
 var startOf = (week) => Date.parse(week + "T00:00:00Z") - IST2;
-var ready5 = false;
+var ready6 = false;
 async function ensureLetters(env) {
-  if (ready5) return;
+  if (ready6) return;
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS coach_letters (user_id INTEGER NOT NULL, week TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, week))").run();
-  ready5 = true;
+  ready6 = true;
 }
 var WHY_THEME = { hanging: "hangingPiece", tactic: "fork", mate: "mateIn2", opening: "opening", endgame: "endgame" };
 var nameOfGoal = (g) => g.id + (g.theme || "");
@@ -7780,16 +7826,16 @@ function deviceName(agent) {
   const a = String(agent || "");
   return /iPhone/.test(a) ? "iPhone" : /iPad/.test(a) ? "iPad" : /Android/.test(a) ? "Android device" : /CrOS/.test(a) ? "Chromebook" : /Windows/.test(a) ? "Windows computer" : /Macintosh/.test(a) ? "Mac" : /Linux/.test(a) ? "Linux computer" : "Passkey";
 }
-var ready6 = false;
+var ready7 = false;
 async function ensure(env) {
-  if (ready6) return;
+  if (ready7) return;
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, public_key TEXT NOT NULL, alg INTEGER NOT NULL, uses INTEGER NOT NULL, name TEXT NOT NULL, created_at INTEGER NOT NULL, last_used_at INTEGER)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id)"),
     // Each question for a device works once. user_id: who is adding a passkey, or 0 for a log-in.
     env.DB.prepare("CREATE TABLE IF NOT EXISTS passkey_asks (ask_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, until INTEGER NOT NULL)")
   ]);
-  ready6 = true;
+  ready7 = true;
 }
 var AGAIN = "That didn\u2019t work. Please press the passkey button again.";
 var UNKNOWN = "That passkey doesn\u2019t belong to a CheckBlitz account any more. Log in with your password, and add a new one in Settings.";
@@ -7969,9 +8015,9 @@ CheckBlitz
 https://checkblitz.com
 `
 });
-var ready7 = false;
+var ready8 = false;
 async function ensure2(env) {
-  if (ready7) return;
+  if (ready8) return;
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS account_emails (user_id INTEGER PRIMARY KEY, email_hash TEXT NOT NULL, hint TEXT NOT NULL, created_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_account_emails_hash ON account_emails(email_hash)"),
@@ -7980,7 +8026,7 @@ async function ensure2(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS reset_links (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, salt TEXT NOT NULL, until INTEGER NOT NULL)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_reset_links_user ON reset_links(user_id)")
   ]);
-  ready7 = true;
+  ready8 = true;
 }
 async function resetCleanup(env, t) {
   await ensure2(env);
@@ -8731,8 +8777,8 @@ async function friendNews(env, userId) {
       WHERE (o.white_id = ?1 OR o.black_id = ?1) AND o.creator_id = ?1 AND o.status = 'active' AND instr(o.moves, ' ') = 0 AND o.ver > (o.moves != '') AND o.updated_at > ?2
       AND NOT EXISTS (SELECT 1 FROM room_games g WHERE g.game_id = o.id) AND NOT EXISTS (SELECT 1 FROM friend_challenges c WHERE c.game_id = o.id) ORDER BY o.updated_at DESC LIMIT 1`).bind(userId, now() - 36e5).first()
   ]);
-  const ready8 = results.find((r) => r.status === "active") || joined;
-  return { friends: !!(any.n || any.link), waiting: results.filter((r) => r.status === "waiting").map((r) => r.username), ready: ready8 ? { id: ready8.game_id, name: ready8.username } : null };
+  const ready9 = results.find((r) => r.status === "active") || joined;
+  return { friends: !!(any.n || any.link), waiting: results.filter((r) => r.status === "waiting").map((r) => r.username), ready: ready9 ? { id: ready9.game_id, name: ready9.username } : null };
 }
 async function friendChallenge(request, env, user) {
   const b = await readJson(request), t = now();
@@ -8942,6 +8988,7 @@ async function adminDeleteUser(env, admin, id) {
     ...deleteRooms(env, "creator_id = ?2", uid),
     cancelRoomGames(env, "from_id = ?2 OR to_id = ?2").bind(now(), uid),
     // What hangs on their saved games goes before the games do.
+    ...tables.has("spark_games") ? [withoutSpark(env, uid)] : [],
     ...clear("game_notes", `DELETE FROM game_notes WHERE game_id IN (${GAMES})`),
     ...clear("share_images", "DELETE FROM share_images WHERE token IN (SELECT token FROM game_shares WHERE user_id = ?1)"),
     ...clear("gotw", `DELETE FROM gotw WHERE game_id IN (${GAMES})`),
@@ -9094,6 +9141,14 @@ async function saveGame(request, env, user) {
   if (blind) await addBlindfold(env, user, +blind[1], b.result);
   const id = res.meta.changes ? res.meta.last_row_id : (await env.DB.prepare("SELECT id FROM games WHERE user_id = ? AND created_at > ? AND instr(extra, ?) ORDER BY id LIMIT 1").bind(user.id, now() - SAVE_AGAIN - 6e4, mark2).first()).id;
   await markLate(env, "game", id, endedAt(b.late));
+  if (res.meta.changes && real && !added && b.preset && b.variant === "standard" && normalStart(b)) {
+    const ago = [b.late, b.took].every((n) => typeof n === "number" && n >= 0) ? b.late + b.took : null;
+    try {
+      await sparkGame(env, user.id, b, ago === null ? null : now() - ago);
+    } catch (e) {
+      await logError(env, "server", "spark game", e && e.message, e && e.stack);
+    }
+  }
   await invitedFriendPlayed(env, user.id);
   let rating = null, variantRating = null;
   if (/"rated":true/.test(extra || "")) {
@@ -13368,6 +13423,7 @@ async function handleApi(request, env, path, ctx) {
   if (path === "/api/friends" && method === "GET") return json(await friendsData(env, user));
   if (path === "/api/friends" && method === "POST") return friendsAction(request, env, user);
   if (path === "/api/watching" && (method === "GET" || method === "POST")) return watchSetting(request, env, user);
+  if (path === "/api/spark" && (method === "GET" || method === "POST")) return sparkSetting(request, env, user);
   if (path === "/api/friends/rival" && method === "GET") return rival(env, user, new URL(request.url).searchParams.get("u"));
   if (path === "/api/friends/news" && method === "GET") return json(await friendNews(env, user.id));
   if (path === "/api/friends/challenge" && method === "POST") {
@@ -13505,6 +13561,8 @@ async function handleApi(request, env, path, ctx) {
     if (path === "/api/admin/users" && method === "GET") return adminListUsers(env);
     if (path === "/api/admin/dashboard" && method === "GET") return adminDashboard(env, new URL(request.url));
     if (path === "/api/admin/gotw" && (method === "GET" || method === "POST")) return adminGotw(request, env);
+    if (path === "/api/admin/spark" && method === "GET") return json(await sparkCount(env));
+    if (path === "/api/admin/spark/games" && method === "GET") return new Response(await sparkFile(env), { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" } });
     if (path === "/api/admin/backups" && method === "GET") return adminBackups(env);
     if (path === "/api/admin/backups/step" && method === "POST") return json(await backupStep(env, true));
     const bkm = path.match(/^\/api\/admin\/backups\/(\d{12})(?:\/(\d{1,4}))?$/);
@@ -14098,7 +14156,15 @@ async function nextNotice(env, user, zone2) {
       await logError(env, "server", "trial notice", e && e.message, e && e.stack);
     }
   }
-  return env.DB.prepare("SELECT id, kind, title, body FROM notices WHERE user_id = ? AND seen_at IS NULL ORDER BY id LIMIT 1").bind(user.id).first();
+  return await env.DB.prepare("SELECT id, kind, title, body FROM notices WHERE user_id = ? AND seen_at IS NULL ORDER BY id LIMIT 1").bind(user.id).first() || sparkQuestion(env, user.id);
+}
+async function sparkSetting(request, env, user) {
+  if (request.method === "POST") {
+    const { on } = await readJson(request);
+    if (typeof on !== "boolean") return err("Bad choice.");
+    await setSparkChoice(env, user.id, on, now());
+  }
+  return json(await sparkChoice(env, user.id));
 }
 async function noticeSeen(request, env, user) {
   await ensureNotices(env);

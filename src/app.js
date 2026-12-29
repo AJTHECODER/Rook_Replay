@@ -637,8 +637,8 @@ let meUnknown = true;    // not known yet: still loading, or the page was opened
 
 // The game as it is kept in the browser (board-tabs.js). gid: which game it is, so two tabs can tell theirs apart.
 function boardGame() {
-  const { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, openingHow, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings, fix, ladderNo } = state;
-  return { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, openingHow, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings, fix, ladderNo };
+  const { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, openingHow, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings, fix, ladderNo, begun } = state;
+  return { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, openingHow, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings, fix, ladderNo, begun };
 }
 const save = () => { if (!missed || missed !== state.gid) keepBoard(boardGame()); }; // not over what another tab has played since
 function load() {
@@ -650,6 +650,7 @@ function load() {
     if (s.customOpening && s.customOpening.id) addCustomOpening(s.customOpening);
     Object.assign(state, {
       gid: typeof s.gid === 'string' ? s.gid : newSaveKey(), variant, posId: s.posId, startFen: s.startFen, moves: Array.isArray(s.moves) ? s.moves : [],
+      begun: Array.isArray(s.moves) && s.moves.length ? s.begun || 0 : Date.now(), // when this game began; 0: from before this was kept
       player: s.player === 'black' ? 'black' : 'white',
       preset: DIFFICULTY[s.preset] ? s.preset : OLD_PRESETS[s.preset] || (s.preset === 'max' ? 'max' : 'e1200'),
       variety: VARIETY[s.variety] ? s.variety : 'balanced',
@@ -1814,6 +1815,7 @@ function startGame(variant, id, color, opts = {}) {
   const base = TIME_CONTROLS[tc].base;
   Object.assign(state, {
     gid: newSaveKey(), variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
+    begun: Date.now(), // see src/spark.js
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
     flag: null, resigned: null, opening: opts.opening || null, openingHow: opts.openingHow === 'play' ? 'play' : 'strict', bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveKey: null, saveFailed: false, endedAs: null, resumedAt: 0, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) && !opts.find || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, legend: LEGENDS[opts.legend] ? opts.legend : null, find: opts.find || null, fix: opts.fix || null, evalUsed: false,
     showEval: opts.mode === 'human' ? state.showEval : false, // hidden at the start of every game against the bots
@@ -2231,7 +2233,7 @@ const openedBy = lastPlayer(); // whose page this was when it was opened, '' for
 function gameToSave(o) {
   const op = openingById(state.opening);
   return {
-    key: state.saveKey, variant: state.variant, pos_id: state.variant === 'chess960' ? state.posId : null, start_fen: state.startFen,
+    key: state.saveKey, took: state.begun ? Math.max(0, Date.now() - state.begun) : undefined, variant: state.variant, pos_id: state.variant === 'chess960' ? state.posId : null, start_fen: state.startFen,
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op && playedIt() ? op.name : null, pgn: pgnText(),
