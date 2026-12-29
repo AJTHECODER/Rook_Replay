@@ -238,5 +238,6 @@ CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id);
 CREATE TABLE IF NOT EXISTS passkey_asks (ask_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, until INTEGER NOT NULL);
 -- The private test page (src/beta.js): its secret address, the passcode as a hash, and what testers reported.
 CREATE TABLE IF NOT EXISTS beta_settings (id INTEGER PRIMARY KEY CHECK (id = 1), address TEXT NOT NULL, pass_hash TEXT NOT NULL, pass_salt TEXT NOT NULL, secret TEXT NOT NULL, t INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS beta_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, message TEXT NOT NULL, game TEXT, ua TEXT, net TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS beta_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, message TEXT NOT NULL, game TEXT, ua TEXT, net TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, about TEXT);
+CREATE TABLE IF NOT EXISTS beta_updates (id TEXT PRIMARY KEY, stage TEXT NOT NULL, t INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS beta_expected (hash TEXT PRIMARY KEY, until INTEGER NOT NULL);

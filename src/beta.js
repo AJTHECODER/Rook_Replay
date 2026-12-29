@@ -7,10 +7,12 @@
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseUci } from 'chessops/util';
 import { makeSanAndPlay } from 'chessops/san';
+import { UPDATES, STAGES } from './beta-updates.js';
 
 const TABLES = [
   'CREATE TABLE IF NOT EXISTS beta_settings (id INTEGER PRIMARY KEY CHECK (id = 1), address TEXT NOT NULL, pass_hash TEXT NOT NULL, pass_salt TEXT NOT NULL, secret TEXT NOT NULL, t INTEGER NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS beta_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, message TEXT NOT NULL, game TEXT, ua TEXT, net TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS beta_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, message TEXT NOT NULL, game TEXT, ua TEXT, net TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, about TEXT)',
+  'CREATE TABLE IF NOT EXISTS beta_updates (id TEXT PRIMARY KEY, stage TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS beta_expected (hash TEXT PRIMARY KEY, until INTEGER NOT NULL)',
 ];
 export const BETA_PATH = /^\/beta(\.html)?(\/.*)?$/i;
@@ -23,6 +25,10 @@ const SPARK = 'beta:spark', LAST = 'beta:last-spark', SPARK_MOST = 8e6; // the k
 // No letters and digits that look alike, in groups of four, so it can be typed. 31 to the power of 12: far too many to try them all.
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789', ADDRESS = /^\/beta\/([a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$/;
 const newAddress = () => { let a = ''; while (a.length < 12) for (const b of crypto.getRandomValues(new Uint8Array(24))) if (b < 248 && a.length < 12) a += LETTERS[b % 31]; return a.match(/.{4}/g).join('-'); };
+
+// Spark isn't in the list of updates: it is a file of its own and can't be put on the public site with a button.
+const SPARK_CARD = { id: 'spark', name: '⚡ CheckBlitz Spark', text: 'Play against our own chess engine. These games are unrated and not saved.' };
+const NAMES = { spark: 'CheckBlitz Spark', page: 'The Beta page', ...Object.fromEntries(UPDATES.map(u => [u.id, u.name])) };
 
 let ready = false;
 const text = (v, most) => String(v == null ? '' : v).trim().slice(0, most);
@@ -47,7 +53,9 @@ export function cleanGame(g) {
 // t: the parts of src/worker.js that this needs.
 export function beta(t) {
   const { now, json, err, readJson, currentUser, getCookie, hashPassword, checkPassword, countTry, uncount, networkOf, shortHash, randomKey, safeEqual, page, isolate, nothingHere } = t;
-  const ensure = async env => { if (!ready) { await env.DB.batch(TABLES.map(s => env.DB.prepare(s))); ready = true; } };
+  const ensure = async env => { if (ready) return; await env.DB.batch(TABLES.map(s => env.DB.prepare(s)));
+    try { await env.DB.prepare('ALTER TABLE beta_reports ADD COLUMN about TEXT').run(); } catch (e) { /* already there */ }
+    ready = true; };
   const settings = async env => { await ensure(env); return env.DB.prepare('SELECT * FROM beta_settings WHERE id = 1').first(); };
 
   // A cookie says until when it is good, signed with a secret that is new with each address and passcode: a new one of either, or none, ends them all.
@@ -86,6 +94,7 @@ export function beta(t) {
     const { allowed, door } = await access(request, env), [, address] = path.match(ADDRESS) || [];
     if (address && request.method === 'GET') { const s = await opens(request, env, address); return s ? letIn(s) : nothingHere(request); }
     if (path === '/beta' && door) return hidden(await page(env, request, allowed ? '/beta' : '/beta-lock'));
+    if (path === '/beta/spark' && allowed) return hidden(await page(env, request, '/beta-spark'));
     return allowed && path === '/beta/spark.js' ? sparkFile(request, env) : nothingHere(request);
   }
   // The settings if this is the secret address, or null. Wrong ones are counted for each network, before they are looked at, so many
@@ -111,6 +120,46 @@ export function beta(t) {
     return isolate(new Response(same ? null : value, { status: same ? 304 : 200, headers }));
   }
 
+  // ---------------------------------------------------------------- the updates (src/beta-updates.js)
+  async function stages(env) {
+    await ensure(env);
+    const { results } = await env.DB.prepare('SELECT id, stage FROM beta_updates').all(), at = Object.fromEntries(results.map(r => [r.id, r.stage]));
+    return UPDATES.map(u => ({ ...u, stage: STAGES.includes(at[u.id]) ? at[u.id] : 'testers' }));
+  }
+  async function home(env, user) {
+    const spark = await sparkInfo(env), list = (await stages(env)).filter(u => u.stage === 'testers');
+    return json({ name: user ? user.username : null, spark, updates: [{ ...SPARK_CARD, start: spark ? '/beta/spark' : null }, ...list.map(({ id, name, text, start, account }) => ({ id, name, text, start, account }))] });
+  }
+  // Is this one of an update's addresses, or a public page that leads to one? Then what the site would answer goes through here.
+  const touches = path => UPDATES.some(u => u.paths.test(path) || u.on.includes(path.replace(/\.html$|\/$/, '')));
+  async function gate(request, env, path, answer) {
+    const list = await stages(env).catch(() => UPDATES.map(u => ({ ...u, stage: 'testers' }))), u = list.find(x => x.paths.test(path));
+    if (!u) return cards(await answer(), list);
+    if (u.stage === 'everyone') return answer();
+    const { user, allowed } = await access(request, env);
+    if (!allowed || (u.stage === 'off' && !(user && user.role === 'admin'))) return path.startsWith('/api/') ? err('Not found.', 404) : nothingHere(request);
+    return bar(await answer(), u);
+  }
+  const isPage = res => res.status === 200 && /^text\/html/.test(res.headers.get('content-type') || '');
+  // Says on the update's own page that it is being tried, and leads back.
+  async function bar(res, u) {
+    if (!isPage(res)) return res;
+    const html = `<div style="padding:10px 16px;text-align:center;background:var(--panel2);font:16px/1.5 var(--body)"><b>Beta:</b> you are trying “${u.name}”. <a href="/beta?about=${u.id}#report">Report a problem</a> · <a href="/beta">All new things</a></div>`;
+    return hidden(new Response((await res.text()).replace(/<main[ >]/, m => html + m), res));
+  }
+  // Takes the ways to updates that aren't for everyone out of a public page.
+  async function cards(res, list) {
+    if (!isPage(res)) return res;
+    let html = await res.text(), open = '';
+    for (const u of list) {
+      if (u.stage === 'everyone') open += '.' + u.id;
+      else html = html.replace(new RegExp(`<!--update:${u.id}-->[^]*?<!--/update:${u.id}-->`, 'g'), '');
+    }
+    const r = new Response(html, res), version = r.headers.get('x-page-version');
+    r.headers.delete('etag'); if (version) r.headers.set('x-page-version', version + open); // another version, so a kept copy is replaced
+    return r;
+  }
+
   async function api(request, env, path) {
     const post = request.method === 'POST';
     if (path === '/api/beta/expected' && post) return expected(request, env);
@@ -118,7 +167,7 @@ export function beta(t) {
     if (!a.door) return err('Not found.', 404);
     if (path === '/api/beta/enter' && post) return a.user && a.user.role === 'admin' ? json({ ok: true }) : enter(request, env, a.s);
     if (!a.allowed) return err('Please type the passcode again.', 403);
-    if (path === '/api/beta' && !post) return json({ name: a.user ? a.user.username : null, spark: await sparkInfo(env) });
+    if (path === '/api/beta' && !post) return home(env, a.user);
     if (path === '/api/beta/report' && post) return report(request, env, a.user);
     return err('Not found.', 404);
   }
@@ -137,8 +186,8 @@ export function beta(t) {
     if (message.length < 3) return err('Please write what went wrong.');
     if (message.length > 3000) return err('Please keep your message under 3,000 characters.');
     const game = cleanGame(b.game);
-    const r = await env.DB.prepare('INSERT INTO beta_reports (t, user_id, name, message, game, ua, net) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE (SELECT COUNT(*) FROM beta_reports WHERE net = ?7 AND t > ?8) < ?9')
-      .bind(at, user ? user.id : null, user ? null : text(b.name, 40) || null, message, game && JSON.stringify(game), text(request.headers.get('user-agent'), 200), net, at - DAY, REPORTS_A_DAY).run();
+    const r = await env.DB.prepare('INSERT INTO beta_reports (t, user_id, name, message, game, ua, net, about) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?10 WHERE (SELECT COUNT(*) FROM beta_reports WHERE net = ?7 AND t > ?8) < ?9')
+      .bind(at, user ? user.id : null, user ? null : text(b.name, 40) || null, message, game && JSON.stringify(game), text(request.headers.get('user-agent'), 200), net, at - DAY, REPORTS_A_DAY, NAMES[b.about] ? b.about : null).run();
     return r.meta.changes ? json({ ok: true }) : err('You’ve sent a lot of reports today. Please try again tomorrow.', 429);
   }
 
@@ -150,10 +199,10 @@ export function beta(t) {
   }
   async function overview(env) {
     const s = await settings(env);
-    const { results } = await env.DB.prepare('SELECT r.id, r.t, r.name, r.message, r.game, r.ua, r.done, u.username FROM beta_reports r LEFT JOIN users u ON u.id = r.user_id ORDER BY r.done, r.t DESC LIMIT 100').all();
-    const reports = results.map(r => { const game = r.game && JSON.parse(r.game); return { ...r, game: game && { ...game, ...gameText(game.moves) } }; });
+    const { results } = await env.DB.prepare('SELECT r.id, r.t, r.about, r.name, r.message, r.game, r.ua, r.done, u.username FROM beta_reports r LEFT JOIN users u ON u.id = r.user_id ORDER BY r.done, r.t DESC LIMIT 100').all();
+    const reports = results.map(r => { const game = r.game && JSON.parse(r.game); return { ...r, about: NAMES[r.about] || null, game: game && { ...game, ...gameText(game.moves) } }; });
     const last = env.BACKUPS && (await env.BACKUPS.list({ prefix: LAST })).keys[0];
-    return json({ last: last ? last.metadata : null, address: s ? s.address : null, since: s ? s.t : null, spark: await sparkInfo(env), reports, open: reports.filter(r => !r.done).length });
+    return json({ last: last ? last.metadata : null, address: s ? s.address : null, since: s ? s.t : null, updates: (await stages(env)).map(({ id, name, start, stage }) => ({ id, name, start, stage })), spark: await sparkInfo(env), reports, open: reports.filter(r => !r.done).length });
   }
   async function admin(request, env, path) {
     await ensure(env);
@@ -176,6 +225,10 @@ export function beta(t) {
     } else if (b.action === 'off') await env.DB.prepare('DELETE FROM beta_settings').run();
     else if (b.action === 'remove') { if (!await move(env, SPARK, LAST)) return err('There is no file to remove.'); }
     else if (b.action === 'back') { if (await sparkInfo(env) || !await move(env, LAST, SPARK)) return err('There is no file to put back.'); }
+    else if (b.action === 'stage') {
+      if (!UPDATES.some(u => u.id === b.update) || !STAGES.includes(b.stage)) return err('Bad action.');
+      await env.DB.prepare('INSERT OR REPLACE INTO beta_updates (id, stage, t) VALUES (?, ?, ?)').bind(b.update, b.stage, now()).run();
+    }
     else if (b.action === 'done') await env.DB.prepare('UPDATE beta_reports SET done = 1 WHERE id = ?').bind(id).run();
     else if (b.action === 'delete') await env.DB.prepare('DELETE FROM beta_reports WHERE id = ?').bind(id).run();
     else return err('Bad action.');
@@ -215,5 +268,5 @@ export function beta(t) {
     await keep(env, file, hash);
     return json({ ok: true });
   }
-  return { show, api, admin };
+  return { show, api, admin, touches, gate };
 }

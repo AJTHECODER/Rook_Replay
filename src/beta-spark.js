@@ -7,6 +7,7 @@ import { parseUci } from 'chessops/util';
 import { Board } from './school-board.js';
 import { pieceImg } from './style.js';
 import { promoKeys } from './board-keys.js';
+import { reportBox } from './beta-report.js';
 import { moveSound, moveKind } from './move-sounds.js';
 
 const $ = id => document.getElementById(id);
@@ -111,7 +112,7 @@ function draw(why) {
   $('wake').hidden = !trouble;
   $('back').disabled = !G || !!promo || G.moves.length < (G.side === 'white' ? 1 : 2); $('resign').disabled = !G || !!G.result || !G.moves.length;
   $('moves').textContent = G ? line.slice(1).map((l, i) => (i % 2 ? '' : `${i / 2 + 1}. `) + l.san).join(' ') : ''; $('moves').scrollTop = 1e6;
-  $('with-game').closest('.tick').hidden = !(G && G.moves.length);
+  if ($('game-too')) $('game-too').hidden = !(G && G.moves.length);
 }
 // Back to before the player's own last move.
 function back() {
@@ -137,22 +138,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('resign').onclick = () => { leave(); closePromo(); G.result = 'You resigned'; G.trouble = null; save(); draw(); };
   $('wake').onclick = () => { if (G) G.trouble = null; start(); draw(); };
   $('promo').onclick = e => { const b = e.target.closest('[data-promo]'); if (!b) return; const uci = promo + b.dataset.promo; closePromo(); if (b.dataset.promo) play(uci); else draw(); };
-  $('report').onsubmit = send;
   draw();
   const me = await fetch('/api/beta', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
-  $('who').hidden = !me || !!me.name;
+  reportBox($('report'), { about: [{ id: 'spark' }], named: !me || !!me.name, game: () => (G && G.moves.length ? { ...G, engine } : null) });
+  draw();
   if (me && !me.spark) { $('say').textContent = 'Spark isn’t here yet. Please come back later.'; $('new').disabled = true; $('acts').hidden = true; return; }
   start();
 });
-
-async function send(e) {
-  e.preventDefault();
-  const b = $('send'), out = $('sent'), say = (text, ok) => { out.hidden = false; out.className = ok ? 'good' : 'bad'; out.textContent = text; };
-  b.disabled = true; out.hidden = true;
-  try {
-    const game = $('with-game').checked && G && G.moves.length ? { ...G, engine } : null;
-    const r = await fetch('/api/beta/report', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: $('message').value, name: $('name').value, game }) });
-    if (r.ok) { $('message').value = ''; say('Thank you! We got your report.', true); } else if (r.status === 404) say('This page was closed for you. Copy your message, then open your secret link again.'); else say((await r.json()).error);
-  } catch (err) { say('That didn’t work. Check your internet and press Send again.'); }
-  b.disabled = false;
-}

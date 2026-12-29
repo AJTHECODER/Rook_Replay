@@ -114,10 +114,10 @@ export const validRecord = r => !!r && [1, 2, 3].includes(r.v) && Array.isArray(
 export const counts = (record, termination) => validRecord(record) && record.k > 0 && (record.n >= MIN_MOVES || termination === 'Checkmate');
 
 // games: [{ find: record, result: 'win' | 'draw' | 'loss' | null (still going) }]
-// -> { elo, lo, hi, games, sure }: the best guess (as likely too high as too low), and the range that should hold the real
+// last: how many of the latest games count. -> { elo, lo, hi, games, sure }: the best guess (as likely too high as too low), and the range that should hold the real
 // number 8 times in 10. sure: enough games to show the player a number.
-export function estimate(games, prior = PRIOR) {
-  const list = games.filter(g => validRecord(g.find)).slice(-LAST_GAMES);
+export function estimate(games, prior = PRIOR, last = LAST_GAMES) {
+  const list = games.filter(g => validRecord(g.find)).slice(-last);
   let log = GRID.map(r => -0.5 * ((r - prior.mean) / (r < prior.mean ? prior.below : prior.above)) ** 2);
   for (const g of list) {
     const level = averageLevel(g.find), score = { win: 1, draw: 0.5, loss: 0 }[g.result];

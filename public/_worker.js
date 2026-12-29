@@ -2808,10 +2808,25 @@ function cleanCoach(c) {
   };
 }
 
+// ../src/beta-updates.js
+var UPDATES = [
+  {
+    id: "past-self",
+    name: "Play your past self",
+    text: "A bot made from your own saved games. It opens like you did and plays at about the strength you had.",
+    start: "/legends/you",
+    paths: /^\/legends\/you(\.html)?\/?$|^\/api\/past-self$/,
+    on: ["/legends"],
+    account: true
+  }
+];
+var STAGES = ["testers", "everyone", "off"];
+
 // ../src/beta.js
 var TABLES = [
   "CREATE TABLE IF NOT EXISTS beta_settings (id INTEGER PRIMARY KEY CHECK (id = 1), address TEXT NOT NULL, pass_hash TEXT NOT NULL, pass_salt TEXT NOT NULL, secret TEXT NOT NULL, t INTEGER NOT NULL)",
-  "CREATE TABLE IF NOT EXISTS beta_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, message TEXT NOT NULL, game TEXT, ua TEXT, net TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS beta_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, message TEXT NOT NULL, game TEXT, ua TEXT, net TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, about TEXT)",
+  "CREATE TABLE IF NOT EXISTS beta_updates (id TEXT PRIMARY KEY, stage TEXT NOT NULL, t INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS beta_expected (hash TEXT PRIMARY KEY, until INTEGER NOT NULL)"
 ];
 var BETA_PATH = /^\/beta(\.html)?(\/.*)?$/i;
@@ -2832,6 +2847,8 @@ var newAddress = () => {
   while (a.length < 12) for (const b of crypto.getRandomValues(new Uint8Array(24))) if (b < 248 && a.length < 12) a += LETTERS[b % 31];
   return a.match(/.{4}/g).join("-");
 };
+var SPARK_CARD = { id: "spark", name: "\u26A1 CheckBlitz Spark", text: "Play against our own chess engine. These games are unrated and not saved." };
+var NAMES = { spark: "CheckBlitz Spark", page: "The Beta page", ...Object.fromEntries(UPDATES.map((u) => [u.id, u.name])) };
 var ready2 = false;
 var text = (v, most) => String(v == null ? "" : v).trim().slice(0, most);
 function gameText(moves) {
@@ -2855,10 +2872,13 @@ function cleanGame(g) {
 function beta(t) {
   const { now: now2, json: json2, err: err2, readJson: readJson2, currentUser: currentUser2, getCookie: getCookie2, hashPassword: hashPassword2, checkPassword: checkPassword2, countTry: countTry2, uncount: uncount2, networkOf: networkOf2, shortHash: shortHash2, randomKey, safeEqual: safeEqual2, page: page2, isolate: isolate2, nothingHere: nothingHere2 } = t;
   const ensure3 = async (env) => {
-    if (!ready2) {
-      await env.DB.batch(TABLES.map((s) => env.DB.prepare(s)));
-      ready2 = true;
+    if (ready2) return;
+    await env.DB.batch(TABLES.map((s) => env.DB.prepare(s)));
+    try {
+      await env.DB.prepare("ALTER TABLE beta_reports ADD COLUMN about TEXT").run();
+    } catch (e) {
     }
+    ready2 = true;
   };
   const settings = async (env) => {
     await ensure3(env);
@@ -2903,6 +2923,7 @@ function beta(t) {
       return s ? letIn(s) : nothingHere2(request);
     }
     if (path === "/beta" && door) return hidden(await page2(env, request, allowed ? "/beta" : "/beta-lock"));
+    if (path === "/beta/spark" && allowed) return hidden(await page2(env, request, "/beta-spark"));
     return allowed && path === "/beta/spark.js" ? sparkFile2(request, env) : nothingHere2(request);
   }
   async function opens(request, env, address) {
@@ -2922,6 +2943,42 @@ function beta(t) {
     if (same2) await value.cancel();
     return isolate2(new Response(same2 ? null : value, { status: same2 ? 304 : 200, headers }));
   }
+  async function stages(env) {
+    await ensure3(env);
+    const { results } = await env.DB.prepare("SELECT id, stage FROM beta_updates").all(), at2 = Object.fromEntries(results.map((r) => [r.id, r.stage]));
+    return UPDATES.map((u) => ({ ...u, stage: STAGES.includes(at2[u.id]) ? at2[u.id] : "testers" }));
+  }
+  async function home(env, user) {
+    const spark = await sparkInfo(env), list = (await stages(env)).filter((u) => u.stage === "testers");
+    return json2({ name: user ? user.username : null, spark, updates: [{ ...SPARK_CARD, start: spark ? "/beta/spark" : null }, ...list.map(({ id, name, text: text3, start, account }) => ({ id, name, text: text3, start, account }))] });
+  }
+  const touches = (path) => UPDATES.some((u) => u.paths.test(path) || u.on.includes(path.replace(/\.html$|\/$/, "")));
+  async function gate(request, env, path, answer) {
+    const list = await stages(env).catch(() => UPDATES.map((u2) => ({ ...u2, stage: "testers" }))), u = list.find((x) => x.paths.test(path));
+    if (!u) return cards(await answer(), list);
+    if (u.stage === "everyone") return answer();
+    const { user, allowed } = await access(request, env);
+    if (!allowed || u.stage === "off" && !(user && user.role === "admin")) return path.startsWith("/api/") ? err2("Not found.", 404) : nothingHere2(request);
+    return bar(await answer(), u);
+  }
+  const isPage = (res) => res.status === 200 && /^text\/html/.test(res.headers.get("content-type") || "");
+  async function bar(res, u) {
+    if (!isPage(res)) return res;
+    const html = `<div style="padding:10px 16px;text-align:center;background:var(--panel2);font:16px/1.5 var(--body)"><b>Beta:</b> you are trying \u201C${u.name}\u201D. <a href="/beta?about=${u.id}#report">Report a problem</a> \xB7 <a href="/beta">All new things</a></div>`;
+    return hidden(new Response((await res.text()).replace(/<main[ >]/, (m) => html + m), res));
+  }
+  async function cards(res, list) {
+    if (!isPage(res)) return res;
+    let html = await res.text(), open = "";
+    for (const u of list) {
+      if (u.stage === "everyone") open += "." + u.id;
+      else html = html.replace(new RegExp(`<!--update:${u.id}-->[^]*?<!--/update:${u.id}-->`, "g"), "");
+    }
+    const r = new Response(html, res), version = r.headers.get("x-page-version");
+    r.headers.delete("etag");
+    if (version) r.headers.set("x-page-version", version + open);
+    return r;
+  }
   async function api(request, env, path) {
     const post = request.method === "POST";
     if (path === "/api/beta/expected" && post) return expected(request, env);
@@ -2929,7 +2986,7 @@ function beta(t) {
     if (!a.door) return err2("Not found.", 404);
     if (path === "/api/beta/enter" && post) return a.user && a.user.role === "admin" ? json2({ ok: true }) : enter(request, env, a.s);
     if (!a.allowed) return err2("Please type the passcode again.", 403);
-    if (path === "/api/beta" && !post) return json2({ name: a.user ? a.user.username : null, spark: await sparkInfo(env) });
+    if (path === "/api/beta" && !post) return home(env, a.user);
     if (path === "/api/beta/report" && post) return report2(request, env, a.user);
     return err2("Not found.", 404);
   }
@@ -2949,7 +3006,7 @@ function beta(t) {
     if (message.length < 3) return err2("Please write what went wrong.");
     if (message.length > 3e3) return err2("Please keep your message under 3,000 characters.");
     const game = cleanGame(b.game);
-    const r = await env.DB.prepare("INSERT INTO beta_reports (t, user_id, name, message, game, ua, net) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE (SELECT COUNT(*) FROM beta_reports WHERE net = ?7 AND t > ?8) < ?9").bind(at2, user ? user.id : null, user ? null : text(b.name, 40) || null, message, game && JSON.stringify(game), text(request.headers.get("user-agent"), 200), net, at2 - DAY2, REPORTS_A_DAY).run();
+    const r = await env.DB.prepare("INSERT INTO beta_reports (t, user_id, name, message, game, ua, net, about) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?10 WHERE (SELECT COUNT(*) FROM beta_reports WHERE net = ?7 AND t > ?8) < ?9").bind(at2, user ? user.id : null, user ? null : text(b.name, 40) || null, message, game && JSON.stringify(game), text(request.headers.get("user-agent"), 200), net, at2 - DAY2, REPORTS_A_DAY, NAMES[b.about] ? b.about : null).run();
     return r.meta.changes ? json2({ ok: true }) : err2("You\u2019ve sent a lot of reports today. Please try again tomorrow.", 429);
   }
   async function sparkInfo(env) {
@@ -2959,13 +3016,13 @@ function beta(t) {
   }
   async function overview(env) {
     const s = await settings(env);
-    const { results } = await env.DB.prepare("SELECT r.id, r.t, r.name, r.message, r.game, r.ua, r.done, u.username FROM beta_reports r LEFT JOIN users u ON u.id = r.user_id ORDER BY r.done, r.t DESC LIMIT 100").all();
+    const { results } = await env.DB.prepare("SELECT r.id, r.t, r.about, r.name, r.message, r.game, r.ua, r.done, u.username FROM beta_reports r LEFT JOIN users u ON u.id = r.user_id ORDER BY r.done, r.t DESC LIMIT 100").all();
     const reports = results.map((r) => {
       const game = r.game && JSON.parse(r.game);
-      return { ...r, game: game && { ...game, ...gameText(game.moves) } };
+      return { ...r, about: NAMES[r.about] || null, game: game && { ...game, ...gameText(game.moves) } };
     });
     const last = env.BACKUPS && (await env.BACKUPS.list({ prefix: LAST })).keys[0];
-    return json2({ last: last ? last.metadata : null, address: s ? s.address : null, since: s ? s.t : null, spark: await sparkInfo(env), reports, open: reports.filter((r) => !r.done).length });
+    return json2({ last: last ? last.metadata : null, address: s ? s.address : null, since: s ? s.t : null, updates: (await stages(env)).map(({ id, name, start, stage }) => ({ id, name, start, stage })), spark: await sparkInfo(env), reports, open: reports.filter((r) => !r.done).length });
   }
   async function admin(request, env, path) {
     await ensure3(env);
@@ -2989,6 +3046,9 @@ function beta(t) {
       if (!await move2(env, SPARK, LAST)) return err2("There is no file to remove.");
     } else if (b.action === "back") {
       if (await sparkInfo(env) || !await move2(env, LAST, SPARK)) return err2("There is no file to put back.");
+    } else if (b.action === "stage") {
+      if (!UPDATES.some((u) => u.id === b.update) || !STAGES.includes(b.stage)) return err2("Bad action.");
+      await env.DB.prepare("INSERT OR REPLACE INTO beta_updates (id, stage, t) VALUES (?, ?, ?)").bind(b.update, b.stage, now2()).run();
     } else if (b.action === "done") await env.DB.prepare("UPDATE beta_reports SET done = 1 WHERE id = ?").bind(id).run();
     else if (b.action === "delete") await env.DB.prepare("DELETE FROM beta_reports WHERE id = ?").bind(id).run();
     else return err2("Bad action.");
@@ -3025,7 +3085,7 @@ function beta(t) {
     await keep(env, file, hash2);
     return json2({ ok: true });
   }
-  return { show, api, admin };
+  return { show, api, admin, touches, gate };
 }
 
 // ../src/report-replies.js
@@ -5374,10 +5434,18 @@ var LEGENDS = {
   }
 };
 
+// ../src/past-names.js
+var PAST = {
+  start: { name: "When you started", bot: "You, when you started" },
+  half: { name: "Halfway", bot: "You, halfway to today" },
+  now: { name: "You today", bot: "You, today" }
+};
+
 // ../src/bot-name.js
 function beatenName(preset, ex = {}) {
   const n = /^e(\d+)$/.exec(preset || ""), elo = n ? ` (${n[1]})` : "";
   if (ex.find) return `Echo${preset === "max" ? " (3500)" : elo}`;
+  if (PAST[ex.past]) return "my past self" + elo;
   if (ex.opponent) return "a friend";
   const rung = Number.isInteger(ex.ladder) ? RUNGS[ex.ladder] : null;
   const name = ex.bot === "coach" ? ex.coachName : BOTS[ex.bot] ? BOTS[ex.bot].name : rung && !rung.bot ? rung.name : STORY[ex.story] ? STORY[ex.story].name : LEGENDS[ex.legend] ? "the " + LEGENDS[ex.legend].bot : null;
@@ -5557,6 +5625,17 @@ function buildTree(lines) {
   return root;
 }
 var trees = new Map(OPENINGS.map((o) => [o.id, buildTree(o.lines)]));
+
+// ../src/past-self.js
+var PAST_MIN = 5;
+var PAST_PLIES = 30;
+var PAST_MIN_PLIES = 10;
+function pastRanges(n) {
+  if (n < PAST_MIN) return [];
+  if (n < 2 * PAST_MIN) return [{ who: "now", from: 0, n }];
+  const first = Math.min(20, Math.floor(n / 2)), last = Math.min(30, n - first);
+  return [{ who: "start", from: 0, n: first }, ...n >= 80 ? [{ who: "half", from: Math.floor(n / 2) - 10, n: 20 }] : [], { who: "now", from: n - last, n: last }];
+}
 
 // ../src/traps-data.json
 var traps_data_default = [
@@ -7604,6 +7683,7 @@ var FEATURES = [
   { name: "Daily quests", pages: ["/quests"], table: "quest_days", t: "t", where: "sticker IS NOT NULL", done: "chest opened", plural: "chests opened" },
   { name: "Chess passport", pages: ["/passport"] },
   { name: "Play a legend", pages: ["/legends"] },
+  { name: "Play your past self", pages: ["/legends/you"], ...games(`extra LIKE '%"past":"%'`) },
   { name: "Find my Elo", pages: ["/find-my-elo"], ...games(`extra LIKE '%"find":{%'`) },
   { name: "Play a friend", pages: ["/play", "/play/*"], ...games(ONLINE) },
   { name: "Clubs", pages: ["/clubs", "/clubs/*", "/club/*"] },
@@ -9283,6 +9363,7 @@ function realResult(b) {
     return false;
   }
 }
+var STANDARD_START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w ";
 var normalStart = (b) => (b.variant === "standard" ? /^rnbqkbnr\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/RNBQKBNR w / : b.variant === "chess960" ? /^[nbrqk]{8}\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/[NBRQK]{8} w / : /./).test(b.start_fen);
 var COUNTED2 = `COALESCE(extra, '') NOT LIKE '%"visitor":true%' AND COALESCE(extra, '') NOT LIKE '%"fix":true%'`;
 var NOT_REAL = '"unproven":true';
@@ -10800,6 +10881,36 @@ async function findElo(env, user) {
   }
   const r = await userRating(env, user.id);
   return json({ games: games2.reverse(), rating: r.games ? { rating: r.rating, games: r.games, provisional: r.provisional } : null });
+}
+async function pastSelf(env, user) {
+  const own = `FROM games WHERE user_id = ? AND variant = 'standard' AND start_fen LIKE '${STANDARD_START}%' AND ply_count >= ${PAST_MIN_PLIES} AND ${COUNTED2}`;
+  const field2 = (name) => `CASE WHEN json_valid(extra) THEN json_extract(extra, '$.${name}') END`;
+  const [{ n }, met] = await Promise.all([
+    env.DB.prepare(`SELECT COUNT(*) AS n ${own}`).bind(user.id).first(),
+    env.DB.prepare(`SELECT ${field2("past")} AS who, result, COUNT(*) AS n FROM games WHERE user_id = ? AND extra LIKE '%"past":"%' GROUP BY 1, 2`).bind(user.id).all()
+  ]);
+  const ranges = pastRanges(n), games2 = {};
+  const rows = ranges.length ? await env.DB.batch(ranges.map((r) => env.DB.prepare(`SELECT moves, player_color AS color, result, preset, extra, created_at AS t ${own} ORDER BY created_at, id LIMIT ? OFFSET ?`).bind(user.id, r.n, r.from))) : [];
+  for (const m of met.results) if (PAST[m.who]) (games2[m.who] = games2[m.who] || { win: 0, draw: 0, loss: 0 })[m.result] = m.n;
+  return json({ games: n, met: games2, selves: ranges.map(({ who }, i) => {
+    const list = rows[i].results;
+    return { who, from: list[0].t, to: list[list.length - 1].t, games: list.map((g) => {
+      let ex = {};
+      try {
+        ex = JSON.parse(g.extra || "{}") || {};
+      } catch (e) {
+      }
+      const moves = g.moves.split(" ").slice(0, PAST_PLIES).join(" ");
+      return {
+        moves,
+        color: g.color,
+        result: g.result,
+        level: ex.past || ex.unproven ? null : botElo(g.preset),
+        aided: !!(ex.takebacks || ex.hints || ex.coach || ex.evalShown || ex.bf),
+        find: counts(ex.find, "") ? ex.find : void 0
+      };
+    }) };
+  }) });
 }
 var COACH_TABLE = "CREATE TABLE IF NOT EXISTS coaches (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)";
 async function getCoach(env, user) {
@@ -13673,6 +13784,7 @@ async function handleApi(request, env, path, ctx) {
   if (tr && (tr[2] ? method === "POST" : method === "GET")) return tourAction(request, env, user, tr[1], tr[2] || "view");
   if (path === "/api/coach" && method === "GET") return getCoach(env, user);
   if (path === "/api/find-elo" && method === "GET") return findElo(env, user);
+  if (path === "/api/past-self" && method === "GET") return pastSelf(env, user);
   if (path === "/api/ladder" && method === "GET") return json({ beaten: await ladderBeaten(env, user.id) });
   if (path === "/api/ladder/win" && method === "POST") return ladderWin(request, env, user);
   if (path === "/api/visitor" && method === "POST") return visitorAdopt(request, env, user);
@@ -13877,9 +13989,9 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
   );
 }
 var BETA = () => beta({ now, json, err, readJson, currentUser, getCookie, hashPassword, checkPassword, countTry, uncount, networkOf, shortHash, randomKey: () => b64(randomBytes(32)), safeEqual, page, isolate, nothingHere });
-var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|legend|lichess|practice|review|school|story|strength)=/;
+var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|legend|lichess|past|practice|review|school|story|strength)=/;
 var GUEST_COOKIE = "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure";
-var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/other", "/whats-new", "/coach", "/ladder", "/find-my-elo", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/puzzle-maker", "/lessons", "/school", "/opening-study", "/traps", "/mates", "/two-minute-lesson", "/won-game", "/games/guess", "/story", "/quests", "/passport", "/legends", "/endgames", "/endgames/ladder", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/two-players", "/offline", "/analysis"]);
+var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/other", "/whats-new", "/coach", "/ladder", "/find-my-elo", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/puzzle-maker", "/lessons", "/school", "/opening-study", "/traps", "/mates", "/two-minute-lesson", "/won-game", "/games/guess", "/story", "/quests", "/passport", "/legends", "/legends/you", "/endgames", "/endgames/ladder", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/two-players", "/offline", "/analysis"]);
 var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
 var VISITS_TABLE = "CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, path TEXT NOT NULL, ref TEXT, vid TEXT NOT NULL, member INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL)";
 async function logVisit(request, env, url) {
@@ -14541,10 +14653,11 @@ function protect(res, path) {
   }
   return r;
 }
-async function handle(request, env, ctx) {
+async function handle(request, env, ctx, gated) {
   {
     const url = new URL(request.url);
     let path = url.pathname;
+    if (!gated && env.DB && BETA().touches(path)) return BETA().gate(request, env, path, () => handle(request, env, ctx, true));
     const host = url.hostname;
     if ((host.endsWith(".workers.dev") || host === "www.checkblitz.com" || host === "checkblitz.com" && url.protocol === "http:") && (request.method === "GET" || request.method === "HEAD")) {
       return Response.redirect("https://checkblitz.com" + url.pathname + url.search, 301);
@@ -14709,7 +14822,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
       return u ? res : invitePage(res, env, id, url.origin);
     }
     if (clean === "/holiday" && env.DB) return await currentUser(request, env) ? page(env, request, "/holiday") : publicPage(await page(env, request, "/holiday"), url.origin);
-    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/other" || clean === "/whats-new" || clean === "/login" || clean === "/reset-password" || clean === "/admin" || clean === "/admin/puzzle" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/two-players" || clean === "/offline" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/rivals" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/opening-study" || clean === "/traps" || clean === "/mates" || clean === "/two-minute-lesson" || clean === "/won-game" || clean === "/puzzle-maker" || clean === "/story" || clean === "/quests" || clean === "/passport" || clean === "/legends" || clean === "/games/guess" || clean === "/find-my-elo" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/clubs" || clean === "/endgames/ladder" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/other" || clean === "/whats-new" || clean === "/login" || clean === "/reset-password" || clean === "/admin" || clean === "/admin/puzzle" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/two-players" || clean === "/offline" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/rivals" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/opening-study" || clean === "/traps" || clean === "/mates" || clean === "/two-minute-lesson" || clean === "/won-game" || clean === "/puzzle-maker" || clean === "/story" || clean === "/quests" || clean === "/passport" || clean === "/legends" || clean === "/legends/you" || clean === "/games/guess" || clean === "/find-my-elo" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/clubs" || clean === "/endgames/ladder" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
       return nothingHere(request);
@@ -14767,6 +14880,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean === "/quests") return page(env, request, "/quests");
     if (clean === "/passport") return page(env, request, "/passport");
     if (clean === "/legends") return page(env, request, "/legends");
+    if (clean === "/legends/you") return page(env, request, "/past-self");
     if (clean === "/games/guess") return page(env, request, "/guess");
     if (clean === "/find-my-elo") return page(env, request, "/find-my-elo");
     if (clean === "/opening-quiz") return page(env, request, "/quiz");
