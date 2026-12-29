@@ -9,6 +9,7 @@ import { parseUci, makeUci } from 'chessops/util';
 import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { cleanCoach } from './coach-avatar.js';
+import { BETA_PATH, beta } from './beta.js';
 import { reportReply, contactReply } from './report-replies.js';
 import { complaintCleanup, complaintEmail, complaintList } from './complaint-email.js';
 import { RUNGS } from './ladder-data.js';
@@ -4822,6 +4823,7 @@ async function handleApi(request, env, path, ctx) {
   if (path === '/api/logout' && method === 'POST') return logout(request, env);
   if (path === '/api/recover' && method === 'POST') return recover(request, env);
   if (path === '/api/passkey' || path.startsWith('/api/passkey/')) return passkeyApi(request, env, path);
+  if (path === '/api/beta' || path.startsWith('/api/beta/')) return BETA().api(request, env, path);
   if (path.startsWith('/api/reset-email')) return resetApi(request, env, path, () => currentUser(request, env), work => ctx.waitUntil(work));
 
   const sg = path.match(/^\/api\/shared\/([A-Za-z0-9_-]+)$/);
@@ -5020,6 +5022,7 @@ async function handleApi(request, env, path, ctx) {
 
   if (path.startsWith('/api/admin/')) {
     if (user.role !== 'admin') return err('Admins only.', 403);
+    if (path === '/api/admin/beta' || path.startsWith('/api/admin/beta/')) return BETA().admin(request, env, path);
     if (path === '/api/admin/codes' && method === 'GET') return adminListCodes(env);
     if (path === '/api/admin/payments' && method === 'GET') return adminPayments(request, env);
     if (path === '/api/admin/pro-codes' && method === 'GET') return adminProCodes(env);
@@ -5127,6 +5130,8 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
     { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
+// The private test page: src/beta.js.
+const BETA = () => beta({ now, json, err, readJson, currentUser, getCookie, hashPassword, checkPassword, countTry, uncount, networkOf, shortHash, randomKey: () => b64(randomBytes(32)), safeEqual, page, isolate, notFoundPage });
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
 const BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|legend|lichess|practice|review|school|story|strength)=/; // what src/app.js reads from the address
 const GUEST_COOKIE = 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure';
@@ -5475,7 +5480,7 @@ async function adminGotw(request, env) {
 // 1st of a month for 190 days. Each cron run copies one slice (~150 KB) so a run never uses much CPU; a full
 // copy takes a few runs. Sessions (log-in tokens), visit logs, daily usage counters and preview pictures are
 // left out, and so is the chat in rooms, so it is really gone when its room is deleted: they can't be needed to rebuild the site. Admins can list and download copies on the admin page.
-const BK_SKIP = new Set(['sessions', 'visits', 'usage', 'signup_log', 'share_images', 'errors', 'email_codes', 'reset_links', 'room_messages', 'room_wrong_codes', 'turn_alerts', 'turn_sent', 'sqlite_sequence']);
+const BK_SKIP = new Set(['beta_settings', 'sessions', 'visits', 'usage', 'signup_log', 'share_images', 'errors', 'email_codes', 'reset_links', 'room_messages', 'room_wrong_codes', 'turn_alerts', 'turn_sent', 'sqlite_sequence']);
 const BK_BUDGET = 150000, BK_PAGE = 250;
 const bkCell = v => v instanceof ArrayBuffer ? { $b64: b64(v) } : Array.isArray(v) ? { $b64: b64(new Uint8Array(v)) } : v;
 async function backupStep(env, force = false) {
@@ -5850,6 +5855,7 @@ async function handle(request, env, ctx) {
 
     // Normalise page paths so /index.html, /admin.html etc. can't skip the checks.
     const clean = path.replace(/\.html$/, '').replace(/\/index$/, '/') || '/';
+    if (BETA_PATH.test(path) && env.DB) return BETA().show(request, env, clean.replace(/(.)\/$/, '$1')); // the private test page (src/beta.js)
     // A player's own year in chess: nobody else can open it.
     if (clean === '/year' && request.method === 'GET') {
       if (!env.DB) return noDbPage();

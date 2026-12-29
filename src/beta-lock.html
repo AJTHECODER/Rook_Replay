@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" data-quiet>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1d0e15">
+<title>CheckBlitz · Beta</title>
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+* { box-sizing:border-box; } body { margin:0; font:17px/1.45 var(--body); } [hidden] { display:none !important; }
+main { max-width:420px; margin:0 auto; padding:32px 16px; } h1 { font-size:34px; margin:0; } .lead { margin:6px 0 20px; }
+form { background:var(--panel); border-radius:8px; padding:20px; } label { display:block; font-weight:700; margin-bottom:6px; }
+input { width:100%; min-height:48px; font:inherit; } button { width:100%; min-height:48px; margin-top:14px; border:0; font:700 17px/1.1 var(--body); cursor:pointer; } button:disabled { opacity:.6; }
+#msg { margin:12px 0 0; color:var(--bad); font-weight:700; } #msg:empty { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Beta</h1>
+  <p class="lead">This page is for testers. Type the passcode you were given.</p>
+  <form id="f">
+    <label for="pass">Passcode</label>
+    <input id="pass" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" required autofocus>
+    <button class="primary" type="submit" id="go">Open</button>
+    <p id="msg" role="alert"></p>
+  </form>
+</main>
+<script>
+document.getElementById('f').onsubmit = async function (e) {
+  e.preventDefault();
+  var go = document.getElementById('go'), msg = document.getElementById('msg'), pass = document.getElementById('pass');
+  go.disabled = true; msg.textContent = '';
+  try {
+    var r = await fetch('/api/beta/enter', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode: pass.value }) });
+    if (r.ok || r.status === 404) { location.replace('/beta'); return; } // 404: the passcode was turned off meanwhile
+    msg.textContent = (await r.json()).error;
+  } catch (x) { msg.textContent = 'That didn’t work. Check your internet and try again.'; }
+  go.disabled = false; pass.select();
+};
+</script>
+</body>
+</html>
