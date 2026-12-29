@@ -12,7 +12,8 @@ const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]').
 const write = list => { try { if (list.length) localStorage.setItem(KEY, JSON.stringify(list.slice(-200))); else localStorage.removeItem(KEY); } catch (e) {} };
 const owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } }; // whose browser this is (src/pwa-head.html)
 
-// g: { key, data: what /api/games gets, ladder: true for a win that counts for the bot ladder, win: its id once it is saved }.
+// g: { key, data: what /api/games gets, ladder: true for a win that counts for the bot ladder, win: its id once it is saved,
+// found: true for a game that was found on the board, so nobody knows when it was played }.
 export function keepGame(g) {
   const list = read(), old = list.find(x => x.key === g.key);
   const now = [...list.filter(x => x !== old), { who: owner(), t: Date.now(), ...old, ...g }], visitors = now.filter(x => !x.who);
@@ -24,11 +25,20 @@ export function gameBody(key, data) {
   return withAge({ ...JSON.parse(data), ...(!g.who || g.visitor ? { visitor: true } : {}) }, g.t);
 }
 export const unsavedCount = id => read().filter(g => g.who === String(id)).length;
-export const dropGame = key => write(read().filter(x => x.key !== key));
+// The games that are done with (saved, or never to be saved). An old copy of the board can still have one of them on it: it is
+// not a visitor's game that nobody saved (findUnsaved in app.js, readBoard in board-tabs.js), whoever is logged in by then.
+const DONE = 'cb-games-done';
+const doneKeys = () => { try { return JSON.parse(localStorage.getItem(DONE) || '[]'); } catch (e) { return []; } };
+export const isDone = key => doneKeys().includes(key);
+export const dropGame = key => {
+  write(read().filter(x => x.key !== key));
+  try { localStorage.setItem(DONE, JSON.stringify([...doneKeys().filter(k => k !== key), key].slice(-100))); } catch (e) {}
+};
+export const isWaiting = key => read().some(g => g.key === key);
 export const sending = new Set(); // the keys of games this page is sending now
 
 // The visitor's games in this browser that this player has not been asked about, or has not answered for.
-const newHere = (g, me) => me.joined >= g.t && me.joined - g.t < DAY;
+const newHere = (g, me) => !g.found && me.joined >= g.t && me.joined - g.t < DAY;
 export const ofVisitor = key => read().some(g => g.key === key && !g.who);
 export const visitorGames = me => (owner() && owner() !== String(me.id) ? [] : read().filter(g => !g.who && !g.win && !newHere(g, me) && !sending.has(g.key) && !(g.not || []).includes(me.id)));
 // The answer: theirs, or not. Someone else's game stays for that person.
@@ -49,7 +59,10 @@ export async function countLadderWin(key, id) {
 // Sends what is still here for the player who is logged in. me: their account; left out, the server is asked.
 // Returns the games that are saved now: [{ key, id, refused: the ladder didn't count it }].
 let busy = null;
-export const sendUnsaved = me => busy || (busy = oneTab('cb-games', () => send(me)).catch(() => []).finally(() => { busy = null; }));
+export const sendUnsaved = me => busy || (busy = oneTab('cb-games', () => send(me)).catch(() => []).finally(() => { busy = null; }).then(done => {
+  if (done.length) dispatchEvent(new Event('cb-games-sent')); // for visitor-games.js
+  return done;
+}));
 async function send(me) {
   const done = [];
   if (!read().length) return done;

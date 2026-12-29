@@ -2,6 +2,7 @@
 // Each tab also remembers its own game (sessionStorage), so going back to that tab or reloading it finds that game again,
 // whatever was played elsewhere. When another tab takes KEY over, a tab with an unfinished game puts it on the list of
 // OTHERS, so it can be gone on with even after that tab is closed.
+import { isDone } from './unsaved.js';
 export const KEY = 'chess960-vs-stockfish-v1';
 const MINE = 'cb-board-mine', OTHERS = 'cb-board-others';
 const parse = text => { try { return JSON.parse(text || 'null'); } catch (e) { return null; } };
@@ -31,7 +32,8 @@ export function keepForLater() { last = null; }
 export function readBoard() {
   const shared = parse(localStorage.getItem(KEY));
   let mine = null; try { mine = parse(sessionStorage.getItem(MINE)); } catch (e) {}
-  const own = mine && (mine.who === owner() || !mine.who) && mine.game; // nobody's: played in this tab just before logging in
+  // Nobody's: played in this tab just before logging in. If it is saved already, it may be in someone else's games.
+  const own = mine && (mine.who === owner() || !mine.who && !(mine.game && isDone(mine.game.saveKey))) && mine.game;
   const game = own && (unfinished(own) || !mine.who && owner() && !own.savedId && own.mode === 'engine' && own.moves.length > 0) && (!shared || shared.gid !== own.gid) ? own : shared;
   last = game && game.gid;
   return game;
