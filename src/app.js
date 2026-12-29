@@ -39,7 +39,7 @@ import { tooManyPieces } from './moves.js';
 import { newSaveKey, saveKeyFor } from './save-key.js';
 import { offeredBefore } from './brilliant-count.js';
 import { keepBoard, readBoard, watchTabs, otherGame, forgetOther, goOnWith, keepForLater } from './board-tabs.js';
-import { keepGame, dropGame, gameBody, sending, countLadderWin, sendUnsaved, ofVisitor } from './unsaved.js';
+import { keepGame, dropGame, gameBody, sending, countLadderWin, sendUnsaved, ofVisitor, isDone, isWaiting } from './unsaved.js';
 import { askVisitorGames } from './visitor-games.js';
 import { turningPoint } from './fix-game.js';
 import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
@@ -1931,7 +1931,7 @@ function undo() {
   // After a win that is saved, nothing more of this game is.
   // A loss or a draw that waits for the internet counts like a saved one: it stays, or taking a move back without internet would undo it.
   const waits = state.saveFailed && !!derived.outcome && derived.outcome.winner !== state.player, failedWin = state.saveFailed && !waits;
-  const counted = !!(derived.outcome && !human() && state.saveKey && (waits || me && !failedWin)); // the moves up to here are in a saved game
+  const counted = !!(derived.outcome && !human() && state.saveKey && (waits || !failedWin && (me || ofVisitor(state.saveKey)))); // the moves up to here are in a saved game
   if (derived.outcome && !human()) {
     const won = derived.outcome.winner === state.player;
     $('flash').hidden = true;
@@ -2226,6 +2226,7 @@ function guestMode() {
   if (window.cbNoLogin) window.cbNoLogin();
 }
 const lastPlayer = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } }; // see src/pwa-head.html
+const openedBy = lastPlayer(); // whose page this was when it was opened, '' for a visitor
 // The finished game on the board, as /api/games gets it.
 function gameToSave(o) {
   const op = openingById(state.opening);
@@ -2268,6 +2269,19 @@ async function saveGameToServer() {
     if (meUnknown) { failed('Check your internet connection.'); return; }
     if (me && again) return;
     if (here() && derived.outcome) body = gameNow(); // now with the player's name
+  }
+  // This page was opened by a visitor, and someone has logged in meanwhile in another tab: a visitor's game like any other.
+  if (!me && lastPlayer() && !openedBy) {
+    keepGame({ key, ladder, data: JSON.stringify(body), who: '' }); sending.delete(key);
+    await setupUserBar(); // finds out who it is, and sends the game or asks whether it is theirs
+    if (me) return;
+  }
+  // The same tab may also have been without a login for a while, and have it back by now.
+  if (!me && lastPlayer() && openedBy) {
+    const again = state.saveFailed;
+    await setupUserBar();
+    if (me && again) return; // done there
+    if (me && here() && derived.outcome) body = gameNow();
   }
   // Their login ran out (after 30 days): the browser still knows whose it is, so the game waits for them. Logging out clears that.
   if (!me && lastPlayer()) {
@@ -2318,10 +2332,11 @@ async function sendKept() {
 async function findUnsaved() {
   if (human() || state.fix || !derived.outcome || !state.saved || state.savedId !== null || state.saveFailed || state.endedAs || !state.saveKey || !state.moves.length || sending.has(state.saveKey) || ofVisitor(state.saveKey)) return;
   const key = state.saveKey, data = JSON.stringify(gameToSave(derived.outcome));
+  if (isWaiting(key)) return; // it is known whose it is, and it is sent when it can be
   try {
     const r = await fetch('/api/games?key=' + key, { credentials: 'same-origin' }); if (!r.ok) return;
     const { id } = await r.json();
-    if (!id) keepGame({ key, data, who: '' });
+    if (!id && !isWaiting(key) && !isDone(key)) keepGame({ key, data, who: '', found: true });
     if (state.saveKey === key) { state.savedId = id || 0; save(); render(); }
   } catch (e) {} // no internet: next time
 }
@@ -3314,12 +3329,14 @@ function renderLadderNote() {
   else if (res === 'refused') html = `🪜 You won, but this win doesn’t count for the ladder. <a href="/ladder">Ladder</a>`;
   else if (derived.outcome && (res === 'waiting' || state.saveFailed && ladderCleanWin())) html = `🪜 <b>You beat ${escHtml(ladderName(i))}!</b> It is not saved yet: this device keeps it and sends it again later. <a href="/ladder">Ladder</a>`;
   else if (res === 'lost') html = `🪜 Not this time. <a href="/board?ladder=${i}">Try ${escHtml(ladderName(i))} again →</a> <a href="/ladder">Ladder</a>`;
-  else if (derived.outcome) html = `🪜 Checking your win…`;
+  else if (derived.outcome) html = `🪜 ${notTheirs() ? `<b>You won!</b> ${savingNow()} <a href="/ladder">Ladder</a>` : 'Checking your win…'}`;
   else html = `🪜 <b>Ladder rung ${i + 1} of ${RUNGS.length}:</b> beat ${escHtml(ladderName(i))} (${r.elo})${next ? ` to unlock ${escHtml(ladderName(i + 1))}` : ''}. No take-backs, hints, coach or evaluation. <a href="/ladder">Ladder</a>`;
   el.classList.toggle('win', res === 'climbed' || res === 'top' || res === 'won');
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
-const savingNow = () => (state.saveFailed ? 'It is not saved yet: this device keeps it and sends it again later.' : 'Saving your game…');
+// A visitor's game that the player who is logged in now has not said yes to (visitor-games.js).
+const notTheirs = () => !!me && (state.savedId === 0 || !state.savedId && !!state.saveKey && ofVisitor(state.saveKey));
+const savingNow = () => (notTheirs() ? 'This win is not saved to your account.' : state.saveFailed ? 'It is not saved yet: this device keeps it and sends it again later.' : 'Saving your game…');
 // The same note for a game that belongs to the chess school (/school): beat the land's bot, without hints.
 function renderSchoolNote(el) {
   const name = escHtml(BOTS[state.bot].name), o = derived.outcome, won = o && o.winner === state.player, back = t => `<a href="/school">${t}</a>`;

@@ -218,7 +218,11 @@ function finished(blob, kind, G, film, title) {
   $('share').onclick = () => navigator.share({ files: [file] }).catch(() => {});
   $('preview').hidden = true; $('result').hidden = false; $('step3').textContent = `Your ${what}`; $('video-row').hidden = !gif;
   // Only once the picture is there and has its height: before that the page still grows, and the phone would end up beside it.
-  const show = () => { const box = $('film-card').getBoundingClientRect(); if (box.top < 0 || box.top > innerHeight * 0.6) $('film-card').scrollIntoView({ behavior: 'smooth' }); };
+  // The top of the card, or a little further down where that is needed for the whole Download button.
+  const show = () => {
+    const top = $('film-card').getBoundingClientRect().top, end = $('dl').getBoundingClientRect().bottom;
+    if (top < 0 || top > innerHeight * 0.6 || end > innerHeight) scrollBy({ top: Math.max(top - 64, end - innerHeight + 10), behavior: 'smooth' });
+  };
   $('made').firstElementChild.addEventListener(gif ? 'load' : 'loadedmetadata', () => requestAnimationFrame(show), { once: true });
 }
 

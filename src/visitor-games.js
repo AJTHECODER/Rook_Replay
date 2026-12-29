@@ -14,10 +14,17 @@ export function askVisitorGames(me, then = () => {}) {
     yes.disabled = no.disabled = true;
     answerVisitorGames(keys, me, true);
     const done = await sendUnsaved(me);
-    no.remove();
-    if (unsavedCount(me.id)) { text.textContent = 'Not saved yet. This device keeps it and tries again later.'; yes.remove(); return; }
-    text.textContent = 'Saved. A game from before you logged in doesn’t count for your rating.';
-    yes.outerHTML = '<a href="/stats">See your games</a>';
+    no.remove(); yes.remove();
+    const saved = () => {
+      text.textContent = 'Saved. A game from before you logged in doesn’t count for your rating.';
+      bar.insertAdjacentHTML('beforeend', '<a href="/stats">See your games</a>');
+    };
+    if (unsavedCount(me.id)) {
+      text.textContent = 'Not saved yet. This device keeps it and tries again later.';
+      const later = () => { if (unsavedCount(me.id)) return; removeEventListener('cb-games-sent', later); saved(); };
+      addEventListener('cb-games-sent', later); return;
+    }
+    saved();
     then(done);
   };
 }
