@@ -59,7 +59,7 @@ test('a rated win that was being sent when the page was closed stays the player�
   await expect.poll(async () => (await get(page, '/api/rating')).games).toBe(1);
   await expect(bar(page)).toHaveCount(0);
   expect((await games(page)).length).toBe(1);
-  expect(await kept(page)).toEqual([]);
+  await expect.poll(() => kept(page)).toEqual([]); // the server has it a moment before the answer is here
 });
 
 test('“Yes, save” without internet: the game is saved when it is back, and the message says so', async ({ page, friend, context }) => {
