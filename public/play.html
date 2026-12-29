@@ -775,7 +775,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     el.innerHTML = '<div><b>Help train Spark! ⚡ Can we use your games to make it smarter?</b>'
       + '<div>Spark is our own chess engine. If you say yes, we save a copy of your next games against the bots, and Spark learns from them. You can stop in Settings.</div>'
       + '<div><b>Only your chess games will be used. We will not use any of your details.</b></div>'
-      + '<div>Not an adult yet? Please ask a parent first.</div><a href="/privacy#spark">Read more</a></div>'
+      + '<a href="/privacy#spark">Read more</a></div>'
       + '<span><button type="button">Yes</button><button type="button">No thanks</button></span>';
     nav.insertAdjacentElement('afterend', el);
     try { localStorage.setItem(KEY, JSON.stringify({ n: (was.n || 0) + 1, t: Date.now() })); } catch (e) {}

@@ -124,7 +124,7 @@ test('in every language, on a small phone', async ({ page }) => {
     await page.goto('/other?lang=' + lang);
     await page.evaluate(() => localStorage.removeItem('cb-spark-asked'));
     await expect(bar(page)).toBeVisible();
-    const words = ['Can we use your games', 'our own chess engine', 'Only your chess games will be used. We will not use any of your details.', 'Not an adult yet?', 'Read more', 'No thanks'];
+    const words = ['Can we use your games', 'our own chess engine', 'Only your chess games will be used. We will not use any of your details.', 'Read more', 'No thanks'];
     for (const w of words) lang === 'en' ? await expect(bar(page)).toContainText(w) : await expect(bar(page)).not.toContainText(w);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     await bar(page).getByRole('button').first().click();

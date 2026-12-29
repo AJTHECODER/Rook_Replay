@@ -391,7 +391,7 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 // The page itself stays as it is, in English: this swaps the words on the screen, also those that src/app.js writes later,
 // so code and links never need to know about languages. The words come from src/i18n/phrases.mjs.
 (function () {
-  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/whats-new-hi.js?v=6abfe5eec7"},"ta":{"name":"தமிழ்","words":"/data/lang/whats-new-ta.js?v=926ba2b52d"},"de":{"name":"Deutsch","words":"/data/lang/whats-new-de.js?v=ae57cdfb7b"},"it":{"name":"Italiano","words":"/data/lang/whats-new-it.js?v=b1489178e0"}}, KEY = 'cb-lang';
+  var LANGS = {"hi":{"name":"हिन्दी","words":"/data/lang/whats-new-hi.js?v=ed4fd70ce6"},"ta":{"name":"தமிழ்","words":"/data/lang/whats-new-ta.js?v=335e1a71fb"},"de":{"name":"Deutsch","words":"/data/lang/whats-new-de.js?v=52e5a831a6"},"it":{"name":"Italiano","words":"/data/lang/whats-new-it.js?v=e3c3793021"}}, KEY = 'cb-lang';
   var lang = 'en', root = document.documentElement;
   try {
     // ?lang=hi in a link picks the language, so a page can be shared in it.
@@ -933,7 +933,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     el.innerHTML = '<div><b>Help train Spark! ⚡ Can we use your games to make it smarter?</b>'
       + '<div>Spark is our own chess engine. If you say yes, we save a copy of your next games against the bots, and Spark learns from them. You can stop in Settings.</div>'
       + '<div><b>Only your chess games will be used. We will not use any of your details.</b></div>'
-      + '<div>Not an adult yet? Please ask a parent first.</div><a href="/privacy#spark">Read more</a></div>'
+      + '<a href="/privacy#spark">Read more</a></div>'
       + '<span><button type="button">Yes</button><button type="button">No thanks</button></span>';
     nav.insertAdjacentElement('afterend', el);
     try { localStorage.setItem(KEY, JSON.stringify({ n: (was.n || 0) + 1, t: Date.now() })); } catch (e) {}

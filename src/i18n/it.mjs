@@ -179,7 +179,6 @@ export default {
   'Help train Spark! ⚡ Can we use your games to make it smarter?': 'Aiuta ad allenare Spark! ⚡ Possiamo usare le tue partite per renderlo più intelligente?',
   'Spark is our own chess engine. If you say yes, we save a copy of your next games against the bots, and Spark learns from them. You can stop in Settings.': 'Spark è il nostro motore di scacchi. Se dici di sì, salviamo una copia delle tue prossime partite contro i bot, e Spark impara da quelle. Puoi smettere nelle Impostazioni.',
   'Only your chess games will be used. We will not use any of your details.': 'Useremo solo le tue partite di scacchi. Non useremo nessuno dei tuoi dati personali.',
-  'Not an adult yet? Please ask a parent first.': 'Non sei ancora maggiorenne? Chiedi prima a un genitore.',
   'Yes': 'Sì',
   'No thanks': 'No, grazie',
   'Read more': 'Scopri di più',
