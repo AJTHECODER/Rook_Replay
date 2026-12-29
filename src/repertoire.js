@@ -283,16 +283,17 @@ function setupInput() {
   const board = $('board');
   keys = boardKeys(board, choose);
   board.addEventListener('pointerdown', e => {
+    if (press && press.ghost && press.id !== e.pointerId) return; // another finger, while a piece is being dragged
     const sq = sqAt(e.clientX, e.clientY); if (sq === undefined) return;
     const pos = curPos();
     if (!(D && pos.turn !== side) && (targets.has(sq) || (pos.board.get(sq) || {}).color === pos.turn)) e.preventDefault();
     if (!choose(sq)) return;
     const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
-    press = { sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
+    press = { id: e.pointerId, sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
     board.setPointerCapture && board.setPointerCapture(e.pointerId);
   });
   board.addEventListener('pointermove', e => {
-    if (!press) return;
+    if (!press || press.id !== e.pointerId) return;
     if (!press.ghost && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6 && press.img) {
       press.ghost = document.createElement('div'); press.ghost.className = 'ghost';
       press.ghost.style.width = press.ghost.style.height = press.size + 'px'; press.ghost.style.backgroundImage = press.img;
@@ -301,10 +302,10 @@ function setupInput() {
     if (press.ghost) { press.ghost.style.left = (e.clientX - press.size / 2) + 'px'; press.ghost.style.top = (e.clientY - press.size / 2) + 'px'; }
   });
   board.addEventListener('pointerup', e => {
-    if (!press) return;
+    if (!press || press.id !== e.pointerId) return;
     const p = press; press = null;
     if (p.ghost) { p.ghost.remove(); const to = sqAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) { markDragDrop(); moveTo(p.sq, targets.get(to)); } else render(); }
-  });  board.addEventListener('pointercancel', () => { if (press && press.ghost) press.ghost.remove(); press = null; render(); });
+  });  board.addEventListener('pointercancel', e => { if (press && press.id !== e.pointerId) return; if (press && press.ghost) press.ghost.remove(); press = null; render(); });
 
 }
 

@@ -151,15 +151,16 @@ export function mountPuzzle(el, pz, opts = {}) {
     const at = e => { const t = document.elementFromPoint(e.clientX, e.clientY), b = t && t.closest('.mp-sq'); return b && el.contains(b) ? +b.dataset.s : null; };
     const drop = () => { if (press && press.ghost) press.ghost.remove(); press = null; };
     el.onpointerdown = e => {
+      if (press && press.ghost && press.id !== e.pointerId) return; // another finger, while a piece is being dragged
       const s = at(e); if (s === null || S.done || S.busy || e.button > 0) return;
       e.preventDefault(); drop();
       if (S.sel !== null && destsFor(S.pos, S.sel).has(s)) { tryMove(S.sel, s); return; }
       const p = S.pos.board.get(s), own = p && p.color === S.color && S.pos.turn === S.color;
       S.sel = own ? s : null; S.hint = null; render();
-      if (own) { press = { s, x: e.clientX, y: e.clientY, img: pieceImg(p.color, p.role), size: el.firstChild.offsetWidth / 8 }; try { el.setPointerCapture(e.pointerId); } catch (err) {} }
+      if (own) { press = { id: e.pointerId, s, x: e.clientX, y: e.clientY, img: pieceImg(p.color, p.role), size: el.firstChild.offsetWidth / 8 }; try { el.setPointerCapture(e.pointerId); } catch (err) {} }
     };
     el.onpointermove = e => {
-      if (!press) return;
+      if (!press || press.id !== e.pointerId) return;
       if (!press.ghost && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) {
         const g = press.ghost = document.createElement('img'); g.src = press.img; g.className = 'mp-ghost'; g.style.width = g.style.height = press.size + 'px'; document.body.appendChild(g);
         const img = el.querySelector(`[data-s="${press.s}"] img`); if (img) img.style.opacity = '.3';
@@ -167,12 +168,12 @@ export function mountPuzzle(el, pz, opts = {}) {
       if (press.ghost) { press.ghost.style.left = (e.clientX - press.size / 2) + 'px'; press.ghost.style.top = (e.clientY - press.size / 2) + 'px'; }
     };
     el.onpointerup = e => {
-      const p = press; if (!p) return;
+      const p = press; if (!p || p.id !== e.pointerId) return;
       const moved = !!p.ghost; drop(); if (!moved) return;
       const to = at(e);
       if (S.done || S.busy || to === null || to === p.s || !tryMove(p.s, to)) render();
     };
-    el.onpointercancel = () => { if (press) { drop(); render(); } };
+    el.onpointercancel = e => { if (press && press.id === e.pointerId) { drop(); render(); } };
   }
   el.onclick = e => {
     if (opts.drag) return; // the pointer events above did it

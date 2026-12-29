@@ -71,7 +71,7 @@ test.describe('on the site', () => {
   test('days from a code are saved for later', async ({ page, friend }) => {
     await newAccount(friend, { admin: true });
     const { codes: [code] } = await post(friend, '/api/admin/pro-codes', { count: 1, days: 30 });
-    await newAccount(page, { free: true });
+    await newAccount(page); // its free week isn’t among the 30 days
     await page.goto('/pro');
     await page.locator('#code').fill(code);
     await page.getByRole('button', { name: 'Activate' }).click();

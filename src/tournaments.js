@@ -11,7 +11,7 @@ async function api(url, body) {
   const r = await fetch(url, body ? { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' }).catch(() => { throw new Error('No internet connection. Please check it and try again.'); });
   if (r.status === 401) { location.href = '/login?signup=1&next=' + encodeURIComponent(location.pathname); throw new Error('login'); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong.'), { status: r.status });
   return j;
 }
 
@@ -43,7 +43,13 @@ async function home() {
 let T = null, pollT = null;
 const homeOf = r => (r.club ? '/clubs/' : '/rooms/') + r.id;
 const tid = () => location.pathname.split('/')[2];
+// Drawn again every few seconds: someone who uses the keyboard keeps their place.
 function render() {
+  const id = document.activeElement && document.activeElement.id;
+  draw();
+  if (id && document.activeElement === document.body && $(id)) $(id).focus({ preventScroll: true });
+}
+function draw() {
   const t = T;
   $('tour').hidden = !!t.battle; $('battle').hidden = !t.battle;
   if (t.battle) return renderBattle();
@@ -158,7 +164,15 @@ async function load() {
     if (T.arena) { location.replace('/holiday?t=' + tid()); return; }
     render();
   }
-  catch (e) { if (e.message !== 'login') { $('t-name').textContent = e.message; } }
+  catch (e) {
+    if (e.message === 'login') return;
+    if (e.status === 404) { // cancelled, or never there
+      const was = T; clearTimeout(pollT); T = null; $('battle').hidden = true; $('tour').hidden = false;
+      for (const el of $('tour').children) if (el.id !== 't-back' && !el.contains($('t-name'))) el.hidden = true;
+      $('t-name').textContent = was ? 'This tournament was cancelled.' : e.message; return;
+    }
+    if (!T) $('t-name').textContent = e.message;
+  }
   clearTimeout(pollT);
   if (!T || T.status !== 'finished') pollT = setTimeout(() => { if (!document.hidden) load(); else pollT = setTimeout(load, 15000); }, 10000);
 }

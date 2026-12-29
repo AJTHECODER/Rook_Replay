@@ -68,16 +68,18 @@
   addEventListener('click', function (e) { if (!box.contains(e.target)) open(false); }, true);
   addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { open(false); button.focus(); } });
 
+  // A phone can refuse it (a call is going on): the next tap tries again.
+  function goOn() { ctx.resume().catch(function () {}); }
   // The first tap on the page starts it, unless that tap opens another page.
   ['click', 'keydown'].forEach(function (ev) {
     addEventListener(ev, function (e) {
       if (e.target.closest && e.target.closest('a, #cb-music')) return;
-      if (source) { if (ctx.state !== 'running' && !document.hidden) ctx.resume(); } // stopped by a phone call
+      if (source) { if (ctx.state !== 'running' && !document.hidden) goOn(); } // stopped by a phone call
       else if (wanted()) start();
     }, true);
   });
   // Silent while the page is out of sight, and while a video with sound plays.
-  document.addEventListener('visibilitychange', function () { if (ctx && source) { if (document.hidden) ctx.suspend(); else ctx.resume(); } });
+  document.addEventListener('visibilitychange', function () { if (ctx && source) { if (document.hidden) ctx.suspend(); else goOn(); } });
   addEventListener('play', function (e) { if (e.target.tagName === 'VIDEO' && !e.target.muted) { film = e.target; update(); } }, true);
   ['pause', 'ended'].forEach(function (ev) { addEventListener(ev, function (e) { if (film && e.target === film) { film = null; update(); } }, true); });
   // The first puzzle of new visitors is in a box further down the page (src/welcome.html).

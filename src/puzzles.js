@@ -1099,6 +1099,7 @@ function setupInput() {
   const board = $('board');
   keys = boardKeys(board, sq => { if (canMove()) choose(sq); });
   board.addEventListener('pointerdown', e => {
+    if (press && press.ghost && press.id !== e.pointerId) return; // another finger, while a piece is being dragged
     if (!canMove()) return;
     const sq = squareAt(e.clientX, e.clientY);
     if (sq === undefined) return;
@@ -1106,11 +1107,11 @@ function setupInput() {
     if (!choose(sq)) return;
     const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
     const size = board.getBoundingClientRect().width / 8;
-    press = { sq, x: e.clientX, y: e.clientY, ghost: null, size, img: pcEl && pcEl.style.backgroundImage };
+    press = { id: e.pointerId, sq, x: e.clientX, y: e.clientY, ghost: null, size, img: pcEl && pcEl.style.backgroundImage };
     board.setPointerCapture && board.setPointerCapture(e.pointerId);
   });
   board.addEventListener('pointermove', e => {
-    if (!press) return;
+    if (!press || press.id !== e.pointerId) return;
     if (!press.ghost && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6 && press.img) {
       press.ghost = document.createElement('div'); press.ghost.className = 'ghost';
       press.ghost.style.width = press.ghost.style.height = press.size + 'px';
@@ -1121,7 +1122,7 @@ function setupInput() {
     if (press.ghost) { press.ghost.style.left = (e.clientX - press.size / 2) + 'px'; press.ghost.style.top = (e.clientY - press.size / 2) + 'px'; }
   });
   const end = e => {
-    if (!press) return;
+    if (!press || press.id !== e.pointerId) return;
     const p = press; press = null;
     if (p.ghost) {
       p.ghost.remove();
@@ -1130,7 +1131,7 @@ function setupInput() {
     }
   };
   board.addEventListener('pointerup', end);
-  board.addEventListener('pointercancel', () => { if (press && press.ghost) press.ghost.remove(); press = null; render(); });
+  board.addEventListener('pointercancel', e => { if (press && press.id !== e.pointerId) return; if (press && press.ghost) press.ghost.remove(); press = null; render(); });
 }
 
 // ---------------------------------------------------------------- tabs & boot

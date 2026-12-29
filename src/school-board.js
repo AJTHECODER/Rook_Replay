@@ -59,19 +59,20 @@ export function Board(el, { onMove, onPick, how, quiet } = {}) {
     let down = null;
     const cell = e => e.target.closest && e.target.closest('.sq');
     el.onpointerdown = e => {
+      if (down && down.moved && down.id !== e.pointerId) return; // another finger, while a piece is being dragged
       const c = cell(e); if (!c || !S.live || e.button > 0) return; e.preventDefault();
       const s = c.dataset.sq; S.hint = null;
       if (S.sel && S.sel !== s && canGo(S.sel, s)) { go(S.sel, s); return; }
       const again = S.sel === s; S.sel = mine(s) ? s : null; draw();
-      if (S.sel) { down = { s, c, x: e.clientX, y: e.clientY, again }; try { el.setPointerCapture(e.pointerId); } catch (err) {} }
+      if (S.sel) { down = { id: e.pointerId, s, c, x: e.clientX, y: e.clientY, again }; try { el.setPointerCapture(e.pointerId); } catch (err) {} }
     };
     el.onpointermove = e => {
-      if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y;
+      if (!down || down.id !== e.pointerId) return; const dx = e.clientX - down.x, dy = e.clientY - down.y;
       if (!down.moved && Math.hypot(dx, dy) < 6) return; down.moved = true;
       down.c.classList.add('drag'); const im = down.c.querySelector('img'); if (im) im.style.transform = `translate(${dx}px,${dy}px)${im.className ? ' rotate(180deg)' : ''}`;
     };
     el.onpointerup = el.onpointercancel = e => {
-      if (!down) return; const d = down; down = null;
+      if (!down || down.id !== e.pointerId) return; const d = down; down = null;
       const t = document.elementFromPoint(e.clientX, e.clientY), c = t && t.closest('.sq'), s = c && el.contains(c) ? c.dataset.sq : null;
       if (e.type === 'pointerup' && S.live && d.moved && s && s !== d.s && canGo(d.s, s)) { go(d.s, s); return; }
       if (d.again && !d.moved) S.sel = null;

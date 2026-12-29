@@ -92,7 +92,8 @@ a{color:var(--accent)}.wrap{max-width:900px;margin:0 auto;padding:20px 20px 60px
 details{margin-top:10px}summary{cursor:pointer;font-weight:700;color:var(--accent)}details .board{margin-top:10px}
 .goal{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:2px 10px;background:var(--panel);border:1px solid var(--line);color:var(--muted)}
 ol,ul{padding-left:22px}li{margin:4px 0}.notes li b{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
-.cols{columns:3 230px;column-gap:24px}.cols a{display:block;break-inside:avoid;padding:3px 0}footer{margin-top:40px;font-size:13px;color:var(--muted)}`;
+.cols{columns:3 230px;column-gap:24px}.cols a{display:block;break-inside:avoid;padding:3px 0}footer{margin-top:40px;font-size:13px;color:var(--muted)}
+@media print{.board{-webkit-print-color-adjust:exact;print-color-adjust:exact}.btn.primary{background:none;border-color:#777;color:#111}}`;
 const page = ({ title, desc, path, body }) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1d0e15"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}">

@@ -183,6 +183,8 @@ const analyzer = {
     this.w.postMessage('uci'); this.w.postMessage('setoption name MultiPV value 1'); this.w.postMessage('isready');
   },
   request(job) { this.start(); if (!this.w) return; this.pending = job; if (this.busy) this.w.postMessage('stop'); else this.next(); },
+  // The board shows a position without an evaluation now: what still comes is about another one.
+  halt() { this.pending = null; this.cur = null; if (this.busy && this.w) this.w.postMessage('stop'); },
   next() {
     const j = this.pending; if (!j) return;
     this.pending = null; this.cur = j; this.busy = true;
@@ -222,6 +224,7 @@ function setBar(prefix, ev, flipped, text) {
 function evaluate(prefix, pos, flipped) {
   setBar(prefix, null, flipped, null);
   if (!evalOn) return;
+  if (pos.isEnd()) analyzer.halt();
   if (pos.isCheckmate()) { setBar(prefix, { type: 'mate', value: pos.turn === 'white' ? -1 : 1 }, flipped, '<b>Checkmate</b>'); $(prefix + '-evbar').querySelector('span').textContent = pos.turn === 'white' ? '0-1' : '1-0'; return; }
   if (pos.isStalemate() || pos.isInsufficientMaterial()) { setBar(prefix, { type: 'cp', value: 0 }, flipped, '<b>Draw</b>'); return; }
   const fen = makeFen(pos.toSetup());
@@ -239,12 +242,24 @@ function evaluate(prefix, pos, flipped) {
 }
 
 // ---------------------------------------------------------------- explorer
-function gamesAt(sans) {
-  const prefix = sans.join(' ');
-  if (!prefix) return games;
-  const p2 = prefix + ' ';
-  return games.filter(g => g.mv === prefix || g.mv.startsWith(p2));
+// The position after these moves, whatever order they were played in. Only moves that are the same ones in another order are
+// played out on a board, so it stays quick with thousands of games.
+const sameMoves = (list, n) => { const side = k => list.filter((_, i) => i < n && i % 2 === k).sort().join(' '); return side(0) + '|' + side(1); };
+const placeOf = sans => makeFen(positionFor(sans).toSetup()).split(' ').slice(0, 4).join(' ');
+function reaches(sans) {
+  const prefix = sans.join(' '), p2 = prefix + ' ', n = sans.length, known = new Map();
+  if (!n) return () => true;
+  const bag = sameMoves(sans, n), place = placeOf(sans);
+  return mv => {
+    if (mv === prefix || mv.startsWith(p2)) return true;
+    if (n < 3 || mv.length < prefix.length) return false;
+    const first = mv.split(' ', n); if (first.length < n) return false;
+    const key = first.join(' ');
+    if (!known.has(key)) known.set(key, sameMoves(first, n) === bag && placeOf(first) === place);
+    return known.get(key);
+  };
 }
+const gamesAt = sans => { const here = reaches(sans); return games.filter(g => here(g.mv)); };
 function renderExplorer() {
   $('ex-games-card').hidden = false;
   if (exDb === 'human') { renderHuman(); renderNamed(); return; }
@@ -366,8 +381,8 @@ const NICKS = new Set(["Petrov's Immortal", 'Immortal Game', 'Evergreen Game', '
 function renderFamous() {
   const all = games.filter(g => g.src === 'famous' || g.src === 'broadcast');
   const fresh = all.filter(g => g.src === 'broadcast').length;
-  const q = $('f-search').value.trim().toLowerCase();
-  const list = all.filter(g => !q || [g.w, g.b, g.ev, g.y, g.op].some(v => String(v || '').toLowerCase().includes(q)))
+  const q = $('f-search').value.trim(), words = wordsOf(q);
+  const list = all.filter(g => !q || finds(words, [g.w, g.b, g.ev, g.y, g.op].join(' ')))
     .sort((a, b) => (a.y || 0) - (b.y || 0));
   $('f-load').hidden = !(me && me.role === 'admin' && all.length - fresh < 700);
   $('f-count').textContent = all.length ? `${all.length.toLocaleString()} famous games${fresh ? ` (${fresh} added automatically from top events)` : ''}${q ? ` · ${list.length} match` : ''}${list.length > 400 ? ' — showing the first 400' : ''}`
@@ -400,12 +415,15 @@ async function loadFamous() {
 }
 
 // ---------------------------------------------------------------- game search
+// Réti is found with Reti, and "Magnus Carlsen" with "Carlsen, Magnus" (as in game.js).
+const finds = (words, t) => { t = plain(t); return words.every(w => t.includes(w)); };
+const wordsOf = q => plain(q).split(/[\s,]+/).filter(Boolean);
 function renderSearch() {
-  const pl = $('s-player').value.trim().toLowerCase();
+  const pl = wordsOf($('s-player').value);
   const y1 = parseInt($('s-from').value, 10), y2 = parseInt($('s-to').value, 10);
   const res = $('s-result').value, op = $('s-opening').value.trim().toLowerCase(), src = $('s-source').value;
   const list = games.filter(g =>
-    (!pl || (g.w || '').toLowerCase().includes(pl) || (g.b || '').toLowerCase().includes(pl)) &&
+    (!pl.length || finds(pl, g.w) || finds(pl, g.b)) &&
     (!y1 || (g.y && g.y >= y1)) && (!y2 || (g.y && g.y <= y2)) &&
     (!res || g.r === res) && (!src || g.src === src) &&
     (!op || (g.eco || '').toLowerCase() === op || (g.op || '').toLowerCase().includes(op)));
@@ -494,11 +512,11 @@ function renderNamed(more) {
   const list = openingsList();
   if (!list) { $('ex-named-card').hidden = true; return; }
   $('ex-named-card').hidden = false;
-  const here = line.map(cleanSan), n = here.length, pre = here.join(' ');
+  const here = line.map(cleanSan), n = here.length, pre = here.join(' '), at = reaches(here);
   const hits = [];
   for (let i = 0; i < list.length; i++) {
     const mv = list[i][2];
-    if (n === 0 ? true : (mv.length > pre.length && mv.startsWith(pre + ' '))) hits.push(i);
+    if (n === 0 ? true : (mv.length > pre.length && at(mv) && mv.split(' ').length > n)) hits.push(i);
   }
   hits.sort((a, b) => list[a][2].split(' ').length - list[b][2].split(' ').length || list[a][1].localeCompare(list[b][1]));
   namedShown = more ? namedShown + 100 : 40;
@@ -510,7 +528,7 @@ function renderNamed(more) {
     const restTxt = rest.map((s, k) => { const ply = startNo + k; return (ply % 2 === 0 ? `${ply / 2 + 1}.` : k === 0 ? `${(ply + 1) / 2}…` : '') + s; }).join(' ');
     return `<tr data-i="${i}" style="cursor:pointer"><td class="mono small">${eco}</td><td>${rowButton(`<b>${esc(name)}</b>`)}<div class="muted small">${esc(restTxt)}</div></td></tr>`;
   }).join(''));
-  for (const tr of $('ex-named').querySelectorAll('tr[data-i]')) tr.onclick = () => { line = list[+tr.dataset.i][2].split(' '); renderExplorer(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  for (const tr of $('ex-named').querySelectorAll('tr[data-i]')) tr.onclick = () => { line = line.concat(list[+tr.dataset.i][2].split(' ').slice(line.length)); renderExplorer(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   $('ex-named-more').hidden = hits.length <= namedShown;
   $('ex-named-more').textContent = `Show more (${(hits.length - namedShown).toLocaleString()} left)`;
 }

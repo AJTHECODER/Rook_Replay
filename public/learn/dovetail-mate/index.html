@@ -17,7 +17,8 @@ a{color:var(--accent)}.wrap{max-width:900px;margin:0 auto;padding:20px 20px 60px
 details{margin-top:10px}summary{cursor:pointer;font-weight:700;color:var(--accent)}details .board{margin-top:10px}
 .goal{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:2px 10px;background:var(--panel);border:1px solid var(--line);color:var(--muted)}
 ol,ul{padding-left:22px}li{margin:4px 0}.notes li b{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
-.cols{columns:3 230px;column-gap:24px}.cols a{display:block;break-inside:avoid;padding:3px 0}footer{margin-top:40px;font-size:13px;color:var(--muted)}</style><style>/* The Evening club look: every colour and letter shape of the site, in one place.
+.cols{columns:3 230px;column-gap:24px}.cols a{display:block;break-inside:avoid;padding:3px 0}footer{margin-top:40px;font-size:13px;color:var(--muted)}
+@media print{.board{-webkit-print-color-adjust:exact;print-color-adjust:exact}.btn.primary{background:none;border-color:#777;color:#111}}</style><style>/* The Evening club look: every colour and letter shape of the site, in one place.
    tools/build.mjs puts this file into every page, after the page's own styles. Pages use the names below, never plain colours.
    Night (html[data-theme="dark"]) is the default; day, the club with the curtains open, is a choice in the account menu. */
 @font-face { font-family:Gloock; src:url(/data/fonts/gloock.woff2) format("woff2"); font-weight:400 900; font-display:swap; }
