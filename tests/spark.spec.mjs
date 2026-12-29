@@ -1,4 +1,5 @@
 // "Help train Spark!" (src/spark.js): a real choice, only games begun after a yes, and nothing about who played in the file.
+import { readFileSync } from 'node:fs';
 import { test, expect, newAccount, post, square, tap } from './helpers.mjs';
 import { LANGUAGES } from '../src/i18n/phrases.mjs';
 
@@ -41,6 +42,8 @@ test('only games begun after a yes, against a bot, and nothing about who played'
   expect(moves).not.toContain(line);
   expect(all.find(g => g.moves === yes)).toEqual({ moves: yes, result: '0-1', player: 'white' }); // these three things and no more
   expect(JSON.stringify(all)).not.toContain(name);
+  // The saved copy itself has nothing else either, and no order.
+  expect(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8')).toContain('spark_games (id TEXT PRIMARY KEY, moves TEXT NOT NULL, result TEXT NOT NULL, player TEXT NOT NULL) WITHOUT ROWID');
 
   // A second yes changes nothing; a no takes everything off, and a new yes doesn't bring it back.
   await post(page, '/api/spark', { on: true });
@@ -52,6 +55,12 @@ test('only games begun after a yes, against a bot, and nothing about who played'
   const now = (await file(friend)).map(g => g.moves);
   expect(now).not.toContain(yes); expect(now).not.toContain(after);
   expect((await page.request.get('/api/admin/spark/games')).status()).toBe(403);
+  // Deleting the account takes its copies along.
+  await page.waitForTimeout(50);
+  const last = await save(page), { user } = await (await page.request.get('/api/me')).json();
+  expect((await file(friend)).map(g => g.moves)).toContain(last);
+  expect((await friend.request.delete('/api/admin/users/' + user.id)).ok()).toBe(true);
+  expect((await file(friend)).map(g => g.moves)).not.toContain(last);
 });
 
 test('the question: after three games, not on a board, and No thanks is one tap and final', async ({ page }) => {
@@ -115,7 +124,7 @@ test('in every language, on a small phone', async ({ page }) => {
     await page.goto('/other?lang=' + lang);
     await page.evaluate(() => localStorage.removeItem('cb-spark-asked'));
     await expect(bar(page)).toBeVisible();
-    const words = ['Can we use your games', 'our own chess engine', 'Under 18?', 'Read more', '18 or older', 'No thanks'];
+    const words = ['Can we use your games', 'our own chess engine', 'Only your chess games will be used. We will not use any of your details.', 'Not an adult yet?', 'Read more', 'No thanks'];
     for (const w of words) lang === 'en' ? await expect(bar(page)).toContainText(w) : await expect(bar(page)).not.toContainText(w);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     await bar(page).getByRole('button').first().click();

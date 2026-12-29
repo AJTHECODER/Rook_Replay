@@ -1584,8 +1584,7 @@ async function ensureSpark(env) {
   if (ready) return;
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS spark_choice (user_id INTEGER PRIMARY KEY, yes INTEGER NOT NULL, t INTEGER NOT NULL)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS spark_games (game_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL)"),
-    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_spark_games_user ON spark_games(user_id)")
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS spark_games (id TEXT PRIMARY KEY, moves TEXT NOT NULL, result TEXT NOT NULL, player TEXT NOT NULL) WITHOUT ROWID")
   ]);
   ready = true;
 }
@@ -1597,28 +1596,29 @@ async function sparkChoice(env, userId) {
 async function setSparkChoice(env, userId, on, t) {
   await ensureSpark(env);
   const keep = env.DB.prepare("INSERT INTO spark_choice (user_id, yes, t) VALUES (?1, ?2, ?3) ON CONFLICT(user_id) DO UPDATE SET yes = excluded.yes, t = excluded.t WHERE yes != excluded.yes").bind(userId, on ? 1 : 0, t);
-  await env.DB.batch(on ? [keep] : [keep, env.DB.prepare("DELETE FROM spark_games WHERE user_id = ?").bind(userId)]);
+  await env.DB.batch(on ? [keep] : [keep, withoutSpark(env, userId)]);
 }
+var withoutSpark = (env, userId) => env.DB.prepare("DELETE FROM spark_games WHERE moves IN (SELECT moves FROM games WHERE user_id = ?)").bind(userId);
 async function sparkQuestion(env, userId) {
   if (!sparkAsks(env)) return null;
   await ensureSpark(env);
   const r = await env.DB.prepare(`SELECT EXISTS (SELECT 1 FROM spark_choice WHERE user_id = ?1) AS answered, (SELECT COUNT(*) FROM (SELECT 1 FROM games WHERE user_id = ?1 LIMIT ${AFTER_GAMES})) AS games`).bind(userId).first();
   return r.answered || r.games < AFTER_GAMES ? null : { kind: "spark" };
 }
-async function sparkGame(env, userId, gameId, began) {
+async function sparkGame(env, userId, g, began) {
   if (!sparkAsks(env) || began === null) return;
   await ensureSpark(env);
-  await env.DB.prepare("INSERT OR IGNORE INTO spark_games (game_id, user_id) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM spark_choice WHERE user_id = ?2 AND yes = 1 AND t <= ?3)").bind(gameId, userId, began).run();
+  const result = g.result === "draw" ? "1/2-1/2" : g.result === "win" === (g.player_color === "white") ? "1-0" : "0-1";
+  await env.DB.prepare("INSERT INTO spark_games (id, moves, result, player) SELECT lower(hex(randomblob(16))), ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM spark_choice WHERE user_id = ?4 AND yes = 1 AND t <= ?5)").bind(g.moves.join(" "), result, g.player_color, userId, began).run();
 }
-var FROM = "FROM spark_games s JOIN spark_choice c ON c.user_id = s.user_id AND c.yes = 1 JOIN games g ON g.id = s.game_id AND g.user_id = s.user_id";
 async function sparkCount(env) {
   await ensureSpark(env);
-  return env.DB.prepare(`SELECT (SELECT COUNT(*) ${FROM}) AS games, (SELECT COUNT(*) FROM spark_choice WHERE yes = 1) AS players`).first();
+  return env.DB.prepare("SELECT (SELECT COUNT(*) FROM spark_games) AS games, (SELECT COUNT(*) FROM spark_choice WHERE yes = 1) AS players").first();
 }
 async function sparkFile(env) {
   await ensureSpark(env);
-  const { results } = await env.DB.prepare(`SELECT g.moves, g.result, g.player_color ${FROM} ORDER BY random() LIMIT ${FILE_GAMES}`).all();
-  return results.map((g) => JSON.stringify({ moves: g.moves, result: g.result === "draw" ? "1/2-1/2" : g.result === "win" === (g.player_color === "white") ? "1-0" : "0-1", player: g.player_color }) + "\n").join("");
+  const { results } = await env.DB.prepare(`SELECT moves, result, player FROM spark_games ORDER BY random() LIMIT ${FILE_GAMES}`).all();
+  return results.map((g) => JSON.stringify(g) + "\n").join("");
 }
 
 // node_modules/chessops/dist/san.js
@@ -7961,7 +7961,7 @@ function passkeys({ now: now2, json: json2, err: err2, readJson: readJson2, shor
 }
 
 // ../src/reset-email.js
-var FROM2 = "CheckBlitz <no-reply@checkblitz.com>";
+var FROM = "CheckBlitz <no-reply@checkblitz.com>";
 var SITE = "https://checkblitz.com";
 var MINUTE2 = 6e4;
 var HOUR = 60 * MINUTE2;
@@ -8040,7 +8040,7 @@ function resetEmails({ now: now2, json: json2, err: err2, readJson: readJson2, s
   async function send(env, to, mail) {
     const ask = {
       method: "POST",
-      body: JSON.stringify({ from: FROM2, to: [to], ...mail, headers: { "Auto-Submitted": "auto-generated", "X-Auto-Response-Suppress": "All" } }),
+      body: JSON.stringify({ from: FROM, to: [to], ...mail, headers: { "Auto-Submitted": "auto-generated", "X-Auto-Response-Suppress": "All" } }),
       // Resend turns requests without a User-Agent away. With the same Idempotency-Key, a second try never sends a second email.
       headers: { authorization: "Bearer " + env.RESEND_API_KEY.trim(), "content-type": "application/json", "user-agent": "CheckBlitz/1.0", "idempotency-key": crypto.randomUUID() }
     };
@@ -8988,6 +8988,7 @@ async function adminDeleteUser(env, admin, id) {
     ...deleteRooms(env, "creator_id = ?2", uid),
     cancelRoomGames(env, "from_id = ?2 OR to_id = ?2").bind(now(), uid),
     // What hangs on their saved games goes before the games do.
+    ...tables.has("spark_games") ? [withoutSpark(env, uid)] : [],
     ...clear("game_notes", `DELETE FROM game_notes WHERE game_id IN (${GAMES})`),
     ...clear("share_images", "DELETE FROM share_images WHERE token IN (SELECT token FROM game_shares WHERE user_id = ?1)"),
     ...clear("gotw", `DELETE FROM gotw WHERE game_id IN (${GAMES})`),
@@ -9143,7 +9144,7 @@ async function saveGame(request, env, user) {
   if (res.meta.changes && real && !added && b.preset && b.variant === "standard" && normalStart(b)) {
     const ago = [b.late, b.took].every((n) => typeof n === "number" && n >= 0) ? b.late + b.took : null;
     try {
-      await sparkGame(env, user.id, id, ago === null ? null : now() - ago);
+      await sparkGame(env, user.id, b, ago === null ? null : now() - ago);
     } catch (e) {
       await logError(env, "server", "spark game", e && e.message, e && e.stack);
     }

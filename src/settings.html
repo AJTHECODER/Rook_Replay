@@ -70,8 +70,8 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 
   <div class="card" id="spark" hidden>
     <h2>Help train Spark ⚡</h2>
-    <p>Spark is our own chess engine. If you say yes, we use the games you play against the bots from then on to make it smarter: only the moves, the result and which side you had, never your name. Games with friends are never used.</p>
-    <p>This is only for players who are 18 or older. <a href="/privacy#spark" style="color:var(--accent)">Read more</a></p>
+    <p>Spark is our own chess engine. If you say yes, we save a copy of the games you play against the bots from then on, to make it smarter: the moves, the result and which side you had. Only your chess games will be used. We will not use any of your details. Games with friends are never used.</p>
+    <p>Not an adult yet? Please ask a parent first. <a href="/privacy#spark" style="color:var(--accent)">Read more</a></p>
     <p id="s-now" role="status"></p>
     <button class="go" type="button" id="s-go" disabled></button>
     <div class="msg" role="status"></div>
@@ -219,8 +219,8 @@ async function spark(on) {
     if (!r.ok) throw 0;
     const j = await r.json();
     if (on === undefined) $('spark').hidden = !j.asks && !j.on;
-    $('s-now').innerHTML = j.on ? '<b>On.</b> Your new games against the bots help Spark. If you stop, all your games come off the list.' : '<b>Off.</b> None of your games are used.';
-    $('s-go').textContent = j.on ? 'Stop using my games' : 'Yes, I’m 18 or older: use my games';
+    $('s-now').innerHTML = j.on ? '<b>On.</b> Your new games against the bots help Spark. If you stop, we delete the copies on CheckBlitz. What Spark has already learned stays.' : '<b>Off.</b> None of your games are used.';
+    $('s-go').textContent = j.on ? 'Stop using my games' : 'Yes, use my games';
     $('s-go').onclick = () => spark(!j.on);
   } catch (e) { $('spark').hidden = false; say($('spark'), 'Network problem. Please try again.'); if (!$('s-go').onclick) { $('s-go').textContent = 'Try again'; $('s-go').onclick = () => spark(); } }
   $('s-go').disabled = false;

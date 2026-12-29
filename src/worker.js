@@ -3,7 +3,7 @@ import { REPORT_THEMES } from './tactic-names.js';
 import { LOOK_AT } from './lost-games.js';
 import { trialNotice } from './trial-notices.js';
 import { freeNotice, proClock } from './free-pro.js';
-import { setSparkChoice, sparkChoice, sparkCount, sparkFile, sparkGame, sparkQuestion } from './spark.js';
+import { setSparkChoice, sparkChoice, sparkCount, sparkFile, sparkGame, sparkQuestion, withoutSpark } from './spark.js';
 import { parseFen, makeFen } from 'chessops/fen';
 import { parseUci, makeUci } from 'chessops/util';
 import { parseSan, makeSan } from 'chessops/san';
@@ -879,6 +879,7 @@ async function adminDeleteUser(env, admin, id) {
     ...deleteRooms(env, 'creator_id = ?2', uid),
     cancelRoomGames(env, 'from_id = ?2 OR to_id = ?2').bind(now(), uid),
     // What hangs on their saved games goes before the games do.
+    ...(tables.has('spark_games') ? [withoutSpark(env, uid)] : []),
     ...clear('game_notes', `DELETE FROM game_notes WHERE game_id IN (${GAMES})`),
     ...clear('share_images', 'DELETE FROM share_images WHERE token IN (SELECT token FROM game_shares WHERE user_id = ?1)'),
     ...clear('gotw', `DELETE FROM gotw WHERE game_id IN (${GAMES})`),
@@ -998,7 +999,7 @@ async function saveGame(request, env, user) {
   // For a player who lets Spark learn from their games (src/spark.js). Not saving that must never get in the way of the game.
   if (res.meta.changes && real && !added && b.preset && b.variant === 'standard' && normalStart(b)) {
     const ago = [b.late, b.took].every(n => typeof n === 'number' && n >= 0) ? b.late + b.took : null;
-    try { await sparkGame(env, user.id, id, ago === null ? null : now() - ago); } catch (e) { await logError(env, 'server', 'spark game', e && e.message, e && e.stack); }
+    try { await sparkGame(env, user.id, b, ago === null ? null : now() - ago); } catch (e) { await logError(env, 'server', 'spark game', e && e.message, e && e.stack); }
   }
   await invitedFriendPlayed(env, user.id);
   let rating = null, variantRating = null;

@@ -742,9 +742,10 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     var rc = document.getElementById('rc-banner'); if (rc) rc.remove(); // one bar at a time
     var el = document.createElement('div'); el.id = 'cb-notice'; el.className = 'spark'; el.setAttribute('role', 'status');
     el.innerHTML = '<div><b>Help train Spark! ⚡ Can we use your games to make it smarter?</b>'
-      + '<div>Spark is our own chess engine. If you say yes, we use your next games against the bots: the moves and the result, never your name. You can change this in Settings.</div>'
-      + '<div>Under 18? Please choose “No thanks”.</div><a href="/privacy#spark">Read more</a></div>'
-      + '<span><button type="button">Yes, I’m 18 or older</button><button type="button">No thanks</button></span>';
+      + '<div>Spark is our own chess engine. If you say yes, we save a copy of your next games against the bots, and Spark learns from them. You can stop in Settings.</div>'
+      + '<div><b>Only your chess games will be used. We will not use any of your details.</b></div>'
+      + '<div>Not an adult yet? Please ask a parent first.</div><a href="/privacy#spark">Read more</a></div>'
+      + '<span><button type="button">Yes</button><button type="button">No thanks</button></span>';
     nav.insertAdjacentElement('afterend', el);
     try { localStorage.setItem(KEY, JSON.stringify({ n: (was.n || 0) + 1, t: Date.now() })); } catch (e) {}
     var buttons = el.querySelectorAll('button');
@@ -932,7 +933,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
 
   <section class="card" id="spark-card">
     <h2>⚡ Games for Spark</h2>
-    <p class="muted" style="margin:0 0 10px;font-size:13px">Games against the bots from players who said yes to "Help train Spark", played after they said it. The file has one game on each line: the moves, the result and which side the player had. No names. Players can change their mind, so get a new file each time you train, and delete the old one.</p>
+    <p class="muted" style="margin:0 0 10px;font-size:13px">Games against the bots from players who said yes to "Help train Spark", played after they said it. The file has one game on each line: the moves, the result and which side the player had. No names. Players of every age are asked, and they can stop at any time: get a new file each time you train, delete the old one, and never publish or sell it.</p>
     <div class="actions"><button class="primary" id="sp-get" disabled>Download the games</button><span class="muted" id="sp-status">Loading…</span></div>
   </section>
 
