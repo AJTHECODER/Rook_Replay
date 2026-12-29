@@ -53,7 +53,7 @@ const eng = {
     if (this.w) return;
     try { this.w = new Worker('/engine/stockfish-19-lite-single.js'); } catch (e) { return; }
     this.w.onmessage = e => this.onLine(String(e.data));
-    this.w.postMessage('uci'); this.w.postMessage('setoption name MultiPV value 3'); this.w.postMessage('isready');
+    this.w.postMessage('uci'); this.w.postMessage('setoption name MultiPV value 3'); this.w.postMessage('setoption name UCI_Chess960 value true'); /* castling as king takes rook, right for normal chess too */ this.w.postMessage('isready');
   },
   request(fen) { this.start(); if (!this.w) return; this.pending = fen; this.lines = []; if (this.busy) this.w.postMessage('stop'); else this.next(); },
   // Forget the position too: what the engine still sends after a stop is about the old one, not the board now.
@@ -135,6 +135,7 @@ function renderDraw() {
 }
 
 // ---------------------------------------------------------------- board
+let shownFen = '';
 function render() {
   $('fen-err').textContent = ''; // it was about the position before
   const pos = editing ? editing.pos : cur();
@@ -174,8 +175,10 @@ function render() {
   });
   $('moves').innerHTML = html || '<span class="muted small">Play a move on the board.</span>';
   for (const el of $('moves').querySelectorAll('[data-i]')) el.onclick = () => go(+el.dataset.i);
-  if (document.activeElement !== $('note')) $('note').value = A.notes[posKey(p0)] || '';
-  if (document.activeElement !== $('fen')) $('fen').value = makeFen(p0.toSetup());
+  // What is being typed stays, unless the board shows another position now.
+  const fen = makeFen(p0.toSetup()), moved = fen !== shownFen; shownFen = fen;
+  if (moved || document.activeElement !== $('note')) $('note').value = A.notes[posKey(p0)] || '';
+  if (moved || document.activeElement !== $('fen')) $('fen').value = fen;
   $('b-drawmode').classList.toggle('on', drawMode);
 }
 function askPromotion(c) {
@@ -244,6 +247,9 @@ function edTap(sq) {
 }
 function edClose() { editing = null; $('editor').hidden = true; }
 function edDone() {
+  // Nothing was changed: the moves stay, and so does taking en passant.
+  const was = cur().toSetup();
+  if (makeFen({ ...edSetup(), epSquare: was.epSquare, halfmoves: was.halfmoves, fullmoves: was.fullmoves }) === makeFen(was)) { edClose(); render(); analyse(); return true; }
   const r = Chess.fromSetup(edSetup());
   if (r.isErr) {
     const e = String(r.error && r.error.message || r.error);
@@ -271,17 +277,18 @@ function setupInput() {
   keys = boardKeys(board, sq => { if (editing) edTap(sq); else choose(sq); });
   board.addEventListener('contextmenu', e => e.preventDefault());
   board.addEventListener('pointerdown', e => {
+    if (press && press.ghost && press.id !== e.pointerId) return; // another finger, while a piece is being dragged
     const sq = sqAt(e.clientX, e.clientY); if (sq === undefined) return;
     if (editing) { e.preventDefault(); edTap(sq); return; }
     if (e.button === 2 || drawMode) { e.preventDefault(); drawStart = sq; return; }
     if (targets.has(sq) || (cur().board.get(sq) || {}).color === cur().turn) e.preventDefault();
     if (!choose(sq)) return;
     const pcEl = board.querySelector(`.sq[data-sq="${makeSquare(sq)}"] .pc`);
-    press = { sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
+    press = { id: e.pointerId, sq, x: e.clientX, y: e.clientY, ghost: null, size: board.getBoundingClientRect().width / 8, img: pcEl && pcEl.style.backgroundImage };
     board.setPointerCapture && board.setPointerCapture(e.pointerId);
   });
   board.addEventListener('pointermove', e => {
-    if (!press) return;
+    if (!press || press.id !== e.pointerId) return;
     if (!press.ghost && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6 && press.img) {
       press.ghost = document.createElement('div'); press.ghost.className = 'ghost';
       press.ghost.style.width = press.ghost.style.height = press.size + 'px'; press.ghost.style.backgroundImage = press.img;
@@ -291,10 +298,10 @@ function setupInput() {
   });
   board.addEventListener('pointerup', e => {
     if (drawStart !== null) { const to = sqAt(e.clientX, e.clientY); if (to !== undefined) toggleMark(drawStart, to); drawStart = null; return; }
-    if (!press) return;
+    if (!press || press.id !== e.pointerId) return;
     const p = press; press = null;
     if (p.ghost) { p.ghost.remove(); const to = sqAt(e.clientX, e.clientY); if (to !== undefined && targets.has(to)) { markDragDrop(); moveTo(p.sq, targets.get(to)); } else render(); }
-  });  board.addEventListener('pointercancel', () => { drawStart = null; if (press && press.ghost) press.ghost.remove(); press = null; render(); });
+  });  board.addEventListener('pointercancel', e => { drawStart = null; if (press && press.id !== e.pointerId) return; if (press && press.ghost) press.ghost.remove(); press = null; render(); });
 
 }
 

@@ -1,8 +1,10 @@
 // What players can't write where others see it: room messages, names of rooms, clubs, tournaments, games and puzzles,
 // notes on a shared game, and usernames. It catches the common cases; reports catch the rest.
 // (?!...): Shital, Shitla, Shittu, Slutsky, Pornchai, Pornima, Ganduri and Lawden are ordinary names, and WhoReally is two words.
-const RUDE_START = /^(fuck|motherfuck|shit(?!al|ij|an|ik|iz|es|ha|la|ol|tu)|bullshit|bitch|cunt|nigger|nigga|faggot|whore(?!al|gret|mem)|slut(?!sk)|rapist|porn(?!ima(?!ge)|ch|th|pi|sa|si|na|ti|wa)|penis|vagina|pussy|asshole|arsehole|dickhead|wanker|twat|retard|chutiya|chutiye|madarchod|maderchod|behenchod|bhenchod|benchod|bhosdi|bhosadi|gandu(?!ri)|lavde|lawde(?!n))/;
-const RUDE_WORD = new Set(['fuk', 'fck', 'fuc', 'fag', 'rape', 'raped', 'cock', 'dick', 'ass', 'cum', 'sex', 'sexy', 'nude', 'nudes', 'kys', 'stfu', 'wtf', 'hoe', 'randi', 'bastard']);
+const RUDE_START = /^(fuck|motherfuck|shit(?!al|ij|an|ik|iz|es|ha|la|ol|tu)|bullshit|bitch|cunt|nigger|nigga|faggot|whore(?!al|gret|mem)|slut(?!sk)|rapist|porn(?!ima(?!ge)|ch|th|pi|sa|si|na|ti|wa)|penis|vagina|pussy|asshole|arsehole|dickhead|wanker|twat|retard|chutiya|chutiye|madarchod|maderchod|behenchod|bhenchod|benchod|bhosdi|bhosadi|gandu(?!ri)|lavde|lawde(?!n)|arschloch|hurensohn|fotze|wichser|schlampe|vaffanculo|stronz[oaie]|puttan[ae])/;
+// The same in Hindi and Tamil letters. Written as roomTextProblem gets it (NFKD).
+const RUDE_LETTERS = new RegExp('चूतिय|चुतिय|मादरचो|बहनचो|बहेनचो|भेनचो|भोसड|भोसडी|गांडू|गाण्डू|लौड़|रंडी|புண்டை|தேவடியா|தேவிடியா|ஓத்தா|கூதி'.normalize('NFKD'));
+const RUDE_WORD = new Set(['fuk', 'fck', 'fuc', 'fag', 'rape', 'raped', 'cock', 'dick', 'ass', 'cum', 'sex', 'sexy', 'nude', 'nudes', 'kys', 'stfu', 'wtf', 'hoe', 'randi', 'bastard', 'nazi', 'nazis', 'hitler']);
 const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' };
 const unleet = w => w.replace(/[013457@$!]/g, c => LEET[c]);
 // Digits of other scripts (Hindi, Tamil, Arabic, Bengali…) as 0 to 9. The numbers are where each script's zero is.
@@ -23,7 +25,8 @@ const APPS = /\b(?:whats ?app|instagram|snap ?chat|telegram|discord|facebook|tik
 const rudeWord = w => [w, w.replace(/(.)\1+/g, '$1'), w.replace(/(.)\1{2,}/g, '$1$1')].some(x => RUDE_WORD.has(x) || RUDE_START.test(x));
 // Why this can't be shown to others, or null if it can.
 export function roomTextProblem(text) {
-  const plain = plainDigits(text.normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff]/g, '').toLowerCase());
+  const plain = plainDigits(text.normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\ufe0f\u20e3]/g, '').toLowerCase()).replace(/(?<=\d{4})[,_/](?=\d{4})/g, ' '); // 98765,43210
+  if (RUDE_LETTERS.test(plain) || /\bkill (?:yo)?ur ?self\b/.test(plain)) return 'Please use kind words here.';
   if (/https?:|www\.|\b[a-z0-9-]+\.(com|net|org|io|gg|tv|app|dev|xyz|link|ly|info|site|online|shop|co\.[a-z]{2})\b|\b(wa|t)\.me\b|\byoutu\.be\b|\b[a-z0-9-]+\.[a-z]{2,}\/\S/.test(plain.replace(/\b(https?:\/\/)?(www\.)?checkblitz\.com\b/g, ''))) return 'Links to other websites can’t be sent here.';
   if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/.test(plain) || WORDY_EMAIL.test(plain) || DIGIT_WORDS.test(plain) || (plain.replace(A_DATE, ' | ').replace(CHESS_NUMBERS, ' | ').match(/(?:\d[\s().-]*){8,}/g) || []).some(n => !twoRatings(n))) return 'To keep everyone safe, please don’t share phone numbers or email addresses.';
   if (APPS.test(plain) || APPS.test(plain.replace(/[a-z013457@$!]{6,}/g, unleet))) return 'To keep everyone safe, please don’t share accounts on other apps. Chat here instead.';
@@ -41,7 +44,7 @@ const RUDE_ANYWHERE = /fuck|(?<!gam|rab|hob|or)bitch|nigger|nigga|faggot|whore(?
 const ALSO_NAMES = new Set(['dick', 'randi', 'hoe']);
 const nameWords = n => n.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[\s_-]+/).filter(Boolean);
 const STAFF_WORD = /^(admins?|administrators?|moderators?|sysadmin|webmaster)$/;
-const STAFF_NAME = /checkblitz|^admin|^(the|chess|site|help|official)?(support|staff|helpdesk|owner)$/;
+const STAFF_NAME = /checkb[li]itz|^admin|^(the|chess|site|help|official)?(support|staff|helpdesk|owner)(team)?$/;
 // Why a new username can't be used, or null. staff: this account really is one of the people who run the site.
 export function nameProblem(name, staff = false) {
   const all = nameWords(name), words = all.flatMap(w => w.split(/\d+/)).filter(Boolean), leet = all.filter(w => /[a-z]/.test(w)).map(unleet);

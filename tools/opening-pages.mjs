@@ -45,7 +45,8 @@ a{color:var(--accent)}.wrap{max-width:900px;margin:0 auto;padding:20px 20px 60px
 .moves{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}.ctas{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--muted);font-weight:600}td.eco{white-space:nowrap;color:var(--muted)}.cols{columns:3 230px;column-gap:24px}.cols a{display:block;break-inside:avoid;padding:3px 0}
-.cols small{color:var(--muted)}footer{margin-top:40px;font-size:13px;color:var(--muted)}`;
+.cols small{color:var(--muted)}footer{margin-top:40px;font-size:13px;color:var(--muted)}
+@media print{.board{-webkit-print-color-adjust:exact;print-color-adjust:exact}.btn.primary{background:none;border-color:#777;color:#111}}`;
 const page = ({ title, desc, path, body }) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1d0e15"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}">

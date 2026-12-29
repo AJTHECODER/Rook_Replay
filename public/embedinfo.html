@@ -359,6 +359,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 <style>
 #cb-nav { position:sticky; top:0; z-index:50; background:var(--nav); border-bottom:1px solid var(--line); font:15px/1.3 var(--body); color:var(--text); }
 #cb-nav * { box-sizing:border-box; }
+:where(a, button, input, select, textarea, summary, [tabindex]) { scroll-margin-top:62px; } /* reached with Shift+Tab, it stops below the bar and not behind it */
 #cb-nav .nv-in { max-width:1320px; margin:0 auto; padding:0 12px; height:52px; display:flex; align-items:center; gap:4px; }
 #cb-nav a, #cb-nav button { font:inherit; color:inherit; text-decoration:none; background:none; border:0; border-radius:8px; cursor:pointer; margin:0; }
 #cb-nav .nv-brand { font-family:var(--head); font-size:20px; padding:6px 8px; margin-right:6px; white-space:nowrap; }
@@ -500,16 +501,18 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
   addEventListener('click', function (e) { if (!box.contains(e.target)) open(false); }, true);
   addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { open(false); button.focus(); } });
 
+  // A phone can refuse it (a call is going on): the next tap tries again.
+  function goOn() { ctx.resume().catch(function () {}); }
   // The first tap on the page starts it, unless that tap opens another page.
   ['click', 'keydown'].forEach(function (ev) {
     addEventListener(ev, function (e) {
       if (e.target.closest && e.target.closest('a, #cb-music')) return;
-      if (source) { if (ctx.state !== 'running' && !document.hidden) ctx.resume(); } // stopped by a phone call
+      if (source) { if (ctx.state !== 'running' && !document.hidden) goOn(); } // stopped by a phone call
       else if (wanted()) start();
     }, true);
   });
   // Silent while the page is out of sight, and while a video with sound plays.
-  document.addEventListener('visibilitychange', function () { if (ctx && source) { if (document.hidden) ctx.suspend(); else ctx.resume(); } });
+  document.addEventListener('visibilitychange', function () { if (ctx && source) { if (document.hidden) ctx.suspend(); else goOn(); } });
   addEventListener('play', function (e) { if (e.target.tagName === 'VIDEO' && !e.target.muted) { film = e.target; update(); } }, true);
   ['pause', 'ended'].forEach(function (ev) { addEventListener(ev, function (e) { if (film && e.target === film) { film = null; update(); } }, true); });
   // The first puzzle of new visitors is in a box further down the page (src/welcome.html).

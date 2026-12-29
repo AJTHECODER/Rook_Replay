@@ -1897,7 +1897,7 @@ async function giveInviteReward(env, userId, w) {
     env.DB.prepare(`INSERT INTO pro_plans (user_id, pro_until, updated_at) SELECT ?1, ?3 + ?4, ?5 ${mine}
       ON CONFLICT (user_id) DO UPDATE SET pro_until = MAX(pro_until, ?3) + ?4, updated_at = ?5`).bind(userId, claim, proNow(), ms, t),
     env.DB.prepare(`INSERT INTO notices (user_id, kind, title, body, created_at) SELECT ?1, 'invite', ?3, ?4, ?5 ${mine}`)
-      .bind(userId, claim, w.title, `${w.friends} friends you invited are playing on CheckBlitz. Thank you!`, t),
+      .bind(userId, claim, w.title, `${w.friends} friends you invited are playing on CheckBlitz. Thank you!${proFree(env) ? ' Pro is free for everyone right now, so your days are saved for later.' : ''}`, t),
   ]);
 }
 // After a player finishes a game: it may be the one that completes their inviter's 5 or 15 friends.
@@ -1962,7 +1962,8 @@ async function planInfo(env, user) {
   const { results } = await env.DB.prepare('SELECT kind, COUNT(*) AS n FROM usage WHERE user_id = ? AND day = ? GROUP BY kind').bind(user.id, dayKey()).all();
   if (plan.free) { // Pro days of their own that wait until Pro isn't free for everyone any more (the free week isn't mentioned)
     const own = await env.DB.prepare('SELECT p.pro_until, t.ends_at FROM pro_plans p LEFT JOIN pro_trials t ON t.user_id = p.user_id WHERE p.user_id = ?').bind(user.id).first();
-    plan.saved = own && own.pro_until > Math.max(proNow(), own.ends_at || 0) ? Math.ceil((own.pro_until - proNow()) / DAY) : 0;
+    const from = own && Math.max(proNow(), own.ends_at || 0);
+    plan.saved = own && own.pro_until > from ? Math.ceil((own.pro_until - from) / DAY) : 0;
   }
   const used = Object.fromEntries(Object.keys(FREE_LIMITS).map(k => [k, 0]));
   for (const r of results) used[r.kind] = r.n;
@@ -3357,11 +3358,13 @@ function roundRobin(n, double) {
   if (double) for (const [r, w, b] of out.slice()) out.push([r + m - 1, b, w]);
   return out;
 }
-function tourStandings(players, games) {
-  const S = new Map(players.map(p => [p.user_id, { id: p.user_id, name: p.username, played: 0, w: 0, d: 0, l: 0, pts: 0, sb: 0 }]));
+// over: the tournament is finished. Its results stay as they were when a player's account is deleted later (that player isn't listed).
+function tourStandings(players, games, over = false) {
+  const gone = new Set(), S = new Map(players.map(p => [p.user_id, { id: p.user_id, name: p.username, played: 0, w: 0, d: 0, l: 0, pts: 0, sb: 0 }]));
   const res = [];
   for (const g of games) {
     if (g.status !== 'finished' || !g.result || g.late) continue;
+    if (over) for (const id of [g.white_id, g.black_id]) if (id && !S.has(id)) { S.set(id, { id, name: '', played: 0, w: 0, d: 0, l: 0, pts: 0, sb: 0 }); gone.add(id); }
     const W = S.get(g.white_id), B = S.get(g.black_id); if (!W || !B) continue;
     const ws = g.result === '1-0' ? 1 : g.result === '0-1' ? 0 : 0.5;
     W.played++; B.played++; W.pts += ws; B.pts += 1 - ws;
@@ -3369,7 +3372,7 @@ function tourStandings(players, games) {
     res.push([W, B, ws]);
   }
   for (const [W, B, ws] of res) { W.sb += ws * B.pts; B.sb += (1 - ws) * W.pts; }
-  const list = [...S.values()].sort((a, b) => b.pts - a.pts || b.sb - a.sb || b.w - a.w || a.name.localeCompare(b.name));
+  const list = [...S.values()].filter(p => !gone.has(p.id)).sort((a, b) => b.pts - a.pts || b.sb - a.sb || b.w - a.w || a.name.localeCompare(b.name));
   list.forEach((p, i) => { p.rank = i > 0 && p.pts === list[i - 1].pts && p.sb === list[i - 1].sb && p.w === list[i - 1].w ? list[i - 1].rank : i + 1; });
   return list;
 }
@@ -3425,7 +3428,7 @@ async function tourView(env, t0, user) {
     creator: creator ? creator.username : '?', isCreator: user.id === t.creator_id, canRun: runsTour(t, user), inRoom: !!t.room_id, room, joined: players.some(p => p.user_id === user.id), you: user.username,
     created: t.created_at, started: t.started_at, finished: t.finished_at,
     players: players.map(p => p.username),
-    standings: tourStandings(players, games).map(({ id, ...rest }) => rest),
+    standings: tourStandings(players, games, t.status === 'finished').map(({ id, ...rest }) => rest),
     games: tourGames(games, players, user) };
 }
 async function tourCreate(request, env, user) {
@@ -3605,7 +3608,7 @@ async function roomTours(env, r, user) {
     before.length ? env.DB.prepare(`SELECT g.t_id, g.white_id, g.black_id, o.status, o.result, ${LATE_SQL} FROM tournament_games g JOIN tournaments t ON t.id = g.t_id JOIN online_games o ON o.id = g.game_id WHERE g.t_id IN (SELECT value FROM json_each(?))`).bind(ids).all() : { results: [] },
   ]);
   const past = before.map(c => ({ id: c.id, name: c.name, t: c.finished_at,
-    winners: tourStandings(pl.results.filter(p => p.t_id === c.id), gm.results.filter(g => g.t_id === c.id)).filter(p => p.rank === 1 && p.played).map(p => p.name) }));
+    winners: tourStandings(pl.results.filter(p => p.t_id === c.id), gm.results.filter(g => g.t_id === c.id), !!c.finished_at).filter(p => p.rank === 1 && p.played).map(p => p.name) }));
   return { tournament, battle, past };
 }
 const battleOwner = (t, user) => [t.owner_a === user.id, !!t.room_b && t.owner_b === user.id];
@@ -3613,7 +3616,7 @@ async function teamView(env, t0, user) {
   const { t, players, games } = await tourState(env, t0);
   const [inA, inB, who] = await Promise.all([inRoom(env, t.room_id, user.id), t.room_b ? inRoom(env, t.room_b, user.id) : false,
     env.DB.prepare('SELECT (SELECT username FROM users WHERE id = ?1) AS a, (SELECT username FROM users WHERE id = ?2) AS b').bind(t.owner_a || t.creator_id, t.owner_b || 0).first()]);
-  const S = tourStandings(players, games), me = players.find(p => p.user_id === user.id), owns = battleOwner(t, user);
+  const S = tourStandings(players, games, t.status === 'finished'), me = players.find(p => p.user_id === user.id), owns = battleOwner(t, user);
   const team = i => {
     const ids = new Set(players.filter(p => p.team === i).map(p => p.user_id)), list = S.filter(p => ids.has(p.id));
     return { name: i ? t.name_b : t.name_a, owner: i ? who.b : who.a, yours: owns[i], member: i ? inB : inA, ready: !!(i ? t.ready_b : t.ready_a), score: list.reduce((n, p) => n + p.pts, 0),
@@ -5196,7 +5199,7 @@ async function extraStats(env, userId) {
           env.DB.prepare('SELECT p.user_id, u.username FROM tournament_players p JOIN users u ON u.id = p.user_id WHERE p.t_id = ?').bind(r.id).all(),
           env.DB.prepare(`SELECT tg.white_id, tg.black_id, o.status, o.result, ${LATE_SQL} FROM tournament_games tg JOIN tournaments t ON t.id = tg.t_id LEFT JOIN online_games o ON o.id = tg.game_id WHERE tg.t_id = ?`).bind(r.id).all(),
         ]);
-        const S = tourStandings(pl.results, gm.results);
+        const S = tourStandings(pl.results, gm.results, true);
         if (S.length && S[0].played && S.some(p => p.rank === 1 && p.id === userId)) won++;
       }
       return { played: results.length, won };
@@ -5934,7 +5937,7 @@ async function handle(request, env, ctx) {
     if (clean === '/blindfold') return page(env, request, '/blindfold');
     if (clean === '/report') return page(env, request, '/report');
     if (clean === '/training') return page(env, request, '/training');
-    if (clean === '/school') return page(env, request, '/school');
+    if (clean === '/school') return freeWords(env, await page(env, request, '/school'));
     if (clean === '/opening-study') return page(env, request, '/opening-study');
     if (clean === '/traps') return page(env, request, '/traps');
     if (clean === '/mates') return page(env, request, '/mates');
