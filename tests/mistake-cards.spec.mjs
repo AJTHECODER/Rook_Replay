@@ -80,3 +80,32 @@ test('a game review saves the mistakes with a clear answer, and says when they c
   const tomorrow = await (await page.request.get('/api/mistakes?today=' + local(1))).json();
   expect(tomorrow.items.map(m => [m.playedSan, m.bestSan])).toContainEqual(['d3', 'Qxf7#']);
 });
+
+test('an imported game is somebody else’s: a report on both players by name, no advice, and nothing in My mistakes', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/board');
+  // White leaves the queen to be taken twice and Black does not see it, then Black loses one too.
+  const pgn = '[White "Spark <b>2.0</b>"]\n[Black "Old Engine"]\n[Result "1-0"]\n\n1. e4 e5 2. Qh5 g6 3. a3 Nc6 4. Qg5 a6 5. Qxd8+ Kxd8 6. Nf3 h6 7. Nxe5 Nxe5 8. d4 b6 9. dxe5 1-0';
+  await page.waitForFunction(() => window.__chessApp);
+  await page.evaluate(p => window.__chessApp.loadPgnText(p), pgn);
+  await page.locator('#ex-review').click();
+  const report = page.locator('#rv-report');
+  await expect(report).toBeVisible({ timeout: 50_000 });
+  await expect(report.locator('.rp-who')).toHaveText(['Spark <b>2.0</b> (White)', 'Old Engine (Black)']);
+  await expect(report).toContainText('Biggest mistakes');
+  await expect(report).toContainText(/\((White|Black) played/);
+  await expect(report).not.toContainText(/\byour?\b|practise/i);
+  await expect(page.locator('#rv-learn')).toBeHidden();
+  expect((await list(page)).counts.total).toBe(0);
+  if (process.env.SHOT) await report.screenshot({ path: process.env.SHOT });
+});
+
+test('a game played here keeps its advice', async ({ page }) => {
+  await newAccount(page);
+  const g = await post(page, '/api/games', { variant: 'standard', start_fen: START, moves: 'e2e4 e7e5 d1h5 g7g6 a2a3 b8c6 h5g5 a7a6 g5d8 e8d8'.split(' '), player_color: 'white', preset: 'e400', result: 'loss', termination: 'Resignation' });
+  await page.goto('/board?review=' + g.id);
+  const report = page.locator('#rv-report');
+  await expect(report).toContainText('What to practise', { timeout: 50_000 });
+  await expect(report.locator('.rp-who')).toHaveCount(0);
+  await expect(report.locator('.rp-phases')).toHaveCount(1);
+});
