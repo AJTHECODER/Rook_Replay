@@ -11,13 +11,14 @@ import { makeSanAndPlay } from 'chessops/san';
 const TABLES = [
   'CREATE TABLE IF NOT EXISTS beta_settings (id INTEGER PRIMARY KEY CHECK (id = 1), address TEXT NOT NULL, pass_hash TEXT NOT NULL, pass_salt TEXT NOT NULL, secret TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS beta_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, message TEXT NOT NULL, game TEXT, ua TEXT, net TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS beta_expected (hash TEXT PRIMARY KEY, until INTEGER NOT NULL)',
 ];
 export const BETA_PATH = /^\/beta(\.html)?(\/.*)?$/i;
 const DAY = 86400000;
 // The two cookies: "door" after the secret address (time to type the passcode), "pass" after the passcode.
 const COOKIES = { door: ['cb_beta_door', 3600000], pass: ['cb_beta', 30 * DAY] };
 const ADDRESS_TRIES = 10, TRIES = 5, TRIES_MS = 15 * 60000, REPORTS_A_DAY = 30, MOVES = 1000;
-const SPARK = 'beta:spark', SPARK_MOST = 8e6; // the key in the KV store, and the most bytes
+const SPARK = 'beta:spark', LAST = 'beta:last-spark', SPARK_MOST = 8e6; // the keys in the KV store (the file, and the one before it), and the most bytes
 
 // No letters and digits that look alike, in groups of four, so it can be typed. 31 to the power of 12: far too many to try them all.
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789', ADDRESS = /^\/beta\/([a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$/;
@@ -111,7 +112,9 @@ export function beta(t) {
   }
 
   async function api(request, env, path) {
-    const post = request.method === 'POST', a = await access(request, env);
+    const post = request.method === 'POST';
+    if (path === '/api/beta/expected' && post) return expected(request, env);
+    const a = await access(request, env);
     if (!a.door) return err('Not found.', 404);
     if (path === '/api/beta/enter' && post) return a.user && a.user.role === 'admin' ? json({ ok: true }) : enter(request, env, a.s);
     if (!a.allowed) return err('Please type the passcode again.', 403);
@@ -149,7 +152,8 @@ export function beta(t) {
     const s = await settings(env);
     const { results } = await env.DB.prepare('SELECT r.id, r.t, r.name, r.message, r.game, r.ua, r.done, u.username FROM beta_reports r LEFT JOIN users u ON u.id = r.user_id ORDER BY r.done, r.t DESC LIMIT 100').all();
     const reports = results.map(r => { const game = r.game && JSON.parse(r.game); return { ...r, game: game && { ...game, ...gameText(game.moves) } }; });
-    return json({ address: s ? s.address : null, since: s ? s.t : null, spark: await sparkInfo(env), reports, open: reports.filter(r => !r.done).length });
+    const last = env.BACKUPS && (await env.BACKUPS.list({ prefix: LAST })).keys[0];
+    return json({ last: last ? last.metadata : null, address: s ? s.address : null, since: s ? s.t : null, spark: await sparkInfo(env), reports, open: reports.filter(r => !r.done).length });
   }
   async function admin(request, env, path) {
     await ensure(env);
@@ -170,6 +174,8 @@ export function beta(t) {
       const r = await env.DB.prepare('UPDATE beta_settings SET address = ?, secret = ?, t = ?').bind(newAddress(), randomKey(), now()).run();
       if (!r.meta.changes) return err('Choose a passcode first.');
     } else if (b.action === 'off') await env.DB.prepare('DELETE FROM beta_settings').run();
+    else if (b.action === 'remove') { if (!await move(env, SPARK, LAST)) return err('There is no file to remove.'); }
+    else if (b.action === 'back') { if (await sparkInfo(env) || !await move(env, LAST, SPARK)) return err('There is no file to put back.'); }
     else if (b.action === 'done') await env.DB.prepare('UPDATE beta_reports SET done = 1 WHERE id = ?').bind(id).run();
     else if (b.action === 'delete') await env.DB.prepare('DELETE FROM beta_reports WHERE id = ?').bind(id).run();
     else return err('Bad action.');
@@ -181,9 +187,32 @@ export function beta(t) {
     if (!/^application\/octet-stream/.test(request.headers.get('content-type') || '')) return err('Bad file.');
     const file = await request.arrayBuffer();
     if (file.byteLength < 100 || file.byteLength > SPARK_MOST) return err('That doesn’t look like Spark’s file. It should be engine.js.');
-    const mark = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', file)).slice(0, 4), x => x.toString(16).padStart(2, '0')).join('');
-    await env.BACKUPS.put(SPARK, file, { metadata: { at: now(), size: file.byteLength, mark } });
+    await keep(env, file, await hashOf(file));
     return overview(env);
+  }
+  const hashOf = async file => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', file)), x => x.toString(16).padStart(2, '0')).join('');
+  async function keep(env, file, hash) {
+    await move(env, SPARK, LAST);
+    await env.BACKUPS.put(SPARK, file, { metadata: { at: now(), size: file.byteLength, mark: hash.slice(0, 8) } });
+  }
+  // A file that is removed or replaced is kept as the last one, so a mistake can be put right.
+  async function move(env, from, to) {
+    const { value, metadata } = env.BACKUPS ? await env.BACKUPS.getWithMetadata(from, 'arrayBuffer') : {};
+    if (!value) return false;
+    await env.BACKUPS.put(to, value, { metadata }); await env.BACKUPS.delete(from);
+    return true;
+  }
+  // Spark's file without /admin (tools/beta-spark.mjs). Somebody who can write in the database notes the SHA-256 of the one file that may
+  // come, and until when. Any other file is turned away, so there is no key that could get out, and a note works once.
+  async function expected(request, env) {
+    await ensure(env);
+    const no = () => err('Not found.', 404), size = +request.headers.get('content-length');
+    if (!env.BACKUPS || !(size >= 100 && size <= SPARK_MOST) || !await env.DB.prepare('SELECT 1 FROM beta_expected WHERE until > ?').bind(now()).first()) return no();
+    const file = await request.arrayBuffer(), hash = await hashOf(file);
+    const r = await env.DB.prepare('DELETE FROM beta_expected WHERE hash = ? AND until > ?').bind(hash, now()).run();
+    if (!r.meta.changes) return no();
+    await keep(env, file, hash);
+    return json({ ok: true });
   }
   return { show, api, admin };
 }

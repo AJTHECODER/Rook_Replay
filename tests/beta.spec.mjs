@@ -141,6 +141,27 @@ test('a game against Spark, a problem report with the game, and what the admin s
   await page.waitForLoadState('networkidle');
 });
 
+test('Spark’s file: removed, put back, and only the file that was noted may come without an admin', async ({ page, friend }, info) => {
+  await newAccount(page, { admin: true });
+  expect((await upload(page, ENGINE)).ok()).toBe(true);
+  const served = async () => { const r = await page.request.get('/beta/spark.js'); return r.ok() ? r.text() : null; };
+  page.on('dialog', d => d.accept());
+  await page.goto('/admin');
+  await page.click('#bt-remove'); await expect(page.locator('#bt-spark')).toContainText('No file');
+  expect(await served()).toBeNull();
+  expect((await page.request.post('/api/admin/beta', { data: { action: 'remove' } })).status()).toBe(400);
+  await page.click('#bt-back'); await expect(page.locator('#bt-remove')).toBeVisible();
+  expect(await served()).toBe(ENGINE);
+
+  const send = body => friend.request.post('/api/beta/expected', { data: Buffer.from(body), headers: { 'content-type': 'application/octet-stream' } });
+  const noted = `// noted file for the tests, ${info.project.name} ${info.retry} ${' '.repeat(100)}`;
+  for (const other of [ENGINE, noted + ' ', '// a late file ' + ' '.repeat(100), 'x']) expect((await send(other)).status()).toBe(404);
+  expect(await served()).toBe(ENGINE);
+  expect((await send(noted)).ok()).toBe(true);
+  expect(await served()).toBe(noted);
+  expect((await send(noted)).status(), 'a note works once').toBe(404);
+});
+
 test('nothing public names the page', async ({ page }) => {
   const root = new URL('../public/', import.meta.url), own = ['admin.html', 'beta.html', 'beta-lock.html', '_worker.js'];
   for (const f of readdirSync(root)) if (/\.(html|js|xml|webmanifest)$/.test(f) && !own.includes(f)) expect(readFileSync(new URL(f, root), 'utf8').includes('/beta'), f).toBe(false);
