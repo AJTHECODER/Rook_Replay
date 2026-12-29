@@ -136,6 +136,18 @@ test('the GIF is on the screen when it is ready, on a phone too', async ({ page 
   await expect(page.locator('#gif-img')).toBeInViewport({ ratio: 0.8 });
 });
 
+test('the GIF’s Download button is on the screen, also when its picture was there already', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 660 });
+  await asGuest(page);
+  await page.goto('/gif');
+  await page.locator('#pgn').fill('1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0');
+  await page.selectOption('#size', '480');
+  await page.evaluate(() => { const card = document.getElementById('film-card'); new MutationObserver(() => scrollBy({ top: card.getBoundingClientRect().top - innerHeight * 0.5, behavior: 'instant' })).observe(document.getElementById('result'), { attributes: true, attributeFilter: ['hidden'] }); });
+  await page.locator('#make').click();
+  await expect(page.locator('#result')).toBeVisible({ timeout: 40000 });
+  await expect(page.locator('#dl')).toBeInViewport({ ratio: 0.9 });
+});
+
 test('the week’s puzzle change leaves out the jump of the level test', async ({ page }) => {
   await newAccount(page);
   const list = await get(page, '/data/puzzles/r0400.json');
