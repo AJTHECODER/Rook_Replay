@@ -3,6 +3,7 @@ import { REPORT_THEMES } from './tactic-names.js';
 import { LOOK_AT } from './lost-games.js';
 import { trialNotice } from './trial-notices.js';
 import { freeNotice, proClock } from './free-pro.js';
+import { setSparkChoice, sparkChoice, sparkCount, sparkFile, sparkGame, sparkQuestion } from './spark.js';
 import { parseFen, makeFen } from 'chessops/fen';
 import { parseUci, makeUci } from 'chessops/util';
 import { parseSan, makeSan } from 'chessops/san';
@@ -994,6 +995,11 @@ async function saveGame(request, env, user) {
   if (blind) await addBlindfold(env, user, +blind[1], b.result);
   const id = res.meta.changes ? res.meta.last_row_id : (await env.DB.prepare('SELECT id FROM games WHERE user_id = ? AND created_at > ? AND instr(extra, ?) ORDER BY id LIMIT 1').bind(user.id, now() - SAVE_AGAIN - 60000, mark).first()).id;
   await markLate(env, 'game', id, endedAt(b.late));
+  // For a player who lets Spark learn from their games (src/spark.js). Not saving that must never get in the way of the game.
+  if (res.meta.changes && real && !added && b.preset && b.variant === 'standard' && normalStart(b)) {
+    const ago = [b.late, b.took].every(n => typeof n === 'number' && n >= 0) ? b.late + b.took : null;
+    try { await sparkGame(env, user.id, id, ago === null ? null : now() - ago); } catch (e) { await logError(env, 'server', 'spark game', e && e.message, e && e.stack); }
+  }
   await invitedFriendPlayed(env, user.id);
   let rating = null, variantRating = null;
   if (/"rated":true/.test(extra || '')) {
@@ -4903,6 +4909,7 @@ async function handleApi(request, env, path, ctx) {
   if (path === '/api/friends' && method === 'GET') return json(await friendsData(env, user));
   if (path === '/api/friends' && method === 'POST') return friendsAction(request, env, user);
   if (path === '/api/watching' && (method === 'GET' || method === 'POST')) return watchSetting(request, env, user);
+  if (path === '/api/spark' && (method === 'GET' || method === 'POST')) return sparkSetting(request, env, user);
   if (path === '/api/friends/rival' && method === 'GET') return rival(env, user, new URL(request.url).searchParams.get('u'));
   if (path === '/api/friends/news' && method === 'GET') return json(await friendNews(env, user.id));
   if (path === '/api/friends/challenge' && method === 'POST') {
@@ -5024,6 +5031,8 @@ async function handleApi(request, env, path, ctx) {
     if (path === '/api/admin/users' && method === 'GET') return adminListUsers(env);
     if (path === '/api/admin/dashboard' && method === 'GET') return adminDashboard(env, new URL(request.url));
     if (path === '/api/admin/gotw' && (method === 'GET' || method === 'POST')) return adminGotw(request, env);
+    if (path === '/api/admin/spark' && method === 'GET') return json(await sparkCount(env));
+    if (path === '/api/admin/spark/games' && method === 'GET') return new Response(await sparkFile(env), { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' } });
     if (path === '/api/admin/backups' && method === 'GET') return adminBackups(env);
     if (path === '/api/admin/backups/step' && method === 'POST') return json(await backupStep(env, true));
     const bkm = path.match(/^\/api\/admin\/backups\/(\d{12})(?:\/(\d{1,4}))?$/);
@@ -5588,7 +5597,16 @@ async function nextNotice(env, user, zone) {
     try { await ensurePlanTables(env); await ensureReviewed(env); proFree(env) ? await freeNotice(env, user.id, now()) : await trialNotice(env, user.id, now(), zone || 'Asia/Kolkata', FREE_LIMITS); }
     catch (e) { await logError(env, 'server', 'trial notice', e && e.message, e && e.stack); }
   }
-  return env.DB.prepare('SELECT id, kind, title, body FROM notices WHERE user_id = ? AND seen_at IS NULL ORDER BY id LIMIT 1').bind(user.id).first();
+  return await env.DB.prepare('SELECT id, kind, title, body FROM notices WHERE user_id = ? AND seen_at IS NULL ORDER BY id LIMIT 1').bind(user.id).first() || sparkQuestion(env, user.id);
+}
+// "Help train Spark" (src/spark.js): the player's answer, from the question or from Settings.
+async function sparkSetting(request, env, user) {
+  if (request.method === 'POST') {
+    const { on } = await readJson(request);
+    if (typeof on !== 'boolean') return err('Bad choice.');
+    await setSparkChoice(env, user.id, on, now());
+  }
+  return json(await sparkChoice(env, user.id));
 }
 async function noticeSeen(request, env, user) {
   await ensureNotices(env);

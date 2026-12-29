@@ -13,3 +13,5 @@ INSERT INTO db_games (id, source, white, black, result, year, moves, ply, create
   (160, 'famous', 'Smith', 'Philidor, Franзois Andre', '0-1', 1790, 'e4 e5', 2, 0),
   (161, 'famous', 'Greco, Gioachino', '?', '1-0', 1620, 'e4 e5', 2, 0),
   (933, 'famous', '?', '?', '0-1', NULL, 'e4 e5', 2, 0);
+-- The question "Help train Spark!" (src/spark.js) would do the same after a few games. Only accounts whose name starts with "spark" get it: the others have said no.
+CREATE TRIGGER quiet_spark AFTER INSERT ON users WHEN NEW.username NOT LIKE 'spark%' BEGIN INSERT INTO spark_choice (user_id, yes, t) VALUES (NEW.id, 0, 0); END;

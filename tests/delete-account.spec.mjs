@@ -45,7 +45,7 @@ test('deleting an account erases everything it saved, and nothing of other playe
   const { id: waiting } = await post(page, '/api/online', { variant: 'standard', color: 'white', minutes: 0, increment: 0 });
 
   const before = await database(friend);
-  const SAVED = ['blindfold_stats', 'contact_messages', 'daily_puzzle', 'feature_optin', 'game_shares', 'games', 'mistakes', 'puzzle_duel_players', 'puzzle_duels', 'puzzle_stats', 'puzzle_survival', 'recovery_codes', 'repertoire', 'reviewed_games'];
+  const SAVED = ['blindfold_stats', 'contact_messages', 'daily_puzzle', 'feature_optin', 'game_shares', 'games', 'mistakes', 'puzzle_duel_players', 'puzzle_duels', 'puzzle_stats', 'puzzle_survival', 'recovery_codes', 'repertoire', 'reviewed_games', 'spark_choice'];
   expect(with_(before, theirs.me)).toEqual(expect.arrayContaining(SAVED));
   const others = with_(before, mine.me);
   expect((await friend.request.delete('/api/admin/users/' + theirs.me)).ok()).toBe(true);
