@@ -2643,15 +2643,16 @@ function tacticWords(i, h, a, b, positions) {
   else if (best && myMate) out.push(`${side} had a forced checkmate in ${myMate} moves, starting with ${sanOf(before, best)}.`);
   return out.length ? out.join(' ') : null;
 }
-// After-game report for the player: accuracy by phase, biggest mistakes, missed chances and what to practise.
+// After-game report on one player (me: their colour): accuracy by phase, biggest mistakes, missed chances and, when the reader
+// played the game, what to practise. An imported game is someone else's, so it has a report on each side and no advice.
 function phaseOf(pos, moveNumber) {
   let pieces = 0;
   for (const sq of pos.board.occupied) { const p = pos.board.get(sq); if (p.role !== 'pawn' && p.role !== 'king') pieces++; }
   if (pieces <= 6) return 'endgame';
   return moveNumber <= 10 ? 'opening' : 'middlegame';
 }
-function buildReport(rv) {
-  const me = rv.player, mine = [];
+function buildReport(rv, me, own) {
+  const mine = [];
   rv.history.forEach((h, i) => { if (h.color === me && rv.moves[i] && rv.moves[i].cls !== 'book') mine.push(i); });
   if (!mine.length) return null;
   const phases = { opening: [], middlegame: [], endgame: [] };
@@ -2659,6 +2660,7 @@ function buildReport(rv) {
   const phaseAcc = Object.fromEntries(Object.entries(phases).map(([k, v]) => [k, v.length ? { acc: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : null]));
   const bad = mine.filter(i => ['blunder', 'mistake', 'inaccuracy'].includes(rv.moves[i].cls)).sort((a, b) => rv.moves[b].loss - rv.moves[a].loss).slice(0, 3);
   const missed = mine.filter(i => rv.moves[i].cls === 'miss' || (i > 0 && ['blunder', 'mistake'].includes((rv.moves[i - 1] || {}).cls) && rv.moves[i].loss >= 8)).slice(0, 3);
+  if (!own) return { side: me, phaseAcc, bad, missed, tips: [] };
   // Patterns behind the mistakes.
   let hanging = 0, tactic = 0, mate = 0;
   for (const i of mine) {
@@ -2685,7 +2687,7 @@ function buildReport(rv) {
   if (!tips.length) tips.push(score != null && score >= 85
     ? { icon: '🚀', text: 'A clean game! Time to try a stronger Stockfish level.', link: null }
     : { icon: '🧩', text: 'Keep your tactics sharp with a few rated puzzles every day.', link: '/puzzles', label: 'Puzzles' });
-  return { phaseAcc, bad, missed, tips: tips.slice(0, 3) };
+  return { side: me, phaseAcc, bad, missed, tips: tips.slice(0, 3) };
 }
 // The player's own name for the game (for games saved to the account), and the button to change it.
 function renderReviewName(rv) {
@@ -2868,23 +2870,28 @@ const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;'
 function renderReport(rv) {
   const el = $('rv-report');
   if (!el) return;
-  const R = rv.report;
-  el.hidden = !R;
-  if (!R) return;
+  const own = reviewIsMine(rv), sides = rv.report || [];
+  el.hidden = !sides.length;
+  if (!sides.length) return;
   const moveName = i => `${rv.history[i].moveNumber}${rv.history[i].color === 'black' ? '…' : '.'} ${rv.history[i].san}`;
   const pct = x => (x ? Math.round(x.acc) + '%' : '—');
   const names = { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' };
-  let html = '<div class="rp-h">📋 Game report</div><div class="rp-phases">' +
-    Object.keys(names).map(k => `<div><b>${pct(R.phaseAcc[k])}</b><span>${names[k]}${R.phaseAcc[k] ? ` · ${R.phaseAcc[k].n} ${R.phaseAcc[k].n === 1 ? 'move' : 'moves'}` : ''}</span></div>`).join('') + '</div>';
-  if (R.bad.length) html += '<div class="rp-s">Biggest mistakes</div>' + R.bad.map(i => {
-    const m = rv.moves[i], c = CLASSES[m.cls];
-    return `<button class="rp-row" data-ply="${i}"><span class="badge" style="background:${c.color}">${c.sym}</span> <b>${escH(moveName(i))}</b> <span class="muted">— ${c.label.toLowerCase()}${m.bestSan ? `, best was ${escH(m.bestSan)}` : ''}</span></button>`;
-  }).join('');
-  if (R.missed.length) html += '<div class="rp-s">Missed chances</div>' + R.missed.map(i => {
-    const m = rv.moves[i];
-    return `<button class="rp-row" data-ply="${i}">🎯 After ${escH(moveName(i - 1))}, <b>${escH(m.bestSan || 'a stronger move')}</b> would have punished it <span class="muted">(you played ${escH(rv.history[i].san)})</span></button>`;
-  }).join('');
-  html += '<div class="rp-s">What to practise</div>' + R.tips.map(t => `<div class="rp-tip"><span>${t.icon}</span><div>${escH(t.text)}${t.link ? ` <a href="${t.link}">${escH(t.label)} →</a>` : ''}</div></div>`).join('');
+  const nameOf = c => rv.names ? rv.names[c] : c === rv.player ? rv.you || sideName(c) : rivalName(rv);
+  let html = '<div class="rp-h">📋 Game report</div>';
+  for (const R of sides) {
+    if (!own) html += `<div class="rp-who">${escH(nameOf(R.side) === sideName(R.side) ? sideName(R.side) : `${nameOf(R.side)} (${sideName(R.side)})`)}</div>`;
+    html += '<div class="rp-phases">' +
+      Object.keys(names).map(k => `<div><b>${pct(R.phaseAcc[k])}</b><span>${names[k]}${R.phaseAcc[k] ? ` · ${R.phaseAcc[k].n} ${R.phaseAcc[k].n === 1 ? 'move' : 'moves'}` : ''}</span></div>`).join('') + '</div>';
+    if (R.bad.length) html += '<div class="rp-s">Biggest mistakes</div>' + R.bad.map(i => {
+      const m = rv.moves[i], c = CLASSES[m.cls];
+      return `<button class="rp-row" data-ply="${i}"><span class="badge" style="background:${c.color}">${c.sym}</span> <b>${escH(moveName(i))}</b> <span class="muted">— ${c.label.toLowerCase()}${m.bestSan ? `, best was ${escH(m.bestSan)}` : ''}</span></button>`;
+    }).join('');
+    if (R.missed.length) html += '<div class="rp-s">Missed chances</div>' + R.missed.map(i => {
+      const m = rv.moves[i];
+      return `<button class="rp-row" data-ply="${i}">🎯 After ${escH(moveName(i - 1))}, <b>${escH(m.bestSan || 'a stronger move')}</b> would have punished it <span class="muted">(${own ? 'you' : sideName(R.side)} played ${escH(rv.history[i].san)})</span></button>`;
+    }).join('');
+    if (R.tips.length) html += '<div class="rp-s">What to practise</div>' + R.tips.map(t => `<div class="rp-tip"><span>${t.icon}</span><div>${escH(t.text)}${t.link ? ` <a href="${t.link}">${escH(t.label)} →</a>` : ''}</div></div>`).join('');
+  }
   el.innerHTML = html;
   for (const b of el.querySelectorAll('[data-ply]')) b.onclick = () => reviewGo(+b.dataset.ply + 1);
 }
@@ -3171,7 +3178,10 @@ async function startReview(g, opts = {}) {
     return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
   };
   R.acc = { white: acc('white'), black: acc('black') };
-  try { R.report = buildReport(R); } catch (e) { R.report = null; }
+  try {
+    const own = reviewIsMine(R);
+    R.report = (own ? [R.player] : ['white', 'black']).map(c => buildReport(R, c, own)).filter(Boolean);
+  } catch (e) { R.report = []; }
   if (R.fix) R.fix = fixInReview(R);
   R.done = true;
   // Opened from the list of brilliant or speculative moves: go to the first one, unless the player is already looking around.
@@ -3760,7 +3770,7 @@ function renderReviewPanel() {
 
 // The questions under a move of normal chess ("Why was my move bad?"), see explain.js.
 function renderExplain(rv) {
-  const i = rv.idx - 1, on = i >= 0 && rv.rules === 'chess', you = rv.mine || reviewIsMine(rv) ? rv.player : null;
+  const i = rv.idx - 1, on = i >= 0 && rv.rules === 'chess', you = reviewIsMine(rv) ? rv.player : null;
   showExplain($('rv-explain'), on ? [rv.gen, i, rv.flipped, !!(me && me.pro)].join() : '', on ? { ...rv, i, you, pro: !!(me && me.pro) } : null, async pos => {
     const res = await ensureEngine(rv.variant).search({ variant: VARIANTS[rv.variant].uci, c960: !!VARIANTS[rv.variant].c960, position: 'fen ' + makeFen(pos.toSetup()), skill: 20, limit: false, multipv: 1, ms: 700, depth: null });
     return res && readSearch(pos, res);
