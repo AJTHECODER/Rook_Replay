@@ -2811,7 +2811,8 @@ function cleanCoach(c) {
 // ../src/beta.js
 var TABLES = [
   "CREATE TABLE IF NOT EXISTS beta_settings (id INTEGER PRIMARY KEY CHECK (id = 1), address TEXT NOT NULL, pass_hash TEXT NOT NULL, pass_salt TEXT NOT NULL, secret TEXT NOT NULL, t INTEGER NOT NULL)",
-  "CREATE TABLE IF NOT EXISTS beta_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, message TEXT NOT NULL, game TEXT, ua TEXT, net TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)"
+  "CREATE TABLE IF NOT EXISTS beta_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, message TEXT NOT NULL, game TEXT, ua TEXT, net TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS beta_expected (hash TEXT PRIMARY KEY, until INTEGER NOT NULL)"
 ];
 var BETA_PATH = /^\/beta(\.html)?(\/.*)?$/i;
 var DAY2 = 864e5;
@@ -2822,6 +2823,7 @@ var TRIES_MS = 15 * 6e4;
 var REPORTS_A_DAY = 30;
 var MOVES = 1e3;
 var SPARK = "beta:spark";
+var LAST = "beta:last-spark";
 var SPARK_MOST = 8e6;
 var LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
 var ADDRESS = /^\/beta\/([a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$/;
@@ -2921,7 +2923,9 @@ function beta(t) {
     return isolate2(new Response(same2 ? null : value, { status: same2 ? 304 : 200, headers }));
   }
   async function api(request, env, path) {
-    const post = request.method === "POST", a = await access(request, env);
+    const post = request.method === "POST";
+    if (path === "/api/beta/expected" && post) return expected(request, env);
+    const a = await access(request, env);
     if (!a.door) return err2("Not found.", 404);
     if (path === "/api/beta/enter" && post) return a.user && a.user.role === "admin" ? json2({ ok: true }) : enter(request, env, a.s);
     if (!a.allowed) return err2("Please type the passcode again.", 403);
@@ -2960,7 +2964,8 @@ function beta(t) {
       const game = r.game && JSON.parse(r.game);
       return { ...r, game: game && { ...game, ...gameText(game.moves) } };
     });
-    return json2({ address: s ? s.address : null, since: s ? s.t : null, spark: await sparkInfo(env), reports, open: reports.filter((r) => !r.done).length });
+    const last = env.BACKUPS && (await env.BACKUPS.list({ prefix: LAST })).keys[0];
+    return json2({ last: last ? last.metadata : null, address: s ? s.address : null, since: s ? s.t : null, spark: await sparkInfo(env), reports, open: reports.filter((r) => !r.done).length });
   }
   async function admin(request, env, path) {
     await ensure3(env);
@@ -2980,7 +2985,11 @@ function beta(t) {
       const r = await env.DB.prepare("UPDATE beta_settings SET address = ?, secret = ?, t = ?").bind(newAddress(), randomKey(), now2()).run();
       if (!r.meta.changes) return err2("Choose a passcode first.");
     } else if (b.action === "off") await env.DB.prepare("DELETE FROM beta_settings").run();
-    else if (b.action === "done") await env.DB.prepare("UPDATE beta_reports SET done = 1 WHERE id = ?").bind(id).run();
+    else if (b.action === "remove") {
+      if (!await move2(env, SPARK, LAST)) return err2("There is no file to remove.");
+    } else if (b.action === "back") {
+      if (await sparkInfo(env) || !await move2(env, LAST, SPARK)) return err2("There is no file to put back.");
+    } else if (b.action === "done") await env.DB.prepare("UPDATE beta_reports SET done = 1 WHERE id = ?").bind(id).run();
     else if (b.action === "delete") await env.DB.prepare("DELETE FROM beta_reports WHERE id = ?").bind(id).run();
     else return err2("Bad action.");
     return overview(env);
@@ -2990,9 +2999,31 @@ function beta(t) {
     if (!/^application\/octet-stream/.test(request.headers.get("content-type") || "")) return err2("Bad file.");
     const file = await request.arrayBuffer();
     if (file.byteLength < 100 || file.byteLength > SPARK_MOST) return err2("That doesn\u2019t look like Spark\u2019s file. It should be engine.js.");
-    const mark2 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", file)).slice(0, 4), (x) => x.toString(16).padStart(2, "0")).join("");
-    await env.BACKUPS.put(SPARK, file, { metadata: { at: now2(), size: file.byteLength, mark: mark2 } });
+    if (new Uint8Array(file, 0, 2).join() === "80,75") return err2("That\u2019s a zip. Please unzip it first, then choose engine.js.");
+    await keep(env, file, await hashOf(file));
     return overview(env);
+  }
+  const hashOf = async (file) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", file)), (x) => x.toString(16).padStart(2, "0")).join("");
+  async function keep(env, file, hash2) {
+    await move2(env, SPARK, LAST);
+    await env.BACKUPS.put(SPARK, file, { metadata: { at: now2(), size: file.byteLength, mark: hash2.slice(0, 8) } });
+  }
+  async function move2(env, from, to) {
+    const { value, metadata } = env.BACKUPS ? await env.BACKUPS.getWithMetadata(from, "arrayBuffer") : {};
+    if (!value) return false;
+    await env.BACKUPS.put(to, value, { metadata });
+    await env.BACKUPS.delete(from);
+    return true;
+  }
+  async function expected(request, env) {
+    await ensure3(env);
+    const no2 = () => err2("Not found.", 404), size = +request.headers.get("content-length");
+    if (!env.BACKUPS || !(size >= 100 && size <= SPARK_MOST) || !await env.DB.prepare("SELECT 1 FROM beta_expected WHERE until > ?").bind(now2()).first()) return no2();
+    const file = await request.arrayBuffer(), hash2 = await hashOf(file);
+    const r = await env.DB.prepare("DELETE FROM beta_expected WHERE hash = ? AND until > ?").bind(hash2, now2()).run();
+    if (!r.meta.changes) return no2();
+    await keep(env, file, hash2);
+    return json2({ ok: true });
   }
   return { show, api, admin };
 }
@@ -14196,7 +14227,7 @@ async function adminGotw(request, env) {
   }
   return json({ weeks: out });
 }
-var BK_SKIP = /* @__PURE__ */ new Set(["beta_settings", "sessions", "visits", "usage", "signup_log", "share_images", "errors", "email_codes", "reset_links", "room_messages", "room_wrong_codes", "turn_alerts", "turn_sent", "sqlite_sequence"]);
+var BK_SKIP = /* @__PURE__ */ new Set(["beta_settings", "beta_expected", "sessions", "visits", "usage", "signup_log", "share_images", "errors", "email_codes", "reset_links", "room_messages", "room_wrong_codes", "turn_alerts", "turn_sent", "sqlite_sequence"]);
 var BK_BUDGET = 15e4;
 var BK_PAGE = 250;
 var bkCell = (v) => v instanceof ArrayBuffer ? { $b64: b64(v) } : Array.isArray(v) ? { $b64: b64(new Uint8Array(v)) } : v;

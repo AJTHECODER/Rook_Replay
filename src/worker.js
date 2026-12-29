@@ -5482,7 +5482,7 @@ async function adminGotw(request, env) {
 // 1st of a month for 190 days. Each cron run copies one slice (~150 KB) so a run never uses much CPU; a full
 // copy takes a few runs. Sessions (log-in tokens), visit logs, daily usage counters and preview pictures are
 // left out, and so is the chat in rooms, so it is really gone when its room is deleted: they can't be needed to rebuild the site. Admins can list and download copies on the admin page.
-const BK_SKIP = new Set(['beta_settings', 'sessions', 'visits', 'usage', 'signup_log', 'share_images', 'errors', 'email_codes', 'reset_links', 'room_messages', 'room_wrong_codes', 'turn_alerts', 'turn_sent', 'sqlite_sequence']);
+const BK_SKIP = new Set(['beta_settings', 'beta_expected', 'sessions', 'visits', 'usage', 'signup_log', 'share_images', 'errors', 'email_codes', 'reset_links', 'room_messages', 'room_wrong_codes', 'turn_alerts', 'turn_sent', 'sqlite_sequence']);
 const BK_BUDGET = 150000, BK_PAGE = 250;
 const bkCell = v => v instanceof ArrayBuffer ? { $b64: b64(v) } : Array.isArray(v) ? { $b64: b64(new Uint8Array(v)) } : v;
 async function backupStep(env, force = false) {
