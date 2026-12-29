@@ -153,6 +153,10 @@ test('Spark’s file: removed, put back, and only the file that was noted may co
   await page.click('#bt-back'); await expect(page.locator('#bt-remove')).toBeVisible();
   expect(await served()).toBe(ENGINE);
 
+  const zip = await upload(page, 'PK' + ' '.repeat(200)); // the zip instead of the file in it
+  expect(zip.status()).toBe(400); expect((await zip.json()).error).toContain('unzip');
+  expect(await served()).toBe(ENGINE);
+
   const send = body => friend.request.post('/api/beta/expected', { data: Buffer.from(body), headers: { 'content-type': 'application/octet-stream' } });
   const noted = `// noted file for the tests, ${info.project.name} ${info.retry} ${' '.repeat(100)}`;
   for (const other of [ENGINE, noted + ' ', '// a late file ' + ' '.repeat(100), 'x']) expect((await send(other)).status()).toBe(404);

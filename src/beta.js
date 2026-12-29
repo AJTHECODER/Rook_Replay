@@ -187,6 +187,7 @@ export function beta(t) {
     if (!/^application\/octet-stream/.test(request.headers.get('content-type') || '')) return err('Bad file.');
     const file = await request.arrayBuffer();
     if (file.byteLength < 100 || file.byteLength > SPARK_MOST) return err('That doesn’t look like Spark’s file. It should be engine.js.');
+    if (new Uint8Array(file, 0, 2).join() === '80,75') return err('That’s a zip. Please unzip it first, then choose engine.js.');
     await keep(env, file, await hashOf(file));
     return overview(env);
   }
