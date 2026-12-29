@@ -97,6 +97,22 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
     <div class="actions"><button class="primary" id="sp-get" disabled>Download the games</button><span class="muted" id="sp-status">Loading…</span></div>
   </section>
 
+  <section class="card" id="beta-card">
+    <h2>⚡ Beta page <span id="bt-badge"></span></h2>
+    <p class="muted" style="margin:0 0 10px;font-size:13px">A private page for testers. Admins <a href="/beta">open it here</a>. Everyone else has to open the secret link and then type the passcode. Any other address says “page not found”. After 10 wrong addresses or 5 wrong passcodes, a network has to wait 15 minutes.</p>
+    <p id="bt-state" style="margin:0 0 10px">Loading…</p>
+    <div class="actions" id="bt-link" hidden><button class="primary" type="button" id="bt-copy">Copy the link</button><button type="button" id="bt-new">Make a new link</button><button type="button" class="danger" id="bt-off">Close it for testers</button></div>
+    <form id="f-bt" autocomplete="off" style="display:flex; gap:8px; flex-wrap:wrap; align-items:end; margin-top:10px">
+      <div style="flex:1; min-width:200px"><label for="bt-pass">New passcode (at least 8 characters)</label><input id="bt-pass" type="text" minlength="8" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" required></div>
+      <button class="primary" type="submit">Save passcode</button>
+    </form>
+    <p class="muted" style="margin:8px 0 14px;font-size:13px">Send testers both the link and the passcode. A new link or a new passcode locks everyone out until they use it. The passcode can’t be shown again, so write it down.</p>
+    <h3 style="font-size:14px;margin:0 0 6px">Spark’s file</h3>
+    <div class="actions" style="align-items:center"><span id="bt-spark" class="muted">Loading…</span><label for="bt-file" class="muted" style="margin:0">Add or replace (engine.js):</label><input id="bt-file" type="file" accept=".js,text/javascript" style="width:auto"></div>
+    <h3 style="font-size:14px;margin:16px 0 6px">Problems testers reported</h3>
+    <div id="bt-list" class="muted">Loading…</div>
+  </section>
+
   <section class="card" id="backup-card">
     <h2>💾 Backups</h2>
     <p class="muted" style="margin:0 0 10px;font-size:13px">A copy of the database is made automatically about once a day and kept for 15 days (copies made on the 1st of a month are kept for about 6 months). Cloudflare also keeps a restorable copy of every minute of the last 7 days. Download a copy now and then to keep one on your own computer: it contains passwords (scrambled) and emails, so keep it private.</p>
@@ -476,6 +492,42 @@ $('sp-get').onclick = async () => {
   b.disabled = false;
 };
 
+// ---- the Beta page (src/beta.js)
+let btGames = {}, btLink = '';
+function showBeta(d) {
+  $('bt-badge').innerHTML = d.open ? `<span class="badge">${d.open} new</span>` : '';
+  btLink = d.address ? 'https://checkblitz.com/beta/' + d.address : '';
+  $('bt-state').innerHTML = btLink ? `<span class="tag ok">Open for testers</span> <code style="font-size:16px;word-break:break-all">${esc(btLink)}</code> <span class="muted">since ${when(d.since)}</span>` : '<span class="tag off">Closed</span> Only admins can open it. Choose a passcode, and your secret link appears here.';
+  $('bt-link').hidden = !btLink;
+  $('bt-spark').textContent = d.spark ? `${nf(d.spark.size)} bytes, added ${when(d.spark.at)} (mark ${d.spark.mark}).` : 'Not added yet, so testers can’t play.';
+  btGames = Object.fromEntries(d.reports.filter(r => r.game).map(r => [r.id, r.game]));
+  $('bt-list').innerHTML = d.reports.map(r => { const g = r.game; return `<div class="msg ${r.done ? 'done' : ''}"><div class="meta">${ago(r.t)} · ${esc(r.username ? r.username + ' (account)' : r.name || 'Tester')}</div><p>${esc(r.message)}</p>
+    ${g ? `<div class="muted" style="margin-bottom:8px;word-break:break-word">${esc(g.engine || 'Spark')}, ${g.level ? 'level ' + g.level : 'full strength'}, ${esc(g.style)} style, ${g.seconds} s a move. Tester was ${g.side === 'black' ? 'Black' : 'White'}. ${esc(g.result || 'Not finished')}.${g.trouble ? ` <b style="color:var(--bad)">${esc(g.trouble)}.</b>` : ''}${g.bad ? ` <b style="color:var(--bad)">Move that can’t be played: ${esc(g.bad)}.</b>` : ''}<br>${esc(g.text)}</div>` : ''}
+    <div class="actions">${g && g.text ? `<button class="small" data-bgo="${r.id}">Look at the game</button>` : ''}${r.done ? '<span class="tag">Done</span>' : `<button class="small" data-bdone="${r.id}">Done</button>`}<button class="small danger" data-bdel="${r.id}">Delete</button></div><details style="margin-top:6px"><summary class="muted">Browser</summary>${esc(r.ua)}</details></div>`; }).join('') || 'No reports yet.';
+}
+const betaDo = body => api('/api/admin/beta', 'POST', body).then(showBeta);
+$('bt-copy').onclick = () => copy(btLink);
+$('bt-new').onclick = async () => { if (!confirm('Make a new link? The old one stops working for everyone.')) return; await betaDo({ action: 'new' }); flash('Your new link is ready'); };
+$('f-bt').onsubmit = async e => { e.preventDefault(); await betaDo({ action: 'passcode', passcode: $('bt-pass').value }); $('bt-pass').value = ''; flash('Passcode saved'); };
+$('bt-off').onclick = async () => { if (!confirm('Close the Beta page for testers? The link and the passcode stop working.')) return; await betaDo({ action: 'off' }); flash('Only admins can open it now'); };
+$('bt-file').onchange = async () => {
+  const f = $('bt-file').files[0]; if (!f) return;
+  try {
+    const r = await fetch('/api/admin/beta/spark', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream' }, body: f }), d = await r.json();
+    if (r.ok) { showBeta(d); flash('Spark’s file is saved. Testers get it within a minute or so.'); } else flash(d.error);
+  } catch (e) { flash('That didn’t work. Please try again.'); }
+  $('bt-file').value = '';
+};
+$('bt-list').addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.bdone) await betaDo({ action: 'done', id: +b.dataset.bdone });
+  if (b.dataset.bdel && confirm('Delete this report?')) await betaDo({ action: 'delete', id: +b.dataset.bdel });
+  if (b.dataset.bgo) {
+    const g = btGames[b.dataset.bgo], names = g.side === 'black' ? ['Spark', 'Tester'] : ['Tester', 'Spark'];
+    localStorage.setItem('rook-replay-import-pgn', `[Event "Beta test"]\n[White "${names[0]}"]\n[Black "${names[1]}"]\n[Result "*"]\n\n${g.text} *\n`); location.href = '/board?import=review';
+  }
+});
+
 // ---- backups
 const kb = n => n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1000)) + ' KB';
 async function loadBackups() {
@@ -523,7 +575,7 @@ $('gotw-weeks').addEventListener('click', async e => {
   const { user } = await api('/api/me');
   window.ME = user.username;
   $('me').textContent = 'Signed in as ' + user.username;
-  await Promise.all([loadCodes(), loadProCodes(), loadVideoPuzzles(), api('/api/admin/player-puzzles').then(showPlayerPuzzles), loadUsers(), loadDash(), loadAlerts().catch(() => {}), loadSpark().catch(() => { $('sp-status').textContent = 'Could not load this.'; }), loadBackups().catch(() => {}), loadGotw().catch(() => {})]);
+  await Promise.all([loadCodes(), loadProCodes(), loadVideoPuzzles(), api('/api/admin/player-puzzles').then(showPlayerPuzzles), loadUsers(), loadDash(), loadAlerts().catch(() => {}), api('/api/admin/beta').then(showBeta).catch(() => { $('bt-state').textContent = 'Could not load this.'; }), loadSpark().catch(() => { $('sp-status').textContent = 'Could not load this.'; }), loadBackups().catch(() => {}), loadGotw().catch(() => {})]);
 })();
 </script>
 </body>
