@@ -1,20 +1,27 @@
-// The private test page. Only admins, and people who typed the passcode, get anything from here: the page, Spark's file and the box
-// for reports are all checked on the server, each time. The passcode is chosen on /admin and kept as a hash in the database; it is
-// never in this repository, which everyone can read. Games on the page are never sent here, so nothing on it is rated or saved to
-// an account; only a report has a game with it.
+// The private test page. Only admins, and people who opened its secret address and then typed the passcode, get anything from here: the
+// page, Spark's file and the box for reports are all checked on the server, each time. The address is /beta/ and twelve letters and
+// digits by chance, made here and kept in the database; the passcode is chosen on /admin and kept as a hash. Neither is ever in this
+// repository, which everyone can read. For anyone else each of these addresses, and /beta itself, is an ordinary "page not found".
+// Games on the page are never sent here, so nothing on it is rated or saved to an account; only a report has a game with it.
 // Don't name this page in anything the public pages contain (the menu, robots.txt, the sitemap, the list in src/music.js).
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseUci } from 'chessops/util';
 import { makeSanAndPlay } from 'chessops/san';
 
 const TABLES = [
-  'CREATE TABLE IF NOT EXISTS beta_settings (id INTEGER PRIMARY KEY CHECK (id = 1), pass_hash TEXT NOT NULL, pass_salt TEXT NOT NULL, secret TEXT NOT NULL, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS beta_settings (id INTEGER PRIMARY KEY CHECK (id = 1), address TEXT NOT NULL, pass_hash TEXT NOT NULL, pass_salt TEXT NOT NULL, secret TEXT NOT NULL, t INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS beta_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, message TEXT NOT NULL, game TEXT, ua TEXT, net TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)',
 ];
-export const BETA_PATH = /^\/beta(\.html)?(\/.*)?$/;
-const COOKIE = 'cb_beta', DAYS = 30, DAY = 86400000;
-const TRIES = 5, TRIES_MS = 15 * 60000, REPORTS_A_DAY = 30, MOVES = 1000;
+export const BETA_PATH = /^\/beta(\.html)?(\/.*)?$/i;
+const DAY = 86400000;
+// The two cookies: "door" after the secret address (time to type the passcode), "pass" after the passcode.
+const COOKIES = { door: ['cb_beta_door', 3600000], pass: ['cb_beta', 30 * DAY] };
+const ADDRESS_TRIES = 10, TRIES = 5, TRIES_MS = 15 * 60000, REPORTS_A_DAY = 30, MOVES = 1000;
 const SPARK = 'beta:spark', SPARK_MOST = 8e6; // the key in the KV store, and the most bytes
+
+// No letters and digits that look alike, in groups of four, so it can be typed. 31 to the power of 12: far too many to try them all.
+const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789', ADDRESS = /^\/beta\/([a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$/;
+const newAddress = () => { let a = ''; while (a.length < 12) for (const b of crypto.getRandomValues(new Uint8Array(24))) if (b < 248 && a.length < 12) a += LETTERS[b % 31]; return a.match(/.{4}/g).join('-'); };
 
 let ready = false;
 const text = (v, most) => String(v == null ? '' : v).trim().slice(0, most);
@@ -38,26 +45,31 @@ export function cleanGame(g) {
 
 // t: the parts of src/worker.js that this needs.
 export function beta(t) {
-  const { now, json, err, readJson, currentUser, getCookie, hashPassword, checkPassword, countTry, uncount, networkOf, shortHash, randomKey, safeEqual, page, isolate, notFoundPage } = t;
+  const { now, json, err, readJson, currentUser, getCookie, hashPassword, checkPassword, countTry, uncount, networkOf, shortHash, randomKey, safeEqual, page, isolate, nothingHere } = t;
   const ensure = async env => { if (!ready) { await env.DB.batch(TABLES.map(s => env.DB.prepare(s))); ready = true; } };
   const settings = async env => { await ensure(env); return env.DB.prepare('SELECT * FROM beta_settings WHERE id = 1').first(); };
 
-  // The cookie says until when it is good, signed with a secret that is new with each passcode: a new passcode, or none, ends them all.
+  // A cookie says until when it is good, signed with a secret that is new with each address and passcode: a new one of either, or none, ends them all.
   const bytes = s => new TextEncoder().encode(s);
-  async function sign(secret, until) {
+  async function sign(secret, kind, until) {
     const key = await crypto.subtle.importKey('raw', bytes(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-    return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key, bytes('beta:' + until))), b => b.toString(16).padStart(2, '0')).join('');
+    return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key, bytes(kind + ':' + until))), b => b.toString(16).padStart(2, '0')).join('');
   }
-  async function hasPass(request, s) {
-    const [, until, mark] = (getCookie(request, COOKIE) || '').match(/^(\d{13})\.([0-9a-f]{64})$/) || [];
-    return !!until && +until > now() && safeEqual(bytes(mark), bytes(await sign(s.secret, until)));
+  async function has(request, s, kind) {
+    const [, until, mark] = (getCookie(request, COOKIES[kind][0]) || '').match(/^(\d{13})\.([0-9a-f]{64})$/) || [];
+    return !!until && +until > now() && safeEqual(bytes(mark), bytes(await sign(s.secret, kind, until)));
   }
-  // allowed: may see the page. open: there is a passcode to type.
+  async function cookie(s, kind) {
+    const [name, ms] = COOKIES[kind], until = String(now() + ms);
+    return `${name}=${until}.${await sign(s.secret, kind, until)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${ms / 1000}`;
+  }
+  // allowed: may see the page. door: came by the secret address, so may type the passcode.
   async function access(request, env) {
     const user = await currentUser(request, env);
-    if (user && user.role === 'admin') return { user, allowed: true, open: true };
+    if (user && user.role === 'admin') return { user, allowed: true, door: true };
     const s = await settings(env);
-    return { user, s, open: !!s, allowed: !!s && await hasPass(request, s) };
+    const allowed = !!s && await has(request, s, 'pass');
+    return { user, s, allowed, door: allowed || !!s && await has(request, s, 'door') };
   }
 
   // Never kept by the browser or by the site's service worker, and not for search engines.
@@ -68,13 +80,26 @@ export function beta(t) {
     return r;
   }
   async function show(request, env, path) {
-    const { allowed, open } = await access(request, env);
-    const get = request.method === 'GET' || request.method === 'HEAD';
-    if (!open || !get) return notFoundPage(); // no passcode: for everyone but admins there is nothing here
-    if (path === '/beta') return hidden(await page(env, request, allowed ? '/beta' : '/beta-lock'));
-    if (allowed && path === '/beta/spark.js') return sparkFile(request, env);
-    return notFoundPage();
+    path = path.toLowerCase(); // phones like to begin with a capital letter
+    if (request.method !== 'GET' && request.method !== 'HEAD') return nothingHere(request);
+    const { allowed, door } = await access(request, env), [, address] = path.match(ADDRESS) || [];
+    if (address && request.method === 'GET') { const s = await opens(request, env, address); return s ? letIn(s) : nothingHere(request); }
+    if (path === '/beta' && door) return hidden(await page(env, request, allowed ? '/beta' : '/beta-lock'));
+    return allowed && path === '/beta/spark.js' ? sparkFile(request, env) : nothingHere(request);
   }
+  // The settings if this is the secret address, or null. Wrong ones are counted for each network, before they are looked at, so many
+  // at the same moment don't get past the limit. After too many even the right one is "not found" for a while: anything else would
+  // tell a guesser something.
+  async function opens(request, env, address) {
+    const s = await settings(env); if (!s) return null;
+    const at = now(), key = 'b:' + await shortHash('beta address:' + networkOf(request)), [tries] = await countTry(env, [key], at, TRIES_MS);
+    const right = safeEqual(bytes(address), bytes(s.address));
+    if (tries > ADDRESS_TRIES || right) await uncount(env, [key], at); // a try that is turned away doesn't make the wait longer
+    return right && tries <= ADDRESS_TRIES ? s : null;
+  }
+  // On to /beta, where the passcode is typed: so the secret address isn't what stands on the screen, and doesn't get into the visitor
+  // numbers, the error list or other sites.
+  const letIn = async s => new Response(null, { status: 302, headers: { location: '/beta', 'set-cookie': await cookie(s, 'door'), 'cache-control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' } });
   async function sparkFile(request, env) {
     const { value, metadata } = env.BACKUPS ? await env.BACKUPS.getWithMetadata(SPARK, 'stream') : {};
     if (!value) return hidden(new Response('Not here yet.', { status: 404 }));
@@ -87,7 +112,7 @@ export function beta(t) {
 
   async function api(request, env, path) {
     const post = request.method === 'POST', a = await access(request, env);
-    if (!a.open) return err('Not found.', 404);
+    if (!a.door) return err('Not found.', 404);
     if (path === '/api/beta/enter' && post) return a.user && a.user.role === 'admin' ? json({ ok: true }) : enter(request, env, a.s);
     if (!a.allowed) return err('Please type the passcode again.', 403);
     if (path === '/api/beta' && !post) return json({ name: a.user ? a.user.username : null, spark: await sparkInfo(env) });
@@ -95,15 +120,14 @@ export function beta(t) {
     return err('Not found.', 404);
   }
   async function enter(request, env, s) {
-    const pass = text((await readJson(request)).passcode, 200), at = now(), key = 'b:' + await shortHash('beta:' + networkOf(request));
+    const pass = text((await readJson(request)).passcode, 200), at = now(), key = 'b:' + await shortHash('beta pass:' + networkOf(request));
     // Counted before the passcode is looked at, so many tries at the same moment don't get past the limit. A try that is turned
     // away doesn't count: the wait ends however often somebody presses the button.
     const [tries] = await countTry(env, [key], at, TRIES_MS);
     if (tries > TRIES) { await uncount(env, [key], at); return err('Too many wrong tries. Please wait 15 minutes and try again.', 429); }
     if (!await checkPassword(pass, s.pass_hash, s.pass_salt)) return err(tries === TRIES ? 'That’s not the passcode. Please wait 15 minutes before the next try.' : 'That’s not the passcode.', 403);
     await uncount(env, [key], at);
-    const until = String(at + DAYS * DAY);
-    return json({ ok: true }, 200, { 'set-cookie': `${COOKIE}=${until}.${await sign(s.secret, until)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${DAYS * 86400}` });
+    return json({ ok: true }, 200, { 'set-cookie': await cookie(s, 'pass') });
   }
   async function report(request, env, user) {
     const b = await readJson(request), message = String(b.message || '').trim(), at = now(), net = await shortHash('beta:' + networkOf(request));
@@ -125,7 +149,7 @@ export function beta(t) {
     const s = await settings(env);
     const { results } = await env.DB.prepare('SELECT r.id, r.t, r.name, r.message, r.game, r.ua, r.done, u.username FROM beta_reports r LEFT JOIN users u ON u.id = r.user_id ORDER BY r.done, r.t DESC LIMIT 100').all();
     const reports = results.map(r => { const game = r.game && JSON.parse(r.game); return { ...r, game: game && { ...game, ...gameText(game.moves) } }; });
-    return json({ since: s ? s.t : null, spark: await sparkInfo(env), reports, open: reports.filter(r => !r.done).length });
+    return json({ address: s ? s.address : null, since: s ? s.t : null, spark: await sparkInfo(env), reports, open: reports.filter(r => !r.done).length });
   }
   async function admin(request, env, path) {
     await ensure(env);
@@ -140,7 +164,11 @@ export function beta(t) {
       if (pass.length > 200) return err('Please keep the passcode under 200 characters.');
       if (/^(.)\1+$|^(12345678|password|passcode|checkblitz)\d*$/i.test(pass)) return err('That passcode is too easy to guess. Please pick another one.');
       const { hash, salt } = await hashPassword(pass);
-      await env.DB.prepare('INSERT OR REPLACE INTO beta_settings (id, pass_hash, pass_salt, secret, t) VALUES (1, ?, ?, ?, ?)').bind(hash, salt, randomKey(), now()).run();
+      // The address stays as it is; the first passcode makes one.
+      await env.DB.prepare('INSERT INTO beta_settings (id, address, pass_hash, pass_salt, secret, t) VALUES (1, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET pass_hash = excluded.pass_hash, pass_salt = excluded.pass_salt, secret = excluded.secret, t = excluded.t').bind(newAddress(), hash, salt, randomKey(), now()).run();
+    } else if (b.action === 'new') {
+      const r = await env.DB.prepare('UPDATE beta_settings SET address = ?, secret = ?, t = ?').bind(newAddress(), randomKey(), now()).run();
+      if (!r.meta.changes) return err('Choose a passcode first.');
     } else if (b.action === 'off') await env.DB.prepare('DELETE FROM beta_settings').run();
     else if (b.action === 'done') await env.DB.prepare('UPDATE beta_reports SET done = 1 WHERE id = ?').bind(id).run();
     else if (b.action === 'delete') await env.DB.prepare('DELETE FROM beta_reports WHERE id = ?').bind(id).run();

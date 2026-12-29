@@ -2810,19 +2810,26 @@ function cleanCoach(c) {
 
 // ../src/beta.js
 var TABLES = [
-  "CREATE TABLE IF NOT EXISTS beta_settings (id INTEGER PRIMARY KEY CHECK (id = 1), pass_hash TEXT NOT NULL, pass_salt TEXT NOT NULL, secret TEXT NOT NULL, t INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS beta_settings (id INTEGER PRIMARY KEY CHECK (id = 1), address TEXT NOT NULL, pass_hash TEXT NOT NULL, pass_salt TEXT NOT NULL, secret TEXT NOT NULL, t INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS beta_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, user_id INTEGER, name TEXT, message TEXT NOT NULL, game TEXT, ua TEXT, net TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)"
 ];
-var BETA_PATH = /^\/beta(\.html)?(\/.*)?$/;
-var COOKIE = "cb_beta";
-var DAYS = 30;
+var BETA_PATH = /^\/beta(\.html)?(\/.*)?$/i;
 var DAY2 = 864e5;
+var COOKIES = { door: ["cb_beta_door", 36e5], pass: ["cb_beta", 30 * DAY2] };
+var ADDRESS_TRIES = 10;
 var TRIES = 5;
 var TRIES_MS = 15 * 6e4;
 var REPORTS_A_DAY = 30;
 var MOVES = 1e3;
 var SPARK = "beta:spark";
 var SPARK_MOST = 8e6;
+var LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
+var ADDRESS = /^\/beta\/([a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$/;
+var newAddress = () => {
+  let a = "";
+  while (a.length < 12) for (const b of crypto.getRandomValues(new Uint8Array(24))) if (b < 248 && a.length < 12) a += LETTERS[b % 31];
+  return a.match(/.{4}/g).join("-");
+};
 var ready2 = false;
 var text = (v, most) => String(v == null ? "" : v).trim().slice(0, most);
 function gameText(moves) {
@@ -2844,7 +2851,7 @@ function cleanGame(g) {
   return { moves, side: g.side === "black" ? "black" : "white", level: Math.max(0, Math.min(4e3, parseInt(g.level, 10) || 0)), style: text(g.style, 20), seconds: Math.max(0, Math.min(60, Number(g.seconds) || 0)), result: text(g.result, 120), trouble: text(g.trouble, 300), engine: text(g.engine, 80) };
 }
 function beta(t) {
-  const { now: now2, json: json2, err: err2, readJson: readJson2, currentUser: currentUser2, getCookie: getCookie2, hashPassword: hashPassword2, checkPassword: checkPassword2, countTry: countTry2, uncount: uncount2, networkOf: networkOf2, shortHash: shortHash2, randomKey, safeEqual: safeEqual2, page: page2, isolate: isolate2, notFoundPage: notFoundPage2 } = t;
+  const { now: now2, json: json2, err: err2, readJson: readJson2, currentUser: currentUser2, getCookie: getCookie2, hashPassword: hashPassword2, checkPassword: checkPassword2, countTry: countTry2, uncount: uncount2, networkOf: networkOf2, shortHash: shortHash2, randomKey, safeEqual: safeEqual2, page: page2, isolate: isolate2, nothingHere: nothingHere2 } = t;
   const ensure3 = async (env) => {
     if (!ready2) {
       await env.DB.batch(TABLES.map((s) => env.DB.prepare(s)));
@@ -2856,19 +2863,24 @@ function beta(t) {
     return env.DB.prepare("SELECT * FROM beta_settings WHERE id = 1").first();
   };
   const bytes2 = (s) => new TextEncoder().encode(s);
-  async function sign(secret, until) {
+  async function sign(secret, kind, until) {
     const key = await crypto.subtle.importKey("raw", bytes2(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    return Array.from(new Uint8Array(await crypto.subtle.sign("HMAC", key, bytes2("beta:" + until))), (b) => b.toString(16).padStart(2, "0")).join("");
+    return Array.from(new Uint8Array(await crypto.subtle.sign("HMAC", key, bytes2(kind + ":" + until))), (b) => b.toString(16).padStart(2, "0")).join("");
   }
-  async function hasPass(request, s) {
-    const [, until, mark2] = (getCookie2(request, COOKIE) || "").match(/^(\d{13})\.([0-9a-f]{64})$/) || [];
-    return !!until && +until > now2() && safeEqual2(bytes2(mark2), bytes2(await sign(s.secret, until)));
+  async function has(request, s, kind) {
+    const [, until, mark2] = (getCookie2(request, COOKIES[kind][0]) || "").match(/^(\d{13})\.([0-9a-f]{64})$/) || [];
+    return !!until && +until > now2() && safeEqual2(bytes2(mark2), bytes2(await sign(s.secret, kind, until)));
+  }
+  async function cookie(s, kind) {
+    const [name, ms] = COOKIES[kind], until = String(now2() + ms);
+    return `${name}=${until}.${await sign(s.secret, kind, until)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${ms / 1e3}`;
   }
   async function access(request, env) {
     const user = await currentUser2(request, env);
-    if (user && user.role === "admin") return { user, allowed: true, open: true };
+    if (user && user.role === "admin") return { user, allowed: true, door: true };
     const s = await settings(env);
-    return { user, s, open: !!s, allowed: !!s && await hasPass(request, s) };
+    const allowed = !!s && await has(request, s, "pass");
+    return { user, s, allowed, door: allowed || !!s && await has(request, s, "door") };
   }
   function hidden(res) {
     const r = new Response(res.body, res), h = r.headers;
@@ -2881,13 +2893,25 @@ function beta(t) {
     return r;
   }
   async function show(request, env, path) {
-    const { allowed, open } = await access(request, env);
-    const get = request.method === "GET" || request.method === "HEAD";
-    if (!open || !get) return notFoundPage2();
-    if (path === "/beta") return hidden(await page2(env, request, allowed ? "/beta" : "/beta-lock"));
-    if (allowed && path === "/beta/spark.js") return sparkFile2(request, env);
-    return notFoundPage2();
+    path = path.toLowerCase();
+    if (request.method !== "GET" && request.method !== "HEAD") return nothingHere2(request);
+    const { allowed, door } = await access(request, env), [, address] = path.match(ADDRESS) || [];
+    if (address && request.method === "GET") {
+      const s = await opens(request, env, address);
+      return s ? letIn(s) : nothingHere2(request);
+    }
+    if (path === "/beta" && door) return hidden(await page2(env, request, allowed ? "/beta" : "/beta-lock"));
+    return allowed && path === "/beta/spark.js" ? sparkFile2(request, env) : nothingHere2(request);
   }
+  async function opens(request, env, address) {
+    const s = await settings(env);
+    if (!s) return null;
+    const at2 = now2(), key = "b:" + await shortHash2("beta address:" + networkOf2(request)), [tries] = await countTry2(env, [key], at2, TRIES_MS);
+    const right = safeEqual2(bytes2(address), bytes2(s.address));
+    if (tries > ADDRESS_TRIES || right) await uncount2(env, [key], at2);
+    return right && tries <= ADDRESS_TRIES ? s : null;
+  }
+  const letIn = async (s) => new Response(null, { status: 302, headers: { location: "/beta", "set-cookie": await cookie(s, "door"), "cache-control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer" } });
   async function sparkFile2(request, env) {
     const { value, metadata } = env.BACKUPS ? await env.BACKUPS.getWithMetadata(SPARK, "stream") : {};
     if (!value) return hidden(new Response("Not here yet.", { status: 404 }));
@@ -2898,7 +2922,7 @@ function beta(t) {
   }
   async function api(request, env, path) {
     const post = request.method === "POST", a = await access(request, env);
-    if (!a.open) return err2("Not found.", 404);
+    if (!a.door) return err2("Not found.", 404);
     if (path === "/api/beta/enter" && post) return a.user && a.user.role === "admin" ? json2({ ok: true }) : enter(request, env, a.s);
     if (!a.allowed) return err2("Please type the passcode again.", 403);
     if (path === "/api/beta" && !post) return json2({ name: a.user ? a.user.username : null, spark: await sparkInfo(env) });
@@ -2906,7 +2930,7 @@ function beta(t) {
     return err2("Not found.", 404);
   }
   async function enter(request, env, s) {
-    const pass = text((await readJson2(request)).passcode, 200), at2 = now2(), key = "b:" + await shortHash2("beta:" + networkOf2(request));
+    const pass = text((await readJson2(request)).passcode, 200), at2 = now2(), key = "b:" + await shortHash2("beta pass:" + networkOf2(request));
     const [tries] = await countTry2(env, [key], at2, TRIES_MS);
     if (tries > TRIES) {
       await uncount2(env, [key], at2);
@@ -2914,8 +2938,7 @@ function beta(t) {
     }
     if (!await checkPassword2(pass, s.pass_hash, s.pass_salt)) return err2(tries === TRIES ? "That\u2019s not the passcode. Please wait 15 minutes before the next try." : "That\u2019s not the passcode.", 403);
     await uncount2(env, [key], at2);
-    const until = String(at2 + DAYS * DAY2);
-    return json2({ ok: true }, 200, { "set-cookie": `${COOKIE}=${until}.${await sign(s.secret, until)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${DAYS * 86400}` });
+    return json2({ ok: true }, 200, { "set-cookie": await cookie(s, "pass") });
   }
   async function report2(request, env, user) {
     const b = await readJson2(request), message = String(b.message || "").trim(), at2 = now2(), net = await shortHash2("beta:" + networkOf2(request));
@@ -2937,7 +2960,7 @@ function beta(t) {
       const game = r.game && JSON.parse(r.game);
       return { ...r, game: game && { ...game, ...gameText(game.moves) } };
     });
-    return json2({ since: s ? s.t : null, spark: await sparkInfo(env), reports, open: reports.filter((r) => !r.done).length });
+    return json2({ address: s ? s.address : null, since: s ? s.t : null, spark: await sparkInfo(env), reports, open: reports.filter((r) => !r.done).length });
   }
   async function admin(request, env, path) {
     await ensure3(env);
@@ -2952,7 +2975,10 @@ function beta(t) {
       if (pass.length > 200) return err2("Please keep the passcode under 200 characters.");
       if (/^(.)\1+$|^(12345678|password|passcode|checkblitz)\d*$/i.test(pass)) return err2("That passcode is too easy to guess. Please pick another one.");
       const { hash: hash2, salt } = await hashPassword2(pass);
-      await env.DB.prepare("INSERT OR REPLACE INTO beta_settings (id, pass_hash, pass_salt, secret, t) VALUES (1, ?, ?, ?, ?)").bind(hash2, salt, randomKey(), now2()).run();
+      await env.DB.prepare("INSERT INTO beta_settings (id, address, pass_hash, pass_salt, secret, t) VALUES (1, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET pass_hash = excluded.pass_hash, pass_salt = excluded.pass_salt, secret = excluded.secret, t = excluded.t").bind(newAddress(), hash2, salt, randomKey(), now2()).run();
+    } else if (b.action === "new") {
+      const r = await env.DB.prepare("UPDATE beta_settings SET address = ?, secret = ?, t = ?").bind(newAddress(), randomKey(), now2()).run();
+      if (!r.meta.changes) return err2("Choose a passcode first.");
     } else if (b.action === "off") await env.DB.prepare("DELETE FROM beta_settings").run();
     else if (b.action === "done") await env.DB.prepare("UPDATE beta_reports SET done = 1 WHERE id = ?").bind(id).run();
     else if (b.action === "delete") await env.DB.prepare("DELETE FROM beta_reports WHERE id = ?").bind(id).run();
@@ -3002,7 +3028,7 @@ function contactReply(topic2, username, email, ticket) {
 }
 
 // ../src/complaint-email.js
-var ADDRESS = "complaints@checkblitz.com";
+var ADDRESS2 = "complaints@checkblitz.com";
 var DAY3 = 864e5;
 var KEEP_DAYS = 90;
 var A_DAY = { sender: 5, all: 100 };
@@ -3047,7 +3073,7 @@ async function complaintEmail(message, env, { now: now2, hash: hash2, ticketOf: 
     throw e;
   }
   try {
-    if (message.to.toLowerCase().replace(/\+[^@]*/, "") !== ADDRESS || fromMachine(message.from, message.headers)) return;
+    if (message.to.toLowerCase().replace(/\+[^@]*/, "") !== ADDRESS2 || fromMachine(message.from, message.headers)) return;
     await env.DB.prepare(TABLE).run();
     const t = now2(), from = await hash2("complaint:" + message.from.trim().toLowerCase());
     const known = /\bCB-[2-9B-DF-HJKMNP-TV-XZ]{6}\b/.exec(message.headers.get("subject") || "");
@@ -3059,7 +3085,7 @@ async function complaintEmail(message, env, { now: now2, hash: hash2, ticketOf: 
       WHERE true ON CONFLICT (mail_hash) DO NOTHING RETURNING replied`).bind(mail, t, ticket, from, A_DAY.sender, A_DAY.all, t - DAY3).first();
     if (!saved || !saved.replied) return;
     try {
-      await message.reply({ from: { name: "CheckBlitz", email: ADDRESS }, ...complaintReply(ticket), headers: { "Auto-Submitted": "auto-replied", "X-Auto-Response-Suppress": "All" } });
+      await message.reply({ from: { name: "CheckBlitz", email: ADDRESS2 }, ...complaintReply(ticket), headers: { "Auto-Submitted": "auto-replied", "X-Auto-Response-Suppress": "All" } });
     } catch (e) {
       await env.DB.prepare("UPDATE complaint_emails SET replied = 0 WHERE mail_hash = ?").bind(mail).run();
       throw e;
@@ -7138,7 +7164,7 @@ function playerPuzzles({ json: json2, err: err2, readJson: readJson2, cleanLine:
 var PUZZLES = 5;
 var PENALTY = 15;
 var LIMIT = 180;
-var DAYS2 = 30;
+var DAYS = 30;
 var LEVELS = { easy: "Easy", medium: "Medium", hard: "Hard" };
 function places(players) {
   const sorted = [...players].sort((a, b) => a.total - b.total);
@@ -7169,7 +7195,7 @@ async function ensureDuels(env) {
 async function duelCleanup(env) {
   await ensureDuels(env);
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM puzzle_duels WHERE created_at < ?").bind(Date.now() - DAYS2 * DAY10),
+    env.DB.prepare("DELETE FROM puzzle_duels WHERE created_at < ?").bind(Date.now() - DAYS * DAY10),
     env.DB.prepare("DELETE FROM puzzle_duel_players WHERE duel_id NOT IN (SELECT id FROM puzzle_duels)")
   ]);
 }
@@ -7212,7 +7238,7 @@ function judge(puzzle, step, uci) {
 function duels({ json: json2, err: err2, readJson: readJson2, newToken: newToken2, htmlEsc: htmlEsc2, fillTemplate: fillTemplate2, page: page2, blockedApart: blockedApart2, ensureSocialTables: ensureSocialTables2, friendGuest: friendGuest2, newFriendGuest: newFriendGuest2 }) {
   const find = async (env, id) => {
     await ensureDuels(env);
-    const d = await env.DB.prepare("SELECT d.*, u.username AS maker FROM puzzle_duels d JOIN users u ON u.id = d.user_id AND u.disabled = 0 WHERE d.id = ? AND d.created_at > ?").bind(id, Date.now() - DAYS2 * DAY10).first();
+    const d = await env.DB.prepare("SELECT d.*, u.username AS maker FROM puzzle_duels d JOIN users u ON u.id = d.user_id AND u.disabled = 0 WHERE d.id = ? AND d.created_at > ?").bind(id, Date.now() - DAYS * DAY10).first();
     return d && { ...d, puzzles: JSON.parse(d.puzzles) };
   };
   const used = (row, t = Date.now()) => (t - row.opened_at) / 1e3 + row.misses * PENALTY;
@@ -7260,7 +7286,7 @@ function duels({ json: json2, err: err2, readJson: readJson2, newToken: newToken
     await ensureSocialTables2(env);
     const { results } = await env.DB.prepare(`SELECT d.id, d.level, d.created_at AS t, d.user_id = ?1 AS own, u.username AS maker, (SELECT COUNT(*) FROM puzzle_duel_players p WHERE p.duel_id = d.id AND p.done_at IS NOT NULL AND p.user_id != ?1) AS others,
       EXISTS (SELECT 1 FROM puzzle_duel_players p WHERE p.duel_id = d.id AND p.user_id = ?1 AND p.done_at IS NOT NULL) AS played
-      FROM puzzle_duels d JOIN users u ON u.id = d.user_id AND u.disabled = 0 WHERE d.created_at > ?2 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ?1 AND b.blocked_id = d.user_id) OR (b.user_id = d.user_id AND b.blocked_id = ?1)) AND (d.user_id = ?1 OR d.id IN (SELECT duel_id FROM puzzle_duel_players WHERE user_id = ?1)) ORDER BY d.created_at DESC LIMIT 20`).bind(user.id, Date.now() - DAYS2 * DAY10).all();
+      FROM puzzle_duels d JOIN users u ON u.id = d.user_id AND u.disabled = 0 WHERE d.created_at > ?2 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ?1 AND b.blocked_id = d.user_id) OR (b.user_id = d.user_id AND b.blocked_id = ?1)) AND (d.user_id = ?1 OR d.id IN (SELECT duel_id FROM puzzle_duel_players WHERE user_id = ?1)) ORDER BY d.created_at DESC LIMIT 20`).bind(user.id, Date.now() - DAYS * DAY10).all();
     return json2({ duels: results.map((d) => ({ ...d, own: !!d.own, played: !!d.played })) });
   }
   async function make(request, env, user) {
@@ -7945,7 +7971,7 @@ var WORKS_FOR = 5 * MINUTE;
 var KEYS_EACH = 10;
 var STARTS = 60;
 var STARTS_MS = 15 * MINUTE;
-var COOKIE2 = "cb_passkey";
+var COOKIE = "cb_passkey";
 var ALGS = { [-7]: { name: "ECDSA", namedCurve: "P-256" }, [-257]: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } };
 var PRESENT = 1;
 var VERIFIED = 4;
@@ -8010,10 +8036,10 @@ function passkeys({ now: now2, json: json2, err: err2, readJson: readJson2, shor
       env.DB.prepare("DELETE FROM passkey_asks WHERE until < ?").bind(t),
       env.DB.prepare("INSERT INTO passkey_asks (ask_hash, user_id, until) VALUES (?, ?, ?)").bind(encode(await hash(challenge)), userId, t + WORKS_FOR)
     ]);
-    return { challenge, headers: { "set-cookie": `${COOKIE2}=${challenge}; Path=/api/passkey; HttpOnly; Secure; SameSite=Strict; Max-Age=${WORKS_FOR / 1e3}` } };
+    return { challenge, headers: { "set-cookie": `${COOKIE}=${challenge}; Path=/api/passkey; HttpOnly; Secure; SameSite=Strict; Max-Age=${WORKS_FOR / 1e3}` } };
   }
   async function asked(request, env, userId) {
-    const challenge = getCookie2(request, COOKIE2);
+    const challenge = getCookie2(request, COOKIE);
     if (!challenge) return null;
     const used = await env.DB.prepare("DELETE FROM passkey_asks WHERE ask_hash = ? AND user_id = ? AND until > ? RETURNING until").bind(encode(await hash(challenge)), userId, now2()).first();
     return used ? challenge : null;
@@ -13802,6 +13828,7 @@ async function publicPage(res, origin) {
   r.headers.set("cache-control", "no-cache");
   return r;
 }
+var nothingHere = (request) => request.headers.get("accept")?.includes("text/html") ? notFoundPage() : new Response("Not found", { status: 404 });
 function notFoundPage(what) {
   return new Response(
     notFoundHtml(what),
@@ -13818,7 +13845,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
     { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
   );
 }
-var BETA = () => beta({ now, json, err, readJson, currentUser, getCookie, hashPassword, checkPassword, countTry, uncount, networkOf, shortHash, randomKey: () => b64(randomBytes(32)), safeEqual, page, isolate, notFoundPage });
+var BETA = () => beta({ now, json, err, readJson, currentUser, getCookie, hashPassword, checkPassword, countTry, uncount, networkOf, shortHash, randomKey: () => b64(randomBytes(32)), safeEqual, page, isolate, nothingHere });
 var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|legend|lichess|practice|review|school|story|strength)=/;
 var GUEST_COOKIE = "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure";
 var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/other", "/whats-new", "/coach", "/ladder", "/find-my-elo", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/puzzle-maker", "/lessons", "/school", "/opening-study", "/traps", "/mates", "/two-minute-lesson", "/won-game", "/games/guess", "/story", "/quests", "/passport", "/legends", "/endgames", "/endgames/ladder", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/two-players", "/offline", "/analysis"]);
@@ -14264,7 +14291,7 @@ async function logError(env, kind, path, message, detail, ua, userId) {
     if (!env.DB) return;
     message = String(message || "Unknown error").slice(0, 300);
     detail = detail ? String(detail).slice(0, 1500) : null;
-    path = String(path || "").replace(/\?.*$/, "").replace(/^\/(play|g|games|tournaments|rooms?|clubs?|duel|api\/(?:rooms|online|games|tournaments|battles|duels|mistakes))\/[^/]+/, "/$1/\u2026").slice(0, 120);
+    path = String(path || "").replace(/\?.*$/, "").replace(/^\/(play|g|games|tournaments|rooms?|clubs?|duel|beta|api\/(?:rooms|online|games|tournaments|battles|duels|mistakes))\/[^/]+/, "/$1/\u2026").slice(0, 120);
     const sig = (await sha256([kind, path, message].join("|"))).slice(0, 24), t = now();
     await env.DB.prepare(ERRORS_TABLE).run();
     await env.DB.prepare("DELETE FROM errors WHERE last_t < ?").bind(t - ERROR_DAYS * 864e5).run();
@@ -14654,7 +14681,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     const isPage = clean === "/guest" || clean === "/" || clean === "/board" || clean === "/learning" || clean === "/playing" || clean === "/other" || clean === "/whats-new" || clean === "/login" || clean === "/reset-password" || clean === "/admin" || clean === "/admin/puzzle" || clean === "/stats" || clean === "/database" || clean === "/bughouse" || clean === "/puzzles" || clean === "/endgames" || clean === "/lessons" || clean === "/clock" || clean === "/two-players" || clean === "/offline" || clean === "/profile" || clean === "/settings" || clean === "/friends" || clean === "/rivals" || clean === "/coords" || clean === "/vision" || clean === "/coach" || clean === "/ladder" || clean === "/opening-study" || clean === "/traps" || clean === "/mates" || clean === "/two-minute-lesson" || clean === "/won-game" || clean === "/puzzle-maker" || clean === "/story" || clean === "/quests" || clean === "/passport" || clean === "/legends" || clean === "/games/guess" || clean === "/find-my-elo" || clean === "/opening-quiz" || clean === "/achievements" || clean === "/analysis" || clean === "/repertoire" || clean === "/play" || clean === "/tournaments" || clean === "/rooms" || clean === "/clubs" || clean === "/endgames/ladder" || clean === "/endgames/tablebase" || clean === "/tablebase" || clean === "/blindfold" || clean === "/tour" || clean === "/privacy" || clean === "/credits" || clean === "/terms" || clean === "/refunds" || clean === "/contact" || clean === "/game-of-the-week" || clean === "/report" || clean === "/training" || clean === "/school" || clean === "/pro" || clean === "/gif" || clean === "/challenge" || clean === "/level" || clean === "/leaderboard" || clean === "/leagues" || clean === "/embed" || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       if (clean === "/favicon.ico") return Response.redirect(new URL("/icons/favicon-32.png", request.url).toString(), 302);
-      return request.headers.get("accept")?.includes("text/html") ? notFoundPage() : new Response("Not found", { status: 404 });
+      return nothingHere(request);
     }
     if (!env.DB) return noDbPage();
     const user = await currentUser(request, env);

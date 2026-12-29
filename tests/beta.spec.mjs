@@ -1,9 +1,9 @@
-// The private test page (src/beta.js): the lock, wrong tries, Spark, and reports with the game. The real Spark isn't in this repository
+// The private test page (src/beta.js): the secret address and the passcode, wrong tries, Spark, and reports with the game. The real Spark isn't in this repository
 // (everyone can read it), so a small stand-in that speaks the same language plays here.
 import { readFileSync, readdirSync } from 'node:fs';
 import { test, expect, newAccount, post, tap, pieceOn } from './helpers.mjs';
 
-test.describe.configure({ mode: 'serial' }); // there is one passcode for the whole site
+test.describe.configure({ mode: 'serial' }); // there is one address and one passcode for the whole site
 test.use({ expectedProblems: [/^404 for \/(beta|api\/beta)/] });
 const PASS = 'only-for-the-tests-7', ENGINE = `// stand-in for Spark ${' '.repeat(100)}
 let n = 0; const seen = [];
@@ -17,34 +17,45 @@ const enter = (page, passcode, ip) => page.request.post('/api/beta/enter', { dat
 const act = (admin, data) => post(admin, '/api/admin/beta', data);
 const upload = (page, body) => page.request.post('/api/admin/beta/spark', { data: Buffer.from(body), headers: { 'content-type': 'application/octet-stream' } });
 
-test('without a passcode only admins get in, and nobody else learns that there is a page', async ({ page, friend }) => {
+const goto = (page, address, ip) => page.request.get('/beta/' + address, { maxRedirects: 0, headers: ip ? { 'cf-connecting-ip': ip } : {} });
+
+test('closed: only admins get in, and nobody else learns that there is a page', async ({ page, friend }) => {
   await newAccount(page, { admin: true });
   await act(page, { action: 'off' });
   expect((await upload(page, ENGINE)).ok()).toBe(true);
-  for (const path of ['/beta', '/beta.html', '/beta/', '/beta/spark.js', '/beta-lock', '/beta-lock.html']) expect((await friend.request.get(path)).status(), path).toBe(404);
+  for (const accept of ['text/html', '*/*']) { const headers = { accept }, nothing = await (await friend.request.get('/no-such-page', { headers })).text(); for (const path of ['/beta', '/beta.html', '/beta/', '/beta/spark.js', '/beta/abcd-efgh-jkmn', '/beta-lock', '/beta-lock.html']) { const r = await friend.request.get(path, { headers }); expect(r.status(), path).toBe(404); expect(await r.text(), path).toBe(nothing); } }
   await newAccount(friend);
   expect((await friend.request.get('/beta')).status()).toBe(404);
-  expect((await friend.request.get('/api/beta')).status()).toBe(404);
-  expect((await enter(friend, PASS)).status()).toBe(404);
+  for (const r of [await friend.request.get('/api/beta'), await enter(friend, PASS), await friend.request.post('/api/beta/report', { data: { message: 'let me in' } })]) expect(r.status()).toBe(404);
   for (const r of [await friend.request.get('/api/admin/beta'), await friend.request.post('/api/admin/beta', { data: { action: 'passcode', passcode: PASS } }), await upload(friend, ENGINE)]) expect(r.status()).toBe(403);
   const mine = await page.request.get('/beta');
   expect(mine.status()).toBe(200); expect(await mine.text()).toContain('Report a problem');
 });
 
-test('the passcode opens it, the server checks it, and a new one or none closes it', async ({ page, friend }) => {
+test('it takes the secret address and then the passcode, and a new one of either, or none, closes it', async ({ page, friend }) => {
   await newAccount(page, { admin: true });
+  expect((await page.request.post('/api/admin/beta', { data: { action: 'new' } })).status(), 'no link without a passcode').toBe(400);
   for (const bad of ['short', 'checkblitz1', 'aaaaaaaaaa']) expect((await page.request.post('/api/admin/beta', { data: { action: 'passcode', passcode: bad } })).status(), bad).toBe(400);
-  expect(JSON.stringify(await act(page, { action: 'passcode', passcode: PASS }))).not.toContain(PASS);
-  // Locked: the passcode page, and neither the page itself nor Spark's file.
+  const saved = await act(page, { action: 'passcode', passcode: PASS }), { address } = saved;
+  expect(JSON.stringify(saved)).not.toContain(PASS);
+  expect(address).toMatch(/^[a-z2-9]{4}(-[a-z2-9]{4}){2}$/);
+  // Plain /beta, a wrong address, made-up cookies, and even the right passcode without the address: page not found, as anywhere else.
+  for (const path of ['/beta', '/beta/spark.js', '/beta/' + address.slice(0, -1), '/beta/' + address + 'a', '/beta/aaaa-aaaa-aaaa']) expect((await friend.request.get(path)).status(), path).toBe(404);
+  expect((await enter(friend, PASS)).status()).toBe(404);
+  for (const name of ['cb_beta', 'cb_beta_door']) for (const v of ['1', '9999999999999.' + '0'.repeat(64)]) expect((await friend.request.get('/beta', { headers: { cookie: `${name}=${v}` } })).status()).toBe(404);
+
+  await friend.goto('/beta/' + address.toUpperCase()); // typed on a phone
+  await expect(friend).toHaveURL(/\/beta$/); // the secret isn't left in the address bar
+  // Only the passcode page so far: not the page itself, Spark's file or the reports.
   const locked = await friend.request.get('/beta'), html = await locked.text();
-  expect(html).toContain('Type the passcode'); expect(html).not.toContain('Report a problem');
+  expect(html).toContain('Type the passcode'); expect(html).not.toContain('Report a problem'); expect(html).not.toContain(address);
   expect(locked.headers()['x-robots-tag']).toContain('noindex'); expect(locked.headers()['cache-control']).toContain('no-store');
   expect((await friend.request.get('/beta/spark.js')).status()).toBe(404);
-  expect((await friend.request.get('/api/beta')).status()).toBe(403);
-  expect((await friend.request.post('/api/beta/report', { data: { message: 'let me in' } })).status()).toBe(403);
-  for (const cookie of ['1', '9999999999999.' + '0'.repeat(64)]) expect(await (await friend.request.get('/beta', { headers: { cookie: 'cb_beta=' + cookie } })).text()).not.toContain('Report a problem');
+  for (const res of [await friend.request.get('/api/beta'), await friend.request.post('/api/beta/report', { data: { message: 'let me in' } })]) expect(res.status()).toBe(403);
+  // The cookie of the first step is no good as that of the second.
+  const door = (await friend.context().cookies()).find(c => c.name === 'cb_beta_door').value;
+  expect((await friend.request.get('/beta/spark.js', { headers: { cookie: 'cb_beta=' + door } })).status()).toBe(404);
 
-  await friend.goto('/beta');
   await friend.fill('#pass', 'not-the-passcode'); await friend.click('#go');
   await expect(friend.locator('#msg')).toHaveText('That’s not the passcode.');
   await friend.fill('#pass', PASS); await friend.click('#go');
@@ -52,24 +63,40 @@ test('the passcode opens it, the server checks it, and a new one or none closes 
   const file = await friend.request.get('/beta/spark.js');
   expect(await file.text()).toBe(ENGINE);
   expect((await friend.request.get('/beta/spark.js', { headers: { 'if-none-match': file.headers().etag } })).status()).toBe(304);
+  expect(await (await page.request.get('/api/admin/dashboard?days=7&admins=1')).text(), 'not in the visitor numbers').not.toContain(address);
 
-  await act(page, { action: 'passcode', passcode: PASS + '-new' });
-  expect(await (await friend.request.get('/beta')).text()).toContain('Type the passcode');
-  expect((await friend.request.get('/beta/spark.js')).status()).toBe(404);
+  // A new passcode: the same address, but everyone starts again.
+  expect((await act(page, { action: 'passcode', passcode: PASS + '-new' })).address).toBe(address);
+  expect((await friend.request.get('/beta')).status()).toBe(404);
+  expect((await goto(friend, address)).status()).toBe(302);
+  expect((await enter(friend, PASS)).status()).toBe(403);
   expect((await enter(friend, PASS + '-new')).ok()).toBe(true);
   expect(await (await friend.request.get('/beta')).text()).toContain('Report a problem');
+  // A new address: the old one is gone, the passcode stays.
+  const next = (await act(page, { action: 'new' })).address;
+  expect(next).not.toBe(address);
+  for (const path of ['/beta', '/beta/spark.js', '/beta/' + address]) expect((await friend.request.get(path)).status(), path).toBe(404);
+  expect((await goto(friend, next)).status()).toBe(302);
+  expect((await enter(friend, PASS + '-new')).ok()).toBe(true);
   await act(page, { action: 'off' });
-  expect((await friend.request.get('/beta')).status()).toBe(404);
+  for (const path of ['/beta', '/beta/' + next]) expect((await friend.request.get(path)).status(), path).toBe(404);
 });
 
-test('five wrong tries, then a wait, also when they come all at once', async ({ page, friend }) => {
+test('ten wrong addresses or five wrong passcodes, then a wait, also when they come all at once', async ({ page, friend }) => {
   await newAccount(page, { admin: true });
-  await act(page, { action: 'passcode', passcode: PASS });
+  const { address } = await act(page, { action: 'passcode', passcode: PASS });
   const ip = `198.51.100.${Math.floor(Math.random() * 250)}`; // a network of its own, so the other tests don't have to wait
+  await Promise.all(Array.from({ length: 9 }, () => goto(friend, 'aaaa-bbbb-cccc', ip)));
+  expect((await goto(friend, address, ip)).status(), 'after nine wrong ones').toBe(302);
+  await Promise.all(Array.from({ length: 6 }, () => goto(friend, 'aaaa-bbbb-cccc', ip)));
+  const late = await goto(friend, address, ip); // the right one has to wait as well
+  expect(late.status()).toBe(404); expect(late.headers()['set-cookie']).toBeUndefined();
+  expect((await goto(friend, address, '203.0.113.77')).status(), 'another network').toBe(302);
+
   const codes = (await Promise.all(Array.from({ length: 12 }, () => enter(friend, 'a wrong passcode', ip)))).map(r => r.status());
   expect(codes.filter(c => c === 403).length).toBeLessThanOrEqual(5);
   expect(codes.filter(c => c === 429).length).toBeGreaterThanOrEqual(7);
-  const right = await enter(friend, PASS, ip); // the right one has to wait as well
+  const right = await enter(friend, PASS, ip);
   expect(right.status()).toBe(429); expect((await right.json()).error).toContain('15 minutes');
   expect((await enter(page, 'anything')).ok(), 'admins never need it').toBe(true);
 });
@@ -106,8 +133,9 @@ test('a game against Spark, a problem report with the game, and what the admin s
   await expect(card).toContainText('can’t be played: a1a8');
   await card.locator('[data-bdone]').click();
   await expect(page.locator('#bt-list .msg.done').first()).toContainText('castled');
-  await page.fill('#bt-pass', PASS); await page.click('#f-bt .primary');
-  await expect(page.locator('#bt-state')).toContainText('Passcode on');
+  page.on('dialog', d => d.accept());
+  await page.click('#bt-off'); await expect(page.locator('#bt-state')).toContainText('Closed');
+  await page.fill('#bt-pass', PASS); await page.click('#f-bt .primary'); await expect(page.locator('#bt-state')).toContainText(/https:\/\/checkblitz\.com\/beta\/\w{4}-\w{4}-\w{4}/);
   await page.locator('#bt-list [data-bgo]').first().click();
   await expect(page).toHaveURL(/\/board/);
   await page.waitForLoadState('networkidle');

@@ -5117,6 +5117,8 @@ async function publicPage(res, origin) {
 }
 // A link that leads nowhere: say so, and show the way back.
 // tools/build.mjs writes the same page to public/404.html, for the addresses that skip the Worker (run_worker_first in wrangler.jsonc).
+// For an address that doesn't exist.
+const nothingHere = request => request.headers.get('accept')?.includes('text/html') ? notFoundPage() : new Response('Not found', { status: 404 });
 function notFoundPage(what) {
   return new Response(notFoundHtml(what),
     { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
@@ -5131,7 +5133,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 
 // The private test page: src/beta.js.
-const BETA = () => beta({ now, json, err, readJson, currentUser, getCookie, hashPassword, checkPassword, countTry, uncount, networkOf, shortHash, randomKey: () => b64(randomBytes(32)), safeEqual, page, isolate, notFoundPage });
+const BETA = () => beta({ now, json, err, readJson, currentUser, getCookie, hashPassword, checkPassword, countTry, uncount, networkOf, shortHash, randomKey: () => b64(randomBytes(32)), safeEqual, page, isolate, nothingHere });
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
 const BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|legend|lichess|practice|review|school|story|strength)=/; // what src/app.js reads from the address
 const GUEST_COOKIE = 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure';
@@ -5550,7 +5552,7 @@ async function logError(env, kind, path, message, detail, ua, userId) {
   try {
     if (!env.DB) return;
     message = String(message || 'Unknown error').slice(0, 300); detail = detail ? String(detail).slice(0, 1500) : null;
-    path = String(path || '').replace(/\?.*$/, '').replace(/^\/(play|g|games|tournaments|rooms?|clubs?|duel|api\/(?:rooms|online|games|tournaments|battles|duels|mistakes))\/[^/]+/, '/$1/…').slice(0, 120);
+    path = String(path || '').replace(/\?.*$/, '').replace(/^\/(play|g|games|tournaments|rooms?|clubs?|duel|beta|api\/(?:rooms|online|games|tournaments|battles|duels|mistakes))\/[^/]+/, '/$1/…').slice(0, 120);
     const sig = (await sha256([kind, path, message].join('|'))).slice(0, 24), t = now();
     await env.DB.prepare(ERRORS_TABLE).run();
     await env.DB.prepare('DELETE FROM errors WHERE last_t < ?').bind(t - ERROR_DAYS * 86400000).run();
@@ -5895,7 +5897,7 @@ async function handle(request, env, ctx) {
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
-      return request.headers.get('accept')?.includes('text/html') ? notFoundPage() : new Response('Not found', { status: 404 });
+      return nothingHere(request);
     }
     if (!env.DB) return noDbPage();
 

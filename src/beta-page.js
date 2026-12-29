@@ -1,4 +1,4 @@
-// The private test page (src/beta.js has the lock and the reports): a game against CheckBlitz Spark. The game stays in this browser.
+// The private test page (src/beta.js has the secret address and the reports): a game against CheckBlitz Spark. The game stays in this browser.
 // It isn't sent to /api/games, so it can't count for ratings, badges or goals, or end up among the games that train Spark.
 import { Chess, normalizeMove } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
@@ -152,7 +152,7 @@ async function send(e) {
   try {
     const game = $('with-game').checked && G && G.moves.length ? { ...G, engine } : null;
     const r = await fetch('/api/beta/report', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: $('message').value, name: $('name').value, game }) });
-    if (r.ok) { $('message').value = ''; say('Thank you! We got your report.', true); } else say((await r.json()).error);
+    if (r.ok) { $('message').value = ''; say('Thank you! We got your report.', true); } else if (r.status === 404) say('This page was closed for you. Copy your message, then open your secret link again.'); else say((await r.json()).error);
   } catch (err) { say('That didn’t work. Check your internet and press Send again.'); }
   b.disabled = false;
 }
