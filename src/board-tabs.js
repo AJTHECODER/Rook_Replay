@@ -29,6 +29,11 @@ export function keepBoard(game) {
 }
 // The game on this board isn't over yet and another one is about to start for some other reason than "Start new game": keep it on the list.
 export function keepForLater() { last = null; }
+// A fair game against a bot that is going on in this browser (ratedGame in src/app.js).
+export function ratedGoing() {
+  const fair = s => unfinished(s) && s.mode === 'engine' && !s.fix && !s.find && !s.past && !s.opening && (!s.odds || s.odds === 'none') && !s.takebacks && !s.hintsUsed && !s.coached && !s.evalUsed;
+  return [parse(localStorage.getItem(KEY)), ...others()].some(fair);
+}
 export function readBoard() {
   const shared = parse(localStorage.getItem(KEY));
   let mine = null; try { mine = parse(sessionStorage.getItem(MINE)); } catch (e) {}

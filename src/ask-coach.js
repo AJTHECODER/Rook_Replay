@@ -7,7 +7,9 @@ import { DEFAULT_COACH, coachSvg, loadCoach, syncCoachFromServer } from './coach
 import { NEED_CHECKED, NEED_OPENING, endgames, howMany, inPeriod, leaves, lineText, openings, period, repeated, results, toCheck } from './ask-coach-core.js';
 import { checkGame } from './coach-check.js';
 import { coachData, keepCheck, setCoach } from './coach-on.js';
-import { loadOpenings, openingFor } from './opening-names.js';
+import { loadOpenings, openingFor, openingsList } from './opening-names.js';
+import { endgame, opening, openForm, player, suggest } from './coach-search.js';
+import { EXAMPLES, aboutEndgame, aboutMine, aboutOpening, aboutPlayer } from './coach-questions.js';
 import { browserEngine } from './puzzle-engine.js';
 
 const $ = id => document.getElementById(id);
@@ -177,7 +179,49 @@ async function run() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) run(); });
 
 // ------------------------------------------------------------ start
-function face() { const c = loadCoach() || DEFAULT_COACH; $('face').innerHTML = coachSvg(c.look, 76); $('hello').textContent = `${c.name} looks at your own games on CheckBlitz.`; }
+function face() { const c = loadCoach() || DEFAULT_COACH; $('face').innerHTML = coachSvg(c.look, 76); $('hello').textContent = `${c.name} looks at your own games, and looks things up for you.`; }
+// ------------------------------------------------------------ categories and typed questions
+const VIEWS = ['mine', 'opening', 'player', 'endgame'], NAMES = { mine: 'My games', opening: 'Openings', endgame: 'Endgames' };
+let at = null;
+function view(id) {
+  if (id === at) return;
+  at = id;
+  for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.view === id);
+  $('ready').hidden = id !== 'mine'; $('look').hidden = id === 'mine'; $('q-no').hidden = true;
+  $('q').value = ''; $('q').placeholder = 'For example: ' + EXAMPLES[id][0];
+  history.replaceState(null, '', id === 'mine' ? location.pathname : '#' + id);
+  if (id !== 'mine') openForm(id);
+}
+const understand = async (id, text) => {
+  if (id === 'mine') return aboutMine(text);
+  if (id === 'player') return aboutPlayer(text);
+  if (id === 'endgame') return aboutEndgame(text);
+  if (!await loadOpenings()) throw new Error('openings');
+  return aboutOpening(text, openingsList());
+};
+function follow(q) {
+  if (q.ask) {
+    asked = q.ask; when = q.when || 'all';
+    if (when === 'own') { $('own-from').value = q.from; $('own-to').value = q.to; }
+    answer(true);
+  } else if (q.line) opening(q.line); else if (q.player) player(q.player); else endgame(q.ending);
+}
+let typedAt = 0;
+async function askTyped(text) {
+  const id = at, n = ++typedAt, no = $('q-no'); no.hidden = true;
+  if (!text.trim()) return;
+  let q = null, other = null;
+  try {
+    q = await understand(id, text);
+    // The right question in the wrong category. (Any word could be a player's name, so not that one.)
+    if (!q) for (const v of ['mine', 'endgame', 'opening']) if (v !== id && !other) { const x = await understand(v, text); if (x && !x.board) other = v; }
+  } catch (e) { if (n !== typedAt || at !== id) return; no.innerHTML = '<p>That didn’t load. Check your internet connection and ask again.</p>'; no.hidden = false; return; }
+  if (n !== typedAt || at !== id) return;
+  if (q) return follow(q);
+  no.innerHTML = `<h2>Invalid question, cannot answer</h2>${other ? `<p>That is a question for “${NAMES[other]}”.</p><div class="picks"><button type="button" data-go="${other}">Ask it there</button></div>` : `<p>Here the coach can answer questions like these:</p><div class="picks">${EXAMPLES[id].map(x => `<button type="button" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`}`;
+  no.hidden = false;
+  no.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.go) view(b.dataset.go); $('q').value = b.dataset.q || text; askTyped($('q').value); };
+}
 async function start() {
   face();
   let r; try { r = await coachData(); } catch (e) { r = null; }
@@ -193,7 +237,11 @@ async function start() {
   $('when').onclick = e => { const b = e.target.closest('[data-when]'); if (b) { when = b.dataset.when; answer(); } };
   $('asks').onclick = e => { const b = e.target.closest('[data-ask]'); if (b) { asked = b.dataset.ask; answer(true); } };
   $('own-from').onchange = $('own-to').onchange = () => answer();
-  $('note').hidden = true; $('ready').hidden = false;
+  $('note').hidden = true; $('views').hidden = $('q-form').hidden = false;
+  $('views').onclick = e => { const b = e.target.closest('[data-view]'); if (b) view(b.dataset.view); };
+  $('q-form').onsubmit = e => { e.preventDefault(); $('q').blur(); askTyped($('q').value); };
+  $('q').oninput = () => { typedAt++; $('q-no').hidden = true; const text = $('q').value; if (at === 'opening') suggest(text, () => at === 'opening' && $('q').value === text); };
+  view(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mine');
   answer(); work();
   syncCoachFromServer().then(c => { if (c) face(); });
   setTimeout(run, 1500); // the page first, then the engine

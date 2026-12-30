@@ -61,3 +61,54 @@ export async function famousLike(env, line) {
   for (const g of results) { const m = g.moves.split(' '); let n = 0; while (n < want.length && m[n] === want[n]) n++; if (n > most) { most = n; best = g; } }
   return best && { id: best.id, white: best.white, black: best.black, year: best.year, plies: most };
 }
+
+// ------------------------------------------------------------ looking something up in the games database (src/coach-search.js)
+const SHOWN = 6, SOURCES = "source IN ('famous', 'broadcast') AND white NOT IN ('', '?') AND black NOT IN ('', '?')";
+const LINE = /^[a-hKQRBNOx1-8=+#-]+( [a-hKQRBNOx1-8=+#-]+){0,29}$/;
+const plain = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const said = n => String(n || '').replace(/^([^,]+),\s*(.+)$/, '$2 $1').trim(); // "Carlsen, Magnus" is "Magnus Carlsen"
+const NICK = { bobby: 'robert' };
+const parts = n => { const p = plain(said(n)).split(' '), last = p.pop(); return { last, first: p.length ? (NICK[p[0]] || p[0])[0] : '' }; };
+const row = g => ({ id: g.id, white: said(g.white), black: said(g.black), year: g.year, result: g.result });
+const best = list => [...list].sort((a, b) => (b.source === 'famous') - (a.source === 'famous') || ((b.white_elo || 0) + (b.black_elo || 0)) - ((a.white_elo || 0) + (a.black_elo || 0))).slice(0, SHOWN).map(row);
+// Games that begin with these moves: { n, white, draw, black, games }.
+export async function openingGames(env, line) {
+  if (!LINE.test(line)) return null;
+  const { results } = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, year, result FROM db_games WHERE ${SOURCES} AND substr(moves || ' ', 1, ?1) = ?2`).bind(line.length + 1, line + ' ').all();
+  const n = r => results.filter(g => g.result === r).length;
+  return { n: results.length, white: n('1-0'), draw: n('1/2-1/2'), black: n('0-1'), games: best(results) };
+}
+// One player's games, or the names to choose from: { names: [{ name, n }] } or { name, n, win, draw, loss, games }.
+export async function playerGames(env, asked) {
+  const words = plain(asked).split(' ').filter(Boolean).slice(0, 5);
+  if (!words.length || words.join('').length < 2) return null;
+  const { results } = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, year, result FROM db_games WHERE ${SOURCES}`).all();
+  // Everybody by last name and first letter. Many famous games have only the last name: they go to the one player of that name there.
+  const players = new Map(), alone = [], full = new Map();
+  const add = (k, g, side) => { const p = players.get(k) || { names: new Map(), list: [] }, name = said(g[side]); p.names.set(name, (p.names.get(name) || 0) + 1); p.list.push({ ...g, side }); players.set(k, p); };
+  for (const g of results) for (const side of ['white', 'black']) {
+    const { last, first } = parts(g[side]);
+    if (!first) { alone.push([last, g, side]); continue; }
+    const k = last + ' ' + first, at = g.source + ' ' + last;
+    if (!full.has(at)) full.set(at, new Set()); full.get(at).add(k);
+    add(k, g, side);
+  }
+  for (const [last, g, side] of alone) { const same = [...(full.get(g.source + ' ' + last) || [])]; add(same.length === 1 ? same[0] : last, g, side); }
+  for (const [k, p] of players) {
+    const names = [...p.names].map(([name]) => plain(name).split(' '));
+    if (!names.some(have => words.every(w => have.some(h => h.startsWith(w))))) { players.delete(k); continue; }
+    p.exact = names.some(have => have.join(' ') === words.join(' '));
+    p.name = [...p.names].sort((a, b) => b[0].includes(' ') - a[0].includes(' ') || b[1] - a[1])[0][0];
+  }
+  const found = [...players.values()].sort((a, b) => b.list.length - a.list.length), one = found.length === 1 ? found[0] : words.length > 1 && found.find(p => p.exact);
+  if (!one) return { names: found.slice(0, 8).map(p => ({ name: p.name, n: p.list.length })) };
+  const won = g => g.result === (g.side === 'white' ? '1-0' : '0-1'), drawn = g => g.result === '1/2-1/2';
+  const win = one.list.filter(won).length, draw = one.list.filter(drawn).length;
+  return { name: one.name, n: one.list.length, win, draw, loss: one.list.length - win - draw, games: best(one.list) };
+}
+// A friend game of this player that is going on: nothing is looked up during it. Without a clock it counts for three days after the last move.
+export async function gameGoing(env, user, t = Date.now()) {
+  const g = await env.DB.prepare(`SELECT id FROM online_games WHERE status = 'active' AND (white_id = ?1 OR black_id = ?1) AND CASE WHEN base_ms > 0 AND turn_since IS NOT NULL
+    THEN ?2 - turn_since < CASE WHEN length(moves) = 0 OR (length(moves) - length(replace(moves, ' ', ''))) % 2 = 1 THEN white_ms ELSE black_ms END ELSE ?2 - updated_at < 259200000 END LIMIT 1`).bind(user.id, t).first();
+  return g ? '/play/' + g.id : null;
+}

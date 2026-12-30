@@ -218,7 +218,7 @@ test('an update is for testers first, then for everyone', async ({ page, friend 
 
 test('Ask your coach is for testers first', async ({ page, friend }) => {
   await newAccount(friend); // a player who is no tester
-  for (const path of ['/coach/ask', '/api/ask-coach', '/api/ask-coach/famous?line=e4']) expect((await friend.request.get(path)).status(), path).toBe(404);
+  for (const path of ['/coach/ask', '/api/ask-coach', '/api/ask-coach/famous?line=e4', '/api/ask-coach/search?line=e4']) expect((await friend.request.get(path)).status(), path).toBe(404);
   expect((await friend.request.post('/api/ask-coach/check', { data: { id: 1, m: [], tb: null } })).status()).toBe(404);
   expect(await (await friend.request.get('/coach')).text()).not.toContain('/coach/ask');
   await newAccount(page, { admin: true });

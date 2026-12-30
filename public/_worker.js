@@ -1338,17 +1338,17 @@ var parseCastlingFen = (board, castlingPart) => {
   return Result.ok(castlingRights);
 };
 var parseRemainingChecks = (part2) => {
-  const parts = part2.split("+");
-  if (parts.length === 3 && parts[0] === "") {
-    const white = parseSmallUint(parts[1]);
-    const black = parseSmallUint(parts[2]);
+  const parts2 = part2.split("+");
+  if (parts2.length === 3 && parts2[0] === "") {
+    const white = parseSmallUint(parts2[1]);
+    const black = parseSmallUint(parts2[2]);
     if (!defined(white) || white > 3 || !defined(black) || black > 3) {
       return Result.err(new FenError(InvalidFen.RemainingChecks));
     }
     return Result.ok(new RemainingChecks(3 - white, 3 - black));
-  } else if (parts.length === 2) {
-    const white = parseSmallUint(parts[0]);
-    const black = parseSmallUint(parts[1]);
+  } else if (parts2.length === 2) {
+    const white = parseSmallUint(parts2[0]);
+    const black = parseSmallUint(parts2[1]);
     if (!defined(white) || white > 3 || !defined(black) || black > 3) {
       return Result.err(new FenError(InvalidFen.RemainingChecks));
     }
@@ -1357,8 +1357,8 @@ var parseRemainingChecks = (part2) => {
     return Result.err(new FenError(InvalidFen.RemainingChecks));
 };
 var parseFen = (fen) => {
-  const parts = fen.split(/[\s_]+/);
-  const boardPart = parts.shift();
+  const parts2 = fen.split(/[\s_]+/);
+  const boardPart = parts2.shift();
   let board;
   let pockets = Result.ok(void 0);
   if (boardPart.endsWith("]")) {
@@ -1377,7 +1377,7 @@ var parseFen = (fen) => {
     }
   }
   let turn;
-  const turnPart = parts.shift();
+  const turnPart = parts2.shift();
   if (!defined(turnPart) || turnPart === "w")
     turn = "white";
   else if (turnPart === "b")
@@ -1385,29 +1385,29 @@ var parseFen = (fen) => {
   else
     return Result.err(new FenError(InvalidFen.Turn));
   return board.chain((board2) => {
-    const castlingPart = parts.shift();
+    const castlingPart = parts2.shift();
     const castlingRights = defined(castlingPart) ? parseCastlingFen(board2, castlingPart) : Result.ok(SquareSet.empty());
-    const epPart = parts.shift();
+    const epPart = parts2.shift();
     let epSquare;
     if (defined(epPart) && epPart !== "-") {
       epSquare = parseSquare(epPart);
       if (!defined(epSquare))
         return Result.err(new FenError(InvalidFen.EpSquare));
     }
-    let halfmovePart = parts.shift();
+    let halfmovePart = parts2.shift();
     let earlyRemainingChecks;
     if (defined(halfmovePart) && halfmovePart.includes("+")) {
       earlyRemainingChecks = parseRemainingChecks(halfmovePart);
-      halfmovePart = parts.shift();
+      halfmovePart = parts2.shift();
     }
     const halfmoves = defined(halfmovePart) ? parseSmallUint(halfmovePart) : 0;
     if (!defined(halfmoves))
       return Result.err(new FenError(InvalidFen.Halfmoves));
-    const fullmovesPart = parts.shift();
+    const fullmovesPart = parts2.shift();
     const fullmoves = defined(fullmovesPart) ? parseSmallUint(fullmovesPart) : 1;
     if (!defined(fullmoves))
       return Result.err(new FenError(InvalidFen.Fullmoves));
-    const remainingChecksPart = parts.shift();
+    const remainingChecksPart = parts2.shift();
     let remainingChecks = Result.ok(void 0);
     if (defined(remainingChecksPart)) {
       if (defined(earlyRemainingChecks))
@@ -1416,7 +1416,7 @@ var parseFen = (fen) => {
     } else if (defined(earlyRemainingChecks)) {
       remainingChecks = earlyRemainingChecks;
     }
-    if (parts.length > 0)
+    if (parts2.length > 0)
       return Result.err(new FenError(InvalidFen.Fen));
     return pockets.chain((pockets2) => castlingRights.chain((castlingRights2) => remainingChecks.map((remainingChecks2) => {
       return {
@@ -1657,15 +1657,15 @@ var makeSanWithoutSuffix = (pos, move2) => {
               others = others.without(from);
           }
           if (others.nonEmpty()) {
-            let row = false;
+            let row2 = false;
             let column = others.intersects(SquareSet.fromRank(squareRank(move2.from)));
             if (others.intersects(SquareSet.fromFile(squareFile(move2.from))))
-              row = true;
+              row2 = true;
             else
               column = true;
             if (column)
               san += FILE_NAMES[squareFile(move2.from)];
-            if (row)
+            if (row2)
               san += RANK_NAMES[squareRank(move2.from)];
           }
         }
@@ -3372,33 +3372,97 @@ async function famousLike(env, line) {
   if (!/^[a-hKQRBNOx1-8=+#-]+( [a-hKQRBNOx1-8=+#-]+){3,29}$/.test(line)) return null;
   const want = line.split(" "), begin = want.slice(0, 4).join(" ");
   const { results } = await env.DB.prepare("SELECT id, white, black, year, result, moves FROM db_games WHERE source = 'famous' AND white NOT IN ('', '?') AND black NOT IN ('', '?') AND substr(moves, 1, ?1) = ?2").bind(begin.length + 1, begin + " ").all();
-  let best = null, most = 0;
+  let best2 = null, most = 0;
   for (const g of results) {
     const m = g.moves.split(" ");
     let n = 0;
     while (n < want.length && m[n] === want[n]) n++;
     if (n > most) {
       most = n;
-      best = g;
+      best2 = g;
     }
   }
-  return best && { id: best.id, white: best.white, black: best.black, year: best.year, plies: most };
+  return best2 && { id: best2.id, white: best2.white, black: best2.black, year: best2.year, plies: most };
+}
+var SHOWN = 6;
+var SOURCES = "source IN ('famous', 'broadcast') AND white NOT IN ('', '?') AND black NOT IN ('', '?')";
+var LINE = /^[a-hKQRBNOx1-8=+#-]+( [a-hKQRBNOx1-8=+#-]+){0,29}$/;
+var plain = (s) => String(s || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+var said = (n) => String(n || "").replace(/^([^,]+),\s*(.+)$/, "$2 $1").trim();
+var NICK = { bobby: "robert" };
+var parts = (n) => {
+  const p = plain(said(n)).split(" "), last = p.pop();
+  return { last, first: p.length ? (NICK[p[0]] || p[0])[0] : "" };
+};
+var row = (g) => ({ id: g.id, white: said(g.white), black: said(g.black), year: g.year, result: g.result });
+var best = (list) => [...list].sort((a, b) => (b.source === "famous") - (a.source === "famous") || (b.white_elo || 0) + (b.black_elo || 0) - ((a.white_elo || 0) + (a.black_elo || 0))).slice(0, SHOWN).map(row);
+async function openingGames(env, line) {
+  if (!LINE.test(line)) return null;
+  const { results } = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, year, result FROM db_games WHERE ${SOURCES} AND substr(moves || ' ', 1, ?1) = ?2`).bind(line.length + 1, line + " ").all();
+  const n = (r) => results.filter((g) => g.result === r).length;
+  return { n: results.length, white: n("1-0"), draw: n("1/2-1/2"), black: n("0-1"), games: best(results) };
+}
+async function playerGames(env, asked) {
+  const words = plain(asked).split(" ").filter(Boolean).slice(0, 5);
+  if (!words.length || words.join("").length < 2) return null;
+  const { results } = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, year, result FROM db_games WHERE ${SOURCES}`).all();
+  const players = /* @__PURE__ */ new Map(), alone = [], full = /* @__PURE__ */ new Map();
+  const add = (k, g, side) => {
+    const p = players.get(k) || { names: /* @__PURE__ */ new Map(), list: [] }, name = said(g[side]);
+    p.names.set(name, (p.names.get(name) || 0) + 1);
+    p.list.push({ ...g, side });
+    players.set(k, p);
+  };
+  for (const g of results) for (const side of ["white", "black"]) {
+    const { last, first } = parts(g[side]);
+    if (!first) {
+      alone.push([last, g, side]);
+      continue;
+    }
+    const k = last + " " + first, at2 = g.source + " " + last;
+    if (!full.has(at2)) full.set(at2, /* @__PURE__ */ new Set());
+    full.get(at2).add(k);
+    add(k, g, side);
+  }
+  for (const [last, g, side] of alone) {
+    const same2 = [...full.get(g.source + " " + last) || []];
+    add(same2.length === 1 ? same2[0] : last, g, side);
+  }
+  for (const [k, p] of players) {
+    const names = [...p.names].map(([name]) => plain(name).split(" "));
+    if (!names.some((have) => words.every((w) => have.some((h) => h.startsWith(w))))) {
+      players.delete(k);
+      continue;
+    }
+    p.exact = names.some((have) => have.join(" ") === words.join(" "));
+    p.name = [...p.names].sort((a, b) => b[0].includes(" ") - a[0].includes(" ") || b[1] - a[1])[0][0];
+  }
+  const found = [...players.values()].sort((a, b) => b.list.length - a.list.length), one = found.length === 1 ? found[0] : words.length > 1 && found.find((p) => p.exact);
+  if (!one) return { names: found.slice(0, 8).map((p) => ({ name: p.name, n: p.list.length })) };
+  const won = (g) => g.result === (g.side === "white" ? "1-0" : "0-1"), drawn = (g) => g.result === "1/2-1/2";
+  const win = one.list.filter(won).length, draw = one.list.filter(drawn).length;
+  return { name: one.name, n: one.list.length, win, draw, loss: one.list.length - win - draw, games: best(one.list) };
+}
+async function gameGoing(env, user, t = Date.now()) {
+  const g = await env.DB.prepare(`SELECT id FROM online_games WHERE status = 'active' AND (white_id = ?1 OR black_id = ?1) AND CASE WHEN base_ms > 0 AND turn_since IS NOT NULL
+    THEN ?2 - turn_since < CASE WHEN length(moves) = 0 OR (length(moves) - length(replace(moves, ' ', ''))) % 2 = 1 THEN white_ms ELSE black_ms END ELSE ?2 - updated_at < 259200000 END LIMIT 1`).bind(user.id, t).first();
+  return g ? "/play/" + g.id : null;
 }
 
 // ../src/report-replies.js
-var SHOWN = "This is an automatic reply.";
+var SHOWN2 = "This is an automatic reply.";
 function reportReply(reason, kind, blocked) {
   const it = kind === "club" ? "the club" : kind === "page" ? "this page" : "what happened";
-  const said = {
+  const said2 = {
     cheating: "A person will look at it. Winning a lot doesn\u2019t always mean cheating, so we check before we do anything.",
     username: "A person will look at the name.",
     behaviour: `A person will look at ${it}. ` + (kind === "player" && !blocked ? "You don\u2019t have to answer someone who is unkind, and you can block them. " : "") + "If anyone makes you feel unsafe, tell an adult you trust.",
     pretending: `A person will look at ${it}. Never give anyone your password or private details, whoever they say they are.`,
     other: `A person will look at ${it}.`
   }[reason];
-  return `Your report was sent. ${said}
+  return `Your report was sent. ${said2}
 
-${kind === "club" ? "Nobody in the club is" : "The player isn\u2019t"} told about your report. ${SHOWN} You may not hear from us again about it.`;
+${kind === "club" ? "Nobody in the club is" : "The player isn\u2019t"} told about your report. ${SHOWN2} You may not hear from us again about it.`;
 }
 var CONTACT = {
   help: ["Thank you for your question!", "It has arrived, and a person will read it."],
@@ -3412,7 +3476,7 @@ function contactReply(topic2, username, email, ticket) {
   const [title, text3] = CONTACT[topic2];
   const here = `at the top of CheckBlitz when you\u2019re logged in as ${username}`;
   const back = username && email ? `If we have news for you, it will come to ${email} or show ${here}.` : username ? `If we have news for you, it will show ${here}.` : email ? `If we write back, it will be to ${email}.` : "You weren\u2019t logged in and didn\u2019t leave an email address, so we can\u2019t write back. If you\u2019d like an answer, log in or add your email address and send it again.";
-  return { title, ticket, lines: [text3, back, SHOWN] };
+  return { title, ticket, lines: [text3, back, SHOWN2] };
 }
 
 // ../src/complaint-email.js
@@ -6731,8 +6795,8 @@ async function questsData(env, userId, tz) {
 async function openChest(env, userId, day) {
   await ensureQuests(env);
   for (let i = 0; i < 4; i++) {
-    const rows = await daysOf(env, userId), row = rows.find((r2) => r2.day === day);
-    if (!row || row.done !== ALL_DONE || row.sticker != null) return null;
+    const rows = await daysOf(env, userId), row2 = rows.find((r2) => r2.day === day);
+    if (!row2 || row2.done !== ALL_DONE || row2.sticker != null) return null;
     const copies = copiesIn(rows), from = nextStickers(copies), sticker = from[crypto.getRandomValues(new Uint32Array(1))[0] % from.length];
     const r = await env.DB.prepare("UPDATE quest_days SET sticker = ?1, t = ?2 WHERE user_id = ?3 AND day = ?4 AND sticker IS NULL AND (SELECT COUNT(*) FROM quest_days WHERE user_id = ?3 AND sticker IS NOT NULL) = ?5").bind(sticker, Date.now(), userId, day, rows.filter((x) => x.sticker != null).length).run();
     if (r.meta.changes) return { sticker, copies: copies[sticker] + 1 };
@@ -6966,10 +7030,10 @@ function move(board, uci) {
   const from = at(uci, 0), to = at(uci, 2), piece = board[from], there = board[to];
   board[from] = ".";
   if (/k/i.test(piece) && (Math.abs(from - to) === 2 || /r/i.test(there) && piece === "K" === (there === "R"))) {
-    const row = from - from % 8, short = to > from;
-    board[row + (short ? 7 : 0)] = ".";
-    board[row + (short ? 6 : 2)] = piece;
-    board[row + (short ? 5 : 3)] = piece === "K" ? "R" : "r";
+    const row2 = from - from % 8, short = to > from;
+    board[row2 + (short ? 7 : 0)] = ".";
+    board[row2 + (short ? 6 : 2)] = piece;
+    board[row2 + (short ? 5 : 3)] = piece === "K" ? "R" : "r";
     return;
   }
   if (/p/i.test(piece) && there === "." && (from - to) % 8) board[from - from % 8 + to % 8] = ".";
@@ -7052,7 +7116,7 @@ var BOT_ELO = `CASE WHEN preset = 'max' THEN 3200 WHEN preset LIKE 'e%' THEN CAS
 async function yearData(env, userId, year, tz) {
   const from = Date.UTC(year, 0, 1) + tz * 6e4, to = Date.UTC(year + 1, 0, 1) + tz * 6e4;
   const ask = (sql, table) => env.DB.prepare(sql.replace("$MINE", `FROM ${table} WHERE user_id = ?1 AND created_at >= ?2 AND created_at < ?3`)).bind(userId, from, to);
-  const [games2, puzzles2, days, best, longest, starts] = await env.DB.batch([
+  const [games2, puzzles2, days, best2, longest, starts] = await env.DB.batch([
     ask(`SELECT COUNT(*) AS games, COALESCE(SUM(result = 'win'), 0) AS wins, COALESCE(SUM(result = 'win' AND termination LIKE '%checkmate%'), 0) AS mates,
       COALESCE(SUM((ply_count + (player_color = 'white')) / 2), 0) AS moves $MINE`, "games"),
     ask("SELECT COUNT(*) AS solved $MINE AND ok = 1", "puzzle_attempts"),
@@ -7065,7 +7129,7 @@ async function yearData(env, userId, year, tz) {
     // The first 12 moves of each side: the page finds the names of the openings (games don't have them).
     ask(`SELECT substr(moves, 1, 125) AS m, COUNT(*) AS n $MINE AND variant = 'standard' AND start_fen = '${STANDARD}' AND ply_count > 1 GROUP BY m ORDER BY MAX(id) DESC LIMIT 1000`, "games")
   ]).then((rs) => rs.map((r) => r.results));
-  return { year, ...games2[0], solved: puzzles2[0].solved, days: days[0].days, best: best[0] || null, longest: longest[0] || null, starts: starts.map((s) => [s.m, s.n]) };
+  return { year, ...games2[0], solved: puzzles2[0].solved, days: days[0].days, best: best2[0] || null, longest: longest[0] || null, starts: starts.map((s) => [s.m, s.n]) };
 }
 
 // ../src/clubs.js
@@ -7207,11 +7271,11 @@ async function leagueOf(env, userId) {
 async function leaguePage(env, user, t) {
   await closeSeasons(env, t);
   const s = seasonAt(t), rows = await standings(env, s);
-  const row = (r) => ({ username: r.username, place: r.place, points: r.points, league: r.league, me: !!user && r.id === user.id });
+  const row2 = (r) => ({ username: r.username, place: r.place, points: r.points, league: r.league, me: !!user && r.id === user.id });
   const ranked = rows.filter((r) => r.place);
   const mine = user && rows.find((r) => r.id === user.id);
-  const table = ranked.slice(0, TABLE_ROWS).map(row);
-  if (mine && mine.place && !table.some((r) => r.me)) table.push(row(mine));
+  const table = ranked.slice(0, TABLE_ROWS).map(row2);
+  if (mine && mine.place && !table.some((r) => r.me)) table.push(row2(mine));
   const before = await env.DB.prepare("SELECT season, players FROM league_seasons ORDER BY season DESC LIMIT 1").first();
   const top = before ? (await env.DB.prepare(`SELECT u.username, r.place, r.points, r.league FROM league_results r JOIN users u ON u.id = r.user_id
     WHERE r.season = ? AND r.place <= 3 AND u.disabled = 0 ORDER BY r.place, u.username COLLATE NOCASE LIMIT 10`).bind(before.season).all()).results : [];
@@ -7477,40 +7541,40 @@ function duels({ json: json2, err: err2, readJson: readJson2, newToken: newToken
     const d = await env.DB.prepare("SELECT d.*, u.username AS maker FROM puzzle_duels d JOIN users u ON u.id = d.user_id AND u.disabled = 0 WHERE d.id = ? AND d.created_at > ?").bind(id, Date.now() - DAYS * DAY10).first();
     return d && { ...d, puzzles: JSON.parse(d.puzzles) };
   };
-  const used = (row, t = Date.now()) => (t - row.opened_at) / 1e3 + row.misses * PENALTY;
-  const over = (row, solved, secs) => ({ ...row, results: [...row.results, [solved ? 1 : 0, solved ? Math.max(1, Math.round(secs)) : LIMIT, row.misses]], step: 0, misses: 0, opened_at: null, done_at: row.results.length + 1 >= PUZZLES ? Date.now() : null });
-  async function save(env, row) {
-    const r = await env.DB.prepare("UPDATE puzzle_duel_players SET results = ?, step = ?, misses = ?, opened_at = ?, done_at = ?, ver = ver + 1 WHERE duel_id = ? AND user_id = ? AND ver = ?").bind(JSON.stringify(row.results), row.step, row.misses, row.opened_at, row.done_at, row.duel_id, row.user_id, row.ver).run();
-    return r.meta.changes === 1 ? { ...row, ver: row.ver + 1 } : null;
+  const used = (row2, t = Date.now()) => (t - row2.opened_at) / 1e3 + row2.misses * PENALTY;
+  const over = (row2, solved, secs) => ({ ...row2, results: [...row2.results, [solved ? 1 : 0, solved ? Math.max(1, Math.round(secs)) : LIMIT, row2.misses]], step: 0, misses: 0, opened_at: null, done_at: row2.results.length + 1 >= PUZZLES ? Date.now() : null });
+  async function save(env, row2) {
+    const r = await env.DB.prepare("UPDATE puzzle_duel_players SET results = ?, step = ?, misses = ?, opened_at = ?, done_at = ?, ver = ver + 1 WHERE duel_id = ? AND user_id = ? AND ver = ?").bind(JSON.stringify(row2.results), row2.step, row2.misses, row2.opened_at, row2.done_at, row2.duel_id, row2.user_id, row2.ver).run();
+    return r.meta.changes === 1 ? { ...row2, ver: row2.ver + 1 } : null;
   }
   async function mineIn(env, d, who) {
     if (!who) return null;
     for (let i = 0; i < 3; i++) {
       const r = await env.DB.prepare("SELECT * FROM puzzle_duel_players WHERE duel_id = ? AND user_id = ?").bind(d.id, who.id).first();
       if (!r) return null;
-      const row = { ...r, results: JSON.parse(r.results) };
-      if (!row.opened_at || used(row) < LIMIT) return row;
-      const saved = await save(env, over(row, false));
-      if (saved) return { ...saved, answer: answer(d, row) };
+      const row2 = { ...r, results: JSON.parse(r.results) };
+      if (!row2.opened_at || used(row2) < LIMIT) return row2;
+      const saved = await save(env, over(row2, false));
+      if (saved) return { ...saved, answer: answer(d, row2) };
     }
     return null;
   }
-  const answer = (d, row) => d.puzzles[row.results.length][1].split(" ").slice(2 * row.step + 1);
-  async function view2(env, d, who, row) {
+  const answer = (d, row2) => d.puzzles[row2.results.length][1].split(" ").slice(2 * row2.step + 1);
+  async function view2(env, d, who, row2) {
     const v = { id: d.id, level: d.level, maker: d.maker, own: !!who && who.id === d.user_id, member: !!who && who.id > 0, you: null };
-    if (row) {
-      v.you = { ver: row.ver, results: row.results, done: !!row.done_at };
-      if (row.answer) v.answer = row.answer;
-      if (row.opened_at) {
-        const p = d.puzzles[row.results.length], pos = positionAt(p, 2 * row.step);
-        v.puzzle = { fen: makeFen(pos.toSetup()), last: p[1].split(" ")[2 * row.step], used: used(row) };
+    if (row2) {
+      v.you = { ver: row2.ver, results: row2.results, done: !!row2.done_at };
+      if (row2.answer) v.answer = row2.answer;
+      if (row2.opened_at) {
+        const p = d.puzzles[row2.results.length], pos = positionAt(p, 2 * row2.step);
+        v.puzzle = { fen: makeFen(pos.toSetup()), last: p[1].split(" ")[2 * row2.step], used: used(row2) };
         return v;
       }
     }
     await ensureSocialTables2(env);
     const { results } = await env.DB.prepare(`SELECT p.user_id, p.guest_no, p.results, p.done_at, u.username FROM puzzle_duel_players p LEFT JOIN users u ON u.id = p.user_id WHERE p.duel_id = ?1 AND (p.user_id < 0 OR u.disabled = 0)
       AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ?2 AND b.blocked_id = p.user_id) OR (b.user_id = p.user_id AND b.blocked_id = ?2)) ORDER BY p.joined_at`).bind(d.id, who ? who.id : 0).all();
-    const seen = !!row && !!row.done_at, all = results.map((p) => {
+    const seen = !!row2 && !!row2.done_at, all = results.map((p) => {
       const list = JSON.parse(p.results);
       return { name: p.username || "Guest " + p.guest_no, you: !!who && p.user_id === who.id, done: !!p.done_at, ...seen && p.done_at ? { results: list, total: list.reduce((n, r) => n + r[1], 0) } : {} };
     });
@@ -7537,8 +7601,8 @@ function duels({ json: json2, err: err2, readJson: readJson2, newToken: newToken
     return json2({ id });
   }
   async function start(env, d, who) {
-    let cookie = null, row = await mineIn(env, d, who);
-    if (!row) {
+    let cookie = null, row2 = await mineIn(env, d, who);
+    if (!row2) {
       if (who && who.id > 0) {
         const apart = await blockedApart2(env, who, [d.user_id], "You can\u2019t join this duel.");
         if (apart) return apart;
@@ -7547,35 +7611,35 @@ function duels({ json: json2, err: err2, readJson: readJson2, newToken: newToken
       if (n >= PLAYERS_MAX) return err2("This duel is full.", 409);
       if (!who) ({ guest: who, cookie } = await newFriendGuest2(env));
       await env.DB.prepare(`INSERT OR IGNORE INTO puzzle_duel_players (duel_id, user_id, guest_no, joined_at) SELECT ?1, ?2, CASE WHEN ?2 < 0 THEN (SELECT COALESCE(MAX(guest_no), 0) + 1 FROM puzzle_duel_players WHERE duel_id = ?1) END, ?3 WHERE (SELECT COUNT(*) FROM puzzle_duel_players WHERE duel_id = ?1) < ${PLAYERS_MAX}`).bind(d.id, who.id, Date.now()).run();
-      row = await mineIn(env, d, who);
-      if (!row) return err2("This duel is full.", 409);
+      row2 = await mineIn(env, d, who);
+      if (!row2) return err2("This duel is full.", 409);
     }
-    if (!row.done_at && !row.opened_at && !row.answer) row = await save(env, { ...row, opened_at: Date.now() }) || await mineIn(env, d, who);
-    const res = json2(await view2(env, d, who, row));
+    if (!row2.done_at && !row2.opened_at && !row2.answer) row2 = await save(env, { ...row2, opened_at: Date.now() }) || await mineIn(env, d, who);
+    const res = json2(await view2(env, d, who, row2));
     if (cookie) res.headers.append("set-cookie", cookie);
     return res;
   }
   async function answerWith(request, env, d, who, giveUp) {
-    const b = await readJson2(request), row = await mineIn(env, d, who);
-    if (!row) return err2("Please open the duel first.", 409);
+    const b = await readJson2(request), row2 = await mineIn(env, d, who);
+    if (!row2) return err2("Please open the duel first.", 409);
     const again = async (r) => json2({ stale: true, view: await view2(env, d, who, r) });
-    if (!row.opened_at || b.ver !== row.ver) return again(row);
-    const puzzle = d.puzzles[row.results.length];
+    if (!row2.opened_at || b.ver !== row2.ver) return again(row2);
+    const puzzle = d.puzzles[row2.results.length];
     let next, told;
     if (giveUp) {
-      next = over(row, false);
-      told = { answer: answer(d, row) };
+      next = over(row2, false);
+      told = { answer: answer(d, row2) };
     } else {
-      const j = judge(puzzle, row.step, b.uci), secs = used(row);
+      const j = judge(puzzle, row2.step, b.uci), secs = used(row2);
       if (!j) return err2("That move can\u2019t be played.");
       if (!j.right) {
-        const missed2 = { ...row, misses: row.misses + 1 };
+        const missed2 = { ...row2, misses: row2.misses + 1 };
         next = used(missed2) >= LIMIT ? over(missed2, false) : missed2;
-        told = { right: false, ...next === missed2 ? {} : { answer: answer(d, row) } };
+        told = { right: false, ...next === missed2 ? {} : { answer: answer(d, row2) } };
       } else {
-        const moves = puzzle[1].split(" "), end = j.mate || 2 * row.step + 2 >= moves.length;
-        next = end ? over(row, true, secs) : { ...row, step: row.step + 1 };
-        told = { right: true, end, ...end ? {} : { reply: moves[2 * row.step + 2] } };
+        const moves = puzzle[1].split(" "), end = j.mate || 2 * row2.step + 2 >= moves.length;
+        next = end ? over(row2, true, secs) : { ...row2, step: row2.step + 1 };
+        told = { right: true, end, ...end ? {} : { reply: moves[2 * row2.step + 2] } };
       }
     }
     const saved = await save(env, next);
@@ -8046,10 +8110,10 @@ function bestGame(games2) {
 var b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 var unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 var text2 = (s) => new TextEncoder().encode(s);
-var join = (...parts) => {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+var join = (...parts2) => {
+  const out = new Uint8Array(parts2.reduce((n, p) => n + p.length, 0));
   let at2 = 0;
-  for (const p of parts) {
+  for (const p of parts2) {
     out.set(p, at2);
     at2 += p.length;
   }
@@ -8104,16 +8168,16 @@ var WORDY_EMAIL = new RegExp(String.raw`\w${DOT}(?:com|net|org|edu|co)\b|[([{]\s
 var APPS = /\b(?:whats ?app|instagram|snap ?chat|telegram|discord|facebook|tik ?tok|wechat)\b|\b(?:on|my|your|have) we chat\b|\binsta\b(?!\W*(?:win|won|mate|loss|lose|lost|move|resign|draw|kill|queen|premove))|\b(?:me|add|you|u|talk|chat) on snap\b|\bsnap ?id\b|\big\s*[:=@]|व्हाट्सऐप|व्हाट्सएप|वॉट्सऐप|इंस्टाग्राम/;
 var rudeWord = (w) => [w, w.replace(/(.)\1+/g, "$1"), w.replace(/(.)\1{2,}/g, "$1$1")].some((x) => RUDE_WORD.has(x) || RUDE_START.test(x));
 function roomTextProblem(text3) {
-  const plain = plainDigits(text3.normalize("NFKD").replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\ufe0f\u20e3]/g, "").toLowerCase()).replace(/(?<=\d{4})[,_/](?=\d{4})/g, " ");
-  if (RUDE_LETTERS.test(plain) || /\bkill (?:yo)?ur ?self\b/.test(plain)) return "Please use kind words here.";
-  if (/https?:|www\.|\b[a-z0-9-]+\.(com|net|org|io|gg|tv|app|dev|xyz|link|ly|info|site|online|shop|co\.[a-z]{2})\b|\b(wa|t)\.me\b|\byoutu\.be\b|\b[a-z0-9-]+\.[a-z]{2,}\/\S/.test(plain.replace(/\b(https?:\/\/)?(www\.)?checkblitz\.com\b/g, ""))) return "Links to other websites can\u2019t be sent here.";
-  if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/.test(plain) || WORDY_EMAIL.test(plain) || DIGIT_WORDS.test(plain) || (plain.replace(A_DATE, " | ").replace(CHESS_NUMBERS, " | ").match(/(?:\d[\s().-]*){8,}/g) || []).some((n) => !twoRatings(n))) return "To keep everyone safe, please don\u2019t share phone numbers or email addresses.";
-  if (APPS.test(plain) || APPS.test(plain.replace(/[a-z013457@$!]{6,}/g, unleet))) return "To keep everyone safe, please don\u2019t share accounts on other apps. Chat here instead.";
-  const words = plain.split(/\s+/).flatMap((w) => {
+  const plain2 = plainDigits(text3.normalize("NFKD").replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\ufe0f\u20e3]/g, "").toLowerCase()).replace(/(?<=\d{4})[,_/](?=\d{4})/g, " ");
+  if (RUDE_LETTERS.test(plain2) || /\bkill (?:yo)?ur ?self\b/.test(plain2)) return "Please use kind words here.";
+  if (/https?:|www\.|\b[a-z0-9-]+\.(com|net|org|io|gg|tv|app|dev|xyz|link|ly|info|site|online|shop|co\.[a-z]{2})\b|\b(wa|t)\.me\b|\byoutu\.be\b|\b[a-z0-9-]+\.[a-z]{2,}\/\S/.test(plain2.replace(/\b(https?:\/\/)?(www\.)?checkblitz\.com\b/g, ""))) return "Links to other websites can\u2019t be sent here.";
+  if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/.test(plain2) || WORDY_EMAIL.test(plain2) || DIGIT_WORDS.test(plain2) || (plain2.replace(A_DATE, " | ").replace(CHESS_NUMBERS, " | ").match(/(?:\d[\s().-]*){8,}/g) || []).some((n) => !twoRatings(n))) return "To keep everyone safe, please don\u2019t share phone numbers or email addresses.";
+  if (APPS.test(plain2) || APPS.test(plain2.replace(/[a-z013457@$!]{6,}/g, unleet))) return "To keep everyone safe, please don\u2019t share accounts on other apps. Chat here instead.";
+  const words = plain2.split(/\s+/).flatMap((w) => {
     const bare = w.replace(/^[^a-z0-9@$]+|[^a-z0-9@$]+$/g, "");
     return [bare.replace(/[^a-z]/g, ""), /[a-z@$]/.test(bare) ? unleet(bare).replace(/[^a-z]/g, "") : ""];
   });
-  for (const run of plain.match(/(?:\b[a-z]\b[^a-z0-9]*){3,}/g) || []) {
+  for (const run of plain2.match(/(?:\b[a-z]\b[^a-z0-9]*){3,}/g) || []) {
     const w = run.replace(/[^a-z]/g, "");
     for (let i = 0; i < w.length - 2; i++) words.push(w.slice(i));
   }
@@ -8133,8 +8197,8 @@ function nameProblem(name, staff = false) {
   return null;
 }
 function tourNameProblem(name) {
-  const plain = name.toLowerCase();
-  return roomTextProblem(name) || (/check ?blitz/.test(plain) && /\b(official|admins?|staff|team|support)\b/.test(plain) ? "That name sounds like CheckBlitz runs this tournament. Please choose another one." : null);
+  const plain2 = name.toLowerCase();
+  return roomTextProblem(name) || (/check ?blitz/.test(plain2) && /\b(official|admins?|staff|team|support)\b/.test(plain2) ? "That name sounds like CheckBlitz runs this tournament. Please choose another one." : null);
 }
 
 // ../src/brilliant-count.js
@@ -8723,15 +8787,15 @@ async function currentUser(request, env) {
   const token = getCookie(request, SESSION_COOKIE);
   if (!token) return null;
   const th = await sha256(token);
-  const row = await env.DB.prepare(
+  const row2 = await env.DB.prepare(
     `SELECT u.id, u.username, u.role, u.disabled, u.created_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`
   ).bind(th).first();
-  if (!row) return null;
-  if (row.disabled || row.expires_at < now()) {
+  if (!row2) return null;
+  if (row2.disabled || row2.expires_at < now()) {
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(th).run();
     return null;
   }
-  return { id: row.id, username: row.username, role: row.role, joined: row.created_at };
+  return { id: row2.id, username: row2.username, role: row2.role, joined: row2.created_at };
 }
 async function startSession(env, userId) {
   const token = b64(randomBytes(32)).replace(/[+/=]/g, (c) => ({ "+": "-", "/": "_", "=": "" })[c]);
@@ -9253,13 +9317,13 @@ async function rival(env, user, name) {
       WHERE ((white_id = ?1 AND black_id = ?2) OR (white_id = ?2 AND black_id = ?1)) AND status = 'finished' AND instr(moves, ' ') > 0 ORDER BY updated_at, created_at`).bind(user.id, other2.id).all(),
     friendGames(env, user.id)
   ]);
-  const score = rivalry(results.map((g) => ({ ...g, white: !!g.white }))), best = score.best;
-  if (best) {
+  const score = rivalry(results.map((g) => ({ ...g, white: !!g.white }))), best2 = score.best;
+  if (best2) {
     const [g, copy] = await Promise.all([
-      env.DB.prepare("SELECT moves, start_fen FROM online_games WHERE id = ?").bind(best.id).first(),
-      env.DB.prepare("SELECT id FROM games WHERE user_id = ? AND CASE WHEN json_valid(extra) THEN json_extract(extra, '$.online') END = ? LIMIT 1").bind(user.id, best.id).first()
+      env.DB.prepare("SELECT moves, start_fen FROM online_games WHERE id = ?").bind(best2.id).first(),
+      env.DB.prepare("SELECT id FROM games WHERE user_id = ? AND CASE WHEN json_valid(extra) THEN json_extract(extra, '$.online') END = ? LIMIT 1").bind(user.id, best2.id).first()
     ]);
-    Object.assign(best, { moves: g.moves, startFen: g.start_fen, saved: copy ? copy.id : null });
+    Object.assign(best2, { moves: g.moves, startFen: g.start_fen, saved: copy ? copy.id : null });
   }
   const between2 = (list) => list.find((g) => g.name === other2.username) || null, on = between2(now2.playing);
   return json({ name: other2.username, ...score, playing: on && on.id, challenge: between2(now2.challenges) });
@@ -9598,7 +9662,7 @@ async function saveGame(request, env, user) {
 var RATING_START = 1e3;
 var botElo = (p) => p === "max" ? 3200 : /^e\d+$/.test(p || "") ? parseInt(p.slice(1), 10) : null;
 function ratingFrom(rows) {
-  let r = RATING_START, n = 0, peak = null, best = null;
+  let r = RATING_START, n = 0, peak = null, best2 = null;
   const history = [];
   for (const g of rows) {
     const o = botElo(g.preset);
@@ -9611,9 +9675,9 @@ function ratingFrom(rows) {
     n++;
     history.push({ id: g.id, t: g.created_at, r, d: r - before, opp: o, res: g.result });
     if (n >= 10) peak = Math.max(peak || 0, r);
-    if (sc === 1 && (!best || o > best.opp)) best = { opp: o, id: g.id };
+    if (sc === 1 && (!best2 || o > best2.opp)) best2 = { opp: o, id: g.id };
   }
-  return { rating: r, games: n, provisional: n < 10, peak, bestWin: best, history };
+  return { rating: r, games: n, provisional: n < 10, peak, bestWin: best2, history };
 }
 var RATED_SQL = `SELECT id, user_id, preset, result, created_at FROM games WHERE extra LIKE '%"rated":true%'`;
 var FREE_RATINGS = /* @__PURE__ */ new Set(["standard", "chess960", "atomic", "atomic960"]);
@@ -9691,10 +9755,10 @@ async function progressData(env, user, url) {
     d--;
   }
   const sorted = [...days.keys()].sort((a, b) => a - b);
-  let best = 0, run = 0, prev = null;
+  let best2 = 0, run = 0, prev = null;
   for (const k of sorted) {
     run = prev !== null && k === prev + 1 ? run + 1 : 1;
-    best = Math.max(best, run);
+    best2 = Math.max(best2, run);
     prev = k;
   }
   const perfect = [...days.values()].filter((x) => GOALS.every((g) => (x[g.id] || 0) >= g.need)).length;
@@ -9712,9 +9776,9 @@ async function progressData(env, user, url) {
     B("games-10", "\u{1F3AF}", "Regular", "Finish 10 games", games2, 10),
     B("games-50", "\u{1F4AA}", "Dedicated", "Finish 50 games", games2, 50),
     B("games-100", "\u{1F4AF}", "Centurion", "Finish 100 games", games2, 100),
-    B("streak-3", "\u{1F525}", "On fire", "Keep a 3-day streak", best, 3),
-    B("streak-7", "\u{1F4C5}", "Week warrior", "Keep a 7-day streak", best, 7),
-    B("streak-30", "\u{1F31F}", "Unstoppable", "Keep a 30-day streak", best, 30),
+    B("streak-3", "\u{1F525}", "On fire", "Keep a 3-day streak", best2, 3),
+    B("streak-7", "\u{1F4C5}", "Week warrior", "Keep a 7-day streak", best2, 7),
+    B("streak-30", "\u{1F31F}", "Unstoppable", "Keep a 30-day streak", best2, 30),
     B("beat-1000", "\u2694", "Bot beater", "Win a rated game against the 1000 bot or stronger", bestWin >= 1e3 ? 1 : 0, 1),
     B("beat-1500", "\u{1F5E1}", "Giant slayer", "Win a rated game against the 1500 bot or stronger", bestWin >= 1500 ? 1 : 0, 1),
     B("beat-2000", "\u{1F409}", "Dragon slayer", "Win a rated game against the 2000 bot or stronger", bestWin >= 2e3 ? 1 : 0, 1),
@@ -9788,7 +9852,7 @@ async function progressData(env, user, url) {
   delete wk.variants;
   return {
     streak,
-    bestStreak: best,
+    bestStreak: best2,
     todayDone: active(today),
     daily: DP,
     goals,
@@ -9805,10 +9869,10 @@ async function dailyStreak(env, userId, today) {
   await env.DB.prepare(DAILY_TABLE).run();
   const { results } = await env.DB.prepare("SELECT day FROM daily_puzzle WHERE user_id = ? ORDER BY day").bind(userId).all();
   const days = new Set(results.map((r) => dayNum(r.day)));
-  let best = 0, run = 0, prev = null;
+  let best2 = 0, run = 0, prev = null;
   for (const d2 of [...days].sort((a, b) => a - b)) {
     run = prev !== null && d2 === prev + 1 ? run + 1 : 1;
-    best = Math.max(best, run);
+    best2 = Math.max(best2, run);
     prev = d2;
   }
   const t = dayNum(today);
@@ -9817,7 +9881,7 @@ async function dailyStreak(env, userId, today) {
     streak++;
     d--;
   }
-  return { streak, best, doneToday: days.has(t), total: days.size };
+  return { streak, best: best2, doneToday: days.has(t), total: days.size };
 }
 async function dailyPuzzleApi(request, env, user) {
   const url = new URL(request.url);
@@ -10146,9 +10210,9 @@ async function challengeApi(env, user) {
   const { results } = await env.DB.prepare(`SELECT g.id, g.user_id, u.username, u.role, g.ply_count, g.created_at FROM games g JOIN users u ON u.id = g.user_id
     WHERE g.preset = ? AND g.variant = 'standard' AND g.result = 'win' AND g.created_at >= ? AND g.created_at < ? AND g.extra LIKE '%"rated":true%' AND u.disabled = 0 AND ${inWeek("game", "g.id", w.start)}
     ORDER BY g.ply_count, g.created_at`).bind(w.target, w.start, w.end).all();
-  const best = /* @__PURE__ */ new Map();
-  for (const g of results) if (!best.has(g.user_id)) best.set(g.user_id, g);
-  const board = [...best.values()].map((g, i) => ({ rank: i + 1, username: g.username, moves: Math.ceil(g.ply_count / 2), at: g.created_at, me: !!user && g.user_id === user.id, id: g.user_id === (user && user.id) ? g.id : void 0 }));
+  const best2 = /* @__PURE__ */ new Map();
+  for (const g of results) if (!best2.has(g.user_id)) best2.set(g.user_id, g);
+  const board = [...best2.values()].map((g, i) => ({ rank: i + 1, username: g.username, moves: Math.ceil(g.ply_count / 2), at: g.created_at, me: !!user && g.user_id === user.id, id: g.user_id === (user && user.id) ? g.id : void 0 }));
   const plan = user ? await planOf(env, user) : { pro: false };
   const mine = board.find((r) => r.me) || null;
   const { n: games2 } = user ? await env.DB.prepare(`SELECT COUNT(*) AS n FROM games WHERE user_id = ? AND preset = ? AND variant = 'standard' AND created_at >= ? AND created_at < ? AND extra LIKE '%"rated":true%' AND ${inWeek("game", "games.id", w.start)}`).bind(user.id, w.target, w.start, w.end).first() : { n: 0 };
@@ -10159,7 +10223,7 @@ async function challengeApi(env, user) {
     target: w.target,
     elo: parseInt(w.target.slice(1), 10),
     players: board.length,
-    others: [...best.values()].filter((g) => g.role !== "admin").length,
+    others: [...best2.values()].filter((g) => g.role !== "admin").length,
     guest: !user,
     pro: !!plan.pro,
     mine,
@@ -10205,9 +10269,9 @@ async function pushSignature(env, aud) {
   if (had && had.key === k.public_key && had.until > t + 3600) return had.header;
   const key = await crypto.subtle.importKey("jwk", JSON.parse(k.private_jwk), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const part2 = (o) => b64u(new TextEncoder().encode(JSON.stringify(o))), until = t + 12 * 3600;
-  const said = part2({ typ: "JWT", alg: "ES256" }) + "." + part2({ aud, exp: until, sub: "https://checkblitz.com" });
-  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(said));
-  const header = `vapid t=${said}.${b64u(sig)}, k=${k.public_key}`;
+  const said2 = part2({ typ: "JWT", alg: "ES256" }) + "." + part2({ aud, exp: until, sub: "https://checkblitz.com" });
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(said2));
+  const header = `vapid t=${said2}.${b64u(sig)}, k=${k.public_key}`;
   pushSigned.set(aud, { key: k.public_key, until, header });
   return header;
 }
@@ -10874,9 +10938,9 @@ async function saveShareImage(request, env, user, id) {
 }
 async function shareImage(env, token) {
   await ensureShareImages(env);
-  const row = await env.DB.prepare("SELECT i.img FROM share_images i JOIN game_shares s ON s.token = i.token WHERE i.token = ?").bind(token).first();
-  if (!row) return new Response("Not found", { status: 404 });
-  return new Response(new Uint8Array(row.img), { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } });
+  const row2 = await env.DB.prepare("SELECT i.img FROM share_images i JOIN game_shares s ON s.token = i.token WHERE i.token = ?").bind(token).first();
+  if (!row2) return new Response("Not found", { status: 404 });
+  return new Response(new Uint8Array(row2.img), { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } });
 }
 var escAttr = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 async function sharePageWithPreview(res, env, token, origin) {
@@ -11920,12 +11984,12 @@ async function roomSay(env, r, user, b) {
   if (b.again && mine.some((m) => m.room_id === r.id && m.id > Number(b.after) && m.text === text3)) return null;
   if (mine.length >= 40 || mine.filter((m) => m.t > t - 1e4).length >= 5) return err("Slow down a little!", 429);
   if (mine.filter((m) => m.t > t - 6e4 && m.room_id === r.id && m.text.toLowerCase() === text3.toLowerCase()).length >= 2) return err("You already said that.", 429);
-  const [said] = await env.DB.batch([
+  const [said2] = await env.DB.batch([
     env.DB.prepare(`INSERT INTO room_messages (room_id, user_id, t, text) SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM room_messages WHERE user_id = ?2 AND t > ?3 - 10000) < 5
       AND (SELECT COUNT(*) FROM room_messages WHERE user_id = ?2 AND t > ?3 - 300000) < 40`).bind(r.id, user.id, t, text3),
     roomTouch(env, r.id)
   ]);
-  if (!said.meta.changes) return err("Slow down a little!", 429);
+  if (!said2.meta.changes) return err("Slow down a little!", 429);
   return null;
 }
 async function roomChallenge(env, r, user, b) {
@@ -12591,8 +12655,8 @@ async function teamAction(env, t, user, action, b) {
 }
 function battlePairs(A, B, rounds, apart) {
   const n = Math.max(A.length, B.length);
-  let best = null;
-  for (let tries = 0; tries < 200 && (!best || best.lost); tries++) {
+  let best2 = null;
+  for (let tries = 0; tries < 200 && (!best2 || best2.lost); tries++) {
     if (tries) {
       shuffle(A);
       shuffle(B);
@@ -12610,9 +12674,9 @@ function battlePairs(A, B, rounds, apart) {
       whites[b] = wb + (aWhite ? -1 : 1);
       out.push(aWhite ? [r + 1, a, b] : [r + 1, b, a]);
     }
-    if (!best || lost < best.lost) best = { out, lost };
+    if (!best2 || lost < best2.lost) best2 = { out, lost };
   }
-  return best.out;
+  return best2.out;
 }
 async function tourCleanup(env) {
   const t = now(), over = await env.DB.prepare(`${ARENA_SQL} WHERE t.status != 'finished' AND a.ends_at < ? LIMIT 1`).bind(t).first();
@@ -12913,11 +12977,11 @@ async function leaderboard(env, everyone = false) {
 }
 var DB_HOSTS = ["lichess.org", "api.chess.com"];
 async function dbMeta(env) {
-  const row = await env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(MAX(id), 0) AS maxId FROM db_games").first();
+  const row2 = await env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(MAX(id), 0) AS maxId FROM db_games").first();
   const { results } = await env.DB.prepare(
     "SELECT source, source_ref, COUNT(*) AS n, MIN(year) AS y1, MAX(year) AS y2 FROM db_games GROUP BY source, source_ref ORDER BY source, source_ref"
   ).all();
-  return json({ count: row.count, maxId: row.maxId, sources: results });
+  return json({ count: row2.count, maxId: row2.maxId, sources: results });
 }
 async function dbList(env, url) {
   const after = parseInt(url.searchParams.get("after") || "0", 10) || 0;
@@ -13180,11 +13244,11 @@ async function puzzlesResult(request, env, user) {
   const K = st.played < 20 ? 60 : st.played < 60 ? 32 : 20;
   const expected = 1 / (1 + Math.pow(10, (pz[3] - st.rating) / 400));
   const change = K * (ok - expected), rating = Math.max(100, Math.min(3500, st.rating + change));
-  const row = await env.DB.prepare("INSERT INTO puzzle_attempts (user_id, puzzle_id, ok, rating_after, created_at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM puzzle_attempts WHERE user_id = ?1 AND puzzle_id = ?2)").bind(user.id, id, ok, Math.round(rating), now()).run();
-  if (!row.meta.changes) return json({ rated: false, rating: Math.round(st.rating), delta: 0 });
+  const row2 = await env.DB.prepare("INSERT INTO puzzle_attempts (user_id, puzzle_id, ok, rating_after, created_at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM puzzle_attempts WHERE user_id = ?1 AND puzzle_id = ?2)").bind(user.id, id, ok, Math.round(rating), now()).run();
+  if (!row2.meta.changes) return json({ rated: false, rating: Math.round(st.rating), delta: 0 });
   const { streak } = await env.DB.prepare(`UPDATE puzzle_stats SET rating = MAX(100, MIN(3500, rating + ?1)), played = played + 1, solved = solved + ?2, streak = (streak + 1) * ?2,
     best_streak = MAX(best_streak, (streak + 1) * ?2), updated_at = ?3 WHERE user_id = ?4 RETURNING streak`).bind(change, ok, now(), user.id).first();
-  await markLate(env, "puzzle", row.meta.last_row_id, endedAt(b.late));
+  await markLate(env, "puzzle", row2.meta.last_row_id, endedAt(b.late));
   try {
     await ensureThemeStats(env);
     const themes = String(pz[4] || "").split(" ").filter((t) => /^[A-Za-z0-9]{2,30}$/.test(t)).slice(0, 12);
@@ -13350,10 +13414,10 @@ async function mistakesList(env, user, q) {
 async function mistakesResult(request, env, user, id) {
   await ensureMistakes(env);
   const b = await readJson(request), today = cardDay(b.today);
-  const row = await env.DB.prepare("SELECT box, due_at, json_extract(data, '$.day') AS day FROM mistakes WHERE id = ? AND user_id = ?").bind(id, user.id).first();
-  if (!row) return err("Not found.", 404);
-  if (row.day === today) return json({ box: row.box, learned: row.box >= LEARNED, days: Math.max(1, Math.floor(row.due_at / DAY15) - dayNum(today)) });
-  const { box, days } = answered(row.box, !!b.ok);
+  const row2 = await env.DB.prepare("SELECT box, due_at, json_extract(data, '$.day') AS day FROM mistakes WHERE id = ? AND user_id = ?").bind(id, user.id).first();
+  if (!row2) return err("Not found.", 404);
+  if (row2.day === today) return json({ box: row2.box, learned: row2.box >= LEARNED, days: Math.max(1, Math.floor(row2.due_at / DAY15) - dayNum(today)) });
+  const { box, days } = answered(row2.box, !!b.ok);
   await env.DB.prepare("UPDATE mistakes SET box = ?, due_at = ?, tries = tries + 1, solved = solved + ?, data = json_set(data, '$.day', ?) WHERE id = ?").bind(box, (dayNum(today) + days) * DAY15, b.ok ? 1 : 0, today, id).run();
   return json({ box, learned: box >= LEARNED, days });
 }
@@ -13376,10 +13440,10 @@ async function trainingData(env, user, today) {
   if (!validDay(today)) return { error: "Bad day." };
   await Promise.all([ensureTraining(env), ensureMistakes(env), ensureThemeStats(env), ensureReviewed(env)]);
   const { pro } = await planOf(env, user);
-  const row = await env.DB.prepare("SELECT plan, results FROM training WHERE user_id = ? AND day = ?").bind(user.id, today).first();
-  if (row) {
-    const plan = JSON.parse(row.plan), ids = plan.items.filter((x) => x.kind === "mistake").map((x) => Number(x.id));
-    return { pro, plan, results: JSON.parse(row.results), waiting: pro ? 0 : ids.length, mistakes: pro && ids.length ? (await env.DB.prepare(`SELECT * FROM mistakes WHERE user_id = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(user.id, ...ids).all()).results.map(cardOf) : [] };
+  const row2 = await env.DB.prepare("SELECT plan, results FROM training WHERE user_id = ? AND day = ?").bind(user.id, today).first();
+  if (row2) {
+    const plan = JSON.parse(row2.plan), ids = plan.items.filter((x) => x.kind === "mistake").map((x) => Number(x.id));
+    return { pro, plan, results: JSON.parse(row2.results), waiting: pro ? 0 : ids.length, mistakes: pro && ids.length ? (await env.DB.prepare(`SELECT * FROM mistakes WHERE user_id = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(user.id, ...ids).all()).results.map(cardOf) : [] };
   }
   const t = now();
   const [st, themes, wrong, before, saved, reviewed] = await Promise.all([
@@ -13462,10 +13526,10 @@ async function brilliantTotals(env, userId) {
   const r = await env.DB.prepare("SELECT COALESCE(SUM(brilliant), 0) AS brilliant, COALESCE(SUM(great), 0) AS great, COUNT(*) AS games FROM review_counts WHERE user_id = ?").bind(userId).first();
   const { results } = await env.DB.prepare("SELECT counts FROM review_counts WHERE user_id = ? AND counts IS NOT NULL").bind(userId).all();
   const all = Object.fromEntries(MOVE_CLASSES.map((c) => [c, 0]));
-  for (const row of results) {
+  for (const row2 of results) {
     let c = {};
     try {
-      c = JSON.parse(row.counts) || {};
+      c = JSON.parse(row2.counts) || {};
     } catch (e) {
     }
     for (const k of MOVE_CLASSES) all[k] += c[k] | 0;
@@ -13534,11 +13598,11 @@ async function ensureStory(env) {
 }
 async function storyWon(env, user, before = 0) {
   await ensureStory(env);
-  const [row, wins] = await Promise.all([
+  const [row2, wins] = await Promise.all([
     env.DB.prepare("SELECT won FROM story WHERE user_id = ?").bind(user.id).first(),
     env.DB.prepare(`SELECT DISTINCT json_extract(extra, '$.story') AS i, preset FROM games WHERE user_id = ? AND result = 'win' AND variant = 'standard' AND json_valid(extra) AND json_extract(extra, '$.story') IS NOT NULL`).bind(user.id).all()
   ]);
-  const have = row ? row.won : 0, won = islandsWon(wins.results.map((g) => ({ i: g.i, elo: +String(g.preset).slice(1) })), Math.max(have, before));
+  const have = row2 ? row2.won : 0, won = islandsWon(wins.results.map((g) => ({ i: g.i, elo: +String(g.preset).slice(1) })), Math.max(have, before));
   if (won > have) await env.DB.prepare("INSERT INTO story (user_id, won, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET won = MAX(won, excluded.won), updated_at = excluded.updated_at").bind(user.id, won, now()).run();
   return json({ won });
 }
@@ -13573,7 +13637,7 @@ async function ensureSchool(env) {
 var SCHOOL_BOTS = COURSE.map((k) => k.bot);
 async function schoolData(env, user) {
   await Promise.all([ensureSchool(env), ensureFeatureTables(env)]);
-  const [{ pro }, row, done, wins] = await Promise.all([
+  const [{ pro }, row2, done, wins] = await Promise.all([
     planOf(env, user),
     env.DB.prepare("SELECT data FROM school WHERE user_id = ?").bind(user.id).first(),
     env.DB.prepare("SELECT lesson_id AS id FROM lesson_done WHERE user_id = ?").bind(user.id).all(),
@@ -13582,7 +13646,7 @@ async function schoolData(env, user) {
       AND (${SCHOOL_BOTS.map((b) => `(json_extract(extra, '$.bot') = '${b}' AND preset = 'e${BOTS[b].elo}')`).join(" OR ")})
       AND COALESCE(json_extract(extra, '$.hints'), 0) = 0 AND COALESCE(json_extract(extra, '$.odds'), 'none') = 'none' AND COALESCE(json_extract(extra, '$.fix'), 0) = 0`).bind(user.id).all()
   ]);
-  return { pro, state: row ? JSON.parse(row.data) : null, lessons: done.results.map((r) => r.id).filter(placeOfLesson), bots: SCHOOL_BOTS.map((b) => wins.results.some((w) => w.bot === b)) };
+  return { pro, state: row2 ? JSON.parse(row2.data) : null, lessons: done.results.map((r) => r.id).filter(placeOfLesson), bots: SCHOOL_BOTS.map((b) => wins.results.some((w) => w.bot === b)) };
 }
 async function schoolStep(request, env, user) {
   const b = await readJson(request), ev = b.ev && typeof b.ev === "object" ? b.ev : {};
@@ -13599,21 +13663,21 @@ async function schoolStep(request, env, user) {
     if (!S) return err("Bad progress.");
     let made = await env.DB.prepare("INSERT OR IGNORE INTO school (user_id, data, ver, updated_at) VALUES (?, ?, 1, ?)").bind(user.id, JSON.stringify(S), now()).run();
     for (let i = 0; i < 4 && ev.kind === "adopt" && !made.meta.changes; i++) {
-      const row = await env.DB.prepare("SELECT data, ver FROM school WHERE user_id = ?").bind(user.id).first(), J = JSON.parse(row.data);
+      const row2 = await env.DB.prepare("SELECT data, ver FROM school WHERE user_id = ?").bind(user.id).first(), J = JSON.parse(row2.data);
       if (Object.keys(J.hw || {}).length || Object.keys(J.test || {}).length) break;
       if (!Object.keys(S.hw).length && !Object.keys(S.days).length && !S.warm && S.open <= J.open) break;
       const days = { ...S.days };
       for (const [d, m] of Object.entries(J.days || {})) days[d] = days[d] ? [days[d][0] + m[0], days[d][1] + m[1]] : m;
       const more = J.open > S.open || J.open === S.open && S.lvl == null, warm = J.warm && !(S.warm && S.warm.day > J.warm.day) ? J.warm : S.warm, T2 = { ...J, ...more ? {} : { open: S.open, cur: S.cur, placed: S.placed, lvl: S.lvl }, hw: S.hw, miss: [.../* @__PURE__ */ new Set([...J.miss || [], ...S.miss])], days, warm };
-      made = await env.DB.prepare("UPDATE school SET data = ?, ver = ver + 1, updated_at = ? WHERE user_id = ? AND ver = ?").bind(JSON.stringify(T2), now(), user.id, row.ver).run();
+      made = await env.DB.prepare("UPDATE school SET data = ?, ver = ver + 1, updated_at = ? WHERE user_id = ? AND ver = ?").bind(JSON.stringify(T2), now(), user.id, row2.ver).run();
     }
     if (ev.kind === "adopt") await finished((Array.isArray(ev.lessons) ? ev.lessons : []).filter((id) => typeof id === "string" && mayRead(id)).slice(0, 60));
     return json(await schoolData(env, user));
   }
   for (let i = 0; i < 4; i++) {
-    const row = await env.DB.prepare("SELECT data, ver FROM school WHERE user_id = ?").bind(user.id).first();
-    if (!row) return err("Start your training first.");
-    const S = JSON.parse(row.data);
+    const row2 = await env.DB.prepare("SELECT data, ver FROM school WHERE user_id = ?").bind(user.id).first();
+    if (!row2) return err("Start your training first.");
+    const S = JSON.parse(row2.data);
     if (ev.kind === "lesson") {
       const p = placeOfLesson(ev.id);
       if (!p || p[0] > S.open || !mayRead(ev.id)) return err("That lesson is not open.");
@@ -13622,7 +13686,7 @@ async function schoolStep(request, env, user) {
       const no2 = applyEvent(S, ev, who, b.today);
       if (no2) return err(no2);
     }
-    const saved = await env.DB.prepare("UPDATE school SET data = ?, ver = ver + 1, updated_at = ? WHERE user_id = ? AND ver = ?").bind(JSON.stringify(S), now(), user.id, row.ver).run();
+    const saved = await env.DB.prepare("UPDATE school SET data = ?, ver = ver + 1, updated_at = ? WHERE user_id = ? AND ver = ?").bind(JSON.stringify(S), now(), user.id, row2.ver).run();
     if (saved.meta.changes) return json({ ok: true });
   }
   return err("Please try again.", 503);
@@ -13658,8 +13722,8 @@ async function openingStudyData(env, user) {
   return { pro, done: results.map((r) => r.part).filter(studyOfPart) };
 }
 async function openingStudyDone(request, env, user) {
-  const { parts } = await readJson(request), { pro } = await planOf(env, user);
-  const list = (Array.isArray(parts) ? parts.slice(0, 100) : []).filter((p) => {
+  const { parts: parts2 } = await readJson(request), { pro } = await planOf(env, user);
+  const list = (Array.isArray(parts2) ? parts2.slice(0, 100) : []).filter((p) => {
     const s = studyOfPart(p);
     return s && studyOpen(s, pro);
   });
@@ -13921,6 +13985,14 @@ async function handleApi(request, env, path, ctx) {
   if (path === "/api/ask-coach/check" && method === "POST") {
     const wrong = await saveCheck(env, user, await readJson(request));
     return wrong ? err(wrong) : json({ ok: true });
+  }
+  if (path === "/api/ask-coach/search" && method === "GET") {
+    await ensureExtraTables(env);
+    const q = new URL(request.url).searchParams, game = await gameGoing(env, user);
+    if (game) return json({ playing: game });
+    if (!q.has("line") && !q.has("player")) return json({ ok: true });
+    const found = q.has("line") ? await openingGames(env, q.get("line")) : await playerGames(env, q.get("player").slice(0, 60));
+    return found ? json(found) : err("Bad question.");
   }
   if (path === "/api/ask-coach/famous" && method === "GET") return json({ game: await famousLike(env, new URL(request.url).searchParams.get("line") || "") });
   if (path === "/api/ladder" && method === "GET") return json({ beaten: await ladderBeaten(env, user.id) });
@@ -14501,7 +14573,7 @@ async function backupStep(env, force = false) {
     };
   }
   const ttl = new Date(st.started).getUTCDate() === 1 ? 190 * 86400 : 15 * 86400;
-  const parts = [];
+  const parts2 = [];
   let size = 0;
   while (st.ti < st.tables.length && size < BK_BUDGET) {
     const tb = st.tables[st.ti], name = '"' + tb.name.replace(/"/g, '""') + '"';
@@ -14514,7 +14586,7 @@ async function backupStep(env, force = false) {
         return o;
       });
       const text3 = JSON.stringify(rows);
-      parts.push({ table: tb.name, rows });
+      parts2.push({ table: tb.name, rows });
       size += text3.length;
       tb.rows += rows.length;
       st.after = tb.rowid ? results[results.length - 1].__rowid : st.after + results.length;
@@ -14524,8 +14596,8 @@ async function backupStep(env, force = false) {
       st.after = 0;
     }
   }
-  if (parts.length) {
-    await env.BACKUPS.put(`bk:c:${st.id}:${st.chunk}`, JSON.stringify(parts), { expirationTtl: ttl });
+  if (parts2.length) {
+    await env.BACKUPS.put(`bk:c:${st.id}:${st.chunk}`, JSON.stringify(parts2), { expirationTtl: ttl });
     st.chunk++;
     st.bytes += size;
   }
@@ -14708,10 +14780,10 @@ async function contactSend(request, env) {
   return sent(await env.DB.prepare(same2).bind(...sameIs).first());
 }
 function thanksFor(m) {
-  const said = Array.from(m.message.replace(/\s+/g, " ").trim());
+  const said2 = Array.from(m.message.replace(/\s+/g, " ").trim());
   return {
     title: m.topic === "idea" ? "Thank you for your idea! It\u2019s now part of CheckBlitz." : "Thank you for telling us! The problem you wrote about is fixed.",
-    quote: "You wrote: \u201C" + (said.length > 90 ? said.slice(0, 90).join("").trim() + "\u2026" : said.join("")) + "\u201D"
+    quote: "You wrote: \u201C" + (said2.length > 90 ? said2.slice(0, 90).join("").trim() + "\u2026" : said2.join("")) + "\u201D"
   };
 }
 async function adminMessages(env) {

@@ -10,7 +10,7 @@ import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { cleanCoach } from './coach-avatar.js';
 import { BETA_PATH, beta } from './beta.js';
-import { coachGames, famousLike, saveCheck } from './ask-coach-server.js';
+import { coachGames, famousLike, gameGoing, openingGames, playerGames, saveCheck } from './ask-coach-server.js';
 import { reportReply, contactReply } from './report-replies.js';
 import { complaintCleanup, complaintEmail, complaintList } from './complaint-email.js';
 import { RUNGS } from './ladder-data.js';
@@ -4970,6 +4970,14 @@ async function handleApi(request, env, path, ctx) {
   // Ask your coach (/coach/ask): the player's games to count, what Stockfish found in them, and a famous game with the same beginning.
   if (path === '/api/ask-coach' && method === 'GET') return json(await coachGames(env, user));
   if (path === '/api/ask-coach/check' && method === 'POST') { const wrong = await saveCheck(env, user, await readJson(request)); return wrong ? err(wrong) : json({ ok: true }); }
+  if (path === '/api/ask-coach/search' && method === 'GET') { // ?line=e4 e5, ?player=Tal, or neither: may this player look something up now?
+    await ensureExtraTables(env);
+    const q = new URL(request.url).searchParams, game = await gameGoing(env, user);
+    if (game) return json({ playing: game });
+    if (!q.has('line') && !q.has('player')) return json({ ok: true });
+    const found = q.has('line') ? await openingGames(env, q.get('line')) : await playerGames(env, q.get('player').slice(0, 60));
+    return found ? json(found) : err('Bad question.');
+  }
   if (path === '/api/ask-coach/famous' && method === 'GET') return json({ game: await famousLike(env, new URL(request.url).searchParams.get('line') || '') });
   if (path === '/api/ladder' && method === 'GET') return json({ beaten: await ladderBeaten(env, user.id) });
   if (path === '/api/ladder/win' && method === 'POST') return ladderWin(request, env, user);

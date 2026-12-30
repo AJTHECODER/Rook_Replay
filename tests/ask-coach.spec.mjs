@@ -172,3 +172,128 @@ for (const [w, h] of [[1280, 800], [360, 640]]) test(`the page fits a ${w} x ${h
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   }
 });
+
+// ------------------------------------------------------------ looking something up
+test('a player’s games are found under every way their name is written', async () => {
+  const { playerGames } = await loadSrc('ask-coach-server.js'), g = (id, white, black, result, source = 'famous') => ({ id, source, white, black, result, year: 1990 });
+  const rows = [g(1, 'Kasparov', 'Karpov', '1-0'), g(2, 'Garry Kasparov', 'Anand', '1/2-1/2'), g(3, 'Short', 'Kasparov, Garry', '1-0'), g(4, 'Viswanathan Anand', 'Topalov', '1-0'), g(5, 'Pranav Anand', 'Navara, David', '0-1', 'broadcast'),
+    g(6, 'Bobby Fischer', 'Tal', '1-0'), g(7, 'Robert James Fischer', 'Byrne', '1-0')];
+  const env = { DB: { prepare: () => ({ all: async () => ({ results: rows }) }) } }, ask = name => playerGames(env, name);
+  expect(await ask('kasparov')).toMatchObject({ name: 'Garry Kasparov', n: 3, win: 1, draw: 1, loss: 1 });
+  expect(await ask('Garry Kasparov')).toMatchObject({ n: 3 });
+  expect((await ask('anand')).names, 'two players: choose').toEqual([{ name: 'Viswanathan Anand', n: 2 }, { name: 'Pranav Anand', n: 1 }]);
+  expect(await ask('Bobby Fischer')).toMatchObject({ n: 2, win: 2 });
+  expect(await ask('Nobody')).toEqual({ names: [] });
+  expect(await ask('?')).toBeNull();
+});
+
+const look = async page => { await pauseChecks(page); await newAccount(page, { admin: true }); await page.goto('/coach/ask'); };
+const tab = (page, name) => page.getByRole('button', { name, exact: true }).click();
+const type = async (page, text) => { await page.getByLabel('Type your question').fill(text); await page.getByRole('button', { name: 'Ask', exact: true }).click(); };
+const TB = { category: 'win', dtz: 1, dtm: 21, moves: [{ uci: 'e6d6', category: 'loss', dtm: -20 }, { uci: 'e6f6', category: 'loss', dtm: -20 }, { uci: 'e6d5', category: 'draw', dtm: 0 }] };
+
+test('looking up an opening, a player and an endgame', async ({ page }) => {
+  await page.route('**/api/tablebase?*', r => r.fulfill({ json: TB }));
+  await look(page);
+  const box = page.locator('#l-answer');
+  await tab(page, 'Openings');
+  await page.getByLabel('Type your question').fill('caro kann def'); // names come up while it is typed
+  await page.getByRole('button', { name: 'Caro-Kann Defense', exact: true }).click();
+  await expect(box.locator('h2')).toHaveText('Caro-Kann Defense');
+  await expect(box.locator('[data-next]').first()).toContainText('d4');
+  await box.locator('[data-next]').first().click();
+  await expect(box).toContainText('1. e4 c6 2. d4');
+  await box.getByRole('button', { name: 'One move back' }).click(); await expect(box.locator('.board')).toBeVisible();
+  await box.getByRole('button', { name: 'One move back' }).click();
+  await expect(box.locator('h2')).toHaveText('King’s Pawn Game'.replace('’', "'"));
+  await expect(box.getByRole('link', { name: /Smith against/ })).toHaveAttribute('href', '/board?dbgame=160'); // tests/seed.sql
+  await tab(page, 'Players'); await type(page, 'Show me games by Philidor');
+  await expect(box).toContainText('1 game in the database: 1 won, 0 drawn, 0 lost.');
+  await type(page, 'Nobody Atall');
+  await expect(box).toContainText('Nobody found');
+
+  await tab(page, 'Endgames');
+  await tapAsk(page, 'Who wins?');
+  await expect(box.locator('h2')).toHaveText('White wins');
+  await expect(box).toContainText('checkmate in 11 moves'); await expect(box).toContainText('The best move is Kd6. Also good: Kf6.');
+  await expect(box.getByRole('link')).toHaveAttribute('href', '/endgames/tablebase?fen=4k3/8/4K3/4P3/8/8/8/8_w_-_-_0_1');
+  await page.locator('#l-end').selectOption('x'); await expect(box).toBeHidden();
+  await tapAsk(page, 'Who wins?'); await expect(box).toContainText('Put the pieces on the board first.');
+  const put = async (piece, n) => { await page.getByRole('button', { name: piece, exact: true }).click(); await page.locator(`#l-set .sq[data-n="${n}"]`).click(); };
+  await put('White king', 4); await tapAsk(page, 'Who wins?'); await expect(box).toContainText('Each side needs one king.');
+  await put('White king', 45); await put('Black king', 63); await put('White queen', 54);
+  await tapAsk(page, 'Who wins?'); await expect(box).toContainText('That can’t happen.'); // White to move while Black is in check
+  await page.locator('#l-turn').selectOption('black'); await tapAsk(page, 'Who wins?');
+  await expect(box).toContainText('It is checkmate already.');
+});
+
+test('nothing is looked up during a game that counts', async ({ page, friend }) => {
+  await newAccount(friend); await look(page);
+  const { id } = await post(friend, '/api/online', { minutes: 5, increment: 0, variant: 'standard', color: 'white' });
+  await post(page, `/api/online/${id}/join`);
+  for (const name of ['Openings', 'Players', 'Endgames']) {
+    await tab(page, name); await page.locator('#l-picks button, #l-ask').first().click();
+    await expect(page.locator('#l-answer')).toContainText('Finish your game first');
+    await expect(page.locator('#l-answer').getByRole('link')).toHaveAttribute('href', '/play/' + id);
+  }
+  expect(await (await page.request.get('/api/ask-coach/search?line=e4')).json()).toEqual({ playing: '/play/' + id });
+  await post(friend, `/api/online/${id}/resign`);
+  await tab(page, 'Openings'); await tapAsk(page, 'French Defense'); await expect(page.locator('#l-answer h2')).toHaveText('French Defense');
+  // A rated game against a bot in this browser.
+  await page.evaluate(() => localStorage.setItem('chess960-vs-stockfish-v1', JSON.stringify({ gid: 'x', mode: 'engine', preset: 'e800', variant: 'standard', moves: ['e2e4'], odds: 'none' })));
+  await tapAsk(page, 'French Defense'); await expect(page.locator('#l-answer').getByRole('link')).toHaveAttribute('href', '/board');
+});
+
+test('looking things up fits a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await look(page);
+  for (const name of ['Openings', 'Players', 'Endgames']) {
+    await tab(page, name); await page.locator('#l-picks button, #l-ask').first().click(); await expect(page.locator('#l-answer h2')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), name).toBeLessThanOrEqual(0);
+  }
+});
+
+// ------------------------------------------------------------ typed questions
+const Q = await loadSrc('coach-questions.js'), OPENINGS = JSON.parse(readFileSync(new URL('../public/data/openings.json', import.meta.url), 'utf8')), WED = new Date(2026, 11, 30);
+test('typed questions about my games: what they mean, and which are refused', () => {
+  const mine = q => { const x = Q.aboutMine(q, WED); return x && [x.ask, x.when, x.from, x.to].filter(Boolean).join(' '); };
+  for (const [q, want] of [['How many games did I play this week?', 'many week'], ['how many games have I played', 'many'], ['How many games did I play against bots?', 'many'], ['How did I do last week?', 'results own 2026-12-20 2026-12-26'],
+    ['How many games did I win in December?', 'results own 2026-12-01 2026-12-31'], ['my results in March 2025', 'results own 2025-03-01 2025-03-31'], ['how many games did I lose yesterday', 'results own 2026-12-29 2026-12-29'], ['Did I win more with White or Black?', 'results'],
+    ['Can you show me my best openings?', 'best'], ['what are my worst openings this year', 'worst own 2026-01-01 2026-12-30'], ['Where do I leave the usual moves?', 'book'], ['do I blunder a lot', 'mistakes'], ['what do i keep doing wrong', 'mistakes'], ['Did I miss a won endgame?', 'endgames'], ['how do I get better at chess', 'practise']]) expect(mine(q), q).toBe(want);
+  for (const q of ['Can you tell me all the possibilities in chess?', 'how many games did I win with the Caro-Kann', 'how many puzzles did I solve', 'what is the best move', 'how many games did my friend play', 'what is my rating', 'hello', 'how do I play chess', 'how many games are there in chess', 'what mistakes did my opponents make', 'how many games did I not win', 'show me my last game', '', '?!']) expect(mine(q), q).toBeNull();
+});
+test('typed questions about openings, players and endgames', () => {
+  const opening = q => { const x = Q.aboutOpening(q, OPENINGS); return x && x.line.join(' '); }, ending = q => { const x = Q.aboutEndgame(q); return x && (x.board || Q.ENDINGS[x.ending][0]); }, player = q => { const x = Q.aboutPlayer(q); return x && x.player; };
+  for (const [q, want] of [['What is played in the Caro-Kann?', 'e4 c6'], ['What do people play after 1. e4 e5 2. Nf3?', 'e4 e5 Nf3'], ['sicilian defence', 'e4 c5'], ["Which master games have the King's Gambit?", 'e4 e5 f4'], ['1.d4 d5 2.c4', 'd4 d5 c4'], ['can you show me the London System', 'd4 d5 Bf4']]) expect(opening(q), q).toBe(want);
+  for (const q of ['what is the best opening', 'how do I beat the French', 'who invented the Sicilian', 'after e4 e4', 'e4 pizza', 'openings', 'defense', '']) expect(opening(q), q).toBeNull();
+  for (const [q, want] of [['Who wins with rook against bishop?', 'Rook against bishop'], ['king vs king and pawn', 'King and pawn against king'], ['two bishops vs king', 'Two bishops against king'], ['Who wins this position?', true]]) expect(ending(q), q).toBe(want);
+  for (const q of ['who wins the world championship', 'rook', 'pizza vs king', 'queen vs pawn', 'how do I win', '']) expect(ending(q), q).toBeNull();
+  for (const [q, want] of [['Show me games by Magnus Carlsen', 'magnus carlsen'], ['Bobby Fischer’s games', 'bobby fischer']]) expect(player(q), q).toBe(want);
+  for (const q of ['Who is the best player?', 'Carlsen vs Nakamura', 'who won the speed chess championship', 'Can you tell me all the possibilities in chess?', '']) expect(player(q), q).toBeNull();
+});
+test('the examples under a refusal are understood', () => {
+  const of = { mine: q => Q.aboutMine(q, WED), opening: q => Q.aboutOpening(q, OPENINGS), player: Q.aboutPlayer, endgame: Q.aboutEndgame };
+  for (const [id, list] of Object.entries(Q.EXAMPLES)) for (const q of list) expect(of[id](q), q).not.toBeNull();
+  for (const [name, fen] of Q.ENDINGS) expect(fen.split(' ')[0].replace(/[^a-z]/gi, '').length, name).toBeLessThanOrEqual(7);
+});
+test('a question is typed in a category, and one that can’t be answered is refused', async ({ page }) => {
+  await look(page);
+  for (let i = 0; i < 3; i++) await save(page, ITALIAN);
+  await page.reload();
+  const no = page.locator('#q-no');
+  await type(page, 'How many games did I win this month?');
+  await expect(page.locator('#answer h2')).toHaveText('3 won, 0 drawn, 0 lost');
+  await expect(page.getByRole('button', { name: 'This month' })).toHaveAttribute('aria-pressed', 'true');
+  await type(page, 'Can you tell me all the possibilities in chess? <b>');
+  await expect(no.locator('h2')).toHaveText('Invalid question, cannot answer');
+  await no.getByRole('button', { name: 'What are my best openings?' }).click();
+  await expect(no).toBeHidden(); await expect(page.locator('#answer h2')).toHaveText('Your best openings');
+  // The right question in the wrong category.
+  await type(page, 'What is played in the Caro-Kann?');
+  await expect(no).toContainText('That is a question for “Openings”.');
+  await no.getByRole('button', { name: 'Ask it there' }).click();
+  await expect(page.locator('#l-answer h2')).toHaveText('Caro-Kann Defense');
+  await tab(page, 'Endgames'); await type(page, 'Who wins with rook against bishop?');
+  await expect(page.locator('#l-answer')).toContainText('For the position on the board above.');
+  await expect(page.locator('#l-end')).toHaveValue('7');
+});
