@@ -8317,9 +8317,38 @@ var DOT = String.raw`\s*[([{]?\s*\bdot\b\s*[)\]}]?\s*`;
 var MAIL = "gmail|yahoo|hotmail|outlook|icloud|rediffmail|protonmail";
 var WORDY_EMAIL = new RegExp(String.raw`\w${DOT}(?:com|net|org|edu|co)\b|[([{]\s*at\s*[)\]}]\s*\w+[.\s]|@\s*(?:${MAIL})\b|\bat\s+(?:gmail|yahoo|hotmail|rediffmail)\b(?!!)|\b(?:gmail|hotmail|rediffmail)\b|डॉट\s*कॉम|जीमेल`);
 var APPS = /\b(?:whats ?app|instagram|snap ?chat|telegram|discord|facebook|tik ?tok|wechat)\b|\b(?:on|my|your|have) we chat\b|\binsta\b(?!\W*(?:win|won|mate|loss|lose|lost|move|resign|draw|kill|queen|premove))|\b(?:me|add|you|u|talk|chat) on snap\b|\bsnap ?id\b|\big\s*[:=@]|व्हाट्सऐप|व्हाट्सएप|वॉट्सऐप|इंस्टाग्राम/;
+var RUDE_SHORT = /^(?:f+k+(?:u|n|in|ing|er|ed)?|fck(?:u|n|in|ing|er|ed)|fcuk\w*|fvck\w*|fuxk|phuck\w*|fuq|sht|shyt|btch|bytch|biatch|cnut|azzhole|mofo|gtfo|bsdk)$/;
+var RUDE_WHOLE = /* @__PURE__ */ new Set(["fuck", "fucks", "fucked", "fucker", "fuckers", "fucking", "fuckyou", "fuckoff", "motherfucker", "shit", "shits", "shitty", "bullshit", "bitch", "bitches", "cunt", "cunts", "nigger", "niggers", "nigga", "niggas", "faggot", "asshole", "assholes", "dickhead", "pussy", "chutiya", "chutiye", "madarchod", "behenchod", "bhenchod", "bhosdike", "gandu"]);
+var LOOKALIKE = { \u0430: "a", \u0435: "e", \u043E: "o", \u0440: "p", \u0441: "c", \u0443: "y", \u0445: "x", \u0456: "i", \u043A: "k", \u0442: "t", \u043D: "h", \u0455: "s", \u03B1: "a", \u03B5: "e", \u03BF: "o", \u03B9: "i", \u03BA: "k", \u03C4: "t", \u03C5: "u" };
+var sameLetters = (t) => t.replace(/[a-z\u0370-\u03ff\u0400-\u04ff]+/g, (w) => /[a-z]/.test(w) ? w.replace(/[^a-z]/g, (c) => LOOKALIKE[c] || c) : w);
+var squeeze = (w) => [w, w.replace(/(.)\1+(?!$)|([^s])\2+$/g, "$1$2")];
+function disguised(plain2) {
+  const parts2 = plain2.split(/\s+/);
+  const pieces = [];
+  for (const p of parts2) {
+    if (/^[a-h][1-8][+#!?.,]*$|\d\.|\d\d/.test(p)) {
+      pieces.push(null);
+      continue;
+    }
+    const w = unleet(p.replace(/^[^a-z0-9@$!]+|[^a-z0-9@$]+$/g, "")).replace(/[^a-z]/g, "");
+    if (w) pieces.push(w);
+  }
+  for (let i = 0; i < pieces.length; i++) for (let j = i, w = ""; j < pieces.length && pieces[j] && w.length < 24; j++) {
+    w += pieces[j];
+    if (j > i && squeeze(w).some((x) => RUDE_WHOLE.has(x))) return true;
+  }
+  if ((plain2.match(/[a-z]+/g) || []).some((w) => RUDE_ANYWHERE.test(w))) return true;
+  return parts2.some((p) => {
+    const w = p.replace(/^[^a-z]+|[^a-z]+$/g, "");
+    if (RUDE_SHORT.test(w.replace(/[^a-z]/g, ""))) return true;
+    if (!/^[a-z]+(?:[*#%&•|]+[a-z]+)+$/.test(w)) return false;
+    const hidden = new RegExp("^" + w.replace(/[*#%&•|]+/g, (m) => `[a-z]{${m.length},${m.length + 1}}`) + "$");
+    return [...RUDE_WHOLE].some((x) => hidden.test(x));
+  });
+}
 var rudeWord = (w) => [w, w.replace(/(.)\1+/g, "$1"), w.replace(/(.)\1{2,}/g, "$1$1")].some((x) => RUDE_WORD.has(x) || RUDE_START.test(x));
 function roomTextProblem(text3) {
-  const plain2 = plainDigits(text3.normalize("NFKD").replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\ufe0f\u20e3]/g, "").toLowerCase()).replace(/(?<=\d{4})[,_/](?=\d{4})/g, " ");
+  const plain2 = sameLetters(plainDigits(text3.normalize("NFKD").replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\ufe0f\u20e3]/g, "").toLowerCase())).replace(/(?<=\d{4})[,_/](?=\d{4})/g, " ");
   if (RUDE_LETTERS.test(plain2) || /\bkill (?:yo)?ur ?self\b/.test(plain2)) return "Please use kind words here.";
   if (/https?:|www\.|\b[a-z0-9-]+\.(com|net|org|io|gg|tv|app|dev|xyz|link|ly|info|site|online|shop|co\.[a-z]{2})\b|\b(wa|t)\.me\b|\byoutu\.be\b|\b[a-z0-9-]+\.[a-z]{2,}\/\S/.test(plain2.replace(/\b(https?:\/\/)?(www\.)?checkblitz\.com\b/g, ""))) return "Links to other websites can\u2019t be sent here.";
   if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/.test(plain2) || WORDY_EMAIL.test(plain2) || DIGIT_WORDS.test(plain2) || (plain2.replace(A_DATE, " | ").replace(CHESS_NUMBERS, " | ").match(/(?:\d[\s().-]*){8,}/g) || []).some((n) => !twoRatings(n))) return "To keep everyone safe, please don\u2019t share phone numbers or email addresses.";
@@ -8332,9 +8361,9 @@ function roomTextProblem(text3) {
     const w = run.replace(/[^a-z]/g, "");
     for (let i = 0; i < w.length - 2; i++) words.push(w.slice(i));
   }
-  return words.some(rudeWord) ? "Please use kind words here." : null;
+  return words.some(rudeWord) || disguised(plain2) ? "Please use kind words here." : null;
 }
-var RUDE_ANYWHERE = /fuck|(?<!gam|rab|hob|or)bitch|nigger|nigga|faggot|whore(?!al|gret|mem)|madarchod|maderchod|behenchod|bhenchod|chutiya|chutiye|bhosdi/;
+var RUDE_ANYWHERE = /fuck|(?<!gam|rab|hob|or)bitch|(?<!s)nigger|(?<!un)nigga|faggot|whore(?!al|gret|mem)|madarchod|maderchod|behenchod|bhenchod|chutiya|chutiye|bhosdi/;
 var ALSO_NAMES = /* @__PURE__ */ new Set(["dick", "randi", "hoe"]);
 var nameWords = (n) => n.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[\s_-]+/).filter(Boolean);
 var STAFF_WORD = /^(admins?|administrators?|moderators?|sysadmin|webmaster)$/;

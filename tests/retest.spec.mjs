@@ -99,3 +99,13 @@ test('a corrected email address reaches us with the same message', async ({ page
   const { messages } = await get(page, '/api/admin/messages');
   expect(messages.filter(m => m.message === message).map(m => m.reply_to).sort()).toEqual(['me@example.com', null]);
 });
+
+test('rude words in disguise are stopped in room chat, and ordinary words next to each other are not', async () => {
+  const { roomTextProblem, nameProblem } = await loadSrc('text-check.js');
+  // The first two got through in a real room on 30 December 2026.
+  for (const t of ['B i||||T cH', 'Fk', 'fk u', 'bi tch', 'bit ch', 'b 1 t c h', 'sh|t', 'sh 1 t', 'fu ck you', 'f**k', 'f*ck', 's**t', 'b***h', 'f uuu ck', 'fcuk', 'fu\u0441k', 'you as shole', 'youbitch'])
+    expect(roomTextProblem(t), t).toBeTruthy();
+  for (const t of ['the pen is mine', 'a bit chess', 'a bit cheeky', 'who re-invented it', 'he pushed it', 'as holes go', 'habit-changing', 'a snigger', 'hi Harshit', 'f4 g5 fxg5', '1. f4 g5 2. fxg5 h6', 'Bb5 b1 c4 h5', 'Kf1 Kf2', 'JFK', 'c*d', 'Shital Hassan Cockburn', 'сука', 'just a little bit chilly'])
+    expect(roomTextProblem(t), t).toBe(null);
+  for (const n of ['JohnFK', 'FK_Fan', 'GambitChess', 'Harshit']) expect(nameProblem(n), n).toBe(null);
+});
