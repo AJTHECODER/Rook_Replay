@@ -102,8 +102,9 @@ test('a game played on the board after a yes is on the list', async ({ page, fri
   await post(page, '/api/spark', { on: true });
   await page.goto('/board?strength=e800');
   await expect(square(page, 'e1')).toBeVisible();
+  await expect(page.locator('#nv-member:not([hidden])')).toHaveCount(1);
   await page.evaluate(() => { const k = 'chess960-vs-stockfish-v1', o = 'rook-replay-settings';
-    const s = JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', variant: 'standard', moves: ['f2f3', 'e7e5', 'g2g4'], player: 'black', saved: false, savedId: null, saveKey: null });
+    const s = JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), begunBy: localStorage.getItem('cb-owner'), startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', variant: 'standard', moves: ['f2f3', 'e7e5', 'g2g4'], player: 'black', saved: false, savedId: null, saveKey: null });
     localStorage.setItem(o, JSON.stringify({ ...JSON.parse(localStorage.getItem(o) || '{}'), autoReview: false }));
     addEventListener('pagehide', () => { localStorage.setItem(k, s); sessionStorage.removeItem('cb-board-mine'); }); });
   await page.reload();
@@ -120,9 +121,9 @@ test('in every language, on a small phone', async ({ page }) => {
   await newAccount(page);
   await page.route('**/api/me', r => r.fulfill({ json: { user: { id: 1, username: 'asha', role: 'player', recovery: true, notice: { kind: 'spark' } } } }));
   await page.route('**/api/spark', r => r.fulfill({ json: { on: true, asks: true } }));
+  await page.addInitScript(() => localStorage.removeItem('cb-spark-asked')); // asked afresh on every page
   for (const lang of ['en', ...Object.keys(LANGUAGES)]) {
     await page.goto('/other?lang=' + lang);
-    await page.evaluate(() => localStorage.removeItem('cb-spark-asked'));
     await expect(bar(page)).toBeVisible();
     const words = ['Can we use your games', 'our own chess engine', 'Only your chess games will be used. We will not use any of your details.', 'Read more', 'No thanks'];
     for (const w of words) lang === 'en' ? await expect(bar(page)).toContainText(w) : await expect(bar(page)).not.toContainText(w);

@@ -140,7 +140,8 @@ function apply(j, again = false) { // again: everything is drawn anew, but what 
 async function reload() { try { const j = await api(`/api/rooms/${rid()}?ver=-1&redo=-1`), drawn = !!R; R = null; apply(j, drawn); } catch (e) { failed(e); } }
 function failed(e) {
   if (e.message === 'login') return;
-  if (e.status === 404) { gone = true; $('r-all').hidden = true; $('r-name').textContent = club ? 'Club' : 'Room'; $('r-sub').textContent = e.message; return; }
+  if (e.status === 404) { gone = true; closeDialog(); // it would hide the reason
+    $('r-all').hidden = true; $('r-name').textContent = club ? 'Club' : 'Room'; $('r-sub').textContent = e.message; return; }
   if (!R) { $('r-name').textContent = club ? 'Club' : 'Room'; $('r-sub').textContent = e.message; }
 }
 let lost = false; // the last action got no answer, so it may have arrived or not

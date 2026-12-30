@@ -76,6 +76,7 @@ function newGame() {
   closePromo(); replay(); save();
   if (spark && up) prepare(); else start();
   draw(); think();
+  if ($('board').getBoundingClientRect().top < 0) $('board').scrollIntoView({ block: 'center' }); // on a phone the button is far below the board
 }
 function play(uci) {
   const pieces = pos().board.occupied.size();

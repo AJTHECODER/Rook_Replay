@@ -12,6 +12,7 @@ import { moveSound, moveKind, tone } from './move-sounds.js';
 import { countUse } from './count-use.js';
 import { addDays, dayKey, hasBegun, puzzleOf } from './daily.js';
 import { carryOver } from './visitor.js';
+import { secondTap } from './second-tap.js';
 import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
@@ -326,7 +327,7 @@ function solved() {
   }
   if (!P.failed) report(true);
   if (P.kind === 'daily' && P.day) { dailySeen(P.shown ? ':helped' : ':solved'); if (!P.shown) dailySolved(P.day); }
-  setStatus('good', P.failed ? 'Solved — but it counted as a miss.' : 'Puzzle solved! 🎉');
+  setStatus('good', P.failed && (P.kind !== 'daily' || P.shown) ? 'Solved — but it counted as a miss.' : 'Puzzle solved! 🎉');
   render();
   const next = $('b-next'), at = next.getBoundingClientRect(); if (!next.hidden && at.bottom > innerHeight && innerWidth <= 600) next.scrollIntoView({ block: 'end', behavior: 'smooth' }); // on a phone it is below the board
 }
@@ -366,7 +367,7 @@ function hint() {
   countPuzzle();
   fail();
   hintSq = normalizeMove(P.pos, parseUci(P.moves[P.idx])).from;
-  setStatus('neutral', 'Hint: move the highlighted piece. (Using a hint counts as a miss.)');
+  setStatus('neutral', 'Hint: move the highlighted piece.' + (P.kind === 'daily' ? '' : ' (Using a hint counts as a miss.)'));
   render();
 }
 async function showSolution() {
@@ -447,13 +448,14 @@ async function mistakeReport(ok) {
   } catch (e) { if (P === pz) setStatus('neutral', e.message === 'login' ? 'You are logged out, so this one is not saved. It comes back when you have logged in again.' : 'This one could not be saved, so it will come back. Check your internet connection.'); }
 }
 async function mistakeDelete() {
-  if (!P || P.kind !== 'mistake') return;
-  const id = P.id;
+  if (!P || P.kind !== 'mistake' || P.removing) return;
+  const pz = P, id = P.id;
+  P.removing = true;
   try { await api(`/api/mistakes/${id}`, { method: 'DELETE' }); } catch (e) {}
   mkQueue = mkQueue.filter(x => x.id !== id);
-  if (mkCounts) { mkCounts.total = Math.max(0, mkCounts.total - 1); if (!P.reported) { mkCounts.due = Math.max(0, mkCounts.due - 1); mkCounts.today = Math.min(mkCounts.today, mkCounts.due); } }
+  if (mkCounts) { mkCounts.total = Math.max(0, mkCounts.total - 1); if (!pz.reported) { mkCounts.due = Math.max(0, mkCounts.due - 1); mkCounts.today = Math.min(mkCounts.today, mkCounts.due); } }
   renderMistakeCounts();
-  mistakeNext();
+  if (P === pz) mistakeNext();
 }
 
 async function nextPuzzle() {
@@ -748,6 +750,7 @@ async function dailySolved(day) {
 // Both players get the same puzzles, picked from the battle's shared seed (same files, same order), getting
 // harder as they go. Each player moves through the list at their own speed; the score goes to the server
 // after every puzzle and the other player's score comes back by polling.
+let leftBattle = null; // the battle that was on when another tab was pressed: it goes on, so its own tab brings it back
 let battle = null; // { id, view, idx, score, misses, out, seq: [], poll, tick }
 function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 async function battlePuzzle(i) {
@@ -878,10 +881,10 @@ function battleMiss() {
 }
 async function battleOpen(id) {
   if (battle) { clearTimeout(battle.poll); clearInterval(battle.tick); }
-  battle = { id, view: null, idx: 0, score: 0, misses: 0, out: false, seq: [], rng: null, started: false, ended: false };
+  const B = battle = { id, view: null, idx: 0, score: 0, misses: 0, out: false, seq: [], rng: null, started: false, ended: false };
   P = null; render();
-  try { battleSet(await battleApi('/api/battles/' + id)); }
-  catch (e) { setStatus('bad', e.message === 'login' ? 'Log in to battle a friend.' : e.message); return; }
+  try { const v = await battleApi('/api/battles/' + id); if (battle !== B) return; battleSet(v); }
+  catch (e) { if (battle !== B) return; setStatus('bad', e.message === 'login' ? 'Log in to battle a friend.' : e.message); return; }
   const v = battle.view;
   if (v.status === 'playing') try { const [s, m] = JSON.parse(sessionStorage.getItem(battleKey(id)) || '[0,0]'); battle.score = Math.max(battle.score, s); battle.misses = Math.max(battle.misses, m); } catch (e) {}
   // Coming back after a refresh: go on with the next puzzle, not from the first one again.
@@ -1152,8 +1155,8 @@ function setMode(m) {
     if (rush && !rush.over) return; // its own tab again: the run goes on
     P = null; setStatus('neutral', (rush && rush.left ? `You left your last Sprint with ${rush.score} solved. ` : '') + 'Press Start when you are ready.'); render(); return;
   }
-  if (m !== 'battle') { $('battle-top').hidden = true; if (battle) { clearTimeout(battle.poll); clearInterval(battle.tick); battle = null; } }
-  if (m === 'battle') { if (!battle) { P = null; setStatus('neutral', guest ? 'Sign up free to battle a friend.' : 'Make a battle link and send it to a friend.'); render(); } return; }
+  if (m !== 'battle') { $('battle-top').hidden = true; if (battle) { clearTimeout(battle.poll); clearInterval(battle.tick); leftBattle = battle.id; battle = null; } }
+  if (m === 'battle') { if (!battle && leftBattle) battleOpen(leftBattle); else if (!battle) { P = null; setStatus('neutral', guest ? 'Sign up free to battle a friend.' : 'Make a battle link and send it to a friend.'); render(); } return; }
   if (m === 'survival') { survivalOpen(); return; }
   nextPuzzle();
 }
@@ -1195,7 +1198,7 @@ async function boot() {
   $('bt-create').onclick = battleCreate;
   $('daily-share').onclick = shareDaily;
   $('lb-week').onclick = () => lbTab(true); $('lb-all').onclick = () => lbTab(false);
-  $('mk-delete').onclick = mistakeDelete;
+  $('mk-delete').onclick = e => { if (!secondTap(e)) mistakeDelete(); }; // the next card has the same button in the same place
   loadMistakes();
   $('b-hint').onclick = hint;
   $('b-solution').onclick = showSolution;

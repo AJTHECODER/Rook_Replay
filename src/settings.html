@@ -218,7 +218,7 @@ async function spark(on) {
     if (r.status === 401) { location.href = '/login?next=/settings'; return; }
     if (!r.ok) throw 0;
     const j = await r.json();
-    if (on === undefined) $('spark').hidden = !j.asks && !j.on;
+    if (on === undefined) { $('spark').hidden = !j.asks && !j.on; if (location.hash === '#spark') $('spark').scrollIntoView(); } // it was hidden when the page opened
     $('s-now').innerHTML = j.on ? '<b>On.</b> Your new games against the bots help Spark. If you stop, we delete the copies on CheckBlitz. What Spark has already learned stays.' : '<b>Off.</b> None of your games are used.';
     $('s-go').textContent = j.on ? 'Stop using my games' : 'Yes, use my games';
     $('s-go').onclick = () => spark(!j.on);

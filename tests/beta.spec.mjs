@@ -41,7 +41,7 @@ test('it takes the secret address and then the passcode, and a new one of either
   expect(address).toMatch(/^[a-z2-9]{4}(-[a-z2-9]{4}){2}$/);
   // Plain /beta, a wrong address, made-up cookies, and even the right passcode without the address: page not found, as anywhere else.
   for (const path of ['/beta', '/beta/spark.js', '/beta/' + address.slice(0, -1), '/beta/' + address + 'a', '/beta/aaaa-aaaa-aaaa']) expect((await friend.request.get(path)).status(), path).toBe(404);
-  expect((await enter(friend, PASS)).status()).toBe(404);
+  expect((await enter(friend, PASS)).status(), 'as any address of the API without an account').toBe(401);
   for (const name of ['cb_beta', 'cb_beta_door']) for (const v of ['1', '9999999999999.' + '0'.repeat(64)]) expect((await friend.request.get('/beta', { headers: { cookie: `${name}=${v}` } })).status()).toBe(404);
 
   await friend.goto('/beta/' + address.toUpperCase()); // typed on a phone
@@ -105,7 +105,12 @@ test('a game against Spark, a problem report with the game, and what the admin s
   await newAccount(page, { admin: true });
   await page.goto('/beta/spark');
   await expect(page.locator('#say')).toHaveText('Press New game to start.');
+  // On a phone the button is far below the board: pressing it goes back up.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 664 });
   await page.click('#new');
+  await expect(page.locator('#board')).toBeInViewport({ ratio: .95 });
+  await page.setViewportSize(size);
   await tap(page, 'e2', 'e4');
   await expect(page.locator('#moves')).toHaveText('1. e4 Nf6');
   expect(await pieceOn(page, 'f6')).toContain('bN');
@@ -159,11 +164,11 @@ test('Spark’s file: removed, put back, and only the file that was noted may co
 
   const send = body => friend.request.post('/api/beta/expected', { data: Buffer.from(body), headers: { 'content-type': 'application/octet-stream' } });
   const noted = `// noted file for the tests, ${info.project.name} ${info.retry} ${' '.repeat(100)}`;
-  for (const other of [ENGINE, noted + ' ', '// a late file ' + ' '.repeat(100), 'x']) expect((await send(other)).status()).toBe(404);
+  for (const other of [ENGINE, noted + ' ', '// a late file ' + ' '.repeat(100), 'x']) expect((await send(other)).status()).toBe(401);
   expect(await served()).toBe(ENGINE);
   expect((await send(noted)).ok()).toBe(true);
   expect(await served()).toBe(noted);
-  expect((await send(noted)).status(), 'a note works once').toBe(404);
+  expect((await send(noted)).status(), 'a note works once').toBe(401);
 });
 
 test('an update is for testers first, then for everyone', async ({ page, friend }) => {
@@ -171,7 +176,7 @@ test('an update is for testers first, then for everyone', async ({ page, friend 
   const { address, updates } = await act(page, { action: 'passcode', passcode: PASS });
   expect(updates).toContainEqual({ id: 'past-self', name: 'Play your past self', start: '/legends/you', stage: 'testers' });
   // Nobody else can open it or see that it is there.
-  expect((await friend.request.get('/api/past-self')).status()).toBe(404);
+  expect((await friend.request.get('/api/past-self')).status()).toBe(401);
   for (const path of ['/legends', '/legends.html', '/legends/']) expect(await (await friend.request.get(path)).text(), path).not.toContain('past self');
   await friend.goto('/legends'); await expect(friend.locator('.who').first()).toBeVisible(); await expect(friend.locator('.you')).toHaveCount(0);
 

@@ -132,12 +132,14 @@ export function beta(t) {
   }
   // Is this one of an update's addresses, or a public page that leads to one? Then what the site would answer goes through here.
   const touches = path => UPDATES.some(u => u.paths.test(path) || u.on.includes(path.replace(/\.html$|\/$/, '')));
+  // What any other address of the API answers that doesn't exist.
+  const unknown = user => (user ? err('Not found.', 404) : err('Not logged in.', 401));
   async function gate(request, env, path, answer) {
     const list = await stages(env).catch(() => UPDATES.map(u => ({ ...u, stage: 'testers' }))), u = list.find(x => x.paths.test(path));
     if (!u) return cards(await answer(), list);
     if (u.stage === 'everyone') return answer();
     const { user, allowed } = await access(request, env);
-    if (!allowed || (u.stage === 'off' && !(user && user.role === 'admin'))) return path.startsWith('/api/') ? err('Not found.', 404) : nothingHere(request);
+    if (!allowed || (u.stage === 'off' && !(user && user.role === 'admin'))) return path.startsWith('/api/') ? unknown(user) : nothingHere(request);
     return bar(await answer(), u);
   }
   const isPage = res => res.status === 200 && /^text\/html/.test(res.headers.get('content-type') || '');
@@ -164,7 +166,7 @@ export function beta(t) {
     const post = request.method === 'POST';
     if (path === '/api/beta/expected' && post) return expected(request, env);
     const a = await access(request, env);
-    if (!a.door) return err('Not found.', 404);
+    if (!a.door) return unknown(a.user);
     if (path === '/api/beta/enter' && post) return a.user && a.user.role === 'admin' ? json({ ok: true }) : enter(request, env, a.s);
     if (!a.allowed) return err('Please type the passcode again.', 403);
     if (path === '/api/beta' && !post) return home(env, a.user);
@@ -260,7 +262,7 @@ export function beta(t) {
   // come, and until when. Any other file is turned away, so there is no key that could get out, and a note works once.
   async function expected(request, env) {
     await ensure(env);
-    const no = () => err('Not found.', 404), size = +request.headers.get('content-length');
+    const no = () => unknown(null), size = +request.headers.get('content-length');
     if (!env.BACKUPS || !(size >= 100 && size <= SPARK_MOST) || !await env.DB.prepare('SELECT 1 FROM beta_expected WHERE until > ?').bind(now()).first()) return no();
     const file = await request.arrayBuffer(), hash = await hashOf(file);
     const r = await env.DB.prepare('DELETE FROM beta_expected WHERE hash = ? AND until > ?').bind(hash, now()).run();

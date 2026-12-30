@@ -33,7 +33,7 @@ document.getElementById('f').onsubmit = async function (e) {
   go.disabled = true; msg.textContent = '';
   try {
     var r = await fetch('/api/beta/enter', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode: pass.value }) });
-    if (r.ok || r.status === 404) { location.replace('/beta'); return; } // 404: closed meanwhile, or the secret address has to be opened again
+    if (r.ok || r.status === 404 || r.status === 401) { location.replace('/beta'); return; } // 404, or 401 without an account: closed meanwhile, or the secret address has to be opened again
     msg.textContent = (await r.json()).error;
   } catch (x) { msg.textContent = 'That didn’t work. Check your internet and try again.'; }
   go.disabled = false; pass.select();
