@@ -199,20 +199,36 @@ test('an update is for testers first, then for everyone', async ({ page, friend 
   await page.goto('/admin');
   await expect(page.locator('#bt-list .msg').first()).toContainText('Asha · about Play your past self');
   page.on('dialog', d => d.accept());
-  await page.locator('[data-stage=everyone]').click(); await expect(page.locator('#bt-updates')).toContainText('Everyone');
+  const row = page.locator('#bt-updates .msg', { hasText: 'Play your past self' }); // one row for each update
+  await row.locator('[data-stage=everyone]').click(); await expect(row).toContainText('Everyone');
   await friend.context().clearCookies();
   expect((await friend.request.get('/legends/you')).status()).toBe(200);
   expect(await (await friend.request.get('/legends/you')).text()).not.toContain('/beta');
   await friend.goto('/legends'); await friend.getByRole('link', { name: /Play your past self/ }).click();
   await expect(friend.locator('#few-go')).toHaveAttribute('href', '/login?signup=1&next=/legends/you');
-  await page.goto('/beta'); await expect(page.locator('#list li')).toHaveCount(1); // no longer among the new things
+  await page.goto('/beta'); await expect(page.locator('#list li').first()).toBeVisible(); await expect(page.locator('#list li', { hasText: 'Play your past self' })).toHaveCount(0); // no longer among the new things
 
-  await page.goto('/admin'); await page.locator('[data-stage=off]').click(); await expect(page.locator('#bt-updates')).toContainText('Off');
-  await friend.goto('/beta/' + address); await friend.fill('#pass', PASS); await friend.click('#go'); await expect(friend.locator('#list li')).toHaveCount(1);
+  await page.goto('/admin'); await row.locator('[data-stage=off]').click(); await expect(row.locator('.tag')).toHaveText('Off');
+  await friend.goto('/beta/' + address); await friend.fill('#pass', PASS); await friend.click('#go'); await expect(friend.locator('#list li').first()).toBeVisible(); await expect(card).toHaveCount(0);
   expect((await friend.request.get('/legends/you')).status(), 'off for testers too').toBe(404);
   expect((await page.request.get('/legends/you')).status()).toBe(200);
   expect((await page.request.post('/api/admin/beta', { data: { action: 'stage', update: 'past-self', stage: 'nonsense' } })).status()).toBe(400);
   await act(page, { action: 'stage', update: 'past-self', stage: 'testers' });
+});
+
+test('Ask your coach is for testers first', async ({ page, friend }) => {
+  await newAccount(friend); // a player who is no tester
+  for (const path of ['/coach/ask', '/api/ask-coach', '/api/ask-coach/famous?line=e4']) expect((await friend.request.get(path)).status(), path).toBe(404);
+  expect((await friend.request.post('/api/ask-coach/check', { data: { id: 1, m: [], tb: null } })).status()).toBe(404);
+  expect(await (await friend.request.get('/coach')).text()).not.toContain('/coach/ask');
+  await newAccount(page, { admin: true });
+  const { address } = await act(page, { action: 'passcode', passcode: PASS });
+  // A tester without an account is told that it needs one.
+  await friend.context().clearCookies();
+  await friend.goto('/beta/' + address); await friend.fill('#pass', PASS); await friend.click('#go');
+  await friend.locator('#list li', { hasText: 'Ask your coach' }).getByRole('link', { name: 'Try it' }).click();
+  await expect(friend.locator('#note')).toContainText('you need an account first');
+  await expect(friend.getByRole('link', { name: 'Log in', exact: true }).last()).toHaveAttribute('href', /next=\/coach\/ask/);
 });
 
 test('nothing public names the page', async ({ page }) => {

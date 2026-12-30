@@ -13,6 +13,9 @@ import { loadOpenings, openingFor, openingsList, namedBookPositions, positionKey
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER, GOOD_CLASSES, BAD_CLASSES } from './review.js';
 import { isPro, useQuota, limitPopup } from './plan.js';
 import { clearAnswer } from './mistake-cards.js';
+import { askTable, endgameMiss, mistakesIn } from './coach-check.js';
+import { toCheck } from './ask-coach-core.js';
+import { coachData, coachOn, keepCheck } from './coach-on.js';
 import { showExplain } from './explain.js';
 import { describeTactic } from './tactics.js';
 import { hangingMap, hanging, pieceValue, see } from './sacrifice.js';
@@ -2195,13 +2198,15 @@ async function runBackgroundReview() {
     const [rl, gl] = await Promise.all([fetch('/api/reviewed', { credentials: 'same-origin' }).then(r => r.json()), fetch('/api/games', { credentials: 'same-origin' }).then(r => r.json())]);
     const reviewed = new Set(rl.full || rl.ids || []); // games whose move totals are already counted
     const todo = (gl.games || []).filter(g => !reviewed.has(g.id) && !bgDone.has(g.id) && VARIANTS[g.variant] && g.variant !== 'bughouse' && g.ply_count >= 2);
-    if (!todo.length) return; // everything is counted
-    const pick = todo[0];
+    // Then the games the coach still has to look at (/coach/ask), for a player who asks the coach.
+    const coach = !todo.length && coachOn() ? await coachData().then(j => (j ? toCheck(j.games).filter(g => !g.check && !bgDone.has(g.id)) : [])).catch(() => []) : [];
+    if (!todo.length && !coach.length) return; // everything is counted
+    const pick = todo[0] || coach[0];
     bgDone.add(pick.id);
     const full = await fetch(`/api/games/${pick.id}`, { credentials: 'same-origin' }).then(r => r.json());
     const g = full.game;
     if (!g || !bgIdle()) { bgDone.delete(pick.id); scheduleBackgroundReview(30000); return; }
-    bgJob = { id: g.id, gen: null, date: g.created_at, left: todo.length - 1 };
+    bgJob = { id: g.id, gen: null, date: g.created_at, left: todo.length - 1, coach: !todo.length };
     const ending = g.termination ? { winner: g.result === 'draw' ? null : (g.result === 'win' ? g.player_color : opposite(g.player_color)), termination: g.termination } : null;
     await startReview({ variant: g.variant, startFen: g.start_fen, moves: g.moves, player: g.player_color, preset: g.preset, tc: g.time_control || 'none',
       opening: g.opening, outcome: ending, you: g.username, gameId: g.id, mine: true, notes: [], share: null, extra: parseExtra(g.extra) }, { headless: true });
@@ -2222,6 +2227,8 @@ function countReview(R) {
 }
 function finishBackgroundReview(R) {
   const job = bgJob;
+  checkForCoach(R);
+  if (job && job.coach) { bgJob = null; return; } // its moves are counted already
   countReview(R).then(({ brilliant, j }) => {
       if (brilliant && j && j.totals && j.counted !== false && !review) {
         const when = job && job.date ? new Date(Number(job.date)).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'an older game';
@@ -2229,6 +2236,12 @@ function finishBackgroundReview(R) {
       }
     }).catch(() => {});
   bgJob = null;
+}
+// What a review of the player's own finished game tells their coach (/coach/ask).
+async function checkForCoach(R) {
+  const x = R.extra || {};
+  if (!coachOn() || !me || !R.gameId || !reviewIsMine(R) || R.variant !== 'standard' || R.startFen !== STANDARD_FEN || R.history.length < 10 || x.bf || x.fix) return;
+  try { const game = { ...R, from: x.resumedAt | 0 }, m = mistakesIn(game); await keepCheck(R.gameId, { m, tb: await endgameMiss(game, askTable) }); } catch (e) { /* the coach's own page checks it later */ }
 }
 // After a review: count my moves by label and show a short summary.
 function reviewSummary(rv, side = rv.player) {
@@ -3218,6 +3231,7 @@ async function startReview(g, opts = {}) {
   if (winAfterReview) { winAfterReview = false; if (wonReview(R)) shareReviewedWin(R); }
   if (gifAfterReview) { gifAfterReview = false; setTimeout(() => gifHandoff(R), 300); }
   saveMistakes(R);
+  checkForCoach(R);
   // (A close call can come out differently the second time. Looking at a move must not take it off the list.)
   if (R.gameId && R.mine && !lostShown) {
     // Count my brilliant and great moves in this game toward my lifetime totals.

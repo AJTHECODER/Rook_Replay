@@ -30,6 +30,7 @@ const FEATURES = [
   { name: 'Play the bots', pages: ['/board'], ...games(`(extra IS NULL OR NOT (${ONLINE})) AND variant != 'bughouse' AND NOT COALESCE(${COACH}, 0)`), guests: 'guest-game' },
   { name: 'Chess variants', pages: [], ...games("variant NOT IN ('standard', 'bughouse')") },
   { name: 'Your coach', pages: ['/coach'], ...games(`${BOT} AND ${COACH}`) },
+  { name: 'Ask your coach', pages: ['/coach/ask'], table: 'coach_checks', t: 't', done: 'game checked', plural: 'games checked' },
   { name: 'Bot ladder', pages: ['/ladder'] },
   { name: 'Story mode', pages: ['/story'], table: 'story', t: 'updated_at', done: 'player winning islands', plural: 'players winning islands' },
   { name: 'Daily quests', pages: ['/quests'], table: 'quest_days', t: 't', where: 'sticker IS NOT NULL', done: 'chest opened', plural: 'chests opened' },

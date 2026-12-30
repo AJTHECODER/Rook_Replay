@@ -10,6 +10,7 @@ import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { cleanCoach } from './coach-avatar.js';
 import { BETA_PATH, beta } from './beta.js';
+import { coachGames, famousLike, saveCheck } from './ask-coach-server.js';
 import { reportReply, contactReply } from './report-replies.js';
 import { complaintCleanup, complaintEmail, complaintList } from './complaint-email.js';
 import { RUNGS } from './ladder-data.js';
@@ -983,6 +984,8 @@ async function saveGame(request, env, user) {
   let x = {}; try { x = JSON.parse(extra || '{}') || {}; } catch (e) {}
   const added = b.visitor === true || x.fix === true || !!PAST[x.past];
   if (added) extra = JSON.stringify({ ...(b.visitor === true ? { visitor: true } : {}), ...x, unproven: true });
+  // A game that arrives late, after a time without internet, counts from today (see late_results). For the coach it keeps the day it was played.
+  if (typeof b.late === 'number' && b.late > 600000 && b.late < SAVE_AGAIN) try { extra = JSON.stringify({ ...JSON.parse(extra || '{}'), ended: now() - Math.round(b.late) }); } catch (e) { /* unreadable: saved as it is */ }
   if (!real && b.preset) try { extra = JSON.stringify({ ...JSON.parse(extra || '{}'), unproven: true }); } catch (e) { /* the same */ }
   // Only normal chess and Chess960 count for the main rating, and only the other games for their own. LIKE (RATED_SQL) doesn't see
   // capitals, so neither does this.
@@ -4964,6 +4967,10 @@ async function handleApi(request, env, path, ctx) {
   if (path === '/api/coach' && method === 'GET') return getCoach(env, user);
   if (path === '/api/find-elo' && method === 'GET') return findElo(env, user);
   if (path === '/api/past-self' && method === 'GET') return pastSelf(env, user);
+  // Ask your coach (/coach/ask): the player's games to count, what Stockfish found in them, and a famous game with the same beginning.
+  if (path === '/api/ask-coach' && method === 'GET') return json(await coachGames(env, user));
+  if (path === '/api/ask-coach/check' && method === 'POST') { const wrong = await saveCheck(env, user, await readJson(request)); return wrong ? err(wrong) : json({ ok: true }); }
+  if (path === '/api/ask-coach/famous' && method === 'GET') return json({ game: await famousLike(env, new URL(request.url).searchParams.get('line') || '') });
   if (path === '/api/ladder' && method === 'GET') return json({ beaten: await ladderBeaten(env, user.id) });
   if (path === '/api/ladder/win' && method === 'POST') return ladderWin(request, env, user);
   if (path === '/api/visitor' && method === 'POST') return visitorAdopt(request, env, user);
@@ -5163,7 +5170,7 @@ const BETA = () => beta({ now, json, err, readJson, currentUser, getCookie, hash
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
 const BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|legend|lichess|past|practice|review|school|story|strength)=/; // what src/app.js reads from the address
 const GUEST_COOKIE = 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure';
-const GUEST_PAGES = new Set(['/', '/board', '/learning', '/playing', '/other', '/whats-new', '/coach', '/ladder', '/find-my-elo', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/puzzle-maker', '/lessons', '/school', '/opening-study', '/traps', '/mates', '/two-minute-lesson', '/won-game', '/games/guess', '/story', '/quests', '/passport', '/legends', '/legends/you', '/endgames', '/endgames/ladder', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/two-players', '/offline', '/analysis']);
+const GUEST_PAGES = new Set(['/', '/board', '/learning', '/playing', '/other', '/whats-new', '/coach', '/coach/ask', '/ladder', '/find-my-elo', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/puzzle-maker', '/lessons', '/school', '/opening-study', '/traps', '/mates', '/two-minute-lesson', '/won-game', '/games/guess', '/story', '/quests', '/passport', '/legends', '/legends/you', '/endgames', '/endgames/ladder', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/two-players', '/offline', '/analysis']);
 // ------------------------------------------------------------ visitor stats
 // One row per page view (pages only, not files or API calls), kept for 120 days, shown on the admin page.
 // No cookies and no IP addresses are stored: a visitor is a hash of address + browser + day, so the same
@@ -5921,7 +5928,7 @@ async function handle(request, env, ctx, gated) {
     }
     // Open to visitors too: they are asked to log in when they join.
     if (clean === '/holiday' && env.DB) return await currentUser(request, env) ? page(env, request, '/holiday') : publicPage(await page(env, request, '/holiday'), url.origin);
-    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/other' || clean === '/whats-new' || clean === '/login' || clean === '/reset-password' || clean === '/admin' || clean === '/admin/puzzle' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/two-players' || clean === '/offline' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/rivals' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/ladder' || clean === '/opening-study' || clean === '/traps' || clean === '/mates' || clean === '/two-minute-lesson' || clean === '/won-game' || clean === '/puzzle-maker' || clean === '/story' || clean === '/quests' || clean === '/passport' || clean === '/legends' || clean === '/legends/you' || clean === '/games/guess' || clean === '/find-my-elo' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/clubs' || clean === '/endgames/ladder' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
+    const isPage = clean === '/guest' || clean === '/' || clean === '/board' || clean === '/learning' || clean === '/playing' || clean === '/other' || clean === '/whats-new' || clean === '/login' || clean === '/reset-password' || clean === '/admin' || clean === '/admin/puzzle' || clean === '/stats' || clean === '/database' || clean === '/bughouse' || clean === '/puzzles' || clean === '/endgames' || clean === '/lessons' || clean === '/clock' || clean === '/two-players' || clean === '/offline' || clean === '/profile' || clean === '/settings' || clean === '/friends' || clean === '/rivals' || clean === '/coords' || clean === '/vision' || clean === '/coach' || clean === '/coach/ask' || clean === '/ladder' || clean === '/opening-study' || clean === '/traps' || clean === '/mates' || clean === '/two-minute-lesson' || clean === '/won-game' || clean === '/puzzle-maker' || clean === '/story' || clean === '/quests' || clean === '/passport' || clean === '/legends' || clean === '/legends/you' || clean === '/games/guess' || clean === '/find-my-elo' || clean === '/opening-quiz' || clean === '/achievements' || clean === '/analysis' || clean === '/repertoire' || clean === '/play' || clean === '/tournaments' || clean === '/rooms' || clean === '/clubs' || clean === '/endgames/ladder' || clean === '/endgames/tablebase' || clean === '/tablebase' || clean === '/blindfold' || clean === '/tour' || clean === '/privacy' || clean === '/credits' || clean === '/terms' || clean === '/refunds' || clean === '/contact' || clean === '/game-of-the-week' || clean === '/report' || clean === '/training' || clean === '/school' || clean === '/pro' || clean === '/gif' || clean === '/challenge' || clean === '/level' || clean === '/leaderboard' || clean === '/leagues' || clean === '/embed' || /^\/(invite|games)(\/|$)/.test(clean);
     if (!isPage) {
       // Only the three pages exist; block direct access to anything else except the favicon.
       if (clean === '/favicon.ico') return Response.redirect(new URL('/icons/favicon-32.png', request.url).toString(), 302);
@@ -5980,6 +5987,7 @@ async function handle(request, env, ctx, gated) {
     if (clean === '/coords') return page(env, request, '/coords');
     if (clean === '/vision') return page(env, request, '/vision');
     if (clean === '/coach') return page(env, request, '/coach');
+    if (clean === '/coach/ask') return page(env, request, '/ask-coach');
     if (clean === '/ladder') return page(env, request, '/ladder');
     if (clean === '/story') return page(env, request, '/story');
     if (clean === '/quests') return page(env, request, '/quests');
