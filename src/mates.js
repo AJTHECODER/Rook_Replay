@@ -4,7 +4,7 @@
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci } from 'chessops/util';
 import { Board, sameMove } from './school-board.js';
-import { esc, setup } from './school-drill.js';
+import { esc, secondTap, setup } from './school-drill.js';
 import { lockIcon, pax } from './school-art.js';
 import { lastPlan } from './plan.js';
 import { legal, mates } from './mate-search.js';
@@ -189,7 +189,7 @@ main.onclick = e => {
   if (d.pick) { picked = mateById(d.pick); if (location.hash) history.replaceState(null, '', '/mates'); list(); if (window.innerWidth <= 760) window.scrollTo(0, 0); }
   else if (d.go) location.hash === '#' + d.go ? route() : location.hash = d.go;
   else if ('back' in d) back();
-  else if (d.a && ACT[d.a]) ACT[d.a]();
+  else if (d.a && ACT[d.a]) { const again = secondTap(e); if (!(again && (d.a === 'hint' || d.a === 'show'))) ACT[d.a](); } // a double tap on "Next" must not cost the player a hint
 };
 window.addEventListener('hashchange', route); window.addEventListener('popstate', () => { if (!location.hash) route(); });
 let begun = false;

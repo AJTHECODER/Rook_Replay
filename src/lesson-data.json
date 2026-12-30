@@ -1000,7 +1000,7 @@
      "b3f7"
     ],
     "prompt": "White to move. Attack the weak square.",
-    "hint": "f7 (or f2) is only defended by the king. Hit it!",
+    "hint": "Here the queen guards f7 too. Take on f7 anyway: where does she stand after she takes back?",
     "after": "f7/f2 fell. The whole line: Bxf7+! Qxf7 Rd8+ Kxd8 Qxf7."
    }
   ],
@@ -1506,11 +1506,11 @@
     "after": "Corner mate! 19.Nf7#."
    },
    {
-    "fen": "r1br2k1/ppp1npp1/7p/4N2P/3nN3/P7/1PP1PPP1/1RB1KB1R b K - 2 12",
+    "fen": "r1b2B1k/pp1p1ppp/2p5/5Pq1/4P1n1/PB6/2P2P1P/R2QR2K b - - 0 20",
     "goal": "mate",
     "prompt": "Black to move. Find the corner mate.",
     "hint": "The king is stuck in the corner. Which knight check finishes it?",
-    "after": "Corner mate! 12...Nxc2#."
+    "after": "Corner mate! 20...Nxf2#."
    }
   ]
  },

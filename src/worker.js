@@ -941,6 +941,7 @@ const STANDARD_START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w ';
 const normalStart = b => (b.variant === 'standard' ? /^rnbqkbnr\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/RNBQKBNR w / : b.variant === 'chess960' ? /^[nbrqk]{8}\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/[NBRQK]{8} w / : /./).test(b.start_fen);
 // For SQL: leaves out the games a player picked to add, from before logging in or from "Fix my game" (see saveGame).
 const COUNTED = `COALESCE(extra, '') NOT LIKE '%"visitor":true%' AND COALESCE(extra, '') NOT LIKE '%"fix":true%'`;
+const NOT_PAST = `COALESCE(extra, '') NOT LIKE '%"past":"%'`; // a game against your past self: in the lists and totals, but not for the streak, the goals or a board
 const NOT_REAL = '"unproven":true'; // in `extra` of a game that failed
 const GAMES_A_DAY = 500; // far more than anyone can play: it stops a script from filling the database
 const SAVE_AGAIN = 60 * 86400000; // how long a saved game's key is looked for: a page can keep a game for weeks while it is offline
@@ -976,10 +977,11 @@ async function saveGame(request, env, user) {
     mark = `"key":"${b.key}"`;
   } catch (e) { /* unreadable: saved as it is */ }
   const real = realResult(b);
-  // Played before logging in (unsaved.js), or a lost game that was won in "Fix my game". The player picks which of those to add, so
+  // Played before logging in (unsaved.js), a lost game that was won in "Fix my game" (the player picks which of those to add), or a game
+  // against their own past self, so
   // they are in the list of games and in its totals, but don't count for a rating, a board, a league, a quest or the streak.
   let x = {}; try { x = JSON.parse(extra || '{}') || {}; } catch (e) {}
-  const added = b.visitor === true || x.fix === true;
+  const added = b.visitor === true || x.fix === true || !!PAST[x.past];
   if (added) extra = JSON.stringify({ ...(b.visitor === true ? { visitor: true } : {}), ...x, unproven: true });
   if (!real && b.preset) try { extra = JSON.stringify({ ...JSON.parse(extra || '{}'), unproven: true }); } catch (e) { /* the same */ }
   // Only normal chess and Chess960 count for the main rating, and only the other games for their own. LIKE (RATED_SQL) doesn't see
@@ -1073,7 +1075,7 @@ async function progressData(env, user, url) {
   const dayOf = t => Math.floor((Number(t) - tz * 60000) / DAY);
   await env.DB.prepare(DAILY_TABLE).run();
   const [gm, pz, rated, dailies] = await Promise.all([
-    env.DB.prepare(`SELECT created_at, result, variant, preset, NOT (${COUNTED}) AS added FROM games WHERE user_id = ?`).bind(user.id).all(),
+    env.DB.prepare(`SELECT created_at, result, variant, preset, NOT (${COUNTED} AND ${NOT_PAST}) AS added FROM games WHERE user_id = ?`).bind(user.id).all(),
     env.DB.prepare('SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?').bind(user.id).all(),
     env.DB.prepare(RATED_SQL + ' AND user_id = ? ORDER BY created_at, id').bind(user.id).all(),
     env.DB.prepare('SELECT day FROM daily_puzzle WHERE user_id = ?').bind(user.id).all(),
@@ -1362,7 +1364,7 @@ async function listGames(env, user) {
   for (const g of results) {
     g.opponent = opponentOf(g.extra); g.against = botNameOf(g.preset, g.extra, true);
     let ex = {}; try { ex = JSON.parse(g.extra || '{}') || {}; } catch (e) {}
-    g.bot = { bot: ex.bot, coachName: ex.coachName, ladder: ex.ladder, story: ex.story, legend: ex.legend, find: !!ex.find }; // which bot, for its name (src/bot-name.js)
+    g.bot = { bot: ex.bot, coachName: ex.coachName, ladder: ex.ladder, story: ex.story, legend: ex.legend, past: ex.past, find: !!ex.find }; // which bot, for its name (src/bot-name.js)
     delete g.extra;
   }
   return json({ games: results });
@@ -2858,7 +2860,7 @@ async function onlineAction(request, env, user, id, action) {
   const b = request.method === 'POST' ? await readJson(request) : {};
   const you = user.id === g.white_id ? 'white' : user.id === g.black_id ? 'black' : null;
   if (action === 'join') {
-    if (g.status !== 'waiting') return you ? json(await onlineView(env, g, user)) : err('This game has already started.', 409);
+    if (g.status !== 'waiting') return you ? json(await onlineView(env, g, user)) : err(g.status === 'aborted' && g.termination === 'Cancelled' ? 'This game was cancelled.' : 'This game has already started.', 409);
     if (g.creator_id === user.id) return err('Send the link to a friend — you can’t play yourself.', 400);
     const apart = await blockedApart(env, user, [g.creator_id], 'You can’t join this game.') || await roomGameRefusal(env, g, user);
     if (apart) return apart;
@@ -4001,7 +4003,7 @@ async function leaderboard(env, everyone = false) {
   const { results } = await env.DB.prepare(
     `SELECT u.id, u.username, COUNT(g.id) AS games, COALESCE(SUM(g.result = 'win'), 0) AS wins,
             COALESCE(SUM(g.result = 'draw'), 0) AS draws, COALESCE(SUM(g.result = 'loss'), 0) AS losses, MAX(g.created_at) AS last_game
-     FROM users u LEFT JOIN games g ON g.user_id = u.id WHERE u.disabled = 0 AND (? OR u.role != 'admin')
+     FROM users u LEFT JOIN games g ON g.user_id = u.id AND (?1 OR ${NOT_PAST}) WHERE u.disabled = 0 AND (?1 OR u.role != 'admin')
      GROUP BY u.id ORDER BY (COALESCE(SUM(g.result = 'win'), 0) + 0.5 * COALESCE(SUM(g.result = 'draw'), 0)) DESC, games DESC`
   ).bind(everyone ? 1 : 0).all();
   const rated = await env.DB.prepare(RATED_SQL + ' ORDER BY user_id, created_at, id').all();

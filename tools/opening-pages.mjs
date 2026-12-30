@@ -108,7 +108,7 @@ export function buildOpeningPages(dataPath, outDir) {
   const total = index.reduce((t, o) => t + o.n, 0);
   const body = `<h1>Chess openings</h1>
 <p>All ${index.length} opening families and ${total.toLocaleString('en')} named variations, with their moves. Pick one to see every variation, play it through on the analysis board, or practise it against Stockfish.</p>
-${order.filter(k => groups.has(k)).map(k => `<h2>${esc(k)}</h2><div class="cols">${groups.get(k).sort((a, b) => a.fam.localeCompare(b.fam)).map(o => `<a href="/openings/${o.s}/">${esc(o.fam)} <small>${o.n} · ${esc(numbered(o.moves).split(' ').slice(0, 4).join(' '))}</small></a>`).join('')}</div>`).join('')}`;
+${order.filter(k => groups.has(k)).map(k => `<h2>${esc(k)}</h2><div class="cols">${groups.get(k).sort((a, b) => a.fam.localeCompare(b.fam)).map(o => `<a href="/openings/${o.s}/">${esc(o.fam)} <small>${o.n} · ${esc(numbered(o.moves))}</small></a>`).join('')}</div>`).join('')}`;
   writeFileSync(`${outDir}/index.html`, page({ title: `Chess openings: all ${index.length} openings and ${total.toLocaleString('en')} variations | CheckBlitz`,
     desc: `Every chess opening and its named variations with the moves: ${index.length} openings, ${total.toLocaleString('en')} variations. Play through any line on a free analysis board.`, path: '/openings/', body }));
   return ['/openings/', ...urls];

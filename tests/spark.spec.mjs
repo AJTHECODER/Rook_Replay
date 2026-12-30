@@ -102,8 +102,9 @@ test('a game played on the board after a yes is on the list', async ({ page, fri
   await post(page, '/api/spark', { on: true });
   await page.goto('/board?strength=e800');
   await expect(square(page, 'e1')).toBeVisible();
+  await expect(page.locator('#nv-member:not([hidden])')).toHaveCount(1);
   await page.evaluate(() => { const k = 'chess960-vs-stockfish-v1', o = 'rook-replay-settings';
-    const s = JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', variant: 'standard', moves: ['f2f3', 'e7e5', 'g2g4'], player: 'black', saved: false, savedId: null, saveKey: null });
+    const s = JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), begunBy: localStorage.getItem('cb-owner'), startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', variant: 'standard', moves: ['f2f3', 'e7e5', 'g2g4'], player: 'black', saved: false, savedId: null, saveKey: null });
     localStorage.setItem(o, JSON.stringify({ ...JSON.parse(localStorage.getItem(o) || '{}'), autoReview: false }));
     addEventListener('pagehide', () => { localStorage.setItem(k, s); sessionStorage.removeItem('cb-board-mine'); }); });
   await page.reload();

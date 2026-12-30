@@ -19,7 +19,7 @@ export function reportBox(el, { about, pick, named, game }) {
     try {
       const body = { about: about.length > 1 ? $('about').value : about[0].id, message: $('message').value, name: $('name') ? $('name').value : '', game: game && $('with-game').checked ? game() : null };
       const r = await fetch('/api/beta/report', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-      if (r.ok) { $('message').value = ''; say('Thank you! We got your report.', true); } else if (r.status === 404) say('This page was closed for you. Copy your message, then open your secret link again.'); else say((await r.json()).error);
+      if (r.ok) { $('message').value = ''; say('Thank you! We got your report.', true); } else if (r.status === 404 || r.status === 401) say('This page was closed for you. Copy your message, then open your secret link again.'); else say((await r.json()).error);
     } catch (err) { say('That didn’t work. Check your internet and press Send again.'); }
     b.disabled = false;
   };

@@ -234,7 +234,7 @@ function describe() {
   $('rv-need').hidden = full;
   if (useRv) { $('info').textContent = ''; return; }
   const G = readGame($('pgn').value);
-  $('info').textContent = !$('pgn').value.trim() ? '' : G.error ? G.error : `${G.white} vs ${G.black}${G.year ? ' (' + G.year + ')' : ''} · ${Math.ceil((G.frames.length - 1) / 2)} moves${G.bad ? ` · stops at “${G.bad}”, which I couldn’t read` : ''}${G.of > 1 ? ` · the first of ${G.of} games in this text` : ''}`;
+  $('info').textContent = !$('pgn').value.trim() ? '' : G.error ? G.error : `${G.white} vs ${G.black}${G.year ? ' (' + G.year + ')' : ''} · ${moveCount(G.frames.length - 1)}${G.bad ? ` · stops at “${G.bad}”, which I couldn’t read` : ''}${G.of > 1 ? ` · the first of ${G.of} games in this text` : ''}`;
 }
 // Your own saved games: picking one reviews it, then comes back here with labels and the evaluation bar.
 async function loadMyGames() {
@@ -248,20 +248,21 @@ async function loadMyGames() {
   const opp = g => g.opponent || rivalOf(g.preset, g.bot);
   const res = { win: '🏆 Win', loss: 'Loss', draw: 'Draw' };
   const day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-  box.innerHTML = games.map(g => `<div class="mg"><span><b>${esc(g.name || 'vs ' + opp(g))}</b><span class="muted small">${g.name ? ' · vs ' + esc(opp(g)) : ''} · ${res[g.result] || g.result} · ${Math.ceil(g.ply_count / 2)} moves${g.variant !== 'standard' ? ' · ' + esc(g.variant) : ''} · ${day(g.created_at)}</span></span>
+  box.innerHTML = games.map(g => `<div class="mg"><span><b>${esc(g.name || 'vs ' + opp(g))}</b><span class="muted small">${g.name ? ' · vs ' + esc(opp(g)) : ''} · ${res[g.result] || g.result} · ${moveCount(g.ply_count)}${g.variant !== 'standard' ? ' · ' + esc(g.variant) : ''} · ${day(g.created_at)}</span></span>
     <span class="mgb"><a class="go2" href="/board?review=${g.id}&gif=1" title="Stockfish reviews the game first: move labels and the evaluation bar">With review</a><button type="button" class="plain" data-plain="${g.id}" title="Just the moves, straight away">Without review</button></span></div>`).join('');
   for (const b of box.querySelectorAll('[data-plain]')) b.onclick = async () => {
     b.disabled = true; b.textContent = 'Loading…';
     try {
       reviewed = await loadPlain(b.dataset.plain);
       $('use-pgn').checked = false; $('flip').checked = reviewed.flip;
-      $('rv-title').textContent = `${about(reviewed)} · ${reviewed.result} · ${Math.ceil((reviewed.frames.length - 1) / 2)} moves`;
+      $('rv-title').textContent = `${about(reviewed)} · ${reviewed.result} · ${moveCount(reviewed.frames.length - 1)}`;
       $('rv-sub').textContent = 'Without review: no move labels or evaluation bar';
       await refresh(); $('film-card').scrollIntoView({ behavior: 'smooth' });
     } catch (e) { $('msg').className = 'msg bad'; $('msg').textContent = e.message || 'Could not open that game.'; }
     b.disabled = false; b.textContent = 'Without review';
   };
 }
+const moveCount = plies => { const n = Math.ceil(plies / 2); return n + (n === 1 ? ' move' : ' moves'); };
 const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let videoWorks = true;
@@ -283,7 +284,7 @@ async function boot() {
   if (q.get('from') === 'review') {
     reviewed = readReviewed();
     if (reviewed) {
-      $('rv-title').textContent = `${about(reviewed)}${reviewed.result ? ' · ' + reviewed.result : ''} · ${Math.ceil((reviewed.frames.length - 1) / 2)} moves`;
+      $('rv-title').textContent = `${about(reviewed)}${reviewed.result ? ' · ' + reviewed.result : ''} · ${moveCount(reviewed.frames.length - 1)}`;
       $('flip').checked = reviewed.flip;
       const n = c => reviewed.frames.filter(f => f.cls === c).length;
       const bits = [['brilliant', '!!'], ['great', '!'], ['book', '📖']].filter(([c]) => n(c)).map(([c, sym]) => `${n(c)} ${CLASSES[c].label.toLowerCase()}`);

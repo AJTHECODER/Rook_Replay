@@ -2953,12 +2953,13 @@ function beta(t) {
     return json2({ name: user ? user.username : null, spark, updates: [{ ...SPARK_CARD, start: spark ? "/beta/spark" : null }, ...list.map(({ id, name, text: text3, start, account }) => ({ id, name, text: text3, start, account }))] });
   }
   const touches = (path) => UPDATES.some((u) => u.paths.test(path) || u.on.includes(path.replace(/\.html$|\/$/, "")));
+  const unknown = (user) => user ? err2("Not found.", 404) : err2("Not logged in.", 401);
   async function gate(request, env, path, answer) {
     const list = await stages(env).catch(() => UPDATES.map((u2) => ({ ...u2, stage: "testers" }))), u = list.find((x) => x.paths.test(path));
     if (!u) return cards(await answer(), list);
     if (u.stage === "everyone") return answer();
     const { user, allowed } = await access(request, env);
-    if (!allowed || u.stage === "off" && !(user && user.role === "admin")) return path.startsWith("/api/") ? err2("Not found.", 404) : nothingHere2(request);
+    if (!allowed || u.stage === "off" && !(user && user.role === "admin")) return path.startsWith("/api/") ? unknown(user) : nothingHere2(request);
     return bar(await answer(), u);
   }
   const isPage = (res) => res.status === 200 && /^text\/html/.test(res.headers.get("content-type") || "");
@@ -2983,7 +2984,7 @@ function beta(t) {
     const post = request.method === "POST";
     if (path === "/api/beta/expected" && post) return expected(request, env);
     const a = await access(request, env);
-    if (!a.door) return err2("Not found.", 404);
+    if (!a.door) return unknown(a.user);
     if (path === "/api/beta/enter" && post) return a.user && a.user.role === "admin" ? json2({ ok: true }) : enter(request, env, a.s);
     if (!a.allowed) return err2("Please type the passcode again.", 403);
     if (path === "/api/beta" && !post) return home(env, a.user);
@@ -3077,7 +3078,7 @@ function beta(t) {
   }
   async function expected(request, env) {
     await ensure3(env);
-    const no2 = () => err2("Not found.", 404), size = +request.headers.get("content-length");
+    const no2 = () => unknown(null), size = +request.headers.get("content-length");
     if (!env.BACKUPS || !(size >= 100 && size <= SPARK_MOST) || !await env.DB.prepare("SELECT 1 FROM beta_expected WHERE until > ?").bind(now2()).first()) return no2();
     const file = await request.arrayBuffer(), hash2 = await hashOf(file);
     const r = await env.DB.prepare("DELETE FROM beta_expected WHERE hash = ? AND until > ?").bind(hash2, now2()).run();
@@ -4216,7 +4217,7 @@ var lesson_data_default = [
           "b3f7"
         ],
         prompt: "White to move. Attack the weak square.",
-        hint: "f7 (or f2) is only defended by the king. Hit it!",
+        hint: "Here the queen guards f7 too. Take on f7 anyway: where does she stand after she takes back?",
         after: "f7/f2 fell. The whole line: Bxf7+! Qxf7 Rd8+ Kxd8 Qxf7."
       }
     ],
@@ -4722,11 +4723,11 @@ var lesson_data_default = [
         after: "Corner mate! 19.Nf7#."
       },
       {
-        fen: "r1br2k1/ppp1npp1/7p/4N2P/3nN3/P7/1PP1PPP1/1RB1KB1R b K - 2 12",
+        fen: "r1b2B1k/pp1p1ppp/2p5/5Pq1/4P1n1/PB6/2P2P1P/R2QR2K b - - 0 20",
         goal: "mate",
         prompt: "Black to move. Find the corner mate.",
         hint: "The king is stuck in the corner. Which knight check finishes it?",
-        after: "Corner mate! 12...Nxc2#."
+        after: "Corner mate! 20...Nxf2#."
       }
     ]
   },
@@ -6555,7 +6556,7 @@ async function lookAtNewGames(env, userId, tz) {
   const field2 = (k) => `CASE WHEN json_valid(extra) THEN json_extract(extra, '$.${k}') END`;
   const key = (d) => new Date(d * DAY6).toISOString().slice(0, 10);
   const [games2, puzzles] = await Promise.all([
-    env.DB.prepare(`SELECT id, variant, start_fen, moves, player_color, result, created_at, ${field2("legend")} AS legend, ${field2("story")} AS story, ${field2("ladder")} AS ladder, ${field2("find")} AS find, ${field2("visitor")} AS visitor, ${field2("fix")} AS fix
+    env.DB.prepare(`SELECT id, variant, start_fen, moves, player_color, result, created_at, ${field2("legend")} AS legend, ${field2("story")} AS story, ${field2("ladder")} AS ladder, ${field2("find")} AS find, ${field2("visitor")} AS visitor, ${field2("fix")} AS fix, ${field2("past")} AS past
       FROM games WHERE user_id = ? AND created_at >= ? AND id > ? ORDER BY id LIMIT ?`).bind(userId, from * DAY6 + tz * 6e4, seen, GAMES_AT_ONCE).all(),
     env.DB.prepare("SELECT day FROM daily_puzzle WHERE user_id = ? AND day >= ? AND day <= ?").bind(userId, key(from), key(today)).all().catch((e) => {
       if (/no such table/i.test(e && e.message)) return { results: [] };
@@ -6569,7 +6570,7 @@ async function lookAtNewGames(env, userId, tz) {
   for (const g of games2.results) {
     const day = Math.min(today, dayOf(g.created_at, tz));
     last.set(day, g.id);
-    if (!g.visitor && !g.fix) add(day, questsIn(g));
+    if (!g.visitor && !g.fix && !g.past) add(day, questsIn(g));
   }
   for (const p of puzzles.results) add(Date.parse(p.day) / DAY6, /* @__PURE__ */ new Set(["daily"]));
   const save = [], fresh = [];
@@ -7006,7 +7007,7 @@ var POINTS_SQL = `
   SELECT user_id, SUM(p) AS games, 0 AS puzzles, 0 AS daily FROM (
     SELECT user_id, p, ROW_NUMBER() OVER (PARTITION BY user_id, day ORDER BY p DESC) AS n FROM (
       SELECT user_id, ${dayOf2("created_at")} AS day, CASE result WHEN 'win' THEN ${P.win} WHEN 'draw' THEN ${P.draw} ELSE ${P.loss} END AS p
-      FROM games WHERE created_at >= ?1 AND created_at < ?2 AND ply_count >= ${P.minMoves * 2} AND COALESCE(extra, '') NOT LIKE '%"visitor":true%' AND COALESCE(extra, '') NOT LIKE '%"fix":true%'))
+      FROM games WHERE created_at >= ?1 AND created_at < ?2 AND ply_count >= ${P.minMoves * 2} AND COALESCE(extra, '') NOT LIKE '%"visitor":true%' AND COALESCE(extra, '') NOT LIKE '%"fix":true%' AND COALESCE(extra, '') NOT LIKE '%"past":"%'))
   WHERE n <= ${P.gamesADay} GROUP BY user_id
   UNION ALL
   SELECT user_id, 0, SUM(p), 0 FROM (
@@ -9366,6 +9367,7 @@ function realResult(b) {
 var STANDARD_START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w ";
 var normalStart = (b) => (b.variant === "standard" ? /^rnbqkbnr\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/RNBQKBNR w / : b.variant === "chess960" ? /^[nbrqk]{8}\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/[NBRQK]{8} w / : /./).test(b.start_fen);
 var COUNTED2 = `COALESCE(extra, '') NOT LIKE '%"visitor":true%' AND COALESCE(extra, '') NOT LIKE '%"fix":true%'`;
+var NOT_PAST = `COALESCE(extra, '') NOT LIKE '%"past":"%'`;
 var NOT_REAL = '"unproven":true';
 var GAMES_A_DAY = 500;
 var SAVE_AGAIN = 60 * 864e5;
@@ -9404,7 +9406,7 @@ async function saveGame(request, env, user) {
     x = JSON.parse(extra || "{}") || {};
   } catch (e) {
   }
-  const added = b.visitor === true || x.fix === true;
+  const added = b.visitor === true || x.fix === true || !!PAST[x.past];
   if (added) extra = JSON.stringify({ ...b.visitor === true ? { visitor: true } : {}, ...x, unproven: true });
   if (!real && b.preset) try {
     extra = JSON.stringify({ ...JSON.parse(extra || "{}"), unproven: true });
@@ -9518,7 +9520,7 @@ async function progressData(env, user, url) {
   const dayOf3 = (t2) => Math.floor((Number(t2) - tz * 6e4) / DAY15);
   await env.DB.prepare(DAILY_TABLE).run();
   const [gm, pz, rated, dailies] = await Promise.all([
-    env.DB.prepare(`SELECT created_at, result, variant, preset, NOT (${COUNTED2}) AS added FROM games WHERE user_id = ?`).bind(user.id).all(),
+    env.DB.prepare(`SELECT created_at, result, variant, preset, NOT (${COUNTED2} AND ${NOT_PAST}) AS added FROM games WHERE user_id = ?`).bind(user.id).all(),
     env.DB.prepare("SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?").bind(user.id).all(),
     env.DB.prepare(RATED_SQL + " AND user_id = ? ORDER BY created_at, id").bind(user.id).all(),
     env.DB.prepare("SELECT day FROM daily_puzzle WHERE user_id = ?").bind(user.id).all()
@@ -9880,7 +9882,7 @@ async function listGames(env, user) {
       ex = JSON.parse(g.extra || "{}") || {};
     } catch (e) {
     }
-    g.bot = { bot: ex.bot, coachName: ex.coachName, ladder: ex.ladder, story: ex.story, legend: ex.legend, find: !!ex.find };
+    g.bot = { bot: ex.bot, coachName: ex.coachName, ladder: ex.ladder, story: ex.story, legend: ex.legend, past: ex.past, find: !!ex.find };
     delete g.extra;
   }
   return json({ games: results });
@@ -11471,7 +11473,7 @@ async function onlineAction(request, env, user, id, action) {
   const b = request.method === "POST" ? await readJson(request) : {};
   const you = user.id === g.white_id ? "white" : user.id === g.black_id ? "black" : null;
   if (action === "join") {
-    if (g.status !== "waiting") return you ? json(await onlineView(env, g, user)) : err("This game has already started.", 409);
+    if (g.status !== "waiting") return you ? json(await onlineView(env, g, user)) : err(g.status === "aborted" && g.termination === "Cancelled" ? "This game was cancelled." : "This game has already started.", 409);
     if (g.creator_id === user.id) return err("Send the link to a friend \u2014 you can\u2019t play yourself.", 400);
     const apart = await blockedApart(env, user, [g.creator_id], "You can\u2019t join this game.") || await roomGameRefusal(env, g, user);
     if (apart) return apart;
@@ -12761,7 +12763,7 @@ async function leaderboard(env, everyone = false) {
   const { results } = await env.DB.prepare(
     `SELECT u.id, u.username, COUNT(g.id) AS games, COALESCE(SUM(g.result = 'win'), 0) AS wins,
             COALESCE(SUM(g.result = 'draw'), 0) AS draws, COALESCE(SUM(g.result = 'loss'), 0) AS losses, MAX(g.created_at) AS last_game
-     FROM users u LEFT JOIN games g ON g.user_id = u.id WHERE u.disabled = 0 AND (? OR u.role != 'admin')
+     FROM users u LEFT JOIN games g ON g.user_id = u.id AND (?1 OR ${NOT_PAST}) WHERE u.disabled = 0 AND (?1 OR u.role != 'admin')
      GROUP BY u.id ORDER BY (COALESCE(SUM(g.result = 'win'), 0) + 0.5 * COALESCE(SUM(g.result = 'draw'), 0)) DESC, games DESC`
   ).bind(everyone ? 1 : 0).all();
   const rated = await env.DB.prepare(RATED_SQL + " ORDER BY user_id, created_at, id").all();

@@ -91,6 +91,7 @@ test('an imported game is somebody else’s: a report on both players by name, n
   await page.locator('#ex-review').click();
   const report = page.locator('#rv-report');
   await expect(report).toBeVisible({ timeout: 50_000 });
+  await expect(page.locator('#flash')).toContainText(/Spark <b>2\.0<\/b>: \d+ good.*Old Engine: \d+ good/);
   await expect(report.locator('.rp-who')).toHaveText(['Spark <b>2.0</b> (White)', 'Old Engine (Black)']);
   await expect(report).toContainText('Biggest mistakes');
   await expect(report).toContainText(/\((White|Black) played/);

@@ -124,7 +124,7 @@ function tryMove(move) {
     setStatus('bad', msg);
     if (S.wrong >= 2) $('b-answer').hidden = false;
     const s = S;
-    setTimeout(() => { if (S !== s) return; S.pos = keep; S.last = null; S.busy = false; render(); }, 1100);
+    setTimeout(() => { if (S !== s) return; S.pos = keep; S.last = null; S.busy = false; render(); if (s.after) { const go = s.after; s.after = null; go(); } }, 1100);
     return;
   }
   S.pos = after; S.last = n; S.step++;
@@ -139,7 +139,7 @@ function tryMove(move) {
       const r = parseUci(norm(S.pos, X.moves[S.step]));
       const before = S.pos.board.occupied.size();
       S.pos.play(r); S.last = r; S.step++; S.busy = false; moveSound(moveKind(S.pos, S.pos.board.occupied.size() < before));
-      if (lineFinished()) solved(); else { setStatus('neutral', 'Your move — keep going!'); render(); }
+      if (lineFinished()) solved(); else { setStatus('neutral', 'Your move — keep going!'); render(); if (s.after) { const go = s.after; s.after = null; go(); } }
     }, 650);
     return;
   }
@@ -158,13 +158,16 @@ function solved() {
   renderList(); render();
 }
 function showHint() {
-  if (!S || S.solved) return;
+  if (!S || S.solved || later(showHint)) return;
   $('hintbox').hidden = false; $('hintbox').textContent = '💡 ' + (X.hint || 'Look for the most forcing move.');
   const m = firstAnswer();
   if (m) hintSq = m.from;
   render();
 }
+// The board still shows a wrong move or waits for the reply: the button does its work when that is over.
+const later = go => { if (S.busy) S.after = go; return S.busy; };
 function showAnswer() {
+  if (later(showAnswer)) return;
   const m = firstAnswer();
   if (!m) return;
   $('hintbox').hidden = false; $('hintbox').textContent = 'The answer is ' + makeSan(S.pos, m) + '. Play it on the board.';

@@ -148,7 +148,7 @@ function nextCard() {
   const k = D.queue.shift(), a = answers(side).get(k);
   if (!a) return nextCard();
   const { positions } = replay(a.prefix);
-  D.key = k; D.answer = a.answer; D.name = a.name; D.prefix = a.prefix; D.pos = positions[positions.length - 1]; D.wrong = 0; D.last = null;
+  D.key = k; D.answer = a.answer; D.name = a.name; D.prefix = a.prefix; D.pos = positions[positions.length - 1]; D.wrong = 0; D.last = null; D.answered = false;
   hintSq = null;
   setStatus('neutral', `${D.name} — your move (${D.total - D.queue.length} of ${D.total})`);
   $('line-now').textContent = D.prefix.length ? lineText(D.prefix) : 'Starting position';
@@ -156,14 +156,18 @@ function nextCard() {
   render();
 }
 function drillMove(n) {
+  if (D.answered) return; // answered: the next card is on its way
   const u = makeUci(n), right = u === makeUci(normalizeMove(D.pos, parseUci(D.answer)));
   if (right) {
     if (D.wrong === 0) D.right++;
-    change({ card: [D.key, nextCardState(R.cards[D.key], D.wrong === 0)] });
-    const days = Math.max(1, Math.ceil((R.cards[D.key].due - Date.now()) / DAY));
+    // A line that was deleted meanwhile leaves no card: another move there would be taken for learned.
+    const a = answers(side).get(D.key), kept = a && a.answer === D.answer;
+    if (kept) change({ card: [D.key, nextCardState(R.cards[D.key], D.wrong === 0)] });
+    const days = kept ? Math.max(1, Math.ceil((R.cards[D.key].due - Date.now()) / DAY)) : 0;
+    D.answered = true;
     const pieces = D.pos.board.occupied.size();
     D.pos = D.pos.clone(); D.pos.play(n); moveSound(moveKind(D.pos, D.pos.board.occupied.size() < pieces)); tone(880, .08, 'sine', .08, .12); D.last = n; hintSq = null;
-    setStatus('good', D.wrong ? 'Right — this one will come back soon.' : `Correct! Next practice in ${days} ${days === 1 ? 'day' : 'days'}.`);
+    setStatus('good', D.wrong ? 'Right — this one will come back soon.' : !kept ? 'Correct!' : `Correct! Next practice in ${days} ${days === 1 ? 'day' : 'days'}.`);
     render();
     setTimeout(() => D && nextCard(), 900);
   } else {
@@ -322,7 +326,7 @@ async function boot() {
     showErr(e); renderSide(); if (!e) setStatus('good', 'Line saved to your repertoire.'); };
   $('b-train').onclick = () => startDrill(false);
   $('b-all').onclick = () => startDrill(true);
-  $('b-hint').onclick = () => { if (!D) return; const want = normalizeMove(D.pos, parseUci(D.answer)); D.wrong = Math.max(D.wrong, 1); hintSq = want.from; setStatus('neutral', `Your repertoire move: ${makeSan(D.pos, want)}`); render(); };
+  $('b-hint').onclick = () => { if (!D || D.answered) return; const want = normalizeMove(D.pos, parseUci(D.answer)); D.wrong = Math.max(D.wrong, 1); hintSq = want.from; setStatus('neutral', `Your repertoire move: ${makeSan(D.pos, want)}`); render(); };
   $('b-stop').onclick = () => { D = null; hintSq = null; render(); renderSide(); };
   $('search').oninput = renderHits;
   window.__rep = { get R() { return R; }, get D() { return D; }, get B() { return B; }, addLine, startDrill, play: u => moveTo(parseUci(u).from, parseUci(u).to), answers, setSide: s => { side = s; renderSide(); render(); } };

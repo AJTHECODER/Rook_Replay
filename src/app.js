@@ -639,8 +639,8 @@ let meUnknown = true;    // not known yet: still loading, or the page was opened
 
 // The game as it is kept in the browser (board-tabs.js). gid: which game it is, so two tabs can tell theirs apart.
 function boardGame() {
-  const { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, openingHow, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, past, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings, fix, ladderNo, begun } = state;
-  return { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, openingHow, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, past, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings, fix, ladderNo, begun };
+  const { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, openingHow, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, past, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings, fix, ladderNo, begun, begunBy } = state;
+  return { gid, variant, posId, startFen, moves, player, preset, variety, showEval, tc, clock, flag, resigned, opening, openingHow, bookMistakes, saved, mode, customOpening, explore, odds, think, customTc, humanOpenings, bf, takebacks, hintsUsed, coached, evalUsed, bot, ladder, school, story, legend, past, find, bookOff, savedId, saveKey, saveFailed, endedAs, resumedAt, ratings, fix, ladderNo, begun, begunBy };
 }
 const save = () => { if (!missed || missed !== state.gid) keepBoard(boardGame()); }; // not over what another tab has played since
 function load() {
@@ -653,6 +653,7 @@ function load() {
     Object.assign(state, {
       gid: typeof s.gid === 'string' ? s.gid : newSaveKey(), variant, posId: s.posId, startFen: s.startFen, moves: Array.isArray(s.moves) ? s.moves : [],
       begun: Array.isArray(s.moves) && s.moves.length ? s.begun || 0 : Date.now(), // when this game began; 0: from before this was kept
+      begunBy: Array.isArray(s.moves) && s.moves.length ? String(s.begunBy || '') : lastPlayer(), // the account it began with, '' for a visitor
       player: s.player === 'black' ? 'black' : 'white',
       preset: DIFFICULTY[s.preset] ? s.preset : OLD_PRESETS[s.preset] || (s.preset === 'max' ? 'max' : 'e1200'),
       variety: VARIETY[s.variety] ? s.variety : 'balanced',
@@ -1829,7 +1830,7 @@ function startGame(variant, id, color, opts = {}) {
   const base = TIME_CONTROLS[tc].base;
   Object.assign(state, {
     gid: newSaveKey(), variant, posId: id, startFen, moves: [], player: color, flipped: color === 'black',
-    begun: Date.now(), // see src/spark.js
+    begun: Date.now(), begunBy: lastPlayer(), // see src/spark.js
     tc, clock: base ? { white: base * 1000, black: base * 1000, started: false, lastTs: null } : null,
     flag: null, resigned: null, opening: opts.opening || null, openingHow: opts.openingHow === 'play' ? 'play' : 'strict', bookMistakes: 0, bookOff: false, saved: false, savedId: null, saveKey: null, saveFailed: false, endedAs: null, resumedAt: 0, takebacks: 0, hintsUsed: 0, coached: (!!settings.coach && !Number.isInteger(opts.ladder) && !opts.find || opts.bot === 'coach') && opts.mode !== 'human', coachSaves: 0, ratings: {}, ladder: Number.isInteger(opts.ladder) ? opts.ladder : null, school: !!opts.school, story: STORY[opts.story] ? opts.story : null, legend: LEGENDS[opts.legend] ? opts.legend : null, past: PAST[opts.past] ? opts.past : null, find: opts.find || null, fix: opts.fix || null, evalUsed: false,
     showEval: opts.mode === 'human' ? state.showEval : false, // hidden at the start of every game against the bots
@@ -2230,14 +2231,14 @@ function finishBackgroundReview(R) {
   bgJob = null;
 }
 // After a review: count my moves by label and show a short summary.
-function reviewSummary(rv) {
-  const mine = rv.history.map((h, i) => h.color === rv.player && rv.moves[i] ? rv.moves[i].cls : null).filter(Boolean);
+function reviewSummary(rv, side = rv.player) {
+  const mine = rv.history.map((h, i) => h.color === side && rv.moves[i] ? rv.moves[i].cls : null).filter(Boolean);
   const n = c => mine.filter(x => x === c).length;
   const plural = (c, k) => k === 1 ? c : c === 'inaccuracy' ? 'inaccuracies' : ['best', 'book', 'forced', 'speculative'].includes(c) ? c : c === 'miss' ? 'misses' : c + 's';
   const parts = CLASS_ORDER.map(c => [n(c), CLASSES[c].sym, c]).filter(([k]) => k);
   const sum = list => list.reduce((t, c) => t + n(c), 0);
   return { good: sum(GOOD_CLASSES), bad: sum(BAD_CLASSES), counts: Object.fromEntries(CLASS_ORDER.map(c => [c, n(c)])),
-    text: parts.map(([k, i, l]) => `${i} ${k} ${plural(l, k)}`).join(' · '), acc: rv.acc && rv.acc[rv.player] };
+    text: parts.map(([k, i, l]) => `${i} ${k} ${plural(l, k)}`).join(' · '), acc: rv.acc && rv.acc[side] };
 }
 // Playing without an account: show the sign-up chip in the menu bar; games aren't saved.
 function guestMode() {
@@ -2249,7 +2250,7 @@ const openedBy = lastPlayer(); // whose page this was when it was opened, '' for
 function gameToSave(o) {
   const op = openingById(state.opening);
   return {
-    key: state.saveKey, took: state.begun ? Math.max(0, Date.now() - state.begun) : undefined, variant: state.variant, pos_id: state.variant === 'chess960' ? state.posId : null, start_fen: state.startFen,
+    key: state.saveKey, took: state.begun && state.begunBy && state.begunBy === (me ? String(me.id) : lastPlayer()) ? Math.max(0, Date.now() - state.begun) : undefined, variant: state.variant, pos_id: state.variant === 'chess960' ? state.posId : null, start_fen: state.startFen,
     moves: state.moves, player_color: state.player, preset: state.preset, variety: state.variety,
     result: !o.winner ? 'draw' : o.winner === state.player ? 'win' : 'loss', termination: o.termination,
     time_control: state.tc === 'none' ? null : tcName(state.tc), opening: op && playedIt() ? op.name : null, pgn: pgnText(),
@@ -3228,7 +3229,11 @@ async function startReview(g, opts = {}) {
     }).catch(() => {});
   }
   // The move count summary, shown after every review (and right after the game when the review starts by itself).
-  { const S = reviewSummary(R); if (S.text) { R.summaryText = S; flash(`${autoReviewing ? 'Game reviewed: ' : ''}${S.good} good, ${S.bad} bad moves${S.acc != null ? ` · accuracy ${Math.round(S.acc)}%` : ''}`); } }
+  { const S = reviewSummary(R), words = s => `${s.good} good, ${s.bad} bad moves${s.acc != null ? ` · accuracy ${Math.round(s.acc)}%` : ''}`;
+    if (S.text) R.summaryText = S;
+    // An imported game has no "you": what both players did, by name.
+    if (!reviewIsMine(R) && R.names) flash(['white', 'black'].map(c => [c, reviewSummary(R, c)]).filter(([, s]) => s.text).map(([c, s]) => `${escH(R.names[c])}: ${words(s)}`).join('<br>'), true, 6000);
+    else if (S.text) flash(`${autoReviewing ? 'Game reviewed: ' : ''}${words(S)}`); }
   if (lostShown) flash(R.show === 'speculative' ? 'This time no move came out as speculative. It was a close call, and each review can differ a little.' : 'This time Stockfish did not call a move brilliant. It was a close call, and each review can differ a little.', false, 8000);
   autoReviewing = false;
   renderReviewPanel();
@@ -4173,6 +4178,8 @@ async function askWhoPlays() {
     if (!r.ok && r.status !== 401) { meUnknown = true; return; } // a server error says nothing about who this is
     if (!r.ok) { meUnknown = false; guestMode(); return; }
     me = (await r.json()).user; meUnknown = false;
+    // The first page after logging in opens before it knows who this is. No move of theirs yet: the game begins with this account.
+    if (state.begunBy !== String(me.id) && !derived.history.some(h => h.color === state.player)) state.begunBy = String(me.id);
   } catch (e) { meUnknown = true; return; }
   if (!me) return;
   // The menu bar at the top (src/nav.html) shows the account menu; the rating and streak chips are filled in here.
@@ -4264,7 +4271,15 @@ async function boot() {
   fillSelect($('odds'), ODDS, state.odds);
   $('tc-min').value = state.customTc.min; $('tc-inc').value = state.customTc.inc;
   $('think').value = state.think;
-  $('tb-btn').onclick = () => { location.href = '/endgames/tablebase?fen=' + encodeURIComponent(makeFen(derived.pos.toSetup())).replace(/%20/g, '_'); };
+  $('tb-btn').onclick = () => {
+    // It names the best move, like the evaluation: a game against a bot that is still going is unrated after it.
+    if (!human() && !review && !derived.outcome) {
+      if (state.find) { flash('No tablebase while Echo is finding your Elo: it would give you help.'); return; }
+      if ((ratedGame() || variantRatedGame()) && !confirm('The tablebase shows the best move, so it makes this game unrated. Open it?')) return;
+      state.evalUsed = true; save();
+    }
+    location.href = '/endgames/tablebase?fen=' + encodeURIComponent(makeFen(derived.pos.toSetup())).replace(/%20/g, '_');
+  };
   $('think').onchange = e => { state.think = e.target.value === 'instant' ? 'instant' : 'human'; save(); };
   $('human-openings').checked = state.humanOpenings;
   $('human-openings').onchange = e => { state.humanOpenings = e.target.checked; save(); };
@@ -4280,6 +4295,7 @@ async function boot() {
   fillStrengths(state.preset); syncNew();
   $('variety').onchange = e => { state.variety = e.target.value; save(); };
   $('show-eval').onchange = e => {
+    if (e.target.checked && clockOn() && !review) { e.target.checked = state.showEval = false; save(); flash('No evaluation in a game with a clock. You can see it in the review afterwards.'); return; }
     if (e.target.checked && state.find && !derived.outcome) { e.target.checked = false; flash('No evaluation while Echo is finding your Elo: it would give you help.'); return; }
     // Showing the engine's evaluation during a rated game against a bot makes that game unrated.
     if (e.target.checked && !human() && !review && !derived.outcome && ratedGame() && !state.evalUsed) {
@@ -4406,7 +4422,8 @@ async function boot() {
   const startBeside = start => {
     const going = !exploring() && !derived.outcome && (human() ? state.moves.length > 0 : derived.history.some(h => h.color === state.player));
     if (going) { save(); keepForLater(); }
-    start(); if (going) offerOther();
+    const began = start(); // a game against your past self has to ask the server first
+    if (going) { if (began && began.then) began.then(offerOther); else offerOther(); }
   };
   if (q.get('bf')) {
     const level = Math.max(1, Math.min(5, parseInt(q.get('bf'), 10) || 1));
