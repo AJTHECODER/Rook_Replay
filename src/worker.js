@@ -3,7 +3,7 @@ import { REPORT_THEMES } from './tactic-names.js';
 import { LOOK_AT } from './lost-games.js';
 import { trialNotice } from './trial-notices.js';
 import { freeNotice, proClock } from './free-pro.js';
-import { setSparkChoice, sparkChoice, sparkCount, sparkFile, sparkGame, sparkQuestion, withoutSpark } from './spark.js';
+import { setSparkChoice, sparkChoice, sparkCount, sparkFile, sparkAsks, sparkGame, sparkQuestion, withoutSpark } from './spark.js';
 import { parseFen, makeFen } from 'chessops/fen';
 import { parseUci, makeUci } from 'chessops/util';
 import { parseSan, makeSan } from 'chessops/san';
@@ -2097,6 +2097,11 @@ async function payWords(env, res) {
 async function mailWords(env, res) {
   if (!res.ok) return res;
   return new Response((await res.text()).replace(/<!--mail:no-->([^]*?)<!--mail:yes-->([^]*?)<!--\/mail-->/g, resetMode(env) === 'on' ? '$2' : '$1'), res);
+}
+// And for "Help train Spark" in the privacy policy: <!--spark:no-->…<!--spark:yes-->…<!--/spark-->
+async function sparkWords(env, res) {
+  if (!res.ok) return res;
+  return new Response((await res.text()).replace(/<!--spark:no-->([^]*?)<!--spark:yes-->([^]*?)<!--\/spark-->/g, sparkAsks(env) ? '$2' : '$1'), res);
 }
 // And for the time when Pro is free for everyone: <!--free:no-->…<!--free:yes-->…<!--/free-->
 async function freeWords(env, res) {
@@ -5638,6 +5643,7 @@ async function sparkSetting(request, env, user) {
   if (request.method === 'POST') {
     const { on } = await readJson(request);
     if (typeof on !== 'boolean') return err('Bad choice.');
+    if (on && !sparkAsks(env)) return err('We don’t use players’ games for Spark any more.', 409); // from a page that was still open
     await setSparkChoice(env, user.id, on, now());
   }
   return json(await sparkChoice(env, user.id));
@@ -5936,7 +5942,7 @@ async function handle(request, env, ctx, gated) {
     if (clean === '/tour') return publicPage(await page(env, request, '/tour'), url.origin);
     if (clean === '/credits') return publicPage(await page(env, request, '/credits'), url.origin);
     if (clean === '/contact') return contactPage(await publicPage(await page(env, request, clean), url.origin), env);
-    if (clean === '/terms' || clean === '/refunds' || clean === '/privacy') return mailWords(env, await sellerWords(env, await payWords(env, await freeWords(env, await publicPage(await page(env, request, clean), url.origin)))));
+    if (clean === '/terms' || clean === '/refunds' || clean === '/privacy') return sparkWords(env, await mailWords(env, await sellerWords(env, await payWords(env, await freeWords(env, await publicPage(await page(env, request, clean), url.origin))))));
     if (clean === '/game-of-the-week') return publicPage(await page(env, request, '/gotw'), url.origin);
     // Logged-out visitors: the home page shows the landing page, unless they chose a side or "Play now" (/guest), which
     // lets them play the bots and use puzzles, lessons, endgames, the analysis board and the trainers without an
