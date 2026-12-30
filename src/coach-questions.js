@@ -11,14 +11,14 @@ export const GLUE = set('a an the i me my mine myself do does did have has had i
 // ------------------------------------------------------------ my games
 const GAME = 'game games match matches chess play played playing checkblitz';
 const ASKS = [ // [answer, words of which one of each group must be there, other words that may be there]
-  ['many', ['many much number count', 'game games match matches chess play played'], `${GAME} many much number count vsbots vsfriends`],
-  ['results', ['result results score scores record win wins won winning lose loses lost losing draw draws drew drawn percent percentage doing do did'], `${GAME} result results score scores record win wins won winning lose loses lost losing draw draws drew drawn percent percentage rate many often number well good doing go going white black or more as usually`],
-  ['best', ['best strongest favourite favorite', 'opening openings'], `${GAME} best strongest favourite favorite opening openings work works`],
+  ['many', ['many much number count often busiest most', 'game games match matches chess play played day days'], `${GAME} many much number count often times busiest most day days`],
+  ['results', ['result results score scores record win wins won winning lose loses lost losing draw draws drew drawn beat beaten percent percentage doing do did'], `${GAME} beat beaten times average result results score scores record win wins won winning lose loses lost losing draw draws drew drawn percent percentage rate end ended usually many often number well good doing go going white black or more as usually`],
+  ['best', ['best strongest', 'opening openings'], `${GAME} best strongest opening openings work works`],
   ['worst', ['worst weakest bad', 'opening openings'], `${GAME} worst weakest bad opening openings`],
   ['book', ['leave leaving left forget different', 'book theory usual known normal opening openings'], `${GAME} leave leaving left forget different book theory usual known normal opening openings move moves`],
-  ['mistakes', ['mistake mistakes blunder blunders error errors wrong'], `${GAME} mistake mistakes blunder blunders error errors wrong repeat repeated repeating keep making make made often most common commonly usually biggest main doing always again lot many go goes going kind kinds type types`],
+  ['mistakes', ['mistake mistakes blunder blunders error errors wrong weakness weaknesses weak'], `${GAME} weakness weaknesses weak spots points mistake mistakes blunder blunders error errors wrong repeat repeated repeating keep making make made often most common commonly usually biggest main doing always again lot many go goes going kind kinds type types`],
   ['endgames', ['miss missed throw thrown threw gave give away spoil spoiled spoilt', 'endgame endgames ending endings'], `${GAME} miss missed throw thrown threw gave away spoil spoiled spoilt endgame endgames ending endings won win winning drawn draw any many`],
-  ['practise', ['practise practice train training improve better work learn study'], 'practise practice train training improve better work learn study should need must get next now on today chess game become player puzzle puzzles'],
+  ['practise', ['practise practice train training improve better work learn study stop avoid fewer less'], 'stop avoid fewer less making make mistake mistakes blunder blunders blundering losing lose games move moves good practise practice train training improve better work learn study should need must get next now on today chess game become player puzzle puzzles'],
 ].map(([id, need, may]) => ({ id, need: need.map(set), may: set(may) }));
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -29,7 +29,7 @@ export function timeIn(text, now = new Date()) {
   const month = String.raw`(${MONTHS.map(x => `${x}|${x.slice(0, 3)}`).join('|')}|sept)`, at = s => MONTHS.findIndex(x => x.startsWith(s.slice(0, 3)));
   const RULES = [
     [/\bthis week\b/, () => ({ when: 'week' })], [/\bthis month\b/, () => ({ when: 'month' })],
-    [/\btoday\b/, () => own(day(0), day(0))], [/\byesterday\b/, () => own(day(1), day(1))],
+    [/\b(?:recently|lately)\b/, () => own(day(29), day(0))], [/\btoday\b/, () => own(day(0), day(0))], [/\byesterday\b/, () => own(day(1), day(1))],
     [/\blast week\b/, () => own(day(now.getDay() + 7), day(now.getDay() + 1))], [/\blast month\b/, () => own(new Date(y, m - 1, 1), new Date(y, m, 0))],
     [/\bthis year\b/, () => own(new Date(y, 0, 1), day(0))], [/\blast year\b/, () => own(new Date(y - 1, 0, 1), new Date(y - 1, 11, 31))],
     [/\b(?:last|past) (\d{1,3}) days?\b/, x => (+x[1] ? own(day(+x[1] - 1), day(0)) : null)], [/\b(?:last|past) (\d{1,2}) weeks?\b/, x => (+x[1] ? own(day(7 * x[1] - 1), day(0)) : null)],
@@ -39,15 +39,106 @@ export function timeIn(text, now = new Date()) {
   for (const [re, of] of RULES) { const x = re.exec(text), t = x && of(x); if (t) return { ...t, rest: text.replace(re, ' ').replace(/ +/g, ' ').trim() }; }
   return { when: null, rest: text };
 }
-export function aboutMine(typed, now) {
-  const text = plain(polite(typed)).replace(/\bagainst (?:my |the )?(friends|bots)\b/, 'vs$1');
-  const { rest, ...time } = timeIn(text, now), words = rest.split(' ').filter(Boolean);
-  if (words.some(w => /^(are|is|was|were)$/.test(w)) && !words.some(w => /^(i|my|mine)$/.test(w))) return null; // not about the player: "How many games are there?"
-  const fits = ASKS.filter(a => a.need.every(n => words.some(w => n.has(w))) && words.every(w => a.may.has(w) || GLUE.has(w)));
+// ---- what the player did: labels of moves, castling, captures...
+const LABEL = { brilliant: 'brilliant brilliants brilliancy brilliancies', great: 'great', speculative: 'speculative speculatives speculation gamble gambles', best: 'best', excellent: 'excellent', good: 'good', book: 'book', forced: 'forced',
+  inaccuracy: 'inaccuracy inaccuracies inaccurate', mistake: 'mistake mistakes', miss: 'miss misses missed', blunder: 'blunder blunders blundered blundering' };
+const LABEL_OF = new Map(Object.entries(LABEL).flatMap(([k, w]) => w.split(' ').map(x => [x, k])));
+const NEEDS_MOVE = new Set(['best', 'good', 'great', 'book', 'forced', 'excellent', 'miss']); // "good" alone says little, "good moves" is a label
+const COUNTING = 'many much often number count counts times time average per each every most more make makes made making play played plays playing find found get got have move moves game games match matches chess checkbliz checkblitz last latest first there any some kind';
+const LABEL_MAY = set(`${COUNTING} called labelled labeled reviewed review without no zero`);
+const ACT = { castle: 'castle castled castles castling castel', take: 'capture captures captured capturing take took taken takes taking', check: 'check checks', promote: 'promote promoted promotes promotion promotions promoting', passant: 'passant' };
+const ACT_OF = new Map(Object.entries(ACT).flatMap(([k, w]) => w.split(' ').map(x => [x, k])));
+const MAN = { pawn: 'p', pawns: 'p', knight: 'n', knights: 'n', horse: 'n', horses: 'n', bishop: 'b', bishops: 'b', rook: 'r', rooks: 'r', queen: 'q', queens: 'q', king: 'k', kings: 'k' };
+const ACT_MAY = set(`${COUNTING} en piece pieces give gave gives given giving kingside queenside side long short lot favourite favorite usually opponent opponents total use used moved moving lose lost losing trade traded`);
+const RESULT_WORDS = 'win wins won winning lose loses lost losing draw draws drew drawn beat beaten result results score scores';
+const MORE = [ // [answer, a word of each group must be there, words that may be there]
+  ['ends', ['checkmate checkmates checkmated mate mated mates stalemate stalemates stalemated resign resigned resigns resignation resignations flagged repetition'], `${GAME} ${RESULT_WORDS} checkmate checkmates checkmated mate mated mates stalemate stalemates stalemated resign resigned resigns resignation flagged repetition many much often number count times get got opponent opponents did end ended somebody someone anybody anyone`],
+  ['streak', ['streak streaks row'], `${GAME} ${RESULT_WORDS} streak streaks row longest best biggest highest current unbeaten most many number long`],
+  ['long', ['longest shortest quickest fastest slowest length long fast quickly'], `${GAME} ${RESULT_WORDS} longest shortest quickest fastest slowest length long fast quickly average usual usually last move moves many`],
+  ['moves', ['good bad accurate accuracy accurately quality wrong error errors well', 'move moves accurate accuracy accurately error errors'], `${GAME} ${COUNTING} good bad accurate accuracy accurately quality wrong error errors well average`],
+  ['moves', ['kind kinds type types label labels', 'move moves'], `${GAME} ${COUNTING} kinds type types label labels`],
+  ['bestwin', ['best strongest hardest toughest greatest highest biggest', 'win wins beat beaten won victory'], `${GAME} best strongest hardest toughest greatest highest biggest win wins beat beaten won victory bot bots opponent opponents player level`],
+  ['bestwin', ['best strongest', 'game match'], 'best strongest game match played play chess'],
+  ['who', ['who opponent opponents'], `${GAME} ${RESULT_WORDS} who opponent opponents most often many much usual usually against different vs bot bots friend friends`],
+  ['who', ['many', 'bots friends opponents people players', 'beat beaten play played won'], `${GAME} ${RESULT_WORDS} many different bots friends opponents people players`],
+  ['speeds', ['control controls clock blitz bullet rapid'], `${GAME} ${RESULT_WORDS} time times control controls clock blitz bullet rapid classical most often usual usually favourite favorite best many or more`],
+  ['first', ['first', 'move moves'], `${GAME} first move moves usual usually most often favourite favorite common start open opening with`],
+  ['openings', ['opening openings', 'most often usual usually favourite favorite common commonly play played list which'], `${GAME} opening openings most often usual usually favourite favorite common commonly list different kinds win with`],
+  ['started', ['start started join joined'], 'start started playing play chess checkblitz join joined game'],
+  ['rating', ['getting improving improved gotten', 'better improving improved i'], 'getting better improving improved gotten at chess playing worse stronger lately'],
+  ['started', ['first', 'game match'], 'first game match play played ever chess'],
+  ['rating', ['rating ratings elo'], 'rating ratings elo current chess checkblitz now high good level blitz much many points'],
+  ['puzzles', ['puzzle puzzles', 'solve solved solving did done many'], 'puzzle puzzles solve solved solving did done many much number count right correctly'],
+].map(([id, need, may]) => ({ id, need: need.map(set), may: set(may) }));
+const SMALL = set('ive im whats hows whos wheres any some overall altogether yet already actually just really there exactly roughly about as you');
+const known = w => GLUE.has(w) || SMALL.has(w);
+const NUMBER = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20, thirty: 30, fifty: 50, hundred: 100 };
+const KINDS_OF_CHESS = [[/\b(chess960|chess 960|960|fischer ?random)\b/, 'chess960'], [/\bcrazyhouse\b/, 'crazyhouse'], [/\bking of the hill\b/, 'kingofthehill'], [/\b(three|3) ?checks?\b/, 'threecheck'], [/\batomic\b/, 'atomic'], [/\banti ?chess\b/, 'antichess'], [/\bhorde\b/, 'horde'], [/\bracing kings\b/, 'racingkings'], [/\bnormal chess\b/, 'standard']];
+// One letter wrong, missing, too many or swapped ("speculitive", "brillaint"): only for the long words of a label or castling.
+const near = (a, b) => {
+  if (a === b) return true; if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (a[i] === b[i]) i++;
+  const x = a.slice(i), y = b.slice(i);
+  return x.slice(1) === y.slice(1) || x === y.slice(1) || x.slice(1) === y || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+};
+const LONG = [...LABEL_OF.keys(), ...ACT_OF.keys(), 'checkmate', 'checkmated', 'stalemate', 'openings', 'opening'].filter(w => w.length > 6);
+const spell = w => (w.length > 5 && !LONG.includes(w) && LONG.find(x => near(w, x))) || w;
+
+// Which games: { color, vs, last, speed, variant } and the question without those words.
+function which(text) {
+  const only = {}, take = (re, f) => { const x = re.exec(text); if (x) { f(x); text = text.replace(re, ' ').replace(/ +/g, ' ').trim(); } return !!x; };
+  take(/\b(?:(?:in|over|from|of|for|during) )?(?:(?:my|the) )?(?:very )?(?:last|latest|past|previous|recent|most recent) (?:(\d{1,3}|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|fifty|hundred) )?(games?|match(?:es)?|opponent)\b/, x => { only.last = x[1] ? +x[1] || NUMBER[x[1]] || 1 : /(games|matches)$/.test(x[2]) ? 10 : 1; });
+  take(/\b(?:against|vs|versus) (?:my |the |a )?(friends?|bots?|computers?)\b/, x => { only.vs = /^f/.test(x[1]) ? 'friends' : 'bots'; });
+  if (!(/\bwhite\b/.test(text) && /\bblack\b/.test(text))) take(/\b(?:(?:as|with|playing|for) )?(?:the )?(white|black)(?: pieces)?\b/, x => { only.color = x[1]; });
+  for (const [re, id] of KINDS_OF_CHESS) if (take(re, () => { only.variant = id; })) break;
+  if (/\b(games?|win|won|lose|lost|do|did|play|played|moves?|mistakes?|blunders?)\b/.test(text) && !/\b(rating|elo|bullet or|blitz or|rapid or)\b/.test(text)) take(/\b(?:in |at )?(bullet|blitz|rapid|classical)\b(?: chess)?/, x => { only.speed = x[1]; });
+  return [text, Object.keys(only).length ? only : null];
+}
+function find(words, rest, filter, own) {
+  const start = words.filter(w => !/^(so|the|in|with|as|on|at|for|of|and|to|against|my|a|chess|usually|normally|games|when|playing)$/.test(w)).join(' ');
+  if (words.some(w => /^(are|is|was|were)$/.test(w)) && !own && !/^how many moves (are|were) \w+$/.test(rest)) return null; // not about the player: "How many games are there?"
+  if (filter && filter.last === 1 && words.every(w => known(w) || set(`${GAME} ${RESULT_WORDS} did opponent`).has(w))) return { ask: 'last' };
+  // "How do I castle?" wants a lesson, not a number.
+  const lesson = /\bhow (?:(?:do|can|could|should|would) i|to) (?!do\b)/.test(rest), few = words.filter(w => !GLUE.has(w)).length <= 2 && !words.some(w => /^(what|how|who|which|is|are)$/.test(w));
+  if (/\b(miss|missed|missing) (?:a |any |the )?(?:wins?|chances?)\b/.test(rest) && own && words.every(w => known(w) || /^(miss|missed|missing|wins?|chances?|many|often|times|games?)$/.test(w))) return { ask: 'label', kinds: ['miss'] };
+  const kinds = [...new Set(words.map(w => LABEL_OF.get(w)).filter(Boolean))], moves = words.some(w => /^moves?$/.test(w));
+  const labels = kinds.length && !lesson && !(words.includes('what') && !own) && words.every(w => LABEL_OF.has(w) || LABEL_MAY.has(w) || known(w)) && kinds.every(k => moves || words.includes('misses') || !NEEDS_MOVE.has(k));
+  if (labels && !/^(what|which) (mistakes?|blunders?)\b/.test(rest) && !/\bgood (are|were|is) my moves?\b/.test(rest) && !/^(what|which) (are|is|was|were) my (best|good) moves?$/.test(rest)) return { ask: 'label', kinds };
+  const act = words.map(w => ACT_OF.get(w)).find(Boolean), man = words.map(w => MAN[w]).find(Boolean), lost = words.some(w => /^(lose|lost|losing)$/.test(w));
+  const what = act || (man || words.includes('piece') || words.includes('pieces') ? lost ? 'lost' : words.some(w => /^(move|moved|moves|moving|use|used|play|played|favourite|favorite)$/.test(w)) ? 'moved' : null : /\bmany moves\b/.test(rest) ? 'moves' : null);
+  if (what && !lesson && (own || few) && words.every(w => ACT_OF.has(w) || MAN[w] || ACT_MAY.has(w) || known(w)) && words.some(w => /^(many|much|often|number|count|most|times|did|have|which|any|average|lot|favourite|favorite)$/.test(w)) + (few && !!act)) return { ask: 'did', act: what, man };
+  const fit = list => list.filter(a => a.need.every(n => words.some(w => n.has(w))) && words.every(w => a.may.has(w) || known(w)));
+  if (own && /\b(against|after|to|vs) (1 )?(e4|d4|c4|nf3)$/.test(rest) && words.every(w => known(w) || /^(against|after|vs|1|e4|d4|c4|nf3|play|played|usually|usual|answer|reply|move|moves|most|often)$/.test(w))) return { ask: 'first' };
+  if (own && /\b(show|list|see|open|find|where)\b.*\bgames$/.test(rest) && words.every(w => known(w) || /^(list|open|find|played|games|saved)$/.test(w))) return { ask: 'last' };
+  if (own && /^(?:what|which|show|list|see)?\b.*\bmoves?\b/.test(rest) && words.includes('moves') && words.every(w => known(w) || /^(moves|make|made|play|played|games?|chess|list|most|often|did)$/.test(w))) return { ask: 'moves' };
+  if (/^when did i (last )?play( last)?$/.test(rest)) return { ask: 'last' };
+  if (/^(did|do|have|was|am) i (play |played |playing |doing |do )?(well|good|bad|badly|better)\b/.test(rest) && words.every(w => known(w) || /^(play|played|playing|doing|do|well|good|bad|badly|games?)$/.test(w))) return { ask: 'results' };
+  if (/^(so )?how (did|do|have|am) i (do|doing|done|perform)$/.test(start) || /^(so )?how (did|have) i (play|played)$/.test(start)) return { ask: 'results' };
+  if (words.includes('white') && words.includes('black') || words.some(w => /^colou?rs?$/.test(w))) return own && words.every(w => known(w) || set(`${GAME} ${RESULT_WORDS} white black color colour colors colours better best worse worst stronger strongest more often most favourite favorite or good`).has(w)) ? { ask: 'results' } : null;
+  const more = fit(MORE)[0], fits = fit(ASKS);
   // "How many games did I win?" is about results: "do" and "did" alone only count when nothing else fits.
-  const sure = fits.filter(a => a.id !== 'results' || words.some(w => a.need[0].has(w) && w !== 'do' && w !== 'did') || /^(so )?how (did|do) i do$/.test(rest));
-  const pick = sure.find(a => a.id === 'endgames') || sure.find(a => a.id === 'practise') || sure.find(a => a.id === 'mistakes') || sure.find(a => a.id === 'results' && words.some(w => /^(win|won|lose|lost|draw|drew|drawn)/.test(w))) || (sure.length === 1 ? sure[0] : null);
-  return pick ? { ask: pick.id, ...time } : null;
+  const sure = fits.filter(a => a.id !== 'results' || words.some(w => a.need[0].has(w) && !/^(do|did|doing)$/.test(w)) || /\bhow (am|was) i doing\b/.test(rest));
+  const pick = sure.find(a => a.id === 'endgames') || sure.find(a => a.id === 'practise') || sure.find(a => a.id === 'mistakes') || (more && !lesson && (own || more.id === 'who') ? more : null)
+    || sure.find(a => a.id === 'results' && !lesson && words.some(w => /^(win|won|lose|lost|draw|drew|drawn|beat|beaten)/.test(w))) || (sure.length === 1 && !lesson ? sure[0] : null);
+  if (pick && pick.id === 'mistakes' && filter && filter.last && filter.last < 20) return { ask: 'label', kinds: ['blunder', 'mistake', 'miss', 'inaccuracy'] }; // too few games for a habit
+  return pick ? { ask: pick.id } : null;
+}
+const ALL_KNOWN = new Set([...ASKS, ...MORE].flatMap(a => [...a.may]).concat([...LABEL_OF.keys(), ...ACT_OF.keys(), ...Object.keys(MAN), ...LABEL_MAY, ...ACT_MAY]));
+const TOO_SHORT = set('open closed modern old line lines double main attack variation system opening game early new declined accepted no not without me you');
+// { ask, when, from, to, only, kinds, act, man } or null. names: { openings: the list of names, opponents: [names] }, to understand "with the Caro-Kann" and "against Rishi".
+export function aboutMine(typed, now, names = {}) {
+  const text = plain(polite(typed)).replace(/\b(on|out of|by) time\b/, 'flagged').replace(/\bran out of time\b/, 'flagged').split(' ').map(spell).join(' ');
+  const { rest: timed, ...time } = timeIn(text, now), [rest, filter] = which(timed);
+  const words = rest.split(' ').filter(Boolean), done = (q, more) => { const only = { ...filter, ...more }; return q && { ...q, ...time, ...(Object.keys(only).length ? { only } : {}) }; };
+  if (!words.length && !filter) return null;
+  const own = /\b(i|my|mine|me|ive|im)\b/.test(text), q = find(words, rest, filter, own); if (q) return done(q);
+  // Words that aren't known here may be an opening or somebody the player has played.
+  const other = words.filter(w => !known(w) && !ALL_KNOWN.has(w)), left = words.filter(w => !other.includes(w) && !/^(against|vs|versus)$/.test(w));
+  if (!other.length || other.length > 5 || !own || /\bhow (?:(?:do|can|could|should|would) i|to) (?!do\b)/.test(rest)) return null;
+  const again = () => find(left, left.join(' '), filter, own) || (/\bplay(ed)?\b/.test(rest) && /\b(many|often)\b/.test(rest) ? { ask: 'many' } : null);
+  if (/\b(against|vs|versus|play|played|beat|beaten)\b/.test(rest) && (names.opponents || []).some(n => other.every(w => plain(n).split(' ').includes(w)))) return done(again(), { against: other });
+  if (!other.every(w => TOO_SHORT.has(w) || VAGUE.has(w)) && names.openings) { const found = openingsNamed(other, names.openings); if (found.length) return done(again(), { open: other.map(w => SPELL[w] || w), called: found[0][0] }); }
+  return null;
 }
 
 // ------------------------------------------------------------ openings
@@ -115,7 +206,7 @@ export function aboutEndgame(typed) {
 
 // What to type instead, for each category.
 export const EXAMPLES = {
-  mine: ['How many games did I play this week?', 'Did I win more with White or Black?', 'What are my best openings?', 'What mistakes do I repeat?'],
+  mine: ['How many games did I play this week?', 'How many brilliant moves did I make?', 'How often did I castle?', 'How did I do in my last 10 games?', 'What are my best openings?', 'What mistakes do I repeat?'],
   opening: ['What is played in the Caro-Kann?', 'What do people play after 1. e4 e5 2. Nf3?', 'Show me the Vienna Game'],
   player: ['Show me games by Magnus Carlsen', 'Kasparov', 'Games of Mikhail Tal'],
   endgame: ['Who wins with rook against bishop?', 'King and pawn against king', 'Who wins this position?'],

@@ -260,7 +260,7 @@ test('typed questions about my games: what they mean, and which are refused', ()
   for (const [q, want] of [['How many games did I play this week?', 'many week'], ['how many games have I played', 'many'], ['How many games did I play against bots?', 'many'], ['How did I do last week?', 'results own 2026-12-20 2026-12-26'],
     ['How many games did I win in December?', 'results own 2026-12-01 2026-12-31'], ['my results in March 2025', 'results own 2025-03-01 2025-03-31'], ['how many games did I lose yesterday', 'results own 2026-12-29 2026-12-29'], ['Did I win more with White or Black?', 'results'],
     ['Can you show me my best openings?', 'best'], ['what are my worst openings this year', 'worst own 2026-01-01 2026-12-30'], ['Where do I leave the usual moves?', 'book'], ['do I blunder a lot', 'mistakes'], ['what do i keep doing wrong', 'mistakes'], ['Did I miss a won endgame?', 'endgames'], ['how do I get better at chess', 'practise']]) expect(mine(q), q).toBe(want);
-  for (const q of ['Can you tell me all the possibilities in chess?', 'how many games did I win with the Caro-Kann', 'how many puzzles did I solve', 'what is the best move', 'how many games did my friend play', 'what is my rating', 'hello', 'how do I play chess', 'how many games are there in chess', 'what mistakes did my opponents make', 'how many games did I not win', 'show me my last game', '', '?!']) expect(mine(q), q).toBeNull();
+  for (const q of ['Can you tell me all the possibilities in chess?', 'how many games did I win with the Caro-Kann', 'what is the best move', 'how many games did my friend play', 'hello', 'how do I play chess', 'how many games are there in chess', 'what mistakes did my opponents make', 'how many games did I not win', '', '?!']) expect(mine(q), q).toBeNull();
 });
 test('typed questions about openings, players and endgames', () => {
   const opening = q => { const x = Q.aboutOpening(q, OPENINGS); return x && x.line.join(' '); }, ending = q => { const x = Q.aboutEndgame(q); return x && (x.board || Q.ENDINGS[x.ending][0]); }, player = q => { const x = Q.aboutPlayer(q); return x && x.player; };
@@ -362,5 +362,71 @@ test('champions on the page, with where each answer is from', async ({ page }) =
   await type(page, 'Who won the world championship in 1999?'); await expect(box.locator('h2')).toHaveText('The coach doesn’t know');
   await type(page, 'Who will win next?'); await expect(page.locator('#q-no h2')).toHaveText('Invalid question, cannot answer');
   await page.getByRole('button', { name: 'Latest results', exact: true }).click(); await expect(box.locator('.item')).toHaveCount(6);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+// ------------------------------------------------------------ the player's own moves
+const M = await loadSrc('coach-moves.js');
+test('typed questions about my own moves, in many wordings', () => {
+  const names = { openings: OPENINGS, opponents: ['Rishi', 'Stockfish 800'] };
+  const ask = q => { const x = Q.aboutMine(q, WED, names); return x && [x.ask, (x.kinds || []).join('+'), x.act, x.man, x.when, x.from, x.only && Object.entries(x.only).filter(([k]) => k !== 'called').map(([k, v]) => k + '=' + v).join(' ')].filter(Boolean).join(' '); };
+  for (const k of Object.keys(M.LABELS)) expect(ask(`How many ${M.labelWords(k, 2)} did I make?`), k).toBe('label ' + k); // every label the site has
+  for (const [q, want] of [['how many speculative moves did I make', 'label speculative'], ['how many speculitive moves did I do this month', 'label speculative month'], ['show me my brilliant moves', 'label brilliant'], ['how many mistakes and blunders did I make as white', 'label mistake+blunder color=white'],
+    ['how many blunders did I make in my last 10 games', 'label blunder last=10'], ['how often do I blunder', 'label blunder'], ['did I ever miss a win', 'label miss'], ['how many blunders did I make in the Italian game', 'label blunder open=italian'], ['how good are my moves', 'moves'], ['what moves did I do in my games', 'moves'], ['how accurate am I', 'moves'],
+    ['how many times did I castle', 'did castle'], ['how many queens did I lose', 'did lost q'], ['how many pieces did I capture', 'did take'], ['how many checks did I give this week', 'did check week'], ['which piece do I move the most', 'did moved'], ['did I ever play en passant', 'did passant'], ['how many moves did I make', 'did moves'],
+    ['show me my last game', 'last last=1'], ['did I win my last game', 'last last=1'], ['how did I do in my last ten games', 'results last=10'], ['how did I do against Rishi', 'results against=rishi'], ['what is my score against stockfish 800', 'results against=stockfish,800'], ['how many games did I win with the Sicilian as Black', 'results color=black open=sicilian'],
+    ['what is my longest winning streak', 'streak'], ['what was my longest game', 'long'], ['how many games did I win by checkmate', 'ends'], ['how often did I lose on time', 'ends'], ['who do I play most', 'who'], ['what was my best win', 'bestwin'], ['how many blitz games did I win', 'results speed=blitz'], ['how many atomic games did I play', 'many variant=atomic'],
+    ['what time control do I play most', 'speeds'], ['what is my usual first move', 'first'], ['what openings do I play most', 'openings'], ['when did I start playing', 'started'], ['what is my rating', 'rating'], ['how many puzzles did I solve', 'puzzles'], ['what mistakes do I repeat', 'mistakes'], ['how do I stop blundering', 'practise'], ['am I better with white or black', 'results']]) expect(ask(q), q).toBe(want);
+  for (const q of ['how do I castle', 'how do I find brilliant moves', 'what is a brilliant move', 'what is the best move', 'how many blunders did my opponent make', 'how many brilliant moves did Magnus Carlsen play', 'how do I beat Rishi', 'how do I win with the Caro-Kann', 'how many legal moves are there', 'how many moves can I make', 'how do I checkmate', 'who is the best player', 'how many pizzas did I eat', 'Can you tell me all the possibilities in chess?', 'game', 'my']) expect(ask(q), q).toBeNull();
+});
+test('castling, captures, checks and promotions are counted for the player only', () => {
+  const f = (moves, color, from) => M.facts({ moves, color, from });
+  // 1. e4 d5 2. exd5 Nf6 3. Nf3 Nxd5 4. Bb5+ c6 5. O-O (both ways a castling can be written)
+  for (const castle of ['e1g1', 'e1h1']) expect(f(`e2e4 d7d5 e4d5 g8f6 g1f3 f6d5 f1b5 c7c6 ${castle}`, 'white')).toMatchObject({ moves: 5, castle: 1, long: 0, check: 1, takes: { p: 1 }, lost: { p: 1 }, moved: { p: 2, n: 1, b: 1, k: 1 } });
+  expect(f('e2e4 a7a6 e4e5 d7d5 e5d6', 'white')).toMatchObject({ passant: 1, takes: { p: 1 } });
+  expect(f('e2e4 a7a6 e4e5 d7d5 e5d6', 'black')).toMatchObject({ moves: 2, passant: 0, lost: { p: 1 }, takes: { p: 0 } });
+  expect(f('a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 h7h6 b7a8q', 'white')).toMatchObject({ promote: 1, takes: { p: 2, b: 1, r: 1 } });
+  expect(f('e2e4 d7d5 e4d5', 'white', 2), 'the start belongs to another saved game').toMatchObject({ moves: 1, takes: { p: 1 } });
+  expect(M.addFacts([f('e2e4', 'white'), f('e2e4 e2e4', 'white')])).toMatchObject({ games: 1, moves: 1 });
+});
+test('streaks, first moves and speeds', () => {
+  const g = (id, result, more) => ({ id, t: id, result, color: 'white', ...more });
+  expect(M.streaks([g(5, 'win'), g(1, 'win'), g(2, 'win'), g(3, 'draw'), g(4, 'loss')])).toMatchObject({ win: { best: 2, now: 1 }, safe: { best: 3, now: 1 }, loss: { best: 1, now: 0 } });
+  expect(['1+0', '3+2', '10+0', '30+20', 'x', null].map(M.speed)).toEqual(['bullet', 'blitz', 'rapid', 'classical', null, null]);
+  expect(M.firstMoves([g(1, 'win', { opens: true, s: ['e4', 'e5'] }), g(2, 'win', { opens: true, color: 'black', s: ['e4', 'c5'] })], x => x.s)).toEqual({ white: { n: 1, moves: [{ san: 'e4', n: 1 }] }, black: [{ after: 'e4', n: 1, moves: [{ san: 'c5', n: 1 }] }] });
+});
+test('without Pro the numbers of brilliant and speculative moves stay on the server', async () => {
+  const { coachGames } = await loadSrc('ask-coach-server.js'), row = { id: 1, created_at: 1, variant: 'standard', start_fen: START, moves: 'e2e4', player_color: 'white', ply_count: 1, brilliant: 2, great: 1, counts: '{"brilliant":2,"great":1,"speculative":3,"best":4,"miss":0}' };
+  const env = { DB: { prepare: () => ({ run: async () => {}, bind: () => ({ all: async () => ({ results: [row, { ...row, id: 2, counts: null }, { ...row, id: 3, brilliant: null }] }) }) }) } };
+  expect((await coachGames(env, { id: 1 }, true)).games.map(g => g.lab)).toEqual([{ great: 1, brilliant: 2, speculative: 3, best: 4, all: 1 }, { great: 1, brilliant: 2 }, undefined]);
+  const free = await coachGames(env, { id: 1 }, false);
+  expect(free.locked).toBe(true); expect(free.games.map(g => g.lab)).toEqual([{ great: 1, best: 4, all: 1 }, { great: 1 }, undefined]);
+});
+test('the coach counts the player’s own moves and opens the games', async ({ page }) => {
+  await look(page);
+  const ids = []; for (const m of [ITALIAN + ' e1g1 e8g8', LONDON, ITALIAN]) ids.push((await save(page, m)).id);
+  await page.reload();
+  const box = page.locator('#answer');
+  await type(page, 'How many speculative moves did I make?');
+  await expect(box.locator('h2')).toHaveText('Review your games first');
+  await expect(box.getByRole('link', { name: 'Review your latest game' })).toHaveAttribute('href', '/board?review=' + ids[2]);
+  await post(page, '/api/reviewed', { id: ids[0], brilliant: 0, great: 0, counts: { speculative: 2, best: 2, blunder: 1 } });
+  await post(page, '/api/reviewed', { id: ids[1], brilliant: 0, great: 0, counts: { best: 4 } });
+  await page.reload();
+  await type(page, 'How many speculative moves did I make?');
+  await expect(box.locator('h2')).toHaveText('2 speculative moves');
+  await expect(box).toContainText('From 2 reviewed games of 3. The others haven’t been reviewed yet, so there may be more.');
+  await expect(box.locator('.games a')).toHaveCount(1); await expect(box.locator('.games a')).toHaveAttribute('href', `/board?review=${ids[0]}&show=speculative`);
+  await type(page, 'how many blunders did I make in my last 2 games'); await expect(box.locator('h2')).toHaveText('0 blunders'); await expect(box).toContainText('Only your last 2 games.');
+  await tapAsk(page, 'How good were my moves?'); await expect(box.locator('h2')).toHaveText('6 good moves, 1 bad'); await expect(box).not.toContainText('Only your');
+  await box.getByRole('button', { name: /^Best/ }).click(); await expect(box.locator('h2')).toHaveText('6 best moves');
+  await tapAsk(page, 'How often did I castle, capture or check?'); await expect(box).toContainText('You castled 1 time');
+  await type(page, 'how many pieces did I capture'); await expect(box.locator('h2')).toHaveText('You made 0 captures');
+  await tapAsk(page, 'What happened in my last games?'); await expect(box.locator('h2')).toHaveText('Won against Stockfish 800'); await expect(box.locator('.games li')).toHaveCount(2);
+  for (const [q, h] of [['what is my longest winning streak', '3 wins in a row'], ['how many games did I win with the Italian game', '2 won, 0 drawn, 0 lost'], ['who do I play most', 'You played Stockfish 800 the most'], ['what was my longest game', 'How long your games are'], ['how many games did I win by resignation', 'How your games ended'],
+    ['what is my usual first move', 'You mostly start with e4'], ['what openings do I play most', 'The openings you play most'], ['what time control do I play most', 'Mostly without a clock'], ['what was my best win', 'Your strongest win: Stockfish 800'], ['how many atomic games did I win', 'No games like that'], ['when did I start playing', /20\d\d|December|January/], ['what is my rating', 'Your rating is on Stats']]) {
+    await type(page, q); await expect(page.locator('#q-no'), q).toBeHidden(); await expect(box.locator('h2'), q).toHaveText(h);
+  }
+  await page.setViewportSize({ width: 360, height: 640 }); await tapAsk(page, 'How good were my moves?');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
