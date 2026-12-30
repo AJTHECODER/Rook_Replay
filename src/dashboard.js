@@ -35,6 +35,7 @@ const FEATURES = [
   { name: 'Daily quests', pages: ['/quests'], table: 'quest_days', t: 't', where: 'sticker IS NOT NULL', done: 'chest opened', plural: 'chests opened' },
   { name: 'Chess passport', pages: ['/passport'] },
   { name: 'Play a legend', pages: ['/legends'] },
+  { name: 'Play your past self', pages: ['/legends/you'], ...games(`extra LIKE '%"past":"%'`) },
   { name: 'Find my Elo', pages: ['/find-my-elo'], ...games(`extra LIKE '%"find":{%'`) },
   { name: 'Play a friend', pages: ['/play', '/play/*'], ...games(ONLINE) },
   { name: 'Clubs', pages: ['/clubs', '/clubs/*', '/club/*'] },

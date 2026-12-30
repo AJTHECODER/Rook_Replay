@@ -110,7 +110,8 @@ await page('tablebase.js', 'tablebase.html', 'tablebase.html');
 await page('endgames.js', 'endgames.html', 'endgames.html');
 await page('lessons.js', 'lessons.html', 'lessons.html');
 await page('clock.js', 'clock.html', 'clock.html');
-await page('beta-page.js', 'beta.html', 'beta.html');
+await page('beta-home.js', 'beta.html', 'beta.html');
+await page('beta-spark.js', 'beta-spark.html', 'beta-spark.html');
 await page('two-players.js', 'two-players.html', 'two-players.html');
 await page('offline.js', 'offline.html', 'offline.html');
 await page('share.js', 'share.html', 'share.html');
@@ -130,6 +131,7 @@ await page('quests.js', 'quests.html', 'quests.html');
 await page('passport.js', 'passport.html', 'passport.html');
 await page('elo.js', 'elo.html', 'find-my-elo.html');
 await page('legends-page.js', 'legends.html', 'legends.html');
+await page('past-self-page.js', 'past-self.html', 'past-self.html'); // /legends/you
 await page('quiz.js', 'quiz.html', 'quiz.html');
 await page('gotw.js', 'gotw.html', 'gotw.html');
 await page('achievements.js', 'achievements.html', 'achievements.html');

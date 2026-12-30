@@ -23,13 +23,13 @@ test('closed: only admins get in, and nobody else learns that there is a page', 
   await newAccount(page, { admin: true });
   await act(page, { action: 'off' });
   expect((await upload(page, ENGINE)).ok()).toBe(true);
-  for (const accept of ['text/html', '*/*']) { const headers = { accept }, nothing = await (await friend.request.get('/no-such-page', { headers })).text(); for (const path of ['/beta', '/beta.html', '/beta/', '/beta/spark.js', '/beta/abcd-efgh-jkmn', '/beta-lock', '/beta-lock.html']) { const r = await friend.request.get(path, { headers }); expect(r.status(), path).toBe(404); expect(await r.text(), path).toBe(nothing); } }
+  for (const accept of ['text/html', '*/*']) { const headers = { accept }, nothing = await (await friend.request.get('/no-such-page', { headers })).text(); for (const path of ['/beta', '/beta.html', '/beta/', '/beta/spark.js', '/beta/abcd-efgh-jkmn', '/beta/spark', '/beta-lock', '/beta-lock.html', '/beta-spark', '/past-self', '/legends/you', '/legends/you.html', '/legends/you/']) { const r = await friend.request.get(path, { headers }); expect(r.status(), path).toBe(404); expect(await r.text(), path).toBe(nothing); } }
   await newAccount(friend);
   expect((await friend.request.get('/beta')).status()).toBe(404);
   for (const r of [await friend.request.get('/api/beta'), await enter(friend, PASS), await friend.request.post('/api/beta/report', { data: { message: 'let me in' } })]) expect(r.status()).toBe(404);
   for (const r of [await friend.request.get('/api/admin/beta'), await friend.request.post('/api/admin/beta', { data: { action: 'passcode', passcode: PASS } }), await upload(friend, ENGINE)]) expect(r.status()).toBe(403);
   const mine = await page.request.get('/beta');
-  expect(mine.status()).toBe(200); expect(await mine.text()).toContain('Report a problem');
+  expect(mine.status()).toBe(200); expect(await mine.text()).toContain('Try new things');
 });
 
 test('it takes the secret address and then the passcode, and a new one of either, or none, closes it', async ({ page, friend }) => {
@@ -48,7 +48,7 @@ test('it takes the secret address and then the passcode, and a new one of either
   await expect(friend).toHaveURL(/\/beta$/); // the secret isn't left in the address bar
   // Only the passcode page so far: not the page itself, Spark's file or the reports.
   const locked = await friend.request.get('/beta'), html = await locked.text();
-  expect(html).toContain('Type the passcode'); expect(html).not.toContain('Report a problem'); expect(html).not.toContain(address);
+  expect(html).toContain('Type the passcode'); expect(html).not.toContain('Try new things'); expect(html).not.toContain(address);
   expect(locked.headers()['x-robots-tag']).toContain('noindex'); expect(locked.headers()['cache-control']).toContain('no-store');
   expect((await friend.request.get('/beta/spark.js')).status()).toBe(404);
   for (const res of [await friend.request.get('/api/beta'), await friend.request.post('/api/beta/report', { data: { message: 'let me in' } })]) expect(res.status()).toBe(403);
@@ -71,7 +71,7 @@ test('it takes the secret address and then the passcode, and a new one of either
   expect((await goto(friend, address)).status()).toBe(302);
   expect((await enter(friend, PASS)).status()).toBe(403);
   expect((await enter(friend, PASS + '-new')).ok()).toBe(true);
-  expect(await (await friend.request.get('/beta')).text()).toContain('Report a problem');
+  expect(await (await friend.request.get('/beta')).text()).toContain('Try new things');
   // A new address: the old one is gone, the passcode stays.
   const next = (await act(page, { action: 'new' })).address;
   expect(next).not.toBe(address);
@@ -103,7 +103,7 @@ test('ten wrong addresses or five wrong passcodes, then a wait, also when they c
 
 test('a game against Spark, a problem report with the game, and what the admin sees', async ({ page }) => {
   await newAccount(page, { admin: true });
-  await page.goto('/beta');
+  await page.goto('/beta/spark');
   await expect(page.locator('#say')).toHaveText('Press New game to start.');
   await page.click('#new');
   await tap(page, 'e2', 'e4');
@@ -121,7 +121,7 @@ test('a game against Spark, a problem report with the game, and what the admin s
   await page.fill('#message', 'Spark <b>stopped</b> after I castled'); await page.click('#send');
   await expect(page.locator('#sent')).toHaveText('Thank you! We got your report.');
   const { reports } = await (await page.request.get('/api/admin/beta')).json();
-  expect(reports[0].game.moves[6], 'as Spark reads it').toBe('e1g1');
+  expect(reports[0].game.moves[6], 'as Spark reads it').toBe('e1g1'); expect(reports[0].about).toBe('CheckBlitz Spark');
   // Nothing of it counts.
   expect((await (await page.request.get('/api/games')).json()).games).toEqual([]);
 
@@ -166,8 +166,52 @@ test('Spark’s file: removed, put back, and only the file that was noted may co
   expect((await send(noted)).status(), 'a note works once').toBe(404);
 });
 
+test('an update is for testers first, then for everyone', async ({ page, friend }) => {
+  await newAccount(page, { admin: true });
+  const { address, updates } = await act(page, { action: 'passcode', passcode: PASS });
+  expect(updates).toContainEqual({ id: 'past-self', name: 'Play your past self', start: '/legends/you', stage: 'testers' });
+  // Nobody else can open it or see that it is there.
+  expect((await friend.request.get('/api/past-self')).status()).toBe(404);
+  for (const path of ['/legends', '/legends.html', '/legends/']) expect(await (await friend.request.get(path)).text(), path).not.toContain('past self');
+  await friend.goto('/legends'); await expect(friend.locator('.who').first()).toBeVisible(); await expect(friend.locator('.you')).toHaveCount(0);
+
+  // A tester without an account, on a phone.
+  await friend.setViewportSize({ width: 360, height: 640 });
+  await friend.goto('/beta/' + address); await friend.fill('#pass', PASS); await friend.click('#go');
+  const card = friend.locator('#list li', { hasText: 'Play your past self' });
+  await expect(card).toContainText('You need an account');
+  expect(await friend.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await card.getByRole('link', { name: 'Try it' }).click();
+  await expect(friend.locator('#need')).toContainText('you need an account');
+  expect(await friend.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  const res = await friend.request.get('/legends/you'); expect(res.headers()['x-robots-tag']).toContain('noindex'); expect(res.headers()['x-page-version']).toBeUndefined();
+  expect(await (await friend.request.get('/legends')).text(), 'still not on the public page').not.toContain('past self');
+  await friend.getByRole('link', { name: 'Report a problem' }).click();
+  await expect(friend.locator('#about')).toHaveValue('past-self');
+  await friend.fill('#message', 'The picture is missing'); await friend.fill('#name', 'Asha'); await friend.click('#send');
+  await expect(friend.locator('#sent')).toHaveText('Thank you! We got your report.');
+
+  await page.goto('/admin');
+  await expect(page.locator('#bt-list .msg').first()).toContainText('Asha · about Play your past self');
+  page.on('dialog', d => d.accept());
+  await page.locator('[data-stage=everyone]').click(); await expect(page.locator('#bt-updates')).toContainText('Everyone');
+  await friend.context().clearCookies();
+  expect((await friend.request.get('/legends/you')).status()).toBe(200);
+  expect(await (await friend.request.get('/legends/you')).text()).not.toContain('/beta');
+  await friend.goto('/legends'); await friend.getByRole('link', { name: /Play your past self/ }).click();
+  await expect(friend.locator('#few-go')).toHaveAttribute('href', '/login?signup=1&next=/legends/you');
+  await page.goto('/beta'); await expect(page.locator('#list li')).toHaveCount(1); // no longer among the new things
+
+  await page.goto('/admin'); await page.locator('[data-stage=off]').click(); await expect(page.locator('#bt-updates')).toContainText('Off');
+  await friend.goto('/beta/' + address); await friend.fill('#pass', PASS); await friend.click('#go'); await expect(friend.locator('#list li')).toHaveCount(1);
+  expect((await friend.request.get('/legends/you')).status(), 'off for testers too').toBe(404);
+  expect((await page.request.get('/legends/you')).status()).toBe(200);
+  expect((await page.request.post('/api/admin/beta', { data: { action: 'stage', update: 'past-self', stage: 'nonsense' } })).status()).toBe(400);
+  await act(page, { action: 'stage', update: 'past-self', stage: 'testers' });
+});
+
 test('nothing public names the page', async ({ page }) => {
-  const root = new URL('../public/', import.meta.url), own = ['admin.html', 'beta.html', 'beta-lock.html', '_worker.js'];
+  const root = new URL('../public/', import.meta.url), own = ['admin.html', 'beta.html', 'beta-spark.html', 'beta-lock.html', '_worker.js'];
   for (const f of readdirSync(root)) if (/\.(html|js|xml|webmanifest)$/.test(f) && !own.includes(f)) expect(readFileSync(new URL(f, root), 'utf8').includes('/beta'), f).toBe(false);
   expect(await (await page.request.get('/robots.txt')).text()).not.toContain('beta');
 });

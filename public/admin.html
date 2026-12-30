@@ -948,6 +948,9 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
       <button class="primary" type="submit">Save passcode</button>
     </form>
     <p class="muted" style="margin:8px 0 14px;font-size:13px">Send testers both the link and the passcode. A new link or a new passcode locks everyone out until they use it. The passcode can’t be shown again, so write it down.</p>
+    <h3 style="font-size:14px;margin:0 0 6px">Updates</h3>
+    <p class="muted" style="margin:0 0 8px;font-size:13px">A new update starts with the testers. When it is good, give it to everyone. “Off” hides it from testers too.</p>
+    <div id="bt-updates" class="muted" style="margin-bottom:14px">Loading…</div>
     <h3 style="font-size:14px;margin:0 0 6px">Spark’s file</h3>
     <div class="actions" style="align-items:center"><span id="bt-spark" class="muted">Loading…</span><label for="bt-file" class="muted" style="margin:0">Add or replace (engine.js):</label><input id="bt-file" type="file" accept=".js,text/javascript" style="width:auto"><button type="button" class="danger" id="bt-remove" hidden>Remove the file</button><button type="button" id="bt-back" hidden>Put the last file back</button></div>
     <h3 style="font-size:14px;margin:16px 0 6px">Problems testers reported</h3>
@@ -1340,10 +1343,11 @@ function showBeta(d) {
   btLink = d.address ? 'https://checkblitz.com/beta/' + d.address : '';
   $('bt-state').innerHTML = btLink ? `<span class="tag ok">Open for testers</span> <code style="font-size:16px;word-break:break-all">${esc(btLink)}</code> <span class="muted">since ${when(d.since)}</span>` : '<span class="tag off">Closed</span> Only admins can open it. Choose a passcode, and your secret link appears here.';
   $('bt-link').hidden = !btLink;
+  $('bt-updates').innerHTML = d.updates.map(u => `<div class="msg"><div><b>${esc(u.name)}</b> <span class="tag ${u.stage === 'everyone' ? 'ok' : u.stage === 'off' ? 'off' : ''}">${{ testers: 'Testers only', everyone: 'Everyone', off: 'Off' }[u.stage]}</span></div><div class="actions" style="margin-top:8px"><a href="${esc(u.start)}">Open it</a>${[['everyone', 'Give it to everyone'], ['testers', 'Testers only'], ['off', 'Turn it off']].filter(([s]) => s !== u.stage).map(([s, t]) => `<button class="small${s === 'off' ? ' danger' : ''}" data-stage="${s}" data-update="${esc(u.id)}">${t}</button>`).join('')}</div></div>`).join('') || 'None right now.';
   $('bt-spark').textContent = d.spark ? `${nf(d.spark.size)} bytes, added ${when(d.spark.at)} (mark ${d.spark.mark}).` : 'No file, so testers can’t play.';
   $('bt-remove').hidden = !d.spark; $('bt-back').hidden = !!d.spark || !d.last;
   btGames = Object.fromEntries(d.reports.filter(r => r.game).map(r => [r.id, r.game]));
-  $('bt-list').innerHTML = d.reports.map(r => { const g = r.game; return `<div class="msg ${r.done ? 'done' : ''}"><div class="meta">${ago(r.t)} · ${esc(r.username ? r.username + ' (account)' : r.name || 'Tester')}</div><p>${esc(r.message)}</p>
+  $('bt-list').innerHTML = d.reports.map(r => { const g = r.game; return `<div class="msg ${r.done ? 'done' : ''}"><div class="meta">${ago(r.t)} · ${esc(r.username ? r.username + ' (account)' : r.name || 'Tester')}${r.about ? ` · about <b>${esc(r.about)}</b>` : ''}</div><p>${esc(r.message)}</p>
     ${g ? `<div class="muted" style="margin-bottom:8px;word-break:break-word">${esc(g.engine || 'Spark')}, ${g.level ? 'level ' + g.level : 'full strength'}, ${esc(g.style)} style, ${g.seconds} s a move. Tester was ${g.side === 'black' ? 'Black' : 'White'}. ${esc(g.result || 'Not finished')}.${g.trouble ? ` <b style="color:var(--bad)">${esc(g.trouble)}.</b>` : ''}${g.bad ? ` <b style="color:var(--bad)">Move that can’t be played: ${esc(g.bad)}.</b>` : ''}<br>${esc(g.text)}</div>` : ''}
     <div class="actions">${g && g.text ? `<button class="small" data-bgo="${r.id}">Look at the game</button>` : ''}${r.done ? '<span class="tag">Done</span>' : `<button class="small" data-bdone="${r.id}">Done</button>`}<button class="small danger" data-bdel="${r.id}">Delete</button></div><details style="margin-top:6px"><summary class="muted">Browser</summary>${esc(r.ua)}</details></div>`; }).join('') || 'No reports yet.';
 }
@@ -1352,6 +1356,11 @@ $('bt-copy').onclick = () => copy(btLink);
 $('bt-new').onclick = async () => { if (!confirm('Make a new link? The old one stops working for everyone.')) return; await betaDo({ action: 'new' }); flash('Your new link is ready'); };
 $('f-bt').onsubmit = async e => { e.preventDefault(); await betaDo({ action: 'passcode', passcode: $('bt-pass').value }); $('bt-pass').value = ''; flash('Passcode saved'); };
 $('bt-off').onclick = async () => { if (!confirm('Close the Beta page for testers? The link and the passcode stop working.')) return; await betaDo({ action: 'off' }); flash('Only admins can open it now'); };
+$('bt-updates').onclick = async e => {
+  const b = e.target.closest('[data-stage]'); if (!b) return;
+  if (b.dataset.stage === 'everyone' && !confirm('Put this on the public site, for everyone?')) return;
+  await betaDo({ action: 'stage', update: b.dataset.update, stage: b.dataset.stage }); flash('Saved');
+};
 $('bt-remove').onclick = async () => { if (!confirm('Remove Spark’s file? Testers can’t play Spark until there is one again.')) return; await betaDo({ action: 'remove' }); flash('Spark’s file is off the page'); };
 $('bt-back').onclick = async () => { await betaDo({ action: 'back' }); flash('The last file is back'); };
 $('bt-file').onchange = async () => {
