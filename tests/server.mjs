@@ -50,7 +50,7 @@ if (!process.env.TEST_NO_MAIL) createServer(async (req, res) => {
 }).listen(mailPort, '127.0.0.1');
 const mail = process.env.TEST_NO_MAIL ? [] : ['--var', 'RESET_EMAILS:' + (process.env.TEST_MAIL_MODE || 'on'), '--var', `TEST_RESEND:http://127.0.0.1:${mailPort}`, '--var', 'RESEND_API_KEY:re_test'];
 // https, because Safari only keeps the site's login cookie on a secure address.
-const dev = spawn(process.execPath, [wrangler, 'dev', '--local-protocol', 'https', '--port', port, '--log-level', 'error', '--show-interactive-dev-session=false', '--var', 'TEST_PUSH:http://127.0.0.1:', '--var', 'COMPLAINTS_INBOX:inbox@example.com', ...google, ...pay, ...mail, ...common], { env, stdio: ['ignore', 'inherit', 'pipe'] });
+const dev = spawn(process.execPath, [wrangler, 'dev', '--local-protocol', 'https', '--port', port, '--log-level', 'error', '--show-interactive-dev-session=false', '--var', 'SPARK_ASK:' + (process.env.TEST_NO_SPARK ? '' : 'on'), '--var', 'TEST_PUSH:http://127.0.0.1:', '--var', 'COMPLAINTS_INBOX:inbox@example.com', ...google, ...pay, ...mail, ...common], { env, stdio: ['ignore', 'inherit', 'pipe'] });
 // Browsers don't know the private copy's certificate, and wrangler reports each time one says so: leave those out.
 createInterface({ input: dev.stderr }).on('line', l => { if (l.trim() && !/CertificateUnknown/.test(l)) console.error(l); });
 const stop = () => dev.kill('SIGTERM');
