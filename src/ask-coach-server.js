@@ -15,18 +15,35 @@ const field = f => f === 'find' ? `json_type(j, '$.find') = 'object' AS x_find` 
 // Whether Stockfish should look at a game: normal chess from the normal position, played by the player alone with their eyes open.
 const usable = g => g.variant === 'standard' && g.start_fen.startsWith(NORMAL) && g.ply_count >= 10 && !g.x_fix && !g.x_bf;
 
-export async function coachGames(env, user) {
+// The labels of a player's moves in a reviewed game, only those that are there. all: every label is known (older reviews kept two). Without Pro the numbers of
+// brilliant and speculative moves stay out, as on Stats.
+function labels(g, pro) {
+  if (g.brilliant === null) return undefined;
+  let c = null; try { c = JSON.parse(g.counts); } catch (e) {}
+  const lab = { great: g.great, ...c, brilliant: g.brilliant };
+  if (!pro) { delete lab.brilliant; delete lab.speculative; }
+  return { ...Object.fromEntries(Object.entries(lab).filter(([, n]) => n > 0)), ...(c ? { all: 1 } : {}) };
+}
+// All the moves of the latest games of normal chess, to count castling, captures and so on (src/coach-moves.js).
+const MOVES_OF = 1000;
+export async function coachMoves(env, user) {
+  const { results } = await env.DB.prepare(`SELECT id, moves, player_color AS color, CAST(json_extract(j, '$.resumedAt') AS INTEGER) AS start FROM (
+      SELECT id, created_at, moves, player_color, start_fen, CASE WHEN json_valid(extra) THEN extra ELSE '{}' END AS j FROM games WHERE user_id = ?1 AND variant = 'standard' AND ply_count > 0 ORDER BY created_at DESC, id DESC LIMIT ${MOVES_OF})
+    WHERE substr(start_fen, 1, ${NORMAL.length}) = '${NORMAL}' AND json_extract(j, '$.fix') IS NULL ORDER BY created_at DESC, id DESC`).bind(user.id).all();
+  return results.map(({ start, ...g }) => ({ ...g, from: start > 0 ? start : 0 }));
+}
+export async function coachGames(env, user, pro) {
   await ensure(env);
-  const { results } = await env.DB.prepare(`SELECT g.*, c.data AS checked, ${FIELDS.map(field).join(', ')} FROM (
+  const { results } = await env.DB.prepare(`SELECT g.*, c.data AS checked, rc.brilliant, rc.great, rc.counts, ${FIELDS.map(field).join(', ')} FROM (
       SELECT id, created_at, variant, start_fen, substr(moves, 1, ${FIRST_PLIES * 6}) AS moves, player_color, preset, result, termination, time_control, ply_count, CASE WHEN json_valid(extra) THEN extra ELSE '{}' END AS j
       FROM games WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ${MOST + 1}) g
-    LEFT JOIN coach_checks c ON c.user_id = ?1 AND c.game_id = g.id ORDER BY g.created_at DESC, g.id DESC`).bind(user.id).all();
-  return { more: results.length > MOST, games: results.slice(0, MOST).map(g => {
+    LEFT JOIN coach_checks c ON c.user_id = ?1 AND c.game_id = g.id LEFT JOIN review_counts rc ON rc.user_id = ?1 AND rc.game_id = g.id ORDER BY g.created_at DESC, g.id DESC`).bind(user.id).all();
+  return { more: results.length > MOST, ...(pro ? {} : { locked: true }), games: results.slice(0, MOST).map(g => {
     const ex = Object.fromEntries(FIELDS.map(f => [f, g['x_' + f] === null ? undefined : g['x_' + f]])), can = usable(g);
     const level = OLD_BOTS[g.preset] || (/^e\d+$/.test(g.preset || '') ? +g.preset.slice(1) : null);
     let check; try { check = can && g.checked ? JSON.parse(g.checked) : undefined; } catch (e) {}
     return { id: g.id, t: Number.isInteger(ex.ended) && ex.ended > 0 && ex.ended < g.created_at ? ex.ended : g.created_at, variant: g.variant, color: g.player_color, result: g.result, end: g.termination, tc: g.time_control,
-      friend: !!ex.opponent, against: ex.opponent || (g.preset ? rivalOf(g.preset, ex) : null), level, helped: !!(ex.takebacks || ex.hints || ex.coach || ex.evalShown || ex.fix), can, check,
+      plies: g.ply_count, lab: labels(g, pro), friend: !!ex.opponent, against: ex.opponent || (g.preset ? rivalOf(g.preset, ex) : null), level, helped: !!(ex.takebacks || ex.hints || ex.coach || ex.evalShown || ex.fix), can, check,
       // For the openings. A game that went on after a take-back from its end is there twice.
       opens: can && !ex.resumedAt || undefined, moves: can ? g.moves.split(' ').slice(0, FIRST_PLIES).join(' ') : undefined };
   }) };

@@ -3248,7 +3248,7 @@ async function startReview(g, opts = {}) {
     // An imported game has no "you": what both players did, by name.
     if (!reviewIsMine(R) && R.names) flash(['white', 'black'].map(c => [c, reviewSummary(R, c)]).filter(([, s]) => s.text).map(([c, s]) => `${escH(R.names[c])}: ${words(s)}`).join('<br>'), true, 6000);
     else if (S.text) flash(`${autoReviewing ? 'Game reviewed: ' : ''}${words(S)}`); }
-  if (lostShown) flash(R.show === 'speculative' ? 'This time no move came out as speculative. It was a close call, and each review can differ a little.' : 'This time Stockfish did not call a move brilliant. It was a close call, and each review can differ a little.', false, 8000);
+  if (lostShown) flash(R.show === 'speculative' ? 'This time no move came out as speculative. It was a close call, and each review can differ a little.' : `This time Stockfish did not call a move ${R.show === 'brilliant' ? 'brilliant' : `“${CLASSES[R.show].label}”`}. It was a close call, and each review can differ a little.`, false, 8000);
   autoReviewing = false;
   renderReviewPanel();
 }
@@ -4515,7 +4515,7 @@ async function boot() {
       });
     }
   }
-  else if (q.get('review')) { if (q.get('win') === '1') winAfterReview = true; if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞 Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } const show = ['brilliant', 'speculative'].find(k => k === q.get('show')) || null; if (show) flash(show === 'speculative' ? 'Finding your speculative move. The review takes a moment.' : 'Finding your brilliant move. The review takes a moment.', false, 6000); openSavedGame(q.get('review'), show, parseInt(q.get('at'), 10)); }
+  else if (q.get('review')) { if (q.get('win') === '1') winAfterReview = true; if (q.get('gif') === '1') { gifAfterReview = true; flash('🎞 Reviewing your game first, then the GIF maker opens with move labels and the evaluation bar.', false, 6000); } const show = CLASS_ORDER.find(k => k === q.get('show')) || null; if (show) flash(`Finding your ${show === 'inaccuracy' || show === 'mistake' || show === 'miss' || show === 'blunder' ? show : show + ' move'}. The review takes a moment.`, false, 6000); openSavedGame(q.get('review'), show, parseInt(q.get('at'), 10)); }
   else if (q.get('dbgame')) openDbGame(q.get('dbgame'));
   else if (q.get('explore')) exploreDbGame(q.get('explore'));
   else if (q.get('lichess')) exploreLichessGame(q.get('lichess'), q.get('db'));

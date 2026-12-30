@@ -3441,13 +3441,34 @@ async function ensure(env) {
 var FIELDS = ["opponent", "bot", "coachName", "ladder", "story", "legend", "past", "find", "bf", "fix", "takebacks", "hints", "coach", "evalShown", "resumedAt", "ended"];
 var field = (f) => f === "find" ? `json_type(j, '$.find') = 'object' AS x_find` : `json_extract(j, '$.${f}') AS x_${f}`;
 var usable = (g) => g.variant === "standard" && g.start_fen.startsWith(NORMAL) && g.ply_count >= 10 && !g.x_fix && !g.x_bf;
-async function coachGames(env, user) {
+function labels(g, pro) {
+  if (g.brilliant === null) return void 0;
+  let c = null;
+  try {
+    c = JSON.parse(g.counts);
+  } catch (e) {
+  }
+  const lab = { great: g.great, ...c, brilliant: g.brilliant };
+  if (!pro) {
+    delete lab.brilliant;
+    delete lab.speculative;
+  }
+  return { ...Object.fromEntries(Object.entries(lab).filter(([, n]) => n > 0)), ...c ? { all: 1 } : {} };
+}
+var MOVES_OF = 1e3;
+async function coachMoves(env, user) {
+  const { results } = await env.DB.prepare(`SELECT id, moves, player_color AS color, CAST(json_extract(j, '$.resumedAt') AS INTEGER) AS start FROM (
+      SELECT id, created_at, moves, player_color, start_fen, CASE WHEN json_valid(extra) THEN extra ELSE '{}' END AS j FROM games WHERE user_id = ?1 AND variant = 'standard' AND ply_count > 0 ORDER BY created_at DESC, id DESC LIMIT ${MOVES_OF})
+    WHERE substr(start_fen, 1, ${NORMAL.length}) = '${NORMAL}' AND json_extract(j, '$.fix') IS NULL ORDER BY created_at DESC, id DESC`).bind(user.id).all();
+  return results.map(({ start, ...g }) => ({ ...g, from: start > 0 ? start : 0 }));
+}
+async function coachGames(env, user, pro) {
   await ensure(env);
-  const { results } = await env.DB.prepare(`SELECT g.*, c.data AS checked, ${FIELDS.map(field).join(", ")} FROM (
+  const { results } = await env.DB.prepare(`SELECT g.*, c.data AS checked, rc.brilliant, rc.great, rc.counts, ${FIELDS.map(field).join(", ")} FROM (
       SELECT id, created_at, variant, start_fen, substr(moves, 1, ${FIRST_PLIES * 6}) AS moves, player_color, preset, result, termination, time_control, ply_count, CASE WHEN json_valid(extra) THEN extra ELSE '{}' END AS j
       FROM games WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ${MOST + 1}) g
-    LEFT JOIN coach_checks c ON c.user_id = ?1 AND c.game_id = g.id ORDER BY g.created_at DESC, g.id DESC`).bind(user.id).all();
-  return { more: results.length > MOST, games: results.slice(0, MOST).map((g) => {
+    LEFT JOIN coach_checks c ON c.user_id = ?1 AND c.game_id = g.id LEFT JOIN review_counts rc ON rc.user_id = ?1 AND rc.game_id = g.id ORDER BY g.created_at DESC, g.id DESC`).bind(user.id).all();
+  return { more: results.length > MOST, ...pro ? {} : { locked: true }, games: results.slice(0, MOST).map((g) => {
     const ex = Object.fromEntries(FIELDS.map((f) => [f, g["x_" + f] === null ? void 0 : g["x_" + f]])), can = usable(g);
     const level = OLD_BOTS[g.preset] || (/^e\d+$/.test(g.preset || "") ? +g.preset.slice(1) : null);
     let check;
@@ -3463,6 +3484,8 @@ async function coachGames(env, user) {
       result: g.result,
       end: g.termination,
       tc: g.time_control,
+      plies: g.ply_count,
+      lab: labels(g, pro),
       friend: !!ex.opponent,
       against: ex.opponent || (g.preset ? rivalOf(g.preset, ex) : null),
       level,
@@ -14113,7 +14136,11 @@ async function handleApi(request, env, path, ctx) {
   if (path === "/api/coach" && method === "GET") return getCoach(env, user);
   if (path === "/api/find-elo" && method === "GET") return findElo(env, user);
   if (path === "/api/past-self" && method === "GET") return pastSelf(env, user);
-  if (path === "/api/ask-coach" && method === "GET") return json(await coachGames(env, user));
+  if (path === "/api/ask-coach" && method === "GET") {
+    await ensureReviewed(env);
+    return json(await coachGames(env, user, (await planOf(env, user)).pro));
+  }
+  if (path === "/api/ask-coach/moves" && method === "GET") return json({ games: await coachMoves(env, user) });
   if (path === "/api/ask-coach/check" && method === "POST") {
     const wrong = await saveCheck(env, user, await readJson(request));
     return wrong ? err(wrong) : json({ ok: true });
