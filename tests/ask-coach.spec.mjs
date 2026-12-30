@@ -297,3 +297,70 @@ test('a question is typed in a category, and one that can’t be answered is ref
   await expect(page.locator('#l-answer')).toContainText('For the position on the board above.');
   await expect(page.locator('#l-end')).toHaveValue('7');
 });
+
+// ------------------------------------------------------------ champions
+const NEWS = await loadSrc('chess-news.js'), C = await loadSrc('coach-champions.js'), HOUR = 3600000, NOW = Date.UTC(2027, 0, 20);
+const rounds = (n, ago, more = {}) => Array.from({ length: n }, (_, i) => ({ id: 'r' + i, name: 'Round ' + (i + 1), finished: true, finishedAt: NOW - ago - (n - 1 - i) * 24 * HOUR, ...more }));
+const part = (format, list, players) => ({ tour: { id: 't', name: 'Cup 2027', url: 'https://lichess.org/broadcast/cup/t', info: { format } }, rounds: list, players: players.map(([name, score, played]) => ({ name, score, played })) });
+test('a winner is only told when the scores say so', () => {
+  const swiss = (players, ago = 12 * HOUR, n = 9, format = '9-round Swiss') => NEWS.winnerOf([part(format, rounds(n, ago), players)], null, NOW), P = [['Lei, Tingjie', 7, 9], ['Lagno, Kateryna', 6.5, 9], ['C', 6, 9]];
+  expect(swiss(P)).toMatchObject({ win: 'Tingjie Lei', score: '7/9', how: 'points' });
+  expect(swiss([['A', 7, 9], ['B', 7, 9], ['C', 6, 9]])).toMatchObject({ tied: ['A', 'B'] });
+  expect(swiss(P, HOUR), 'just over: it could still be corrected').toBeNull();
+  expect(swiss(P, 12 * HOUR, 7), 'two rounds to go').toBeNull();
+  expect(swiss([['A', 16, 9], ['B', 12, 9], ['C', 9, 9]]), 'other points than 1 and ½').toBeNull();
+  expect(swiss([['A', 20, 27], ['B', 12, 27], ['C', 9, 27]]), 'a table over more than this part').toBeNull();
+  expect(NEWS.winnerOf([part('9-round Swiss', [...rounds(9, 12 * HOUR), { id: 'x', name: 'Playoff', finished: true, finishedAt: NOW - 11 * HOUR }], P)], null, NOW)).toBeNull();
+  expect(NEWS.winnerOf([part('9-round Swiss', [...rounds(8, 12 * HOUR), { id: 'x', name: 'Round 9' }], P)], null, NOW), 'a round is going on').toBeNull();
+  expect(NEWS.winnerOf([part('16-player Knockout', rounds(4, 99 * HOUR), P)], null, NOW)).toBeNull();
+  // Two pages of boards, with a part of the games on each, or all of them on both.
+  const both = (a, b) => NEWS.winnerOf([part('4-round Swiss', rounds(4, 12 * HOUR), a), part('4-round Swiss', rounds(4, 12 * HOUR), b)], null, NOW);
+  expect(both([['A', 1, 2], ['B', 2, 4]], [['A', 2, 2], ['C', 1, 4]])).toMatchObject({ win: 'A', score: '3/4' });
+  expect(both([['A', 3, 4], ['B', 2, 4]], [['A', 3, 4], ['C', 1, 4]])).toMatchObject({ win: 'A', score: '3/4' });
+  const game = (w, b, status) => ({ players: [{ name: w }, { name: b }], status }), final = games => NEWS.winnerOf([part('4-player Knockout', [{ id: 'f', name: 'Finals', finished: true, finishedAt: NOW - 12 * HOUR }], [])], { games }, NOW);
+  expect(final([game('Carlsen, Magnus', 'Firouzja, Alireza', '1-0'), game('Firouzja, Alireza', 'Carlsen, Magnus', '½-½')])).toMatchObject({ win: 'Magnus Carlsen', second: 'Alireza Firouzja', score: '1.5–0.5', how: 'final' });
+  expect(final([game('A', 'B', '1-0'), game('C', 'D', '1-0')]), 'the match for third place too').toBeNull();
+  expect(final([game('A', 'B', '1-0'), game('B', 'A', '*')])).toBeNull();
+});
+test('only parts of an event with their own winner count', () => {
+  const names = (group, ...tours) => NEWS.partsOf({ tour: { id: 'x', name: 'x' }, group: { name: group, tours: tours.map((name, i) => ({ id: String(i), name })) } }).map(p => `${p.name} ${p.ids}`);
+  expect(names('FIDE World Rapid & Blitz Championships 2026', 'Blitz | Stage 1 | Open | Boards 1-30', 'Blitz | Stage 1 | Women', 'Blitz | Stage 2 | Open', 'Rapid | Open | Boards 1-30', 'Rapid | Open | Boards 31+', 'Rapid | Women'))
+    .toEqual(['FIDE World Rapid & Blitz Championships 2026 | Blitz | Open 2', 'FIDE World Rapid & Blitz Championships 2026 | Rapid | Open 3,4', 'FIDE World Rapid & Blitz Championships 2026 | Rapid | Women 5']);
+  expect(names('Speed Chess Championship 2026', 'Finals', 'Semifinals', 'Round of 16')).toEqual(['Speed Chess Championship 2026 0']);
+  expect(names('46th FIDE Chess Olympiad 2026', 'Open')).toEqual([]);
+});
+test('new results are read by themselves, and stay when Lichess can’t be reached', async () => {
+  const rows = new Map(), run = (sql, a) => { if (/^INSERT/.test(sql)) rows.set(a[0], { id: a[0], data: a[1], ended: a[2], fetched: a[3] }); return { results: [...rows.values()].filter(r => (/seen:/.test(sql) ? r.id.startsWith('seen:') : r.data)) }; };
+  const env = { DB: { prepare: sql => ({ bind: (...a) => ({ run: async () => run(sql, a) }), run: async () => {}, all: async () => run(sql, []) }) } };
+  const t = part('9-round Swiss', rounds(9, 12 * HOUR), [['Zhu, Chen', 7, 9], ['B', 6, 9], ['C', 5, 9]]), tour = { ...t.tour, tier: 5, dates: [NOW - 12 * HOUR] }, real = globalThis.fetch; let calls = 0, down = false;
+  globalThis.fetch = async url => { calls++; const p = new URL(url).pathname; return down ? { ok: false, status: 503 } : { ok: true, json: async () => (p.endsWith('/top') ? { active: [], past: { currentPageResults: [{ tour }, { tour: { ...tour, id: 'small', name: 'Village Open', tier: 3 } }] } } : p.endsWith('/players') ? t.players : { tour, rounds: t.rounds }) }; };
+  try {
+    expect(await NEWS.updateNews(env, {}, NOW)).toBe(1);
+    expect(calls).toBe(3);
+    expect(await NEWS.newsList(env)).toMatchObject([{ name: 'Cup 2027', win: 'Chen Zhu', fetched: NOW }]);
+    down = true; await expect(NEWS.updateNews(env, {}, NOW + HOUR)).rejects.toThrow('503');
+    expect(await NEWS.newsList(env)).toHaveLength(1);
+  } finally { globalThis.fetch = real; }
+});
+test('typed questions about champions', () => {
+  const event = (name, win) => ({ id: name, name, win, second: 'B', score: '8–5', how: 'final', ended: NOW, fetched: NOW, url: 'https://lichess.org/broadcast/x/y' });
+  const known = C.champions([event('Chess.com Speed Chess Championship 2026', 'New Winner'), event('Junior Speed Chess Championship 2026', 'A Junior')]);
+  const ask = q => { const r = C.aboutChampion(q, known, WED); return r && (r.latest ? 'latest' : r.series ? `${r.series.id} ${r.year || r.series.wins[0].who}` : r.events.map(e => e.win).join()); };
+  for (const [q, want] of [['Who won the speed blitz chess championships', 'speed New Winner'], ['who won the speed chess championship last year', 'speed 2025'], ["Who won the women's world championship in 2016?", 'women-world 2016'], ['Who is the world champion?', 'world Javokhir Sindarov'], ['who won the world cup', 'cup Javokhir Sindarov'], ['who won the esports world cup', 'Magnus Carlsen'], ['who won the junior speed chess championship', 'A Junior'], ['What are the latest results?', 'latest']]) expect(ask(q), q).toBe(want);
+  for (const q of ['who is the best player', 'who won the football world cup', 'who won my last game', 'who will win the world championship', 'who won', 'who lost the world championship', 'how did the world champion win', 'youngest world champion', 'Can you tell me all the possibilities in chess?', '']) expect(ask(q), q).toBeNull();
+  for (const q of C.CHAMPION_EXAMPLES) expect(ask(q), q).not.toBeNull();
+  for (const s of known.series) { expect(new Set(s.wins.map(w => w.year)).size, s.id).toBe(s.wins.length); expect(s.wins.every(w => w.who.length > 3), s.id).toBe(true); }
+});
+test('champions on the page, with where each answer is from', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await look(page); await tab(page, 'Champions');
+  const box = page.locator('#l-answer');
+  await type(page, 'Who won the Speed Chess Championship?');
+  await expect(box.locator('h2')).toHaveText('Magnus Carlsen'); await expect(box).toContainText('beat Alireza Firouzja 15–12 in the final');
+  await expect(box.getByRole('link', { name: 'Lichess’s broadcast' })).toHaveAttribute('href', /^https:\/\/lichess\.org\/broadcast\//);
+  await type(page, 'Who was the world champion in 1972?'); await expect(box.locator('h2')).toHaveText('Bobby Fischer'); await expect(box).toContainText('checked on 30 December 2026');
+  await type(page, 'Who won the world championship in 1999?'); await expect(box.locator('h2')).toHaveText('The coach doesn’t know');
+  await type(page, 'Who will win next?'); await expect(page.locator('#q-no h2')).toHaveText('Invalid question, cannot answer');
+  await page.getByRole('button', { name: 'Latest results', exact: true }).click(); await expect(box.locator('.item')).toHaveCount(6);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});

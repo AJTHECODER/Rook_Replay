@@ -10,6 +10,7 @@ import { parseSan, makeSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { cleanCoach } from './coach-avatar.js';
 import { BETA_PATH, beta } from './beta.js';
+import { newsList, updateNews } from './chess-news.js';
 import { coachGames, famousLike, gameGoing, openingGames, playerGames, saveCheck } from './ask-coach-server.js';
 import { reportReply, contactReply } from './report-replies.js';
 import { complaintCleanup, complaintEmail, complaintList } from './complaint-email.js';
@@ -4970,6 +4971,7 @@ async function handleApi(request, env, path, ctx) {
   // Ask your coach (/coach/ask): the player's games to count, what Stockfish found in them, and a famous game with the same beginning.
   if (path === '/api/ask-coach' && method === 'GET') return json(await coachGames(env, user));
   if (path === '/api/ask-coach/check' && method === 'POST') { const wrong = await saveCheck(env, user, await readJson(request)); return wrong ? err(wrong) : json({ ok: true }); }
+  if (path === '/api/ask-coach/events' && method === 'GET') return json({ events: await newsList(env) });
   if (path === '/api/ask-coach/search' && method === 'GET') { // ?line=e4 e5, ?player=Tal, or neither: may this player look something up now?
     await ensureExtraTables(env);
     const q = new URL(request.url).searchParams, game = await gameGoing(env, user);
@@ -5785,6 +5787,7 @@ export default {
     // Daily puzzle reminders: several runs in the evening (India time), each sending to up to 40 people.
     if (event.cron === REMINDER_CRON) { ctx.waitUntil(sendDailyReminders(env).catch(e => console.log('reminders failed', e && e.message))); return; }
     ctx.waitUntil(importTopEvents(env).catch(e => console.log('top-event import failed', e && e.message)));
+    ctx.waitUntil(updateNews(env, LICHESS_UA).catch(e => logError(env, 'server', 'cron: chess events', e && e.message, e && e.stack)));
     ctx.waitUntil(complaintCleanup(env, now()).catch(e => logError(env, 'server', 'cron: complaint emails', e && e.message, e && e.stack)));
     if (resetMode(env)) ctx.waitUntil(resetCleanup(env, now()).catch(e => logError(env, 'server', 'cron: reset links', e && e.message, e && e.stack)));
     ctx.waitUntil(errorCleanup(env).catch(e => console.log('error clean-up failed', e && e.message)));

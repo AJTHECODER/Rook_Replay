@@ -1,0 +1,207 @@
+{
+ "fetched": 1798612179819,
+ "events": [
+  {
+   "id": "wUgQa6Qd",
+   "name": "FIDE World Rapid & Blitz Championships 2026 | Rapid | Open",
+   "url": "https://lichess.org/broadcast/fide-world-rapid-blitz-championships-2026-rapid-open-boards-1-30/wUgQa6Qd",
+   "win": "V Pranav",
+   "second": null,
+   "score": "10/13",
+   "how": "points",
+   "ended": 1798475911270
+  },
+  {
+   "id": "qfkdt8mn",
+   "name": "FIDE World Chess Championship 2026",
+   "url": "https://lichess.org/broadcast/fide-world-chess-championship-2026/qfkdt8mn",
+   "win": "Javokhir Sindarov",
+   "second": "Gukesh D",
+   "score": "7.5–5.5",
+   "how": "match",
+   "ended": 1796930588912
+  },
+  {
+   "id": "Lqf5DE6M",
+   "name": "U.S. Chess Championships 2026 | Women",
+   "url": "https://lichess.org/broadcast/us-chess-championships-2026-women/Lqf5DE6M",
+   "win": "Rachael Li",
+   "second": null,
+   "score": "8.5/11",
+   "how": "points",
+   "ended": 1792617698826
+  },
+  {
+   "id": "UodVgLup",
+   "name": "Esports World Cup 2026",
+   "url": "https://lichess.org/broadcast/esports-world-cup-2026-playoffs/UodVgLup",
+   "win": "Magnus Carlsen",
+   "second": "Denis Lazavik",
+   "score": "6–2",
+   "how": "final",
+   "ended": 1786811333781
+  },
+  {
+   "id": "xj4qM8Nw",
+   "name": "FIDE Candidates 2026 | Women",
+   "url": "https://lichess.org/broadcast/fide-candidates-2026-women/xj4qM8Nw",
+   "win": "Rameshbabu Vaishali",
+   "second": null,
+   "score": "8.5/14",
+   "how": "points",
+   "ended": 1776273443179
+  },
+  {
+   "id": "BLA70Vds",
+   "name": "FIDE Candidates 2026 | Open",
+   "url": "https://lichess.org/broadcast/fide-candidates-2026-open/BLA70Vds",
+   "win": "Javokhir Sindarov",
+   "second": null,
+   "score": "10/14",
+   "how": "points",
+   "ended": 1776271181713
+  },
+  {
+   "id": "Ut24EvxV",
+   "name": "Prague International Chess Festival 2026 | Karel Janeček Open",
+   "url": "https://lichess.org/broadcast/prague-international-chess-festival-2026-karel-janecek-open/Ut24EvxV",
+   "win": "Krishnan Sasikiran",
+   "second": null,
+   "score": "8/9",
+   "how": "points",
+   "ended": 1772810568931
+  },
+  {
+   "id": "6u6ftFhp",
+   "name": "Prague International Chess Festival 2026 | Masters",
+   "url": "https://lichess.org/broadcast/prague-international-chess-festival-2026-masters/6u6ftFhp",
+   "win": "Nodirbek Abdusattorov",
+   "second": null,
+   "score": "6/9",
+   "how": "points",
+   "ended": 1772810061815
+  },
+  {
+   "id": "B50z5Q1e",
+   "name": "Prague International Chess Festival 2026 | Challengers",
+   "url": "https://lichess.org/broadcast/prague-international-chess-festival-2026-challengers/B50z5Q1e",
+   "win": "Vaclav Finek",
+   "second": null,
+   "score": "6.5/9",
+   "how": "points",
+   "ended": 1772806278819
+  },
+  {
+   "id": "mWEaMJtD",
+   "name": "Chess.com Speed Chess Championship 2025",
+   "url": "https://lichess.org/broadcast/chesscom-speed-chess-championship-2025-finals/mWEaMJtD",
+   "win": "Magnus Carlsen",
+   "second": "Alireza Firouzja",
+   "score": "15–12",
+   "how": "final",
+   "ended": 1770588183365
+  },
+  {
+   "id": "Ee0xddnN",
+   "name": "Tata Steel Chess 2026 | Challengers",
+   "url": "https://lichess.org/broadcast/tata-steel-chess-2026-challengers/Ee0xddnN",
+   "win": "Andy Woodward",
+   "second": null,
+   "score": "10/13",
+   "how": "points",
+   "ended": 1769965547020
+  },
+  {
+   "id": "3COxSfdj",
+   "name": "Tata Steel Chess 2026 | Masters",
+   "url": "https://lichess.org/broadcast/tata-steel-chess-2026-masters/3COxSfdj",
+   "win": "Nodirbek Abdusattorov",
+   "second": null,
+   "score": "9/13",
+   "how": "points",
+   "ended": 1769964089840
+  },
+  {
+   "id": "Tpp32mlK",
+   "name": "Tata Steel India Rapid & Blitz 2026 | Blitz Men",
+   "url": "https://lichess.org/broadcast/tata-steel-india-rapid-blitz-2026-blitz-men/Tpp32mlK",
+   "win": "Wesley So",
+   "second": null,
+   "score": "12/18",
+   "how": "points",
+   "ended": 1768134660234
+  },
+  {
+   "id": "Sesxbw1B",
+   "name": "Tata Steel India Rapid & Blitz 2026 | Rapid Women",
+   "url": "https://lichess.org/broadcast/tata-steel-india-rapid-blitz-2026-rapid-women/Sesxbw1B",
+   "win": "Kateryna Lagno",
+   "second": null,
+   "score": "6.5/9",
+   "how": "points",
+   "ended": 1767963111993
+  },
+  {
+   "id": "xtyLETc4",
+   "name": "Tata Steel India Rapid & Blitz 2026 | Rapid Men",
+   "url": "https://lichess.org/broadcast/tata-steel-india-rapid-blitz-2026-rapid-men/xtyLETc4",
+   "win": "Nihal Sarin",
+   "second": null,
+   "score": "6.5/9",
+   "how": "points",
+   "ended": 1767962904379
+  },
+  {
+   "id": "vSyxclHS",
+   "name": "FIDE Grand Swiss 2025 | Open",
+   "url": "https://lichess.org/broadcast/fide-grand-swiss-2025-open/vSyxclHS",
+   "win": "Anish Giri",
+   "second": null,
+   "score": "8/11",
+   "how": "points",
+   "ended": 1757953798378
+  },
+  {
+   "id": "NPYDsod4",
+   "name": "FIDE Grand Swiss 2025 | Women",
+   "url": "https://lichess.org/broadcast/fide-grand-swiss-2025-women/NPYDsod4",
+   "tied": [
+    "Rameshbabu Vaishali",
+    "Kateryna Lagno"
+   ],
+   "score": "8/11",
+   "how": "points",
+   "ended": 1757947735832
+  },
+  {
+   "id": "n3yHJI5Y",
+   "name": "FIDE World Championship 2024",
+   "url": "https://lichess.org/broadcast/fide-world-championship-2024/n3yHJI5Y",
+   "win": "Gukesh D",
+   "second": "Liren Ding",
+   "score": "7.5–6.5",
+   "how": "match",
+   "ended": 1734008532874
+  },
+  {
+   "id": "YIJYOtTy",
+   "name": "FIDE Chess.com Women's Grand Swiss 2021",
+   "url": "https://lichess.org/broadcast/fide-chesscom-womens-grand-swiss-2021/YIJYOtTy",
+   "win": "Lei Tingjie",
+   "second": null,
+   "score": "9/11",
+   "how": "points",
+   "ended": 1636297291455
+  },
+  {
+   "id": "fRxmNNiW",
+   "name": "FIDE Chess.com Grand Swiss 2021",
+   "url": "https://lichess.org/broadcast/fide-chesscom-grand-swiss-2021/fRxmNNiW",
+   "win": "Firouzja Alireza",
+   "second": null,
+   "score": "8/11",
+   "how": "points",
+   "ended": 1636297281151
+  }
+ ]
+}

@@ -30,6 +30,7 @@ h1 { margin:0; font-size:clamp(28px, 5vw, 40px); line-height:1.1; } h2 { margin:
 .box label.t { display:block; margin-bottom:6px; font-weight:700; } .box select { width:100%; min-height:48px; padding:0 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); font:inherit; font-size:16px; }
 .picks { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; } .picks button, .do button { min-height:44px; padding:6px 14px; border:1px solid var(--line); border-radius:8px; background:var(--panel2); text-align:left; } .do button.go { border-color:var(--go); background:var(--go); color:var(--on-go); font-weight:700; }
 .games { margin:0 0 10px; padding:0; list-style:none; } .games a { display:flex; justify-content:space-between; gap:12px; min-height:44px; padding:8px 0; border-top:1px solid var(--line); align-items:center; } .games span { flex:none; color:var(--muted); }
+.wins { margin:8px 0; padding:0; list-style:none; } .wins li { padding:6px 0; border-top:1px solid var(--line); } .wins b { display:inline-block; min-width:52px; } summary { min-height:44px; padding:10px 0; cursor:pointer; }
 .board { position:relative; display:grid; grid-template-columns:repeat(8, 1fr); width:100%; max-width:320px; margin:10px 0; aspect-ratio:1; border-radius:6px; overflow:hidden; } .sq { background-position:center; background-repeat:no-repeat; background-size:90%; } .sq.light { background-color:var(--light); } .sq.dark { background-color:var(--dark); } .set .sq { cursor:pointer; }
 .palette { display:grid; grid-template-columns:repeat(7, 1fr); gap:5px; max-width:320px; } .palette button { aspect-ratio:1; min-width:0; padding:0; border:0; border-radius:6px; background:var(--light) center/84% no-repeat; } .palette button[data-k=x] { background:var(--panel2); } .palette button[aria-pressed=true] { box-shadow:0 0 0 3px var(--go); }
 [hidden] { display:none !important; }
@@ -39,7 +40,7 @@ h1 { margin:0; font-size:clamp(28px, 5vw, 40px); line-height:1.1; } h2 { margin:
 <body>
 <main>
   <div class="top"><span id="face" aria-hidden="true"></span><div><h1>Ask your coach</h1><p class="lead" id="hello">About your own games on CheckBlitz.</p></div></div>
-  <div class="row when" id="views" role="group" aria-label="What is your question about?" hidden><button type="button" data-view="mine">My games</button><button type="button" data-view="opening">Openings</button><button type="button" data-view="player">Players</button><button type="button" data-view="endgame">Endgames</button></div>
+  <div class="row when" id="views" role="group" aria-label="What is your question about?" hidden><button type="button" data-view="mine">My games</button><button type="button" data-view="opening">Openings</button><button type="button" data-view="player">Players</button><button type="button" data-view="endgame">Endgames</button><button type="button" data-view="champion">Champions</button></div>
   <form id="q-form" autocomplete="off" hidden><label for="q">Type your question</label><div><input id="q" maxlength="120" enterkeyhint="go"><button>Ask</button></div></form>
   <section class="box" id="q-no" role="status" hidden></section>
   <div id="ready" hidden>

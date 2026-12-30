@@ -6,6 +6,7 @@ import { makeSan, parseSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
 import { bookMoves, lineText } from './ask-coach-core.js';
 import { boardImage, boardKeys, squareName } from './board-keys.js';
+import { champions, checked } from './coach-champions.js';
 import { ENDINGS, openingWords, openingsNamed } from './coach-questions.js';
 import { ratedGoing } from './board-tabs.js';
 import { askTable, tableFen } from './coach-check.js';
@@ -22,10 +23,10 @@ const ROLES = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: '
 let turn = 0, line = [];
 const say = html => { $('l-answer').hidden = !html; $('l-answer').innerHTML = html; };
 // Shows what work() gives, unless something else was asked meanwhile.
-async function show(work) {
+async function show(work, always) { // always: also during a game, because it is no help in one
   const n = ++turn; say('<p class="muted">Looking it up…</p>');
   let html, after;
-  try { [html, after] = [].concat(ratedGoing() ? going('/board') : await work()); } catch (e) { html = '<p>That didn’t load. Check your internet connection and try again.</p>'; }
+  try { [html, after] = [].concat(!always && ratedGoing() ? going('/board') : await work()); } catch (e) { html = '<p>That didn’t load. Check your internet connection and try again.</p>'; }
   if (n !== turn) return;
   say(html); if (after) after();
   if (html && $('l-answer').getBoundingClientRect().top > innerHeight * 0.6) $('l-answer').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
@@ -155,5 +156,31 @@ export function endgame(i) {
   });
 }
 
-const FORMS = { opening: openingForm, player: playerForm, endgame: endgameForm };
+// ------------------------------------------------------------ champions
+let known = null;
+export const loadChampions = async () => known || (known = await fetch('/api/ask-coach/events', { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(j => champions(j.events)));
+const day = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const half = s => s.replace(/\b0\.5\b/g, '½').replace(/(\d)\.5\b/g, '$1½');
+const from = e => `<p class="muted small">From <a href="${/^https:\/\/lichess\.org\//.test(e.url) ? esc(e.url) : 'https://lichess.org/broadcast'}" target="_blank" rel="noopener">Lichess’s broadcast</a>, read on ${day(e.fetched)}.</p>`;
+const told = e => (e.tied ? `<b>${e.tied.map(esc).join(', ').replace(/, ([^,]*)$/, ' and $1')}</b> were level at the top with ${half(e.score)} points. The coach doesn’t know if a tiebreak decided it.`
+  : e.how === 'points' ? `<b>${esc(e.win)}</b> came first, with ${half(e.score).replace('/', ' points from ')} games.` : `<b>${esc(e.win)}</b> beat ${esc(e.second)} ${half(e.score)}${e.how === 'final' ? ' in the final' : ''}.`);
+const eventRow = e => `<div class="item"><p><b class="big">${esc(e.name.replace(/ \| /g, ', '))}</b></p><p>${told(e)}</p><p class="muted small">It ended on ${day(e.ended)}.</p>${from(e)}</div>`;
+function championForm() {
+  $('l-form').innerHTML = `<p>Pick a title, or type your question above.</p><div class="picks" id="l-picks"><button type="button" data-title="">Latest results</button></div>`;
+  loadChampions().then(k => { if ($('l-picks') && $('l-picks').querySelector('[data-title]')) $('l-picks').insertAdjacentHTML('beforeend', k.series.map(s => `<button type="button" data-title="${s.id}">${esc(s.name)}</button>`).join('')); }).catch(() => {});
+  $('l-picks').onclick = e => { const b = e.target.closest('[data-title]'); if (b) champion(b.dataset.title ? { series: known.series.find(s => s.id === b.dataset.title) } : { latest: true }); };
+}
+export function champion(q) {
+  show(async () => {
+    const k = await loadChampions();
+    if (q.latest) return `<h2>Latest results</h2>${k.events.slice(0, 6).map(eventRow).join('')}`;
+    if (q.events) return `<h2>${q.events.length > 1 ? 'These events fit' : 'Here is the result'}</h2>${q.events.map(eventRow).join('')}`;
+    const s = q.series, w = q.year ? s.wins.find(x => x.year === q.year) : s.wins[0];
+    const past = `<details><summary>All winners the coach knows</summary><ul class="wins">${s.wins.map(x => `<li><b>${x.year}</b> ${esc(x.who)}${x.note ? ` <span class="muted">(${esc(x.note)})</span>` : ''}</li>`).join('')}</ul>${s.note ? `<p class="muted small">${esc(s.note)}</p>` : ''}</details>`;
+    if (!w) return `<h2>The coach doesn’t know</h2><p>There is no winner of the ${esc(s.name)} for ${q.year} in its list. It isn’t held every year.</p>${past}`;
+    return `<h2>${esc(w.who)}</h2><p>${w.note ? `${esc(w.who)} ${esc(w.note)}` : `Won the ${esc(s.name)}`}${w.note ? ` (${esc(s.name)} ${w.year})` : ` ${w.year}`}.</p>${w.event ? `<p>${told(w.event)}</p>${from(w.event)}` : `<p class="muted small">From <a href="${s.source}" target="_blank" rel="noopener">Wikipedia and chess news</a>, checked on ${day(checked + 'T12:00')}.</p>`}${q.year ? '' : '<p class="muted small">This is the latest one the coach knows.</p>'}${past}`;
+  }, true);
+}
+
+const FORMS = { opening: openingForm, player: playerForm, endgame: endgameForm, champion: championForm };
 export function openForm(id) { applyBoardTheme(readSettings().theme); turn++; say(''); FORMS[id](); }

@@ -4,9 +4,9 @@ import { Chess } from 'chessops/chess';
 import { makeSan, parseSan } from 'chessops/san';
 
 export const plain = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’‘]s\b/g, '').replace(/['’‘]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-const polite = s => String(s).replace(/\b(can|could|would) you\b/i, ' ');
+export const polite = s => String(s).replace(/\b(can|could|would) you\b/i, ' ');
 const set = s => new Set(s.split(' '));
-const GLUE = set('a an the i me my mine myself do does did have has had is are was were am be been in on of to at for from with by and or it that this these those what which where when how please tell show give coach hey hi hello so far ever all time total list see want know would like');
+export const GLUE = set('a an the i me my mine myself do does did have has had is are was were am be been in on of to at for from with by and or it that this these those what which where when how please tell show give coach hey hi hello so far ever all time total list see want know would like');
 
 // ------------------------------------------------------------ my games
 const GAME = 'game games match matches chess play played playing checkblitz';

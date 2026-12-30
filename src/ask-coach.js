@@ -8,8 +8,9 @@ import { NEED_CHECKED, NEED_OPENING, endgames, howMany, inPeriod, leaves, lineTe
 import { checkGame } from './coach-check.js';
 import { coachData, keepCheck, setCoach } from './coach-on.js';
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
-import { endgame, opening, openForm, player, suggest } from './coach-search.js';
-import { EXAMPLES, aboutEndgame, aboutMine, aboutOpening, aboutPlayer } from './coach-questions.js';
+import { CHAMPION_EXAMPLES, aboutChampion } from './coach-champions.js';
+import { champion, endgame, loadChampions, opening, openForm, player, suggest } from './coach-search.js';
+import { EXAMPLES as BASIC, aboutEndgame, aboutMine, aboutOpening, aboutPlayer } from './coach-questions.js';
 import { browserEngine } from './puzzle-engine.js';
 
 const $ = id => document.getElementById(id);
@@ -181,7 +182,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) run(
 // ------------------------------------------------------------ start
 function face() { const c = loadCoach() || DEFAULT_COACH; $('face').innerHTML = coachSvg(c.look, 76); $('hello').textContent = `${c.name} looks at your own games, and looks things up for you.`; }
 // ------------------------------------------------------------ categories and typed questions
-const VIEWS = ['mine', 'opening', 'player', 'endgame'], NAMES = { mine: 'My games', opening: 'Openings', endgame: 'Endgames' };
+const VIEWS = ['mine', 'opening', 'player', 'endgame', 'champion'], NAMES = { mine: 'My games', opening: 'Openings', endgame: 'Endgames', champion: 'Champions' }, EXAMPLES = { ...BASIC, champion: CHAMPION_EXAMPLES };
 let at = null;
 function view(id) {
   if (id === at) return;
@@ -194,6 +195,7 @@ function view(id) {
 }
 const understand = async (id, text) => {
   if (id === 'mine') return aboutMine(text);
+  if (id === 'champion') return aboutChampion(text, await loadChampions());
   if (id === 'player') return aboutPlayer(text);
   if (id === 'endgame') return aboutEndgame(text);
   if (!await loadOpenings()) throw new Error('openings');
@@ -204,7 +206,7 @@ function follow(q) {
     asked = q.ask; when = q.when || 'all';
     if (when === 'own') { $('own-from').value = q.from; $('own-to').value = q.to; }
     answer(true);
-  } else if (q.line) opening(q.line); else if (q.player) player(q.player); else endgame(q.ending);
+  } else if (q.line) opening(q.line); else if (q.player) player(q.player); else if (q.series || q.events || q.latest) champion(q); else endgame(q.ending);
 }
 let typedAt = 0;
 async function askTyped(text) {
@@ -214,7 +216,7 @@ async function askTyped(text) {
   try {
     q = await understand(id, text);
     // The right question in the wrong category. (Any word could be a player's name, so not that one.)
-    if (!q) for (const v of ['mine', 'endgame', 'opening']) if (v !== id && !other) { const x = await understand(v, text); if (x && !x.board) other = v; }
+    if (!q) for (const v of ['mine', 'endgame', 'opening', 'champion']) if (v !== id && !other) { const x = await understand(v, text); if (x && !x.board) other = v; }
   } catch (e) { if (n !== typedAt || at !== id) return; no.innerHTML = '<p>That didn’t load. Check your internet connection and ask again.</p>'; no.hidden = false; return; }
   if (n !== typedAt || at !== id) return;
   if (q) return follow(q);
