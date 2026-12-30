@@ -121,9 +121,9 @@ test('in every language, on a small phone', async ({ page }) => {
   await newAccount(page);
   await page.route('**/api/me', r => r.fulfill({ json: { user: { id: 1, username: 'asha', role: 'player', recovery: true, notice: { kind: 'spark' } } } }));
   await page.route('**/api/spark', r => r.fulfill({ json: { on: true, asks: true } }));
+  await page.addInitScript(() => localStorage.removeItem('cb-spark-asked')); // asked afresh on every page
   for (const lang of ['en', ...Object.keys(LANGUAGES)]) {
     await page.goto('/other?lang=' + lang);
-    await page.evaluate(() => localStorage.removeItem('cb-spark-asked'));
     await expect(bar(page)).toBeVisible();
     const words = ['Can we use your games', 'our own chess engine', 'Only your chess games will be used. We will not use any of your details.', 'Read more', 'No thanks'];
     for (const w of words) lang === 'en' ? await expect(bar(page)).toContainText(w) : await expect(bar(page)).not.toContainText(w);

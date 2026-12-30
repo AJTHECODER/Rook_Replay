@@ -125,7 +125,7 @@ test('a GIF without review works for the kinds with their own start', async ({ p
   for (let i = 0; i < 3; i++) {
     await page.evaluate(() => { document.getElementById('rv-title').textContent = ''; });
     await buttons.nth(i).click();
-    await expect(page.locator('#rv-title')).toContainText('1 moves'); // both half moves could be played
+    await expect(page.locator('#rv-title')).toContainText(/· 1 move$/); // both half moves could be played
     await expect(page.locator('#preview')).toBeVisible();
     await expect(page.locator('#msg')).not.toHaveClass(/bad/);
   }
