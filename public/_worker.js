@@ -10937,6 +10937,10 @@ async function mailWords(env, res) {
   if (!res.ok) return res;
   return new Response((await res.text()).replace(/<!--mail:no-->([^]*?)<!--mail:yes-->([^]*?)<!--\/mail-->/g, resetMode(env) === "on" ? "$2" : "$1"), res);
 }
+async function sparkWords(env, res) {
+  if (!res.ok) return res;
+  return new Response((await res.text()).replace(/<!--spark:no-->([^]*?)<!--spark:yes-->([^]*?)<!--\/spark-->/g, sparkAsks(env) ? "$2" : "$1"), res);
+}
 async function freeWords(env, res) {
   if (!res.ok) return res;
   return new Response((await res.text()).replace(/<!--free:no-->([^]*?)<!--free:yes-->([^]*?)<!--\/free-->/g, proFree(env) ? "$2" : "$1"), res);
@@ -14837,6 +14841,7 @@ async function sparkSetting(request, env, user) {
   if (request.method === "POST") {
     const { on } = await readJson(request);
     if (typeof on !== "boolean") return err("Bad choice.");
+    if (on && !sparkAsks(env)) return err("We don\u2019t use players\u2019 games for Spark any more.", 409);
     await setSparkChoice(env, user.id, on, now());
   }
   return json(await sparkChoice(env, user.id));
@@ -15177,7 +15182,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     if (clean3 === "/tour") return publicPage(await page(env, request, "/tour"), url.origin);
     if (clean3 === "/credits") return publicPage(await page(env, request, "/credits"), url.origin);
     if (clean3 === "/contact") return contactPage(await publicPage(await page(env, request, clean3), url.origin), env);
-    if (clean3 === "/terms" || clean3 === "/refunds" || clean3 === "/privacy") return mailWords(env, await sellerWords(env, await payWords(env, await freeWords(env, await publicPage(await page(env, request, clean3), url.origin)))));
+    if (clean3 === "/terms" || clean3 === "/refunds" || clean3 === "/privacy") return sparkWords(env, await mailWords(env, await sellerWords(env, await payWords(env, await freeWords(env, await publicPage(await page(env, request, clean3), url.origin))))));
     if (clean3 === "/game-of-the-week") return publicPage(await page(env, request, "/gotw"), url.origin);
     if (clean3 === "/guest") {
       const keep = new URLSearchParams();

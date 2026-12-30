@@ -350,9 +350,9 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
 <main class="wrap">
 <a class="brand" href="/"><svg viewBox="0 0 40 40" width="30" height="30" style="vertical-align:-8px;margin-right:8px" aria-hidden="true"><rect width="40" height="40" rx="7" fill="#dba85a"/><path d="M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z" fill="#24121a"/></svg>CheckBlitz</a>
 <h1>Privacy policy</h1>
-<p class="muted">Last updated 29 December 2026</p>
+<p class="muted">Last updated 30 December 2026</p>
 
-<p>CheckBlitz is a chess learning website made by Rook_Replay. This page explains what the site stores about you and why. In short: only what's needed to run your account and your chess training. Helping to train our chess engine is up to you. No ads, no tracking, and nothing is sold.</p>
+<p>CheckBlitz is a chess learning website made by Rook_Replay. This page explains what the site stores about you and why. In short: only what's needed to run your account and your chess training.<!--spark:no--><!--spark:yes--> Helping to train our chess engine is up to you.<!--/spark--> No ads, no tracking, and nothing is sold.</p>
 
 <h2>What we store</h2>
 <ul>
@@ -361,7 +361,13 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
   <li><b>Passkeys:</b> only if you add one in Settings. Your device then checks your fingerprint, face or screen lock itself, and never sends it to us. We keep the passkey's number and its public key, which can check that it's you but can't be used to log in, along with the kind of device (such as “iPhone”), the day you added it and when it was last used. Your device, or the password app on it, keeps the secret part, and may copy it to your other devices. A cookie protects the log-in for 5 minutes. You can remove a passkey in Settings at any time.</li>
 <!--mail:no--><!--mail:yes-->  <li><b>An email address for a forgotten password:</b> only if you add one in Settings. You don't need one to play. If you're under 18, please ask a parent or legal guardian and use their address. We use it for one thing: sending a link for choosing a new password when someone asks for it on the log-in page. We never send news or ads. On CheckBlitz we don't save the address itself, only a one-way code of it and a hint, such as p•••@example.com, so you can see which one you added. Other players can't see any of this. Resend, a company in the United States, sends the emails for us. For that it gets the address, your username and the text of the email. It keeps them for 30 days, on servers in the United States. See <a href="https://resend.com/security/gdpr" rel="noopener">how Resend handles data</a>. You can remove the address in Settings at any time.</li>
 <!--/mail-->  <li><b>Your chess:</b> the games you play, your game reviews, your puzzle and lesson progress, your daily quests and stickers, the positions saved from your mistakes, your blindfold training results and your ratings.</li>
-  <li id="spark"><b>Helping to train Spark:</b> only if you say yes. Only your chess games will be used. We will not use any of your details. Spark is a chess engine we are making. We ask players with an account whether we may use their games to make it smarter, and keep the answer and its date, so we don't ask again. If you're not an adult yet, please ask a parent or legal guardian before you say yes.
+<!--spark:no-->  <li id="spark"><b>Helping to train Spark:</b> this is switched off. Spark is a chess engine we are making. For a short time at the end of December 2026, we asked players with an account whether we may use their games to make it smarter. We don't ask any more, and we save no new copies of games for it, also if you said yes.
+    <ul>
+      <li>We still keep the answers and their dates, and the copies saved before: only the moves, the result and which side the player had. Spark has not learned from them. We don't sell or publish them.</li>
+      <li>We didn't write down whose game a copy is, or when it was played. But the same moves are also among the games in your account, so a copy can be found by comparing them. We only do that to delete your copies when you ask us to.</li>
+      <li>If you said yes, you can delete the copies of your games in <a href="/settings#spark">Settings</a> at any time. They are also deleted if your account is deleted. Backups go when they run out. Copies may also have been taken out of the site as a file. It doesn't say whose games are in it, so we can't pick yours out of it.</li>
+    </ul></li>
+<!--spark:yes-->  <li id="spark"><b>Helping to train Spark:</b> only if you say yes. Only your chess games will be used. We will not use any of your details. Spark is a chess engine we are making. We ask players with an account whether we may use their games to make it smarter, and keep the answer and its date, so we don't ask again. If you're not an adult yet, please ask a parent or legal guardian before you say yes.
     <ul>
       <li>If you say yes, we save a copy of the normal chess games you begin against the bots after that: only the moves, the result and which side you had. Earlier games, games with friends and games from before you logged in are never used.</li>
       <li>We don't write down whose game a copy is, or when it was played. But the same moves are also among the games in your account, so a copy can be found by comparing them. We only do that to delete your copies when you ask us to stop.</li>
@@ -369,7 +375,7 @@ html[data-theme="dark"] .cp { filter:drop-shadow(0 0 .7px #f3e7da) drop-shadow(0
       <li>If you say no, none of your games are used, and everything on CheckBlitz works the same.</li>
       <li>You can stop in <a href="/settings#spark">Settings</a> at any time. We then delete the copies of your games on CheckBlitz, and use no new ones. The same happens if your account is deleted. Each time we take the games out for training, we delete what we took out before, so yours are gone from there with the next one. Backups go when they run out. What Spark has already learned can't be taken out again.</li>
     </ul></li>
-  <li><b>Your login:</b> a cookie that keeps you logged in. It is only used for logging in.</li>
+<!--/spark-->  <li><b>Your login:</b> a cookie that keeps you logged in. It is only used for logging in.</li>
   <li><b>Visiting without an account:</b> a cookie remembers for a year that this browser has been here before, so the site opens on the right page. It holds nothing about you.</li>
   <li><b>Playing a friend without an account:</b> if you open a friend's link and play without an account, a cookie keeps your place in the game for 30 days. We keep the game, but no name or anything else about you. If you make an account on the same browser within that time, the game moves to it. Puzzle duels work the same way: we keep your times, not who you are, and delete the duel after 30 days.</li>
   <li><b>Settings on your device:</b> things like your board colours and finished lessons are saved in your browser, on your own device. If you play without an account, your puzzle rating is kept there too.</li>
