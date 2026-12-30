@@ -267,6 +267,12 @@ function whatWentWrong(r) {
 const tacticOf = s => { if (!s || s.promotes) return null; const t = describeTactic(s.before, s.move); return t && t.kind !== 'mate' && t.kind !== 'free' && t.kind !== 'trade' ? { kind: t.kind, text: `${s.san} is ${t.text}.` } : null; };
 const withTactic = (x, r) => x.tactic && r.pro ? { ...x, text: [...x.text, x.tactic.text] } : x;
 
+// For the coach (src/coach-check.js): why a bad move was bad, and the tactic in the answer to it, or in the better move that was missed.
+export function causeOf(c) {
+  const r = reading(c), { cause } = whatWentWrong(r), s = cause === 'missed-win' ? r.best[0] : r.reply, t = s && !s.promotes ? describeTactic(s.before, s.move) : null;
+  return { cause, tactic: t ? t.kind : null };
+}
+
 function whatWasBetter(r) {
   const { best, a, me, W, before } = r, s = best[0], text = [], p = purposes(before, s.move, r.backs(s)), mate = mateIn(a.sc);
   text.push(`${s.san}.${p.length ? ` It ${list(p)}.` : ''}`);

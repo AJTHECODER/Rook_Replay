@@ -125,6 +125,7 @@ await page('holiday.js', 'holiday.html', 'holiday.html');
 await page('rooms.js', 'rooms.html', 'rooms.html');
 await page('vision.js', 'vision.html', 'vision.html');
 await page('coach.js', 'coach.html', 'coach.html');
+await page('ask-coach.js', 'ask-coach.html', 'ask-coach.html'); // /coach/ask
 await page('ladder.js', 'ladder.html', 'ladder.html');
 await page('story.js', 'story.html', 'story.html');
 await page('quests.js', 'quests.html', 'quests.html');

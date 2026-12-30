@@ -8,5 +8,7 @@
 export const UPDATES = [
   { id: 'past-self', name: 'Play your past self', text: 'A bot made from your own saved games. It opens like you did and plays at about the strength you had.',
     start: '/legends/you', paths: /^\/legends\/you(\.html)?\/?$|^\/api\/past-self$/, on: ['/legends'], account: true },
+  { id: 'ask-coach', name: 'Ask your coach', text: 'Tap a question about your own games: results, best and worst openings, mistakes you repeat, and what to practise.',
+    start: '/coach/ask', paths: /^\/coach\/ask(\.html)?\/?$|^\/api\/ask-coach(\/|$)/, on: ['/coach'], account: true },
 ];
 export const STAGES = ['testers', 'everyone', 'off'];

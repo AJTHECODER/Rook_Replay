@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d0e15">
+<title>Ask your coach · CheckBlitz</title>
+<link rel="icon" href="/icons/favicon-32.png" type="image/png">
+<style>
+* { box-sizing:border-box; }
+body { margin:0; font:16px/1.45 var(--body); }
+main { max-width:760px; margin:0 auto; padding:18px 16px 40px; }
+h1 { margin:0; font-size:clamp(28px, 5vw, 40px); line-height:1.1; } h2 { margin:0 0 6px; font-size:24px; line-height:1.2; } h3 { margin:18px 0 6px; font-size:18px; }
+.top { display:flex; align-items:center; gap:14px; margin-bottom:16px; } .top svg { flex:none; width:76px; height:76px; border-radius:50%; }
+.lead, .muted { color:var(--muted); } .lead { margin:2px 0 0; } .small { font-size:14px; }
+.row { display:flex; flex-wrap:wrap; gap:8px; } button { font:inherit; color:var(--text); cursor:pointer; }
+.when button { min-height:44px; padding:0 16px; border:1px solid var(--line); border-radius:999px; background:var(--panel); } .when button[aria-pressed=true] { border-color:var(--go); background:var(--go); color:var(--on-go); font-weight:700; }
+#own { margin-top:10px; } #own label { display:flex; align-items:center; gap:8px; } #own input { min-height:44px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--text); font:inherit; }
+.asks { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap:8px; margin:16px 0; }
+.asks button { min-height:52px; padding:8px 14px; border:2px solid var(--line); border-radius:8px; background:var(--panel); text-align:left; font-weight:600; line-height:1.25; } .asks button[aria-pressed=true] { border-color:var(--go); }
+.box { padding:16px 18px 18px; border-radius:8px; background:var(--panel); } .box p { margin:0 0 10px; } .box > :last-child { margin-bottom:0; }
+#answer { scroll-margin-top:70px; } #answer:focus { outline:none; }
+.item { padding:12px 0; border-top:1px solid var(--line); } .item:first-of-type { border-top:0; } .item p { margin:0 0 6px; } .item b.big { font-size:18px; }
+.do { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin-top:8px; } .do a { display:inline-flex; align-items:center; min-height:44px; } .do a.go { padding:0 16px; border-radius:6px; background:var(--go); color:var(--on-go); font-weight:700; text-decoration:none; }
+.bar { display:flex; height:12px; margin:6px 0 10px; border-radius:6px; overflow:hidden; background:var(--panel2); } .bar i { display:block; } .bar .w { background:var(--good); } .bar .d { background:var(--muted); } .bar .l { background:var(--bad); }
+#work { margin-top:14px; } #work .bar i { background:var(--go); transition:width .4s; } #work button { min-height:44px; padding:0 16px; border:1px solid var(--line); border-radius:8px; background:var(--panel2); }
+#l-answer { margin-top:14px; scroll-margin-top:70px; }
+#q-form { margin:16px 0; } #q-form label { display:block; margin-bottom:6px; font-weight:700; } #q-form div { display:flex; gap:8px; } #q { flex:1; min-width:0; min-height:48px; padding:0 12px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--text); font:inherit; font-size:16px; } #q-form button { min-height:48px; padding:0 20px; border:0; border-radius:8px; background:var(--go); color:var(--on-go); font-weight:700; }
+#q-no { margin-bottom:16px; }
+.box label.t { display:block; margin-bottom:6px; font-weight:700; } .box select { width:100%; min-height:48px; padding:0 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); font:inherit; font-size:16px; }
+.picks { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; } .picks button, .do button { min-height:44px; padding:6px 14px; border:1px solid var(--line); border-radius:8px; background:var(--panel2); text-align:left; } .do button.go { border-color:var(--go); background:var(--go); color:var(--on-go); font-weight:700; }
+.games { margin:0 0 10px; padding:0; list-style:none; } .games a { display:flex; justify-content:space-between; gap:12px; min-height:44px; padding:8px 0; border-top:1px solid var(--line); align-items:center; } .games span { flex:none; color:var(--muted); }
+.wins { margin:8px 0; padding:0; list-style:none; } .wins li { padding:6px 0; border-top:1px solid var(--line); } .wins b { display:inline-block; min-width:52px; } summary { min-height:44px; padding:10px 0; cursor:pointer; }
+.board { position:relative; display:grid; grid-template-columns:repeat(8, 1fr); width:100%; max-width:320px; margin:10px 0; aspect-ratio:1; border-radius:6px; overflow:hidden; } .sq { background-position:center; background-repeat:no-repeat; background-size:90%; } .sq.light { background-color:var(--light); } .sq.dark { background-color:var(--dark); } .set .sq { cursor:pointer; }
+.palette { display:grid; grid-template-columns:repeat(7, 1fr); gap:5px; max-width:320px; } .palette button { aspect-ratio:1; min-width:0; padding:0; border:0; border-radius:6px; background:var(--light) center/84% no-repeat; } .palette button[data-k=x] { background:var(--panel2); } .palette button[aria-pressed=true] { box-shadow:0 0 0 3px var(--go); }
+[hidden] { display:none !important; }
+@media (max-width:500px) { main { padding:12px 12px 32px; } .top svg { width:60px; height:60px; } .when button { padding:0 12px; } .asks { grid-template-columns:1fr 1fr; } .asks button { padding:8px 10px; font-size:15px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><span id="face" aria-hidden="true"></span><div><h1>Ask your coach</h1><p class="lead" id="hello">About your own games on CheckBlitz.</p></div></div>
+  <div class="row when" id="views" role="group" aria-label="What is your question about?" hidden><button type="button" data-view="mine">My games</button><button type="button" data-view="opening">Openings</button><button type="button" data-view="player">Players</button><button type="button" data-view="endgame">Endgames</button><button type="button" data-view="champion">Champions</button></div>
+  <form id="q-form" autocomplete="off" hidden><label for="q">Type your question</label><div><input id="q" maxlength="120" enterkeyhint="go"><button>Ask</button></div></form>
+  <section class="box" id="q-no" role="status" hidden></section>
+  <div id="ready" hidden>
+    <div class="row when" id="when" role="group" aria-label="Which games?"></div>
+    <div class="row" id="own" hidden><label>From <input type="date" id="own-from"></label><label>to <input type="date" id="own-to"></label></div>
+    <div class="asks" id="asks" role="group" aria-label="Questions"></div>
+    <section class="box" id="answer" aria-live="polite" tabindex="-1"></section>
+    <section class="box" id="work" hidden></section>
+  </div>
+  <div id="look" hidden>
+    <section class="box" id="l-form"></section>
+    <section class="box" id="l-answer" aria-live="polite" hidden></section>
+  </div>
+  <div class="box" id="note">Looking up your games…</div>
+</main>
+<script>/*__APP__*/</script>
+</body>
+</html>

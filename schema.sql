@@ -226,6 +226,12 @@ CREATE TABLE IF NOT EXISTS saved_draws (day TEXT NOT NULL, user_id INTEGER NOT N
 -- The coach's Sunday letters: one row per player and Sunday, the facts as JSON (src/letter-server.js; also created automatically by the Worker).
 CREATE TABLE IF NOT EXISTS coach_letters (user_id INTEGER NOT NULL, week TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, week));
 
+-- Ask your coach (/coach/ask): what Stockfish and the tablebase found in a saved game, as JSON (src/coach-check.js; also created automatically by the Worker).
+CREATE TABLE IF NOT EXISTS coach_checks (user_id INTEGER NOT NULL, game_id INTEGER NOT NULL, data TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, game_id));
+
+-- Who won the big chess events, read from Lichess's broadcasts every three hours (src/chess-news.js; also created automatically by the Worker). Rows called "seen:..." only remember when an event was looked at.
+CREATE TABLE IF NOT EXISTS chess_events (id TEXT PRIMARY KEY, data TEXT, ended INTEGER, fetched INTEGER NOT NULL);
+
 -- The endgame ladder (/endgames/ladder): tries on each step, on which one it was won (0: not yet) and the fewest moves.
 CREATE TABLE IF NOT EXISTS endgame_ladder (user_id INTEGER NOT NULL, step TEXT NOT NULL, tries INTEGER NOT NULL, won INTEGER NOT NULL, moves INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, step));
 
