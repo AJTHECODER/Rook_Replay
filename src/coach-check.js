@@ -4,7 +4,7 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { makeFen, parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
-import { causeOf } from './explain-core.js';
+import { answer, causeOf } from './explain-core.js';
 import { classify, winPct } from './review.js';
 
 const BAD = ['mistake', 'miss', 'blunder'];
@@ -121,4 +121,27 @@ export async function checkGame(g, engine, { go = () => true, ask = askTable, ms
   judgeAll();
   if (!go(0.95)) return null;
   return { m: mistakesIn(R), tb: await endgameMiss(R, ask) };
+}
+
+// ------------------------------------------------------------ "Why did I lose?"
+// The move that decided a lost game: the last one before which the player was still holding on and after which they weren't, or else the one that
+// cost the most. Gives { at, san, better, before, after, text: [sentences], habit: { text, link } }, or null when it was stopped, or { none: true }.
+export async function turningPoint(g, engine, { go = () => true, ms = 220 } = {}) {
+  const R = { ...replay(g.start_fen, g.moves), results: [], moves: [], player: g.player_color, from: g.from || 0 }, n = R.positions.length;
+  const look = async (i, t) => { const pos = R.positions[i]; R.results[i] = pos.isEnd() ? ended(pos) : read(pos, await engine.ask(makeFen(pos.toSetup()), { ms: t })); };
+  for (let i = 0; i < n; i++) { if (!go(i / n * 0.85)) return null; await look(i, ms); }
+  const own = R.history.map((h, i) => i).filter(i => i >= R.from && R.history[i].color === R.player), fall = i => R.results[i].w - (100 - R.results[i + 1].w);
+  const pick = () => own.filter(i => R.results[i].w >= 35 && 100 - R.results[i + 1].w < 30 && fall(i) >= 12).pop() ?? [...own].sort((a, b) => fall(b) - fall(a))[0];
+  // A longer look at the moves it could be, until the same one is picked again.
+  let at = pick();
+  for (let k = 0; k < 4 && at !== undefined; k++) {
+    for (const i of [at, at + 1]) { if (!go(0.87 + 0.03 * k)) return null; await look(i, 1200); }
+    const again = pick(); if (again === at) break; at = again;
+  }
+  if (at === undefined || fall(at) < 8) return { none: true };
+  R.moves[at] = judge(R, at); if (!BAD.includes(R.moves[at].cls)) R.moves[at].cls = 'mistake';
+  const c = { i: at, positions: R.positions, history: R.history, results: R.results, moves: R.moves, you: R.player, pro: true };
+  let text = [], habit = null; try { text = answer('why', c).text; } catch (e) { /* no reason found: say only which move */ } try { habit = answer('next', c); } catch (e) {}
+  const best = R.results[at].best, m = best && parseUci(best), better = m && best !== R.history[at].uci ? makeSan(R.positions[at], normalizeMove(R.positions[at], m)) : null;
+  return { at, san: R.history[at].san, number: R.history[at].moveNumber, better, before: Math.round(R.results[at].w), after: Math.round(100 - R.results[at + 1].w), text, habit: habit && { text: habit.text[0], link: habit.link } };
 }

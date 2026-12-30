@@ -2822,7 +2822,7 @@ var UPDATES = [
   {
     id: "ask-coach",
     name: "Ask your coach",
-    text: "Tap a question about your own games: results, best and worst openings, mistakes you repeat, and what to practise.",
+    text: "Ask anything about chess in one box: your own games, why you lost, ideas and rules, when a famous game was played, and how often a move is played.",
     start: "/coach/ask",
     paths: /^\/coach\/ask(\.html)?\/?$|^\/api\/ask-coach(\/|$)/,
     on: ["/coach"],
@@ -3228,7 +3228,7 @@ async function newsList(env) {
 
 // ../src/ask-coach-core.js
 var FIRST_PLIES = 30;
-var puzzles = (theme, words) => [`/puzzles?mode=themes&theme=${theme}`, words];
+var puzzles = (theme, words2) => [`/puzzles?mode=themes&theme=${theme}`, words2];
 var into = (word2, theme, lesson) => ({ title: `Walking into ${word2}`, text: `Your opponent had ${word2} that won something.`, tip: "Before you move, look at the checks and captures your opponent would have.", go: [puzzles(theme, `Solve puzzles with ${word2}`), [`/lessons?l=${lesson}`, "Open the lesson"]] });
 var missed = (word2, theme, lesson) => ({ title: `Missing ${word2}`, text: `You had ${word2} that won something, and played another move.`, tip: "When it is your move, look at every check and capture first.", go: [puzzles(theme, `Solve puzzles with ${word2}`), [`/lessons?l=${lesson}`, "Open the lesson"]] });
 var KINDS = {
@@ -3583,8 +3583,8 @@ async function openingGames(env, line) {
   return { n: results.length, white: n("1-0"), draw: n("1/2-1/2"), black: n("0-1"), games: best(results) };
 }
 async function playerGames(env, asked) {
-  const words = plain(asked).split(" ").filter(Boolean).slice(0, 5);
-  if (!words.length || words.join("").length < 2) return null;
+  const words2 = plain(asked).split(" ").filter(Boolean).slice(0, 5);
+  if (!words2.length || words2.join("").length < 2) return null;
   const { results } = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, year, result FROM db_games WHERE ${SOURCES}`).all();
   const players = /* @__PURE__ */ new Map(), alone = [], full = /* @__PURE__ */ new Map();
   const add = (k, g, side) => {
@@ -3610,14 +3610,14 @@ async function playerGames(env, asked) {
   }
   for (const [k, p] of players) {
     const names = [...p.names].map(([name]) => plain(name).split(" "));
-    if (!names.some((have) => words.every((w) => have.some((h) => h.startsWith(w))))) {
+    if (!names.some((have) => words2.every((w) => have.some((h) => h.startsWith(w))))) {
       players.delete(k);
       continue;
     }
-    p.exact = names.some((have) => have.join(" ") === words.join(" "));
+    p.exact = names.some((have) => have.join(" ") === words2.join(" "));
     p.name = [...p.names].sort((a, b) => b[0].includes(" ") - a[0].includes(" ") || b[1] - a[1])[0][0];
   }
-  const found = [...players.values()].sort((a, b) => b.list.length - a.list.length), one = found.length === 1 ? found[0] : words.length > 1 && found.find((p) => p.exact);
+  const found = [...players.values()].sort((a, b) => b.list.length - a.list.length), one = found.length === 1 ? found[0] : words2.length > 1 && found.find((p) => p.exact);
   if (!one) return { names: found.slice(0, 8).map((p) => ({ name: p.name, n: p.list.length })) };
   const won = (g) => g.result === (g.side === "white" ? "1-0" : "0-1"), drawn = (g) => g.result === "1/2-1/2";
   const win = one.list.filter(won).length, draw = one.list.filter(drawn).length;
@@ -3627,6 +3627,60 @@ async function gameGoing(env, user, t = Date.now()) {
   const g = await env.DB.prepare(`SELECT id FROM online_games WHERE status = 'active' AND (white_id = ?1 OR black_id = ?1) AND CASE WHEN base_ms > 0 AND turn_since IS NOT NULL
     THEN ?2 - turn_since < CASE WHEN length(moves) = 0 OR (length(moves) - length(replace(moves, ' ', ''))) % 2 = 1 THEN white_ms ELSE black_ms END ELSE ?2 - updated_at < 259200000 END LIMIT 1`).bind(user.id, t).first();
   return g ? "/play/" + g.id : null;
+}
+var told = (g) => ({ ...row(g), date: /^\d{4}(\.\d\d){0,2}$/.test(g.date || "") ? g.date : g.year ? String(g.year) : null, event: g.event || "", site: g.site || "", moves: g.moves });
+var spoken = (name) => plain(said(name)).split(" ");
+var isIt = (name, words2) => {
+  const have = spoken(name);
+  return words2.every((w) => have.some((h) => h === w || w.length > 3 && h.startsWith(w) || h === NICK[w]));
+};
+var words = (q) => plain(q).split(" ").filter(Boolean).slice(0, 5);
+async function pairGames(env, list, a, b, year) {
+  const A = words(a), B = words(b);
+  if (!A.length || !B.length || A.join("").length < 2 || B.join("").length < 2) return null;
+  const ids = list.filter((g) => g.white && g.black && (!year || g.year === year) && (isIt(g.white, A) && isIt(g.black, B) || isIt(g.white, B) && isIt(g.black, A))).map((g) => g.id).slice(0, 90);
+  if (!ids.length) return { n: 0, games: [], people: isPlayer(list, a) && isPlayer(list, b) };
+  const { results: fit } = await env.DB.prepare(`SELECT id, source, white, black, year, result, date, event, site, moves FROM db_games WHERE id IN (${ids.map(() => "?").join(", ")})`).bind(...ids).all();
+  const by = /* @__PURE__ */ new Map();
+  for (const g of fit) {
+    const k = g.moves.split(" ").slice(0, 30).join(" "), had = by.get(k);
+    if (!had || (g.date || "").length > (had.date || "").length || (g.date || "").length === (had.date || "").length && (g.event || "").length > (had.event || "").length) by.set(k, g);
+  }
+  const out = [...by.values()].sort((x, y) => (x.date || String(x.year || 9999)).localeCompare(y.date || String(y.year || 9999)) || x.id - y.id);
+  return { n: out.length, games: out.slice(0, 40).map(told) };
+}
+var isPlayer = (list, name) => {
+  const w = words(name);
+  return !!w.length && w.join("").length > 2 && list.some((g) => [g.white, g.black].some((p) => p && isIt(p, w) && spoken(p).some((h) => h === w[w.length - 1] || h === NICK[w[w.length - 1]])));
+};
+async function gamesWith(env, line) {
+  if (!/^[a-hKQRBNOx1-8=+#-]+( [a-hKQRBNOx1-8=+#-]+){5,399}$/.test(line)) return null;
+  const { results } = await env.DB.prepare(`SELECT id, source, white, black, year, result, date, event, site, moves FROM db_games WHERE ${SOURCES} AND substr(replace(replace(moves, '+', ''), '#', '') || ' ', 1, ?1) = ?2 ORDER BY year, id LIMIT 200`).bind(line.replace(/[+#]/g, "").length + 1, line.replace(/[+#]/g, "") + " ").all();
+  return { n: results.length, games: results.slice(0, SHOWN).map(told) };
+}
+async function moveCount(env, san) {
+  if (!/^([KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h](x[a-h])?[1-8](=[QRBN])?|O-O(-O)?)$/.test(san)) return null;
+  const r = await env.DB.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(instr(replace(replace(' ' || moves || ' ', '+', ''), '#', ''), ?1) > 0), 0) AS n FROM db_games WHERE ${SOURCES}`).bind(` ${san} `).first();
+  return { all: r.total, n: r.n };
+}
+var NO_ANSWER = "CREATE TABLE IF NOT EXISTS coach_unanswered (q TEXT PRIMARY KEY, n INTEGER NOT NULL, t INTEGER NOT NULL)";
+var KEPT = 1e3;
+var tidy = (q) => String(q || "").replace(/[\u0000-\u001f<>]/g, " ").replace(/ +/g, " ").trim();
+async function keepQuestion(env, q) {
+  const text3 = tidy(q).toLowerCase();
+  if (text3.length < 4 || text3.length > 120 || /@|https?:|www\.|\d{5}/.test(text3)) return false;
+  await env.DB.prepare(NO_ANSWER).run();
+  await env.DB.prepare("INSERT INTO coach_unanswered (q, n, t) VALUES (?1, 1, ?2) ON CONFLICT (q) DO UPDATE SET n = n + 1, t = ?2").bind(text3, Date.now()).run();
+  if (Math.random() < 0.05) await env.DB.prepare(`DELETE FROM coach_unanswered WHERE q NOT IN (SELECT q FROM coach_unanswered ORDER BY n DESC, t DESC LIMIT ${KEPT})`).run();
+  return true;
+}
+async function unanswered(env) {
+  await env.DB.prepare(NO_ANSWER).run();
+  return (await env.DB.prepare("SELECT q, n, t FROM coach_unanswered ORDER BY n DESC, t DESC LIMIT 200").all()).results;
+}
+async function forgetQuestion(env, q) {
+  await env.DB.prepare(NO_ANSWER).run();
+  await env.DB.prepare("DELETE FROM coach_unanswered WHERE q = ?").bind(String(q || "")).run();
 }
 
 // ../src/report-replies.js
@@ -7808,25 +7862,25 @@ function duels({ json: json2, err: err2, readJson: readJson2, newToken: newToken
     const again = async (r) => json2({ stale: true, view: await view2(env, d, who, r) });
     if (!row2.opened_at || b.ver !== row2.ver) return again(row2);
     const puzzle = d.puzzles[row2.results.length];
-    let next, told;
+    let next, told2;
     if (giveUp) {
       next = over(row2, false);
-      told = { answer: answer(d, row2) };
+      told2 = { answer: answer(d, row2) };
     } else {
       const j = judge(puzzle, row2.step, b.uci), secs = used(row2);
       if (!j) return err2("That move can\u2019t be played.");
       if (!j.right) {
         const missed2 = { ...row2, misses: row2.misses + 1 };
         next = used(missed2) >= LIMIT ? over(missed2, false) : missed2;
-        told = { right: false, ...next === missed2 ? {} : { answer: answer(d, row2) } };
+        told2 = { right: false, ...next === missed2 ? {} : { answer: answer(d, row2) } };
       } else {
         const moves = puzzle[1].split(" "), end = j.mate || 2 * row2.step + 2 >= moves.length;
         next = end ? over(row2, true, secs) : { ...row2, step: row2.step + 1 };
-        told = { right: true, end, ...end ? {} : { reply: moves[2 * row2.step + 2] } };
+        told2 = { right: true, end, ...end ? {} : { reply: moves[2 * row2.step + 2] } };
       }
     }
     const saved = await save(env, next);
-    return saved ? json2({ ...told, view: await view2(env, d, who, saved) }) : again(await mineIn(env, d, who));
+    return saved ? json2({ ...told2, view: await view2(env, d, who, saved) }) : again(await mineIn(env, d, who));
   }
   async function action(request, env, user, id, what) {
     const d = await find(env, id);
@@ -8401,15 +8455,15 @@ function roomTextProblem(text3) {
   if (/https?:|www\.|\b[a-z0-9-]+\.(com|net|org|io|gg|tv|app|dev|xyz|link|ly|info|site|online|shop|co\.[a-z]{2})\b|\b(wa|t)\.me\b|\byoutu\.be\b|\b[a-z0-9-]+\.[a-z]{2,}\/\S/.test(plain2.replace(/\b(https?:\/\/)?(www\.)?checkblitz\.com\b/g, ""))) return "Links to other websites can\u2019t be sent here.";
   if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/.test(plain2) || WORDY_EMAIL.test(plain2) || DIGIT_WORDS.test(plain2) || (plain2.replace(A_DATE, " | ").replace(CHESS_NUMBERS, " | ").replace(OTHER_NUMBERS, " | ").match(/(?:\d[\s().-]*){8,}/g) || []).some((n) => !twoRatings(n) && !counting(n))) return "To keep everyone safe, please don\u2019t share phone numbers or email addresses.";
   if (APPS.test(plain2) || APPS.test(plain2.replace(/[a-z013457@$!]{6,}/g, unleet))) return "To keep everyone safe, please don\u2019t share accounts on other apps. Chat here instead.";
-  const words = plain2.split(/\s+/).flatMap((w) => {
+  const words2 = plain2.split(/\s+/).flatMap((w) => {
     const bare = w.replace(/^[^a-z0-9@$]+|[^a-z0-9@$]+$/g, "");
     return [bare.replace(/[^a-z]/g, ""), /[a-z@$]/.test(bare) ? unleet(bare).replace(/[^a-z]/g, "") : ""];
   });
   for (const run of plain2.match(/(?:\b[a-z]\b[^a-z0-9]*){3,}/g) || []) {
     const w = run.replace(/[^a-z]/g, "");
-    for (let i = 0; i < w.length - 2; i++) words.push(w.slice(i));
+    for (let i = 0; i < w.length - 2; i++) words2.push(w.slice(i));
   }
-  return words.some(rudeWord) || disguised(plain2) ? "Please use kind words here." : null;
+  return words2.some(rudeWord) || disguised(plain2) ? "Please use kind words here." : null;
 }
 var RUDE_ANYWHERE = /fuck|(?<!gam|rab|hob|or|\blu)bitch|(?<!s)nigger|(?<!un)nigga|faggot|whore(?!al|gret|mem)|madarchod|maderchod|behenchod|bhenchod|chutiya|chutiye|bhosdi/;
 var ALSO_NAMES = /* @__PURE__ */ new Set(["dick", "randi", "hoe"]);
@@ -8417,11 +8471,11 @@ var nameWords = (n) => n.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split
 var STAFF_WORD = /^(admins?|administrators?|moderators?|sysadmin|webmaster)$/;
 var STAFF_NAME = /checkb[li]itz|^admin|^(the|chess|site|help|official)?(support|staff|helpdesk|owner)(team)?$/;
 function nameProblem(name, staff = false) {
-  const all = nameWords(name), words = all.flatMap((w) => w.split(/\d+/)).filter(Boolean), leet = all.filter((w) => /[a-z]/.test(w)).map(unleet);
-  const flat = words.join(""), flatLeet = leet.join("");
-  if ([flat, flatLeet].some((w) => RUDE_ANYWHERE.test(w)) || words.some((w) => !ALSO_NAMES.has(w) && rudeWord(w)) || leet.some((w) => !ALSO_NAMES.has(w) && rudeWord(w))) return "Please choose a kinder username.";
+  const all = nameWords(name), words2 = all.flatMap((w) => w.split(/\d+/)).filter(Boolean), leet = all.filter((w) => /[a-z]/.test(w)).map(unleet);
+  const flat = words2.join(""), flatLeet = leet.join("");
+  if ([flat, flatLeet].some((w) => RUDE_ANYWHERE.test(w)) || words2.some((w) => !ALSO_NAMES.has(w) && rudeWord(w)) || leet.some((w) => !ALSO_NAMES.has(w) && rudeWord(w))) return "Please choose a kinder username.";
   if (/\d{10}/.test(name.replace(/[_-]/g, ""))) return "To keep you safe, please don\u2019t use a phone number as your username.";
-  if (!staff && (words.some((w) => STAFF_WORD.test(w)) || leet.some((w) => STAFF_WORD.test(w)) || STAFF_NAME.test(flat) || STAFF_NAME.test(flatLeet))) return "That username sounds like the people who run CheckBlitz. Please choose another one.";
+  if (!staff && (words2.some((w) => STAFF_WORD.test(w)) || leet.some((w) => STAFF_WORD.test(w)) || STAFF_NAME.test(flat) || STAFF_NAME.test(flatLeet))) return "That username sounds like the people who run CheckBlitz. Please choose another one.";
   return null;
 }
 function tourNameProblem(name) {
@@ -14217,9 +14271,23 @@ async function handleApi(request, env, path, ctx) {
     await ensureExtraTables(env);
     const q = new URL(request.url).searchParams, game = await gameGoing(env, user);
     if (game) return json({ playing: game });
-    if (!q.has("line") && !q.has("player")) return json({ ok: true });
-    const found = q.has("line") ? await openingGames(env, q.get("line")) : await playerGames(env, q.get("player").slice(0, 60));
+    const year = /^\d{4}$/.test(q.get("year") || "") ? +q.get("year") : null;
+    const find = async () => q.has("line") ? openingGames(env, q.get("line")) : q.has("player") ? playerGames(env, q.get("player").slice(0, 60)) : q.has("a") ? pairGames(env, await publicGameList(env), q.get("a").slice(0, 60), (q.get("b") || "").slice(0, 60), year) : q.has("whole") ? gamesWith(env, q.get("whole").slice(0, 3e3)) : moveCount(env, q.get("move"));
+    if (q.has("who")) return json({ yes: isPlayer(await publicGameList(env), q.get("who").slice(0, 60)) });
+    if (!["line", "player", "a", "whole", "move"].some((k) => q.has(k))) return json({ ok: true });
+    const key = new Request("https://games.cache/coach-2?" + new URLSearchParams(["line", "player", "a", "b", "whole", "move", "year"].filter((k) => q.has(k)).map((k) => [k, k === "line" || k === "whole" || k === "move" ? q.get(k) : q.get(k).toLowerCase()])));
+    const kept2 = await caches.default.match(key).catch(() => null);
+    if (kept2) return json(await kept2.json());
+    const found = await find();
+    if (found) await caches.default.put(key, new Response(JSON.stringify(found), { headers: { "content-type": "application/json", "cache-control": `public, max-age=${LIST_HOURS * 3600}` } })).catch(() => {
+    });
     return found ? json(found) : err("Bad question.");
+  }
+  if (path === "/api/ask-coach/unanswered" && method === "POST") {
+    const [asked] = await countTry(env, ["coachq:" + user.id], now(), 864e5);
+    if (asked > 40) return json({ ok: true });
+    await keepQuestion(env, (await readJson(request)).q);
+    return json({ ok: true });
   }
   if (path === "/api/ask-coach/famous" && method === "GET") return json({ game: await famousLike(env, new URL(request.url).searchParams.get("line") || "") });
   if (path === "/api/ladder" && method === "GET") return json({ beaten: await ladderBeaten(env, user.id) });
@@ -14313,6 +14381,11 @@ async function handleApi(request, env, path, ctx) {
     if (user.role !== "admin") return err("Admins only.", 403);
     if (path === "/api/admin/beta" || path.startsWith("/api/admin/beta/")) return BETA().admin(request, env, path);
     if (path === "/api/admin/codes" && method === "GET") return adminListCodes(env);
+    if (path === "/api/admin/coach-questions" && method === "GET") return json({ questions: await unanswered(env) });
+    if (path === "/api/admin/coach-questions" && method === "POST") {
+      await forgetQuestion(env, (await readJson(request)).q);
+      return json({ questions: await unanswered(env) });
+    }
     if (path === "/api/admin/payments" && method === "GET") return adminPayments(request, env);
     if (path === "/api/admin/pro-codes" && method === "GET") return adminProCodes(env);
     if (path === "/api/admin/video-puzzles" && (method === "GET" || method === "POST")) return adminVideoPuzzles(request, env, method);

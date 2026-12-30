@@ -6,12 +6,16 @@ import { makeSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
 import { DEFAULT_COACH, coachSvg, loadCoach, syncCoachFromServer } from './coach-avatar.js';
 import { NEED_CHECKED, NEED_OPENING, endgames, howMany, inPeriod, leaves, lineText, openings, period, repeated, results, toCheck } from './ask-coach-core.js';
-import { checkGame } from './coach-check.js';
+import { checkGame, turningPoint } from './coach-check.js';
+import { MB, answers as ANSWERS, cancel as chatCancel, chat, chatOn, crashed, possible, remove as chatRemove, room, start as chatStart } from './coach-chat.js';
+import { aboutGame, aboutOften } from './coach-facts.js';
+import { LIBRARY, isChess, know } from './coach-know.js';
+import { ratedGoing } from './board-tabs.js';
 import { coachData, keepCheck, setCoach } from './coach-on.js';
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 import { CHAMPION_EXAMPLES, aboutChampion } from './coach-champions.js';
-import { champion, endgame, loadChampions, opening, openForm, player, suggest } from './coach-search.js';
-import { EXAMPLES as BASIC, aboutEndgame, aboutMine, aboutOpening, aboutPlayer } from './coach-questions.js';
+import { champion, endgame, hush, isPlayer, loadChampions, often as oftenPlayed, opening, openForm, player, suggest, tell, whichGame } from './coach-search.js';
+import { EXAMPLES as BASIC, aboutEndgame, aboutMine, aboutOpening, aboutPlayer, openingWords } from './coach-questions.js';
 import { LABELS, addFacts, all, endings, facts, firstMoves, groups, labelWords, labelled, only, pieceName, speed, streaks } from './coach-moves.js';
 import { CLASSES, CLASS_ORDER } from './review.js';
 import { browserEngine } from './puzzle-engine.js';
@@ -118,6 +122,48 @@ const MOVE_ASKS = [
     return text + (latest.length > 1 ? `<h3>Before that</h3>${gameList(latest.slice(1, 11).map(x => gameRow(x)), 4)}` : '');
   }],
 ];
+// ---- "Why did I lose?": Stockfish looks for the move that decided the latest lost game, here on the page.
+const why = new Map(); // game id: what was found
+const lostList = () => [...(part.only ? only(chosen(), part.only, nameOf) : chosen())].filter(g => g.result === 'loss').sort((a, b) => b.t - a.t || b.id - a.id);
+function tellWhy(g, w) {
+  const time = /^time( out)?$/i.test(g.end || ''), who = `<p class="muted">Your ${g === lostList()[0] ? 'latest loss' : 'loss'}${g.against ? ` against ${esc(g.against)}` : ''}, ${date(g.t)}, with ${side(g.color)}.</p>`;
+  const clock = time ? '<p>Your <b>time ran out</b>. That is what ended the game. Try a longer clock, or one with extra seconds for each move.</p>' : '';
+  if (w.none) return `<h2>${time ? 'Your time ran out' : 'No single bad move'}</h2>${who}${clock}<p>${time ? 'On the board you made no big mistake.' : 'You didn’t lose it with one big mistake. Small ones added up.'}</p><div class="do"><a class="go" href="/board?review=${g.id}">See the review</a></div>`;
+  return `<h2>It turned on move ${w.number}</h2>${who}<p>You played <b>${esc(w.san)}</b>. Before it your chances were about ${w.before}%, after it ${w.after}%.</p>${w.text.length ? `<p>${w.text.map(esc).join(' ')}</p>` : ''}${w.better && !w.text.some(x => x.includes(w.better)) ? `<p>Stockfish liked <b>${esc(w.better)}</b> more.</p>` : ''}${clock}${w.habit ? `<p><b>Next time:</b> ${esc(w.habit.text)}</p>` : ''}
+    <div class="do"><a class="go" href="/board?review=${g.id}&at=${w.at + 1}">See the move</a>${w.habit && w.habit.link ? `<a href="${w.habit.link[0]}">${esc(w.habit.link[1])}</a>` : ''}</div>`;
+}
+async function whyLost() {
+  const lost = lostList(), g = lost.find(x => x.can); if (!lost.length) return '<h2>You haven’t lost one</h2><p>There is no lost game here. Keep it up!</p>';
+  if (!g) return notYet('The coach looks at lost games of normal chess with at least 5 moves each, and there is none here.');
+  if (!why.has(g.id)) {
+    const n = turn, r = await fetch('/api/games/' + g.id, { credentials: 'same-origin' }); if (!r.ok) throw new Error();
+    const { game } = await r.json(), own = browserEngine(); let extra = {}; try { extra = JSON.parse(game.extra || '{}') || {}; } catch (e) {}
+    hold++; engine.stop(); // the other checks wait: one engine at a time
+    try {
+      const w = await turningPoint({ start_fen: game.start_fen, moves: Array.isArray(game.moves) ? game.moves : game.moves.split(' '), player_color: game.player_color, from: extra.resumedAt | 0 }, own, { go: p => { if (n === turn) { $('answer').innerHTML = `<p>Stockfish is looking for the move that decided it…</p><div class="bar" aria-hidden="true"><i class="w" style="width:${Math.round(100 * p)}%"></i></div>`; $('answer').dataset.html = ''; } return n === turn && !document.hidden; } });
+      if (!w) return '<p>The check stopped. Tap the question again.</p>';
+      why.set(g.id, w);
+    } finally { own.stop(); hold--; setTimeout(run, 500); }
+  }
+  return tellWhy(g, why.get(g.id));
+}
+// "How often have I played e4?": { n, of } of the player's own games.
+async function myMove(san) {
+  moveLists = moveLists || fetch('/api/ask-coach/moves', { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(j => new Map(j.games.map(g => [g.id, g])));
+  let by; try { by = await moveLists; } catch (e) { moveLists = null; throw e; }
+  const m = /^([KQRBN]?).*?([a-h][1-8])/.exec(san) || [], castle = /^O-O/.test(san), out = { n: 0, of: 0 }; let t = performance.now();
+  for (const g of by.values()) {
+    const pos = Chess.default(); let had = false, i = 0; out.of++;
+    for (const u of g.moves.split(' ')) {
+      const mv = normalizeMove(pos, parseUci(u)); if (!mv || !pos.isLegal(mv)) break;
+      if (pos.turn === g.color && i >= g.from && (castle ? pos.board.getRole(mv.from) === 'king' : u.slice(2, 4) === m[2]) && makeSan(pos, mv).replace(/[+#]/g, '') === san) { had = true; break; }
+      pos.play(mv); i++;
+    }
+    if (had) out.n++;
+    if (performance.now() - t > 40) { await new Promise(r => setTimeout(r)); t = performance.now(); }
+  }
+  return out;
+}
 const nothing = what => `<h2>None yet</h2><p>${what}</p>`;
 const table = rows => `<div>${rows.map(r => `<div class="item"><p><b class="big">${esc(r.name)}</b></p>${wdl(r)}<p>${count(r.n, 'game')}: ${lost(r)}.</p></div>`).join('')}</div>`;
 // Only typed: these have no button.
@@ -198,6 +244,7 @@ const ASKS = [
     return `<h2>Where you play something else</h2>${l.found.map(x => `<div class="item"><p>${x.line.length ? `After <b>${esc(lineText(x.line))}</b>` : 'On the first move'} you played <b>${esc(x.played)}</b> in ${count(x.games.length, 'game')}.</p><p>Most players choose ${x.usual.map(pct).join(' or ')}.</p><div class="do">${review(x.games[0].id, x.line.length)}</div></div>`).join('')}
       <p class="muted small">From about 2.5 million real games, for the first 8 moves of each side. An unusual move isn’t always a bad one.</p>`;
   }],
+  ['whylost', 'Why did I lose my last game?', () => whyLost()],
   ['mistakes', 'What mistakes do I repeat?', list => {
     const r = repeated(list);
     if (!r.enough) return checkedNeed(r.checked);
@@ -264,7 +311,7 @@ async function famous(box) {
 // ------------------------------------------------------------ checking games
 const PAUSED = 'cb-coach-paused';
 let paused = false; try { paused = localStorage.getItem(PAUSED) === '1'; } catch (e) {}
-let busy = false, broken = false, share = 0;
+let busy = false, broken = false, share = 0, hold = 0;
 const tried = new Set(), engine = browserEngine();
 const left = () => toCheck(games).filter(g => !tried.has(g.id));
 function work() {
@@ -281,21 +328,21 @@ function work() {
   $('w-bar').style.width = 100 * (done + share) / Math.max(1, done + todo) + '%';
 }
 async function run() {
-  if (busy) return;
+  if (busy || hold) return;
   busy = true;
-  while (!paused && !document.hidden) {
+  while (!paused && !hold && !document.hidden) {
     const g = left()[0]; if (!g) break;
     try {
       const r = await fetch('/api/games/' + g.id, { credentials: 'same-origin' }); if (!r.ok) throw new Error('game');
       const { game } = await r.json(); let extra = {}; try { extra = JSON.parse(game.extra || '{}') || {}; } catch (e) {}
       const moves = Array.isArray(game.moves) ? game.moves : game.moves.split(' ');
-      const check = await checkGame({ start_fen: game.start_fen, moves, player_color: game.player_color, from: extra.resumedAt | 0 }, engine, { go: p => { share = p; work(); return !paused && !document.hidden; } });
+      const check = await checkGame({ start_fen: game.start_fen, moves, player_color: game.player_color, from: extra.resumedAt | 0 }, engine, { go: p => { share = p; work(); return !paused && !hold && !document.hidden; } });
       if (!check) break; // stopped: this game starts again later
       tried.add(g.id);
       if (!await keepCheck(g.id, check)) throw new Error('not saved');
       g.check = check; share = 0;
       if (['mistakes', 'endgames', 'practise'].includes(asked)) answer();
-    } catch (e) { if (!paused && !document.hidden) { broken = true; paused = true; tried.delete(g.id); } break; }
+    } catch (e) { if (!paused && !hold && !document.hidden) { broken = true; paused = true; tried.delete(g.id); } break; }
   }
   busy = false; share = 0; if (document.hidden || !left().length) engine.stop();
   work();
@@ -303,16 +350,16 @@ async function run() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) run(); });
 
 // ------------------------------------------------------------ start
-function face() { const c = loadCoach() || DEFAULT_COACH; $('face').innerHTML = coachSvg(c.look, 76); $('hello').textContent = `${c.name} looks at your own games, and looks things up for you.`; }
+function face() { const c = loadCoach() || DEFAULT_COACH; $('face').innerHTML = coachSvg(c.look, 76); $('hello').textContent = `${c.name} knows your games, and a lot about chess.`; }
 // ------------------------------------------------------------ categories and typed questions
-const VIEWS = ['mine', 'opening', 'player', 'endgame', 'champion'], NAMES = { mine: 'My games', opening: 'Openings', endgame: 'Endgames', champion: 'Champions' }, EXAMPLES = { ...BASIC, champion: CHAMPION_EXAMPLES };
+const VIEWS = ['mine', 'learn', 'opening', 'player', 'endgame', 'champion'], EXAMPLES = { ...BASIC, learn: ['Why is e4 so popular?', 'What is a fork?', 'How often is Nf3 played after e4 e5?', 'When was the Immortal Game played?'], champion: CHAMPION_EXAMPLES };
 let at = null;
-function view(id) {
+function view(id, typed) { // typed: a typed question led here, so its words stay in the box
   if (id === at) return;
   at = id;
   for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.view === id);
   $('ready').hidden = id !== 'mine'; $('look').hidden = id === 'mine'; $('q-no').hidden = true;
-  $('q').value = ''; $('q').placeholder = 'For example: ' + EXAMPLES[id][0];
+  if (!typed) $('q').value = ''; $('q').placeholder = EXAMPLES[id][0];
   history.replaceState(null, '', id === 'mine' ? location.pathname : '#' + id);
   if (id !== 'mine') openForm(id);
 }
@@ -335,20 +382,88 @@ function follow(q) {
   } else if (q.line) opening(q.line); else if (q.player) player(q.player); else if (q.series || q.events || q.latest) champion(q); else endgame(q.ending);
 }
 let typedAt = 0;
+// ---- one box for every question: the coach finds out by itself what it is about.
+const LOST = /\bwhy (?:did|do|have|am) i (?:keep )?(?:lose|losing|lost)\b|\bwhere did i go wrong\b|\bwhat did i do wrong\b|\bwhy (?:was|were) (?:that|it|my last game) (?:a loss|lost)\b|\bhow did i lose\b/i;
+const HABIT = /\bkeep losing\b|\balways lose\b|\bwhy do i lose\b/i;
+const go = (id, then) => { if (at !== id) view(id, true); then(); };
+// What to do with a question, or null. Every way to read it is tried, the narrow ones first.
+async function read(text) {
+  const mine = await understand('mine', text), sure = know(text), lib = sure && sure.answer;
+  if (LOST.test(text) && !HABIT.test(text)) { const q = await understand('mine', text.replace(LOST, 'how did i do')); return () => go('mine', () => { asked = 'whylost'; when = (q && q.when) || 'all'; part = { only: q && q.only && !q.only.last ? q.only : undefined }; answer(true); }); }
+  const seen = aboutOften(text); if (seen) return () => go('opening', () => oftenPlayed(seen, myMove));
+  if (mine) return () => go('mine', () => follow(mine));
+  if (/\bhow (often|common|popular|rare)\b|\bpercent/i.test(text)) { // "How popular is the Sicilian?"
+    const o = await understand('opening', text.replace(/\b(how|often|common|popular|rare|percent(age)?|of|times?)\b/gi, ' ')); if (o) return () => go('opening', () => oftenPlayed({ start: o.line, name: nameOfLine(o.line) }, myMove));
+  }
+  const end = aboutEndgame(text); if (end && (!end.board || at === 'endgame')) return () => go('endgame', () => follow(end));
+  const game = aboutGame(text); if (game && (!game.a || (await isPlayer(game.a).catch(() => true) && await isPlayer(game.b).catch(() => true)))) return () => go(game.a || at === 'mine' ? 'player' : at, () => whichGame(game));
+  const life = /^\s*(?:when|where) (?:was|is|were|did|does) (.+?) (?:born|die|died|live|lived|play|played|active|alive|come from)\b/i.exec(text), person = life && know('who is ' + life[1]);
+  if (person && person.answer && person.score > 0.95) return () => go('learn', () => tell(person.answer));
+  const named = aboutPlayer(text); // "Games by Philidor", or only a name while Players is open
+  if (named && !mine && (/\bgames? (?:by|of|from|played by)\b|[’']s games?\b/i.test(text) || (at === 'player' && !lib && !/\?|\b(what|why|how|who|when)\b/i.test(text)))) return () => go('player', () => player(named.player));
+  if (lib && sure.score >= 0.98 && !/\bchampions?\b/i.test(text)) return () => go('learn', () => tell(lib));
+  const champ = await understand('champion', text).catch(() => null); if (champ && !(champ.events && lib)) return () => go('champion', () => follow(champ));
+  const open = await understand('opening', text); if (open) { const k = know('what is the plan in the ' + openingWords(text).join(' ')); return () => go('opening', () => opening(open.line, k && k.answer && k.answer.opening && k.score > 0.9 ? k.answer : null)); }
+  if (lib) return () => go('learn', () => tell(lib));
+  const who = !sure && aboutPlayer(text); if (who && who.player.length > 2 && await isPlayer(who.player).catch(() => false)) return () => go('player', () => player(who.player));
+  return null;
+}
+const nameOfLine = l => { const o = openingFor(l); return o ? o.name : ''; };
+// Not chess at all: a joke. Chess, but no answer: say so, and offer something.
+const JOKES = ['Haha, that’s not chess! I only know 64 squares.', 'Ha, nice try! That one isn’t on the board.', 'Hmm, my knight looked everywhere. That’s not chess!', 'Haha, I’m a chess coach, not a know-it-all!', 'Good question, wrong game! Ask me something about chess.'];
+const STUCK = ['Ooh, you got me there!', 'Hmm, that one is new to me.', 'Good one! I don’t know that yet.'];
+let jokes = Math.floor(Math.random() * 60);
+const TRY_THESE = ['Why is e4 so popular?', 'Why did I lose my last game?', 'When did Fischer play Spassky?', 'How often is Nf3 played after e4 e5?', 'What should I practise?', 'How do I stop blundering?', 'Who invented chess?', 'What is a pin?'];
+const some = n => { const k = jokes % TRY_THESE.length; return [...TRY_THESE.slice(k), ...TRY_THESE.slice(0, k)].slice(0, n); };
+const pickList = list => `<div class="picks">${list.map(x => `<button type="button" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+const keepUnanswered = text => fetch('/api/ask-coach/unanswered', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ q: text }) }).catch(() => {});
 async function askTyped(text) {
-  const id = at, n = ++typedAt, no = $('q-no'); no.hidden = true;
+  const n = ++typedAt, no = $('q-no'); no.hidden = true;
   if (!text.trim()) return;
-  let q = null, other = null;
-  try {
-    q = await understand(id, text);
-    // The right question in the wrong category. (Any word could be a player's name, so not that one.)
-    if (!q) for (const v of ['mine', 'endgame', 'opening', 'champion']) if (v !== id && !other) { const x = await understand(v, text); if (x && !x.board) other = v; }
-  } catch (e) { if (n !== typedAt || at !== id) return; no.innerHTML = '<p>That didn’t load. Check your internet connection and ask again.</p>'; no.hidden = false; return; }
-  if (n !== typedAt || at !== id) return;
-  if (q) return follow(q);
-  no.innerHTML = `<h2>Invalid question, cannot answer</h2>${other ? `<p>That is a question for “${NAMES[other]}”.</p><div class="picks"><button type="button" data-go="${other}">Ask it there</button></div>` : `<p>Here the coach can answer questions like these:</p><div class="picks">${EXAMPLES[id].map(x => `<button type="button" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`}`;
-  no.hidden = false;
-  no.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.go) view(b.dataset.go); $('q').value = b.dataset.q || text; askTyped($('q').value); };
+  const put = html => { if (n !== typedAt) return; no.innerHTML = html; no.hidden = false; };
+  let act = null;
+  const slow = setTimeout(() => put('<p class="muted">Let me think…</p>'), 250);
+  try { act = await read(text); } catch (e) { clearTimeout(slow); put('<p>That didn’t load. Check your internet connection and ask again.</p>'); return; }
+  clearTimeout(slow); if (n !== typedAt) return;
+  no.hidden = true;
+  if (act) return act();
+  hush(); // the answer to the question before this one goes away
+  jokes++;
+  if (!isChess(text)) return put(`<h2>${JOKES[jokes % JOKES.length]}</h2><p>Try something like this:</p>${pickList(some(3))}`);
+  keepUnanswered(text);
+  const k = know(text), maybe = k && k.maybe ? k.maybe : [], close = maybe.length ? `<p>Is it one of these?</p><div class="picks">${maybe.map(e => `<button type="button" data-tell="${e.id}">${esc(e.title)}</button>`).join('')}</div>` : `<p>Try one of these:</p>${pickList(some(3))}`;
+  if (chatOn()) {
+    put('<p class="muted">Thinking about it on your device. This can take a little while…</p>');
+    hold++; engine.stop();
+    let said = null; try { said = await chatGuard(() => chat(text)); } catch (e) { said = null; } finally { hold--; setTimeout(run, 500); }
+    if (n !== typedAt) return;
+    if (said === 'busy') return put('<h2>Finish your game first</h2><p>The free chat waits while you are in a game that counts.</p>');
+    if (said) return put(`<p class="said">${esc(said)}</p><p class="muted small">From the free chat, a small AI on your device. It is often wrong, so check what it says.</p>${maybe.length ? close : ''}`);
+  }
+  put(`<h2>${STUCK[jokes % STUCK.length]}</h2>${close}${!chatOn() && possible() ? '<p class="muted small" style="margin-top:12px">Or switch on the free chat at the bottom of this page. It tries any chess question.</p>' : ''}`);
+}
+// Nothing is worked out for somebody who is in a game that counts.
+async function chatGuard(work) { if (ratedGoing()) return 'busy'; const r = await fetch('/api/ask-coach/search', { credentials: 'same-origin' }).then(x => x.json()).catch(() => ({})); return r.playing ? 'busy' : work(); }
+
+// ------------------------------------------------------------ the free chat's own box
+let loading = false;
+function chatBox(text = '') {
+  const b = $('chat'); if (!possible()) { b.hidden = true; return; }
+  b.hidden = false;
+  b.innerHTML = chatOn() ? `<h2>Free chat is on</h2><p>If the coach has no ready answer, a small AI on your device tries. It is small and often wrong. The coach leaves out moves, names and numbers it can’t check.</p>${text}<div class="do"><button type="button" id="c-off">Remove it (frees ${MB} MB)</button></div>`
+    : `<h2>Free chat <span class="muted small">extra</span></h2><p>Want to ask in your own words? Download a small AI that answers chess questions right on your device.</p>${crashed() ? '<p><b>Last time it stopped while starting.</b> This device probably doesn’t have enough memory for it.</p>' : ''}
+      <p class="muted small">The download is ${MB} MB, once, from Hugging Face. Use Wi-Fi. It works best on a computer or a newer phone or tablet. It is only a test and often wrong. The coach’s ${ANSWERS} ready answers work without it.</p>${text}<div class="do"><button type="button" class="go" id="c-on">Download (${MB} MB)</button></div>`;
+  if ($('c-off')) $('c-off').onclick = async () => { $('c-off').disabled = true; try { await chatRemove(); chatBox(); } catch (e) { chatBox('<p>That didn’t work. Load the page again and try once more.</p>'); } };
+  if ($('c-on')) $('c-on').onclick = async () => {
+    if (loading) return; loading = true;
+    if (!await room()) { loading = false; return chatBox('<p><b>There isn’t enough free space</b> on this device for it.</p>'); }
+    b.innerHTML = '<h2>Getting the free chat</h2><p id="c-text">Starting…</p><div class="bar" role="progressbar" aria-label="Download"><i class="w" id="c-bar" style="width:0"></i></div><div class="do"><button type="button" id="c-stop">Stop</button></div>';
+    let stopped = false; $('c-stop').onclick = () => { stopped = true; chatCancel(); };
+    hold++; engine.stop();
+    try { await chatStart(p => { if ($('c-bar')) { $('c-bar').style.width = 100 * p + '%'; $('c-text').textContent = p < 1 ? `${Math.round(p * MB)} of ${MB} MB. You can keep using this page.` : 'Almost there: waking it up…'; } }); chatBox('<p><b>Ready!</b> Ask your question in the box at the top.</p>'); }
+    catch (e) { chatBox(stopped ? '<p>Stopped. If you start again, it goes on from where it was.</p>' : '<p><b>That didn’t work.</b> Check your internet connection. If it happens again, this device may not be able to run it.</p>'); }
+    hold--; loading = false; setTimeout(run, 500);
+  };
 }
 async function start() {
   face();
@@ -369,12 +484,13 @@ async function start() {
   $('asks').onclick = e => { const b = e.target.closest('[data-ask]'); if (b) { asked = b.dataset.ask; part = {}; answer(true); } };
   $('answer').onclick = e => { const b = e.target.closest('[data-kind], [data-ask-now]'); if (!b) return; asked = b.dataset.askNow || 'label'; part = { only: part.only, kinds: b.dataset.kind && [b.dataset.kind] }; answer(); $('answer').scrollIntoView({ block: 'nearest' }); };
   $('own-from').onchange = $('own-to').onchange = () => answer();
-  $('note').hidden = true; $('views').hidden = $('q-form').hidden = false;
+  $('note').hidden = true; $('views').hidden = $('q-form').hidden = $('q-kept').hidden = false;
   $('views').onclick = e => { const b = e.target.closest('[data-view]'); if (b) view(b.dataset.view); };
   $('q-form').onsubmit = e => { e.preventDefault(); $('q').blur(); askTyped($('q').value); };
-  $('q').oninput = () => { typedAt++; $('q-no').hidden = true; const text = $('q').value; if (at === 'opening') suggest(text, () => at === 'opening' && $('q').value === text); };
+  $('q').oninput = () => { typedAt++; $('q-no').hidden = true; const text = $('q').value; if (at === 'opening' && !/^\s*(how|when|why|what|who)\b/i.test(text)) suggest(text, () => at === 'opening' && $('q').value === text); };
   view(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mine');
-  answer(); work();
+  answer(); work(); chatBox();
+  $('q-no').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tell) { $('q-no').hidden = true; go('learn', () => tell(LIBRARY[+b.dataset.tell])); } else if (b.dataset.q) { $('q').value = b.dataset.q; askTyped(b.dataset.q); } };
   syncCoachFromServer().then(c => { if (c) face(); });
   setTimeout(run, 1500); // the page first, then the engine
 }

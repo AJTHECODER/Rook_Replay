@@ -7,6 +7,8 @@ import { parseUci } from 'chessops/util';
 import { bookMoves, lineText } from './ask-coach-core.js';
 import { boardImage, boardKeys, squareName } from './board-keys.js';
 import { champions, checked } from './coach-champions.js';
+import { BOOK_GAMES, dayOf, moveShare, pgnOf, sayDay } from './coach-facts.js';
+import { LIBRARY, byTitle } from './coach-know.js';
 import { ENDINGS, openingWords, openingsNamed } from './coach-questions.js';
 import { ratedGoing } from './board-tabs.js';
 import { askTable, tableFen } from './coach-check.js';
@@ -21,9 +23,11 @@ const PLAYERS = ['Magnus Carlsen', 'Garry Kasparov', 'Bobby Fischer', 'Mikhail T
 const ROLES = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
 
 let turn = 0, line = [];
+const curl = s => esc(String(s).replace(/(\w)'(\w)/g, '$1’$2'));
 const say = html => { $('l-answer').hidden = !html; $('l-answer').innerHTML = html; };
+let lastGame = null; // the game that was shown last: "When was this game played?" 
 // Shows what work() gives, unless something else was asked meanwhile.
-async function show(work, always) { // always: also during a game, because it is no help in one
+export async function show(work, always) { // always: also during a game, because it is no help in one
   const n = ++turn; say('<p class="muted">Looking it up…</p>');
   let html, after;
   try { [html, after] = [].concat(!always && ratedGoing() ? going('/board') : await work()); } catch (e) { html = e.message === 'login' ? '<p>You are logged out.</p><div class="do"><a class="go" href="/login?login=1&next=/coach/ask">Log in again</a></div>' : '<p>That didn’t load. Check your internet connection and try again.</p>'; }
@@ -63,7 +67,7 @@ export async function suggest(typed, still) {
   if (!words.length || !await loadOpenings()) { if (still()) draw1(FIRST); return; }
   if (still()) { const list = openingsNamed(words, openingsList(), true).slice(0, 8); draw1(list.length ? list : FIRST); }
 }
-export function opening(moves) {
+export function opening(moves, note) { // note: what the library says about it, when its name was typed
   line = moves;
   show(async () => {
     const text = line.join(' '), [d, b] = await Promise.all([search({ line: text }), loadBook(), loadOpenings()]);
@@ -71,7 +75,7 @@ export function opening(moves) {
     const pos = Chess.default(); for (const s of line) pos.play(parseSan(pos, s));
     const at = openingFor(line), short = line.map(s => s.replace(/[+#]/g, '')), next = line.length < b.maxPly ? bookMoves(b, short) : { total: 0, moves: [] };
     const moves = next.total >= 50 ? next.moves.filter(m => m.share >= 0.02).slice(0, 5) : [];
-    return [`<h2>${esc(at ? at.name : 'These moves')}</h2><p>${esc(lineText(line))}</p><div class="board" id="l-board"></div>
+    return [`<h2>${esc(at ? at.name : 'These moves')}</h2><p>${esc(lineText(line))}</p>${note ? `<p>${curl(note.text)}</p>` : ''}<div class="board" id="l-board"></div>
       ${moves.length ? `<h3>What people play next</h3><div class="picks">${moves.map(m => `<button type="button" data-next="${esc(m.san)}"><b>${esc(m.san)}</b> ${Math.round(100 * m.share)}%</button>`).join('')}</div>` : '<p>Too few people played on from here to say what is usual.</p>'}
       <div class="do">${line.length > 1 ? '<button type="button" id="l-back">One move back</button>' : ''}</div>
       <h3>In the games database</h3>${d.n ? `${bar(d.white, d.draw, d.black)}<p>${count(d.n, 'game')}: White won ${d.white}, Black won ${d.black}, and ${d.draw} ended in a draw.</p>${gameList(d.games)}` : '<p>No game in it begins like this.</p>'}
@@ -89,6 +93,8 @@ function playerForm() {
   $('l-picks').onclick = pick;
 }
 const pick = e => { const b = e.target.closest('[data-player]'); if (b) player(b.dataset.player); };
+// Whether the database has somebody with exactly this last or first name: any word could be a name.
+export async function isPlayer(name) { const d = await search({ who: name }); return !!d.playing || !!d.yes; }
 export function player(name) {
   show(async () => {
     const d = await search({ player: name });
@@ -185,5 +191,79 @@ export function champion(q) {
   }, true);
 }
 
-const FORMS = { opening: openingForm, player: playerForm, endgame: endgameForm, champion: championForm };
+// ------------------------------------------------------------ when a game was played, and its moves
+const title = g => `${esc(g.white)} against ${esc(g.black)}`;
+const where = g => [String(g.event || '').split(' · ').pop().replace(/\s*\((.*)\)$/, ''), String(g.site || '').replace(/ [A-Z]{3}$/, '')].filter((x, i, a) => x && !a[0].includes(x) || (x && !i)).map(esc).join(', ');
+const one = (g, pgn) => { lastGame = g; const day = sayDay(dayOf(g)), n = Math.ceil(g.moves.split(' ').length / 2); return [`<h2>${day || 'Nobody wrote down when'}</h2><p><b>${title(g)}</b>${where(g) ? `, ${where(g)}` : ''}.</p><p>${RESULT[g.result] || 'The result isn’t known'}${n ? `, after ${count(n, 'move')}` : ''}.${day && /^\d{4}$/.test(day) ? ' The database has only the year of this game.' : ''}</p>
+  <div class="do"><a class="go" href="/board?dbgame=${g.id}">Watch the game</a><button type="button" id="l-copy">Copy the PGN</button></div><details ${pgn ? 'open' : ''}><summary>All the moves (PGN)</summary><pre id="l-pgn">${esc(pgnOf(g))}</pre></details>`, () => {
+    $('l-copy').onclick = async () => { const b = $('l-copy'); try { await navigator.clipboard.writeText(pgnOf(g)); b.textContent = 'Copied'; } catch (e) { $('l-pgn').parentNode.open = true; getSelection().selectAllChildren($('l-pgn')); b.textContent = 'Press copy now'; } };
+  }]; };
+const several = (d, text) => [`<h2>${count(d.n, 'game')}</h2><p>${text}</p><ul class="games">${d.games.map((g, i) => `<li><button type="button" data-game="${i}"><b>${title(g)}</b> <span>${sayDay(dayOf(g)) || 'no date'}</span></button></li>`).join('')}</ul>${d.n > d.games.length ? `<p class="muted small">These are the first ${d.games.length}.</p>` : ''}`, () => {
+  $('l-answer').querySelector('.games').onclick = e => { const b = e.target.closest('[data-game]'); if (b) show(async () => one(d.games[+b.dataset.game])); };
+}];
+const ASK_WHICH = '<h2>Which game do you mean?</h2><p>Type the two players, like “When did Fischer play Spassky?”, or paste the moves of the game.</p>';
+// q: from aboutGame in src/coach-facts.js. Gives false when it is no game after all ("Sicilian vs French").
+export async function whichGame(q) {
+  if (q.this) { show(async () => (lastGame ? one(lastGame, q.pgn) : ASK_WHICH)); return true; }
+  const ask = q.game ? { a: q.game.a, b: q.game.b, year: q.game.year } : q.whole ? { whole: q.whole.map(s => s.replace(/[+#]/g, '')).join(' ') } : { a: q.a, b: q.b, ...(q.year ? { year: q.year } : {}) };
+  let d; try { d = ratedGoing() ? { playing: '/board' } : await search(ask); } catch (e) { d = null; }
+  if (d && !d.playing && !d.n && q.a && !d.people) return false; // these two aren’t players at all
+  show(async () => {
+    if (!d) throw new Error();
+    if (d.playing) return going(d.playing);
+    if (q.game && d.games.length) { const best = d.games.find(g => /immortal|century|opera|evergreen|zugzwang|gold|blue beats/i.test(g.event)) || d.games[0]; return one(best, q.pgn); }
+    if (d.n === 1) return one(d.games[0], q.pgn);
+    if (d.n) return several(d, q.whole ? 'These games begin like that. Tap one to see when it was played.' : 'Between these two in the database, the oldest first. Tap one for the exact day and the moves.');
+    return `<h2>Not in the database</h2><p>${q.whole ? 'No game in it goes like this.' : `It has no game between these two${q.year ? ` from ${q.year}` : ''}.`} It holds famous games and top events, not every game ever played.</p><div class="do"><a href="/database">Look through the games database</a></div>`;
+  });
+  return true;
+}
+
+// ------------------------------------------------------------ how often a move is played
+const pc = x => (x >= 0.995 ? '100%' : x >= 0.1 ? Math.round(100 * x) + '%' : x >= 0.001 ? (100 * x).toFixed(1) + '%' : 'less than 0.1%');
+const EVERYONE = 'players of all levels, on the internet';
+const big = n => n.toLocaleString('en');
+// q: from aboutOften, or { start } for an opening. mine(san): in how many of the player's own games: { n, of }.
+export function often(q, mine) {
+  if (q.last) { if (!line.length) { show(async () => '<h2>Which move do you mean?</h2><p>Type it, like “How often is Nf3 played after e4 e5?”.</p>', true); return; } q = { move: line[line.length - 1], line: line.slice(0, -1), mine: q.mine }; }
+  show(async () => {
+    if (q.mine) {
+      const m = await mine(q.move || q.start[q.start.length - 1]), san = esc(q.move || q.start[q.start.length - 1]);
+      return m.of ? `<h2>In ${big(m.n)} of your ${count(m.of, 'game')}</h2><p>That is how many of your games had <b>${san}</b> played by you at least once${m.of > 1 ? `, or ${pc(m.n / m.of)}` : ''}. Only normal chess counts, and only your latest 1,000 games.</p>` : '<h2>No games yet</h2><p>The coach counts this in your saved games of normal chess. Play one and ask again.</p>';
+    }
+    const b = await loadBook(), source = `<p class="muted small">${q.line && q.line.length ? 'From' : 'The first number is from'} about ${big(BOOK_GAMES)} games of ${EVERYONE}.${q.line && q.line.length ? '' : ' The database has famous games and top events.'}</p>`;
+    if (q.castle) {
+      const [k, l] = await Promise.all([search({ move: 'O-O' }), search({ move: 'O-O-O' })]); if (k.playing) return going(k.playing);
+      return `<h2>Short castling in ${pc(k.n / k.all)} of games</h2><p>In the ${big(k.all)} games of the database, somebody castled on the king’s side in ${big(k.n)}, and on the queen’s side in ${big(l.n)} (${pc(l.n / l.all)}).</p><p class="muted small">Castling is written O-O, or O-O-O on the queen’s side.</p>`;
+    }
+    if (q.start) {
+      const x = moveShare(b, q.start.slice(0, -1), q.start[q.start.length - 1]), d = await search({ line: q.start.join(' ') }), exact = x && x.exact;
+      if (d.playing) return going(d.playing);
+      return `<h2>${exact ? `In ${pc(x.n / BOOK_GAMES)} of games` : 'Quite rare'}</h2><p>${q.name ? `<b>${curl(q.name)}</b>: ` : ''}${esc(lineText(q.start))}</p><p>${exact ? `About ${big(x.n)} of ${big(BOOK_GAMES)} games began like this.` : 'Too few games began like this to give a good number.'}</p>${d.n ? `${bar(d.white, d.draw, d.black)}<p>In the games database it is ${count(d.n, 'game')}: White won ${d.white}, Black won ${d.black}, and ${d.draw} ended in a draw.</p>` : ''}${source}`;
+    }
+    const pos = Chess.default(); for (const s of q.line) pos.play(parseSan(pos, s));
+    const legal = parseSan(pos, q.move), san = legal ? makeSan(pos, legal) : q.move, here = legal ? moveShare(b, q.line, san) : null, d = await search({ move: q.move.replace(/[+#]/g, '') });
+    if (d.playing) return going(d.playing);
+    const after = q.line.length ? `after ${esc(lineText(q.line))}` : 'on move 1', first = q.line.length ? after : 'as the first move';
+    const anywhere = d.n ? `In ${pc(d.n / d.all)} of the games` : 'Never, in this database';
+    const head = here ? `${here.exact ? pc(here.share) : `Less than ${Math.max(1, Math.ceil(100 * here.most))}%`} of the time ${after}` : anywhere;
+    const turn1 = q.line.length && !legal ? `<p>Right after ${esc(lineText(q.line))} it is ${Side(pos.turn)}’s turn, and ${esc(q.move)} can’t be played there. So here is how often it comes at any time.</p>` : '';
+    return `<h2>${head}</h2>${turn1}${here ? `<p>${here.exact ? `<b>${esc(san)}</b> was played ${first} in about ${big(here.n)} of ${big(here.of)} games.${here.moves[0] && here.moves[0].san === san.replace(/[+#]/g, '') ? ' No move is more popular there.' : ''}` : `<b>${esc(san)}</b> is rare ${first}. Most people play something else.`}</p><div class="shares">${here.moves.slice(0, 5).map(m => `<div${m.san === san.replace(/[+#]/g, '') ? ' class="on"' : ''}><b>${esc(m.san)}</b><span class="bar" aria-hidden="true"><i class="w" style="width:${100 * m.share}%"></i></span><span>${pc(m.share)}</span></div>`).join('')}</div>` : ''}
+      ${q.line.length && legal ? '' : `<p>${here ? 'At any point in the game, by either side: ' : ''}<b>${esc(q.move)}</b> was played in ${big(d.n)} of the ${big(d.all)} games in the database${d.n ? `, or ${pc(d.n / d.all)}` : ''}.</p>`}${here ? source : '<p class="muted small">The database has famous games and top events.</p>'}`;
+  });
+}
+
+// ------------------------------------------------------------ learn: the coach's library
+const POPULAR = ['Why e4 is so popular', 'The fork', 'Why castle early', 'What Elo is', 'Blunder less', 'London System', 'En passant', 'How to find a good move', 'Where chess comes from', 'Every possibility in chess'];
+export function tell(e) {
+  const pos = e.moves && Chess.default(); if (pos) for (const s of e.moves.split(' ')) pos.play(parseSan(pos, s));
+  show(async () => [`<h2>${curl(e.title)}</h2><p>${curl(e.text)}</p>${pos ? `<p class="muted">${esc(lineText(e.moves.split(' ')))}</p><div class="board" id="l-board"></div>` : ''}${e.go ? `<div class="do"><a class="go" href="${e.go[0]}">${esc(e.go[1])}</a></div>` : ''}`, () => { if (pos) { $('l-board').append(squares(pos.board)); boardImage($('l-board'), pos.board); } }], !e.opening);
+}
+function learnForm() {
+  $('l-form').innerHTML = `<p>Rules, ideas, openings, players and history: ${LIBRARY.length} answers, and more to come. Tap one, or type your question above.</p><div class="picks" id="l-picks">${POPULAR.map(t => `<button type="button" data-id="${byTitle(t).id}">${curl(t)}</button>`).join('')}<button type="button" data-id="any">🎲 Surprise me</button></div>`;
+  $('l-picks').onclick = e => { const b = e.target.closest('[data-id]'); if (b) tell(b.dataset.id === 'any' ? LIBRARY[Math.floor(Math.random() * LIBRARY.length)] : LIBRARY[+b.dataset.id]); };
+}
+
+const FORMS = { learn: learnForm, opening: openingForm, player: playerForm, endgame: endgameForm, champion: championForm };
+export const hush = () => { turn++; say(''); };
 export function openForm(id) { applyBoardTheme(readSettings().theme); turn++; say(''); FORMS[id](); }

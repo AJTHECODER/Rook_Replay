@@ -11,7 +11,7 @@ import { parsePgn, startingPosition } from 'chessops/pgn';
 import { cleanCoach } from './coach-avatar.js';
 import { BETA_PATH, beta } from './beta.js';
 import { newsList, updateNews } from './chess-news.js';
-import { coachGames, coachMoves, famousLike, gameGoing, openingGames, playerGames, saveCheck } from './ask-coach-server.js';
+import { coachGames, coachMoves, famousLike, forgetQuestion, gameGoing, gamesWith, isPlayer, keepQuestion, moveCount, openingGames, pairGames, playerGames, saveCheck, unanswered } from './ask-coach-server.js';
 import { reportReply, contactReply } from './report-replies.js';
 import { complaintCleanup, complaintEmail, complaintList } from './complaint-email.js';
 import { RUNGS } from './ladder-data.js';
@@ -4997,9 +4997,21 @@ async function handleApi(request, env, path, ctx) {
     await ensureExtraTables(env);
     const q = new URL(request.url).searchParams, game = await gameGoing(env, user);
     if (game) return json({ playing: game });
-    if (!q.has('line') && !q.has('player')) return json({ ok: true });
-    const found = q.has('line') ? await openingGames(env, q.get('line')) : await playerGames(env, q.get('player').slice(0, 60));
+    const year = /^\d{4}$/.test(q.get('year') || '') ? +q.get('year') : null; // ?a=Fischer&b=Spassky&year=1972, ?whole=the moves of a game, ?move=Nf3
+    const find = async () => q.has('line') ? openingGames(env, q.get('line')) : q.has('player') ? playerGames(env, q.get('player').slice(0, 60)) : q.has('a') ? pairGames(env, await publicGameList(env), q.get('a').slice(0, 60), (q.get('b') || '').slice(0, 60), year)
+      : q.has('whole') ? gamesWith(env, q.get('whole').slice(0, 3000)) : moveCount(env, q.get('move'));
+    if (q.has('who')) return json({ yes: isPlayer(await publicGameList(env), q.get('who').slice(0, 60)) });
+    if (!['line', 'player', 'a', 'whole', 'move'].some(k => q.has(k))) return json({ ok: true });
+    // Most of these read the whole games table, and the database allows only so many rows a day: an answer is the same for everybody and kept for six hours.
+    const key = new Request('https://games.cache/coach-2?' + new URLSearchParams(['line', 'player', 'a', 'b', 'whole', 'move', 'year'].filter(k => q.has(k)).map(k => [k, k === 'line' || k === 'whole' || k === 'move' ? q.get(k) : q.get(k).toLowerCase()])));
+    const kept = await caches.default.match(key).catch(() => null); if (kept) return json(await kept.json());
+    const found = await find();
+    if (found) await caches.default.put(key, new Response(JSON.stringify(found), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${LIST_HOURS * 3600}` } })).catch(() => {});
     return found ? json(found) : err('Bad question.');
+  }
+  if (path === '/api/ask-coach/unanswered' && method === 'POST') {
+    const [asked] = await countTry(env, ['coachq:' + user.id], now(), 86400000); if (asked > 40) return json({ ok: true }); // a day
+    await keepQuestion(env, (await readJson(request)).q); return json({ ok: true });
   }
   if (path === '/api/ask-coach/famous' && method === 'GET') return json({ game: await famousLike(env, new URL(request.url).searchParams.get('line') || '') });
   if (path === '/api/ladder' && method === 'GET') return json({ beaten: await ladderBeaten(env, user.id) });
@@ -5088,6 +5100,8 @@ async function handleApi(request, env, path, ctx) {
     if (user.role !== 'admin') return err('Admins only.', 403);
     if (path === '/api/admin/beta' || path.startsWith('/api/admin/beta/')) return BETA().admin(request, env, path);
     if (path === '/api/admin/codes' && method === 'GET') return adminListCodes(env);
+    if (path === '/api/admin/coach-questions' && method === 'GET') return json({ questions: await unanswered(env) });
+    if (path === '/api/admin/coach-questions' && method === 'POST') { await forgetQuestion(env, (await readJson(request)).q); return json({ questions: await unanswered(env) }); }
     if (path === '/api/admin/payments' && method === 'GET') return adminPayments(request, env);
     if (path === '/api/admin/pro-codes' && method === 'GET') return adminProCodes(env);
     if (path === '/api/admin/video-puzzles' && (method === 'GET' || method === 'POST')) return adminVideoPuzzles(request, env, method);

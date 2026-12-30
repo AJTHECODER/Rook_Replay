@@ -98,6 +98,8 @@ async function page(entry, template, out) {
   console.log(out, (html.length / 1024).toFixed(0), 'KB');
 }
 
+// The free chat of the coach (src/coach-chat.js) isn't offered yet. It needs npm's @wllama/wllama and @wllama/wllama-compat 4.1.0, copied to public/engine/talk:
+// esm/index.min.js as wllama.js, esm/wasm/wllama.wasm, and the compat package's wasm/wllama.wasm as wllama-safari.wasm.
 mkdirSync('../public', { recursive: true });
 // Headers for the static files that skip the Worker (see run_worker_first in wrangler.jsonc): the same
 // cross-origin isolation headers the Worker adds to pages, so the engines keep working, plus caching:

@@ -130,3 +130,52 @@ export async function gameGoing(env, user, t = Date.now()) {
     THEN ?2 - turn_since < CASE WHEN length(moves) = 0 OR (length(moves) - length(replace(moves, ' ', ''))) % 2 = 1 THEN white_ms ELSE black_ms END ELSE ?2 - updated_at < 259200000 END LIMIT 1`).bind(user.id, t).first();
   return g ? '/play/' + g.id : null;
 }
+
+// ------------------------------------------------------------ when a game was played, and how often a move is (src/coach-facts.js)
+const told = g => ({ ...row(g), date: /^\d{4}(\.\d\d){0,2}$/.test(g.date || '') ? g.date : g.year ? String(g.year) : null, event: g.event || '', site: g.site || '', moves: g.moves });
+const spoken = name => plain(said(name)).split(' ');
+const isIt = (name, words) => { const have = spoken(name); return words.every(w => have.some(h => h === w || (w.length > 3 && h.startsWith(w)) || h === NICK[w])); };
+const words = q => plain(q).split(' ').filter(Boolean).slice(0, 5);
+// Games between two players: { n, games } with their dates, the oldest first. year: only that year. people: whether the database has them at all.
+// list: who played whom in every public game, which is kept in the cache (publicGameList in src/worker.js), so only the games that fit are read.
+export async function pairGames(env, list, a, b, year) {
+  const A = words(a), B = words(b);
+  if (!A.length || !B.length || A.join('').length < 2 || B.join('').length < 2) return null;
+  const ids = list.filter(g => g.white && g.black && (!year || g.year === year) && ((isIt(g.white, A) && isIt(g.black, B)) || (isIt(g.white, B) && isIt(g.black, A)))).map(g => g.id).slice(0, 90);
+  if (!ids.length) return { n: 0, games: [], people: isPlayer(list, a) && isPlayer(list, b) };
+  const { results: fit } = await env.DB.prepare(`SELECT id, source, white, black, year, result, date, event, site, moves FROM db_games WHERE id IN (${ids.map(() => '?').join(', ')})`).bind(...ids).all();
+  // The same game can be there from two collections.
+  const by = new Map(); for (const g of fit) { const k = g.moves.split(' ').slice(0, 30).join(' '), had = by.get(k); if (!had || (g.date || '').length > (had.date || '').length || ((g.date || '').length === (had.date || '').length && (g.event || '').length > (had.event || '').length)) by.set(k, g); }
+  const out = [...by.values()].sort((x, y) => (x.date || String(x.year || 9999)).localeCompare(y.date || String(y.year || 9999)) || x.id - y.id);
+  return { n: out.length, games: out.slice(0, 40).map(told) };
+}
+// Whether somebody in the database has exactly this name, or this last one: any word in a question could be a name.
+export const isPlayer = (list, name) => { const w = words(name); return !!w.length && w.join('').length > 2 && list.some(g => [g.white, g.black].some(p => p && isIt(p, w) && spoken(p).some(h => h === w[w.length - 1] || h === NICK[w[w.length - 1]]))); };
+// The games that go exactly like these moves: a whole game that was pasted in, or its beginning.
+export async function gamesWith(env, line) {
+  if (!/^[a-hKQRBNOx1-8=+#-]+( [a-hKQRBNOx1-8=+#-]+){5,399}$/.test(line)) return null;
+  const { results } = await env.DB.prepare(`SELECT id, source, white, black, year, result, date, event, site, moves FROM db_games WHERE ${SOURCES} AND substr(replace(replace(moves, '+', ''), '#', '') || ' ', 1, ?1) = ?2 ORDER BY year, id LIMIT 200`).bind(line.replace(/[+#]/g, '').length + 1, line.replace(/[+#]/g, '') + ' ').all();
+  return { n: results.length, games: results.slice(0, SHOWN).map(told) };
+}
+// In how many games of the database a move was played at any time, by either side: { all, n }.
+export async function moveCount(env, san) {
+  if (!/^([KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h](x[a-h])?[1-8](=[QRBN])?|O-O(-O)?)$/.test(san)) return null;
+  const r = await env.DB.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(instr(replace(replace(' ' || moves || ' ', '+', ''), '#', ''), ?1) > 0), 0) AS n FROM db_games WHERE ${SOURCES}`).bind(` ${san} `).first();
+  return { all: r.total, n: r.n };
+}
+
+// ------------------------------------------------------------ questions about chess that had no answer, for /admin
+// Kept without the name of the player, each wording once, so that the library can grow by what people really ask.
+const NO_ANSWER = 'CREATE TABLE IF NOT EXISTS coach_unanswered (q TEXT PRIMARY KEY, n INTEGER NOT NULL, t INTEGER NOT NULL)', KEPT = 1000;
+const tidy = q => String(q || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/ +/g, ' ').trim();
+export async function keepQuestion(env, q) {
+  const text = tidy(q).toLowerCase();
+  // Nothing that could be an address, a phone number or a mail address.
+  if (text.length < 4 || text.length > 120 || /@|https?:|www\.|\d{5}/.test(text)) return false;
+  await env.DB.prepare(NO_ANSWER).run();
+  await env.DB.prepare('INSERT INTO coach_unanswered (q, n, t) VALUES (?1, 1, ?2) ON CONFLICT (q) DO UPDATE SET n = n + 1, t = ?2').bind(text, Date.now()).run();
+  if (Math.random() < 0.05) await env.DB.prepare(`DELETE FROM coach_unanswered WHERE q NOT IN (SELECT q FROM coach_unanswered ORDER BY n DESC, t DESC LIMIT ${KEPT})`).run();
+  return true;
+}
+export async function unanswered(env) { await env.DB.prepare(NO_ANSWER).run(); return (await env.DB.prepare('SELECT q, n, t FROM coach_unanswered ORDER BY n DESC, t DESC LIMIT 200').all()).results; }
+export async function forgetQuestion(env, q) { await env.DB.prepare(NO_ANSWER).run(); await env.DB.prepare('DELETE FROM coach_unanswered WHERE q = ?').bind(String(q || '')).run(); }

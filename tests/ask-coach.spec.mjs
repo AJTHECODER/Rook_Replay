@@ -189,7 +189,7 @@ test('a player’s games are found under every way their name is written', async
 
 const look = async page => { await pauseChecks(page); await newAccount(page, { admin: true }); await page.goto('/coach/ask'); };
 const tab = (page, name) => page.getByRole('button', { name, exact: true }).click();
-const type = async (page, text) => { await page.getByLabel('Type your question').fill(text); await page.getByRole('button', { name: 'Ask', exact: true }).click(); };
+const type = async (page, text) => { await page.getByLabel('Ask me anything about chess').fill(text); await page.getByRole('button', { name: 'Ask', exact: true }).click(); };
 const TB = { category: 'win', dtz: 1, dtm: 21, moves: [{ uci: 'e6d6', category: 'loss', dtm: -20 }, { uci: 'e6f6', category: 'loss', dtm: -20 }, { uci: 'e6d5', category: 'draw', dtm: 0 }] };
 
 test('looking up an opening, a player and an endgame', async ({ page }) => {
@@ -197,7 +197,7 @@ test('looking up an opening, a player and an endgame', async ({ page }) => {
   await look(page);
   const box = page.locator('#l-answer');
   await tab(page, 'Openings');
-  await page.getByLabel('Type your question').fill('caro kann def'); // names come up while it is typed
+  await page.getByLabel('Ask me anything about chess').fill('caro kann def'); // names come up while it is typed
   await page.getByRole('button', { name: 'Caro-Kann Defense', exact: true }).click();
   await expect(box.locator('h2')).toHaveText('Caro-Kann Defense');
   await expect(box.locator('[data-next]').first()).toContainText('d4');
@@ -276,7 +276,7 @@ test('the examples under a refusal are understood', () => {
   for (const [id, list] of Object.entries(Q.EXAMPLES)) for (const q of list) expect(of[id](q), q).not.toBeNull();
   for (const [name, fen] of Q.ENDINGS) expect(fen.split(' ')[0].replace(/[^a-z]/gi, '').length, name).toBeLessThanOrEqual(7);
 });
-test('a question is typed in a category, and one that can’t be answered is refused', async ({ page }) => {
+test('one box finds the category of a question, and jokes when it isn’t chess', async ({ page }) => {
   await look(page);
   for (let i = 0; i < 3; i++) await save(page, ITALIAN);
   await page.reload();
@@ -284,14 +284,13 @@ test('a question is typed in a category, and one that can’t be answered is ref
   await type(page, 'How many games did I win this month?');
   await expect(page.locator('#answer h2')).toHaveText('3 won, 0 drawn, 0 lost');
   await expect(page.getByRole('button', { name: 'This month' })).toHaveAttribute('aria-pressed', 'true');
-  await type(page, 'Can you tell me all the possibilities in chess? <b>');
-  await expect(no.locator('h2')).toHaveText('Invalid question, cannot answer');
-  await no.getByRole('button', { name: 'What are my best openings?' }).click();
-  await expect(no).toBeHidden(); await expect(page.locator('#answer h2')).toHaveText('Your best openings');
-  // The right question in the wrong category.
+  await type(page, 'Who will win the football tonight? <b>'); // not chess: a joke, and something to ask
+  await expect(no.locator('h2')).toHaveText(/chess|board|squares|game/i);
+  await no.getByRole('button').first().click();
+  await expect(no).toBeHidden();
+  await type(page, 'What are my best openings?'); await expect(page.locator('#answer h2')).toHaveText('Your best openings');
+  // The coach finds the right category by itself.
   await type(page, 'What is played in the Caro-Kann?');
-  await expect(no).toContainText('That is a question for “Openings”.');
-  await no.getByRole('button', { name: 'Ask it there' }).click();
   await expect(page.locator('#l-answer h2')).toHaveText('Caro-Kann Defense');
   await tab(page, 'Endgames'); await type(page, 'Who wins with rook against bishop?');
   await expect(page.locator('#l-answer')).toContainText('For the position on the board above.');
@@ -360,7 +359,7 @@ test('champions on the page, with where each answer is from', async ({ page }) =
   await expect(box.getByRole('link', { name: 'Lichess’s broadcast' })).toHaveAttribute('href', /^https:\/\/lichess\.org\/broadcast\//);
   await type(page, 'Who was the world champion in 1972?'); await expect(box.locator('h2')).toHaveText('Bobby Fischer'); await expect(box).toContainText('checked on 30 December 2026');
   await type(page, 'Who won the world championship in 1999?'); await expect(box.locator('h2')).toHaveText('The coach doesn’t know');
-  await type(page, 'Who will win next?'); await expect(page.locator('#q-no h2')).toHaveText('Invalid question, cannot answer');
+  await type(page, 'Who will win next?'); await expect(page.locator('#q-no h2')).toBeVisible();
   await page.getByRole('button', { name: 'Latest results', exact: true }).click(); await expect(box.locator('.item')).toHaveCount(6);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
