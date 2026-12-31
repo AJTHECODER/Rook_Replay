@@ -1,6 +1,6 @@
 // Problems found by the daily check of 31 December 2026.
 import { readFileSync } from 'node:fs';
-import { test, expect, newAccount, post, tap } from './helpers.mjs';
+import { test, expect, drag, newAccount, post, tap } from './helpers.mjs';
 import { loadSrc } from './load-src.mjs';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -238,4 +238,16 @@ test('a tournament with long names fits a small phone', async ({ page, browser, 
 test('pages for a visitor who never chose a look are dark, and the foot names no year', async ({ page }) => {
   for (const u of ['/openings/', '/learn/']) { await page.goto(u); await expect(page.locator('html'), u).toHaveAttribute('data-theme', 'dark'); }
   await page.goto('/'); await expect(page.locator('footer').last()).toContainText('© CheckBlitz');
+});
+
+test('Pawn to Queen: a quick tap on Finish after a dragged move is not taken for a double tap', async ({ page }) => {
+  await page.request.get('/guest', { maxRedirects: 0 });
+  await page.goto('/school'); await page.waitForFunction(() => window.__school);
+  for (const name of ['I have never played chess', 'Go to the map']) await page.getByRole('button', { name }).click();
+  // Safari doesn't always send a click after a drag.
+  await page.evaluate(() => addEventListener('click', e => { if (e.target.closest('#board')) e.stopImmediatePropagation(); }, true));
+  await page.getByRole('button', { name: 'Start the lesson' }).click();
+  await drag(page, 'e4', 'd5');
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await expect(page.locator('#say')).toContainText('You know the board and the king');
 });
