@@ -144,7 +144,7 @@ test('the internet can go away once the page is open', async ({ page, context })
   await page.goto('/two-players');
   await page.evaluate(() => document.fonts.ready);
   await context.setOffline(true);
-  await page.getByText('Facing each other').click();
+  await page.getByText('Facing each other', { exact: true }).click();
   await page.getByRole('button', { name: 'Start the game' }).click();
   await moves(page, 'f2f3', 'e7e5', 'g2g4', 'd8h4');
   await expect(top(page)).toContainText('You won: checkmate!');

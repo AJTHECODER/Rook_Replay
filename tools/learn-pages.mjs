@@ -8,6 +8,7 @@ import { parseFen } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
 import { makeSanAndPlay } from 'chessops/san';
 
+import WORDS from './learn-more.mjs';
 const SITE = 'https://checkblitz.com';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const slugify = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\(.*?\)/g, '').replace(/^defend:\s*/, '')
@@ -108,7 +109,7 @@ ${body}
 `;
 const short = (s, n = 158) => s.length <= n ? s : s.slice(0, s.lastIndexOf(' ', n - 1)) + '…';
 
-export async function buildLearnPages(outDir) {
+function guides() {
   const lessons = JSON.parse(readFileSync(new URL('../src/lesson-data.json', import.meta.url), 'utf8'));
   const egSrc = readFileSync(new URL('../src/endgame-lessons.js', import.meta.url), 'utf8').replace(/export const /g, 'const ');
   const EG = new Function(egSrc + '\nreturn LESSONS;')();
@@ -122,6 +123,16 @@ export async function buildLearnPages(outDir) {
   for (const l of EG) items.push({ kind: 'endgame', l, title: EG_TITLE[l.id] || l.title.replace(/^Defend:\s*/, ''), slug: slugify(l.title), section: 'Endgames' });
   const seen = new Set();
   for (const it of items) { if (seen.has(it.slug)) throw new Error('duplicate guide slug ' + it.slug); seen.add(it.slug); }
+  return items;
+}
+const nameOf = (o, i, all) => { const short = x => x.title.replace(/:.*/, ''); return all.filter(x => short(x) === short(o)).length > 1 ? o.title : short(o); };
+// For other pages: links to the guides of some sections.
+export const guideLinks = (...sections) => guides().filter(o => sections.includes(o.section)).map((o, i, all) => `<a href="/learn/${o.slug}/">${esc(nameOf(o, i, all))}</a>`).join(', ');
+
+export async function buildLearnPages(outDir) {
+  const items = guides();
+  const link = slug => { const o = items.find(o => o.slug === slug); if (!o) throw new Error('learn-more.mjs: no guide ' + slug); return `<a href="/learn/${o.slug}/">${esc(o.title)}</a>`; };
+  Object.keys(WORDS).forEach(link);
 
   mkdirSync(outDir, { recursive: true });
   const urls = [];
@@ -156,7 +167,7 @@ ${l.text.map(p => `<p>${esc(p)}</p>`).join('')}
 <h2>${l.exercises.length > 1 ? `${l.exercises.length} examples` : 'Example'}</h2>
 <p class="muted">Try to find the move yourself before you open the answer.</p>
 ${exs}
-${related}`;
+${WORDS[it.slug] ? `<h2>In your own games</h2>\n${WORDS[it.slug][0].map(p => `<p>${esc(p)}</p>`).join('\n')}\n<p>These belong together: ${WORDS[it.slug][1].map(link).join(', ')}.</p>\n` : ''}${related}`;
     } else {
       const l = it.l, pos = setupPos(l.fen), flip = pos.turn === 'black';
       title = `${it.title} | Chess endgame guide | CheckBlitz`;

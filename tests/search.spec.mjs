@@ -3,7 +3,8 @@ import { devices } from '@playwright/test';
 import { test, expect, asGuest } from './helpers.mjs';
 
 const PAGES = { '/school': 'Pawn to Queen', '/story': 'Chess story mode', '/learning': 'Training', '/playing': 'Just play', '/other': 'Other', '/mates': 'Checkmate patterns', '/games/guess': 'Guess the move', '/whats-new': 'What’s new',
-  '/two-minute-lesson': 'Two-minute lesson', '/opening-study': 'Opening study', '/won-game': 'Win the won game', '/traps': 'Opening traps', '/endgames/ladder': 'Endgame ladder', '/legends': 'Play a legend' };
+  '/two-minute-lesson': 'Two-minute lesson', '/opening-study': 'Opening study', '/won-game': 'Win the won game', '/traps': 'Opening traps', '/endgames/ladder': 'Endgame ladder', '/legends': 'Play a legend',
+  '/analysis': 'Analysis board', '/game-of-the-week': '🏆 Game of the week', '/opening-quiz': '📖 Opening quiz', '/lessons': 'Lessons', '/endgames': 'Endgames', '/endgames/tablebase': 'Endgames', '/coords': 'Coordinates', '/vision': '👀 Vision trainer', '/level': '🎯 What’s your chess level?', '/challenge': '🏁 Weekly Beat-the-bot challenge' };
 const words = text => text.split(/\s+/).filter(Boolean).length;
 
 test.describe('without scripts', () => {
@@ -39,7 +40,7 @@ test('with scripts but no answer from /api/, as for Google, no page calls itself
     await expect(page.locator('.page-about'), path).toBeVisible();
     if (path === '/story' || path === '/school') await expect(page.locator('main'), path).toContainText('not loading');
     await expect(page.locator('h1').first(), path).toHaveText(name);
-    await expect(page.locator('main'), path).not.toContainText(/could not|couldn’t be opened|not found/i);
+    await expect(page.locator('body'), path).not.toContainText(/couldn’t be opened|not found/i);
   }
 });
 
@@ -50,8 +51,8 @@ test.describe('on a phone', () => {
     await asGuest(page);
     for (const path of Object.keys(PAGES)) {
       await page.goto(path);
-      await expect(page.locator('main'), path).not.toContainText('Opening ' + (path === '/school' ? 'your' : 'the') + ' '); // the page is ready
-      expect(await page.evaluate(() => document.querySelector('.page-about').getBoundingClientRect().top - document.querySelector('main').getBoundingClientRect().bottom), path).toBeGreaterThanOrEqual(-1);
+      if (await page.locator('main').count()) await expect(page.locator('main'), path).not.toContainText('Opening ' + (path === '/school' ? 'your' : 'the') + ' '); // the page is ready
+      expect(await page.evaluate(() => document.querySelector('.page-about').getBoundingClientRect().top - (document.querySelector('main') || document.querySelector('.wrap')).getBoundingClientRect().bottom), path).toBeGreaterThanOrEqual(-1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${path.replace(/\//g, '_')}.png`, fullPage: true });
     }
@@ -59,6 +60,22 @@ test.describe('on a phone', () => {
     await page.goto('/story');
     await expect(page.getByRole('button', { name: 'Set sail' })).toBeInViewport();
   });
+});
+
+test('every opening and every guide has words of its own, links to others, and a day in the sitemap', async ({ request }) => {
+  const map = await (await request.get('/sitemap.xml')).text(), pages = [...map.matchAll(/<loc>https:\/\/checkblitz\.com(\/(?:openings|learn)\/[^<]+)<\/loc><lastmod>\d{4}-\d\d-\d\d<\/lastmod>/g)].map(m => m[1]);
+  expect(pages.length).toBeGreaterThan(200);
+  const seen = new Set(), leads = new Map(), titles = new Set();
+  for (const path of pages) {
+    const html = await (await request.get(path)).text(), main = html.slice(html.indexOf('<h1'), html.indexOf('<footer')).replace(/<table[\s\S]*?<\/table>/g, ''), text = main.replace(/<[^>]*>/g, ' ');
+    expect(words(text), path).toBeGreaterThan(150);
+    expect(text, path).not.toMatch(/undefined|NaN|Lichess/);
+    const title = html.match(/<title>(.*?)<\/title>/)[1]; expect(titles.has(title), title).toBe(false); titles.add(title);
+    const idea = main.match(path.startsWith('/openings/') ? /The idea<\/h2>\s*<p>(.*?)<\/p>/ : /<h1>[\s\S]*?<p>(?!<span)(.*?)<\/p>/)[1]; expect(seen.has(idea), idea).toBe(false); seen.add(idea);
+    for (const [, to] of main.matchAll(/href="(\/(?:openings|learn)\/[^"#]+)"/g)) leads.set(to, (leads.get(to) || new Set()).add(path));
+  }
+  for (const to of leads.keys()) expect(pages, to).toContain(to);
+  for (const path of pages) expect(leads.get(path)?.size || 0, 'links to ' + path).toBeGreaterThan(0);
 });
 
 test('the ten best-known openings have words of their own, and every line opens on the analysis board', async ({ page, request }) => {

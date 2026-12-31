@@ -43,7 +43,7 @@ async function win(page, id, byHand = 1) {
 test('a visitor climbs, and keeps the steps after signing up', async ({ page }) => {
   await asGuest(page);
   await page.goto('/endgames');
-  await page.getByRole('link', { name: 'Endgame ladder' }).click();
+  await page.locator('.egtabs').getByRole('link', { name: 'Endgame ladder' }).click();
   await open(page);
   await expect(page.locator('#name')).toHaveText('1. The pawn race');
   await expect(page.locator('#ladder button:enabled')).toHaveCount(1);

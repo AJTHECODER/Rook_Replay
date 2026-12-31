@@ -910,6 +910,21 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     </ul>
   </div>
 </div>
+<style>
+.page-about { box-sizing:border-box; max-width:1000px; margin:0 auto; padding:30px 20px 48px; color:var(--muted); font:400 16px/1.6 var(--body); text-align:left; }
+.page-about h2 { font:400 24px/1.2 var(--head); color:var(--text); margin:0 0 10px; } .page-about p, .page-about ul, .page-about ol { max-width:760px; margin:0 0 12px; } .page-about ul, .page-about ol { padding-left:22px; } .page-about li { margin:0 0 4px; }
+.page-about b { color:var(--text); } .page-about a { color:var(--accent); }
+html:not([lang="en"]) .page-about { display:none; }
+@media (max-width:640px) { .page-about { padding:24px 16px 36px; } }
+</style>
+<div class="page-about">
+<h2>How to win quickly</h2>
+<p>In this challenge it isn’t enough to win. The player who needs the fewest moves is on top. So you have to play for checkmate from the start, and not for a safe endgame. A few ideas:</p>
+<ul><li>Bring out your pieces fast and castle early, so that your rooks can join the attack.</li><li>Open lines. A bishop on c4 and a queen that can reach h5 or f3 are often enough against a careless king.</li><li>When you are far ahead, stop taking pieces and look for checkmate. Every capture that doesn’t help costs a move.</li><li>Know the usual ways to end a game. If you have the pattern in your head, you see it three moves earlier.</li></ul>
+<p>If a game goes slowly, finish it anyway, because a slow win is still a win. Then try again: only your best win of the week counts.</p>
+<p>To prepare, learn the <a href="/mates">checkmate patterns</a>, look at the <a href="/traps">opening traps</a>, and read how to attack <a href="/learn/attacking-f7-and-f2/">the weak squares f7 and f2</a>. The best wins against strong bots may also become the <a href="/game-of-the-week">game of the week</a>. For a longer road with a new boss every time, play <a href="/story">story mode</a>.</p>
+</div>
+
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -944,7 +959,7 @@ function left(ms) { const d = Math.floor(ms / 86400000), h = Math.floor(ms / 360
   } else {
     $('board').innerHTML = `<div class="lock"><b>⭐ The full leaderboard is part of Pro.</b><br>${c.guest ? 'New accounts start with Pro for free, so you can see it as soon as you have one.<br>' : ''}${c.mine ? `You’re <b>#${c.mine.rank}</b> of ${c.players} this week.` : `${c.players} player${c.players === 1 ? ' has' : 's have'} a score this week.`}<br><a class="go gold" style="margin-top:10px" href="/pro">See what Pro gives</a></div>`;
   }
-})();
+})().catch(() => { $('ends').textContent = 'This week’s bot is not loading. Check your internet connection and open the page again.'; });
 </script>
 </body>
 </html>

@@ -8,7 +8,9 @@ import { newsLead, newsList, newsMark } from '../src/whats-new.mjs';
 import { loadSrc } from './load-src.mjs';
 import { LANGUAGE_PAGES, buildLanguages, withLanguages } from './languages.mjs';
 
-const { withAbout } = await loadSrc('about.js'); // the words about a page, under it
+const about = await loadSrc('about.js'); // the words about a page, under it
+const { guideLinks } = await import('./learn-pages.mjs');
+const withAbout = (html, name) => about.withAbout(html, name, guideLinks);
 // Install-as-app tags (manifest, icons, service worker, Install button), added to every page.
 const PWA_HEAD = readFileSync('../src/pwa-head.html', 'utf8');
 // The menu bar (src/nav.html) goes at the top of every page except the logged-out ones and the full-screen clock.
@@ -64,7 +66,7 @@ const SEO = {
   'vision.html': ['/vision', 'Chess vision trainer · CheckBlitz', 'Train your chess vision: spot free pieces, find every check, and tell safe pieces from pieces in danger. Free 60-second drills.'],
   'two-players.html': ['/two-players', 'Two-player chess on one device: phone, tablet or computer · CheckBlitz', 'Play chess with someone next to you on one phone, tablet or computer, with a clock for each player. Free, no account needed, and works without internet.'],
   'quiz.html': ['/opening-quiz', 'Chess opening quiz · CheckBlitz', 'Can you name the chess opening from the position? A free 60-second quiz with hundreds of openings and variations.'],
-  'analysis.html': ['/analysis', 'Analysis board · CheckBlitz', 'Free chess analysis board with Stockfish: set up a position, paste a PGN and see the best moves.'],
+  'analysis.html': ['/analysis', 'Analysis board · CheckBlitz', 'Free chess analysis board with Stockfish: set up a position or load a FEN, play the moves for both sides and see the best ones.'],
 };
 const escA = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 const withSeo = (html, name) => {
@@ -169,7 +171,7 @@ await page('vpuzzle.js', 'vpuzzle.html', 'vpuzzle.html');
 await page('first-puzzle.js', 'welcome.html', 'welcome.html');
 // For the pages with plain scripts: the windows "Name this game" and the games with brilliant moves, "What to work on next", the coach's letter, and the alerts and break suggestions in Settings.
 const RENAME = await windowScript('rename-game.js', 'RenameGame'), BRILLIANT = await windowScript('brilliant-games.js', 'BrilliantGames'), VISITOR = await windowScript('visitor.js', 'Visitor'), NEXT_STEPS = await windowScript('next-steps.js', 'NextSteps'), LETTER = await windowScript('coach-letter.js', 'CoachLetter'), TURN_ALERTS = await windowScript('turn-alerts.js', 'TurnAlerts'), REST_NOTE = await windowScript('rest-note.js', 'RestNote'), GOOGLE = await windowScript('google-button.js', 'Google'), PASSKEY = await windowScript('passkey-button.js', 'Passkey'), CONFIRM_MOVE = await windowScript('confirm-move.js', 'ConfirmMove');
-for (const f of ['login.html', 'beta-lock.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME).replace('/*__BRILLIANT__*/', () => BRILLIANT).replace('/*__VISITOR__*/', () => VISITOR).replace('/*__NEXT_STEPS__*/', () => NEXT_STEPS).replace('/*__LETTER__*/', () => LETTER).replace('/*__TURN_ALERTS__*/', () => TURN_ALERTS).replace('/*__REST_NOTE__*/', () => REST_NOTE).replace('/*__GOOGLE__*/', () => GOOGLE).replace('/*__PASSKEY__*/', () => PASSKEY).replace('/*__CONFIRM_MOVE__*/', () => CONFIRM_MOVE))), f)));
+for (const f of ['login.html', 'beta-lock.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withAbout(withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME).replace('/*__BRILLIANT__*/', () => BRILLIANT).replace('/*__VISITOR__*/', () => VISITOR).replace('/*__NEXT_STEPS__*/', () => NEXT_STEPS).replace('/*__LETTER__*/', () => LETTER).replace('/*__TURN_ALERTS__*/', () => TURN_ALERTS).replace('/*__REST_NOTE__*/', () => REST_NOTE).replace('/*__GOOGLE__*/', () => GOOGLE).replace('/*__PASSKEY__*/', () => PASSKEY).replace('/*__CONFIRM_MOVE__*/', () => CONFIRM_MOVE))), f)), f));
 for (const [id, s] of Object.entries(SIDES)) { const f = s.path.slice(1) + '.html'; writeFileSync('../public/' + f, withAbout(withSeo(withNav(withLook(withPwa(readFileSync('../src/side.html', 'utf8').replace('<!--SIDE-->', () => sidePage(id)))), f), f), f)); }
 writeFileSync('../public/whats-new.html', withAbout(withSeo(withNav(withLook(withPwa(readFileSync('../src/whats-new.html', 'utf8').replace('<!--LEAD-->', newsLead).replace('<!--NEWS-->', newsList))), 'whats-new.html'), 'whats-new.html'), 'whats-new.html'));
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
@@ -200,8 +202,17 @@ copyFileSync('../src/openings-data.json', '../public/data/openings.json');
   const { buildLearnPages } = await import('./learn-pages.mjs');
   const urls = ['/', '/tour', '/games', '/challenge', '/embed', ...Object.values(SEO).map(x => x[0]), '/openings/', '/privacy', '/credits', '/terms', '/refunds', '/contact', ...buildOpeningPages('../src/openings-data.json', '../public/openings').slice(1), ...(await buildLearnPages('../public/learn'))];
   if (new Set(urls).size !== urls.length) throw new Error('sitemap lists a page twice');
+  // The day on which the words of a page last changed (lastmod.json, kept in the repo), so that Google knows what to read again.
+  const files = { '/': 'welcome.html', '/tour': 'tour.html', '/challenge': 'challenge.html', '/embed': 'embedinfo.html', '/privacy': 'privacy.html', '/credits': 'credits.html', '/terms': 'terms.html', '/refunds': 'refunds.html', '/contact': 'contact.html', ...Object.fromEntries(Object.entries(SEO).map(([f, x]) => [x[0], f])) };
+  const old = JSON.parse(readFileSync('lastmod.json', 'utf8')), days = {}, today = new Date().toISOString().slice(0, 10);
+  for (const u of urls) {
+    const f = u.startsWith('/openings/') || u.startsWith('/learn/') ? u.slice(1) + 'index.html' : files[u]; if (!f) continue;
+    const words = readFileSync('../public/' + f, 'utf8').replace(/<(script|style)[\s>][\s\S]*?<\/\1>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+    const hash = createHash('sha256').update(words).digest('hex').slice(0, 12); days[u] = old[u] && old[u][0] === hash ? old[u] : [hash, today];
+  }
+  writeFileSync('lastmod.json', '{\n' + Object.entries(days).map(([u, d]) => `  ${JSON.stringify(u)}: ${JSON.stringify(d)}`).join(',\n') + '\n}\n');
   writeFileSync('../public/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-    urls.map(u => `  <url><loc>https://checkblitz.com${u}</loc></url>`).join('\n') + '\n</urlset>\n');
+    urls.map(u => `  <url><loc>https://checkblitz.com${u}</loc>${days[u] ? `<lastmod>${days[u][1]}</lastmod>` : ''}</url>`).join('\n') + '\n</urlset>\n');
 }
 mkdirSync('../public/data/music', { recursive: true });
 copyFileSync('../src/music/home.mp3', '../public/data/music/home.mp3');

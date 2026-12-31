@@ -5,7 +5,10 @@ import { readFileSync, writeFileSync, mkdirSync } from 'fs';
 import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
-import TEXTS from './opening-texts.mjs';
+import BEST from './opening-texts.mjs';
+import MORE from './opening-texts-more.mjs';
+
+const TEXTS = { ...MORE, ...BEST };
 
 const SITE = 'https://checkblitz.com';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -64,20 +67,25 @@ ${body}
 // The words about one of the best-known openings (opening-texts.mjs). fams: the openings that have a page.
 const START = encodeURIComponent('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
 const onBoard = sanLine => `<a class="moves" href="/analysis?fen=${START}&amp;moves=${play(sanLine).ucis.join(',')}">${esc(numbered(sanLine))}</a>`;
+function mistake([bad, answer, why]) {
+  const there = play(`${bad} ${answer}`).pos, n = bad.split(' ').length, number = Math.ceil(n / 2) + (n % 2 ? '…' : '.'), reply = (n % 2 ? number : `${n / 2 + 1}.`) + answer;
+  return `<h2>A common mistake</h2>
+<div class="hero"><div><p>${onBoard(bad)}?</p><p>${esc(why)}</p><p>The answer is <b>${esc(reply)}</b>, as on the board here.</p></div>${diagram(there, `Position after ${numbered(`${bad} ${answer}`)}`)}</div>
+`;
+}
 function words(fam, T, fams) {
   for (const o of T.see) if (!fams.has(o)) throw new Error(`opening-texts.mjs, ${fam}: no page for ${o}`);
-  const ul = list => `<ul>${list.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`, [bad, answer, why] = T.mistake, there = play(`${bad} ${answer}`).pos;
-  const n = bad.split(' ').length, number = Math.ceil(n / 2) + (n % 2 ? '…' : '.'), reply = (n % 2 ? number : `${n / 2 + 1}.`) + answer;
+  const ul = list => `<ul>${list.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  // Openings that lead here from their own "Similar openings", so that every page can be reached from more than the list.
+  const from = Object.keys(TEXTS).filter(o => o !== fam && TEXTS[o].see.includes(fam) && !T.see.includes(o)).slice(0, 6 - T.see.length);
   return `<h2>The idea</h2>
 ${T.idea.map(p => `<p>${esc(p)}</p>`).join('\n')}
 <div class="plans"><div><h2>White’s plan</h2>${ul(T.white)}</div><div><h2>Black’s plan</h2>${ul(T.black)}</div></div>
-<h2>Lines to know</h2>
+<h2>${T.lines.length > 1 ? 'Lines to know' : 'A line to know'}</h2>
 ${T.lines.map(([name, moves, say]) => `<p><b>${esc(name)}.</b> ${onBoard(moves)}<br>${esc(say)}</p>`).join('\n')}
-<h2>A common mistake</h2>
-<div class="hero"><div><p>${onBoard(bad)}?</p><p>${esc(why)}</p><p>The answer is <b>${esc(reply)}</b>, as on the board here.</p></div>${diagram(there, `Position after ${numbered(`${bad} ${answer}`)}`)}</div>
-<h2>Is it for you?</h2>
+${T.mistake ? mistake(T.mistake) : ''}<h2>Is it for you?</h2>
 <p>${esc(T.suits)}</p>
-<p>${T.study ? `Learn it move by move in the <a href="/opening-study#${T.study}">opening study</a>. ` : ''}Similar openings: ${T.see.map(o => `<a href="/openings/${slug(o)}/">${esc(o)}</a>`).join(', ')}. For quick wins, look at the <a href="/traps">opening traps</a>.</p>`;
+<p>${T.study ? `Learn it move by move in the <a href="/opening-study#${T.study}">opening study</a>. ` : ''}Similar openings: ${[...T.see, ...from].map(o => `<a href="/openings/${slug(o)}/">${esc(o)}</a>`).join(', ')}. For quick wins, look at the <a href="/traps">opening traps</a>.</p>`;
 }
 
 export function buildOpeningPages(dataPath, outDir) {
@@ -89,11 +97,12 @@ export function buildOpeningPages(dataPath, outDir) {
     fams.get(fam).push({ eco, name, moves });
   }
   for (const name of Object.keys(TEXTS)) if (!fams.has(name)) throw new Error(`opening-texts.mjs: no opening ${name}`);
+  for (const name of fams.keys()) if (!TEXTS[name]) throw new Error(`opening-texts-more.mjs: no words for ${name}`);
   mkdirSync(outDir, { recursive: true });
   const index = [], urls = [];
   for (const [fam, lines] of fams) {
     lines.sort((a, b) => a.moves.split(' ').length - b.moves.split(' ').length || a.name.localeCompare(b.name));
-    const T = TEXTS[fam], main = { ...(lines.find(l => l.name === fam) || lines[0]), ...(T?.start ? { moves: T.start } : {}) };
+    const T = TEXTS[fam], main = { ...(lines.find(l => l.name === fam) || lines[0]), ...(T.start ? { moves: T.start } : {}) };
     const played = play(main.moves);
     if (!played) continue;
     const s = slug(fam), path = `/openings/${s}/`;
@@ -107,18 +116,19 @@ export function buildOpeningPages(dataPath, outDir) {
       const link = p ? `/analysis?fen=${encodeURIComponent('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')}&moves=${p.ucis.join(',')}` : null;
       return `<tr><td>${esc(l.name.includes(':') ? l.name.slice(l.name.indexOf(':') + 1).trim() : 'Main line')}</td><td class="moves">${link ? `<a href="${esc(link)}">${esc(numbered(l.moves))}</a>` : esc(numbered(l.moves))}</td><td class="eco">${esc(l.eco)}</td></tr>`;
     }).join('');
-    const title = `${fam}: moves and all ${n} named variation${n === 1 ? '' : 's'} | CheckBlitz`;
-    const desc = `The ${fam} starts ${numbered(main.moves)} (${ecoText}). See all ${n} named variation${n === 1 ? '' : 's'} with their moves, play through them on a free analysis board${practice ? ' and practise it against Stockfish' : ''}.`, about = T && `${fam} for White and Black: ${numbered(main.moves)}. The idea, both plans, the lines to know, a common mistake and all ${n} named variation${n === 1 ? '' : 's'} with their moves.`;
+    const title = `${fam}: idea, plans and ${n === 1 ? 'moves' : 'all variations'} | CheckBlitz`;
+    const desc = `${fam} for White and Black: ${numbered(main.moves)}. The idea, both plans, ${T.lines.length > 1 ? 'the lines' : 'a line'} to know${T.mistake ? ', a common mistake' : ''} and ${n === 1 ? 'who it suits' : `all ${n} named variations with their moves`}.`;
     const body = `<div class="hero"><div>
 <h1>${esc(fam)}</h1>
 <p class="moves">${esc(numbered(main.moves))}</p>
 <p>The ${esc(fam)} (${esc(ecoText)}) begins with the moves above. CheckBlitz knows ${n} named variation${n === 1 ? '' : 's'} of it, listed below with their moves. Click any line to play it through on the free analysis board with Stockfish.</p>
 <div class="ctas"><a class="btn primary" href="${esc(analysis)}">Open on the analysis board</a>${practice ? `<a class="btn" href="/guest?practice=${practice}">Practise the ${esc(PRACTICE_NAME[practice])} against Stockfish</a>` : ''}<a class="btn" href="/guest">Play a game</a></div>
 </div>${diagram(played.pos, `Position after ${numbered(main.moves)}`)}</div>
-${T ? words(fam, T, fams) + '\n' : ''}<h2>${n === 1 ? 'The named variation' : `All ${n} variations`}</h2>
+${words(fam, T, fams)}
+<h2>${n === 1 ? 'The named variation' : `All ${n} variations`}</h2>
 <table><thead><tr><th>Variation</th><th>Moves</th><th>ECO</th></tr></thead><tbody>${rows}</tbody></table>`;
     mkdirSync(`${outDir}/${s}`, { recursive: true });
-    writeFileSync(`${outDir}/${s}/index.html`, page({ title: T ? `${fam}: idea, plans and all variations | CheckBlitz` : title, desc: about || desc, path, body }));
+    writeFileSync(`${outDir}/${s}/index.html`, page({ title, desc, path, body }));
     index.push({ fam, s, n, first: main.moves.split(' ')[0], moves: main.moves });
     urls.push(path);
   }
