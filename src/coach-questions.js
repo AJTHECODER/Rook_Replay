@@ -3,7 +3,7 @@
 import { Chess } from 'chessops/chess';
 import { makeSan, parseSan } from 'chessops/san';
 
-export const plain = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’‘]s\b/g, '').replace(/['’‘]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+export const plain = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’‘]s\b/g, '').replace(/['’‘]/g, '').replace(/[^a-z0-9]+/g, ' ').replace(/\b(king|queen|bishop)s (?=(?:indian|gambit|fianchetto|opening)\b)/g, '$1 ').trim();
 export const polite = s => String(s).replace(/\b(can|could|would) you\b/i, ' ');
 const set = s => new Set(s.split(' '));
 export const GLUE = set('a an the i me my mine myself do does did have has had is are was were am be been in on of to at for from with by and or it that this these those what which where when how please tell show give coach hey hi hello so far ever all time total list see want know would like');
@@ -28,6 +28,8 @@ export function timeIn(text, now = new Date()) {
   const y = now.getFullYear(), m = now.getMonth(), d = now.getDate(), own = (a, b) => ({ when: 'own', from: iso(a), to: iso(b) }), day = n => new Date(y, m, d - n);
   const month = String.raw`(${MONTHS.map(x => `${x}|${x.slice(0, 3)}`).join('|')}|sept)`, at = s => MONTHS.findIndex(x => x.startsWith(s.slice(0, 3)));
   const RULES = [
+    // "In the last month" is the 30 days up to today, "last month" the month before this one.
+    [/\b(?:(?:in|over|during|within|for) the last|(?:(?:in|over|during|within|for) )?(?:the )?past) (week|month|year)\b/, x => own(day({ week: 6, month: 29, year: 364 }[x[1]]), day(0))],
     [/\bthis week\b/, () => ({ when: 'week' })], [/\bthis month\b/, () => ({ when: 'month' })],
     [/\b(?:recently|lately)\b/, () => own(day(29), day(0))], [/\btoday\b/, () => own(day(0), day(0))], [/\byesterday\b/, () => own(day(1), day(1))],
     [/\blast week\b/, () => own(day(now.getDay() + 7), day(now.getDay() + 1))], [/\blast month\b/, () => own(new Date(y, m - 1, 1), new Date(y, m, 0))],
@@ -89,7 +91,7 @@ function which(text) {
   const only = {}, take = (re, f) => { const x = re.exec(text); if (x) { f(x); text = text.replace(re, ' ').replace(/ +/g, ' ').trim(); } return !!x; };
   take(/\b(?:(?:in|over|from|of|for|during) )?(?:(?:my|the) )?(?:very )?(?:last|latest|past|previous|recent|most recent) (?:(\d{1,3}|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|fifty|hundred) )?(games?|match(?:es)?|opponent)\b/, x => { only.last = x[1] ? +x[1] || NUMBER[x[1]] || 1 : /(games|matches)$/.test(x[2]) ? 10 : 1; });
   take(/\b(?:against|vs|versus) (?:my |the |a )?(friends?|bots?|computers?)\b/, x => { only.vs = /^f/.test(x[1]) ? 'friends' : 'bots'; });
-  if (!(/\bwhite\b/.test(text) && /\bblack\b/.test(text))) take(/\b(?:(?:as|with|playing|for) )?(?:the )?(white|black)(?: pieces)?\b/, x => { only.color = x[1]; });
+  if (!(/\bwhite\b/.test(text) && /\bblack\b/.test(text))) take(/\b(?:against|vs|versus) (?:the )?(white|black)(?: pieces)?\b/, x => { only.color = x[1] === 'white' ? 'black' : 'white'; }) || take(/\b(?:(?:as|with|playing|for) )?(?:the )?(white|black)(?: pieces)?\b/, x => { only.color = x[1]; });
   for (const [re, id] of KINDS_OF_CHESS) if (take(re, () => { only.variant = id; })) break;
   if (/\b(games?|win|won|lose|lost|do|did|play|played|moves?|mistakes?|blunders?)\b/.test(text) && !/\b(rating|elo|bullet or|blitz or|rapid or)\b/.test(text)) take(/\b(?:in |at )?(bullet|blitz|rapid|classical)\b(?: chess)?/, x => { only.speed = x[1]; });
   return [text, Object.keys(only).length ? only : null];
@@ -97,7 +99,8 @@ function which(text) {
 function find(words, rest, filter, own) {
   const start = words.filter(w => !/^(so|the|in|with|as|on|at|for|of|and|to|against|my|a|chess|usually|normally|games|when|playing)$/.test(w)).join(' ');
   if (words.some(w => /^(are|is|was|were)$/.test(w)) && !own && !/^how many moves (are|were) \w+$/.test(rest)) return null; // not about the player: "How many games are there?"
-  if (filter && filter.last === 1 && words.every(w => known(w) || set(`${GAME} ${RESULT_WORDS} did opponent`).has(w))) return { ask: 'last' };
+  if (filter && filter.last === 1 && words.every(w => known(w) || set(`${GAME} ${RESULT_WORDS} did opponent who`).has(w))) return { ask: 'last' };
+  if (/^how long (have|had) i (been )?(playing|played)\b/.test(rest) && words.every(w => known(w) || /^(long|playing|played|chess|checkblitz)$/.test(w))) return { ask: 'started' };
   // "How do I castle?" wants a lesson, not a number.
   const lesson = /\bhow (?:(?:do|can|could|should|would) i|to) (?!do\b)/.test(rest), few = words.filter(w => !GLUE.has(w)).length <= 2 && !words.some(w => /^(what|how|who|which|is|are)$/.test(w));
   if (/\b(miss|missed|missing) (?:a |any |the )?(?:wins?|chances?)\b/.test(rest) && own && words.every(w => known(w) || /^(miss|missed|missing|wins?|chances?|many|often|times|games?)$/.test(w))) return { ask: 'label', kinds: ['miss'] };
@@ -124,13 +127,33 @@ function find(words, rest, filter, own) {
   return pick ? { ask: pick.id } : null;
 }
 const ALL_KNOWN = new Set([...ASKS, ...MORE].flatMap(a => [...a.may]).concat([...LABEL_OF.keys(), ...ACT_OF.keys(), ...Object.keys(MAN), ...LABEL_MAY, ...ACT_MAY]));
-const TOO_SHORT = set('open closed modern old line lines double main attack variation system opening game early new declined accepted no not without me you');
+// Questions about what somebody else did, or about one move or game that the counts don't tell apart: a wrong number would be worse than no answer.
+const HOW_IT_ENDED = /\b(resign\w*|flagged|checkmated?s?|mated?s?|stalemated?s?)\b/;
+function notMine(text) {
+  if (/\bagainst me\b/.test(text) || /\b(was|were|am) i (?:ever |often )?in check\b/.test(text) || /\btimes (was|were) i in check\b/.test(text)) return true;
+  if (/\b(opponents?|computers?|bots?) (?:\w+ )?(castled?s?|captured?s?|took|takes?|gave|gives?|promoted?s?|lost|loses?|wins?|won|made|makes?|moved?s?|played?s?|blundered|checked)\b/.test(text) && /\b(did|do|does|has|have) (?:my |the |an )?(opponents?|computers?|bots?)\b/.test(text) && !HOW_IT_ENDED.test(text)) return true;
+  if (/\bfirst (?:\w+ )?(games?|match|matches|moves?)\b/.test(text) && /\b(blunder\w*|mistakes?|inaccurac\w+|brilliant\w*|great|best|miss\w*|captur\w+|take|took|castl\w+|checks?|promot\w+|lose|lost|pieces?|pawns?|accura\w+)\b/.test(text)) return true;
+  if (/\b(captur\w+|take|took|taken|checks?)\b.*\bwith (?:my |the |a |an )?(pawns?|knights?|bishops?|rooks?|queens?|kings?)\b/.test(text)) return true;
+  if (/\bpromot\w+\b.*\b(?:to|into) (?:a |an )?(knights?|bishops?|rooks?|queens?)\b/.test(text)) return true;
+  return false;
+}
+const TOO_SHORT = set('open closed modern old line lines double main attack variation system opening game early new declined accepted no not without me you offer offered offers accept refuse refused endgame ending');
 // { ask, when, from, to, only, kinds, act, man } or null. names: { openings: the list of names, opponents: [names] }, to understand "with the Caro-Kann" and "against Rishi".
 export function aboutMine(typed, now, names = {}) {
   const text = plain(polite(typed)).replace(/\b(on|out of|by) time\b/, 'flagged').replace(/\bran out of time\b/, 'flagged').split(' ').map(spell).join(' ');
   const { rest: timed, ...time } = timeIn(text, now), [rest, filter] = which(timed);
   const words = rest.split(' ').filter(Boolean), done = (q, more) => { const only = { ...filter, ...more }; return q && { ...q, ...time, ...(Object.keys(only).length ? { only } : {}) }; };
   if (!words.length && !filter) return null;
+  if (notMine(text)) return null;
+  // "The King's Indian" is an opening, not a king.
+  const royal = /\b(king|queen|bishop) (indian|gambit|fianchetto|opening)\b/.exec(rest);
+  if (royal && names.openings) {
+    const extra = words.filter(w => !known(w) && !ALL_KNOWN.has(w) && !royal[0].split(' ').includes(w)), open = [...royal[0].split(' '), ...extra], found = openingsNamed(open, names.openings);
+    const left = rest.replace(royal[0], ' ').split(' ').filter(w => w && !extra.includes(w) && !/^(against|vs|versus|defen[cs]e|attack|accepted|declined)$/.test(w));
+    const q = found.length && /\b(i|my|mine|me)\b/.test(text) && (find(left, left.join(' '), filter, true) || (/\bplay(ed)?\b/.test(rest) && /\b(many|often)\b/.test(rest) ? { ask: 'many' } : null));
+    return q ? done(q, { open, called: found[0][0] }) : null;
+  }
+  if (royal) return null; // the names aren't here yet: src/ask-coach.js asks again with them
   const own = /\b(i|my|mine|me|ive|im)\b/.test(text), q = find(words, rest, filter, own); if (q) return done(q);
   // Words that aren't known here may be an opening or somebody the player has played.
   const other = words.filter(w => !known(w) && !ALL_KNOWN.has(w)), left = words.filter(w => !other.includes(w) && !/^(against|vs|versus)$/.test(w));
@@ -142,7 +165,7 @@ export function aboutMine(typed, now, names = {}) {
 }
 
 // ------------------------------------------------------------ openings
-const NICK = { 'london system': ['d4', 'd5', 'Bf4'], london: ['d4', 'd5', 'Bf4'], spanish: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], 'spanish opening': ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], 'spanish game': ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'] };
+const NICK = { 'two knights': ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6'], 'two knights defense': ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6'], alapin: ['e4', 'c5', 'c3'], 'london system': ['d4', 'd5', 'Bf4'], london: ['d4', 'd5', 'Bf4'], spanish: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], 'spanish opening': ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], 'spanish game': ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'] };
 const OPENING = set('play played plays playing people players player usually usual most common normal move moves next after opening openings game games master masters famous go goes start starts begin begins against name called database who');
 const VAGUE = set('defense defence gambit attack variation system line lines counterattack');
 const SPELL = { defence: 'defense', centre: 'center', gambits: 'gambit' };
@@ -154,7 +177,15 @@ export function openingsNamed(words, list, half) {
     const have = plain(name).split(' ');
     if (want.every((w, i) => have.some(h => h === w || (half && i === want.length - 1 && h.startsWith(w)))) && !(found.has(name) && found.get(name).length <= moves.length)) found.set(name, moves);
   }
-  return [...found].sort((a, b) => a[0].length - b[0].length);
+  // "Slav" is the Slav Defense before the Slav Indian: the words with only a general one after them come first, and an "Anti-…" last.
+  const phrase = want.join(' '), rank = name => {
+    const n = ' ' + plain(name) + ' ', at = n.indexOf(` ${phrase} `);
+    if (at < 0) return 3;
+    if (n.slice(0, at + 1).endsWith(' anti ')) return 4;
+    const after = n.slice(at + phrase.length + 2).split(' ')[0];
+    return at > 0 ? 2.5 : /^(|defense|game|opening)$/.test(after) ? 0 : VAGUE.has(after) ? 1 : 2;
+  };
+  return [...found].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].length - b[0].length);
 }
 export const openingWords = typed => plain(polite(typed)).split(' ').filter(w => w && !GLUE.has(w) && !OPENING.has(w));
 // { line: [san] }: moves in the question ("after 1. e4 e5"), or the opening it names.

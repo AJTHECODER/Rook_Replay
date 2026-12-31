@@ -35,6 +35,10 @@ export function loadOpenings() {
   return loading;
 }
 export const openingsList = () => list;
+// For searching: "Queen’s Gambit", "queens gambit" and "Grunfeld" find Queen's Gambit and Grünfeld.
+export const searchable = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f'’‘`´]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// Moves as they are typed ("1.e4 e5 2.Nf3") as they are in the list: "e4 e5 nf3".
+export const searchMoves = s => String(s || '').toLowerCase().replace(/\d+\.+/g, ' ').replace(/\s+/g, ' ').trim();
 // The last named opening that the given SAN moves (from the normal start) came through: { index, eco, name, plies } or null.
 const played = new Map(); // moves -> { pos, key }: the same game is asked about again and again
 export function openingFor(sans) {

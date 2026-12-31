@@ -110,7 +110,7 @@ export const PHRASES = {
     ['Ready to play?', 'खेलने के लिए तैयार?', 'விளையாடத் தயாரா?'],
     ['Make a free account to keep your games and your rating.', 'मुफ़्त खाता बनाएँ और अपने गेम और अपनी रेटिंग सेव रखें।', 'இலவசக் கணக்கு தொடங்கி உங்கள் ஆட்டங்களையும் மதிப்பீட்டையும் சேமியுங்கள்.'],
     ['Create a free account', 'मुफ़्त खाता बनाएँ', 'இலவசக் கணக்கு தொடங்கு'],
-    ['© 2026 CheckBlitz · by Rook_Replay', '© 2026 CheckBlitz · Rook_Replay की ओर से', '© 2026 CheckBlitz · வழங்குவது Rook_Replay'],
+    ['© CheckBlitz · by Rook_Replay', '© CheckBlitz · Rook_Replay की ओर से', '© CheckBlitz · வழங்குவது Rook_Replay'],
     ['Puzzles', 'पहेलियाँ', 'புதிர்கள்'],
     ['Chess guides', 'शतरंज गाइड', 'செஸ் வழிகாட்டிகள்'],
     ['Openings', 'ओपनिंग', 'தொடக்கங்கள்'],

@@ -55,6 +55,8 @@ html[data-board="beach"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http:/
 html[data-board="storm"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M8 44h34a8 8 0 0 0 1-16 12 12 0 0 0-23-3 9.500 9.500 0 0 0-12 19z' fill='%23fff' opacity='.5'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M12 4 7 16M30 2l-5 12M50 6l-5 12M20 24l-5 12M40 22l-5 12M57 28l-5 12M9 44 4 56M30 42l-5 12M48 44l-5 12' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' opacity='.2'/></svg>"); }
 html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:not(.dark, .d, .check) { background-image:var(--sq-light); }
 html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:is(.dark, .d):not(.check) { background-image:var(--sq-dark); }
+/* A contrast theme (Windows) replaces every colour. A board needs its own: two colours of squares, pieces and marks. */
+@media (forced-colors:active) { :is(.sq, .mp-sq, .evbar, #evbar, .badge, .mvb, .steps i, .dots i, .bar i) { forced-color-adjust:none; } }
 /* The squares of the small boards that can be played on. */
 :where(.board.live) .sq { cursor:pointer; }
 /* The marks on a board (where a piece can go, the picked piece, a hint) stand out from every square: at least 3 to 1.

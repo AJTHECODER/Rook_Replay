@@ -58,7 +58,7 @@ export function howMany(games) {
 export function results(games) {
   const white = score(games.filter(g => g.color === 'white')), black = score(games.filter(g => g.color === 'black'));
   const fair = white.n >= NEED_COLOUR && black.n >= NEED_COLOUR && Math.abs(white.pct - black.pct) >= 15;
-  const beaten = games.filter(g => g.result === 'win' && g.level && !g.helped).sort((a, b) => b.level - a.level || b.t - a.t)[0] || null;
+  const beaten = games.filter(g => g.result === 'win' && g.level && !g.helped && !g.uneven).sort((a, b) => b.level - a.level || b.t - a.t)[0] || null;
   return { all: score(games), white, black, better: fair ? (white.pct > black.pct ? 'white' : 'black') : null, beaten, time: games.filter(g => g.result === 'loss' && /^time( out)?$/i.test(g.end || '')).length };
 }
 

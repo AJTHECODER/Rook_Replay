@@ -1,4 +1,5 @@
 // CheckBlitz — chess, Chess960 and variants vs Stockfish (browser port of chess_service.py)
+import { readTextFile } from './text-file.js';
 import { normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan, parseSan } from 'chessops/san';
@@ -702,6 +703,7 @@ function recompute() {
   state.moves = r.history.map(h => h.uci); // drop anything illegal
   if (exploring() && state.explore.idx > state.moves.length) { state.explore.idx = state.moves.length; state.explore.line = state.explore.line.slice(0, state.moves.length); }
   let outcome = rulesOutcome(r.pos, r.lastRep, rules);
+  if (exploring() && outcome && /^(Fifty-move rule|Threefold repetition)$/.test(outcome.termination)) outcome = null; // a player has to claim these: the game may go on
   if (!outcome && state.resigned) outcome = { winner: opposite(state.resigned), termination: 'Resignation' };
   if (!outcome && state.flag) {
     const other = opposite(state.flag);
@@ -2528,14 +2530,20 @@ function loadPgnText(text) {
   const ok = list.filter(g => !g.error && g.moves.length + 0 >= 0 && (g.moves.length || g.startFen));
   if (!list.length) { msg.textContent = 'No games found. Paste a PGN (it starts with tags like [White "..."] or with moves like 1. e4 e5).'; return; }
   if (!ok.length) { msg.textContent = 'Could not open this PGN: ' + list[0].error + '. Paste moves like 1. e4 e5 2. Nf3, or a full PGN with tags.'; return; }
-  if (ok.length === 1) { openExplorer(ok[0]); if (ok[0].warning) flash('Note: the PGN ' + ok[0].warning + '.'); else if (ok[0].sideLines) flash('The side lines in this PGN are left out. Only the moves of the game are shown.', false, 5000); return; }
+  const open = g => { openExplorer(g); if (g.warning) flash('Note: the PGN ' + g.warning + '.'); else if (g.sideLines) flash('The side lines in this PGN are left out. Only the moves of the game are shown.', false, 5000); };
+  if (ok.length === 1) { open(ok[0]); return; }
   pgnChoices = ok;
   msg.textContent = `${ok.length} games in this PGN${list.length > ok.length ? ` (${list.length - ok.length} skipped)` : ''} — pick one:`;
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  $('ex-games').innerHTML = ok.slice(0, 500).map((g, i) =>
-    `<button class="exg" data-i="${i}"><b>${esc(g.names.white)} – ${esc(g.names.black)}</b><span>${esc([g.event, g.result ? g.result.replace('1/2-1/2', '½-½') : '', Math.ceil(g.moves.length / 2) + ' moves', g.variant !== 'standard' ? VARIANTS[g.variant].label : ''].filter(Boolean).join(' · '))}</span></button>`).join('');
+  const PART = 500, rows = from => ok.slice(from, from + PART).map((g, k) => [g, from + k]).map(([g, i]) =>
+    `<button class="exg" data-i="${i}"><b>${esc(g.names.white)} – ${esc(g.names.black)}</b><span>${esc([g.event, g.result ? g.result.replace('1/2-1/2', '½-½') : '', Math.ceil(g.moves.length / 2) + ' moves', g.variant !== 'standard' ? VARIANTS[g.variant].label : ''].filter(Boolean).join(' · '))}</span></button>`).join('') + (ok.length > from + PART ? `<button class="exg" data-more="${from + PART}"><b>Show more games</b><span>${ok.length - from - PART} more</span></button>` : '');
+  $('ex-games').innerHTML = rows(0);
   $('ex-games').hidden = false;
-  for (const b of $('ex-games').querySelectorAll('.exg')) b.onclick = () => openExplorer(pgnChoices[+b.dataset.i]);
+  $('ex-games').onclick = e => {
+    const b = e.target.closest('.exg'); if (!b) return;
+    if (b.dataset.i) { open(pgnChoices[+b.dataset.i]); return; }
+    const at = $('ex-games').children.length - 1; b.remove(); $('ex-games').insertAdjacentHTML('beforeend', rows(+b.dataset.more)); $('ex-games').children[at].focus({ preventScroll: true });
+  };
 }
 async function exploreDbGame(id) {
   try {
@@ -4289,7 +4297,7 @@ async function boot() {
     // It names the best move, like the evaluation: a game against a bot that is still going is unrated after it.
     if (!human() && !review && !derived.outcome) {
       if (state.find) { flash('No tablebase while Echo is finding your Elo: it would give you help.'); return; }
-      if ((ratedGame() || variantRatedGame()) && !confirm('The tablebase shows the best move, so it makes this game unrated. Open it?')) return;
+      if ((ratedGame() || variantRatedGame()) && !confirm('The tablebase shows the best move, so it makes this game unrated' + (Number.isInteger(state.ladder) ? ' and a win won’t count for the bot ladder' : '') + '. Open it?')) return;
       state.evalUsed = true; save();
     }
     location.href = '/endgames/tablebase?fen=' + encodeURIComponent(makeFen(derived.pos.toSetup())).replace(/%20/g, '_');
@@ -4369,9 +4377,7 @@ async function boot() {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
     if (f.size > 20 * 1024 * 1024) { $('ex-msg').textContent = 'That file is too big (over 20 MB).'; return; }
-    const rd = new FileReader();
-    rd.onload = () => { $('ex-text').value = String(rd.result).slice(0, 200000); loadPgnText(String(rd.result)); };
-    rd.readAsText(f);
+    readTextFile(f).then(text => { $('ex-text').value = text.slice(0, 200000); loadPgnText(text); }, () => { $('ex-msg').textContent = 'That file could not be read.'; });
     e.target.value = '';
   };
   $('ex-first').onclick = () => exploreGo(0);
@@ -4541,7 +4547,7 @@ async function boot() {
   else {
     if (state.find && !derived.outcome) findLoad(); ensureEngine(); if (engineIsReady()) kick();
     // From a quest: that variant is chosen under "New game", and the form is in view.
-    if (VARIANTS[q.get('variant')]) { history.replaceState(null, '', '/board'); $('variant').value = q.get('variant'); syncNew(); $('new-card').scrollIntoView({ block: 'start' }); $('variant').focus({ preventScroll: true }); }
+    if (VARIANTS[q.get('variant')]) { history.replaceState(null, '', '/board'); $('mode').value = 'engine'; $('bot').value = ''; $('opening').value = ''; fillStrengths(state.preset); syncNew(); /* a legend or a boss plays only normal chess */ $('variant').value = q.get('variant'); syncNew(); $('new-card').scrollIntoView({ block: 'start' }); $('variant').focus({ preventScroll: true }); }
     if (q.get('pick') !== null) { history.replaceState(null, '', '/board'); if (!review) pickElo(); }
   }
   if (innerHeight < 480 && ['strength', 'challenge', 'ladder', 'story', 'stamp', 'study', 'legend', 'findelo', 'school', 'coach', 'odds', 'fen'].some(k => q.has(k))) showBoard(); // a phone on its side: the game that was opened is in view

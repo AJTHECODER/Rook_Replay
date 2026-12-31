@@ -26,13 +26,13 @@ const say = html => { $('l-answer').hidden = !html; $('l-answer').innerHTML = ht
 async function show(work, always) { // always: also during a game, because it is no help in one
   const n = ++turn; say('<p class="muted">Looking it up…</p>');
   let html, after;
-  try { [html, after] = [].concat(!always && ratedGoing() ? going('/board') : await work()); } catch (e) { html = '<p>That didn’t load. Check your internet connection and try again.</p>'; }
+  try { [html, after] = [].concat(!always && ratedGoing() ? going('/board') : await work()); } catch (e) { html = e.message === 'login' ? '<p>You are logged out.</p><div class="do"><a class="go" href="/login?login=1&next=/coach/ask">Log in again</a></div>' : '<p>That didn’t load. Check your internet connection and try again.</p>'; }
   if (n !== turn) return;
   say(html); if (after) after();
   if (html && $('l-answer').getBoundingClientRect().top > innerHeight * 0.6) $('l-answer').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 }
 const going = href => `<h2>Finish your game first</h2><p>The coach doesn’t look anything up while you are in a game that counts.</p><div class="do"><a class="go" href="${href}">Go to your game</a></div>`;
-const search = async q => { const r = await fetch('/api/ask-coach/search?' + new URLSearchParams(q), { credentials: 'same-origin' }); if (!r.ok) throw new Error(); return r.json(); };
+const search = async q => { const r = await fetch('/api/ask-coach/search?' + new URLSearchParams(q), { credentials: 'same-origin' }); if (!r.ok) throw new Error(r.status === 401 ? 'login' : ''); return r.json(); };
 const RESULT = { '1-0': 'White won', '0-1': 'Black won', '1/2-1/2': 'Draw' };
 const gameList = list => `<ul class="games">${list.map(g => `<li><a href="/board?dbgame=${g.id}">${esc(g.white)} against ${esc(g.black)}${g.year ? `, ${g.year}` : ''} <span>${RESULT[g.result] || ''}</span></a></li>`).join('')}</ul>`;
 const bar = (a, b, c) => `<div class="bar" aria-hidden="true">${[['w', a], ['d', b], ['l', c]].map(([k, n]) => `<i class="${k}" style="width:${100 * n / Math.max(1, a + b + c)}%"></i>`).join('')}</div>`;
@@ -158,7 +158,7 @@ export function endgame(i) {
 
 // ------------------------------------------------------------ champions
 let known = null;
-export const loadChampions = async () => known || (known = await fetch('/api/ask-coach/events', { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(j => champions(j.events)));
+export const loadChampions = async () => known || (known = await fetch('/api/ask-coach/events', { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error(r.status === 401 ? 'login' : ''); return r.json(); }).then(j => champions(j.events)));
 const day = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const half = s => s.replace(/\b0\.5\b/g, '½').replace(/(\d)\.5\b/g, '$1½');
 const from = e => `<p class="muted small">From <a href="${/^https:\/\/lichess\.org\//.test(e.url) ? esc(e.url) : 'https://lichess.org/broadcast'}" target="_blank" rel="noopener">Lichess’s broadcast</a>, read on ${day(e.fetched)}.</p>`;
@@ -177,7 +177,10 @@ export function champion(q) {
     if (q.events) return `<h2>${q.events.length > 1 ? 'These events fit' : 'Here is the result'}</h2>${q.events.map(eventRow).join('')}`;
     const s = q.series, w = q.year ? s.wins.find(x => x.year === q.year) : s.wins[0];
     const past = `<details><summary>All winners the coach knows</summary><ul class="wins">${s.wins.map(x => `<li><b>${x.year}</b> ${esc(x.who)}${x.note ? ` <span class="muted">(${esc(x.note)})</span>` : ''}</li>`).join('')}</ul>${s.note ? `<p class="muted small">${esc(s.note)}</p>` : ''}</details>`;
-    if (!w) return `<h2>The coach doesn’t know</h2><p>There is no winner of the ${esc(s.name)} for ${q.year} in its list. It isn’t held every year.</p>${past}`;
+    // A world champion keeps the title until the next match. Nobody had it in 1946 and 1947, after Alekhine died, and from 1993 to 2006 there were two titles.
+    const holder = !w && s.id === 'world' && q.year !== 1946 && q.year !== 1947 && !(q.year >= 1993 && q.year <= 2006) && q.year <= new Date().getFullYear() && s.wins.find(x => x.year < q.year);
+    if (holder) return `<h2>${esc(holder.who)}</h2><p>There was no match for the title in ${q.year}. ${esc(holder.who)} was the champion since the one in ${holder.year}.</p>${past}`;
+    if (!w) return `<h2>The coach doesn’t know</h2><p>There is no winner of the ${esc(s.name)} for ${q.year} in its list.</p>${past}`;
     return `<h2>${esc(w.who)}</h2><p>${w.note ? `${esc(w.who)} ${esc(w.note)}` : `Won the ${esc(s.name)}`}${w.note ? ` (${esc(s.name)} ${w.year})` : ` ${w.year}`}.</p>${w.event ? `<p>${told(w.event)}</p>${from(w.event)}` : `<p class="muted small">From <a href="${s.source}" target="_blank" rel="noopener">Wikipedia and chess news</a>, checked on ${day(checked + 'T12:00')}.</p>`}${q.year ? '' : '<p class="muted small">This is the latest one the coach knows.</p>'}${past}`;
   }, true);
 }

@@ -7,3 +7,5 @@ export function secondTap(e) {
   lastTap = { t, x: e.clientX, y: e.clientY };
   return false;
 }
+// A touch somewhere else in between, such as a move on the board, means that the next tap is meant. After a drag Safari doesn't always send a click.
+if (typeof document !== 'undefined') document.addEventListener('pointerdown', e => { if (Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) >= 40) lastTap = { t: -1e4 }; }, true);

@@ -15,8 +15,22 @@ applyBoardTheme(readSettings().theme);
 const COLORS = { green: '#15781bcc', red: '#c33b2bcc', blue: '#2a64c8cc', yellow: '#e6a700cc' };
 
 let A = { start: INITIAL_FEN, moves: [], idx: 0, marks: {}, notes: {}, flipped: false };
-try { A = Object.assign(A, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(A)); } catch (e) {} };
+const stored = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } };
+A = Object.assign(A, stored());
+// Each tab keeps its own moves (also in sessionStorage, so loading it again finds them). Notes and drawings belong to positions and are
+// shared: only what was changed here (the position `k`) is changed in the shared copy, so two tabs don't wipe each other's.
+try { A = Object.assign(A, JSON.parse(sessionStorage.getItem(KEY) || 'null') || {}); } catch (e) {}
+function save(k) {
+  const there = stored();
+  for (const kind of ['notes', 'marks']) {
+    const all = { ...there[kind] };
+    if (k !== undefined) { if (A[kind][k]) all[k] = A[kind][k]; else delete all[k]; }
+    A[kind] = all;
+  }
+  const { start, moves, idx, flipped } = A;
+  try { localStorage.setItem(KEY, JSON.stringify(A)); } catch (e) {}
+  try { sessionStorage.setItem(KEY, JSON.stringify({ start, moves, idx, flipped })); } catch (e) {}
+}
 let positions = [], sans = [], mvs = [];
 let selected = null, targets = new Map(), drawMode = false, color = 'green', drawStart = null;
 let editing = null, edPiece = 'wP';
@@ -37,6 +51,7 @@ const cur = () => positions[A.idx];
 const posKey = pos => makeFen(pos.toSetup()).split(' ').slice(0, 4).join(' ');
 
 function play(move) {
+  if (editing) return; // the game is behind the position that is being set up
   const pos = cur(), n = normalizeMove(pos, move);
   if (!pos.isLegal(n)) return;
   const u = makeUci(n);
@@ -44,7 +59,7 @@ function play(move) {
   A.idx++;
   rebuild(); save(); selected = null; targets = new Map(); render(); analyse();
 }
-function go(i) { A.idx = Math.max(0, Math.min(mvs.length, i)); selected = null; targets = new Map(); save(); render(); analyse(); }
+function go(i) { if (editing) return; A.idx = Math.max(0, Math.min(mvs.length, i)); selected = null; targets = new Map(); save(); render(); analyse(); }
 
 // ---------------------------------------------------------------- engine (Stockfish 19, top 3 lines)
 const eng = {
@@ -120,7 +135,7 @@ function toggleMark(from, to) {
   const M = marksFor(cur());
   if (from === to) { const i = M.circles.findIndex(c => c[0] === from); if (i >= 0) M.circles.splice(i, 1); else M.circles.push([from, color]); }
   else { const i = M.arrows.findIndex(a => a[0] === from && a[1] === to); if (i >= 0) M.arrows.splice(i, 1); else M.arrows.push([from, to, color]); }
-  save(); renderDraw();
+  save(posKey(cur())); renderDraw();
 }
 function xy(sq) { const f = sq & 7, r = sq >> 3; return A.flipped ? [7 - f + 0.5, r + 0.5] : [f + 0.5, 7 - r + 0.5]; }
 function renderDraw() {
@@ -318,7 +333,7 @@ function boot() {
   $('b-first').onclick = () => go(0); $('b-prev').onclick = () => go(A.idx - 1); $('b-next').onclick = () => go(A.idx + 1); $('b-last').onclick = () => go(mvs.length);
   $('b-flip').onclick = () => { A.flipped = !A.flipped; save(); render(); $('evbar').classList.toggle('flip', A.flipped); renderLines(); };
   $('b-drawmode').onclick = () => { drawMode = !drawMode; selected = null; targets = new Map(); render(); };
-  $('b-clear').onclick = () => { delete A.marks[posKey(cur())]; save(); renderDraw(); };
+  $('b-clear').onclick = () => { delete A.marks[posKey(cur())]; save(posKey(cur())); renderDraw(); };
   $('b-reset').onclick = () => { edClose(); A.start = INITIAL_FEN; A.moves = []; A.idx = 0; rebuild(); save(); render(); analyse(); };
   $('b-edit').onclick = openEditor;
   $('ed-done').onclick = edDone;
@@ -327,7 +342,7 @@ function boot() {
   $('ed-empty').onclick = () => { editing.was = null; editing.board = Chess.default().board.clone(); for (const sq of [...editing.board.occupied]) editing.board.take(sq); edRefresh(); };
   $('ed-turn').onchange = edRefresh;
   $('eng-on').onchange = analyse;
-  $('note').oninput = () => { const k = posKey(cur()), t = $('note').value; if (t.trim()) A.notes[k] = t; else delete A.notes[k]; save(); };
+  $('note').oninput = () => { const k = posKey(cur()), t = $('note').value; if (t.trim()) A.notes[k] = t; else delete A.notes[k]; save(k); };
   $('fen-load').onclick = () => {
     try { const p = Chess.fromSetup(parseFen($('fen').value.trim()).unwrap()).unwrap(); edClose(); A.start = makeFen(p.toSetup()); A.moves = []; A.idx = 0; $('fen-err').textContent = ''; rebuild(); save(); render(); analyse(); }
     catch (e) { $('fen-err').textContent = 'That FEN is not a legal position.'; }

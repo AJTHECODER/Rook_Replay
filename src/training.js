@@ -11,6 +11,7 @@ import { answersIn, replay, nextCardState } from './repertoire-core.js';
 import LESSONS from './lesson-data.json';
 import { stepWords } from './board-keys.js';
 import { cardQuestion, comesBack } from './mistake-cards.js';
+import { saveOrWait, sendWaitingHere, waitingHere } from './waiting.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -158,7 +159,7 @@ async function load(item) {
       title: 'From your own game', why: [m.label, date, 'move ' + m.moveNo].filter(Boolean).join(' · '),
       prompt: cardQuestion(m, m.color === 'black' ? 'Black' : 'White'),
       after: () => `In the game you played <b>${esc(m.playedSan)}</b>. Best was <b>${esc(m.bestSan)}</b>.`,
-      save: async ok => { const r = await api(`/api/mistakes/${m.id}/result`, { ok, today }); if (current === item) $('s-back').textContent = comesBack(r); },
+      save: async ok => { const a = await saveOrWait(`/api/mistakes/${m.id}/result`, { ok, today }), r = a && a.ok && await a.json(); if (r && current === item) $('s-back').textContent = comesBack(r); },
     };
   }
   if (item.kind === 'lesson') {
@@ -172,7 +173,7 @@ async function load(item) {
     return {
       pz: { fen: makeFen(positions[positions.length - 1].toSetup()), moves: [a.answer] }, opts: { solverFirst: true },
       title: a.name || 'Your opening', why: line || 'The first move', prompt: 'Which move is in your repertoire?', after: () => '',
-      save: async ok => { await loadRepertoire(); if (!rep) return; rep.cards[item.id] = nextCardState(rep.cards[item.id], ok); await api('/api/repertoire', { data: rep, base: repBase }, 'PUT'); },
+      save: ok => saveCard(item.id, ok),
     };
   }
   const p = (await loadBand(item.n)).find(x => x.id === item.id); if (!p) return null;
@@ -181,8 +182,17 @@ async function load(item) {
     pz: p, opts: {}, title: again ? 'A puzzle you missed before' : item.part === 'tactic' ? tacticName() : item.part === 'finish' ? 'Endgame' : 'Warm-up',
     why: `Puzzle rated ${p.rating}`, after: () => names.length ? 'In this puzzle: ' + esc(names.join(', ').toLowerCase()) + '.' : '',
     // Over the Free plan's daily number of rated puzzles, a step still works: it just doesn't change the rating.
-    save: ok => again ? null : api('/api/puzzles/result', { id: p.id, band: p.band, ok }),
+    save: ok => again ? null : saveOrWait('/api/puzzles/result', { id: p.id, band: p.band, ok }),
   };
+}
+// An answer in the player's repertoire. Without the server it waits with the changes of the Repertoire page (`todo` in repertoire.js).
+async function saveCard(key, ok) {
+  const had = rep;
+  await loadRepertoire();
+  if (rep) try { rep.cards[key] = nextCardState(rep.cards[key], ok); await api('/api/repertoire', { data: rep, base: repBase }, 'PUT'); return; } catch (e) {}
+  rep = rep || had; if (!rep) return;
+  const card = rep.cards[key] = nextCardState((had || rep).cards[key], ok);
+  try { const KEY = 'rook-replay-repertoire', l = JSON.parse(localStorage.getItem(KEY) || 'null') || { ...rep }; localStorage.setItem(KEY, JSON.stringify({ ...l, todo: [...(l.todo || []), { card: [key, card] }] })); } catch (e) {}
 }
 // A lesson exercise as a list of moves. "Find any checkmate" exercises get one of the mating moves as the answer.
 function matingMove(pos) {
@@ -242,16 +252,28 @@ async function next() {
 }
 function record(i, r) {
   results[i] = r;
-  api('/api/training/step', { today, i, r }).catch(() => {});
+  saveOrWait('/api/training/step', { today, i, r }).then(showUnsaved);
 }
+// Says so when the server doesn't have everything yet. What waits is sent when the internet is back (back-online.js).
+async function showUnsaved(r) {
+  const el = $('unsaved'), some = waitingHere().some(x => x.url !== '/api/quota');
+  if (!some && (r || !el.hidden)) { el.hidden = true; return; }
+  if (r || !some) return;
+  const out = navigator.onLine && await fetch('/api/me', { credentials: 'same-origin' }).then(x => x.status === 401, () => false);
+  el.innerHTML = out ? 'You are logged out. <a href="/login?login=1&next=/training">Log in again</a> and today’s results are saved.' : 'Your last results are not saved yet. They are kept on this device and saved when you’re back online.';
+  el.hidden = false;
+}
+addEventListener('cb-all-sent', () => showUnsaved(null));
 $('b-next').onclick = next;
 // Left open overnight: the new day has a new one. A session that is under way goes on.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && todayKey() !== today && $('session').hidden) location.reload(); });
 
 (async () => {
   try {
+    await sendWaitingHere();
     [D] = await Promise.all([api('/api/training?today=' + today), loadRepertoire()]);
     results = D.results || {};
+    for (const x of waitingHere()) if (x.url === '/api/training/step' && x.body.today === today && !(x.body.i in results)) results[x.body.i] = x.body.r;
     plan = D.plan || await choose();
     if (!plan.items.length) throw new Error('nothing');
     overview();

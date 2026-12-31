@@ -1,5 +1,6 @@
 // Ask your coach (/coach/ask): tap a time and a question. The answers are counted in src/ask-coach-core.js. While the page is open, games
 // that Stockfish hasn't seen yet are checked here one by one (src/coach-check.js), on the player's own device.
+import { secondTap } from './second-tap.js';
 import { Chess, normalizeMove } from 'chessops/chess';
 import { makeSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
@@ -361,6 +362,9 @@ async function start() {
   ({ games, more, locked = false } = r); setCoach(true);
   $('when').innerHTML = WHEN.map(([id, name]) => `<button type="button" data-when="${id}">${name}</button>`).join('');
   $('asks').innerHTML = [...ASKS.slice(0, 2), ...MOVE_ASKS, ...ASKS.slice(2)].map(([id, name]) => `<button type="button" data-ask="${id}">${name}</button>`).join('');
+  // The second tap of a double tap must not open a link that the first one has just brought under the finger, often one to a game.
+  let tapped = null;
+  document.addEventListener('click', e => { const on = e.target.closest('a, button'), twice = secondTap(e); if (twice && on !== tapped && on && on.matches('a')) { e.preventDefault(); e.stopPropagation(); } if (!twice) tapped = on; }, true);
   $('when').onclick = e => { const b = e.target.closest('[data-when]'); if (b) { when = b.dataset.when; answer(); } };
   $('asks').onclick = e => { const b = e.target.closest('[data-ask]'); if (b) { asked = b.dataset.ask; part = {}; answer(true); } };
   $('answer').onclick = e => { const b = e.target.closest('[data-kind], [data-ask-now]'); if (!b) return; asked = b.dataset.askNow || 'label'; part = { only: part.only, kinds: b.dataset.kind && [b.dataset.kind] }; answer(); $('answer').scrollIntoView({ block: 'nearest' }); };

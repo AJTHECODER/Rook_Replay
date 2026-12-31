@@ -211,12 +211,16 @@ async function gamesScreen() {
   editing(false);
   if (!member) { panel.innerHTML = `<h2>Use one of your games</h2><p>Log in to see the games you played.</p><div class="row"><a class="btn primary" href="/login?next=/puzzle-maker">Log in</a>${back}</div>`; return; }
   panel.innerHTML = `<h2>Pick a game</h2><p class="muted">One moment…</p>${back}`;
-  let games; try { games = (await api('/api/games')).games.filter(g => g.variant === 'standard' && g.ply_count > 1); } catch (e) { panel.innerHTML = `<h2>Pick a game</h2><p>${esc(e.message)}</p>${back}`; return; }
+  const here = panel.firstChild, gone = () => panel.firstChild !== here; // "Back" was pressed while the list was on its way
+  let games; try { games = (await api('/api/games')).games.filter(g => g.variant === 'standard' && g.ply_count > 1); } catch (e) { if (!gone()) panel.innerHTML = `<h2>Pick a game</h2><p>${esc(e.message)}</p>${back}`; return; }
+  if (gone()) return;
   const name = g => g.name || `${{ win: 'Won', loss: 'Lost', draw: 'Drew' }[g.result] || 'Played'} against ${g.opponent || (/^e\d+$/.test(g.preset || '') ? 'the ' + g.preset.slice(1) + ' bot' : 'a bot')}`;
   panel.innerHTML = `<h2>Pick a game</h2>${games.length ? `<div class="games">${games.map(g => `<button type="button" data-game="${g.id}">${esc(name(g))}<span>${esc(dateOf(g.created_at))}</span></button>`).join('')}</div>` : '<p>You have no finished games of normal chess yet.</p>'}${back}`;
 }
 async function pickScreen(id) {
-  let g; try { g = (await api('/api/games/' + id)).game; } catch (e) { return problem(e.message, '', []); }
+  const here = panel.firstChild;
+  let g; try { g = (await api('/api/games/' + id)).game; } catch (e) { if (panel.firstChild === here) problem(e.message, '', []); return; }
+  if (panel.firstChild !== here) return;
   const pos = Chess.fromSetup(parseFen(g.start_fen).unwrap()).unwrap(), all = [pos.clone()];
   for (const u of g.moves) { const m = parseUci(u), n = m && normalizeMove(pos, m); if (!n || !pos.isLegal(n)) break; pos.play(n); all.push(pos.clone()); }
   let at = Math.max(0, all.length - 2);
