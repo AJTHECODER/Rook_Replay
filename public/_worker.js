@@ -5830,6 +5830,9 @@ function lessonOpenFor(l, tier) {
 var notFoundHtml = (what = "This page doesn\u2019t exist, or it isn\u2019t here any more.") => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Not found \xB7 CheckBlitz</title>
 <style>:root{color-scheme:light dark}body{font:18px/1.5 "Hanken Grotesk",system-ui,sans-serif;background:light-dark(#fdf8f4,#1d0e15);color:light-dark(#2b1620,#f3e7da);margin:0;min-height:90vh;display:grid;place-items:center;text-align:center;padding:24px}h1{font:400 32px/1.2 Gloock,Georgia,serif;margin:16px 0 8px}a{color:inherit;font-weight:700}</style>
 <main><img src="/icons/icon-192.png" alt="" width="72" height="72"><h1>Not found</h1><p>${what}</p><p><a href="/">Go to CheckBlitz</a></p></main></html>`;
+var restingHtml = () => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Back soon \xB7 CheckBlitz</title>
+<style>:root{color-scheme:light dark}body{font:18px/1.5 "Hanken Grotesk",system-ui,sans-serif;background:light-dark(#fdf8f4,#1d0e15);color:light-dark(#2b1620,#f3e7da);margin:0;min-height:90vh;display:grid;place-items:center;text-align:center;padding:24px}main{max-width:520px}h1{font:400 32px/1.2 Gloock,Georgia,serif;margin:16px 0 8px}a{color:inherit;font-weight:700}</style>
+<main><img src="/icons/icon-192.png" alt="" width="72" height="72"><h1>This page is taking a break</h1><p>Something went wrong on our side. Please try again in a few minutes.</p><p>Until then you can still <a href="/board">play a bot</a>, solve <a href="/puzzles">puzzles</a> or do <a href="/lessons">lessons</a>.</p></main></html>`;
 
 // ../src/endgame-lessons.js
 var CHALLENGES = [
@@ -14424,6 +14427,7 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 }
 var BETA = () => beta({ now, json, err, readJson, currentUser, getCookie, hashPassword, checkPassword, countTry, uncount, networkOf, shortHash, randomKey: () => b64(randomBytes(32)), safeEqual, page, isolate, nothingHere });
 var BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|legend|lichess|past|practice|review|school|story|strength)=/;
+var OPEN_PAGES = /* @__PURE__ */ new Set(["/tour", "/credits", "/contact", "/terms", "/refunds", "/privacy", "/game-of-the-week", "/gif"]);
 var GUEST_COOKIE = "cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure";
 var GUEST_PAGES = /* @__PURE__ */ new Set(["/", "/board", "/learning", "/playing", "/other", "/whats-new", "/coach", "/coach/ask", "/ladder", "/find-my-elo", "/pro", "/challenge", "/level", "/leaderboard", "/leagues", "/puzzles", "/puzzle-maker", "/lessons", "/school", "/opening-study", "/traps", "/mates", "/two-minute-lesson", "/won-game", "/games/guess", "/story", "/quests", "/passport", "/legends", "/legends/you", "/endgames", "/endgames/ladder", "/endgames/tablebase", "/tablebase", "/coords", "/vision", "/opening-quiz", "/clock", "/two-players", "/offline", "/analysis"]);
 var BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|discord|telegram|embedly|curl|wget|python|httpclient/i;
@@ -14454,6 +14458,7 @@ async function logVisit(request, env, url) {
   await env.DB.prepare("INSERT INTO visits (day, path, ref, vid, member, t) VALUES (?, ?, ?, ?, ?, ?)").bind(day, path, ref || null, vid, member, t).run();
   if (Math.random() < 0.02) {
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS visits_day ON visits (day)").run();
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_visits_t ON visits (t)").run();
     await env.DB.prepare("DELETE FROM visits WHERE day < ?").bind(indiaDay2(t - 120 * 86400 * 1e3)).run();
   }
 }
@@ -15066,6 +15071,8 @@ var worker_default = {
       res = await handle(request, env, ctx);
     } catch (e) {
       if (ctx) ctx.waitUntil(logError(env, "server", new URL(request.url).pathname, e && e.message, e && e.stack, request.headers.get("user-agent")));
+      const read2 = request.method === "GET" || request.method === "HEAD";
+      if (read2 && !new URL(request.url).pathname.startsWith("/api/")) return protect(new Response(restingHtml(), { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "300" } }), "/");
       return new Response("Something went wrong. Please try again in a minute.", { status: 500, headers: { "content-type": "text/plain; charset=utf-8" } });
     }
     res = protect(res, new URL(request.url).pathname);
@@ -15264,7 +15271,16 @@ Sitemap: ${url.origin}/sitemap-games.xml
       return nothingHere(request);
     }
     if (!env.DB) return noDbPage();
-    const user = await currentUser(request, env);
+    let user, resting = false;
+    try {
+      user = await currentUser(request, env);
+    } catch (e) {
+      if (!GUEST_PAGES.has(clean3) && !OPEN_PAGES.has(clean3)) throw e;
+      user = null;
+      resting = true;
+      if (ctx) ctx.waitUntil(logError(env, "server", path, e && e.message, e && e.stack, request.headers.get("user-agent")).catch(() => {
+      }));
+    }
     if (clean3 === "/login") {
       const nx = url.searchParams.get("next");
       return user ? redirect(nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith("//") ? nx : "/") : withGoogle(env, await page(env, request, "/login"));
@@ -15284,7 +15300,7 @@ Sitemap: ${url.origin}/sitemap-games.xml
     }
     const inv = clean3.match(/^\/invite\/([A-Za-z0-9_-]{3,20})$/);
     if (inv) return new Response(null, { status: 302, headers: { location: user ? "/" : "/login?signup=1&ref=" + inv[1], "set-cookie": `cb_ref=${inv[1]}; Path=/; Max-Age=2592000; SameSite=Lax; Secure` } });
-    const guest = !user && getCookie(request, "cb_guest") === "1";
+    const guest = resting || !user && getCookie(request, "cb_guest") === "1";
     if (clean3 === "/" && BOARD_LINK.test(url.search)) return redirect("/board" + url.search);
     if (!user && clean3 === "/" && !guest) return publicPage(await page(env, request, "/welcome"), url.origin);
     if (clean3 === "/gif") return page(env, request, "/gif");
