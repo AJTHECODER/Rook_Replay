@@ -25,10 +25,11 @@ function start() {
 })();
 $('b-hint').onclick = () => ctl && ctl.hint();
 $('b-answer').onclick = () => ctl && ctl.showAnswer();
-// Left open overnight (a screen in a classroom): the new day has a new puzzle, unless yesterday's is being solved.
-let touchedAt = 0;
-addEventListener('pointerdown', () => { touchedAt = Date.now(); }, true); addEventListener('keydown', () => { touchedAt = Date.now(); }, true);
+// Left open overnight (a screen in a classroom): the new day has a new puzzle. One that isn't solved yet stays for half an hour after it was
+// last touched, because somebody may be thinking; a solved one for two minutes.
+let usedAt = Date.now();
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { usedAt = Date.now(); }, true);
 const newDay = () => todayKey() !== day && (location.reload(), true);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && (!ctl || ctl.state.done || !touchedAt)) newDay(); });
-setInterval(() => { if (Date.now() - touchedAt > 120000) newDay(); }, 30000);
+const maybe = () => { if (!document.hidden && Date.now() - usedAt > (ctl && !ctl.state.done ? 30 : 2) * 60000) newDay(); };
+document.addEventListener('visibilitychange', maybe); setInterval(maybe, 30000);
 $('b-again').onclick = () => pz && !newDay() && start();

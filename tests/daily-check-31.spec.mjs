@@ -94,14 +94,16 @@ test('pages left open overnight get the new daily puzzle', async ({ page }) => {
   await page.goto('/embed/daily');
   await page.waitForFunction(() => window.__embed && window.__embed.id);
   const first = await page.locator('#date').textContent();
-  await page.clock.runFor(5 * 60_000);
+  await page.clock.fastForward(40 * 60_000);
   await expect(page.locator('#date')).not.toHaveText(first);
   const tab = await page.context().newPage(); await tab.clock.install({ time: late });
   await tab.goto('/puzzles?mode=daily');
   const id = () => tab.evaluate(() => window.__pz && window.__pz.P && window.__pz.P.id);
   await expect.poll(id).toBeTruthy();
   const old = await id();
-  await tab.clock.runFor(5 * 60_000);
+  await tab.clock.fastForward(5 * 60_000); // somebody may still be thinking
+  expect(await id()).toBe(old);
+  await tab.clock.fastForward(40 * 60_000);
   await expect.poll(id).not.toBe(old);
 });
 
