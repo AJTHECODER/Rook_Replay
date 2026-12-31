@@ -1,10 +1,23 @@
 // The stage of Blitz Echo (/coach/ask): the moving wave, the chat so far, and reading an answer aloud. It only watches the boxes that the answers are
 // written into, so whatever answers a question (src/ask-coach.js, src/coach-search.js) doesn't need to know about it.
-const VOICE = 'cb-echo-voice', KEPT = 20; // answers that stay on the page
+const VOICE = 'cb-echo-voice', WHOSE = 'cb-echo-voice-name', KEPT = 20; // answers that stay on the page
 const PIECES = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight' };
 // "Nxf3+" as it is said: "knight takes f3 check".
 export const spoken = text => text.replace(/\bO-O-O\b/g, 'castles queenside').replace(/\bO-O\b/g, 'castles kingside')
   .replace(/\b([KQRBN]?)([a-h]?[1-8]?)(x?)([a-h][1-8])(?:=([QRBN]))?([+#]?)(?!\w)/g, (m, p, from, x, to, up, end) => [PIECES[p], from, x && 'takes', to, up && 'becomes a ' + PIECES[up], end === '+' ? 'check' : end === '#' ? 'checkmate' : ''].filter(Boolean).join(' ')).replace(/\b\d+\.(\.\.)? /g, '');
+
+// Blitz Echo speaks like a calm butler: a man's voice, British if this device has one. The names are those of the voices that come with Macs, iPhones, Windows and Android.
+const GUYS = [/^daniel\b/i, /\b(george|ryan|thomas)\b/i, /^(arthur|oliver|malcolm)\b/i, /uk english male/i, /^(aaron|evan|nathan|tom|alex)\b/i, /\b(guy|mark|david|andrew|brian|christopher|eric|roger|steffan)\b/i, /^(rishi|gordon|lee)\b|\b(ravi|prabhat|william)\b/i, /^(reed|eddy|rocko)\b/i, /\bmale\b/i];
+// Sounds and singing that Macs call voices.
+const TOYS = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|organ|pipe organ|princess|superstar|trinoids|whisper|wobble|zarvox|junior|kathy|ralph|fred)\b/i;
+export const usable = list => [...list].filter(v => /^en\b/i.test(v.lang.replace('_', '-')) && !TOYS.test(v.name));
+const rank = v => { const i = GUYS.findIndex(r => r.test(v.name)); return i < 0 ? GUYS.length : i; };
+export const isGuy = v => rank(v) < GUYS.length;
+// The voice to start with: one that works on the device itself, so that no answer is sent anywhere to be spoken. Null: none.
+export function pickVoice(list, chosen) {
+  const all = usable(list), named = all.find(v => v.voiceURI === chosen); if (named) return named;
+  return all.filter(v => v.localService).sort((a, b) => rank(a) - rank(b) || /GB/i.test(b.lang) - /GB/i.test(a.lang))[0] || null;
+}
 
 const AMP = { idle: 0.22, think: 0.42, talk: 1 }, SPEED = { idle: 0.4, think: 2.6, talk: 1.8 }, WORDS = { idle: 'Ready', think: 'Thinking', talk: 'Speaking' };
 const COLORS = ['#6b2340', '#94324e', '#c9505a', '#ff8a5c', '#ffd9c4'];
@@ -32,21 +45,28 @@ function wave(cv, mode) {
 // boxes: where the answers are written. clear(): the page puts its last answer away.
 export function stage({ boxes, clear }) {
   const $ = id => document.getElementById(id), quiet = matchMedia('(prefers-reduced-motion: reduce)').matches, synth = window.speechSynthesis;
-  let mode = 'idle', voice = false, question = '', waiting = false, timer = null;
-  try { voice = localStorage.getItem(VOICE) === '1'; } catch (e) {}
+  let mode = 'idle', voice = false, whose = '', question = '', waiting = false, timer = null;
+  try { voice = localStorage.getItem(VOICE) === '1'; whose = localStorage.getItem(WHOSE) || ''; } catch (e) {}
   const set = m => { if (m === mode) return; mode = m; $('state').textContent = WORDS[m]; };
   wave($('wave'), () => mode);
   const hush = () => { if (synth) synth.cancel(); };
-  const read = box => {
-    if (!voice || !synth) return;
-    const words = [...box.querySelectorAll('h2, p')].filter(x => !x.closest('details, .do') && !x.matches('.small, .wait')).slice(0, 4).map(x => x.textContent.trim().replace(/([^.!?:])$/, '$1.')).join(' ').slice(0, 500);
-    const u = new SpeechSynthesisUtterance(spoken(words)); u.lang = 'en'; u.rate = 1.03;
+  const read = box => { if (voice && synth) speak([...box.querySelectorAll('h2, p')].filter(x => !x.closest('details, .do') && !x.matches('.small, .wait')).slice(0, 4).map(x => x.textContent.trim().replace(/([^.!?:])$/, '$1.')).join(' ').slice(0, 500)); };
+  const speak = words => {
+    const u = new SpeechSynthesisUtterance(spoken(words)); const v = pickVoice(synth.getVoices(), whose);
+    u.lang = v ? v.lang : 'en-GB'; if (v) u.voice = v; u.rate = 0.92; u.pitch = v && isGuy(v) ? 0.9 : 0.7; // a calm butler: slow and low. A voice that isn't a man's is made deeper.
     u.onstart = () => set('talk'); u.onend = u.onerror = () => { if (mode === 'talk') set('idle'); };
     hush(); synth.speak(u);
   };
   if (synth) {
     const b = $('voice'); b.hidden = false; b.setAttribute('aria-pressed', voice); b.title = 'Read the answers aloud';
-    b.onclick = () => { voice = !voice; b.setAttribute('aria-pressed', voice); try { localStorage.setItem(VOICE, voice ? '1' : '0'); } catch (e) {} if (!voice) { hush(); if (mode === 'talk') set('idle'); } else { const box = shown()[0]; if (box) read(box); } };
+    const list = $('voices'), fill = () => { // the voices of this device; the ones of the browser's maker come over the internet
+      const all = usable(synth.getVoices()), now = pickVoice(all, whose); list.hidden = !voice || all.length < 2;
+      list.replaceChildren(...all.sort((x, y) => rank(x) - rank(y) || x.name.localeCompare(y.name)).map(v => new Option(v.name.replace(/^(Microsoft|Google) /, '').replace(/ - English.*| \(English.*/, '') + ` (${v.lang.slice(3).toUpperCase() || 'EN'}${v.localService ? '' : ', online'})`, v.voiceURI, false, v === now)));
+      if (!now) list.selectedIndex = -1;
+    };
+    fill(); if (synth.addEventListener) synth.addEventListener('voiceschanged', fill);
+    list.onchange = () => { whose = list.value; try { localStorage.setItem(WHOSE, whose); } catch (e) {} speak('Blitz Echo, at your service. Every game has an echo.'); };
+    b.onclick = () => { voice = !voice; fill(); b.setAttribute('aria-pressed', voice); try { localStorage.setItem(VOICE, voice ? '1' : '0'); } catch (e) {} if (!voice) { hush(); if (mode === 'talk') set('idle'); } else { const box = shown()[0]; if (box) read(box); } };
     addEventListener('pagehide', hush);
   }
   const shown = () => boxes.filter(b => !b.hidden && b.textContent.trim() && !b.querySelector('.wait'));
