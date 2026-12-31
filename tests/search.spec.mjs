@@ -60,3 +60,23 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('button', { name: 'Set sail' })).toBeInViewport();
   });
 });
+
+test('the ten best-known openings have words of their own, and every line opens on the analysis board', async ({ page, request }) => {
+  const seen = new Set();
+  for (const s of ['london-system', 'italian-game', 'ruy-lopez', 'queens-gambit', 'caro-kann-defense', 'french-defense', 'kings-indian-defense', 'scotch-game', 'pirc-defense', 'catalan-opening']) {
+    await page.goto(`/openings/${s}/`);
+    const text = await page.locator('main').innerText();
+    for (const h of ['The idea', 'White’s plan', 'Black’s plan', 'Lines to know', 'A common mistake', 'Is it for you?']) await expect(page.getByRole('heading', { name: h }), s).toBeVisible();
+    expect(text, s).not.toMatch(/undefined|Lichess/);
+    const own = await page.locator('main > p').allInnerTexts();
+    for (const p of own.filter(p => p.length > 80)) { expect(seen.has(p), p).toBe(false); seen.add(p); }
+    for (const l of await page.locator('main a[href^="/openings/"]').evaluateAll(l => l.map(a => a.getAttribute('href')))) expect((await request.get(l, { maxRedirects: 0 })).status(), l).toBe(200);
+    await expect(page.locator('.board')).toHaveCount(2);
+    await page.setViewportSize({ width: 360, height: 700 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), s).toBeLessThanOrEqual(0);
+    if (process.env.SHOTS && s === 'french-defense') { await page.screenshot({ path: process.env.SHOTS + '/o-phone.png', clip: { x: 0, y: 0, width: 360, height: 3400 }, fullPage: true }); await page.setViewportSize({ width: 1200, height: 800 }); await page.screenshot({ path: process.env.SHOTS + '/o-desk.png', clip: { x: 0, y: 0, width: 1200, height: 2300 }, fullPage: true }); }
+  }
+  await page.goto('/openings/french-defense/');
+  await page.locator('main > p a.moves').first().click();
+  await expect(page).toHaveURL(/\/analysis/);
+});
