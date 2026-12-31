@@ -37,11 +37,9 @@ test('practice done without internet is saved when the internet is back', async 
 test('a Vision record that waited on this device reaches the account', async ({ page }) => {
   await newAccount(page);
   await page.goto('/vision');
-  const owner = await page.evaluate(() => localStorage.getItem('cb-owner'));
-  expect(owner).toBeTruthy();
-  const { addWaiting } = await loadSrc('waiting.js');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('cb-owner'))).toBeTruthy();
   const kept = await page.evaluate(async src => { const m = await import(src); m.addWaiting(localStorage.getItem('cb-owner'), { url: '/api/vision/best', body: { drill: 'safe', score: 7 }, t: Date.now(), id: 'x1' }); return m.waitingHere().length; }, await asModule('waiting.js'));
-  expect(kept).toBe(1); expect(addWaiting).toBeTruthy();
+  expect(kept).toBe(1);
   await page.reload();
   await expect.poll(async () => (await get(page, '/api/vision/best')).best.safe).toBe(7);
 });

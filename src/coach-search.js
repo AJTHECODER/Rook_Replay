@@ -177,8 +177,8 @@ export function champion(q) {
     if (q.events) return `<h2>${q.events.length > 1 ? 'These events fit' : 'Here is the result'}</h2>${q.events.map(eventRow).join('')}`;
     const s = q.series, w = q.year ? s.wins.find(x => x.year === q.year) : s.wins[0];
     const past = `<details><summary>All winners the coach knows</summary><ul class="wins">${s.wins.map(x => `<li><b>${x.year}</b> ${esc(x.who)}${x.note ? ` <span class="muted">(${esc(x.note)})</span>` : ''}</li>`).join('')}</ul>${s.note ? `<p class="muted small">${esc(s.note)}</p>` : ''}</details>`;
-    // A world champion keeps the title until the next match. Nobody had it in 1946 and 1947, after Alekhine died.
-    const holder = !w && s.id === 'world' && q.year !== 1946 && q.year !== 1947 && q.year <= new Date().getFullYear() && s.wins.find(x => x.year < q.year);
+    // A world champion keeps the title until the next match. Nobody had it in 1946 and 1947, after Alekhine died, and from 1993 to 2006 there were two titles.
+    const holder = !w && s.id === 'world' && q.year !== 1946 && q.year !== 1947 && !(q.year >= 1993 && q.year <= 2006) && q.year <= new Date().getFullYear() && s.wins.find(x => x.year < q.year);
     if (holder) return `<h2>${esc(holder.who)}</h2><p>There was no match for the title in ${q.year}. ${esc(holder.who)} was the champion since the one in ${holder.year}.</p>${past}`;
     if (!w) return `<h2>The coach doesn’t know</h2><p>There is no winner of the ${esc(s.name)} for ${q.year} in its list.</p>${past}`;
     return `<h2>${esc(w.who)}</h2><p>${w.note ? `${esc(w.who)} ${esc(w.note)}` : `Won the ${esc(s.name)}`}${w.note ? ` (${esc(s.name)} ${w.year})` : ` ${w.year}`}.</p>${w.event ? `<p>${told(w.event)}</p>${from(w.event)}` : `<p class="muted small">From <a href="${s.source}" target="_blank" rel="noopener">Wikipedia and chess news</a>, checked on ${day(checked + 'T12:00')}.</p>`}${q.year ? '' : '<p class="muted small">This is the latest one the coach knows.</p>'}${past}`;

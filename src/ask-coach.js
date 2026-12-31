@@ -362,8 +362,9 @@ async function start() {
   ({ games, more, locked = false } = r); setCoach(true);
   $('when').innerHTML = WHEN.map(([id, name]) => `<button type="button" data-when="${id}">${name}</button>`).join('');
   $('asks').innerHTML = [...ASKS.slice(0, 2), ...MOVE_ASKS, ...ASKS.slice(2)].map(([id, name]) => `<button type="button" data-ask="${id}">${name}</button>`).join('');
-  // The second tap of a double tap would land on what the first one has just shown, often the link to a game, or on the foot of a page that got shorter.
-  document.addEventListener('click', e => { if (secondTap(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
+  // The second tap of a double tap must not open a link that the first one has just brought under the finger, often one to a game.
+  let tapped = null;
+  document.addEventListener('click', e => { const on = e.target.closest('a, button'), twice = secondTap(e); if (twice && on !== tapped && on && on.matches('a')) { e.preventDefault(); e.stopPropagation(); } if (!twice) tapped = on; }, true);
   $('when').onclick = e => { const b = e.target.closest('[data-when]'); if (b) { when = b.dataset.when; answer(); } };
   $('asks').onclick = e => { const b = e.target.closest('[data-ask]'); if (b) { asked = b.dataset.ask; part = {}; answer(true); } };
   $('answer').onclick = e => { const b = e.target.closest('[data-kind], [data-ask-now]'); if (!b) return; asked = b.dataset.askNow || 'label'; part = { only: part.only, kinds: b.dataset.kind && [b.dataset.kind] }; answer(); $('answer').scrollIntoView({ block: 'nearest' }); };
