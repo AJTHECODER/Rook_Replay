@@ -5,7 +5,7 @@ import { makeSan, parseSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
 import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop } from './style.js';
 import { destsFor } from './moves.js';
-import { loadOpenings, openingsList, openingFor } from './opening-names.js';
+import { loadOpenings, openingsList, openingFor, searchable } from './opening-names.js';
 import { limitPopup, loadPlan } from './plan.js';
 import { moveSound, moveKind, tone } from './move-sounds.js';
 import { replay, keyOf, answersIn, nextCardState, DAY } from './repertoire-core.js';
@@ -227,10 +227,10 @@ function renderSide() {
   if (!D) setStatus('neutral', `Building your ${side === 'white' ? 'White' : 'Black'} repertoire`);
 }
 function renderHits() {
-  const list = openingsList(), q = $('search').value.trim().toLowerCase();
+  const list = openingsList(), q = searchable($('search').value);
   if (!list || q.length < 2) { $('hits').innerHTML = ''; return; }
   const hits = [];
-  for (let i = 0; i < list.length && hits.length < 12; i++) if (list[i][1].toLowerCase().includes(q) || list[i][0].toLowerCase() === q) hits.push(i);
+  for (let i = 0; i < list.length && hits.length < 12; i++) if (searchable(list[i][1]).includes(q) || list[i][0].toLowerCase() === q) hits.push(i);
   $('hits').innerHTML = hits.map(i => `<button data-i="${i}">${esc(list[i][1])}<span>${esc(list[i][0])} · ${esc(list[i][2])}</span></button>`).join('') || '<div class="muted small">No opening found.</div>';
   for (const b of $('hits').querySelectorAll('button')) b.onclick = () => {
     const [, name, line] = list[+b.dataset.i];

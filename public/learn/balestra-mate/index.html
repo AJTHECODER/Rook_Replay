@@ -4,7 +4,7 @@
 <link rel="canonical" href="https://checkblitz.com/learn/balestra-mate/"><link rel="icon" href="/icons/favicon-32.png?v=5deb8b7e" type="image/png">
 <meta property="og:type" content="article"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="Balestra mate in chess: explained with examples | CheckBlitz">
 <meta property="og:description" content="A bishop gives the checkmate, while a queen blocks the king&#39;s remaining escape squares."><meta property="og:url" content="https://checkblitz.com/learn/balestra-mate/"><meta property="og:image" content="https://checkblitz.com/landing/og.jpg">
-<script>(function(){var t='light';try{t=localStorage.getItem('cb-theme')||'light'}catch(e){}if(t==='auto')t=window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t)})()</script><style>body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 var(--body)}
+<script>(function(){var t='dark';try{t=localStorage.getItem('cb-theme')||'dark'}catch(e){}if(t==='auto')t=window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t)})()</script><style>body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 var(--body)}
 a{color:var(--accent)}.wrap{max-width:900px;margin:0 auto;padding:20px 20px 60px}
 .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.brand{font-size:20px;font-weight:800;text-decoration:none;color:var(--text);margin-right:auto}
 .btn{display:inline-block;text-decoration:none;font-weight:700;border-radius:10px;padding:9px 16px;border:1px solid var(--line);color:var(--text);background:var(--panel)}
@@ -75,6 +75,8 @@ html[data-board="beach"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http:/
 html[data-board="storm"] { --sq-light:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M8 44h34a8 8 0 0 0 1-16 12 12 0 0 0-23-3 9.500 9.500 0 0 0-12 19z' fill='%23fff' opacity='.5'/></svg>"); --sq-dark:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><path d='M12 4 7 16M30 2l-5 12M50 6l-5 12M20 24l-5 12M40 22l-5 12M57 28l-5 12M9 44 4 56M30 42l-5 12M48 44l-5 12' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' opacity='.2'/></svg>"); }
 html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:not(.dark, .d, .check) { background-image:var(--sq-light); }
 html:is([data-board="deck"], [data-board="beach"], [data-board="storm"]) .sq:is(.dark, .d):not(.check) { background-image:var(--sq-dark); }
+/* A contrast theme (Windows) replaces every colour. A board needs its own: two colours of squares, pieces and marks. */
+@media (forced-colors:active) { :is(.sq, .mp-sq, .evbar, #evbar, .badge, .mvb, .steps i, .dots i, .bar i) { forced-color-adjust:none; } }
 /* The squares of the small boards that can be played on. */
 :where(.board.live) .sq { cursor:pointer; }
 /* The marks on a board (where a piece can go, the picked piece, a hint) stand out from every square: at least 3 to 1.

@@ -12,8 +12,12 @@ let openedBy = owner(); // empty for a visitor, and until a page knows who is lo
 const unfinished = s => !!s && s.mode !== 'explore' && Array.isArray(s.moves) && s.moves.length > 0 && !s.saved && !s.resigned && !s.flag;
 
 const others = () => { const l = parse(localStorage.getItem(OTHERS)); return Array.isArray(l) ? l.filter(unfinished) : []; };
+// A rated game with a clock in another tab isn't on the list, but until its time is up the coach doesn't help (ratedGoing).
+const RATED = 'cb-board-rated';
+const fair = s => unfinished(s) && s.mode === 'engine' && !s.fix && !s.find && !s.past && !s.opening && (!s.odds || s.odds === 'none') && !s.takebacks && !s.hintsUsed && !s.coached && !s.evalUsed;
+function keepRated(g) { if (g.clock.white > 0 && g.clock.black > 0) localStorage.setItem(RATED, JSON.stringify({ gid: g.gid, until: Date.now() + g.clock.white + g.clock.black })); }
 // Not games with a clock: that goes on running, so there would be no time left.
-const setOthers = list => { list = list.filter(g => !g.clock); if (list.length) localStorage.setItem(OTHERS, JSON.stringify(list.slice(-3))); else localStorage.removeItem(OTHERS); };
+const setOthers = list => { for (const g of list) if (g.clock && fair(g)) keepRated(g); list = list.filter(g => !g.clock); if (list.length) localStorage.setItem(OTHERS, JSON.stringify(list.slice(-3))); else localStorage.removeItem(OTHERS); };
 
 const listed = shared => (unfinished(shared) && shared.gid ? [...others().filter(g => g.gid !== shared.gid), shared] : others());
 let last = null; // the id of the game this tab had last
@@ -24,6 +28,7 @@ export function keepBoard(game) {
     sessionStorage.setItem(MINE, JSON.stringify({ who: owner(), game }));
     // This game is the one in KEY now, and one that this tab has left for a new game is over with. A game of another tab is not.
     if (localStorage.getItem(OTHERS) || (before && before.gid && before.gid !== game.gid)) setOthers(listed(before).filter(g => g.gid !== game.gid && g.gid !== last));
+    if (!fair(game) && (parse(localStorage.getItem(RATED)) || {}).gid === game.gid) localStorage.removeItem(RATED); // it is over
     last = game.gid;
   } catch (e) { /* storage unavailable */ }
 }
@@ -31,8 +36,8 @@ export function keepBoard(game) {
 export function keepForLater() { last = null; }
 // A fair game against a bot that is going on in this browser (ratedGame in src/app.js).
 export function ratedGoing() {
-  const fair = s => unfinished(s) && s.mode === 'engine' && !s.fix && !s.find && !s.past && !s.opening && (!s.odds || s.odds === 'none') && !s.takebacks && !s.hintsUsed && !s.coached && !s.evalUsed;
-  return [parse(localStorage.getItem(KEY)), ...others()].some(fair);
+  const shared = parse(localStorage.getItem(KEY)), timed = parse(localStorage.getItem(RATED));
+  return [shared, ...others()].some(fair) || !!timed && timed.until > Date.now() && !(shared && shared.gid === timed.gid);
 }
 export function readBoard() {
   const shared = parse(localStorage.getItem(KEY));

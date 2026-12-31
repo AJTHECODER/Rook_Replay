@@ -847,7 +847,7 @@ function battleClock() {
   if (!battle || !battle.view) return;
   battleTop();
   const v = battle.view, t = Date.now() + (battle.offset || 0);
-  if (v.you && !battle.started && v.startsAt && t >= v.startsAt && t < v.endsAt) { battle.started = true; battle.view.status = 'playing'; battleSide(); battleNext(); }
+  if (v.you && v.status !== 'finished' && !battle.started && v.startsAt && t >= v.startsAt && t < v.endsAt) { battle.started = true; battle.view.status = 'playing'; battleSide(); battleNext(); }
   if (battle.started && !battle.ended && t >= v.endsAt) { battle.ended = true; closePromotion(); battleSend(true); if (P) { P.done = true; busy = false; } setStatus('neutral', "Time's up! Waiting for the result…"); render(); }
 }
 async function battleNext() {
@@ -1160,6 +1160,17 @@ function setMode(m) {
   if (m === 'survival') { survivalOpen(); return; }
   nextPuzzle();
 }
+// Left open overnight: the new day's puzzle comes, unless yesterday's is being solved. If somebody is looking at the page, not before two quiet minutes.
+let touchedAt = 0;
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { touchedAt = Date.now(); }, true);
+function newDay(quiet) {
+  if (document.hidden || mode !== 'daily' || linkedDay || dailyKey === todayKey() || !P || P.kind !== 'daily') return;
+  if (!P.done && P.idx > 1 || quiet && Date.now() - touchedAt < 120000) return;
+  startDaily(); loadDailyStreak();
+}
+document.addEventListener('visibilitychange', () => newDay());
+addEventListener('pageshow', () => newDay());
+setInterval(() => newDay(true), 30000);
 let early = null; // a tab pressed before the page was ready
 async function boot() {
   for (const t of TABS) $('t-' + t).onclick = () => { early = t; for (const x of TABS) $('t-' + x).classList.toggle('on', x === t); };

@@ -5,6 +5,7 @@ import { Chess } from 'chessops/chess';
 import { parseSan, makeSan } from 'chessops/san';
 import { pieceImg, readSettings, applyBoardTheme } from './style.js';
 import { boardImage } from './board-keys.js';
+import { saveOrWait, sendWaitingHere } from './waiting.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -123,7 +124,7 @@ function finish() {
   const score = run.score; run = null; Q = null;
   const key = LEVELS[level].key, prev = best[key] || 0;
   if (score > prev) { best[key] = score; try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch (e) {} }
-  if (loggedIn) fetch('/api/vision/best', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ drill: key, score }) }).catch(() => {});
+  if (loggedIn || !navigator.onLine) saveOrWait('/api/vision/best', { drill: key, score });
   $('end').hidden = false; $('e-score').textContent = score;
   $('e-note').textContent = score > prev ? (prev ? `New best! (was ${prev})` : 'Your first score!') : `Your best: ${prev}`;
   $('hud').hidden = true; $('opts').hidden = true; $('b-start').disabled = false; $('b-start').textContent = '▶ Play again';
@@ -150,7 +151,7 @@ function boot() {
   $('b-start').onclick = start;
   $('show-moves').onchange = render;
   document.addEventListener('keydown', e => { if (run && Q && !Q.done && /^[1-4]$/.test(e.key)) answer(+e.key - 1); });
-  fetch('/api/vision/best', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(j => {
+  Promise.resolve(sendWaitingHere()).catch(() => {}).then(() => fetch('/api/vision/best', { credentials: 'same-origin' })).then(r => r.ok ? r.json() : null).then(j => {
     if (!j) return; loggedIn = true;
     for (const [k, v] of Object.entries(j.best || {})) best[k] = Math.max(best[k] || 0, v);
     renderLevels();

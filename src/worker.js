@@ -1079,7 +1079,8 @@ async function progressData(env, user, url) {
   const dayOf = t => Math.floor((Number(t) - tz * 60000) / DAY);
   await env.DB.prepare(DAILY_TABLE).run();
   const [gm, pz, rated, dailies] = await Promise.all([
-    env.DB.prepare(`SELECT created_at, result, variant, preset, NOT (${COUNTED} AND ${NOT_PAST}) AS added FROM games WHERE user_id = ?`).bind(user.id).all(),
+    env.DB.prepare(`SELECT created_at, result, variant, preset, NOT (${COUNTED} AND ${NOT_PAST}) AS added, start_fen, player_color,
+      CASE WHEN json_valid(extra) THEN COALESCE(json_extract(extra, '$.takebacks'), 0) OR COALESCE(json_extract(extra, '$.hints'), 0) OR COALESCE(json_extract(extra, '$.coach'), 0) OR COALESCE(json_extract(extra, '$.evalShown'), 0) OR COALESCE(json_extract(extra, '$.odds'), 'none') != 'none' ELSE 0 END AS helped FROM games WHERE user_id = ?`).bind(user.id).all(),
     env.DB.prepare('SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?').bind(user.id).all(),
     env.DB.prepare(RATED_SQL + ' AND user_id = ? ORDER BY created_at, id').bind(user.id).all(),
     env.DB.prepare('SELECT day FROM daily_puzzle WHERE user_id = ?').bind(user.id).all(),
@@ -1165,7 +1166,7 @@ async function progressData(env, user, url) {
       if (g.result === 'win') {
         wk.wins++;
         const o = botElo(g.preset);
-        if (o && (!wk.bestWin || o > wk.bestWin.opp)) wk.bestWin = { opp: o, variant: g.variant, t: Number(g.created_at) };
+        if (o && !g.added && !g.helped && usualStart(g.variant, g.start_fen, g.player_color) && (!wk.bestWin || o > wk.bestWin.opp)) wk.bestWin = { opp: o, variant: g.variant, t: Number(g.created_at) };
       } else if (g.result === 'draw') wk.draws++; else wk.losses++;
       wk.variants[g.variant] = (wk.variants[g.variant] || 0) + 1;
     } else if (d >= prevStart) wk.prevGames++;
@@ -4508,7 +4509,7 @@ async function trainingStart(request, env, user) {
 // The result of one step: 1 = right first time, 0 = missed, 2 = the step could not be shown. The first answer counts.
 async function trainingStep(request, env, user) {
   const b = await readJson(request), i = Number(b.i);
-  if (!validDay(b.today) || !Number.isInteger(i) || i < 0 || i > 11 || ![0, 1, 2].includes(b.r)) return err('Bad step.');
+  if (!validDay(b.today, 7) || !Number.isInteger(i) || i < 0 || i > 11 || ![0, 1, 2].includes(b.r)) return err('Bad step.');
   await ensureTraining(env);
   await env.DB.prepare('UPDATE training SET results = json_insert(results, ?, ?) WHERE user_id = ? AND day = ?').bind(`$."${i}"`, b.r, user.id, b.today).run();
   return json({ ok: true });

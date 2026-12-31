@@ -90,7 +90,7 @@ export default {
   'Ready to play?': 'Bereit für eine Partie?',
   'Make a free account to keep your games and your rating.': 'Erstelle ein kostenloses Konto, damit deine Partien und deine Wertung gespeichert bleiben.',
   'Create a free account': 'Kostenloses Konto erstellen',
-  '© 2026 CheckBlitz · by Rook_Replay': '© 2026 CheckBlitz · von Rook_Replay',
+  '© CheckBlitz · by Rook_Replay': '© CheckBlitz · von Rook_Replay',
   'Puzzles': 'Aufgaben',
   'Chess guides': 'Schach-Ratgeber',
   'Openings': 'Eröffnungen',

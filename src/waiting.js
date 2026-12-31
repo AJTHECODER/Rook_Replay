@@ -27,13 +27,27 @@ export const oneTab = (name, run) => (navigator.locks ? navigator.locks.request(
 export const sendWaitingFor = id => oneTab('cb-results', async () => {
   let n = 0;
   for (const item of waiting(id)) {
-    if (!/^\/api\/(puzzles\/|quota$)/.test(item.url)) { dropWaiting(id, item.id); continue; }
+    if (!/^\/api\/(puzzles\/|quota$|training\/step$|mistakes\/\d+\/result$|vision\/best$)/.test(item.url)) { dropWaiting(id, item.id); continue; }
     let r; try { r = await post(item.url, withAge(item.body, item.t)); } catch (e) { break; }
     if (r.status === 401 || r.status === 429 || r.status >= 500) break;
     dropWaiting(id, item.id); n++;
   }
   return n;
 });
+
+// For the other pages that save small results (Today's practice, Vision, the Opening quiz): keeps one here until the server has it.
+// Gives the server's answer, or null while it waits. The server must not mind getting it twice.
+const player = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } }; // whose browser this is (src/pwa-head.html)
+export async function saveOrWait(url, body) {
+  const id = player(), item = { url, body, t: Date.now(), id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };
+  if (id) addWaiting(id, item);
+  let r; try { r = await post(url, withAge(body, item.t)); } catch (e) { return null; }
+  if (r.status === 401 || r.status === 429 || r.status >= 500) return null;
+  if (id) dropWaiting(id, item.id);
+  return r;
+}
+export const waitingHere = () => waiting(player());
+export const sendWaitingHere = () => (waitingHere().length ? sendWaitingFor(player()) : 0);
 
 // What /api/puzzles/me said last: the player's rating and the puzzles they have done, for the Puzzles page without internet.
 export function rememberMe(j) { try { localStorage.setItem('cb-puzzles-me-' + j.stats.user_id, JSON.stringify({ stats: j.stats, recent: (j.recent || []).map(r => r.id) })); } catch (e) {} }

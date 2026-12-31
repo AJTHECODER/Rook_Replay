@@ -17,7 +17,7 @@ test.beforeAll(async () => {
   await expect.poll(() => ask.get(URL_ + '/').then(r => r.status(), () => 0), { timeout: 90_000 }).toBe(200);
   await ask.dispose();
 });
-test.afterAll(async () => { server.kill('SIGTERM'); await new Promise(ok => server.once('exit', ok)); });
+test.afterAll(async () => { if (!server) return; server.kill('SIGTERM'); await new Promise(ok => server.once('exit', ok)); });
 
 const save = (page, i) => post(page, '/api/games', { key: 'sparkoff-' + i + Math.random().toString(36).slice(2, 9), variant: 'standard', start_fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', moves: ['e2e4', 'e7e5'], player_color: 'white', preset: 'e800', result: 'loss', termination: 'Resignation', extra: '{}', took: 0, late: 0 });
 

@@ -3426,6 +3426,34 @@ var rivalOf = (preset, ex) => {
   return /^Stockfish/.test(s) ? s.replace(/[()]/g, "") : s;
 };
 
+// ../src/brilliant-count.js
+var BACK = "rnbqkbnr";
+var REST = "/pppppppp/8/8/8/8/PPPPPPPP/";
+var STANDARD = BACK + REST + BACK.toUpperCase();
+var OWN_START = {
+  pawnsonly: "4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3",
+  noqueens: "rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR",
+  rooksonly: "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R",
+  minorsonly: "1nb1kbn1/pppppppp/8/8/8/8/PPPPPPPP/1NB1KBN1"
+};
+var LESS = ["1nbqkbnr", "r1bqkbnr", "rn1qkbnr", "rnb1kbnr"];
+var ODDS_START = {
+  white: [...LESS.map((r) => r + REST + BACK.toUpperCase()), STANDARD.replace("pppppppp", "ppppp1pp")],
+  black: [...LESS.map((r) => BACK + REST + r.toUpperCase()), STANDARD.replace("PPPPPPPP", "PPPPP1PP")]
+};
+var shuffled = (board) => {
+  const top = board.slice(0, 8);
+  return [...top].sort().join("") === "bbknnqrr" && board === top + REST + top.toUpperCase();
+};
+function usualStart(variant, fen, player) {
+  const [place, turn] = String(fen || "").split(" "), board = place.replace(/\[.*$/, "");
+  if (variant === "horde" || variant === "racingkings") return true;
+  if (turn !== "w" || /\[.+\]/.test(place)) return false;
+  if (/960$/.test(variant)) return shuffled(board);
+  if (OWN_START[variant]) return board === OWN_START[variant];
+  return board === STANDARD || variant === "standard" && (ODDS_START[player] || []).includes(board);
+}
+
 // ../src/ask-coach-server.js
 var MOST = 3e3;
 var NORMAL = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w ";
@@ -3438,7 +3466,7 @@ async function ensure(env) {
     ready3 = true;
   }
 }
-var FIELDS = ["opponent", "bot", "coachName", "ladder", "story", "legend", "past", "find", "bf", "fix", "takebacks", "hints", "coach", "evalShown", "resumedAt", "ended"];
+var FIELDS = ["opponent", "bot", "coachName", "ladder", "story", "legend", "past", "find", "bf", "fix", "takebacks", "hints", "coach", "evalShown", "odds", "resumedAt", "ended"];
 var field = (f) => f === "find" ? `json_type(j, '$.find') = 'object' AS x_find` : `json_extract(j, '$.${f}') AS x_${f}`;
 var usable = (g) => g.variant === "standard" && g.start_fen.startsWith(NORMAL) && g.ply_count >= 10 && !g.x_fix && !g.x_bf;
 function labels(g, pro) {
@@ -3489,6 +3517,7 @@ async function coachGames(env, user, pro) {
       friend: !!ex.opponent,
       against: ex.opponent || (g.preset ? rivalOf(g.preset, ex) : null),
       level,
+      uneven: (ex.odds || "none") !== "none" || !usualStart(g.variant, g.start_fen, g.player_color) || void 0,
       helped: !!(ex.takebacks || ex.hints || ex.coach || ex.evalShown || ex.fix),
       can,
       check,
@@ -7259,7 +7288,7 @@ async function passportData(env, userId, rating, botElo2) {
 // ../src/year-data.js
 var FIRST_YEAR = 2026;
 var DAY8 = 864e5;
-var STANDARD = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+var STANDARD2 = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 var EXTRA = (f) => `CASE WHEN json_valid(extra) THEN json_extract(extra, '$.${f}') END`;
 var GAME = `variant, preset, player_color, start_fen, moves, result, termination, ply_count, ${EXTRA("opponent")} AS friend, ${EXTRA("bot")} AS bot, ${EXTRA("story")} AS story`;
 var FAIR = `CASE WHEN extra LIKE '%rated":true%' THEN 2 WHEN extra LIKE '{"online":%' THEN 1 ELSE 0 END`;
@@ -7274,11 +7303,11 @@ async function yearData(env, userId, year, tz) {
     env.DB.prepare(`SELECT COUNT(*) AS days FROM (SELECT CAST((created_at - ?2) / ${DAY8} AS INTEGER) AS d FROM games WHERE user_id = ?1 AND created_at >= ?2 AND created_at < ?3
       UNION SELECT CAST((created_at - ?2) / ${DAY8} AS INTEGER) FROM puzzle_attempts WHERE user_id = ?1 AND created_at >= ?2 AND created_at < ?3)`).bind(userId, from, to),
     // Not from a position that was set up: mate in one from there is no win to remember.
-    ask(`SELECT ${GAME}, ${FAIR} AS fair $MINE AND result = 'win' AND variant != 'bughouse' AND (variant != 'standard' OR start_fen = '${STANDARD}')
+    ask(`SELECT ${GAME}, ${FAIR} AS fair $MINE AND result = 'win' AND variant != 'bughouse' AND (variant != 'standard' OR start_fen = '${STANDARD2}')
       ORDER BY fair DESC, ${BOT_ELO} DESC, COALESCE(termination LIKE '%checkmate%', 0) DESC, ply_count LIMIT 1`, "games"),
     ask(`SELECT ${GAME} $MINE AND variant != 'bughouse' ORDER BY ply_count DESC, id DESC LIMIT 1`, "games"),
     // The first 12 moves of each side: the page finds the names of the openings (games don't have them).
-    ask(`SELECT substr(moves, 1, 125) AS m, COUNT(*) AS n $MINE AND variant = 'standard' AND start_fen = '${STANDARD}' AND ply_count > 1 GROUP BY m ORDER BY MAX(id) DESC LIMIT 1000`, "games")
+    ask(`SELECT substr(moves, 1, 125) AS m, COUNT(*) AS n $MINE AND variant = 'standard' AND start_fen = '${STANDARD2}' AND ply_count > 1 GROUP BY m ORDER BY MAX(id) DESC LIMIT 1000`, "games")
   ]).then((rs) => rs.map((r) => r.results));
   return { year, ...games2[0], solved: puzzles2[0].solved, days: days[0].days, best: best2[0] || null, longest: longest[0] || null, starts: starts.map((s) => [s.m, s.n]) };
 }
@@ -8296,7 +8325,7 @@ var goodKeys = (p256dh, auth) => {
 };
 
 // ../src/text-check.js
-var RUDE_START = /^(fuck|motherfuck|shit(?!al|ij|an|ik|iz|es|ha|la|ol|tu)|bullshit|bitch|cunt|nigger|nigga|faggot|whore(?!al|gret|mem)|slut(?!sk)|rapist|porn(?!ima(?!ge)|ch|th|pi|sa|si|na|ti|wa)|penis|vagina|pussy|asshole|arsehole|dickhead|wanker|twat|retard|chutiya|chutiye|madarchod|maderchod|behenchod|bhenchod|benchod|bhosdi|bhosadi|gandu(?!ri)|lavde|lawde(?!n)|arschloch|hurensohn|fotze|wichser|schlampe|vaffanculo|stronz[oaie]|puttan[ae])/;
+var RUDE_START = /^(fuck|motherfuck|shit(?!al|ij|an|ik|iz|es|ha|la|ol|tu)|bullshit|bitch|cunt|nigger|nigga|faggot|whore(?!al|gret|mem)|slut(?!sk)|rapist|porn(?!ima(?!ge)|ch|th|pi|sa|si|na|ti|wa)|penis(?!ola|cola)|vagina|pussy|asshole|arsehole|dickhead|wanker|twat|retard|chutiya|chutiye|madarchod|maderchod|behenchod|bhenchod|benchod|bhosdi|bhosadi|gandu(?!ri)|lavde|lawde(?!n)|arschloch|hurensohn|fotze|wichser|schlampe|vaffanculo|stronz[oaie]|puttan[ae])/;
 var RUDE_LETTERS = new RegExp("\u091A\u0942\u0924\u093F\u092F|\u091A\u0941\u0924\u093F\u092F|\u092E\u093E\u0926\u0930\u091A\u094B|\u092C\u0939\u0928\u091A\u094B|\u092C\u0939\u0947\u0928\u091A\u094B|\u092D\u0947\u0928\u091A\u094B|\u092D\u094B\u0938\u0921|\u092D\u094B\u0938\u0921\u0940|\u0917\u093E\u0902\u0921\u0942|\u0917\u093E\u0923\u094D\u0921\u0942|\u0932\u094C\u0921\u093C|\u0930\u0902\u0921\u0940|\u0BAA\u0BC1\u0BA3\u0BCD\u0B9F\u0BC8|\u0BA4\u0BC7\u0BB5\u0B9F\u0BBF\u0BAF\u0BBE|\u0BA4\u0BC7\u0BB5\u0BBF\u0B9F\u0BBF\u0BAF\u0BBE|\u0B93\u0BA4\u0BCD\u0BA4\u0BBE|\u0B95\u0BC2\u0BA4\u0BBF".normalize("NFKD"));
 var RUDE_WORD = /* @__PURE__ */ new Set(["fuk", "fck", "fuc", "fag", "rape", "raped", "cock", "dick", "ass", "cum", "sex", "sexy", "nude", "nudes", "kys", "stfu", "wtf", "hoe", "randi", "bastard", "nazi", "nazis", "hitler"]);
 var LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", "@": "a", $: "s", "!": "i" };
@@ -8306,12 +8335,17 @@ var plainDigits = (t) => t.replace(/[^\x00-\u065f]/g, (c) => {
   const n = c.charCodeAt(0), z = ZEROS.find((z2) => n >= z2 && n < z2 + 10);
   return z ? String(n - z) : c;
 });
-var A_DATE = /(?<![\d.-])(?:(?:0?[1-9]|[12]\d|3[01])([.-])(?:0?[1-9]|1[0-2])\1(?:19|20)?\d\d|(?:19|20)\d\d([-.])(?:0?[1-9]|1[0-2])\2(?:0?[1-9]|[12]\d|3[01]))(?!\d|[.-]\d)/g;
+var A_DATE = /(?<![\d.-])(?:(?:0?[1-9]|[12]\d|3[01])([.-])(?:0?[1-9]|1[0-2])\1(?:1[5-9]|20)?\d\d|(?:1[5-9]|20)\d\d([-.])(?:0?[1-9]|1[0-2])\2(?:0?[1-9]|[12]\d|3[01]))(?!\d|[.-]\d)/g;
 var twoRatings = (n) => {
   const m = n.trim().match(/^([1-9]\d{2,3})[\s-]+([1-9]\d{2,3})\D*$/);
   return !!m && m[1] <= 3500 && m[2] <= 3500 || /^[12]\d{3}(?:[\s-]+[12]\d{3})+\D*$/.test(n.trim());
 };
 var CHESS_NUMBERS = /(?<![\d-])(?:1-0|0-1|1\/2-1\/2)(?![\d-])|(?<![\d-])0-0(?:-0)?(?![\d-])|(?<![\d.])(?:[+-]\d{1,2}|0)\.\d{1,2}(?![\d.])|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? 20\d\d\b/g;
+var OTHER_NUMBERS = /\bfide(?: id)?(?: is)?[:# ]{1,3}\d{5,8}(?!\d| ?-?\d)|(?<![\d.])(?:(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:,? +|$)){2,}(?!\d)/g;
+var counting = (n) => {
+  const l = (n.match(/\d+/g) || []).map(Number);
+  return l.length > 3 && l.every((x, i) => !i || x === l[i - 1] + 1);
+};
 var DIGIT_WORDS = /(?:\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\b[\s,.-]*){7,}/;
 var DOT = String.raw`\s*[([{]?\s*\bdot\b\s*[)\]}]?\s*`;
 var MAIL = "gmail|yahoo|hotmail|outlook|icloud|rediffmail|protonmail";
@@ -8324,18 +8358,26 @@ var sameLetters = (t) => t.replace(/[a-z\u0370-\u03ff\u0400-\u04ff]+/g, (w) => /
 var squeeze = (w) => [w, w.replace(/(.)\1+(?!$)|([^s])\2+$/g, "$1$2")];
 function disguised(plain2) {
   const parts2 = plain2.split(/\s+/);
-  const pieces = [];
+  const pieces = [], said2 = [];
   for (const p of parts2) {
     if (/^[a-h][1-8][+#!?.,]*$|\d\.|\d\d/.test(p)) {
       pieces.push(null);
+      said2.push("");
       continue;
     }
     const w = unleet(p.replace(/^[^a-z0-9@$!]+|[^a-z0-9@$]+$/g, "")).replace(/[^a-z]/g, "");
-    if (w) pieces.push(w);
+    if (w) {
+      pieces.push(w);
+      said2.push(p.replace(/^[^a-z0-9@$!]+|[^a-z0-9@$]+$/g, ""));
+    }
+    if (ENDS2.test(p)) {
+      pieces.push(null);
+      said2.push("");
+    }
   }
   for (let i = 0; i < pieces.length; i++) for (let j = i, w = ""; j < pieces.length && pieces[j] && w.length < 24; j++) {
     w += pieces[j];
-    if (j > i && squeeze(w).some((x) => RUDE_WHOLE.has(x))) return true;
+    if (j > i && squeeze(w).some((x) => RUDE_WHOLE.has(x)) && !innocent(said2.slice(i, j + 1))) return true;
   }
   if ((plain2.match(/[a-z]+/g) || []).some((w) => RUDE_ANYWHERE.test(w))) return true;
   return parts2.some((p) => {
@@ -8346,12 +8388,15 @@ function disguised(plain2) {
     return [...RUDE_WHOLE].some((x) => hidden.test(x));
   });
 }
+var innocent = (run) => run.includes("and") || /^(shh+ its?|bulls hits?|\d+ hits?)$/.test(run.join(" "));
+var ENDS2 = /^(bit|sh+|gg|bulls)[,.;:!?]+$/;
 var rudeWord = (w) => [w, w.replace(/(.)\1+/g, "$1"), w.replace(/(.)\1{2,}/g, "$1$1")].some((x) => RUDE_WORD.has(x) || RUDE_START.test(x));
 function roomTextProblem(text3) {
+  text3 = text3.replace(/(?<![\p{L}\p{N}])FK(?= (?!(?:You|U|Ya|Off|Him|Her|Them|This|That|It|Me|My|All|The|Your|Yourself)(?!\p{L}))\p{Lu}\p{Ll}+)/gu, " ").replace(/(?<![\p{L}\p{N}&*])(?!F&[KUCQ])[A-Z]&[A-Z](?![\p{L}\p{N}&*])/gu, " ").replace(/\b(who)['’]re\b/gi, "$1 are");
   const plain2 = sameLetters(plainDigits(text3.normalize("NFKD").replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\ufe0f\u20e3]/g, "").toLowerCase())).replace(/(?<=\d{4})[,_/](?=\d{4})/g, " ");
   if (RUDE_LETTERS.test(plain2) || /\bkill (?:yo)?ur ?self\b/.test(plain2)) return "Please use kind words here.";
   if (/https?:|www\.|\b[a-z0-9-]+\.(com|net|org|io|gg|tv|app|dev|xyz|link|ly|info|site|online|shop|co\.[a-z]{2})\b|\b(wa|t)\.me\b|\byoutu\.be\b|\b[a-z0-9-]+\.[a-z]{2,}\/\S/.test(plain2.replace(/\b(https?:\/\/)?(www\.)?checkblitz\.com\b/g, ""))) return "Links to other websites can\u2019t be sent here.";
-  if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/.test(plain2) || WORDY_EMAIL.test(plain2) || DIGIT_WORDS.test(plain2) || (plain2.replace(A_DATE, " | ").replace(CHESS_NUMBERS, " | ").match(/(?:\d[\s().-]*){8,}/g) || []).some((n) => !twoRatings(n))) return "To keep everyone safe, please don\u2019t share phone numbers or email addresses.";
+  if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/.test(plain2) || WORDY_EMAIL.test(plain2) || DIGIT_WORDS.test(plain2) || (plain2.replace(A_DATE, " | ").replace(CHESS_NUMBERS, " | ").replace(OTHER_NUMBERS, " | ").match(/(?:\d[\s().-]*){8,}/g) || []).some((n) => !twoRatings(n) && !counting(n))) return "To keep everyone safe, please don\u2019t share phone numbers or email addresses.";
   if (APPS.test(plain2) || APPS.test(plain2.replace(/[a-z013457@$!]{6,}/g, unleet))) return "To keep everyone safe, please don\u2019t share accounts on other apps. Chat here instead.";
   const words = plain2.split(/\s+/).flatMap((w) => {
     const bare = w.replace(/^[^a-z0-9@$]+|[^a-z0-9@$]+$/g, "");
@@ -8363,7 +8408,7 @@ function roomTextProblem(text3) {
   }
   return words.some(rudeWord) || disguised(plain2) ? "Please use kind words here." : null;
 }
-var RUDE_ANYWHERE = /fuck|(?<!gam|rab|hob|or)bitch|(?<!s)nigger|(?<!un)nigga|faggot|whore(?!al|gret|mem)|madarchod|maderchod|behenchod|bhenchod|chutiya|chutiye|bhosdi/;
+var RUDE_ANYWHERE = /fuck|(?<!gam|rab|hob|or|\blu)bitch|(?<!s)nigger|(?<!un)nigga|faggot|whore(?!al|gret|mem)|madarchod|maderchod|behenchod|bhenchod|chutiya|chutiye|bhosdi/;
 var ALSO_NAMES = /* @__PURE__ */ new Set(["dick", "randi", "hoe"]);
 var nameWords = (n) => n.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[\s_-]+/).filter(Boolean);
 var STAFF_WORD = /^(admins?|administrators?|moderators?|sysadmin|webmaster)$/;
@@ -8379,34 +8424,6 @@ function nameProblem(name, staff = false) {
 function tourNameProblem(name) {
   const plain2 = name.toLowerCase();
   return roomTextProblem(name) || (/check ?blitz/.test(plain2) && /\b(official|admins?|staff|team|support)\b/.test(plain2) ? "That name sounds like CheckBlitz runs this tournament. Please choose another one." : null);
-}
-
-// ../src/brilliant-count.js
-var BACK = "rnbqkbnr";
-var REST = "/pppppppp/8/8/8/8/PPPPPPPP/";
-var STANDARD2 = BACK + REST + BACK.toUpperCase();
-var OWN_START = {
-  pawnsonly: "4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3",
-  noqueens: "rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR",
-  rooksonly: "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R",
-  minorsonly: "1nb1kbn1/pppppppp/8/8/8/8/PPPPPPPP/1NB1KBN1"
-};
-var LESS = ["1nbqkbnr", "r1bqkbnr", "rn1qkbnr", "rnb1kbnr"];
-var ODDS_START = {
-  white: [...LESS.map((r) => r + REST + BACK.toUpperCase()), STANDARD2.replace("pppppppp", "ppppp1pp")],
-  black: [...LESS.map((r) => BACK + REST + r.toUpperCase()), STANDARD2.replace("PPPPPPPP", "PPPPP1PP")]
-};
-var shuffled = (board) => {
-  const top = board.slice(0, 8);
-  return [...top].sort().join("") === "bbknnqrr" && board === top + REST + top.toUpperCase();
-};
-function usualStart(variant, fen, player) {
-  const [place, turn] = String(fen || "").split(" "), board = place.replace(/\[.*$/, "");
-  if (variant === "horde" || variant === "racingkings") return true;
-  if (turn !== "w" || /\[.+\]/.test(place)) return false;
-  if (/960$/.test(variant)) return shuffled(board);
-  if (OWN_START[variant]) return board === OWN_START[variant];
-  return board === STANDARD2 || variant === "standard" && (ODDS_START[player] || []).includes(board);
 }
 
 // ../src/google-token.js
@@ -9894,7 +9911,8 @@ async function progressData(env, user, url) {
   const dayOf3 = (t2) => Math.floor((Number(t2) - tz * 6e4) / DAY16);
   await env.DB.prepare(DAILY_TABLE).run();
   const [gm, pz, rated, dailies] = await Promise.all([
-    env.DB.prepare(`SELECT created_at, result, variant, preset, NOT (${COUNTED2} AND ${NOT_PAST}) AS added FROM games WHERE user_id = ?`).bind(user.id).all(),
+    env.DB.prepare(`SELECT created_at, result, variant, preset, NOT (${COUNTED2} AND ${NOT_PAST}) AS added, start_fen, player_color,
+      CASE WHEN json_valid(extra) THEN COALESCE(json_extract(extra, '$.takebacks'), 0) OR COALESCE(json_extract(extra, '$.hints'), 0) OR COALESCE(json_extract(extra, '$.coach'), 0) OR COALESCE(json_extract(extra, '$.evalShown'), 0) OR COALESCE(json_extract(extra, '$.odds'), 'none') != 'none' ELSE 0 END AS helped FROM games WHERE user_id = ?`).bind(user.id).all(),
     env.DB.prepare("SELECT created_at, ok FROM puzzle_attempts WHERE user_id = ?").bind(user.id).all(),
     env.DB.prepare(RATED_SQL + " AND user_id = ? ORDER BY created_at, id").bind(user.id).all(),
     env.DB.prepare("SELECT day FROM daily_puzzle WHERE user_id = ?").bind(user.id).all()
@@ -10009,7 +10027,7 @@ async function progressData(env, user, url) {
       if (g.result === "win") {
         wk.wins++;
         const o = botElo(g.preset);
-        if (o && (!wk.bestWin || o > wk.bestWin.opp)) wk.bestWin = { opp: o, variant: g.variant, t: Number(g.created_at) };
+        if (o && !g.added && !g.helped && usualStart(g.variant, g.start_fen, g.player_color) && (!wk.bestWin || o > wk.bestWin.opp)) wk.bestWin = { opp: o, variant: g.variant, t: Number(g.created_at) };
       } else if (g.result === "draw") wk.draws++;
       else wk.losses++;
       wk.variants[g.variant] = (wk.variants[g.variant] || 0) + 1;
@@ -13682,7 +13700,7 @@ async function trainingStart(request, env, user) {
 }
 async function trainingStep(request, env, user) {
   const b = await readJson(request), i = Number(b.i);
-  if (!validDay(b.today) || !Number.isInteger(i) || i < 0 || i > 11 || ![0, 1, 2].includes(b.r)) return err("Bad step.");
+  if (!validDay(b.today, 7) || !Number.isInteger(i) || i < 0 || i > 11 || ![0, 1, 2].includes(b.r)) return err("Bad step.");
   await ensureTraining(env);
   await env.DB.prepare("UPDATE training SET results = json_insert(results, ?, ?) WHERE user_id = ? AND day = ?").bind(`$."${i}"`, b.r, user.id, b.today).run();
   return json({ ok: true });

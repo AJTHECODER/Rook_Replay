@@ -2,6 +2,7 @@
 // The answers are worked out in the browser (src/ask-coach-core.js, src/coach-check.js).
 import { FIRST_PLIES, KINDS } from './ask-coach-core.js';
 import { rivalOf } from './bot-name.js';
+import { usualStart } from './brilliant-count.js';
 
 const MOST = 3000; // games that are sent, the latest ones
 const NORMAL = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w ';
@@ -10,7 +11,7 @@ const TABLE = 'CREATE TABLE IF NOT EXISTS coach_checks (user_id INTEGER NOT NULL
 let ready = false;
 async function ensure(env) { if (!ready) { await env.DB.prepare(TABLE).run(); ready = true; } }
 
-const FIELDS = ['opponent', 'bot', 'coachName', 'ladder', 'story', 'legend', 'past', 'find', 'bf', 'fix', 'takebacks', 'hints', 'coach', 'evalShown', 'resumedAt', 'ended'];
+const FIELDS = ['opponent', 'bot', 'coachName', 'ladder', 'story', 'legend', 'past', 'find', 'bf', 'fix', 'takebacks', 'hints', 'coach', 'evalShown', 'odds', 'resumedAt', 'ended'];
 const field = f => f === 'find' ? `json_type(j, '$.find') = 'object' AS x_find` : `json_extract(j, '$.${f}') AS x_${f}`;
 // Whether Stockfish should look at a game: normal chess from the normal position, played by the player alone with their eyes open.
 const usable = g => g.variant === 'standard' && g.start_fen.startsWith(NORMAL) && g.ply_count >= 10 && !g.x_fix && !g.x_bf;
@@ -43,7 +44,7 @@ export async function coachGames(env, user, pro) {
     const level = OLD_BOTS[g.preset] || (/^e\d+$/.test(g.preset || '') ? +g.preset.slice(1) : null);
     let check; try { check = can && g.checked ? JSON.parse(g.checked) : undefined; } catch (e) {}
     return { id: g.id, t: Number.isInteger(ex.ended) && ex.ended > 0 && ex.ended < g.created_at ? ex.ended : g.created_at, variant: g.variant, color: g.player_color, result: g.result, end: g.termination, tc: g.time_control,
-      plies: g.ply_count, lab: labels(g, pro), friend: !!ex.opponent, against: ex.opponent || (g.preset ? rivalOf(g.preset, ex) : null), level, helped: !!(ex.takebacks || ex.hints || ex.coach || ex.evalShown || ex.fix), can, check,
+      plies: g.ply_count, lab: labels(g, pro), friend: !!ex.opponent, against: ex.opponent || (g.preset ? rivalOf(g.preset, ex) : null), level, uneven: (ex.odds || 'none') !== 'none' || !usualStart(g.variant, g.start_fen, g.player_color) || undefined, helped: !!(ex.takebacks || ex.hints || ex.coach || ex.evalShown || ex.fix), can, check,
       // For the openings. A game that went on after a take-back from its end is there twice.
       opens: can && !ex.resumedAt || undefined, moves: can ? g.moves.split(' ').slice(0, FIRST_PLIES).join(' ') : undefined };
   }) };

@@ -54,7 +54,7 @@ const page = ({ title, desc, path, body }) => `<!DOCTYPE html>
 <link rel="canonical" href="${SITE}${path}"><link rel="icon" href="/icons/favicon-32.png" type="image/png">
 <meta property="og:type" content="website"><meta property="og:site_name" content="CheckBlitz"><meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${SITE}${path}"><meta property="og:image" content="${SITE}/icons/icon-512.png">
-<script>(function(){var t='light';try{t=localStorage.getItem('cb-theme')||'light'}catch(e){}if(t==='auto')t=window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t)})()</script><style>${CSS}</style><style>${LOOK}</style></head><body><main class="wrap">
+<script>(function(){var t='dark';try{t=localStorage.getItem('cb-theme')||'dark'}catch(e){}if(t==='auto')t=window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t)})()</script><style>${CSS}</style><style>${LOOK}</style></head><body><main class="wrap">
 <div class="top"><a class="brand" href="/">CheckBlitz</a><a class="btn" href="/learn/">Chess guides</a><a class="btn" href="/openings/">All openings</a><a class="btn primary" href="/guest">Play now</a></div>
 ${body}
 <footer><a href="/credits">Credits</a> · <a href="/privacy">Privacy</a></footer>

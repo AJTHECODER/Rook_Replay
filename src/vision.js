@@ -10,6 +10,7 @@ import { pieceImg, readSettings, applyBoardTheme } from './style.js';
 import { attacks } from 'chessops/attacks';
 import { pieceValue } from './sacrifice.js';
 import { boardKeys, squareName } from './board-keys.js';
+import { saveOrWait, sendWaitingHere } from './waiting.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -171,7 +172,7 @@ function finish() {
   const score = run.score; run = null; R = null;
   const prev = best[drill] || 0;
   if (score > prev) { best[drill] = score; try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch (e) {} }
-  if (loggedIn) fetch('/api/vision/best', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ drill, score }) }).catch(() => {});
+  if (loggedIn || !navigator.onLine) saveOrWait('/api/vision/best', { drill, score });
   $('end').hidden = false; $('e-score').textContent = score;
   setTimeout(() => $('end').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50); // on a phone it is below the board
   $('e-note').textContent = score > prev ? (prev ? `New best! (was ${prev})` : 'Your first score!') : `Your best: ${prev}`;
@@ -211,7 +212,7 @@ function boot() {
     const el = e.target.closest('.sq'); if (el) choose(+el.dataset.sq);
   });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && run && R && !R.done && drill !== 'safe') submit(); });
-  fetch('/api/vision/best', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(j => {
+  Promise.resolve(sendWaitingHere()).catch(() => {}).then(() => fetch('/api/vision/best', { credentials: 'same-origin' })).then(r => r.ok ? r.json() : null).then(j => {
     if (!j) return; loggedIn = true;
     for (const [k, v] of Object.entries(j.best || {})) best[k] = Math.max(best[k] || 0, v);
     renderDrills();

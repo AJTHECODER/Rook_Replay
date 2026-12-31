@@ -6,7 +6,8 @@ import { makeSquare, makeUci, parseUci, squareFile, squareRank, opposite } from 
 import { normalizeMove } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
 import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
-import { loadOpenings, openingFor, openingsList } from './opening-names.js';
+import { readTextFile } from './text-file.js';
+import { loadOpenings, openingFor, openingsList, searchable, searchMoves } from './opening-names.js';
 import { boardImage, spoken } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
@@ -421,12 +422,12 @@ const wordsOf = q => plain(q).split(/[\s,]+/).filter(Boolean);
 function renderSearch() {
   const pl = wordsOf($('s-player').value);
   const y1 = parseInt($('s-from').value, 10), y2 = parseInt($('s-to').value, 10);
-  const res = $('s-result').value, op = $('s-opening').value.trim().toLowerCase(), src = $('s-source').value;
+  const res = $('s-result').value, op = searchable($('s-opening').value), src = $('s-source').value;
   const list = games.filter(g =>
     (!pl.length || finds(pl, g.w) || finds(pl, g.b)) &&
     (!y1 || (g.y && g.y >= y1)) && (!y2 || (g.y && g.y <= y2)) &&
     (!res || g.r === res) && (!src || g.src === src) &&
-    (!op || (g.eco || '').toLowerCase() === op || (g.op || '').toLowerCase().includes(op)));
+    (!op || (g.eco || '').toLowerCase() === op || searchable(g.op).includes(op)));
   $('s-count').textContent = `${list.length.toLocaleString()} games found${list.length > 300 ? ' — showing the first 300' : ''}`;
   $('s-games').innerHTML = gameRows(list.slice(0, 300));
   bindGameRows($('s-games'));
@@ -470,7 +471,7 @@ function renderOpenings(more) {
   const list = openingsList();
   if (!list) { $('o-list').innerHTML = '<div class="card muted">Loading…</div>'; return; }
   buildFamilies();
-  const q = $('o-search').value.trim().toLowerCase();
+  const q = searchable($('o-search').value), byMoves = searchMoves($('o-search').value);
   if (!q) {
     $('o-count').textContent = `${list.length.toLocaleString()} named openings and variations in ${families.length} families`;
     let html = '', vol = '';
@@ -489,7 +490,7 @@ function renderOpenings(more) {
   const hits = [];
   for (let i = 0; i < list.length; i++) {
     const [eco, name, mv] = list[i];
-    if (name.toLowerCase().includes(q) || eco.toLowerCase() === q || mv.toLowerCase().startsWith(q)) hits.push(i);
+    if (searchable(name).includes(q) || eco.toLowerCase() === q || (byMoves && mv.toLowerCase().startsWith(byMoves))) hits.push(i);
   }
   oShown = more ? oShown + 400 : 400;
   const shown = new Set(hits.slice(0, oShown));
@@ -783,7 +784,7 @@ async function boot() {
   $('i-file').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     if (f.size > 30 * 1024 * 1024) { log('✗ File is over 30 MB — split it into smaller files.'); return; }
-    const text = await f.text();
+    const text = await readTextFile(f);
     runImport(() => importPgnText(text, 'pgn', f.name, f.name));
   };
 
