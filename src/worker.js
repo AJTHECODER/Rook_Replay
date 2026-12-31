@@ -18,7 +18,7 @@ import { RUNGS } from './ladder-data.js';
 import LESSONS from './lesson-data.json';
 import { lessonOpenFor } from './lesson-access.js';
 import { rivalOf } from './bot-name.js';
-import { notFoundHtml } from './not-found.js';
+import { notFoundHtml, restingHtml } from './not-found.js';
 import { CHALLENGES } from './endgame-lessons.js';
 import { OPENINGS } from './openings.js';
 import { LAST_GAMES, counts as findCounts } from './elo-find.js';
@@ -5200,6 +5200,8 @@ Set <b>Variable name</b> to <code>DB</code>, choose <b>rook-replay-db</b>, save,
 const BETA = () => beta({ now, json, err, readJson, currentUser, getCookie, hashPassword, checkPassword, countTry, uncount, networkOf, shortHash, randomKey: () => b64(randomBytes(32)), safeEqual, page, isolate, nothingHere });
 // Pages a visitor can use without an account (after choosing "Play now" for the home page).
 const BOARD_LINK = /[?&](bf|challenge|coach|dbgame|explore|explorer|fen|findelo|import|ladder|legend|lichess|past|practice|review|school|story|strength)=/; // what src/app.js reads from the address
+// Pages that are the same for everybody.
+const OPEN_PAGES = new Set(['/tour', '/credits', '/contact', '/terms', '/refunds', '/privacy', '/game-of-the-week', '/gif']);
 const GUEST_COOKIE = 'cb_guest=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure';
 const GUEST_PAGES = new Set(['/', '/board', '/learning', '/playing', '/other', '/whats-new', '/coach', '/coach/ask', '/ladder', '/find-my-elo', '/pro', '/challenge', '/level', '/leaderboard', '/leagues', '/puzzles', '/puzzle-maker', '/lessons', '/school', '/opening-study', '/traps', '/mates', '/two-minute-lesson', '/won-game', '/games/guess', '/story', '/quests', '/passport', '/legends', '/legends/you', '/endgames', '/endgames/ladder', '/endgames/tablebase', '/tablebase', '/coords', '/vision', '/opening-quiz', '/clock', '/two-players', '/offline', '/analysis']);
 // ------------------------------------------------------------ visitor stats
@@ -5227,6 +5229,7 @@ async function logVisit(request, env, url) {
   await env.DB.prepare('INSERT INTO visits (day, path, ref, vid, member, t) VALUES (?, ?, ?, ?, ?, ?)').bind(day, path, ref || null, vid, member, t).run();
   if (Math.random() < 0.02) {
     await env.DB.prepare('CREATE INDEX IF NOT EXISTS visits_day ON visits (day)').run();
+    await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_visits_t ON visits (t)').run(); // the dashboard asks by time
     await env.DB.prepare('DELETE FROM visits WHERE day < ?').bind(indiaDay(t - 120 * 86400 * 1000)).run();
   }
 }
@@ -5827,6 +5830,8 @@ export default {
     try { res = await handle(request, env, ctx); }
     catch (e) {
       if (ctx) ctx.waitUntil(logError(env, 'server', new URL(request.url).pathname, e && e.message, e && e.stack, request.headers.get('user-agent')));
+      const read = request.method === 'GET' || request.method === 'HEAD';
+      if (read && !new URL(request.url).pathname.startsWith('/api/')) return protect(new Response(restingHtml(), { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '300' } }), '/');
       return new Response('Something went wrong. Please try again in a minute.', { status: 500, headers: { 'content-type': 'text/plain; charset=utf-8' } });
     }
     res = protect(res, new URL(request.url).pathname);
@@ -5969,7 +5974,15 @@ async function handle(request, env, ctx, gated) {
     }
     if (!env.DB) return noDbPage();
 
-    const user = await currentUser(request, env);
+    // If the database gives no answer, nobody knows who this is. The pages anyone may open are still shown, the way they look to someone
+    // who plays: they work like without internet (a game is kept on the device and saved later). Everything else says it is taking a break.
+    let user, resting = false;
+    try { user = await currentUser(request, env); }
+    catch (e) {
+      if (!GUEST_PAGES.has(clean) && !OPEN_PAGES.has(clean)) throw e;
+      user = null; resting = true;
+      if (ctx) ctx.waitUntil(logError(env, 'server', path, e && e.message, e && e.stack, request.headers.get('user-agent')).catch(() => {}));
+    }
     if (clean === '/login') { const nx = url.searchParams.get('next'); return user ? redirect(nx && /^\/[A-Za-z0-9/_?=&%.,+~-]*$/.test(nx) && !nx.startsWith('//') ? nx : '/') : withGoogle(env, await page(env, request, '/login')); }
     // The link in an email. It works on any device, also one where someone is logged in.
     if (clean === '/reset-password') return resetMode(env) ? withGoogle(env, await page(env, request, '/login')) : redirect('/login');
@@ -5992,7 +6005,7 @@ async function handle(request, env, ctx, gated) {
     // A friend's invite link: remember who sent it (30 days) and open sign-up.
     const inv = clean.match(/^\/invite\/([A-Za-z0-9_-]{3,20})$/);
     if (inv) return new Response(null, { status: 302, headers: { location: user ? '/' : '/login?signup=1&ref=' + inv[1], 'set-cookie': `cb_ref=${inv[1]}; Path=/; Max-Age=2592000; SameSite=Lax; Secure` } });
-    const guest = !user && getCookie(request, 'cb_guest') === '1';
+    const guest = resting || (!user && getCookie(request, 'cb_guest') === '1');
     // The board was at "/" until the home page became the choice between Training, Just play and Other. Old links still open it.
     if (clean === '/' && BOARD_LINK.test(url.search)) return redirect('/board' + url.search);
     if (!user && clean === '/' && !guest) return publicPage(await page(env, request, '/welcome'), url.origin);
