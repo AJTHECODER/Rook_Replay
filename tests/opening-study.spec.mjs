@@ -25,7 +25,7 @@ async function playOut(page) {
 test('a visitor learns a line, and keeps it after signing up', async ({ page }) => {
   await asGuest(page);
   await page.goto('/learning');
-  await page.getByRole('link', { name: 'Opening study' }).click();
+  await page.locator('main').getByRole('link', { name: 'Opening study' }).click();
   await expect(page.locator('.next h2')).toHaveText('Italian Game');
   await button(page, 'Study this opening').click();
   await expect(page).toHaveURL('/opening-study#italian');

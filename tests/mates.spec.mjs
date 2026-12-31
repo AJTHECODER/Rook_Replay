@@ -22,7 +22,7 @@ async function solve(page, count) {
 test('a visitor learns a pattern, and keeps it after signing up', async ({ page }) => {
   await asGuest(page);
   await page.goto('/learning');
-  await page.getByRole('link', { name: 'Checkmate patterns' }).click();
+  await page.locator('main').getByRole('link', { name: 'Checkmate patterns' }).click();
   await expect(page.locator('.next h2')).toHaveText('The ladder');
   await expect(page.locator('.list button')).toHaveCount(12);
   await button(page, 'Learn this one').click();

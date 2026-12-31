@@ -1,0 +1,62 @@
+// What Google can read: it gets no answer from /api/ (robots.txt), so the text of these pages must be in the page itself.
+import { devices } from '@playwright/test';
+import { test, expect, asGuest } from './helpers.mjs';
+
+const PAGES = { '/school': 'Pawn to Queen', '/story': 'Chess story mode', '/learning': 'Training', '/playing': 'Just play', '/other': 'Other', '/mates': 'Checkmate patterns', '/games/guess': 'Guess the move', '/whats-new': 'What’s new',
+  '/two-minute-lesson': 'Two-minute lesson', '/opening-study': 'Opening study', '/won-game': 'Win the won game', '/traps': 'Opening traps', '/endgames/ladder': 'Endgame ladder', '/legends': 'Play a legend' };
+const words = text => text.split(/\s+/).filter(Boolean).length;
+
+test.describe('without scripts', () => {
+  test.use({ javaScriptEnabled: false });
+  test('every page has its name and real text, also with no scripts at all', async ({ page, request }) => {
+    const robots = await (await request.get('/robots.txt')).text(), seen = new Set();
+    expect(robots).not.toMatch(/Allow: \/api\/$/m);
+    for (const [path, name] of Object.entries(PAGES)) {
+      await page.goto(path);
+      await expect(page.locator('h1'), path).toHaveText(name);
+      await expect(page.locator('h1'), path).toBeVisible();
+      const about = page.locator('.page-about'), text = await about.innerText();
+      await expect(about, path).toBeVisible();
+      expect(words(text), path).toBeGreaterThan(150);
+      expect(text, path).not.toMatch(/undefined|NaN|\[object/);
+      const links = await about.locator('a').evaluateAll(l => l.map(a => a.getAttribute('href')));
+      expect(links.length, path).toBeGreaterThan(1);
+      expect(links, path).not.toContain(path);
+      for (const l of links) seen.add(l);
+    }
+    for (const l of seen) {
+      expect((await request.get(l, { maxRedirects: 0 })).status(), l).toBe(200);
+      const plain = l.replace(/\?.*/, ''); // Google may open every one of them
+      expect(robots.split('\n').some(r => r === `Allow: ${plain}$` || (/^Allow: \/.*[^$]$/.test(r) && plain.startsWith(r.slice(7)))), l + ' in robots.txt').toBe(true);
+    }
+  });
+});
+
+test('with scripts but no answer from /api/, as for Google, no page calls itself missing', async ({ page }) => {
+  await page.route('**/api/**', route => route.abort());
+  for (const [path, name] of Object.entries(PAGES)) {
+    await page.goto(path);
+    await expect(page.locator('.page-about'), path).toBeVisible();
+    if (path === '/story' || path === '/school') await expect(page.locator('main'), path).toContainText('not loading');
+    await expect(page.locator('h1').first(), path).toHaveText(name);
+    await expect(page.locator('main'), path).not.toContainText(/could not|couldn’t be opened|not found/i);
+  }
+});
+
+test.describe('on a phone', () => {
+  const { viewport, userAgent, deviceScaleFactor, hasTouch } = devices['iPhone 13'];
+  test.use({ viewport, userAgent, deviceScaleFactor, hasTouch });
+  test('the text comes after the game or the list, and nothing is too wide', async ({ page }) => {
+    await asGuest(page);
+    for (const path of Object.keys(PAGES)) {
+      await page.goto(path);
+      await expect(page.locator('main'), path).not.toContainText('Opening ' + (path === '/school' ? 'your' : 'the') + ' '); // the page is ready
+      expect(await page.evaluate(() => document.querySelector('.page-about').getBoundingClientRect().top - document.querySelector('main').getBoundingClientRect().bottom), path).toBeGreaterThanOrEqual(-1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${path.replace(/\//g, '_')}.png`, fullPage: true });
+    }
+    // Story mode still fills the screen, with its button in view.
+    await page.goto('/story');
+    await expect(page.getByRole('button', { name: 'Set sail' })).toBeInViewport();
+  });
+});
