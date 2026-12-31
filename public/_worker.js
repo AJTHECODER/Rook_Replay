@@ -10298,6 +10298,22 @@ function fillTemplate(tpl, head, content, title) {
   return tpl.replace(/<title>[^<]*<\/title>/, () => `<title>${htmlEsc(title)}</title>`).replace("<!--HEAD-->", () => head).replace("<!--CONTENT-->", () => content);
 }
 var pageHeaders = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600", "x-public-page": "1" };
+var LIST_HOURS = 6;
+var publicGames = null;
+async function publicGameList(env) {
+  if (publicGames && now() - publicGames.t < LIST_HOURS * 36e5) return publicGames.list;
+  const key = new Request("https://games.cache/public-list-1"), kept2 = await caches.default.match(key).catch(() => null);
+  if (kept2) {
+    publicGames = await kept2.json();
+    return publicGames.list;
+  }
+  const { results } = await env.DB.prepare(`SELECT id, source, white, black, year, result, event FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY id`).all();
+  publicGames = { t: now(), list: results };
+  await caches.default.put(key, new Response(JSON.stringify(publicGames), { headers: { "content-type": "application/json", "cache-control": `public, max-age=${LIST_HOURS * 3600}` } })).catch(() => {
+  });
+  return results;
+}
+var byYear = (a, b) => (a.year || 0) - (b.year || 0) || a.id - b.id;
 async function gamePage(env, request, id) {
   const g = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, result, date, year, event, site, eco, opening, moves, ply FROM db_games WHERE id = ? AND source IN ${PUBLIC_SOURCES}`).bind(id).first();
   if (!g) return notFoundPage("This game doesn\u2019t exist, or it isn\u2019t here any more.");
@@ -10308,7 +10324,8 @@ async function gamePage(env, request, id) {
   const title = `${W} vs ${B}${g.year ? ", " + g.year : ""} \xB7 CheckBlitz`;
   const desc = `${W} vs ${B}${g.event ? ", " + g.event : ""}${g.year ? " (" + g.year + ")" : ""}. ${resultWords(g.result)} in ${nMoves} moves${g.opening ? ". Opening: " + g.opening : ""}. Play through every move on CheckBlitz.`;
   const canon = "https://checkblitz.com" + want;
-  const { results: more } = await env.DB.prepare(`SELECT id, white, black, year, result FROM db_games WHERE source IN ${PUBLIC_SOURCES} AND id != ? AND (white IN (?, ?) OR black IN (?, ?)) ORDER BY year LIMIT 10`).bind(g.id, g.white, g.black, g.white, g.black).all();
+  const same2 = /* @__PURE__ */ new Set([g.white, g.black]);
+  const more = (await publicGameList(env)).filter((m) => m.id !== g.id && (same2.has(m.white) || same2.has(m.black))).sort(byYear).slice(0, 10);
   let mv = "";
   moves.forEach((san, i) => {
     if (i % 2 === 0) mv += `<span class="n">${i / 2 + 1}.</span>`;
@@ -10356,7 +10373,7 @@ async function gamePage(env, request, id) {
   return new Response(fillTemplate(await gameTemplate(env, request), head, content, title), { headers: pageHeaders });
 }
 async function gamesIndex(env, request) {
-  const { results: all } = await env.DB.prepare(`SELECT id, source, white, black, year, result, event FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY source = 'broadcast' DESC, year, id`).all(), results = all.filter(hasNames);
+  const results = (await publicGameList(env)).filter(hasNames).sort((a, b) => (b.source === "broadcast") - (a.source === "broadcast") || byYear(a, b));
   const groups = /* @__PURE__ */ new Map();
   for (const g of results) {
     const k = g.source === "broadcast" ? "\u{1F3C6} Recent top events" : !g.year ? "Year unknown" : g.year < 1800 ? "Before 1800" : `${Math.floor(g.year / (g.year < 1900 ? 50 : 10)) * (g.year < 1900 ? 50 : 10)}s`;
@@ -10381,7 +10398,7 @@ async function gamesIndex(env, request) {
   return new Response(fillTemplate(await gameTemplate(env, request), head, content, title), { headers: pageHeaders });
 }
 async function gamesSitemap(env) {
-  const { results } = await env.DB.prepare(`SELECT id, white, black, year FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY id`).all();
+  const results = await publicGameList(env);
   const urls = ["https://checkblitz.com/games", ...results.filter(hasNames).map((g) => "https://checkblitz.com" + gamePath(g))];
   return new Response(
     `<?xml version="1.0" encoding="UTF-8"?>
@@ -14437,7 +14454,7 @@ async function logVisit(request, env, url) {
   await env.DB.prepare("INSERT INTO visits (day, path, ref, vid, member, t) VALUES (?, ?, ?, ?, ?, ?)").bind(day, path, ref || null, vid, member, t).run();
   if (Math.random() < 0.02) {
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS visits_day ON visits (day)").run();
-    await env.DB.prepare("DELETE FROM visits WHERE t < ?").bind(t - 120 * 86400 * 1e3).run();
+    await env.DB.prepare("DELETE FROM visits WHERE day < ?").bind(indiaDay2(t - 120 * 86400 * 1e3)).run();
   }
 }
 async function adminDashboard(env, url) {
