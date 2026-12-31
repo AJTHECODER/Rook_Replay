@@ -933,6 +933,20 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
     <button class="primary" id="start">Start the game</button>
   </form>
   <section id="played" hidden><h2>Games played here</h2><div id="played-list"></div></section>
+<style>
+.page-about { box-sizing:border-box; max-width:1000px; margin:0 auto; padding:30px 20px 48px; color:var(--muted); font:400 16px/1.6 var(--body); text-align:left; }
+.page-about h2 { font:400 24px/1.2 var(--head); color:var(--text); margin:0 0 10px; } .page-about p, .page-about ul, .page-about ol { max-width:760px; margin:0 0 12px; } .page-about ul, .page-about ol { padding-left:22px; } .page-about li { margin:0 0 4px; }
+.page-about b { color:var(--text); } .page-about a { color:var(--accent); }
+html:not([lang="en"]) .page-about { display:none; }
+@media (max-width:640px) { .page-about { padding:24px 16px 36px; } }
+</style>
+<div class="page-about">
+<h2>Chess for two on one screen</h2>
+<p>You don’t need a chess set, and you don’t need the internet once the page is saved on your device. Put a phone or a tablet between you, choose how you sit, and start. It is good for a train ride, a break at school or a table in a café.</p>
+<ul><li><b>Facing each other:</b> the pieces and the clock of the far player are turned round, so both of you see them the right way up.</li><li><b>Taking turns:</b> the board turns after every move, so you can pass the phone back and forth.</li><li><b>Side by side:</b> the board stays as it is, with White at the bottom.</li></ul>
+<p>Each player has a clock. You can give one side more time, which makes a game between a strong and a new player fair. If you often touch a wrong square, tick “Confirm every move”.</p>
+<p>Is one of you just learning? Look at the lessons on <a href="/learn/how-the-pawn-moves/">how the pawn moves</a> and on <a href="/learn/castling/">castling</a>, or do the first stops of the <a href="/school">chess course</a> together. If you play on a real board, use the phone as a chess clock. And when nobody is near, there are <a href="/playing">many other ways to play</a>.</p>
+</div>
 </main>
 <div id="game" hidden>
   <section class="seat" id="seat-top" aria-label="Player at the top"></section>

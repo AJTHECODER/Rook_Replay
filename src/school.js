@@ -295,8 +295,8 @@ function render() {
   if (y && innerWidth <= 760 && y.bottom > innerHeight - 40) window.scrollTo(0, y.top - innerHeight * .55);
 }
 $('school').addEventListener('click', e => {
+  if (secondTap(e)) return; // asked for every tap: a move on the board in between means that the next button is meant
   const b = e.target.closest('[data-a],[data-go]'); if (!b) return;
-  if (secondTap(e)) return;
   if (b.dataset.go) return go(b.dataset.go);
   if (ctl && ctl[b.dataset.a]) ctl[b.dataset.a](); else if (A[b.dataset.a]) A[b.dataset.a](b.dataset);
 });

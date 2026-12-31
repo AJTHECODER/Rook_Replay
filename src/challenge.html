@@ -67,6 +67,7 @@ tr.me td { background:var(--good-bg); } tr:last-child td { border-bottom:0; }
     </ul>
   </div>
 </div>
+<!--ABOUT-->
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -101,7 +102,7 @@ function left(ms) { const d = Math.floor(ms / 86400000), h = Math.floor(ms / 360
   } else {
     $('board').innerHTML = `<div class="lock"><b>⭐ The full leaderboard is part of Pro.</b><br>${c.guest ? 'New accounts start with Pro for free, so you can see it as soon as you have one.<br>' : ''}${c.mine ? `You’re <b>#${c.mine.rank}</b> of ${c.players} this week.` : `${c.players} player${c.players === 1 ? ' has' : 's have'} a score this week.`}<br><a class="go gold" style="margin-top:10px" href="/pro">See what Pro gives</a></div>`;
   }
-})();
+})().catch(() => { $('ends').textContent = 'This week’s bot is not loading. Check your internet connection and open the page again.'; });
 </script>
 </body>
 </html>
