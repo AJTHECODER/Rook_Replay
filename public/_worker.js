@@ -2821,8 +2821,8 @@ var UPDATES = [
   },
   {
     id: "ask-coach",
-    name: "Ask your coach",
-    text: "Ask anything about chess in one box: your own games, why you lost, ideas and rules, when a famous game was played, and how often a move is played.",
+    name: "Blitz Echo",
+    text: "Every game has an echo. Our chess chatbot: ask for the best move, who is winning, about your own games, why you lost, ideas and rules, when a famous game was played, and how often a move is played.",
     start: "/coach/ask",
     paths: /^\/coach\/ask(\.html)?\/?$|^\/api\/ask-coach(\/|$)/,
     on: ["/coach"],
@@ -3578,7 +3578,7 @@ var row = (g) => ({ id: g.id, white: said(g.white), black: said(g.black), year: 
 var best = (list) => [...list].sort((a, b) => (b.source === "famous") - (a.source === "famous") || (b.white_elo || 0) + (b.black_elo || 0) - ((a.white_elo || 0) + (a.black_elo || 0))).slice(0, SHOWN).map(row);
 async function openingGames(env, line) {
   if (!LINE.test(line)) return null;
-  const { results } = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, year, result FROM db_games WHERE ${SOURCES} AND substr(moves || ' ', 1, ?1) = ?2`).bind(line.length + 1, line + " ").all();
+  const { results } = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, year, result FROM db_games WHERE (moves = ?1 OR (moves >= ?2 AND moves < ?3)) AND ${SOURCES}`).bind(line, line + " ", line + "!").all();
   const n = (r) => results.filter((g) => g.result === r).length;
   return { n: results.length, white: n("1-0"), draw: n("1/2-1/2"), black: n("0-1"), games: best(results) };
 }
@@ -11144,6 +11144,8 @@ async function ensureExtraTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS game_notes (game_id INTEGER NOT NULL, ply INTEGER NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (game_id, ply))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS game_names (game_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_game_names_user ON game_names(user_id)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_db_games_moves ON db_games(moves)"),
+    // "which games begin like this" without reading them all
     env.DB.prepare("CREATE TABLE IF NOT EXISTS repertoire (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS online_games (id TEXT PRIMARY KEY, variant TEXT NOT NULL, start_fen TEXT NOT NULL, white_id INTEGER, black_id INTEGER,
       creator_id INTEGER NOT NULL, moves TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, result TEXT, termination TEXT, base_ms INTEGER NOT NULL, inc_ms INTEGER NOT NULL,

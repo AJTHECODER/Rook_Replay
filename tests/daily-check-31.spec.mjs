@@ -173,7 +173,7 @@ test('the best win of the week is one without help or odds, for Stats and for th
   expect((await get(page, '/api/progress')).week.bestWin.opp).toBe(800);
   await page.addInitScript(() => localStorage.setItem('cb-coach-paused', '1'));
   await page.goto('/coach/ask');
-  await page.getByLabel('Type your question').fill('what was my best win'); await page.keyboard.press('Enter');
+  await page.getByLabel('Ask me anything about chess').fill('what was my best win'); await page.keyboard.press('Enter');
   await expect(page.locator('#answer h2')).toHaveText('Your strongest win: Stockfish 800');
 });
 
@@ -201,7 +201,7 @@ test('the coach: a second tap opens nothing, and logged out it says so', async (
   expect(new URL(page.url()).pathname).toBe('/coach/ask');
   await page.context().clearCookies();
   await page.getByRole('button', { name: 'Players', exact: true }).click();
-  await page.getByLabel('Type your question').fill('Tal'); await page.keyboard.press('Enter');
+  await page.getByLabel('Ask me anything about chess').fill('Tal'); await page.keyboard.press('Enter');
   await expect(page.locator('#l-answer')).toContainText('You are logged out.');
 });
 

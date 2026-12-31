@@ -28,7 +28,7 @@ export function sayDay(date) { // "1956.10.17": "17 October 1956"
 const PIECE = { king: 'K', queen: 'Q', rook: 'R', bishop: 'B', knight: 'N', horse: 'N', pawn: '' };
 const LOOKS = /^([KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h](x[a-h])?[1-8](=[QRBN])?|O-O(-O)?)[+#]?$/;
 // Words as moves: "knight to f3" is Nf3, "nf3" too. "bc4" is a bishop: a pawn's capture has an x.
-function asMove(w) {
+export function asMove(w) {
   const s = w.replace(/0-0-0/, 'O-O-O').replace(/0-0/, 'O-O').replace(/^o-o-o$/, 'O-O-O').replace(/^o-o$/, 'O-O').replace(/[!?]+$/, '');
   if (LOOKS.test(s)) return s.replace(/[+#]$/, '');
   const up = /^[nkqrb]/.test(s) ? s[0].toUpperCase() + s.slice(1) : s.replace(/^[A-H]/, c => c.toLowerCase());
@@ -36,7 +36,7 @@ function asMove(w) {
 }
 const spoken = text => text.replace(/\b(king|queen|rook|bishop|knight|horse|pawn)s?(?: (?:to|on|takes?(?: on)?|x))? ([a-h][1-8])\b/gi, (m, p, sq) => PIECE[p.toLowerCase()] + (/take|x/i.test(m) && !/pawn/i.test(p) ? 'x' : '') + sq.toLowerCase())
   .replace(/\bcastl(?:e|es|ing) (?:kingside|short)\b/gi, 'O-O').replace(/\bcastl(?:e|es|ing) (?:queenside|long)\b/gi, 'O-O-O');
-const tokens = text => spoken(text).replace(/(\d+)\.(\.\.)?/g, ' ').split(/[\s,;?!"“”()]+/).filter(Boolean).map(w => w.replace(/\.$/, ''));
+export const tokens = text => spoken(text).replace(/(\d+)\.(\.\.)?/g, ' ').split(/[\s,;?!"“”()]+/).filter(Boolean).map(w => w.replace(/\.$/, ''));
 // The moves as a line from the start, or null when one of them isn't legal there.
 export function lineOf(moves) {
   const pos = Chess.default(), out = [];

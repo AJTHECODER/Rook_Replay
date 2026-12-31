@@ -216,7 +216,7 @@ test('an update is for testers first, then for everyone', async ({ page, friend 
   await act(page, { action: 'stage', update: 'past-self', stage: 'testers' });
 });
 
-test('Ask your coach is for testers first', async ({ page, friend }) => {
+test('Blitz Echo is for testers first', async ({ page, friend }) => {
   await newAccount(friend); // a player who is no tester
   for (const path of ['/coach/ask', '/api/ask-coach', '/api/ask-coach/famous?line=e4', '/api/ask-coach/search?line=e4', '/api/ask-coach/events']) expect((await friend.request.get(path)).status(), path).toBe(404);
   expect((await friend.request.post('/api/ask-coach/check', { data: { id: 1, m: [], tb: null } })).status()).toBe(404);
@@ -226,7 +226,7 @@ test('Ask your coach is for testers first', async ({ page, friend }) => {
   // A tester without an account is told that it needs one.
   await friend.context().clearCookies();
   await friend.goto('/beta/' + address); await friend.fill('#pass', PASS); await friend.click('#go');
-  await friend.locator('#list li', { hasText: 'Ask your coach' }).getByRole('link', { name: 'Try it' }).click();
+  await friend.locator('#list li', { hasText: 'Blitz Echo' }).getByRole('link', { name: 'Try it' }).click();
   await expect(friend.locator('#note')).toContainText('you need an account first');
   await expect(friend.getByRole('link', { name: 'Log in', exact: true }).last()).toHaveAttribute('href', /next=\/coach\/ask/);
 });
