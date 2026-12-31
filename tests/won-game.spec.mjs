@@ -142,9 +142,9 @@ test('a visitor saves the draw of the day, and keeps it after signing up', async
   test.slow();
   await asGuest(page);
   await open(page);
-  await page.getByRole('link', { name: 'Save the draw' }).click();
+  await page.locator('main').getByRole('link', { name: 'Save the draw' }).click();
   await expect(page.locator('h1')).toHaveText('Save the draw');
-  await expect(page.getByRole('link', { name: 'Save the draw' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('main').getByRole('link', { name: 'Save the draw' })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('#say')).toContainText('It looks lost, but it can still be a draw.');
   const line = await savedLine(page), rest = line.length % 2 ? 1 : 2; // the player's last move, and Stockfish's if that one ends it
   await page.evaluate(({ l, rest }) => { const a = l.slice(0, -rest); window.__won.load(a, a.filter((_, i) => i % 2).map(() => -40)); }, { l: line, rest });

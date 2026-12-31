@@ -35,7 +35,7 @@ test('the rules: islands are won in order, and an easier game counts too', () =>
 test('a visitor starts the story, wins the first island and sails on', async ({ page }) => {
   await asGuest(page);
   await page.goto('/playing');
-  await page.getByRole('link', { name: 'Story mode' }).click();
+  await page.locator('main').getByRole('link', { name: 'Story mode' }).click();
   await expect(title(page)).toHaveText('The Storm King took your crew');
   await expect(crew(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Set sail' }).click();
@@ -104,7 +104,7 @@ test('the end of the story', async ({ page }) => {
   await expect(crew(page)).toHaveCount(6);
 });
 
-for (const [w, h] of [[1366, 650], [1280, 720], [1920, 1000], [820, 1100], [390, 700], [360, 640], [844, 390]]) test(`story mode fits a ${w} x ${h} screen without scrolling`, async ({ page }) => {
+for (const [w, h] of [[1366, 650], [1280, 720], [1920, 1000], [820, 1100], [390, 700], [360, 640], [844, 390]]) test(`story mode fits a ${w} x ${h} screen, with the text about it below`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: h });
   await newAccount(page);
   await saveWin(page, 0);
@@ -112,7 +112,7 @@ for (const [w, h] of [[1366, 650], [1280, 720], [1920, 1000], [820, 1100], [390,
   const fits = async () => {
     const r = await page.evaluate(() => {
       const box = s => document.querySelector(s).getBoundingClientRect(), bar = box('#bar'), says = box('#says'), D = document.documentElement;
-      return { over: D.scrollWidth - innerWidth, down: D.scrollHeight - innerHeight, bar: bar.bottom - innerHeight, apart: says.bottom <= bar.top, inside: says.left >= 0 && says.right <= innerWidth && says.top >= 50 };
+      return { over: D.scrollWidth - innerWidth, down: document.querySelector('main').getBoundingClientRect().bottom - innerHeight, bar: bar.bottom - innerHeight, apart: says.bottom <= bar.top, inside: says.left >= 0 && says.right <= innerWidth && says.top >= 50 };
     });
     expect(r.over).toBeLessThanOrEqual(0); expect(r.down).toBeLessThanOrEqual(0); expect(r.bar).toBeLessThanOrEqual(0); expect(r.apart).toBe(true); expect(r.inside).toBe(true);
   };

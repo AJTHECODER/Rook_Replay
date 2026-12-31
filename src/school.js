@@ -304,4 +304,4 @@ let width = innerWidth;
 window.addEventListener('resize', () => { if (innerWidth === width || main.className !== 'onmap') return; width = innerWidth; const y = scrollY; render(); window.scrollTo(0, y); });
 window.addEventListener('hashchange', render);
 window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); // back from a game: the win may count now
-start().then(render, () => { main.innerHTML = '<div class="card"><h1>Pawn to Queen could not be opened</h1><p>Check your internet connection and open the page again.</p></div>'; });
+start().then(render, () => { main.innerHTML = '<div class="card"><h1>Pawn to Queen</h1><p>Your map is not loading. Check your internet connection and open the page again.</p></div>'; });

@@ -10,7 +10,7 @@ const right = async page => { await ready(page); const { answer } = await now(pa
 test('a visitor does today’s lesson, and the tick is still there after signing up', async ({ page }) => {
   await asGuest(page);
   await page.goto('/learning');
-  await page.getByRole('link', { name: 'Two-minute lesson' }).click();
+  await page.locator('main').getByRole('link', { name: 'Two-minute lesson' }).click();
   await expect(page.locator('#day')).toHaveText('Today');
   await expect(page.locator('#idea')).toContainText(/\w{3}/);
   await expect(page.locator('#week button')).toHaveCount(7);

@@ -80,4 +80,4 @@ function open() {
 let size = '';
 addEventListener('resize', () => { const s = innerWidth + 'x' + innerHeight; if (s !== size && view && !root.classList.contains('sailing')) { size = s; render(); } });
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); // back from a game: the win may count now
-load().then(open, () => { root.innerHTML = '<div id="bar"><div class="t"><h1>The story could not be opened</h1><p>Check your internet connection and open the page again.</p></div></div>'; });
+load().then(open, () => { root.innerHTML = '<div id="scene"></div><div id="bar"><div class="t"><h1>Chess story mode</h1><p>Your islands are not loading. Check your internet connection and open the page again.</p></div></div>'; });

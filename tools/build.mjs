@@ -5,8 +5,10 @@ import { choices } from './opening-screen.mjs';
 import { withMusic } from './music.mjs';
 import { SIDES, sidePage, sidePages, sideSwitch } from './sides.mjs';
 import { newsLead, newsList, newsMark } from '../src/whats-new.mjs';
+import { loadSrc } from './load-src.mjs';
 import { LANGUAGE_PAGES, buildLanguages, withLanguages } from './languages.mjs';
 
+const { withAbout } = await loadSrc('about.js'); // the words about a page, under it
 // Install-as-app tags (manifest, icons, service worker, Install button), added to every page.
 const PWA_HEAD = readFileSync('../src/pwa-head.html', 'utf8');
 // The menu bar (src/nav.html) goes at the top of every page except the logged-out ones and the full-screen clock.
@@ -89,7 +91,7 @@ async function page(entry, template, out) {
   if (/<\/script/i.test(js)) throw new Error(entry + ' contains </script');
   // The embeddable puzzle runs inside other websites: no install code (service worker) there.
   const src = readFileSync('../src/' + template, 'utf8');
-  const html = withChoices(withSeo(withNav(withLook(out === 'embed.html' ? src : withPwa(src)), out), out)).replace('/*__APP__*/', () => js);
+  const html = withAbout(withChoices(withSeo(withNav(withLook(out === 'embed.html' ? src : withPwa(src)), out), out)), out).replace('/*__APP__*/', () => js);
   writeFileSync('../public/' + out, html);
   console.log(out, (html.length / 1024).toFixed(0), 'KB');
 }
@@ -168,8 +170,8 @@ await page('first-puzzle.js', 'welcome.html', 'welcome.html');
 // For the pages with plain scripts: the windows "Name this game" and the games with brilliant moves, "What to work on next", the coach's letter, and the alerts and break suggestions in Settings.
 const RENAME = await windowScript('rename-game.js', 'RenameGame'), BRILLIANT = await windowScript('brilliant-games.js', 'BrilliantGames'), VISITOR = await windowScript('visitor.js', 'Visitor'), NEXT_STEPS = await windowScript('next-steps.js', 'NextSteps'), LETTER = await windowScript('coach-letter.js', 'CoachLetter'), TURN_ALERTS = await windowScript('turn-alerts.js', 'TurnAlerts'), REST_NOTE = await windowScript('rest-note.js', 'RestNote'), GOOGLE = await windowScript('google-button.js', 'Google'), PASSKEY = await windowScript('passkey-button.js', 'Passkey'), CONFIRM_MOVE = await windowScript('confirm-move.js', 'ConfirmMove');
 for (const f of ['login.html', 'beta-lock.html', 'admin.html', 'stats.html', 'profile.html', 'settings.html', 'friends.html', 'blindfold.html', 'tour.html', 'privacy.html', 'credits.html', 'terms.html', 'refunds.html', 'contact.html', 'report.html', 'pro.html', 'challenge.html', 'embedinfo.html', 'leaderboard.html', 'leagues.html', 'home.html']) writeFileSync('../public/' + f, withChoices(withNav(withLook(withPwa(readFileSync('../src/' + f, 'utf8').replace('/*__RENAME__*/', () => RENAME).replace('/*__BRILLIANT__*/', () => BRILLIANT).replace('/*__VISITOR__*/', () => VISITOR).replace('/*__NEXT_STEPS__*/', () => NEXT_STEPS).replace('/*__LETTER__*/', () => LETTER).replace('/*__TURN_ALERTS__*/', () => TURN_ALERTS).replace('/*__REST_NOTE__*/', () => REST_NOTE).replace('/*__GOOGLE__*/', () => GOOGLE).replace('/*__PASSKEY__*/', () => PASSKEY).replace('/*__CONFIRM_MOVE__*/', () => CONFIRM_MOVE))), f)));
-for (const [id, s] of Object.entries(SIDES)) { const f = s.path.slice(1) + '.html'; writeFileSync('../public/' + f, withSeo(withNav(withLook(withPwa(readFileSync('../src/side.html', 'utf8').replace('<!--SIDE-->', () => sidePage(id)))), f), f)); }
-writeFileSync('../public/whats-new.html', withSeo(withNav(withLook(withPwa(readFileSync('../src/whats-new.html', 'utf8').replace('<!--LEAD-->', newsLead).replace('<!--NEWS-->', newsList))), 'whats-new.html'), 'whats-new.html'));
+for (const [id, s] of Object.entries(SIDES)) { const f = s.path.slice(1) + '.html'; writeFileSync('../public/' + f, withAbout(withSeo(withNav(withLook(withPwa(readFileSync('../src/side.html', 'utf8').replace('<!--SIDE-->', () => sidePage(id)))), f), f), f)); }
+writeFileSync('../public/whats-new.html', withAbout(withSeo(withNav(withLook(withPwa(readFileSync('../src/whats-new.html', 'utf8').replace('<!--LEAD-->', newsLead).replace('<!--NEWS-->', newsList))), 'whats-new.html'), 'whats-new.html'), 'whats-new.html'));
 // The Worker is bundled (it uses chessops to check online moves), so the deployed file is self-contained.
 await build({
   entryPoints: ['../src/worker.js'], bundle: true, format: 'esm', minify: false, outfile: '../public/_worker.js',

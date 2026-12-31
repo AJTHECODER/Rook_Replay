@@ -13,7 +13,7 @@ const finish = (page, win) => app(page, win => {
 test('pick a legend and a level, and the choice is remembered', async ({ page }) => {
   await asGuest(page);
   await page.goto('/playing');
-  await page.getByRole('link', { name: 'Play a legend' }).click();
+  await page.locator('main').getByRole('link', { name: 'Play a legend' }).click();
   await expect(page.getByRole('radio')).toHaveCount(3);
   await page.getByRole('radio', { name: /Capablanca/ }).click();
   await expect(page.locator('#fact')).toContainText('in the style of José Raúl Capablanca');
