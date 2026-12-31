@@ -285,7 +285,7 @@ test('one box finds the category of a question, and jokes when it isn’t chess'
   await expect(page.locator('#answer h2')).toHaveText('3 won, 0 drawn, 0 lost');
   await expect(page.getByRole('button', { name: 'This month' })).toHaveAttribute('aria-pressed', 'true');
   await type(page, 'Who will win the football tonight? <b>'); // not chess: a joke, and something to ask
-  await expect(no.locator('h2')).toHaveText(/chess|board|squares|game/i);
+  await expect(no.locator('.said')).toBeVisible();
   await no.getByRole('button').first().click();
   await expect(no).toBeHidden();
   await type(page, 'What are my best openings?'); await expect(page.locator('#answer h2')).toHaveText('Your best openings');
@@ -293,7 +293,7 @@ test('one box finds the category of a question, and jokes when it isn’t chess'
   await type(page, 'What is played in the Caro-Kann?');
   await expect(page.locator('#l-answer h2')).toHaveText('Caro-Kann Defense');
   await tab(page, 'Endgames'); await type(page, 'Who wins with rook against bishop?');
-  await expect(page.locator('#l-answer')).toContainText('For the position on the board above.');
+  await expect(page.locator('#l-answer')).toContainText('For the position on the board below.');
   await expect(page.locator('#l-end')).toHaveValue('7');
 });
 
@@ -358,8 +358,8 @@ test('champions on the page, with where each answer is from', async ({ page }) =
   await expect(box.locator('h2')).toHaveText('Magnus Carlsen'); await expect(box).toContainText('beat Alireza Firouzja 15–12 in the final');
   await expect(box.getByRole('link', { name: 'Lichess’s broadcast' })).toHaveAttribute('href', /^https:\/\/lichess\.org\/broadcast\//);
   await type(page, 'Who was the world champion in 1972?'); await expect(box.locator('h2')).toHaveText('Bobby Fischer'); await expect(box).toContainText('checked on 30 December 2026');
-  await type(page, 'Who won the world championship in 1999?'); await expect(box.locator('h2')).toHaveText('The coach doesn’t know');
-  await type(page, 'Who will win next?'); await expect(page.locator('#q-no h2')).toBeVisible();
+  await type(page, 'Who won the world championship in 1999?'); await expect(box.locator('h2')).toHaveText('Blitz Echo doesn’t know');
+  await type(page, 'Who will win next?'); await expect(page.locator('#q-no .said, #q-no h2')).toBeVisible();
   await page.getByRole('button', { name: 'Latest results', exact: true }).click(); await expect(box.locator('.item')).toHaveCount(6);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

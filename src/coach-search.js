@@ -23,25 +23,28 @@ const PLAYERS = ['Magnus Carlsen', 'Garry Kasparov', 'Bobby Fischer', 'Mikhail T
 const ROLES = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
 
 let turn = 0, line = [];
+// The position that was shown last, for "What is the best move here?": { line } or { fen }.
+let spot = null;
+export const lastSpot = () => spot, setSpot = s => { spot = s; };
 const curl = s => esc(String(s).replace(/(\w)'(\w)/g, '$1’$2'));
 const say = html => { $('l-answer').hidden = !html; $('l-answer').innerHTML = html; };
 let lastGame = null; // the game that was shown last: "When was this game played?" 
 // Shows what work() gives, unless something else was asked meanwhile.
-export async function show(work, always) { // always: also during a game, because it is no help in one
-  const n = ++turn; say('<p class="muted">Looking it up…</p>');
+export async function show(work, always, wait = 'Looking it up…') { // always: also during a game, because it is no help in one
+  const n = ++turn; say(`<p class="muted wait">${wait}</p>`);
   let html, after;
   try { [html, after] = [].concat(!always && ratedGoing() ? going('/board') : await work()); } catch (e) { html = e.message === 'login' ? '<p>You are logged out.</p><div class="do"><a class="go" href="/login?login=1&next=/coach/ask">Log in again</a></div>' : '<p>That didn’t load. Check your internet connection and try again.</p>'; }
-  if (n !== turn) return;
+  if (n !== turn || html === null) return;
   say(html); if (after) after();
   if (html && $('l-answer').getBoundingClientRect().top > innerHeight * 0.6) $('l-answer').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 }
-const going = href => `<h2>Finish your game first</h2><p>The coach doesn’t look anything up while you are in a game that counts.</p><div class="do"><a class="go" href="${href}">Go to your game</a></div>`;
-const search = async q => { const r = await fetch('/api/ask-coach/search?' + new URLSearchParams(q), { credentials: 'same-origin' }); if (!r.ok) throw new Error(r.status === 401 ? 'login' : ''); return r.json(); };
+export const going = href => `<h2>Finish your game first</h2><p>Blitz Echo doesn’t look anything up while you are in a game that counts.</p><div class="do"><a class="go" href="${href}">Go to your game</a></div>`;
+export const search = async q => { const r = await fetch('/api/ask-coach/search?' + new URLSearchParams(q), { credentials: 'same-origin' }); if (!r.ok) throw new Error(r.status === 401 ? 'login' : ''); return r.json(); };
 const RESULT = { '1-0': 'White won', '0-1': 'Black won', '1/2-1/2': 'Draw' };
-const gameList = list => `<ul class="games">${list.map(g => `<li><a href="/board?dbgame=${g.id}">${esc(g.white)} against ${esc(g.black)}${g.year ? `, ${g.year}` : ''} <span>${RESULT[g.result] || ''}</span></a></li>`).join('')}</ul>`;
-const bar = (a, b, c) => `<div class="bar" aria-hidden="true">${[['w', a], ['d', b], ['l', c]].map(([k, n]) => `<i class="${k}" style="width:${100 * n / Math.max(1, a + b + c)}%"></i>`).join('')}</div>`;
+export const gameList = list => `<ul class="games">${list.map(g => `<li><a href="/board?dbgame=${g.id}">${esc(g.white)} against ${esc(g.black)}${g.year ? `, ${g.year}` : ''} <span>${RESULT[g.result] || ''}</span></a></li>`).join('')}</ul>`;
+export const bar = (a, b, c) => `<div class="bar" aria-hidden="true">${[['w', a], ['d', b], ['l', c]].map(([k, n]) => `<i class="${k}" style="width:${100 * n / Math.max(1, a + b + c)}%"></i>`).join('')}</div>`;
 
-function squares(board) {
+export function squares(board) {
   const all = document.createDocumentFragment();
   for (let i = 0; i < 64; i++) {
     const sq = (7 - (i >> 3)) * 8 + (i & 7), p = board.get(sq), d = document.createElement('div');
@@ -54,10 +57,10 @@ function squares(board) {
 
 // ------------------------------------------------------------ openings
 let book = null;
-const loadBook = async () => book || (book = await fetch('/data/human-book.json').then(r => { if (!r.ok) throw new Error(); return r.json(); }));
+export const loadBook = async () => book || (book = await fetch('/data/human-book.json').then(r => { if (!r.ok) throw new Error(); return r.json(); }));
 const draw1 = list => { $('l-picks').innerHTML = list.map(([name, moves]) => `<button type="button" data-line="${esc(moves)}">${esc(name)}</button>`).join(''); };
 function openingForm() {
-  $('l-form').innerHTML = '<p>Pick an opening, or type its name or its moves above.</p><div class="picks" id="l-picks"></div>';
+  $('l-form').innerHTML = '<p>Pick an opening, or type its name or its moves.</p><div class="picks" id="l-picks"></div>';
   draw1(FIRST);
   $('l-picks').onclick = e => { const b = e.target.closest('[data-line]'); if (b) opening(b.dataset.line.split(' ')); };
 }
@@ -69,6 +72,7 @@ export async function suggest(typed, still) {
 }
 export function opening(moves, note) { // note: what the library says about it, when its name was typed
   line = moves;
+  spot = { line: [...moves] };
   show(async () => {
     const text = line.join(' '), [d, b] = await Promise.all([search({ line: text }), loadBook(), loadOpenings()]);
     if (d.playing) return going(d.playing);
@@ -89,7 +93,7 @@ export function opening(moves, note) { // note: what the library says about it, 
 
 // ------------------------------------------------------------ players
 function playerForm() {
-  $('l-form').innerHTML = `<p>Pick a player, or type a name above.</p><div class="picks" id="l-picks">${PLAYERS.map(n => `<button type="button" data-player="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
+  $('l-form').innerHTML = `<p>Pick a player, or type a name.</p><div class="picks" id="l-picks">${PLAYERS.map(n => `<button type="button" data-player="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
   $('l-picks').onclick = pick;
 }
 const pick = e => { const b = e.target.closest('[data-player]'); if (b) player(b.dataset.player); };
@@ -156,7 +160,7 @@ export function endgame(i) {
     const how = v < 0 ? `Every move loses for ${Side(pos.turn)}. ${names[0]} holds out longest.`
       : good.length === all ? `Every move keeps the ${v ? 'win' : 'draw'}. The best one is ${names[0]}.`
       : good.length === 1 ? `Only one move ${v ? 'wins' : 'keeps the draw'}: ${names[0]}.` : `The best move is ${names[0]}. ${rest || names.length > 1 ? `Also good: ${names.slice(1).join(', ')}${rest ? ` and ${rest} more` : ''}.` : ''}`;
-    const said = Number.isInteger(i) ? '<p class="muted">For the position on the board above. Another square can change the result.</p>' : '';
+    const said = Number.isInteger(i) ? '<p class="muted">For the position on the board below. Another square can change the result.</p>' : '';
     return `<h2>${winner ? Side(winner) + ' wins' : 'It is a draw'}</h2><p>${winner ? `${Side(pos.turn)} is to move, and ${Side(winner)} can force a win.${mate}` : 'With perfect play from both sides, nobody can win.'}</p><p>${esc(how)}</p>${said}
       <div class="do"><a class="go" href="/endgames/tablebase?fen=${tableFen(pos).replace(/ /g, '_')}">Play it out move by move</a></div>`;
   });
@@ -168,11 +172,11 @@ export const loadChampions = async () => known || (known = await fetch('/api/ask
 const day = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const half = s => s.replace(/\b0\.5\b/g, '½').replace(/(\d)\.5\b/g, '$1½');
 const from = e => `<p class="muted small">From <a href="${/^https:\/\/lichess\.org\//.test(e.url) ? esc(e.url) : 'https://lichess.org/broadcast'}" target="_blank" rel="noopener">Lichess’s broadcast</a>, read on ${day(e.fetched)}.</p>`;
-const told = e => (e.tied ? `<b>${e.tied.map(esc).join(', ').replace(/, ([^,]*)$/, ' and $1')}</b> were level at the top with ${half(e.score)} points. The coach doesn’t know if a tiebreak decided it.`
+const told = e => (e.tied ? `<b>${e.tied.map(esc).join(', ').replace(/, ([^,]*)$/, ' and $1')}</b> were level at the top with ${half(e.score)} points. Blitz Echo doesn’t know if a tiebreak decided it.`
   : e.how === 'points' ? `<b>${esc(e.win)}</b> came first, with ${half(e.score).replace('/', ' points from ')} games.` : `<b>${esc(e.win)}</b> beat ${esc(e.second)} ${half(e.score)}${e.how === 'final' ? ' in the final' : ''}.`);
 const eventRow = e => `<div class="item"><p><b class="big">${esc(e.name.replace(/ \| /g, ', '))}</b></p><p>${told(e)}</p><p class="muted small">It ended on ${day(e.ended)}.</p>${from(e)}</div>`;
 function championForm() {
-  $('l-form').innerHTML = `<p>Pick a title, or type your question above.</p><div class="picks" id="l-picks"><button type="button" data-title="">Latest results</button></div>`;
+  $('l-form').innerHTML = `<p>Pick a title, or type your question.</p><div class="picks" id="l-picks"><button type="button" data-title="">Latest results</button></div>`;
   loadChampions().then(k => { if ($('l-picks') && $('l-picks').querySelector('[data-title]')) $('l-picks').insertAdjacentHTML('beforeend', k.series.map(s => `<button type="button" data-title="${s.id}">${esc(s.name)}</button>`).join('')); }).catch(() => {});
   $('l-picks').onclick = e => { const b = e.target.closest('[data-title]'); if (b) champion(b.dataset.title ? { series: known.series.find(s => s.id === b.dataset.title) } : { latest: true }); };
 }
@@ -182,12 +186,12 @@ export function champion(q) {
     if (q.latest) return `<h2>Latest results</h2>${k.events.slice(0, 6).map(eventRow).join('')}`;
     if (q.events) return `<h2>${q.events.length > 1 ? 'These events fit' : 'Here is the result'}</h2>${q.events.map(eventRow).join('')}`;
     const s = q.series, w = q.year ? s.wins.find(x => x.year === q.year) : s.wins[0];
-    const past = `<details><summary>All winners the coach knows</summary><ul class="wins">${s.wins.map(x => `<li><b>${x.year}</b> ${esc(x.who)}${x.note ? ` <span class="muted">(${esc(x.note)})</span>` : ''}</li>`).join('')}</ul>${s.note ? `<p class="muted small">${esc(s.note)}</p>` : ''}</details>`;
+    const past = `<details><summary>All winners Blitz Echo knows</summary><ul class="wins">${s.wins.map(x => `<li><b>${x.year}</b> ${esc(x.who)}${x.note ? ` <span class="muted">(${esc(x.note)})</span>` : ''}</li>`).join('')}</ul>${s.note ? `<p class="muted small">${esc(s.note)}</p>` : ''}</details>`;
     // A world champion keeps the title until the next match. Nobody had it in 1946 and 1947, after Alekhine died, and from 1993 to 2006 there were two titles.
     const holder = !w && s.id === 'world' && q.year !== 1946 && q.year !== 1947 && !(q.year >= 1993 && q.year <= 2006) && q.year <= new Date().getFullYear() && s.wins.find(x => x.year < q.year);
     if (holder) return `<h2>${esc(holder.who)}</h2><p>There was no match for the title in ${q.year}. ${esc(holder.who)} was the champion since the one in ${holder.year}.</p>${past}`;
-    if (!w) return `<h2>The coach doesn’t know</h2><p>There is no winner of the ${esc(s.name)} for ${q.year} in its list.</p>${past}`;
-    return `<h2>${esc(w.who)}</h2><p>${w.note ? `${esc(w.who)} ${esc(w.note)}` : `Won the ${esc(s.name)}`}${w.note ? ` (${esc(s.name)} ${w.year})` : ` ${w.year}`}.</p>${w.event ? `<p>${told(w.event)}</p>${from(w.event)}` : `<p class="muted small">From <a href="${s.source}" target="_blank" rel="noopener">Wikipedia and chess news</a>, checked on ${day(checked + 'T12:00')}.</p>`}${q.year ? '' : '<p class="muted small">This is the latest one the coach knows.</p>'}${past}`;
+    if (!w) return `<h2>Blitz Echo doesn’t know</h2><p>There is no winner of the ${esc(s.name)} for ${q.year} in its list.</p>${past}`;
+    return `<h2>${esc(w.who)}</h2><p>${w.note ? `${esc(w.who)} ${esc(w.note)}` : `Won the ${esc(s.name)}`}${w.note ? ` (${esc(s.name)} ${w.year})` : ` ${w.year}`}.</p>${w.event ? `<p>${told(w.event)}</p>${from(w.event)}` : `<p class="muted small">From <a href="${s.source}" target="_blank" rel="noopener">Wikipedia and chess news</a>, checked on ${day(checked + 'T12:00')}.</p>`}${q.year ? '' : '<p class="muted small">This is the latest one Blitz Echo knows.</p>'}${past}`;
   }, true);
 }
 
@@ -229,7 +233,7 @@ export function often(q, mine) {
   show(async () => {
     if (q.mine) {
       const m = await mine(q.move || q.start[q.start.length - 1]), san = esc(q.move || q.start[q.start.length - 1]);
-      return m.of ? `<h2>In ${big(m.n)} of your ${count(m.of, 'game')}</h2><p>That is how many of your games had <b>${san}</b> played by you at least once${m.of > 1 ? `, or ${pc(m.n / m.of)}` : ''}. Only normal chess counts, and only your latest 1,000 games.</p>` : '<h2>No games yet</h2><p>The coach counts this in your saved games of normal chess. Play one and ask again.</p>';
+      return m.of ? `<h2>In ${big(m.n)} of your ${count(m.of, 'game')}</h2><p>That is how many of your games had <b>${san}</b> played by you at least once${m.of > 1 ? `, or ${pc(m.n / m.of)}` : ''}. Only normal chess counts, and only your latest 1,000 games.</p>` : '<h2>No games yet</h2><p>Blitz Echo counts this in your saved games of normal chess. Play one and ask again.</p>';
     }
     const b = await loadBook(), source = `<p class="muted small">${q.line && q.line.length ? 'From' : 'The first number is from'} about ${big(BOOK_GAMES)} games of ${EVERYONE}.${q.line && q.line.length ? '' : ' The database has famous games and top events.'}</p>`;
     if (q.castle) {
@@ -256,11 +260,12 @@ export function often(q, mine) {
 // ------------------------------------------------------------ learn: the coach's library
 const POPULAR = ['Why e4 is so popular', 'The fork', 'Why castle early', 'What Elo is', 'Blunder less', 'London System', 'En passant', 'How to find a good move', 'Where chess comes from', 'Every possibility in chess'];
 export function tell(e) {
+  if (e.moves) spot = { line: e.moves.split(' ') };
   const pos = e.moves && Chess.default(); if (pos) for (const s of e.moves.split(' ')) pos.play(parseSan(pos, s));
   show(async () => [`<h2>${curl(e.title)}</h2><p>${curl(e.text)}</p>${pos ? `<p class="muted">${esc(lineText(e.moves.split(' ')))}</p><div class="board" id="l-board"></div>` : ''}${e.go ? `<div class="do"><a class="go" href="${e.go[0]}">${esc(e.go[1])}</a></div>` : ''}`, () => { if (pos) { $('l-board').append(squares(pos.board)); boardImage($('l-board'), pos.board); } }], !e.opening);
 }
 function learnForm() {
-  $('l-form').innerHTML = `<p>Rules, ideas, openings, players and history: ${LIBRARY.length} answers, and more to come. Tap one, or type your question above.</p><div class="picks" id="l-picks">${POPULAR.map(t => `<button type="button" data-id="${byTitle(t).id}">${curl(t)}</button>`).join('')}<button type="button" data-id="any">🎲 Surprise me</button></div>`;
+  $('l-form').innerHTML = `<p>Rules, ideas, openings, players and history: ${LIBRARY.length} answers, and more to come. Tap one, or type your question.</p><div class="picks" id="l-picks">${POPULAR.map(t => `<button type="button" data-id="${byTitle(t).id}">${curl(t)}</button>`).join('')}<button type="button" data-id="any">🎲 Surprise me</button></div>`;
   $('l-picks').onclick = e => { const b = e.target.closest('[data-id]'); if (b) tell(b.dataset.id === 'any' ? LIBRARY[Math.floor(Math.random() * LIBRARY.length)] : LIBRARY[+b.dataset.id]); };
 }
 

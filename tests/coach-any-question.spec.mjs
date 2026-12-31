@@ -90,8 +90,8 @@ test('one box: the library, dates, how often, and what the coach can’t answer'
   await ask(page, 'How popular is the Sicilian?'); await expect(box.locator('h2')).toHaveText(/^In \d+% of games$/);
   // Chess, but not known: kept for the owner, without a name.
   const kept = page.waitForResponse(r => r.url().includes('/unanswered'));
-  await ask(page, `Which rook smells of cheese in ${browserName}?`); await expect(no.locator('h2')).toHaveText(/got me|new to me|don’t know/); await kept;
-  await ask(page, 'best pizza in chennai'); await expect(no.locator('h2')).toHaveText(/chess|board|squares/i);
+  await ask(page, `Which rook smells of cheese in ${browserName}?`); await expect(no.locator('h2')).toHaveText(/got me|new to me|don’t know|never been|good one/); await kept;
+  await ask(page, 'best pizza in chennai'); await expect(no).toContainText('Pizza has eight slices');
   const { questions } = await (await page.request.get('/api/admin/coach-questions')).json();
   expect(questions.map(q => q.q)).toContain(`which rook smells of cheese in ${browserName}?`); expect(questions.map(q => q.q)).not.toContain('best pizza in chennai');
   expect(JSON.stringify(questions)).not.toContain('user');
@@ -136,5 +136,5 @@ test('the free chat is downloaded only when asked for, answers, and can be remov
 });
 test('the coach page fits a small phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 }); await look(page);
-  for (const q of ['how often is e4 played', 'What is the plan in the London?', 'best pizza in chennai']) { await ask(page, q); await expect(page.locator('#l-answer h2, #q-no h2').first()).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), q).toBeLessThanOrEqual(0); }
+  for (const q of ['how often is e4 played', 'What is the plan in the London?', 'best pizza in chennai']) { await ask(page, q); await expect(page.locator('#l-answer h2, #q-no .said').first()).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), q).toBeLessThanOrEqual(0); }
 });

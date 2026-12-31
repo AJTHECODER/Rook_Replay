@@ -92,7 +92,8 @@ const best = list => [...list].sort((a, b) => (b.source === 'famous') - (a.sourc
 // Games that begin with these moves: { n, white, draw, black, games }.
 export async function openingGames(env, line) {
   if (!LINE.test(line)) return null;
-  const { results } = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, year, result FROM db_games WHERE ${SOURCES} AND substr(moves || ' ', 1, ?1) = ?2`).bind(line.length + 1, line + ' ').all();
+  // Written so that the index on `moves` finds them: only the games that begin like this are read, not the whole table. "!" comes right after a space.
+  const { results } = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, year, result FROM db_games WHERE (moves = ?1 OR (moves >= ?2 AND moves < ?3)) AND ${SOURCES}`).bind(line, line + ' ', line + '!').all();
   const n = r => results.filter(g => g.result === r).length;
   return { n: results.length, white: n('1-0'), draw: n('1/2-1/2'), black: n('0-1'), games: best(results) };
 }

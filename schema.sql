@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS db_games (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_db_games_ref ON db_games(source, source_ref);
+CREATE INDEX IF NOT EXISTS idx_db_games_moves ON db_games(moves);
 
 -- Puzzles: each player's puzzle rating and records, plus the puzzles they have tried.
 CREATE TABLE IF NOT EXISTS puzzle_stats (
