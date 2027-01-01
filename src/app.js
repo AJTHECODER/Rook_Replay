@@ -782,7 +782,14 @@ function clockRunning() {
 function timeLeft(color) {
   if (!clockOn()) return null;
   const run = clockRunning();
-  return state.clock[color] - (run === color && state.clock.lastTs ? Date.now() - state.clock.lastTs : 0);
+  return state.clock[color] - (run === color && state.clock.lastTs ? (held && run === state.player ? held.t : Date.now()) - state.clock.lastTs : 0);
+}
+// Your clock stands still while the coach looks at a move you have made: that time is the computer's, not yours.
+let held = null; // { t: when the move was made, no: in which game }
+const holdClock = () => { held = { t: Date.now(), no: gameNo }; };
+function releaseClock() {
+  if (held && held.no === gameNo && clockRunning() === state.player && state.clock.lastTs) state.clock.lastTs = Math.min(Date.now(), state.clock.lastTs + Date.now() - held.t);
+  held = null;
 }
 function clockOnMove(mover) {
   if (!clockOn()) return;
@@ -1282,10 +1289,10 @@ async function coachCheck(move) {
     if (mine && C.help.praise && C.talk !== 'quiet') coachSay(coachLine(C.personality, 'great', {}), 'you');
     applyMove(makeUci(move)); return;
   }
-  coachBusy = true; clearSelection(); render();
+  coachBusy = true; holdClock(); clearSelection(); render();
   const el = $('coach');
   if (mine) coachThinking(true); else { el.hidden = false; el.textContent = '🎓 Coach is looking at your move…'; }
-  const done = () => { coachBusy = false; if (mine) coachThinking(false); };
+  const done = () => { coachBusy = false; releaseClock(); if (mine) coachThinking(false); };
   try {
     const [b, a] = [await coachEval(before), over ? { lines: [{ score: over.winner ? { type: 'mate', value: 1 } : { type: 'cp', value: 0 }, pv: [] }] } : await coachEval(after)];
     if (!same() || !b || !a) { done(); if (same()) applyMove(makeUci(move)); else el.hidden = true; return; }
@@ -1317,7 +1324,7 @@ async function coachCheck(move) {
     $('coach-go').onclick = () => { const m = coachPending; coachPending = null; close(); if (m && same()) play(); };
     $('coach-hint').onclick = () => { coachPending = null; close(); hint(); };
     playSound('wrong');
-  } catch (e) { el.hidden = true; if (same()) applyMove(makeUci(move)); }
+  } catch (e) { done(); el.hidden = true; if (same()) applyMove(makeUci(move)); }
   done();
 }
 const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3281,7 +3288,7 @@ function startFix(g, t, byKey) {
   state.preset = DIFFICULTY[g.preset] ? g.preset : OLD_PRESETS[g.preset] || myLevel();
   if (LEGENDS[g.legend]) loadLegendBook();
   countUse('fix-game-open');
-  startGame(g.variant, g.variant === 'chess960' ? -1 : 518, g.player, { tc: 'none', mode: 'engine', fen: makeFen(g.positions[t.at].toSetup()),
+  startGame(g.variant, /960$/.test(g.variant) ? -1 : 518, g.player, { tc: 'none', mode: 'engine', fen: makeFen(g.positions[t.at].toSetup()),
     bot: BOTS[g.bot] || (g.bot === 'coach' && myCoach) ? g.bot : null, legend: g.legend, fix: { kind: t.kind, move: fixMove(g, t), story: STORY[g.story] ? g.story : null } });
   if (leaving) offerOther();
   showBoard();
@@ -3943,7 +3950,7 @@ function render() {
   if (!rv && state.odds && state.odds !== 'none' && state.variant === 'standard') label += ' · ' + ODDS[state.odds].label;
   if (v.rules === '3check' && pos.remainingChecks) {
     const rc = pos.remainingChecks;
-    label += twoNames ? ` · Checks left: White ${rc.white}, Black ${rc.black}` : ` · Checks left: You ${rc[player]}, Stockfish ${rc[opposite(player)]}`;
+    label += twoNames ? ` · Checks left: White ${rc.white}, Black ${rc.black}` : ` · Checks left: You ${rc[player]}, ${rival} ${rc[opposite(player)]}`;
   }
   if (!rv && clockOn()) label += ` · ${tcName(state.tc)}`;
   if (!rv && !human() && Number.isInteger(state.ladder)) label += ` · 🪜 Ladder rung ${state.ladder + 1}`;
@@ -4447,10 +4454,13 @@ async function boot() {
   };
   if (q.get('bf')) {
     const level = Math.max(1, Math.min(5, parseInt(q.get('bf'), 10) || 1));
-    let color = q.get('color'); if (color !== 'white' && color !== 'black') color = Math.random() < 0.5 ? 'white' : 'black';
-    if (DIFFICULTY[q.get('strength')]) { state.preset = q.get('strength'); $('difficulty').value = state.preset; }
+    const side = q.get('color') === 'white' || q.get('color') === 'black' ? q.get('color') : null, strength = DIFFICULTY[q.get('strength')] ? q.get('strength') : null;
     history.replaceState(null, '', '/board');
-    startGame('standard', 518, color, { tc: 'none', mode: 'engine', bf: level });
+    if (goOn(!!state.bf && state.bf.level === level && (!side || side === state.player) && (!strength || strength === state.preset))) carryOn();
+    else startBeside(() => {
+      if (strength) { state.preset = strength; $('difficulty').value = state.preset; }
+      startGame('standard', 518, side || (Math.random() < 0.5 ? 'white' : 'black'), { tc: 'none', mode: 'engine', bf: level });
+    });
   }
   else if (q.get('challenge') && DIFFICULTY[q.get('challenge')]) {
     // The weekly challenge: a rated game of normal chess against this week's bot, random colour.
@@ -4499,7 +4509,7 @@ async function boot() {
   }
   else if (START_LEVELS.includes(+q.get('findelo')) || q.get('findelo') === 'next') {
     history.replaceState(null, '', '/board');
-    startFind(+q.get('findelo') || null);
+    if (goOn(!!state.find)) carryOn(); else startBeside(() => startFind(+q.get('findelo') || null));
   }
   else if (COURSE[q.get('school') - 1]) {
     history.replaceState(null, '', '/board');

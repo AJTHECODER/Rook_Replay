@@ -441,6 +441,8 @@ async function nameTaken(env, name, userId = 0) {
   await ensureNameTable(env);
   return !!(await env.DB.prepare('SELECT 1 FROM users WHERE username = ?1 AND id != ?2 UNION ALL SELECT 1 FROM username_changes WHERE old_name = ?1 AND user_id != ?2 LIMIT 1').bind(name, userId).first());
 }
+// The id of the player with the name ?2, or who used to have it: a page can still show the old one.
+const NAMED = 'COALESCE((SELECT id FROM users WHERE username = ?2), (SELECT user_id FROM username_changes WHERE old_name = ?2 LIMIT 1))';
 // The active player with this name, or who used to have it.
 async function playerByName(env, name) {
   const cols = 'SELECT u.id, u.username, u.role, u.created_at FROM users u';
@@ -861,6 +863,8 @@ async function adminUpdateUser(request, env, admin, id) {
   await env.DB.batch(stmts);
   return json({ ok: true });
 }
+const TOUR_HEIR = 'SELECT p.user_id FROM tournament_players p JOIN users u ON u.id = p.user_id AND u.disabled = 0 WHERE p.t_id = tournaments.id AND p.user_id != ?1 ORDER BY p.joined_at LIMIT 1';
+const ORDINARY_TOUR = 'id NOT IN (SELECT t_id FROM team_battles) AND id NOT IN (SELECT t_id FROM arenas)';
 async function adminDeleteUser(env, admin, id) {
   const uid = parseInt(id, 10);
   if (uid === admin.id) return err("You can't delete your own account.");
@@ -877,6 +881,10 @@ async function adminDeleteUser(env, admin, id) {
   await env.DB.batch([
     // Their games still going are called off, so nobody waits for a move and tournaments can finish.
     env.DB.prepare("UPDATE online_games SET status = 'aborted', termination = 'Cancelled', updated_at = ?1, ver = ver + 1 WHERE status IN ('waiting', 'active') AND (white_id = ?2 OR black_id = ?2)").bind(now(), uid),
+    // A tournament they made goes on with whoever joined first, or nobody could start or end it. With nobody in it, it goes.
+    ...(tables.has('team_battles') && tables.has('arenas') ? [
+      env.DB.prepare(`UPDATE tournaments SET creator_id = (${TOUR_HEIR}) WHERE creator_id = ?1 AND status != 'finished' AND ${ORDINARY_TOUR} AND EXISTS (${TOUR_HEIR})`).bind(uid),
+      env.DB.prepare(`DELETE FROM tournaments WHERE creator_id = ?1 AND status = 'joining' AND ${ORDINARY_TOUR}`).bind(uid)] : []),
     env.DB.prepare('UPDATE rooms SET ver = ver + 1, redo = redo + 1 WHERE id IN (SELECT room_id FROM room_members WHERE user_id = ?)').bind(uid),
     // A club goes on with its longest-serving helper, if it has one.
     env.DB.prepare(`UPDATE rooms SET creator_id = (${CLUB_HEIR}) WHERE creator_id = ?1 AND club IS NOT NULL AND EXISTS (${CLUB_HEIR})`).bind(uid),
@@ -1300,7 +1308,7 @@ async function report(env, user, url) {
   if (P.week.games && !rv.n) todo.push({ icon: '🔍', text: `You played ${P.week.games} game${P.week.games === 1 ? '' : 's'} this week but reviewed none. Reviewing shows your mistakes and turns them into puzzles.`, link: '/stats', label: 'Your games' });
   if (cards && (await planOf(env, user)).pro) todo.push({ icon: '🧠', text: `${cards} mistake${cards === 1 ? '' : 's'} from your games ${cards === 1 ? 'is' : 'are'} ready to try again today.`, link: '/puzzles?mode=mistakes', label: 'My mistakes' });
   if (puzzles.tried < 20) todo.push({ icon: '⚡', text: `Only ${puzzles.tried} puzzle${puzzles.tried === 1 ? '' : 's'} this week. Five a day is a great habit for spotting tactics.`, link: '/puzzles', label: 'Puzzles' });
-  if (F.lessons < 59) todo.push({ icon: '🎓', text: `You've finished ${F.lessons} of the lessons. The next one only takes a few minutes.`, link: '/lessons', label: 'Lessons' });
+  if (F.lessons < LESSON_COUNT) todo.push({ icon: '🎓', text: `You've finished ${F.lessons} of ${LESSON_COUNT} lessons. The next one only takes a few minutes.`, link: '/lessons', label: 'Lessons' });
   return json({
     week: P.week, streak: P.streak, bestStreak: P.bestStreak, rating: { now: R.rating, games: R.games, provisional: R.provisional },
     puzzles, overall, weakest, strongest, lessonsThisWeek: ls.results.length, lessonsTotal: F.lessons,
@@ -2492,10 +2500,13 @@ async function onlineUpdate(env, g, fields) {
   return r.meta.changes === 1;
 }
 // Running out of time loses, unless the other player could never give checkmate: then it is a draw.
+function timeUp(g, loser) {
+  const winner = loser === 'white' ? 'black' : 'white', draw = replayOnline(g).pos.hasInsufficientMaterial(winner);
+  return { result: draw ? '1/2-1/2' : winner === 'white' ? '1-0' : '0-1', termination: draw ? 'Time out vs insufficient material' : 'Time' };
+}
 function onlineTimeout(env, g, loser) {
-  const winner = loser === 'white' ? 'black' : 'white';
-  const draw = replayOnline(g).pos.hasInsufficientMaterial(winner);
-  return onlineFinish(env, g, draw ? '1/2-1/2' : winner === 'white' ? '1-0' : '0-1', draw ? 'Time out vs insufficient material' : 'Time', loser === 'white' ? { white_ms: 0 } : { black_ms: 0 });
+  const { result, termination } = timeUp(g, loser);
+  return onlineFinish(env, g, result, termination, loser === 'white' ? { white_ms: 0 } : { black_ms: 0 });
 }
 // When a game ends, it is saved to both players' games (unrated) so it appears in Stats and can be reviewed.
 async function onlineFinish(env, g, result, termination, extra = {}) {
@@ -2568,7 +2579,10 @@ async function watchGame(env, g0, user, ver) {
   const w = await watchAccess(env, g0, user);
   if (!w && g0.status === 'aborted' && g0.termination === 'Cancelled') return json({ error: 'This game was cancelled.', gone: true }, 403);
   if (!w) return json({ error: 'You can’t open this game', gone: true, why: `${g0.status === 'active' ? 'Two people are already playing it' : 'It is over'}. Only friends of the players can watch, and a player can turn that off.` }, 403);
-  const t = now(), then = t - WATCH_DELAY, g = gameAt(g0, then), c = clocksNow(g, then), over = g.status !== 'active';
+  const t = now(), then = t - WATCH_DELAY; let g = gameAt(g0, then); const c = clocksNow(g, then);
+  // Somebody's time is up, and neither player has the page open: the watchers see how it ended. It is saved when a player looks (onlineView).
+  if (g.status === 'active' && g.base_ms && g.turn_since && c[c.turn] <= 0) g = { ...g, status: 'finished', ...timeUp(g, c.turn) };
+  const over = g.status !== 'active';
   if (!over && !(w.seen > t - WATCH_SEEN / 2)) {
     await env.DB.prepare('INSERT INTO game_watchers (game_id, user_id, seen_at) VALUES (?, ?, ?) ON CONFLICT (game_id, user_id) DO UPDATE SET seen_at = excluded.seen_at').bind(g.id, user.id, t).run();
     if (!w.seen && user.role !== 'admin') await countUse(env, 'watch').catch(() => {});
@@ -3195,7 +3209,8 @@ async function roomSay(env, r, user, b) {
 async function roomChallenge(env, r, user, b) {
   let to = null;
   if (b.to) {
-    to = await env.DB.prepare('SELECT u.id FROM room_members m JOIN users u ON u.id = m.user_id AND u.disabled = 0 WHERE m.room_id = ? AND m.removed = 0 AND u.username = ?').bind(r.id, String(b.to).slice(0, 40)).first();
+    await ensureNameTable(env);
+    to = await env.DB.prepare(`SELECT u.id FROM room_members m JOIN users u ON u.id = m.user_id AND u.disabled = 0 WHERE m.room_id = ?1 AND m.removed = 0 AND u.id = ${NAMED}`).bind(r.id, String(b.to).slice(0, 40)).first();
     if (!to) return err(`That player isn’t in this ${word(r)}.`, 404);
     if (to.id === user.id) return err('You can’t play yourself.');
     const apart = await blockedApart(env, user, [to.id], 'You can’t challenge this player.');
@@ -3294,7 +3309,7 @@ async function roomAction(request, env, user, id, action) {
   // Loaded once when a club is opened, because adding up a month is more work than the rest of the page.
   if (action === 'points') { if (!r.club) return err('Unknown action.'); await ensureLeagueTables(env); return json(await clubPoints(env, id, user, now())); }
   const b = await readJson(request), isCreator = r.creator_id === user.id, leads = isCreator || !!r.my_helper;
-  const otherIn = async () => env.DB.prepare('SELECT u.id, m.removed, m.helper FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? AND u.username = ?').bind(id, String(b.name || '').slice(0, 40)).first();
+  const otherIn = async () => { await ensureNameTable(env); return env.DB.prepare(`SELECT u.id, m.removed, m.helper FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ?1 AND u.id = ${NAMED}`).bind(id, String(b.name || '').slice(0, 40)).first(); };
   if (action === 'report') return roomReport(env, r, user, b);
   if (action === 'leave') {
     if (isCreator) return err(r.club ? 'You lead this club. Make a helper the leader first, or delete the club.' : 'You made this room, so you can’t leave it. You can delete it instead.');
@@ -3416,13 +3431,13 @@ function roundRobin(n, double) {
   if (double) for (const [r, w, b] of out.slice()) out.push([r + m - 1, b, w]);
   return out;
 }
-// over: the tournament is finished. Its results stay as they were when a player's account is deleted later (that player isn't listed).
-function tourStandings(players, games, over = false) {
+// Games already finished go on counting when a player's account is deleted (that player isn't listed), during the tournament and after it.
+function tourStandings(players, games) {
   const gone = new Set(), S = new Map(players.map(p => [p.user_id, { id: p.user_id, name: p.username, played: 0, w: 0, d: 0, l: 0, pts: 0, sb: 0 }]));
   const res = [];
   for (const g of games) {
     if (g.status !== 'finished' || !g.result || g.late) continue;
-    if (over) for (const id of [g.white_id, g.black_id]) if (id && !S.has(id)) { S.set(id, { id, name: '', played: 0, w: 0, d: 0, l: 0, pts: 0, sb: 0 }); gone.add(id); }
+    for (const id of [g.white_id, g.black_id]) if (id && !S.has(id)) { S.set(id, { id, name: '', played: 0, w: 0, d: 0, l: 0, pts: 0, sb: 0 }); gone.add(id); }
     const W = S.get(g.white_id), B = S.get(g.black_id); if (!W || !B) continue;
     const ws = g.result === '1-0' ? 1 : g.result === '0-1' ? 0 : 0.5;
     W.played++; B.played++; W.pts += ws; B.pts += 1 - ws;
@@ -3480,13 +3495,14 @@ const runsTour = (t, user) => t.owner_a === user.id || (t.creator_id === user.id
 async function tourView(env, t0, user) {
   if (t0.battle) return teamView(env, t0, user);
   const { t, players, games } = await tourState(env, t0);
-  const creator = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(t.creator_id).first();
+  const nameOf = id => env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(id).first(), creator = await nameOf(t.creator_id);
+  const runner = t.owner_a && !t.creator_in ? await nameOf(t.owner_a) : creator; // the maker has left the room: see runsTour
   const room = t.room_name && await inRoom(env, t.room_id, user.id) ? { id: t.room_id, name: t.room_name, club: !!t.in_club } : null;
   return { id: t.id, name: t.name, status: t.status, variant: t.variant, base: t.base_ms, inc: t.inc_ms, maxPlayers: t.max_players, double: !!t.double,
-    creator: creator ? creator.username : '?', isCreator: user.id === t.creator_id, canRun: runsTour(t, user), inRoom: !!t.room_id, room, joined: players.some(p => p.user_id === user.id), you: user.username,
+    creator: creator ? creator.username : '?', runner: runner ? runner.username : '?', isCreator: user.id === t.creator_id, canRun: runsTour(t, user), inRoom: !!t.room_id, room, joined: players.some(p => p.user_id === user.id), you: user.username,
     created: t.created_at, started: t.started_at, finished: t.finished_at,
     players: players.map(p => p.username),
-    standings: tourStandings(players, games, t.status === 'finished').map(({ id, ...rest }) => rest),
+    standings: tourStandings(players, games).map(({ id, ...rest }) => rest),
     games: tourGames(games, players, user) };
 }
 async function tourCreate(request, env, user) {
@@ -3666,18 +3682,27 @@ async function roomTours(env, r, user) {
     before.length ? env.DB.prepare(`SELECT g.t_id, g.white_id, g.black_id, o.status, o.result, ${LATE_SQL} FROM tournament_games g JOIN tournaments t ON t.id = g.t_id JOIN online_games o ON o.id = g.game_id WHERE g.t_id IN (SELECT value FROM json_each(?))`).bind(ids).all() : { results: [] },
   ]);
   const past = before.map(c => ({ id: c.id, name: c.name, t: c.finished_at,
-    winners: tourStandings(pl.results.filter(p => p.t_id === c.id), gm.results.filter(g => g.t_id === c.id), !!c.finished_at).filter(p => p.rank === 1 && p.played).map(p => p.name) }));
+    winners: tourStandings(pl.results.filter(p => p.t_id === c.id), gm.results.filter(g => g.t_id === c.id)).filter(p => p.rank === 1 && p.played).map(p => p.name) }));
   return { tournament, battle, past };
+}
+// What players whose accounts are gone had won for their team: its score stays as it was. They played for the team their opponent wasn't in.
+function goneScore(players, games, i) {
+  const teams = new Map(players.map(p => [p.user_id, p.team])); let n = 0;
+  for (const g of games) {
+    if (g.status !== 'finished' || !g.result || g.late) continue;
+    for (const [id, other, won] of [[g.white_id, g.black_id, '1-0'], [g.black_id, g.white_id, '0-1']]) if (!teams.has(id) && teams.has(other) && teams.get(other) !== i) n += g.result === won ? 1 : g.result === '1/2-1/2' ? 0.5 : 0;
+  }
+  return n;
 }
 const battleOwner = (t, user) => [t.owner_a === user.id, !!t.room_b && t.owner_b === user.id];
 async function teamView(env, t0, user) {
   const { t, players, games } = await tourState(env, t0);
   const [inA, inB, who] = await Promise.all([inRoom(env, t.room_id, user.id), t.room_b ? inRoom(env, t.room_b, user.id) : false,
     env.DB.prepare('SELECT (SELECT username FROM users WHERE id = ?1) AS a, (SELECT username FROM users WHERE id = ?2) AS b').bind(t.owner_a || t.creator_id, t.owner_b || 0).first()]);
-  const S = tourStandings(players, games, t.status === 'finished'), me = players.find(p => p.user_id === user.id), owns = battleOwner(t, user);
+  const S = tourStandings(players, games), me = players.find(p => p.user_id === user.id), owns = battleOwner(t, user);
   const team = i => {
     const ids = new Set(players.filter(p => p.team === i).map(p => p.user_id)), list = S.filter(p => ids.has(p.id));
-    return { name: i ? t.name_b : t.name_a, owner: i ? who.b : who.a, yours: owns[i], member: i ? inB : inA, ready: !!(i ? t.ready_b : t.ready_a), score: list.reduce((n, p) => n + p.pts, 0),
+    return { name: i ? t.name_b : t.name_a, owner: i ? who.b : who.a, yours: owns[i], member: i ? inB : inA, ready: !!(i ? t.ready_b : t.ready_a), score: list.reduce((n, p) => n + p.pts, 0) + goneScore(players, games, i),
       players: list.map(({ id, sb, rank, ...p }) => p) };
   };
   const home = inA && t.room_name ? { id: t.room_id, name: t.name_a, club: !!t.in_club } : inB ? { id: t.room_b, name: t.name_b, club: !!t.in_club } : null;
@@ -3750,7 +3775,10 @@ async function teamAction(env, t, user, action, b) {
       const pairs = battlePairs(shuffle(A), shuffle(B), t.games, await blocksIn(env, t.id));
       if (!pairs.length) return err('These players can’t be paired with each other.', 409);
       const ok = await beginTour(env, t.id, pl);
-      if (ok.meta.changes !== 1 && (await loadTour(env, t.id))?.status === 'joining') return err(PLAYERS_CHANGED, 409);
+      if (ok.meta.changes !== 1 && (await loadTour(env, t.id))?.status === 'joining') { // not ready after all, or there would be no button to try again with
+        await env.DB.prepare('UPDATE team_battles SET ready_a = ready_a AND NOT ?2, ready_b = ready_b AND NOT ?3 WHERE t_id = ?1').bind(t.id, ownA ? 1 : 0, ownB ? 1 : 0).run();
+        return err(PLAYERS_CHANGED, 409);
+      }
       if (ok.meta.changes === 1) {
         await env.DB.prepare('UPDATE team_battles SET ends_at = ? WHERE t_id = ?').bind(now() + t.days * DAY, t.id).run();
         await addTourGames(env, t, pairs);
@@ -4928,7 +4956,7 @@ async function handleApi(request, env, path, ctx) {
   if (path === '/api/notices/seen' && method === 'POST') return noticeSeen(request, env, user);
   if (path === '/api/username' && method === 'POST') return changeUsername(request, env, user);
   if (path === '/api/recovery' && method === 'POST') return recoveryCreate(request, env, user);
-  if (path === '/api/endgames/stars' && method === 'POST') return endgameStars(request, env, user);
+  if (path === '/api/endgames/stars' && (method === 'GET' || method === 'POST')) return endgameStars(request, env, user);
   if (path === '/api/feature-optin' && (method === 'GET' || method === 'POST')) return featureOptin(request, env, user);
   if (path === '/api/vision/best' && (method === 'GET' || method === 'POST')) return visionBest(request, env, user);
   if (path === '/api/leaderboard/week' && method === 'GET') return weeklyLeaderboard(env);
@@ -5260,10 +5288,14 @@ const STARS_TABLE = 'CREATE TABLE IF NOT EXISTS endgame_stars (user_id INTEGER N
 const VISION_TABLE = 'CREATE TABLE IF NOT EXISTS vision_best (user_id INTEGER NOT NULL, drill TEXT NOT NULL, best INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (user_id, drill))';
 const VISION_DRILLS = ['hanging', 'checks', 'safe', 'open-easy', 'open-hard']; // vision drills and the opening quiz levels
 async function endgameStars(request, env, user) {
+  await env.DB.prepare(STARS_TABLE).run();
+  if (request.method === 'GET') { // for another device of this player
+    const { results } = await env.DB.prepare('SELECT challenge, stars FROM endgame_stars WHERE user_id = ?').bind(user.id).all();
+    return json({ stars: Object.fromEntries(results.map(r => [r.challenge, r.stars])) });
+  }
   const b = await readJson(request);
   const id = String(b.id || ''), n = parseInt(b.stars, 10);
   if (!CHALLENGES.some(c => c.id === id) || !(n >= 1 && n <= 3)) return err('Bad challenge.');
-  await env.DB.prepare(STARS_TABLE).run();
   await env.DB.prepare('INSERT INTO endgame_stars (user_id, challenge, stars, t) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, challenge) DO UPDATE SET stars = MAX(stars, excluded.stars), t = excluded.t')
     .bind(user.id, id, n, now()).run();
   return json({ ok: true });
@@ -5298,7 +5330,7 @@ async function extraStats(env, userId) {
           env.DB.prepare('SELECT p.user_id, u.username FROM tournament_players p JOIN users u ON u.id = p.user_id WHERE p.t_id = ?').bind(r.id).all(),
           env.DB.prepare(`SELECT tg.white_id, tg.black_id, o.status, o.result, ${LATE_SQL} FROM tournament_games tg JOIN tournaments t ON t.id = tg.t_id LEFT JOIN online_games o ON o.id = tg.game_id WHERE tg.t_id = ?`).bind(r.id).all(),
         ]);
-        const S = tourStandings(pl.results, gm.results, true);
+        const S = tourStandings(pl.results, gm.results);
         if (S.length && S[0].played && S.some(p => p.rank === 1 && p.id === userId)) won++;
       }
       return { played: results.length, won };
@@ -5474,6 +5506,7 @@ async function battleAction(request, env, user, id, action) {
     if (b.rematch_id) return json({ id: b.rematch_id });
     const apart = await blockedApart(env, user, [b.creator_id, b.opponent_id], 'You can’t start a rematch of this battle.');
     if (apart) return apart;
+    if (!(await env.DB.prepare('SELECT 1 FROM users WHERE id = ? AND disabled = 0').bind(k === 'c' ? b.opponent_id : b.creator_id).first())) return err('This player isn’t on CheckBlitz any more.', 409);
     const nid = newToken().slice(0, 10), seed = randomBytes(4).reduce((a, x) => a * 256 + x, 0) >>> 0;
     // Both players are already in, so it starts after a short countdown (a little longer, so the other player's page notices).
     await env.DB.prepare('INSERT INTO puzzle_battles (id, creator_id, opponent_id, seed, minutes, starts_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')

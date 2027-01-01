@@ -70,7 +70,7 @@ function draw() {
       : `<b>${esc(t.creator)} invited you to this tournament.</b><div class="row"><button class="primary" id="b-join">Join the tournament</button></div>`;
     const b = $('b-join'); if (b) b.onclick = () => act('join');
   } else if (t.status === 'joining' && t.joined && !t.isCreator) {
-    jb.hidden = false; jb.innerHTML = `<b>You're in! ✅</b><div class="small muted">The games start when ${esc(t.creator)} starts the tournament. Keep this page open or come back later.</div><div class="row"><button class="danger" id="b-leave">Leave</button></div>`;
+    jb.hidden = false; jb.innerHTML = `<b>You're in! ✅</b><div class="small muted">The games start when ${esc(t.runner)} starts the tournament. Keep this page open or come back later.</div><div class="row"><button class="danger" id="b-leave">Leave</button></div>`;
     $('b-leave').onclick = () => act('leave');
   } else jb.hidden = true;
 
@@ -170,6 +170,11 @@ async function load() {
       const was = T; clearTimeout(pollT); T = null; $('battle').hidden = true; $('tour').hidden = false;
       for (const el of $('tour').children) if (el.id !== 't-back' && !el.contains($('t-name'))) el.hidden = true;
       $('t-name').textContent = was ? 'This tournament was cancelled.' : e.message; return;
+    }
+    if (e.status === 403) { // taken out of its club or room while the page was open
+      clearTimeout(pollT); T = null; $('battle').hidden = true; $('tour').hidden = false;
+      for (const el of $('tour').children) if (el.id !== 't-back' && !el.contains($('t-name'))) el.hidden = true;
+      $('t-name').textContent = e.message; return;
     }
     if (!T) $('t-name').textContent = e.message;
   }

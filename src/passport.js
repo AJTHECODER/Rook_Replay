@@ -8,7 +8,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const numbered = line => line.split(' ').map((san, i) => (i % 2 ? san : `${i / 2 + 1}.${san}`)).join(' ');
 const fresh = new URLSearchParams(location.search).get('new'); // the stamp that was just won: it is pressed onto the page
 let D = null; // what the server said: { stamps, least }, or { guest: true } without an account
-let error = false, opened = 0;
+let error = '', opened = 0;
 
 const won = s => (D && D.stamps && D.stamps[s.id]) || null;
 const least = () => (D && D.least) || 0;
@@ -20,7 +20,7 @@ function render() {
     return `<li${w ? s.id === fresh ? ' class="new"' : '' : ' class="no"'}><button type="button" data-s="${s.id}" aria-label="${esc(s.name)}, ${w ? 'stamp from ' + s.place : 'no stamp yet'}">${w ? stamp(s, i, w.t) : gap(i)}${esc(s.name)}</button></li>`;
   }).join('');
   const n = STAMPS.filter(won).length;
-  $('state').innerHTML = error ? 'That didn’t work. Check your internet connection.'
+  $('state').innerHTML = error ? error
     : !D ? '&nbsp;' : D.guest ? '<a class="btn primary" href="/login?signup=1&amp;next=/passport">Make a free account</a> to collect stamps.'
     : n === STAMPS.length ? `<b>Your book is full!</b> All ${n} stamps are yours.` : `<b>${n} of ${STAMPS.length}</b> stamps`;
   $('least').textContent = least() ? `A bot counts if it is at most ${BELOW} points below your rating: for you now, bots from ${least()}.` : `Once you have a settled rating, a bot counts if it is at most ${BELOW} points below it. Until then every bot does.`;
@@ -39,8 +39,8 @@ async function load() {
   try {
     const r = await fetch('/api/passport', { credentials: 'same-origin' });
     if (!r.ok) throw new Error('passport');
-    D = await r.json(); error = false;
-  } catch (e) { error = !D; }
+    D = await r.json(); error = '';
+  } catch (e) { error = D ? '' : e.message === 'passport' ? 'The stamps are not loading. Nothing is lost. Please try again in a few minutes.' : 'That didn’t work. Check your internet connection.'; }
   render();
 }
 document.body.insertAdjacentHTML('beforeend', worn());

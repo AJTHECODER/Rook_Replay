@@ -33,6 +33,7 @@ test('a visitor learns a pattern, and keeps it after signing up', async ({ page 
   await button(page, 'Now you try').click();
   await solve(page, 5);
   await expect(page.locator('#say')).toContainText('You found 5 of 5 without help.');
+  await page.waitForTimeout(450); // a second tap in the same place, right after "Finish", is a double tap and does nothing
   await button(page, 'Next pattern').click();
   await expect(page.locator('h1')).toHaveText('The back rank');
   await newAccount(page);
