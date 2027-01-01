@@ -2818,15 +2818,6 @@ var UPDATES = [
     paths: /^\/legends\/you(\.html)?\/?$|^\/api\/past-self$/,
     on: ["/legends"],
     account: true
-  },
-  {
-    id: "ask-coach",
-    name: "Blitz Echo",
-    text: "Every game has an echo. Our chess chatbot: ask for the best move, who is winning, about your own games, why you lost, ideas and rules, when a famous game was played, and how often a move is played.",
-    start: "/coach/ask",
-    paths: /^\/coach\/ask(\.html)?\/?$|^\/api\/ask-coach(\/|$)/,
-    on: ["/coach"],
-    account: true
   }
 ];
 var STAGES = ["testers", "everyone", "off"];
@@ -3551,7 +3542,7 @@ async function saveCheck(env, user, b) {
 async function famousLike(env, line) {
   if (!/^[a-hKQRBNOx1-8=+#-]+( [a-hKQRBNOx1-8=+#-]+){3,29}$/.test(line)) return null;
   const want = line.split(" "), begin = want.slice(0, 4).join(" ");
-  const { results } = await env.DB.prepare("SELECT id, white, black, year, result, moves FROM db_games WHERE source = 'famous' AND white NOT IN ('', '?') AND black NOT IN ('', '?') AND substr(moves, 1, ?1) = ?2").bind(begin.length + 1, begin + " ").all();
+  const { results } = await env.DB.prepare("SELECT id, white, black, year, result, moves FROM db_games WHERE source = 'famous' AND white NOT IN ('', '?') AND black NOT IN ('', '?') AND moves >= ?1 AND moves < ?2").bind(begin + " ", begin + "!").all();
   let best2 = null, most = 0;
   for (const g of results) {
     const m = g.moves.split(" ");
@@ -3582,10 +3573,10 @@ async function openingGames(env, line) {
   const n = (r) => results.filter((g) => g.result === r).length;
   return { n: results.length, white: n("1-0"), draw: n("1/2-1/2"), black: n("0-1"), games: best(results) };
 }
-async function playerGames(env, asked) {
+function playerGames(list, asked) {
   const words2 = plain(asked).split(" ").filter(Boolean).slice(0, 5);
   if (!words2.length || words2.join("").length < 2) return null;
-  const { results } = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, year, result FROM db_games WHERE ${SOURCES}`).all();
+  const named = (n) => n && n !== "?", results = list.filter((g) => named(g.white) && named(g.black));
   const players = /* @__PURE__ */ new Map(), alone = [], full = /* @__PURE__ */ new Map();
   const add = (k, g, side) => {
     const p = players.get(k) || { names: /* @__PURE__ */ new Map(), list: [] }, name = said(g[side]);
@@ -3655,7 +3646,8 @@ var isPlayer = (list, name) => {
 };
 async function gamesWith(env, line) {
   if (!/^[a-hKQRBNOx1-8=+#-]+( [a-hKQRBNOx1-8=+#-]+){5,399}$/.test(line)) return null;
-  const { results } = await env.DB.prepare(`SELECT id, source, white, black, year, result, date, event, site, moves FROM db_games WHERE ${SOURCES} AND substr(replace(replace(moves, '+', ''), '#', '') || ' ', 1, ?1) = ?2 ORDER BY year, id LIMIT 200`).bind(line.replace(/[+#]/g, "").length + 1, line.replace(/[+#]/g, "") + " ").all();
+  const first = line.split(" ", 2).join(" ");
+  const { results } = await env.DB.prepare(`SELECT id, source, white, black, year, result, date, event, site, moves FROM db_games WHERE moves >= ?3 AND moves < ?4 AND ${SOURCES} AND substr(replace(replace(moves, '+', ''), '#', '') || ' ', 1, ?1) = ?2 ORDER BY year, id LIMIT 200`).bind(line.replace(/[+#]/g, "").length + 1, line.replace(/[+#]/g, "") + " ", first + " ", first + "!").all();
   return { n: results.length, games: results.slice(0, SHOWN).map(told) };
 }
 async function moveCount(env, san) {
@@ -10371,12 +10363,12 @@ var LIST_HOURS = 6;
 var publicGames = null;
 async function publicGameList(env) {
   if (publicGames && now() - publicGames.t < LIST_HOURS * 36e5) return publicGames.list;
-  const key = new Request("https://games.cache/public-list-1"), kept2 = await caches.default.match(key).catch(() => null);
+  const key = new Request("https://games.cache/public-list-2"), kept2 = await caches.default.match(key).catch(() => null);
   if (kept2) {
     publicGames = await kept2.json();
     return publicGames.list;
   }
-  const { results } = await env.DB.prepare(`SELECT id, source, white, black, year, result, event FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY id`).all();
+  const { results } = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, year, result, event FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY id`).all();
   publicGames = { t: now(), list: results };
   await caches.default.put(key, new Response(JSON.stringify(publicGames), { headers: { "content-type": "application/json", "cache-control": `public, max-age=${LIST_HOURS * 3600}` } })).catch(() => {
   });
@@ -14303,18 +14295,29 @@ async function handleApi(request, env, path, ctx) {
     const wrong = await saveCheck(env, user, await readJson(request));
     return wrong ? err(wrong) : json({ ok: true });
   }
-  if (path === "/api/ask-coach/events" && method === "GET") return json({ events: await newsList(env) });
+  if (path === "/api/ask-coach/events" && method === "GET") {
+    const key = new Request("https://games.cache/coach-events-1"), kept2 = await caches.default.match(key).catch(() => null);
+    if (kept2) return json(await kept2.json());
+    const events = { events: await newsList(env) };
+    if (events.events.length) await caches.default.put(key, new Response(JSON.stringify(events), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600" } })).catch(() => {
+    });
+    return json(events);
+  }
   if (path === "/api/ask-coach/search" && method === "GET") {
     await ensureExtraTables(env);
     const q = new URL(request.url).searchParams, game = await gameGoing(env, user);
     if (game) return json({ playing: game });
     const year = /^\d{4}$/.test(q.get("year") || "") ? +q.get("year") : null;
-    const find = async () => q.has("line") ? openingGames(env, q.get("line")) : q.has("player") ? playerGames(env, q.get("player").slice(0, 60)) : q.has("a") ? pairGames(env, await publicGameList(env), q.get("a").slice(0, 60), (q.get("b") || "").slice(0, 60), year) : q.has("whole") ? gamesWith(env, q.get("whole").slice(0, 3e3)) : moveCount(env, q.get("move"));
+    const find = async () => q.has("line") ? openingGames(env, q.get("line")) : q.has("player") ? playerGames(await publicGameList(env), q.get("player").slice(0, 60)) : q.has("a") ? pairGames(env, await publicGameList(env), q.get("a").slice(0, 60), (q.get("b") || "").slice(0, 60), year) : q.has("whole") ? gamesWith(env, q.get("whole").slice(0, 3e3)) : moveCount(env, q.get("move"));
     if (q.has("who")) return json({ yes: isPlayer(await publicGameList(env), q.get("who").slice(0, 60)) });
     if (!["line", "player", "a", "whole", "move"].some((k) => q.has(k))) return json({ ok: true });
     const key = new Request("https://games.cache/coach-2?" + new URLSearchParams(["line", "player", "a", "b", "whole", "move", "year"].filter((k) => q.has(k)).map((k) => [k, k === "line" || k === "whole" || k === "move" ? q.get(k) : q.get(k).toLowerCase()])));
     const kept2 = await caches.default.match(key).catch(() => null);
     if (kept2) return json(await kept2.json());
+    if (q.has("whole") || q.has("move")) {
+      const n = async (k) => (await countTry(env, [k], now(), 864e5))[0];
+      if (await n("coachscan:" + user.id) > 40 || await n("coachscan") > 300) return err("Enough for today.", 429);
+    }
     const found = await find();
     if (found) await caches.default.put(key, new Response(JSON.stringify(found), { headers: { "content-type": "application/json", "cache-control": `public, max-age=${LIST_HOURS * 3600}` } })).catch(() => {
     });
@@ -14326,7 +14329,7 @@ async function handleApi(request, env, path, ctx) {
     await keepQuestion(env, (await readJson(request)).q);
     return json({ ok: true });
   }
-  if (path === "/api/ask-coach/famous" && method === "GET") return json({ game: await famousLike(env, new URL(request.url).searchParams.get("line") || "") });
+  if (path === "/api/ask-coach/famous" && method === "GET") return await ensureExtraTables(env), json({ game: await famousLike(env, new URL(request.url).searchParams.get("line") || "") });
   if (path === "/api/ladder" && method === "GET") return json({ beaten: await ladderBeaten(env, user.id) });
   if (path === "/api/ladder/win" && method === "POST") return ladderWin(request, env, user);
   if (path === "/api/visitor" && method === "POST") return visitorAdopt(request, env, user);

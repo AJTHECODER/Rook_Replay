@@ -13,7 +13,7 @@ body { margin:0; font:16px/1.45 var(--body); }
 html body { --bg:#3a0c1f; --panel:#481328; --panel2:#54182f; --text:#fbe9e2; --muted:#dcb3b0; --line:#7a3a51; --nav:#2a0716; --accent:#ff8a5c; --on-accent:#2a0716; --go:#ff8a5c; --on-go:#2a0716; --good:#8fd3a8; --bad:#ff9a84; --hint:#ffd9c4; --pop:#fbe9e2; --on-pop:#2a0716; color-scheme:dark; background:var(--bg); color:var(--text); }
 #talk { max-width:760px; margin:0 auto; padding:14px 16px 24px; }
 #stage { position:relative; display:flex; align-items:flex-end; gap:14px; height:32vh; min-height:170px; max-height:320px; padding:0 max(16px, calc(50% - 364px)) 8px; overflow:hidden; transition:height .5s, min-height .5s; } .chatting #stage { height:19vh; min-height:112px; }
-#wave { position:absolute; inset:0; width:100%; height:100%; } #stage > :not(canvas) { position:relative; } #stage img { flex:none; border-radius:16px; transition:width .5s, height .5s; } .chatting #stage img { width:44px; height:44px; }
+#wave { position:absolute; inset:0; width:100%; height:100%; } #stage > :not(canvas) { position:relative; } #stage .face { flex:none; transition:width .5s, height .5s; } .chatting #stage .face { width:44px; height:44px; }
 .chatting h1 { font-size:26px; } #slogan { margin:2px 0 0; color:var(--muted); } #state { margin-left:auto; color:var(--muted); font-size:15px; } #stage > #voices { position:absolute; top:12px; right:max(16px, calc(50% - 364px)); max-width:210px; min-height:44px; padding:0 12px; border:1px solid var(--line); border-radius:22px; background:var(--panel2); color:var(--text); font:inherit; font-size:15px; }
 .me { width:fit-content; max-width:min(48ch, 85%); margin:22px 0 14px auto; padding:8px 16px; border-radius:18px; background:var(--panel2); overflow-wrap:anywhere; scroll-margin-top:70px; }
 .it { margin:0 0 20px; } .it p { margin:0 0 10px; max-width:66ch; } .it > :last-child { margin-bottom:0; }
@@ -45,13 +45,13 @@ h1 { margin:0; font-size:clamp(28px, 5vw, 40px); line-height:1.1; } h2 { margin:
 .shares { margin:0 0 12px; } .shares div { display:grid; grid-template-columns:64px 1fr 52px; align-items:center; gap:10px; min-height:30px; } .shares .bar { margin:0; } .shares .bar .w { background:var(--muted); } .shares .on .bar .w { background:var(--go); } .shares .on b { color:var(--go); } .shares span:last-child { text-align:right; }
 .games button { display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%; min-height:44px; padding:8px 0; border:0; border-top:1px solid var(--line); background:none; text-align:left; } pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; } .said { font-size:18px; } #chat { margin-top:22px; } #q-kept { margin:14px 0 0; } #views { margin-bottom:16px; }
 [hidden] { display:none !important; }
-@media (prefers-reduced-motion:reduce) { .wait::after, #stage, #stage img { animation:none; transition:none; } }
+@media (prefers-reduced-motion:reduce) { .wait::after, #stage, #stage .face { animation:none; transition:none; } }
 @media (max-width:500px) { .when button { padding:0 12px; } .asks { grid-template-columns:1fr 1fr; } .asks button { padding:8px 10px; font-size:15px; } }
 </style>
 </head>
 <body>
 <main>
-  <div id="stage"><canvas id="wave" aria-hidden="true"></canvas><img src="/icons/icon-192.png" alt="" width="64" height="64"><div><h1>Blitz Echo</h1><p id="slogan">Every game has an echo.</p></div><span id="state" role="status">Ready</span><select id="voices" aria-label="Blitz Echo’s voice" hidden></select></div>
+  <div id="stage"><canvas id="wave" aria-hidden="true"></canvas><svg class="face" width="64" height="64" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3a17 17 0 1 1-8.400 31.800L4.500 37l2.200-7A17 17 0 0 1 20 3z" fill="#54182f" stroke="#ff8a5c" stroke-width="2" stroke-linejoin="round"/><path d="M10 15.500c3.300-5 6.700-5 10 0s6.700 5 10 0" fill="none" stroke="#ff8a5c" stroke-width="3.600" stroke-linecap="round"/><path d="M10 24.500c3.300-5 6.700-5 10 0s6.700 5 10 0" fill="none" stroke="#ffd9c4" stroke-opacity=".6" stroke-width="2.800" stroke-linecap="round"/></svg><div><h1>Blitz Echo</h1><p id="slogan">Every game has an echo.</p></div><span id="state" role="status">Ready</span><select id="voices" aria-label="Blitz Echo’s voice" hidden></select></div>
   <div id="talk">
     <section class="it" id="hi" hidden><p class="said" id="hi-text"></p><div class="picks"><button type="button" data-q="What is the best move after e4 e5 Nf3?">What is the best move after e4 e5 Nf3?</button><button type="button" data-q="Why did I lose my last game?">Why did I lose my last game?</button><button type="button" data-q="What is a fork?">What is a fork?</button><button type="button" data-q="When was the Immortal Game played?">When was the Immortal Game played?</button></div></section>
     <div id="log" role="group" aria-label="Earlier in this chat"></div>

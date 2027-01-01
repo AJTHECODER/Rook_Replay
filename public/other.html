@@ -588,6 +588,8 @@ html:not([lang="en"]) .btn { white-space:normal; text-align:center; line-height:
 #cb-nav a, #cb-nav button { font:inherit; color:inherit; text-decoration:none; background:none; border:0; border-radius:8px; cursor:pointer; margin:0; }
 #cb-nav .nv-brand { font-family:var(--head); font-size:20px; padding:6px 8px; margin-right:6px; white-space:nowrap; }
 #cb-nav .nv-brand svg { width:28px; height:28px; vertical-align:-8px; margin-right:7px; }
+/* Blitz Echo, the chess chatbot (/coach/ask): its icon stands right after the site's own. */
+#cb-nav .nv-echo { display:flex; align-items:center; gap:7px; flex:none; min-height:44px; padding:0 8px; font-weight:600; white-space:nowrap; } #cb-nav .nv-echo svg { width:30px; height:30px; } #cb-nav .nv-echo:hover, #cb-nav .nv-echo[aria-current] { background:var(--panel2); }
 #cb-nav .nv-grp { position:relative; }
 #cb-nav .nv-top { display:flex; align-items:center; gap:6px; padding:8px 11px; font-weight:600; color:var(--muted); white-space:nowrap; }
 #cb-nav .nv-top:hover, #cb-nav .nv-grp.open > .nv-top { background:var(--panel); color:var(--text); }
@@ -633,22 +635,29 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
 #cb-nav .nv-right .nv-grp { position:static; } #cb-nav .nv-in { position:relative; }
 #cb-nav .nv-right .nv-dd { right:8px; width:290px; max-width:calc(100vw - 16px); max-height:calc(100vh - 64px); max-height:calc(100dvh - 64px); overflow-y:auto; overscroll-behavior:contain; }
 #cb-nav .nv-chips { display:flex; gap:6px; padding:2px 10px 6px 42px; } #cb-nav .nv-dd .nv-chips a { width:auto; padding:4px 10px; border-radius:99px; background:var(--panel2); }
+@media (max-width: 1050px) { #cb-nav .nv-echo { min-width:44px; justify-content:center; padding:0; } #cb-nav .nv-echo span { display:none; } }
 @media (max-width: 760px) {
   #cb-nav .nv-user .nm, #cb-nav .nv-user .nv-pro, #cb-nav .nv-user .nv-caret { display:none; }
   #cb-nav .nv-user { min-width:44px; min-height:44px; justify-content:center; }
 }
-@media (max-width: 600px) { #cb-nav #nv-offline { min-height:36px; } #cb-nav #nv-offline span, #cb-nav #nv-offline:not([hidden]) ~ #cb-music { display:none; } #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) span { display:none; } }
-@media (max-width: 440px) {
-  #cb-nav .nv-in { padding:0 6px; gap:2px; } #cb-nav .nv-right { gap:0; } #cb-nav .nv-brand { padding:6px 4px; margin-right:0; } #cb-nav .nv-brand:has(+ .nv-switch:not([hidden])) svg { margin-right:0; }
+@media (max-width: 600px) { #cb-nav #nv-offline { min-height:36px; } #cb-nav #nv-offline span, #cb-nav #nv-offline:not([hidden]) ~ #cb-music { display:none; } }
+@media (max-width: 660px) { #cb-nav .nv-brand:has(~ .nv-switch:not([hidden])) span { display:none; } }
+@media (max-width: 540px) {
+  #cb-nav .nv-in { padding:0 6px; gap:2px; } #cb-nav .nv-right { gap:0; } #cb-nav .nv-brand { padding:6px 4px; margin-right:0; } #cb-nav .nv-brand:has(~ .nv-switch:not([hidden])) svg { margin-right:0; }
   #cb-nav .nv-switch { margin-left:2px; } #cb-nav .nv-switch a { padding:6px 10px; } #cb-nav .nv-user { padding:6px 4px; }
+  #cb-nav .nv-echo { min-width:34px; } #cb-nav .nv-echo svg { width:28px; height:28px; }
 }
-@media (max-width: 389px) { #cb-nav .nv-switch a { padding:6px 7px; font-size:14px; } }
-@media (max-width: 350px) { #cb-nav .nv-switch a { padding:6px 3px; font-size:13px; } }
+@media (max-width: 480px) { #cb-nav .nv-switch a { padding:6px 7px; } }
+@media (max-width: 420px) { #cb-nav .nv-switch { padding:3px 2px; margin-left:0; } #cb-nav .nv-switch a { padding:6px 4px; } }
+@media (max-width: 389px) { #cb-nav #cb-music, #cb-nav #music-btn { width:36px; } #cb-nav .nv-user { min-width:40px; } #cb-nav .nv-switch { padding:3px 1px; margin-left:0; } #cb-nav .nv-switch a { padding:6px 4px; font-size:14px; } }
+@media (max-width: 359px) { #cb-nav .nv-in { padding:0 2px; gap:0; } #cb-nav .nv-brand { padding:6px 2px; } #cb-nav .nv-echo { min-width:32px; } #cb-nav .nv-switch a { padding:6px 2px; font-size:13px; } }
+@media (max-width: 389px) { #cb-nav:is(:lang(de), :lang(it), :lang(ta)) .nv-switch a { padding:6px 1px; font-size:13px; } #cb-nav:is(:lang(de), :lang(it), :lang(ta)) .nv-in { padding:0 2px; gap:0; } #cb-nav:is(:lang(de), :lang(it), :lang(ta)) .nv-echo { min-width:32px; } } /* longer words */
 .nv-pro { background:var(--sun); color:var(--on-sun); font-size:10px; font-weight:800; padding:1px 5px; border-radius:6px; margin-left:4px; letter-spacing:.04em; flex:none; }
 </style>
 <nav id="cb-nav" aria-label="Main menu">
   <div class="nv-in">
     <a class="nv-brand" href="/" aria-label="CheckBlitz"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="7" fill="#dba85a"/><path d="M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z" fill="#24121a"/></svg><span>CheckBlitz</span></a>
+    <a class="nv-echo" href="/coach/ask" aria-label="Blitz Echo" title="Blitz Echo"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3a17 17 0 1 1-8.400 31.800L4.500 37l2.200-7A17 17 0 0 1 20 3z" fill="#54182f" stroke="#ff8a5c" stroke-width="2" stroke-linejoin="round"/><path d="M10 15.500c3.300-5 6.700-5 10 0s6.700 5 10 0" fill="none" stroke="#ff8a5c" stroke-width="3.600" stroke-linecap="round"/><path d="M10 24.500c3.300-5 6.700-5 10 0s6.700 5 10 0" fill="none" stroke="#ffd9c4" stroke-opacity=".6" stroke-width="2.800" stroke-linecap="round"/></svg><span>Blitz Echo</span></a>
     <div class="nv-switch"><a href="/learning" data-to="school">Training</a><a href="/playing" data-to="play">Just play</a><a href="/other" data-to="other">Other</a></div>
     <div class="nv-right">
       <a href="/offline" class="nv-chip" id="nv-offline" aria-label="No internet: what you can play now" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01M8.5 16.429a5 5 0 0 1 7 0M5 12.859a10 10 0 0 1 5.170-2.690M19 12.859a10 10 0 0 0-2.007-1.523M2 8.820a15 15 0 0 1 4.177-2.643M22 8.820a15 15 0 0 0-11.288-3.764M2 2l20 20"/></svg><span>No internet</span></a>
@@ -812,6 +821,7 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
   var to = nav.querySelector('[data-to="' + side + '"]');
   if (path === '/') nav.querySelector('.nv-switch').hidden = true; // the page itself is the choice
   else if (to) { to.classList.add('on'); to.setAttribute('aria-current', 'true'); }
+  if (path === '/coach/ask') nav.querySelector('.nv-echo').setAttribute('aria-current', 'page');
   // Open and close the account menu.
   var account = document.getElementById('nv-account');
   function openMenu(on) {

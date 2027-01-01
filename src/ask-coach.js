@@ -538,7 +538,7 @@ async function start() {
   if (!r) {
     const member = await fetch('/api/me', { credentials: 'same-origin' }).then(x => x.ok || x.status !== 401, () => true);
     $('note').innerHTML = member ? 'Your games could not be loaded. Check your internet connection and <a href="/coach/ask">try again</a>.'
-      : '<p>Blitz Echo answers from your saved games, so you need an account first.</p><div class="do"><a class="go" href="/login?signup=1&next=/coach/ask">Make a free account</a><a href="/login?login=1&next=/coach/ask">Log in</a></div>';
+      : '<p>I’m Blitz Echo, the chess chatbot of CheckBlitz. Ask me for the best move, what a fork is, or why you lost your last game.</p><p>I also answer from your saved games, so you need an account first. It’s free.</p><div class="do"><a class="go" href="/login?signup=1&next=/coach/ask">Make a free account</a><a href="/login?login=1&next=/coach/ask">Log in</a></div>';
     return;
   }
   ({ games, more, locked = false } = r); setCoach(true);
