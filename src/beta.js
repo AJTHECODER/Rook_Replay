@@ -26,9 +26,9 @@ const SPARK = 'beta:spark', LAST = 'beta:last-spark', SPARK_MOST = 8e6; // the k
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789', ADDRESS = /^\/beta\/([a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$/;
 const newAddress = () => { let a = ''; while (a.length < 12) for (const b of crypto.getRandomValues(new Uint8Array(24))) if (b < 248 && a.length < 12) a += LETTERS[b % 31]; return a.match(/.{4}/g).join('-'); };
 
-// Spark isn't in the list of updates: it is a file of its own and can't be put on the public site with a button.
-const SPARK_CARD = { id: 'spark', name: '⚡ CheckBlitz Spark', text: 'Play against our own chess engine. These games are unrated and not saved.' };
-const NAMES = { spark: 'CheckBlitz Spark', page: 'The Beta page', ...Object.fromEntries(UPDATES.map(u => [u.id, u.name])) };
+// Zenorite (called Spark before, as it still is in the code) isn't in the list of updates: it is a file of its own and can't be put on the public site with a button.
+const SPARK_CARD = { id: 'spark', name: '⚡ Zenorite', text: 'Play against our own chess engine. These games are unrated and not saved.' };
+const NAMES = { spark: 'Zenorite', page: 'The Beta page', ...Object.fromEntries(UPDATES.map(u => [u.id, u.name])) };
 
 let ready = false;
 const text = (v, most) => String(v == null ? '' : v).trim().slice(0, most);
@@ -241,7 +241,7 @@ export function beta(t) {
     if (!env.BACKUPS) return err('The store for files is not connected.', 503);
     if (!/^application\/octet-stream/.test(request.headers.get('content-type') || '')) return err('Bad file.');
     const file = await request.arrayBuffer();
-    if (file.byteLength < 100 || file.byteLength > SPARK_MOST) return err('That doesn’t look like Spark’s file. It should be engine.js.');
+    if (file.byteLength < 100 || file.byteLength > SPARK_MOST) return err('That doesn’t look like Zenorite’s file. It should be engine.js.');
     if (new Uint8Array(file, 0, 2).join() === '80,75') return err('That’s a zip. Please unzip it first, then choose engine.js.');
     await keep(env, file, await hashOf(file));
     return overview(env);
