@@ -5,7 +5,7 @@ import { Chess } from 'chessops/chess';
 import { parseUci } from 'chessops/util';
 import { makeSan, makeSanAndPlay } from 'chessops/san';
 import { Board, sameMove } from './school-board.js';
-import { esc } from './school-drill.js';
+import { esc, secondTap } from './school-drill.js';
 import { lockIcon, pax } from './school-art.js';
 import { lastPlan } from './plan.js';
 import { STUDIES, FREE_PER_SIDE, partsOf, studiesOf, studyById, studyOfPart, studyOpen } from './opening-study-core.js';
@@ -196,7 +196,7 @@ main.onclick = e => {
   else if (d.go) location.hash === '#' + d.go ? route() : location.hash = d.go;
   else if (d.line) { if (d.line === 'all') practise(true); else { L = +d.line; learn(0); } }
   else if ('back' in d) { if (inside) overview(); else { picked = null; history.pushState(null, '', '/opening-study'); route(); } }
-  else if (d.a && ACT[d.a]) ACT[d.a]();
+  else if (d.a && ACT[d.a]) { const again = secondTap(e); if (!(again && (d.a === 'hint' || d.a === 'show'))) ACT[d.a](); } // a double tap on "Next line" must not press Hint
   if (!b.isConnected) { const again = d.side ? `[data-side="${d.side}"]` : d.pick ? `[data-pick="${d.pick}"]` : ''; if (again && main.querySelector(again)) main.querySelector(again).focus({ preventScroll: true }); }
 };
 window.addEventListener('hashchange', route); window.addEventListener('popstate', () => { if (!location.hash) route(); });

@@ -278,6 +278,7 @@ function showCode(code, isNew) {
   for (const id of ['f-login', 'f-signup', 'f-forgot', 'f-google', 'g-box']) $(id).hidden = true;
   if (googleToken) $('rc-why').innerHTML = 'If you can’t get into your Google account one day, this code lets you choose a password here. <b>Write it down or take a photo</b> and keep it private. It is shown only now.';
   document.querySelector('.tabs').hidden = $('why').hidden = true;
+  for (const el of document.querySelectorAll('.cb-langs')) el.remove(); // choosing a language opens the page afresh, and the code would be gone
   if (!isNew) $('rc-why').innerHTML = '✅ Your password has been changed and you are logged in. Your old recovery code is used up; <b>here is your new one</b>. Write it down and keep it private.';
   $('rc-code').textContent = code; $('rc-show').hidden = false; $('rc-show').tabIndex = -1; $('rc-show').focus();
   $('rc-copy').onclick = async () => { try { await navigator.clipboard.writeText(code); $('rc-copy').textContent = 'Copied ✓'; } catch (e) {} };

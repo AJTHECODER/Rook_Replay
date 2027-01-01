@@ -32,6 +32,8 @@ async function api(url, body) {
   } catch (e) { throw Object.assign(new Error('No connection. Trying again…'), { offline: true }); } finally { clearTimeout(timer); }
   if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); throw new Error('login'); }
   let j = null; try { j = JSON.parse(text); } catch (e) {}
+  // A server in trouble for a moment is the same as no connection: what was sent is sent again.
+  if (r.status >= 500) throw Object.assign(new Error('The server isn’t answering. Trying again…'), { offline: true });
   if (!r.ok || !j) throw Object.assign(new Error((j && j.error) || 'Something went wrong.'), { gone: !!(j && j.gone), why: j && j.why });
   return j;
 }
@@ -447,14 +449,15 @@ function nudge() {
 }
 const gameId = () => location.pathname.split('/')[2];
 async function send(action, body = {}) {
-  sending = true; sends++;
+  sending = true; sends++; const was = S.status;
   let oops = ''; // what went wrong, so that drawing the board again doesn't wipe it
   let known = true; // whether the server has said how the game stands
   try { apply(await api(`/api/online/${S.id}/${action}`, body)); if (action === 'resign') leaving = null; } catch (e) {
     if (action === 'move' && e.offline && sent && sent.tries < 5) unsent = { ...sent, before: S.moves.slice(0, -1).join(' ') };
     if (e.offline && action === 'resign') { const tries = leaving ? leaving.tries + 1 : 0; leaving = tries < 5 ? { abort: !!body.abort, tries } : null; }
-    else if (e.offline && action === 'draw') e.message = 'No connection. Press the button again when it is back.';
-    try { apply(await api(`/api/online/${S.id}`)); } catch (e2) { if (e2.gone) { sending = false; showGone(e2.message); return; } known = false; S.ver = -1; if (!unsent) premoves = []; sent = null; } trouble = !!e.offline; oops = e.message; $('status-text').textContent = e.message;
+    else if (e.offline && action === 'draw') e.message = e.message.replace('Trying again…', 'Press the button again when it is back.');
+    try { apply(await api(`/api/online/${S.id}`)); } catch (e2) { if (e2.gone) { sending = false; showGone(e2.message); return; } known = false; S.ver = -1; if (!unsent) premoves = []; sent = null; } trouble = !!e.offline;
+    if (was !== 'active' || S.status === 'active') $('status-text').textContent = oops = e.message; // over by now: it says how it ended, not that the button came too late
   }
   sending = false;
   if (known && sendAgain()) return;

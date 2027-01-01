@@ -811,10 +811,11 @@ function battleSide() {
   }
   if (v.status === 'finished') {
     const me = battleMe(), them = battleThem();
-    const res = v.winner === 'draw' ? '🤝 It’s a draw!' : v.winner === v.you ? '🏆 You win!' : `${esc(them.name)} wins!`;
-    box.innerHTML = `<div class="bt-result">${res}</div><div>You <b>${me.score}</b> — <b>${them.score}</b> ${esc(them.name)}</div>
+    const res = v.winner === 'draw' ? '🤝 It’s a draw!' : v.winner === v.you ? '🏆 You win!' : `${esc(them.name || 'Your opponent')} wins!`;
+    const gone = !them.name; // their account is deleted: nobody to play again or to report
+    box.innerHTML = `<div class="bt-result">${res}</div><div>You <b>${me.score}</b> — <b>${them.score}</b> ${gone ? '<span class="muted">(not on CheckBlitz any more)</span>' : esc(them.name)}</div>
       <div class="row"><button class="primary" id="bt-rematch">${v.rematch ? 'Join the rematch' : 'Rematch'}</button><button id="bt-new">New battle</button></div>
-      <div class="small" style="margin-top:10px"><a href="/profile?u=${encodeURIComponent(them.name || '')}">Add, block or report ${esc(them.name)}</a></div>`;
+      ${gone ? '' : `<div class="small" style="margin-top:10px"><a href="/profile?u=${encodeURIComponent(them.name)}">Add, block or report ${esc(them.name)}</a></div>`}`;
     $('bt-rematch').onclick = async () => { try { const j = v.rematch ? { id: v.rematch } : await battleApi(`/api/battles/${v.id}/rematch`, {}); location.href = '/puzzles?battle=' + j.id; } catch (e) { alert(e.message); } };
     $('bt-new').onclick = () => { location.href = '/puzzles?mode=battle'; };
     return;

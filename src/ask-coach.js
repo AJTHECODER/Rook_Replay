@@ -19,8 +19,8 @@ import { ratedGoing } from './board-tabs.js';
 import { coachData, keepCheck, setCoach } from './coach-on.js';
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 import { CHAMPION_EXAMPLES, aboutChampion } from './coach-champions.js';
-import { champion, endgame, hush, isPlayer, loadChampions, often as oftenPlayed, bar as shares, gameList as dbGames, going, lastSpot, loadBook as openBook, opening, openForm, player, search, setSpot, show, squares, suggest, tell, whichGame } from './coach-search.js';
-import { EXAMPLES as BASIC, aboutEndgame, aboutMine, aboutOpening, aboutPlayer, openingWords } from './coach-questions.js';
+import { champion, endgame, hush, isPlayer, loadChampions, often as oftenPlayed, bar as shares, gameList as dbGames, gameUp, whoWon, going, lastSpot, loadBook as openBook, opening, openForm, player, search, setSpot, show, squares, suggest, tell, whichGame } from './coach-search.js';
+import { EXAMPLES as BASIC, aboutEndgame, aboutMine, aboutOpening, aboutPlayer, openingWords, plain } from './coach-questions.js';
 import { LABELS, addFacts, all, endings, facts, firstMoves, groups, labelWords, labelled, only, pieceName, speed, streaks } from './coach-moves.js';
 import { CLASSES, CLASS_ORDER } from './review.js';
 import { browserEngine } from './puzzle-engine.js';
@@ -137,8 +137,10 @@ function tellWhy(g, w) {
   return `<h2>It turned on move ${w.number}</h2>${who}<p>You played <b>${esc(w.san)}</b>. Before it your chances were about ${w.before}%, after it ${w.after}%.</p>${w.text.length ? `<p>${w.text.map(esc).join(' ')}</p>` : ''}${w.better && !w.text.some(x => x.includes(w.better)) ? `<p>Stockfish liked <b>${esc(w.better)}</b> more.</p>` : ''}${clock}${w.habit ? `<p><b>Next time:</b> ${esc(w.habit.text)}</p>` : ''}
     <div class="do"><a class="go" href="/board?review=${g.id}&at=${w.at + 1}">See the move</a>${w.habit && w.habit.link ? `<a href="${w.habit.link[0]}">${esc(w.habit.link[1])}</a>` : ''}</div>`;
 }
+// The newest game can be too short to look at, or another kind of chess: say that an older one is meant.
+const newerNote = (g, what) => `Your newest ${what}${g.against ? `, against ${esc(g.against)},` : ''} has fewer than 5 moves each or isn’t normal chess, so this is about an older one.`;
 async function whyLost() {
-  const lost = lostList(), g = lost.find(x => x.can); if (!lost.length) return '<h2>You haven’t lost one</h2><p>There is no lost game here. Keep it up!</p>';
+  const lost = lostList(), g = lost.find(x => x.can), skipped = g && g !== lost[0] ? `<p class="muted">${newerNote(lost[0], 'loss')}</p>` : ''; if (!lost.length) return '<h2>You haven’t lost one</h2><p>There is no lost game here. Keep it up!</p>';
   if (!g) return notYet('Blitz Echo looks at lost games of normal chess with at least 5 moves each, and there is none here.');
   if (!why.has(g.id)) {
     const n = turn, r = await fetch('/api/games/' + g.id, { credentials: 'same-origin' }); if (!r.ok) throw new Error();
@@ -150,7 +152,7 @@ async function whyLost() {
       why.set(g.id, w);
     } finally { own.stop(); hold--; setTimeout(run, 500); }
   }
-  return tellWhy(g, why.get(g.id));
+  return skipped + tellWhy(g, why.get(g.id));
 }
 // "How often have I played e4?": { n, of } of the player's own games.
 async function myMove(san) {
@@ -359,16 +361,19 @@ const NO_SPOT = `<h2>Which position?</h2><p>I’m good, but I can’t see your b
 async function spotOf(q) { // { pos, line?, fen, played?, about } or { html }
   if (q.broken) return { html: `<h2>Those moves don’t fit together</h2><p>I tried <b>${esc(q.broken.join(' '))}</b> on my board and one of them isn’t allowed. Check them and send them again.</p>` };
   if (q.game) {
-    const g = [...games].sort((a, b) => b.t - a.t || b.id - a.id).find(x => x.can);
+    const all = [...games].sort((a, b) => b.t - a.t || b.id - a.id), g = all.find(x => x.can), newer = g && g !== all[0] ? `<p class="muted">${newerNote(all[0], 'game')}</p>` : '';
     if (!g) return { html: notYet('I need a saved game of normal chess with at least 5 moves for that. Go play one, I’ll wait here.') };
     const r = await fetch('/api/games/' + g.id, { credentials: 'same-origin' }); if (!r.ok) throw new Error();
     const { game } = await r.json(), R = replay(game.start_fen, Array.isArray(game.moves) ? game.moves : game.moves.split(' ')), own = R.history.map((h, i) => ({ ...h, i })).filter(h => h.color === g.color), h = own.find(x => x.moveNumber === q.game.number);
-    const who = `your latest game${g.against ? ` against ${esc(g.against)}` : ''}, ${date(g.t)}`;
-    if (!h) { const some = [...new Set([0.2, 0.4, 0.6, 0.8].map(p => own[Math.floor(own.length * p)].moveNumber))]; return { html: `<h2>Which move?</h2><p>${q.game.number ? `You didn’t get to move ${q.game.number} in` : 'I have'} ${who}. Pick a moment:</p><div class="picks">${some.map(n => `<button type="button" data-q="What was the best move at move ${n} in my last game?">Move ${n}</button>`).join('')}</div>` }; }
-    return { pos: R.positions[h.i], line: game.start_fen === START ? R.history.slice(0, h.i).map(x => x.san) : null, played: h.san, about: `<p class="muted">Move ${h.moveNumber} of ${who}. You had ${side(g.color)}.</p>`, link: review(g.id, h.i, 'See it in the review') };
+    const who = `${newer ? 'your game' : 'your latest game'}${g.against ? ` against ${esc(g.against)}` : ''}, ${date(g.t)}`;
+    if (!h) { const some = [...new Set([0.2, 0.4, 0.6, 0.8].map(p => own[Math.floor(own.length * p)].moveNumber))]; return { html: `<h2>Which move?</h2>${newer}<p>${q.game.number ? `You didn’t get to move ${q.game.number} in` : 'I have'} ${who}. Pick a moment:</p><div class="picks">${some.map(n => `<button type="button" data-q="What was the best move at move ${n} in my last game?">Move ${n}</button>`).join('')}</div>` }; }
+    return { pos: R.positions[h.i], line: game.start_fen === START ? R.history.slice(0, h.i).map(x => x.san) : null, played: h.san, about: `${newer}<p class="muted">Move ${h.moveNumber} of ${who}. You had ${side(g.color)}.</p>`, link: review(g.id, h.i, 'See it in the review') };
   }
   const at = q.this ? lastSpot() : q; if (!at) return { html: NO_SPOT };
-  if (at.line) return { pos: playLine(at.line), line: at.line };
+  if (at.line) {
+    const pos = playLine(at.line), wrongSide = q.kind === 'best' && q.side && q.side !== pos.turn;
+    return { pos, line: at.line, about: wrongSide ? `<p class="muted">After those moves it’s ${side(pos.turn)}’s turn, so this is ${side(pos.turn)}’s move. Tap “look again” for ${side(q.side)}’s answer.</p>` : '' };
+  }
   const p = positionOf(at.fen); return p.wrong ? { html: `<h2>That board doesn’t work</h2><p>${esc(p.wrong)}</p>` } : { pos: p.pos, about: q.guessed ? '<p class="muted">I took it that White is to move. Add “black to move” if not.</p>' : '' };
 }
 const LOOK_UP = 16; // half-moves: later than this, hardly any game in the database is the same
@@ -381,7 +386,7 @@ async function peopleThere(line) { // the opening book and the games database. O
 const looked = new Map(); // what Stockfish said about a position, while the page is open
 function engineAnswer(q) {
   const n = show(async () => {
-    const [s, p] = await Promise.all([spotOf(q), search({}).catch(() => ({}))]);
+    const [s, p] = await Promise.all([spotOf(q), search({})]); // without an answer from the server nobody knows whether a game is going on: no help then
     if (p.playing) return going(p.playing);
     if (s.html) return s.html;
     const fen = makeFen(s.pos.toSetup()), move = q.kind === 'move' ? q.move : s.played, key = fen + ' ' + (move || '');
@@ -445,6 +450,9 @@ const HABIT = /\bkeep losing\b|\balways lose\b|\bwhy do i lose\b/i;
 const go = (id, then) => { if (at !== id) view(id, true); then(); };
 // What to do with a question, or null. Every way to read it is tried, the narrow ones first.
 async function read(text) {
+  const asks = plain(text).replace(/\b(my last) game\b/, '$1 games'), own = asks === plain('What happened in my last games?'); // one of the page's own buttons, typed
+  if (own) return () => go('mine', () => { asked = 'last'; when = 'all'; part = {}; answer(true); });
+  if (gameUp() && /^(?:and |so )?who won(?: (?:it|that|this|the game|that game|this game))?$/.test(plain(text).trim())) return () => { $('answer').hidden = true; whoWon(); };
   const sure = know(text), lib = sure && sure.answer, spot = aboutPosition(text);
   if (spot && !(spot.this && !lastSpot() && lib && sure.score >= 0.98)) return () => { $('answer').hidden = true; engineAnswer(spot); };
   const mine = await understand('mine', text);
@@ -538,7 +546,7 @@ async function start() {
   $('asks').innerHTML = [...ASKS.slice(0, 2), ...MOVE_ASKS, ...ASKS.slice(2)].map(([id, name]) => `<button type="button" data-ask="${id}">${name}</button>`).join('');
   // The second tap of a double tap must not open a link that the first one has just brought under the finger, often one to a game.
   let tapped = null;
-  document.addEventListener('click', e => { const on = e.target.closest('a, button'), twice = secondTap(e); if (twice && on !== tapped && on && on.matches('a')) { e.preventDefault(); e.stopPropagation(); } if (!twice) tapped = on; }, true);
+  document.addEventListener('click', e => { const on = e.target.closest('a, button'), twice = secondTap(e); if (twice && on !== tapped && on && on.matches('a, [data-q], [data-ask]')) { e.preventDefault(); e.stopPropagation(); } if (!twice) tapped = on; }, true);
   $('when').onclick = e => { const b = e.target.closest('[data-when]'); if (b) { when = b.dataset.when; answer(); } };
   $('asks').onclick = e => { const b = e.target.closest('[data-ask]'); if (b) { talk.say(b.textContent); $('q-no').hidden = true; asked = b.dataset.ask; part = {}; answer(true); } };
   $('answer').onclick = e => { const b = e.target.closest('[data-kind], [data-ask-now]'); if (!b) return; asked = b.dataset.askNow || 'label'; part = { only: part.only, kinds: b.dataset.kind && [b.dataset.kind] }; answer(); $('answer').scrollIntoView({ block: 'nearest' }); };

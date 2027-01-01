@@ -3,8 +3,9 @@
 const VOICE = 'cb-echo-voice', WHOSE = 'cb-echo-voice-name', KEPT = 20; // answers that stay on the page
 const PIECES = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight' };
 // "Nxf3+" as it is said: "knight takes f3 check".
-export const spoken = text => text.replace(/\bO-O-O\b/g, 'castles queenside').replace(/\bO-O\b/g, 'castles kingside')
-  .replace(/\b([KQRBN]?)([a-h]?[1-8]?)(x?)([a-h][1-8])(?:=([QRBN]))?([+#]?)(?!\w)/g, (m, p, from, x, to, up, end) => [PIECES[p], from, x && 'takes', to, up && 'becomes a ' + PIECES[up], end === '+' ? 'check' : end === '#' ? 'checkmate' : ''].filter(Boolean).join(' ')).replace(/\b\d+\.(\.\.)? /g, '');
+export const spoken = text => text.replace(/\b\d+\.(?:\.\.)?\s*(?=(?:O-O|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8]))/g, '') // move numbers, but not "checkmate in 1."
+  .replace(/\bO-O-O\b/g, 'castles queenside').replace(/\bO-O\b/g, 'castles kingside')
+  .replace(/\b([KQRBN]?)([a-h]?[1-8]?)(x?)([a-h][1-8])(?:=([QRBN]))?([+#]?)(?!\w)/g, (m, p, from, x, to, up, end) => [PIECES[p], from, x && 'takes', to, up && 'becomes a ' + PIECES[up], end === '+' ? 'check' : end === '#' ? 'checkmate' : ''].filter(Boolean).join(' '));
 
 // Blitz Echo speaks like a calm butler: a man's voice, British if this device has one. The names are those of the voices that come with Macs, iPhones, Windows and Android.
 const GUYS = [/^daniel\b/i, /\b(george|ryan|thomas)\b/i, /^(arthur|oliver|malcolm)\b/i, /uk english male/i, /^(aaron|evan|nathan|tom|alex)\b/i, /\b(guy|mark|david|andrew|brian|christopher|eric|roger|steffan)\b/i, /^(rishi|gordon|lee)\b|\b(ravi|prabhat|william)\b/i, /^(reed|eddy|rocko)\b/i, /\bmale\b/i];

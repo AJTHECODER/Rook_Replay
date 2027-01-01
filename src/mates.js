@@ -189,7 +189,7 @@ main.onclick = e => {
   if (d.pick) { picked = mateById(d.pick); if (location.hash) history.replaceState(null, '', '/mates'); list(); if (window.innerWidth <= 760) window.scrollTo(0, 0); }
   else if (d.go) location.hash === '#' + d.go ? route() : location.hash = d.go;
   else if ('back' in d) back();
-  else if (d.a && ACT[d.a]) { const again = secondTap(e); if (!(again && (d.a === 'hint' || d.a === 'show'))) ACT[d.a](); } // a double tap on "Next" must not cost the player a hint
+  else if (d.a && ACT[d.a]) { if (!secondTap(e)) ACT[d.a](); } // a double tap on "Next" must not cost the player a hint, nor one on "Finish" the result
 };
 window.addEventListener('hashchange', route); window.addEventListener('popstate', () => { if (!location.hash) route(); });
 let begun = false;

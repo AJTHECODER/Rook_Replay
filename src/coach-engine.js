@@ -15,6 +15,8 @@ const EVAL = /\bwho (is|was|s)?\s*(winning|better|ahead|losing|worse|won|stands 
 const JUDGE = /\b(is|was|would|are|how good|how bad|how about|what about|what if|should|can|could|why not|good|bad|better|mistake|blunder)\b/i;
 const HERE = /\b(here|this|that|now|the|current|same) ?(position|board|spot|fen)?\b/i;
 const FREE = new Set('a an the is it its was were be would are am i me my we you your do does did have has had can could should must what whats which who whos how why when if in on at of to for from by with as and or not after against following response reply respond answer continue continuation here this that now current same position board spot fen move moves play plays played playing choose recommend suggest best strongest correct right good top next winning possible available better worse bad losing lost ahead behind mistake blunder idea eval evaluate evaluation analyse analyze assess rate white black whites blacks side turn stockfish engine computer blitz echo think say according tell show give find please about then so just really game opening starting start won stands any some there done moved'.split(' '));
+// "What should Black play after e4 e5?": whose move is asked for, if the question says so.
+const askedFor = text => { const m = /\b(?:should|would|does|do|did|can|could|must|for|as) (white|black)\b|\b(white|black)(?:['’]?s)? (?:best |next |strongest |to )?(?:move|play|reply|response|answer)\b/i.exec(text); return m ? (m[1] || m[2]).toLowerCase() : null; };
 const other = c => (c === 'white' ? 'black' : 'white'), Side = c => (c === 'white' ? 'White' : 'Black');
 
 // { kind: 'best' | 'eval' | 'move', move?, and where: fen, line, game: { last | number }, or this }. Null: something else.
@@ -41,11 +43,11 @@ export function aboutPosition(typed) {
   if (tail.length) {
     const line = lineOf(tail); if (!line) return kind || head.length ? { kind: kind || 'move', broken: tail } : null;
     if (head.length === 1 && (JUDGE.test(cut[0]) || kind)) return { kind: 'move', move: head[0], line };
-    return head.length || !kind ? null : { kind, line };
+    return head.length || !kind ? null : { kind, line, side: askedFor(text) };
   }
   if (moves.length === 1 && JUDGE.test(text) && HERE.test(text.replace(/\bthe\b/gi, ' '))) return { kind: 'move', move: moves[0], this: true };
   if (moves.length === 1 && /\b(what if|how about|what about|should i|can i) /i.test(text)) return { kind: 'move', move: moves[0], this: true };
-  if (moves.length) { const line = kind && lineOf(moves); return line ? { kind, line } : null; }
+  if (moves.length) { const line = kind && lineOf(moves); return line ? { kind, line, side: askedFor(text) } : null; }
   return kind ? { kind, this: true } : null;
 }
 

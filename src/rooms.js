@@ -226,7 +226,7 @@ function tournamentCard() {
       if (t.canRun) b.push(tourBtn('start', t, 'Start', t.joined ? 'primary' : '', few || !r.open));
       if (t.joined && !t.isCreator) b.push(tourBtn('leave', t, 'Step out'));
       if (t.canRun) b.push(tourBtn('finish', t, 'Cancel it', 'danger'));
-      h += `<div class="row">${b.join('')}</div><div class="small muted" style="margin-top:6px">${few ? 'It needs at least 3 players to start.' : t.canRun ? '' : `It begins when ${esc(t.creator)} starts it.`}</div>`;
+      h += `<div class="row">${b.join('')}</div><div class="small muted" style="margin-top:6px">${few ? 'It needs at least 3 players to start.' : t.canRun ? '' : `It begins when ${esc(t.runner)} starts it.`}</div>`;
     } else {
       const top = t.standings.filter(p => p.rank === 1 && p.played);
       if (t.status === 'finished' && top.length) h += `<div class="win">🥇 ${top.map(p => esc(p.name)).join(' and ')} won with ${half(top[0].pts)} ${top[0].pts > 1 || top[0].pts === 0 ? 'points' : 'point'}</div>`;

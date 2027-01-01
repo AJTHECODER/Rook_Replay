@@ -24,7 +24,7 @@ let best = {}; try { best = JSON.parse(localStorage.getItem(BEST_KEY) || '{}') |
 const wanted = new URLSearchParams(location.search).get('drill'); // a link can pick the drill: /vision?drill=safe
 let drill = Object.hasOwn(DRILLS, wanted) ? wanted : 'hanging', R = null; // round: { pos, me, answer:Set, picked:Set, ask, done }
 let run = null; // { score, ends, timer, streak }
-let loggedIn = false;
+let loggedIn = false, unsure = false; // unsure: the server gave no answer, so this may be a player all the same
 const ROLE = { pawn: 'pawn', knight: 'knight', bishop: 'bishop', rook: 'rook', queen: 'queen', king: 'king' };
 
 // ---------------------------------------------------------------- positions
@@ -172,7 +172,7 @@ function finish() {
   const score = run.score; run = null; R = null;
   const prev = best[drill] || 0;
   if (score > prev) { best[drill] = score; try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch (e) {} }
-  if (loggedIn || !navigator.onLine) saveOrWait('/api/vision/best', { drill, score });
+  if (loggedIn || unsure || !navigator.onLine) saveOrWait('/api/vision/best', { drill, score });
   $('end').hidden = false; $('e-score').textContent = score;
   setTimeout(() => $('end').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50); // on a phone it is below the board
   $('e-note').textContent = score > prev ? (prev ? `New best! (was ${prev})` : 'Your first score!') : `Your best: ${prev}`;
@@ -212,7 +212,7 @@ function boot() {
     const el = e.target.closest('.sq'); if (el) choose(+el.dataset.sq);
   });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && run && R && !R.done && drill !== 'safe') submit(); });
-  Promise.resolve(sendWaitingHere()).catch(() => {}).then(() => fetch('/api/vision/best', { credentials: 'same-origin' })).then(r => r.ok ? r.json() : null).then(j => {
+  Promise.resolve(sendWaitingHere()).catch(() => {}).then(() => fetch('/api/vision/best', { credentials: 'same-origin' })).then(r => { unsure = !r.ok && r.status !== 401; return r.ok ? r.json() : null; }, e => { unsure = true; throw e; }).then(j => {
     if (!j) return; loggedIn = true;
     for (const [k, v] of Object.entries(j.best || {})) best[k] = Math.max(best[k] || 0, v);
     renderDrills();

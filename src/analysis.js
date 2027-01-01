@@ -19,7 +19,9 @@ const stored = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'nul
 A = Object.assign(A, stored());
 // Each tab keeps its own moves (also in sessionStorage, so loading it again finds them). Notes and drawings belong to positions and are
 // shared: only what was changed here (the position `k`) is changed in the shared copy, so two tabs don't wipe each other's.
-try { A = Object.assign(A, JSON.parse(sessionStorage.getItem(KEY) || 'null') || {}); } catch (e) {}
+// On a shared computer the next player must not find them, so they say whose they are (cb-owner, src/pwa-head.html).
+const owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
+try { const { who, ...mine } = JSON.parse(sessionStorage.getItem(KEY) || 'null') || {}; if (who === owner()) A = Object.assign(A, mine); } catch (e) {}
 function save(k) {
   const there = stored();
   for (const kind of ['notes', 'marks']) {
@@ -29,7 +31,7 @@ function save(k) {
   }
   const { start, moves, idx, flipped } = A;
   try { localStorage.setItem(KEY, JSON.stringify(A)); } catch (e) {}
-  try { sessionStorage.setItem(KEY, JSON.stringify({ start, moves, idx, flipped })); } catch (e) {}
+  try { sessionStorage.setItem(KEY, JSON.stringify({ who: owner(), start, moves, idx, flipped })); } catch (e) {}
 }
 let positions = [], sans = [], mvs = [];
 let selected = null, targets = new Map(), drawMode = false, color = 'green', drawStart = null;

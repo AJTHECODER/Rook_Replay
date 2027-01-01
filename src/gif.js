@@ -25,15 +25,14 @@ function readGame(text) {
   const start = startingPosition(h);
   if (start.isErr) return { error: 'This game starts from a position I can’t read.' };
   const pos = start.value, frames = [{ pos: pos.clone(), last: null, label: '' }];
-  let ply = 0, bad = null;
+  let bad = null;
   for (const node of g.moves.mainline()) {
     const m = parseSan(pos, node.san);
     if (!m) { bad = node.san; break; }
     const san = makeSan(pos, m), num = Math.floor(pos.fullmoves);
     const label = pos.turn === 'white' ? `${num}. ${san}` : `${num}… ${san}`;
-    pos.play(m); ply++;
+    pos.play(m);
     frames.push({ pos: pos.clone(), last: m, label });
-    if (ply >= 400) break;
   }
   if (frames.length < 2) return { error: bad ? `I couldn’t read the move “${bad}”.` : 'That game has no moves.' };
   const name = k => { const v = (h.get(k) || '').trim(); return v && v !== '?' ? v : ''; };
@@ -58,7 +57,7 @@ function readReviewed() {
 // One of your saved games without a review: just the moves, ready straight away (no daily review used).
 async function loadPlain(id) {
   const r = await fetch('/api/games/' + encodeURIComponent(id), { credentials: 'same-origin' });
-  if (!r.ok) throw new Error('Could not open that game.');
+  if (!r.ok) throw Object.assign(new Error('Could not open that game.'), { out: r.status === 401 });
   const g = (await r.json()).game;
   const kind = g.variant.replace(/960$/, '').replace('threecheck', '3check'); // the others, such as "No castling", are normal chess from another start
   const rules = ['crazyhouse', 'kingofthehill', '3check', 'atomic', 'antichess', 'horde', 'racingkings'].includes(kind) ? kind : 'chess';
@@ -237,6 +236,12 @@ function describe() {
   $('info').textContent = !$('pgn').value.trim() ? '' : G.error ? G.error : `${G.white} vs ${G.black}${G.year ? ' (' + G.year + ')' : ''} · ${moveCount(G.frames.length - 1)}${G.bad ? ` · stops at “${G.bad}”, which I couldn’t read` : ''}${G.of > 1 ? ` · the first of ${G.of} games in this text` : ''}`;
 }
 // Your own saved games: picking one reviews it, then comes back here with labels and the evaluation bar.
+// The move numbers were meant for the game before this one.
+const allMoves = () => { $('from').value = $('to').value = ''; };
+// A pasted game is still there after making an account on the way, or when the page is opened again in this tab.
+const PASTED = 'cb-gif-pasted', owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } }; // whose browser this is (src/pwa-head.html)
+function keepPasted() { try { const pgn = $('pgn').value; if (pgn.trim()) sessionStorage.setItem(PASTED, JSON.stringify({ who: owner(), pgn })); else sessionStorage.removeItem(PASTED); } catch (e) {} }
+function takePasted() { try { const d = JSON.parse(sessionStorage.getItem(PASTED) || 'null'); if (d && (!d.who || d.who === owner())) $('pgn').value = d.pgn; } catch (e) {} }
 async function loadMyGames() {
   const box = $('my-games');
   let r;
@@ -254,11 +259,14 @@ async function loadMyGames() {
     b.disabled = true; b.textContent = 'Loading…';
     try {
       reviewed = await loadPlain(b.dataset.plain);
-      $('use-pgn').checked = false; $('flip').checked = reviewed.flip;
+      $('use-pgn').checked = false; $('flip').checked = reviewed.flip; allMoves();
       $('rv-title').textContent = `${about(reviewed)} · ${reviewed.result} · ${moveCount(reviewed.frames.length - 1)}`;
       $('rv-sub').textContent = 'Without review: no move labels or evaluation bar';
       await refresh(); $('film-card').scrollIntoView({ behavior: 'smooth' });
-    } catch (e) { $('msg').className = 'msg bad'; $('msg').textContent = e.message || 'Could not open that game.'; }
+    } catch (e) {
+      $('msg').className = 'msg bad';
+      if (e.out) $('msg').innerHTML = 'You are logged out. <a href="/login?login=1&next=/gif">Log in again</a> to use your games.'; else $('msg').textContent = e.message || 'Could not open that game.';
+    }
     b.disabled = false; b.textContent = 'Without review';
   };
 }
@@ -273,6 +281,8 @@ async function boot() {
   $('again').onclick = backToPreview;
   $('play').onclick = stage.onclick = () => play(!show.playing);
   $('seek').oninput = () => { if (!show.film) return; play(false); show.at = Math.min(show.film.duration - 1, show.film.duration * $('seek').value / 1000); drawStage(); };
+  takePasted(); addEventListener('pagehide', keepPasted);
+  $('pgn').onpaste = allMoves;
   let typing; $('pgn').oninput = () => { clearTimeout(typing); typing = setTimeout(refresh, 250); };
   $('choices').onchange = refresh; $('use-pgn').onchange = refresh; // the size changes only the file
   addEventListener('resize', () => { sizeStage(); drawStage(); });

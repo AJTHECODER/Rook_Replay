@@ -10,7 +10,7 @@ const OURS = /\b(pro|account|password|username|website|site|app|training|rating|
 
 // Never a joke here.
 const DANGER = /\b(kill(ing)? my ?self|suicid\w*|(want|wanna|going) to die|wish i (was|were) dead|end(ing)? my life|hurt(ing)? my ?self|harm(ing)? my ?self|self harm|cut(ting)? my ?self|dont want to (live|be alive))\b/;
-const HARD = /\b(im|i am|i feel|feeling|i feel so|i am so|im so|so|very|really) (sad|depressed|lonely|alone|scared|afraid|hopeless|worthless)\b|\bmy (?:\w+ ){1,2}(died|passed away|is dying|is very sick)\b|\b(bully\w*|bullied|hits me|hitting me|nobody likes me|everyone hates me)\b/;
+const HARD = /\b(im|i am|i feel|feeling|i feel so|i am so|im so|so|very|really) (sad|depressed|lonely|alone|scared|afraid|hopeless|worthless)\b|\bmy (?!(?:\w+ )?(?:king|queen|rook|bishop|knight|pawn|piece)s?\b)(?:\w+ ){1,2}(died|passed away|is dying|is very sick)\b|\b(bully\w*|bullied|hits me|hitting me|nobody likes me|everyone hates me)\b/;
 
 // [words, answers]. The narrow ones first: pani puri before puri.
 const TOPICS = [

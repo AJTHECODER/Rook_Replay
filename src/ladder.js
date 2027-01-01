@@ -26,13 +26,17 @@ function render(beaten, guest) {
 }
 async function boot() {
   $('ladder').addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b) location.href = '/board?ladder=' + b.dataset.play; });
-  render(localLadder(), true);
+  // A player's place comes from the server. Until it says so, this must not look like a ladder that starts again.
+  let player = ''; try { player = localStorage.getItem('cb-owner') || ''; } catch (e) {}
+  const lost = () => { window.__ladder = localLadder(); if (!player) return; $('prog-t').textContent = 'Your place on the ladder is not loading'; $('prog-d').textContent = 'Nothing is lost. Please open the page again in a few minutes.'; };
+  if (player) $('prog-t').textContent = 'Loading…'; else render(localLadder(), true);
   try {
     await sendUnsaved(); // a win that could not be saved at the time
     let r = await fetch('/api/ladder', { credentials: 'same-origin' });
     if (r.ok && await carryOver()) r = await fetch('/api/ladder', { credentials: 'same-origin' });
     if (r.ok) { const j = await r.json(); render(j.beaten, false); window.__ladder = j.beaten; }
-    else window.__ladder = localLadder();
-  } catch (e) { window.__ladder = localLadder(); }
+    else if (r.status === 401) { window.__ladder = localLadder(); render(localLadder(), true); }
+    else lost();
+  } catch (e) { lost(); }
 }
 document.addEventListener('DOMContentLoaded', boot);

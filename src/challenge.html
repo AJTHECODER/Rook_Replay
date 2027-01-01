@@ -102,7 +102,7 @@ function left(ms) { const d = Math.floor(ms / 86400000), h = Math.floor(ms / 360
   } else {
     $('board').innerHTML = `<div class="lock"><b>⭐ The full leaderboard is part of Pro.</b><br>${c.guest ? 'New accounts start with Pro for free, so you can see it as soon as you have one.<br>' : ''}${c.mine ? `You’re <b>#${c.mine.rank}</b> of ${c.players} this week.` : `${c.players} player${c.players === 1 ? ' has' : 's have'} a score this week.`}<br><a class="go gold" style="margin-top:10px" href="/pro">See what Pro gives</a></div>`;
   }
-})().catch(() => { $('ends').textContent = 'This week’s bot is not loading. Check your internet connection and open the page again.'; });
+})().catch(e => { $('ends').textContent = 'This week’s bot is not loading. ' + (e instanceof TypeError ? 'Check your internet connection and open the page again.' : 'Please try again in a few minutes.'); });
 </script>
 </body>
 </html>

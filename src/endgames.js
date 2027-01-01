@@ -128,6 +128,17 @@ async function sendStars() {
     } catch (e) { return; }
   }
 }
+// Stars won on another device of this player. The ones of this browser stay, if they are better.
+async function otherStars() {
+  try {
+    if (!localStorage.getItem('cb-owner')) return; // nobody is logged in (src/pwa-head.html)
+    const r = await fetch('/api/endgames/stars', { credentials: 'same-origin' }); if (!r.ok) return;
+    let more = false;
+    for (const [id, n] of Object.entries((await r.json()).stars || {})) if (n > (stars[id] || 0)) { stars[id] = n; more = true; }
+    if (!more) return;
+    localStorage.setItem(STARS_KEY, JSON.stringify(stars)); render();
+  } catch (e) {}
+}
 function finish(success, text) {
   G.done = true; G.result = success ? 'won' : 'lost'; busy = false;
   if (success && L.stars) {
@@ -457,7 +468,7 @@ async function boot() {
   startLesson(first);
   // Before 26 Dec 2026 a star that couldn't be sent stayed here: the first time, all of them go.
   try { if (localStorage.getItem(UNSENT) === null) localStorage.setItem(UNSENT, JSON.stringify(stars)); } catch (e) {}
-  sendStars();
+  sendStars().then(otherStars);
   busy = true; render();
   try { await engine.start(); } catch (e) { setStatus('bad', 'Could not start Stockfish. Please refresh the page.'); return; }
   busy = false;

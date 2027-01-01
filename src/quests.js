@@ -28,7 +28,7 @@ async function load() {
   if (!r.ok) throw new Error('quests');
   D = await r.json(); error = '';
 }
-const failed = () => { error = 'That didn’t work. Check your internet connection.'; render(); };
+const failed = e => { error = /^(quests|open)$/.test(e.message) ? 'That didn’t work. Nothing is lost. Please try again in a few minutes.' : 'That didn’t work. Check your internet connection.'; render(); };
 async function openNext() {
   const day = D.chests[0], still = matchMedia('(prefers-reduced-motion:reduce)').matches;
   $('open').disabled = true; $('chest').classList.add('shake');
@@ -39,10 +39,10 @@ async function openNext() {
     await load();
     got = r.ok ? j : null;
     render();
-  } catch (e) { failed(); }
+  } catch (e) { failed(e); }
   $('chest').classList.remove('shake');
 }
-const refresh = () => load().then(render, () => { if (!D) failed(); });
+const refresh = () => load().then(render, e => { if (!D) failed(e); });
 render();
 refresh();
 // Back from a game: it may have done a quest.

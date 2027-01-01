@@ -28,6 +28,10 @@ let spot = null;
 export const lastSpot = () => spot, setSpot = s => { spot = s; };
 const curl = s => esc(String(s).replace(/(\w)'(\w)/g, '$1’$2'));
 const say = html => { $('l-answer').hidden = !html; $('l-answer').innerHTML = html; };
+let gameTurn = -1; // when it was shown
+export const gameUp = () => !!lastGame && gameTurn === turn;
+// "Who won?" right after a game.
+export const whoWon = () => show(async () => { gameTurn = turn; const g = lastGame; return `<h2>${g.result === '1-0' ? esc(g.white) + ' won' : g.result === '0-1' ? esc(g.black) + ' won' : g.result === '1/2-1/2' ? 'It was a draw' : 'The result isn’t known'}</h2><p>${title(g)}${g.year ? `, ${g.year}` : ''}.</p>`; }, true);
 let lastGame = null; // the game that was shown last: "When was this game played?" 
 // Shows what work() gives, unless something else was asked meanwhile.
 export async function show(work, always, wait = 'Looking it up…') { // always: also during a game, because it is no help in one
@@ -189,6 +193,7 @@ export function champion(q) {
     const past = `<details><summary>All winners Blitz Echo knows</summary><ul class="wins">${s.wins.map(x => `<li><b>${x.year}</b> ${esc(x.who)}${x.note ? ` <span class="muted">(${esc(x.note)})</span>` : ''}</li>`).join('')}</ul>${s.note ? `<p class="muted small">${esc(s.note)}</p>` : ''}</details>`;
     // A world champion keeps the title until the next match. Nobody had it in 1946 and 1947, after Alekhine died, and from 1993 to 2006 there were two titles.
     const holder = !w && s.id === 'world' && q.year !== 1946 && q.year !== 1947 && !(q.year >= 1993 && q.year <= 2006) && q.year <= new Date().getFullYear() && s.wins.find(x => x.year < q.year);
+    if (holder && q.year === new Date().getFullYear()) return `<h2>${esc(holder.who)}</h2><p>Blitz Echo knows of no match for the title in ${q.year} so far. ${esc(holder.who)} has been the champion since the one in ${holder.year}.</p>${past}`;
     if (holder) return `<h2>${esc(holder.who)}</h2><p>There was no match for the title in ${q.year}. ${esc(holder.who)} was the champion since the one in ${holder.year}.</p>${past}`;
     if (!w) return `<h2>Blitz Echo doesn’t know</h2><p>There is no winner of the ${esc(s.name)} for ${q.year} in its list.</p>${past}`;
     return `<h2>${esc(w.who)}</h2><p>${w.note ? `${esc(w.who)} ${esc(w.note)}` : `Won the ${esc(s.name)}`}${w.note ? ` (${esc(s.name)} ${w.year})` : ` ${w.year}`}.</p>${w.event ? `<p>${told(w.event)}</p>${from(w.event)}` : `<p class="muted small">From <a href="${s.source}" target="_blank" rel="noopener">Wikipedia and chess news</a>, checked on ${day(checked + 'T12:00')}.</p>`}${q.year ? '' : '<p class="muted small">This is the latest one Blitz Echo knows.</p>'}${past}`;
@@ -198,7 +203,7 @@ export function champion(q) {
 // ------------------------------------------------------------ when a game was played, and its moves
 const title = g => `${esc(g.white)} against ${esc(g.black)}`;
 const where = g => [String(g.event || '').split(' · ').pop().replace(/\s*\((.*)\)$/, ''), String(g.site || '').replace(/ [A-Z]{3}$/, '')].filter((x, i, a) => x && !a[0].includes(x) || (x && !i)).map(esc).join(', ');
-const one = (g, pgn) => { lastGame = g; const day = sayDay(dayOf(g)), n = Math.ceil(g.moves.split(' ').length / 2); return [`<h2>${day || 'Nobody wrote down when'}</h2><p><b>${title(g)}</b>${where(g) ? `, ${where(g)}` : ''}.</p><p>${RESULT[g.result] || 'The result isn’t known'}${n ? `, after ${count(n, 'move')}` : ''}.${day && /^\d{4}$/.test(day) ? ' The database has only the year of this game.' : ''}</p>
+const one = (g, pgn) => { lastGame = g; gameTurn = turn; const day = sayDay(dayOf(g)), n = Math.ceil(g.moves.split(' ').length / 2); return [`<h2>${day || 'Nobody wrote down when'}</h2><p><b>${title(g)}</b>${where(g) ? `, ${where(g)}` : ''}.</p><p>${RESULT[g.result] || 'The result isn’t known'}${n ? `, after ${count(n, 'move')}` : ''}.${day && /^\d{4}$/.test(day) ? ' The database has only the year of this game.' : ''}</p>
   <div class="do"><a class="go" href="/board?dbgame=${g.id}">Watch the game</a><button type="button" id="l-copy">Copy the PGN</button></div><details ${pgn ? 'open' : ''}><summary>All the moves (PGN)</summary><pre id="l-pgn">${esc(pgnOf(g))}</pre></details>`, () => {
     $('l-copy').onclick = async () => { const b = $('l-copy'); try { await navigator.clipboard.writeText(pgnOf(g)); b.textContent = 'Copied'; } catch (e) { $('l-pgn').parentNode.open = true; getSelection().selectAllChildren($('l-pgn')); b.textContent = 'Press copy now'; } };
   }]; };

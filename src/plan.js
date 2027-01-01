@@ -100,17 +100,19 @@ function limitWords(kind, q) {
 
 const BOX = 'background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:14px 16px;margin:10px 0;color:var(--text);line-height:1.45;text-align:left';
 const BTN = 'display:inline-block;margin-top:10px;font-weight:800;text-decoration:none;padding:8px 14px;border-radius:9px;';
-const signUp = `<a href="/login?signup=1" style="${BTN}background:var(--go);color:var(--on-go)">Sign up free</a>`, seePro = `<a href="/pro" style="${BTN}background:var(--sun);color:var(--on-sun)">See what Pro gives</a>`;
+// Back here afterwards.
+const signUpLink = () => '/login?signup=1&next=' + encodeURIComponent(location.pathname + location.search);
+const signUp = () => `<a href="${signUpLink()}" style="${BTN}background:var(--go);color:var(--on-go)">Sign up free</a>`, seePro = `<a href="/pro" style="${BTN}background:var(--sun);color:var(--on-sun)">See what Pro gives</a>`;
 // A message in the page. cb-limit, here and on the pop-up: other messages about Pro (src/nav.html) stay away while one of these is there.
 const note = (lead, more, button) => `<div class="cb-limit" style="${BOX}">${lead}${more ? '<br>' + more : ''}${button ? '<br>' + button : ''}</div>`;
 // For a page that opens with nothing left for today: only the fact. The pop-up comes when the player asks for more.
 export function limitHtml(kind, q = {}) {
   const [lead, back] = limitWords(kind, q);
-  return note(`<b>${lead}</b> ${back}`, '', q.guest ? signUp : '');
+  return note(`<b>${lead}</b> ${back}`, '', q.guest ? signUp() : '');
 }
 // A feature that only Pro has. It stands where the feature would be.
 export function proLockHtml(name, why = '', guest = false) {
-  return note(`<b>⭐ ${name} is part of Pro.</b>`, why, guest ? signUp : seePro);
+  return note(`<b>⭐ ${name} is part of Pro.</b>`, why, guest ? signUp() : seePro);
 }
 
 // The pop-up when a player asks for more of something that is used up, or a guest for something that needs an account. Never by
@@ -120,5 +122,5 @@ export function limitPopup(kind, q = {}) {
   const guest = q.guest || q.signup, [lead, back] = limitWords(kind, q);
   const more = q.signup ? '' : guest ? GUEST_MORE[kind] || 'A free account gives you more every day.' : `<b>⭐ Do more with Pro</b><br>${WHAT[kind][1]}`;
   popup('limit-pop', `${limitArt()}<div class="in"><h2>${lead}</h2><div class="text">${back ? `<p>${back}</p>` : ''}${more ? `<p class="more">${more}</p>` : ''}</div>
-    <a class="go" href="${guest ? '/login?signup=1' : '/pro'}">${guest ? 'Sign up free' : 'See what Pro gives'}</a><button type="button" class="shut">Close</button></div>`, 'cb-limit');
+    <a class="go" href="${guest ? signUpLink() : '/pro'}">${guest ? 'Sign up free' : 'See what Pro gives'}</a><button type="button" class="shut">Close</button></div>`, 'cb-limit');
 }

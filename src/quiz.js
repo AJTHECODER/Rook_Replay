@@ -19,7 +19,7 @@ const FAMILIES = ['Sicilian Defense', 'French Defense', 'Caro-Kann Defense', 'It
 const LEVELS = { easy: { icon: '🌱', name: 'Families', desc: 'Sicilian, French, Ruy Lopez…', key: 'open-easy' }, hard: { icon: '🔥', name: 'Variations', desc: 'Najdorf, Winawer, Marshall Attack…', key: 'open-hard' } };
 const BEST_KEY = 'cb-quiz-best';
 let best = {}; try { best = JSON.parse(localStorage.getItem(BEST_KEY) || '{}') || {}; } catch (e) {}
-let level = 'easy', DATA = null, byFam = new Map(), byMoves = new Map(), Q = null, run = null, loggedIn = false;
+let level = 'easy', DATA = null, byFam = new Map(), byMoves = new Map(), Q = null, run = null, loggedIn = false, unsure = false; // unsure: the server gave no answer, so this may be a player all the same
 const fam = name => name.split(':')[0].trim();
 const rnd = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -124,7 +124,7 @@ function finish() {
   const score = run.score; run = null; Q = null;
   const key = LEVELS[level].key, prev = best[key] || 0;
   if (score > prev) { best[key] = score; try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch (e) {} }
-  if (loggedIn || !navigator.onLine) saveOrWait('/api/vision/best', { drill: key, score });
+  if (loggedIn || unsure || !navigator.onLine) saveOrWait('/api/vision/best', { drill: key, score });
   $('end').hidden = false; $('e-score').textContent = score;
   $('e-note').textContent = score > prev ? (prev ? `New best! (was ${prev})` : 'Your first score!') : `Your best: ${prev}`;
   $('hud').hidden = true; $('opts').hidden = true; $('b-start').disabled = false; $('b-start').textContent = '▶ Play again';
@@ -151,7 +151,7 @@ function boot() {
   $('b-start').onclick = start;
   $('show-moves').onchange = render;
   document.addEventListener('keydown', e => { if (run && Q && !Q.done && /^[1-4]$/.test(e.key)) answer(+e.key - 1); });
-  Promise.resolve(sendWaitingHere()).catch(() => {}).then(() => fetch('/api/vision/best', { credentials: 'same-origin' })).then(r => r.ok ? r.json() : null).then(j => {
+  Promise.resolve(sendWaitingHere()).catch(() => {}).then(() => fetch('/api/vision/best', { credentials: 'same-origin' })).then(r => { unsure = !r.ok && r.status !== 401; return r.ok ? r.json() : null; }, e => { unsure = true; throw e; }).then(j => {
     if (!j) return; loggedIn = true;
     for (const [k, v] of Object.entries(j.best || {})) best[k] = Math.max(best[k] || 0, v);
     renderLevels();

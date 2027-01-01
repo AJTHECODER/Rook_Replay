@@ -11,6 +11,7 @@ import { answersIn, replay, nextCardState } from './repertoire-core.js';
 import LESSONS from './lesson-data.json';
 import { stepWords } from './board-keys.js';
 import { cardQuestion, comesBack } from './mistake-cards.js';
+import { secondTap } from './second-tap.js';
 import { saveOrWait, sendWaitingHere, waitingHere } from './waiting.js';
 
 const $ = id => document.getElementById(id);
@@ -245,8 +246,8 @@ async function next() {
       $('b-next').hidden = false; $('b-next').textContent = left() < 0 ? 'Finish →' : 'Next →';
     },
   });
-  $('b-hint').onclick = () => { if (ctl.state.done || ctl.state.busy) return; ctl.hint(); count(false); };
-  $('b-answer').onclick = () => { if (ctl.state.done || ctl.state.busy) return; count(false); ctl.showAnswer(); };
+  $('b-hint').onclick = e => { if (secondTap(e)) return; if (ctl.state.done || ctl.state.busy) return; ctl.hint(); count(false); };
+  $('b-answer').onclick = e => { if (secondTap(e)) return; if (ctl.state.done || ctl.state.busy) return; count(false); ctl.showAnswer(); };
   window.__training = { i, step, plan, results, ctl, exercisePuzzle, exerciseAlts, LESSONS };
   if (window.innerWidth <= 760) $('board').scrollIntoView({ block: 'start' }); else window.scrollTo({ top: 0 });
 }
@@ -264,7 +265,7 @@ async function showUnsaved(r) {
   el.hidden = false;
 }
 addEventListener('cb-all-sent', () => showUnsaved(null));
-$('b-next').onclick = next;
+$('b-next').onclick = e => { if (!secondTap(e)) next(); };
 // Left open overnight: the new day has a new one. A session that is under way goes on.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && todayKey() !== today && $('session').hidden) location.reload(); });
 
