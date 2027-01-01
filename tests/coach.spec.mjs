@@ -65,9 +65,12 @@ test('when the coach starts, its first move is rated, and a take-back at once le
 test('no rating is lost when you answer straight away', async ({ page }) => {
   await coachGame(page, { warn: false });
   await page.evaluate(() => { window.__chessApp.state.think = 'instant'; });
-  for (const [i, [from, to]] of [['a2', 'a3'], ['h2', 'h3'], ['a3', 'a4'], ['h3', 'h4']].entries()) {
-    await tap(page, from, to);
-    await page.waitForFunction(n => window.__chessApp.state.moves.length === n, 2 * i + 2, { polling: 20, timeout: 30_000 });
+  const todo = [['a2', 'a3'], ['h2', 'h3'], ['a3', 'a4'], ['h3', 'h4'], ['c2', 'c3'], ['d2', 'd3'], ['f2', 'f3'], ['b2', 'b3']];
+  const count = (n, timeout) => page.waitForFunction(n => window.__chessApp.state.moves.length >= n, n, { polling: 20, timeout });
+  for (let i = 0; i < 4; i++) {
+    // The bot sometimes takes one of these pawns or stands in front of it: then the next one on the list moves.
+    for (let played = false; !played && todo.length;) { await tap(page, ...todo.shift()); played = await count(2 * i + 1, 1500).then(() => true, () => false); }
+    await count(2 * i + 2, 30_000);
   }
   await expect.poll(async () => Object.keys(await ratings(page)).length, { timeout: 30_000 }).toBe(8);
 });

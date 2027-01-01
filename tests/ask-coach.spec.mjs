@@ -426,6 +426,7 @@ test('the coach counts the player’s own moves and opens the games', async ({ p
   await type(page, 'how many blunders did I make in my last 2 games'); await expect(box.locator('h2')).toHaveText('0 blunders'); await expect(box).toContainText('Only your last 2 games.');
   await tapAsk(page, 'How good were my moves?'); await expect(box.locator('h2')).toHaveText('6 good moves, 1 bad'); await expect(box).not.toContainText('Only your');
   await box.getByRole('button', { name: /^Best/ }).click(); await expect(box.locator('h2')).toHaveText('6 best moves');
+  await page.waitForTimeout(450); // in Safari this button is then where the last one was, and a second tap within 0.4 seconds counts as a double tap (src/second-tap.js)
   await tapAsk(page, 'How often did I castle, capture or check?'); await expect(box).toContainText('You castled 1 time');
   await type(page, 'how many pieces did I capture'); await expect(box.locator('h2')).toHaveText('You made 0 captures');
   await tapAsk(page, 'What happened in my last games?'); await expect(box.locator('h2')).toHaveText('Won against Stockfish 800'); await expect(box.locator('.games li')).toHaveCount(2);
