@@ -37,13 +37,13 @@ let lastGame = null; // the game that was shown last: "When was this game played
 export async function show(work, always, wait = 'Looking it up…') { // always: also during a game, because it is no help in one
   const n = ++turn; say(`<p class="muted wait">${wait}</p>`);
   let html, after;
-  try { [html, after] = [].concat(!always && ratedGoing() ? going('/board') : await work()); } catch (e) { html = e.message === 'login' ? '<p>You are logged out.</p><div class="do"><a class="go" href="/login?login=1&next=/coach/ask">Log in again</a></div>' : '<p>That didn’t load. Check your internet connection and try again.</p>'; }
+  try { [html, after] = [].concat(!always && ratedGoing() ? going('/board') : await work()); } catch (e) { html = e.message === 'login' ? '<p>You are logged out.</p><div class="do"><a class="go" href="/login?login=1&next=/coach/ask">Log in again</a></div>' : e.message === 'rest' ? '<h2>That’s enough counting for today</h2><p>I’ve been through the whole games database so often that my rooks are dizzy. Ask me something else, and try this one again tomorrow.</p>' : '<p>That didn’t load. Check your internet connection and try again.</p>'; }
   if (n !== turn || html === null) return;
   say(html); if (after) after();
   if (html && $('l-answer').getBoundingClientRect().top > innerHeight * 0.6) $('l-answer').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 }
 export const going = href => `<h2>Finish your game first</h2><p>Blitz Echo doesn’t look anything up while you are in a game that counts.</p><div class="do"><a class="go" href="${href}">Go to your game</a></div>`;
-export const search = async q => { const r = await fetch('/api/ask-coach/search?' + new URLSearchParams(q), { credentials: 'same-origin' }); if (!r.ok) throw new Error(r.status === 401 ? 'login' : ''); return r.json(); };
+export const search = async q => { const r = await fetch('/api/ask-coach/search?' + new URLSearchParams(q), { credentials: 'same-origin' }); if (!r.ok) throw new Error(r.status === 401 ? 'login' : r.status === 429 ? 'rest' : ''); return r.json(); };
 const RESULT = { '1-0': 'White won', '0-1': 'Black won', '1/2-1/2': 'Draw' };
 export const gameList = list => `<ul class="games">${list.map(g => `<li><a href="/board?dbgame=${g.id}">${esc(g.white)} against ${esc(g.black)}${g.year ? `, ${g.year}` : ''} <span>${RESULT[g.result] || ''}</span></a></li>`).join('')}</ul>`;
 export const bar = (a, b, c) => `<div class="bar" aria-hidden="true">${[['w', a], ['d', b], ['l', c]].map(([k, n]) => `<i class="${k}" style="width:${100 * n / Math.max(1, a + b + c)}%"></i>`).join('')}</div>`;
@@ -267,7 +267,10 @@ const POPULAR = ['Why e4 is so popular', 'The fork', 'Why castle early', 'What E
 export function tell(e) {
   if (e.moves) spot = { line: e.moves.split(' ') };
   const pos = e.moves && Chess.default(); if (pos) for (const s of e.moves.split(' ')) pos.play(parseSan(pos, s));
-  show(async () => [`<h2>${curl(e.title)}</h2><p>${curl(e.text)}</p>${pos ? `<p class="muted">${esc(lineText(e.moves.split(' ')))}</p><div class="board" id="l-board"></div>` : ''}${e.go ? `<div class="do"><a class="go" href="${e.go[0]}">${esc(e.go[1])}</a></div>` : ''}`, () => { if (pos) { $('l-board').append(squares(pos.board)); boardImage($('l-board'), pos.board); } }], !e.opening);
+  show(async () => {
+    if (e.opening) { const d = await search({}); if (d.playing) return going(d.playing); } // no help with openings during a friend game either
+    return [`<h2>${curl(e.title)}</h2><p>${curl(e.text)}</p>${pos ? `<p class="muted">${esc(lineText(e.moves.split(' ')))}</p><div class="board" id="l-board"></div>` : ''}${e.go ? `<div class="do"><a class="go" href="${e.go[0]}">${esc(e.go[1])}</a></div>` : ''}`, () => { if (pos) { $('l-board').append(squares(pos.board)); boardImage($('l-board'), pos.board); } }];
+  }, !e.opening);
 }
 function learnForm() {
   $('l-form').innerHTML = `<p>Rules, ideas, openings, players and history: ${LIBRARY.length} answers, and more to come. Tap one, or type your question.</p><div class="picks" id="l-picks">${POPULAR.map(t => `<button type="button" data-id="${byTitle(t).id}">${curl(t)}</button>`).join('')}<button type="button" data-id="any">🎲 Surprise me</button></div>`;

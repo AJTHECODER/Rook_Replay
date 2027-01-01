@@ -74,7 +74,7 @@ export async function saveCheck(env, user, b) {
 export async function famousLike(env, line) {
   if (!/^[a-hKQRBNOx1-8=+#-]+( [a-hKQRBNOx1-8=+#-]+){3,29}$/.test(line)) return null;
   const want = line.split(' '), begin = want.slice(0, 4).join(' ');
-  const { results } = await env.DB.prepare("SELECT id, white, black, year, result, moves FROM db_games WHERE source = 'famous' AND white NOT IN ('', '?') AND black NOT IN ('', '?') AND substr(moves, 1, ?1) = ?2").bind(begin.length + 1, begin + ' ').all();
+  const { results } = await env.DB.prepare("SELECT id, white, black, year, result, moves FROM db_games WHERE source = 'famous' AND white NOT IN ('', '?') AND black NOT IN ('', '?') AND moves >= ?1 AND moves < ?2").bind(begin + ' ', begin + '!').all(); // by the index, like openingGames
   let best = null, most = 0;
   for (const g of results) { const m = g.moves.split(' '); let n = 0; while (n < want.length && m[n] === want[n]) n++; if (n > most) { most = n; best = g; } }
   return best && { id: best.id, white: best.white, black: best.black, year: best.year, plies: most };
@@ -98,10 +98,11 @@ export async function openingGames(env, line) {
   return { n: results.length, white: n('1-0'), draw: n('1/2-1/2'), black: n('0-1'), games: best(results) };
 }
 // One player's games, or the names to choose from: { names: [{ name, n }] } or { name, n, win, draw, loss, games }.
-export async function playerGames(env, asked) {
+// list: every public game, which is kept in the cache (publicGameList in src/worker.js): nothing is read from the database for this.
+export function playerGames(list, asked) {
   const words = plain(asked).split(' ').filter(Boolean).slice(0, 5);
   if (!words.length || words.join('').length < 2) return null;
-  const { results } = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, year, result FROM db_games WHERE ${SOURCES}`).all();
+  const named = n => n && n !== '?', results = list.filter(g => named(g.white) && named(g.black));
   // Everybody by last name and first letter. Many famous games have only the last name: they go to the one player of that name there.
   const players = new Map(), alone = [], full = new Map();
   const add = (k, g, side) => { const p = players.get(k) || { names: new Map(), list: [] }, name = said(g[side]); p.names.set(name, (p.names.get(name) || 0) + 1); p.list.push({ ...g, side }); players.set(k, p); };
@@ -155,7 +156,8 @@ export const isPlayer = (list, name) => { const w = words(name); return !!w.leng
 // The games that go exactly like these moves: a whole game that was pasted in, or its beginning.
 export async function gamesWith(env, line) {
   if (!/^[a-hKQRBNOx1-8=+#-]+( [a-hKQRBNOx1-8=+#-]+){5,399}$/.test(line)) return null;
-  const { results } = await env.DB.prepare(`SELECT id, source, white, black, year, result, date, event, site, moves FROM db_games WHERE ${SOURCES} AND substr(replace(replace(moves, '+', ''), '#', '') || ' ', 1, ?1) = ?2 ORDER BY year, id LIMIT 200`).bind(line.replace(/[+#]/g, '').length + 1, line.replace(/[+#]/g, '') + ' ').all();
+  const first = line.split(' ', 2).join(' '); // nobody can be in check after these, so they are written alike everywhere: the index finds them
+  const { results } = await env.DB.prepare(`SELECT id, source, white, black, year, result, date, event, site, moves FROM db_games WHERE moves >= ?3 AND moves < ?4 AND ${SOURCES} AND substr(replace(replace(moves, '+', ''), '#', '') || ' ', 1, ?1) = ?2 ORDER BY year, id LIMIT 200`).bind(line.replace(/[+#]/g, '').length + 1, line.replace(/[+#]/g, '') + ' ', first + ' ', first + '!').all();
   return { n: results.length, games: results.slice(0, SHOWN).map(told) };
 }
 // In how many games of the database a move was played at any time, by either side: { all, n }.

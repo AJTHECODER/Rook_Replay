@@ -1410,9 +1410,9 @@ const LIST_HOURS = 6;
 let publicGames = null;
 async function publicGameList(env) {
   if (publicGames && now() - publicGames.t < LIST_HOURS * 3600000) return publicGames.list;
-  const key = new Request('https://games.cache/public-list-1'), kept = await caches.default.match(key).catch(() => null);
+  const key = new Request('https://games.cache/public-list-2'), kept = await caches.default.match(key).catch(() => null);
   if (kept) { publicGames = await kept.json(); return publicGames.list; }
-  const { results } = await env.DB.prepare(`SELECT id, source, white, black, year, result, event FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY id`).all();
+  const { results } = await env.DB.prepare(`SELECT id, source, white, black, white_elo, black_elo, year, result, event FROM db_games WHERE source IN ${PUBLIC_SOURCES} ORDER BY id`).all();
   publicGames = { t: now(), list: results };
   await caches.default.put(key, new Response(JSON.stringify(publicGames), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${LIST_HOURS * 3600}` } })).catch(() => {});
   return results;
@@ -5021,19 +5021,26 @@ async function handleApi(request, env, path, ctx) {
   if (path === '/api/ask-coach' && method === 'GET') { await ensureReviewed(env); return json(await coachGames(env, user, (await planOf(env, user)).pro)); }
   if (path === '/api/ask-coach/moves' && method === 'GET') return json({ games: await coachMoves(env, user) });
   if (path === '/api/ask-coach/check' && method === 'POST') { const wrong = await saveCheck(env, user, await readJson(request)); return wrong ? err(wrong) : json({ ok: true }); }
-  if (path === '/api/ask-coach/events' && method === 'GET') return json({ events: await newsList(env) });
+  if (path === '/api/ask-coach/events' && method === 'GET') {
+    const key = new Request('https://games.cache/coach-events-1'), kept = await caches.default.match(key).catch(() => null); if (kept) return json(await kept.json()); // the same for everybody
+    const events = { events: await newsList(env) };
+    if (events.events.length) await caches.default.put(key, new Response(JSON.stringify(events), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' } })).catch(() => {});
+    return json(events);
+  }
   if (path === '/api/ask-coach/search' && method === 'GET') { // ?line=e4 e5, ?player=Tal, or neither: may this player look something up now?
     await ensureExtraTables(env);
     const q = new URL(request.url).searchParams, game = await gameGoing(env, user);
     if (game) return json({ playing: game });
     const year = /^\d{4}$/.test(q.get('year') || '') ? +q.get('year') : null; // ?a=Fischer&b=Spassky&year=1972, ?whole=the moves of a game, ?move=Nf3
-    const find = async () => q.has('line') ? openingGames(env, q.get('line')) : q.has('player') ? playerGames(env, q.get('player').slice(0, 60)) : q.has('a') ? pairGames(env, await publicGameList(env), q.get('a').slice(0, 60), (q.get('b') || '').slice(0, 60), year)
+    const find = async () => q.has('line') ? openingGames(env, q.get('line')) : q.has('player') ? playerGames(await publicGameList(env), q.get('player').slice(0, 60)) : q.has('a') ? pairGames(env, await publicGameList(env), q.get('a').slice(0, 60), (q.get('b') || '').slice(0, 60), year)
       : q.has('whole') ? gamesWith(env, q.get('whole').slice(0, 3000)) : moveCount(env, q.get('move'));
     if (q.has('who')) return json({ yes: isPlayer(await publicGameList(env), q.get('who').slice(0, 60)) });
     if (!['line', 'player', 'a', 'whole', 'move'].some(k => q.has(k))) return json({ ok: true });
-    // Most of these read the whole games table, and the database allows only so many rows a day: an answer is the same for everybody and kept for six hours.
+    // The database allows only so many rows a day: an answer is the same for everybody and kept for six hours.
     const key = new Request('https://games.cache/coach-2?' + new URLSearchParams(['line', 'player', 'a', 'b', 'whole', 'move', 'year'].filter(k => q.has(k)).map(k => [k, k === 'line' || k === 'whole' || k === 'move' ? q.get(k) : q.get(k).toLowerCase()])));
     const kept = await caches.default.match(key).catch(() => null); if (kept) return json(await kept.json());
+    // Counting a move reads every game, and "the whole game" can read many: a few a day for each player, and a limit for all together.
+    if (q.has('whole') || q.has('move')) { const n = async k => (await countTry(env, [k], now(), 86400000))[0]; if (await n('coachscan:' + user.id) > 40 || await n('coachscan') > 300) return err('Enough for today.', 429); }
     const found = await find();
     if (found) await caches.default.put(key, new Response(JSON.stringify(found), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${LIST_HOURS * 3600}` } })).catch(() => {});
     return found ? json(found) : err('Bad question.');
@@ -5042,7 +5049,7 @@ async function handleApi(request, env, path, ctx) {
     const [asked] = await countTry(env, ['coachq:' + user.id], now(), 86400000); if (asked > 40) return json({ ok: true }); // a day
     await keepQuestion(env, (await readJson(request)).q); return json({ ok: true });
   }
-  if (path === '/api/ask-coach/famous' && method === 'GET') return json({ game: await famousLike(env, new URL(request.url).searchParams.get('line') || '') });
+  if (path === '/api/ask-coach/famous' && method === 'GET') return await ensureExtraTables(env), json({ game: await famousLike(env, new URL(request.url).searchParams.get('line') || '') });
   if (path === '/api/ladder' && method === 'GET') return json({ beaten: await ladderBeaten(env, user.id) });
   if (path === '/api/ladder/win' && method === 'POST') return ladderWin(request, env, user);
   if (path === '/api/visitor' && method === 'POST') return visitorAdopt(request, env, user);

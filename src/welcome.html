@@ -29,6 +29,7 @@ a { color:var(--accent); }
 .out { margin:0; padding:0 0 8px; text-align:center; font-size:15px; } .out a { font-weight:700; }
 header.top { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:52px; padding:4px 0; } .brand svg { width:34px; height:34px; }
 .brand { font-size:25px; font-weight:800; display:flex; align-items:center; gap:9px; text-decoration:none; color:var(--text); }
+.echo { display:flex; align-items:center; justify-content:center; gap:7px; min-width:44px; min-height:44px; margin-right:auto; color:var(--text); font-weight:600; text-decoration:none; white-space:nowrap; } .echo svg { width:32px; height:32px; flex:none; } @media (max-width:600px) { .echo span { display:none; } }
 .brand small { font-size:13px; font-weight:500; color:var(--muted); margin-left:6px; }
 .btn { display:inline-block; text-decoration:none; font-weight:700; border-radius:6px; padding:12px 22px; border:1px solid var(--line); color:var(--text); background:var(--panel); white-space:nowrap; }
 .btn.primary { background:var(--go); border-color:var(--go); color:var(--on-go); }
@@ -94,6 +95,7 @@ footer a { color:var(--muted); }
 <div class="wrap">
 <header class="top">
   <a class="brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="7" fill="#dba85a"/><path d="M11 32v-3l3-3 .8-9L11 14V8h4.500v3h2.300V8h4.400v3h2.300V8H29v6l-3.800 3 .8 9 3 3v3z" fill="#24121a"/></svg>CheckBlitz</a>
+  <a class="echo" href="/coach/ask" aria-label="Blitz Echo" title="Blitz Echo"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3a17 17 0 1 1-8.400 31.800L4.500 37l2.200-7A17 17 0 0 1 20 3z" fill="#54182f" stroke="#ff8a5c" stroke-width="2" stroke-linejoin="round"/><path d="M10 15.500c3.300-5 6.700-5 10 0s6.700 5 10 0" fill="none" stroke="#ff8a5c" stroke-width="3.600" stroke-linecap="round"/><path d="M10 24.500c3.300-5 6.700-5 10 0s6.700 5 10 0" fill="none" stroke="#ffd9c4" stroke-opacity=".6" stroke-width="2.800" stroke-linecap="round"/></svg><span>Blitz Echo</span></a>
   <nav style="display:flex;gap:10px">
     <!--MUSIC-->
     <a class="btn" href="/login">Log in</a>

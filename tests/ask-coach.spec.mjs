@@ -178,7 +178,7 @@ test('a player’s games are found under every way their name is written', async
   const { playerGames } = await loadSrc('ask-coach-server.js'), g = (id, white, black, result, source = 'famous') => ({ id, source, white, black, result, year: 1990 });
   const rows = [g(1, 'Kasparov', 'Karpov', '1-0'), g(2, 'Garry Kasparov', 'Anand', '1/2-1/2'), g(3, 'Short', 'Kasparov, Garry', '1-0'), g(4, 'Viswanathan Anand', 'Topalov', '1-0'), g(5, 'Pranav Anand', 'Navara, David', '0-1', 'broadcast'),
     g(6, 'Bobby Fischer', 'Tal', '1-0'), g(7, 'Robert James Fischer', 'Byrne', '1-0')];
-  const env = { DB: { prepare: () => ({ all: async () => ({ results: rows }) }) } }, ask = name => playerGames(env, name);
+  const ask = name => playerGames(rows, name);
   expect(await ask('kasparov')).toMatchObject({ name: 'Garry Kasparov', n: 3, win: 1, draw: 1, loss: 1 });
   expect(await ask('Garry Kasparov')).toMatchObject({ n: 3 });
   expect((await ask('anand')).names, 'two players: choose').toEqual([{ name: 'Viswanathan Anand', n: 2 }, { name: 'Pranav Anand', n: 1 }]);
@@ -237,6 +237,13 @@ test('nothing is looked up during a game that counts', async ({ page, friend }) 
     await expect(page.locator('#l-answer').getByRole('link')).toHaveAttribute('href', '/play/' + id);
   }
   expect(await (await page.request.get('/api/ask-coach/search?line=e4')).json()).toEqual({ playing: '/play/' + id });
+  // What the library says about an opening is help too; what a fork is stays.
+  for (const [q, help] of [['What is the plan in the London System?', true], ['What is a fork?', false]]) {
+    await page.fill('#q', q); await page.locator('#q-form .send').click();
+    await expect(page.locator('#l-answer h2')).toHaveText(help ? 'Finish your game first' : 'The fork');
+  }
+  await page.locator('#views [data-view=learn]').click(); await page.locator('#l-picks button', { hasText: 'London System' }).click();
+  await expect(page.locator('#l-answer')).toContainText('Finish your game first');
   await post(friend, `/api/online/${id}/resign`);
   await tab(page, 'Openings'); await tapAsk(page, 'French Defense'); await expect(page.locator('#l-answer h2')).toHaveText('French Defense');
   // A rated game against a bot in this browser.
