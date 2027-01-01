@@ -15,7 +15,7 @@ const wonLine = page => page.evaluate(async () => {
 const myMove = page => page.waitForFunction(() => { const n = window.__won.now; return n.end || n.turn === n.me; });
 // Stockfish's own moves, but it says that the player's win is gone.
 const winGone = page => page.evaluate(() => { const e = window.__won.engine, ask = e.ask.bind(e); e.ask = async (fen, moves) => ({ ...await ask(fen, moves, 20000), cp: 0 }); });
-async function anyMove(page) { const m = await page.evaluate(async () => { const { engine, now } = window.__won; return (await engine.ask(now.fen, now.moves, 5000)).move; }); await tap(page, m.slice(0, 2), m.slice(2, 4)); return m; }
+async function anyMove(page) { const m = await page.evaluate(async () => { const { engine, now } = window.__won; return (await engine.ask(now.fen, now.moves, 5000)).move; }); await tap(page, m.slice(0, 2), m.slice(2, 4)); if (m.length === 5) await page.locator(`[data-promo="${m[4]}"]`).click(); return m; }
 
 test('a visitor wins the position of the day, and keeps the win after signing up', async ({ page }) => {
   test.slow();
