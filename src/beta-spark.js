@@ -1,4 +1,5 @@
-// The private test page (src/beta.js has the secret address and the reports): a game against CheckBlitz Spark. The game stays in this browser.
+// The private test page (src/beta.js has the secret address and the reports): a game against Zenorite, our chess engine. It was called Spark before, and
+// still is in the code, the addresses and the store. The game stays in this browser.
 // It isn't sent to /api/games, so it can't count for ratings, badges or goals, or end up among the games that train Spark.
 import { Chess, normalizeMove } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
@@ -29,13 +30,13 @@ function replay() {
 const legal = (p, uci) => { const m = parseUci(uci), n = m && normalizeMove(p, m); return !!n && p.isLegal(n) && (!!n.promotion === (p.board.get(n.from).role === 'pawn' && (n.to >> 3 === 0 || n.to >> 3 === 7))); };
 
 // ---------------------------------------------------------------- Spark: a worker that is spoken to in UCI, a line of text at a time
-let spark = null, engine = 'Spark', up = false, asked = null, timer = 0;
+let spark = null, engine = 'Zenorite', up = false, asked = null, timer = 0;
 function start() {
   stop(); up = false; clearTimeout(timer);
   const w = spark = new Worker('/beta/spark.js');
   w.onmessage = e => { if (w === spark) String(e.data).split('\n').forEach(heard); };
-  w.onerror = e => { if (w === spark) { e.preventDefault(); stuck('Spark stopped working' + (e.message ? `: ${e.message}` : '')); } };
-  timer = setTimeout(() => { if (!up) stuck('Spark did not start'); }, 60000);
+  w.onerror = e => { if (w === spark) { e.preventDefault(); stuck('Zenorite stopped working' + (e.message ? `: ${e.message}` : '')); } };
+  timer = setTimeout(() => { if (!up) stuck('Zenorite did not start'); }, 60000);
   w.postMessage('uci');
 }
 function stop() { if (spark) spark.terminate(); spark = asked = null; clearTimeout(timer); }
@@ -47,7 +48,7 @@ function heard(text) {
   else if (word === 'bestmove' && asked) {
     const from = asked; asked = null; clearTimeout(timer);
     if (from.left) { think(); return; } // the answer to a position that is no longer on the board
-    if (!legal(pos(), rest[0] || '')) { stuck(`Spark answered with a move that can’t be played: ${rest[0] || 'none'}`); return; }
+    if (!legal(pos(), rest[0] || '')) { stuck(`Zenorite answered with a move that can’t be played: ${rest[0] || 'none'}`); return; }
     play(rest[0]);
   }
 }
@@ -62,7 +63,7 @@ function think() {
   asked = { left: false };
   spark.postMessage(`position startpos${G.moves.length ? ' moves ' + G.moves.join(' ') : ''}`);
   spark.postMessage(`go movetime ${Math.round(G.seconds * 1000)}`);
-  timer = setTimeout(() => stuck('Spark took too long to answer'), G.seconds * 1000 + PATIENCE);
+  timer = setTimeout(() => stuck('Zenorite took too long to answer'), G.seconds * 1000 + PATIENCE);
 }
 // The position on the board changed under it: its answer, when it comes, is for nothing.
 function leave() { if (asked && !asked.left) { asked.left = true; spark.postMessage('stop'); } }
@@ -86,7 +87,7 @@ function play(uci) {
 }
 function over() {
   const p = pos(), end = p.outcome();
-  if (end) G.result = end.winner ? `${end.winner === G.side ? 'You won' : 'Spark won'} by checkmate` : p.isStalemate() ? 'Draw: stalemate' : 'Draw: not enough pieces left to win';
+  if (end) G.result = end.winner ? `${end.winner === G.side ? 'You won' : 'Zenorite won'} by checkmate` : p.isStalemate() ? 'Draw: stalemate' : 'Draw: not enough pieces left to win';
   else if (line.filter(l => l.key === line[line.length - 1].key).length >= 3) G.result = 'Draw: the same position three times';
   else if (p.halfmoves >= 100) G.result = 'Draw: 50 moves without a capture or a pawn move';
 }
@@ -103,12 +104,12 @@ function onMove(uci) {
 }
 function closePromo() { if (promo) promoClose(); promo = null; $('promo').hidden = true; }
 
-const words = () => G.result ? G.result + '.' : G.trouble ? 'The game has stopped.' : !up ? 'Loading Spark…' : sparksTurn() ? 'Spark is thinking…' : pos().isCheck() ? 'Check! Your move.' : 'Your move.';
+const words = () => G.result ? G.result + '.' : G.trouble ? 'The game has stopped.' : !up ? 'Loading Zenorite…' : sparksTurn() ? 'Zenorite is thinking…' : pos().isCheck() ? 'Check! Your move.' : 'Your move.';
 function draw(why) {
   const mine = G && !G.result && !G.trouble && !sparksTurn(), last = G && G.moves[G.moves.length - 1];
   board.set(G ? pos() : Chess.default(), !!G && G.side === 'black');
   board.S.last = last ? [last.slice(0, 2), last.slice(2, 4)] : []; board.S.live = !!mine && !promo; board.draw();
-  $('say').textContent = G ? words() : why ? 'Spark isn’t working.' : up ? 'Press New game to start.' : 'Loading Spark…';
+  $('say').textContent = G ? words() : why ? 'Zenorite isn’t working.' : up ? 'Press New game to start.' : 'Loading Zenorite…';
   const trouble = (G && G.trouble) || why; $('trouble').hidden = !trouble; if (trouble) $('trouble').textContent = `${trouble}. Please send a report below.`;
   $('wake').hidden = !trouble;
   $('back').disabled = !G || !!promo || G.moves.length < (G.side === 'white' ? 1 : 2); $('resign').disabled = !G || !!G.result || !G.moves.length;
@@ -143,6 +144,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const me = await fetch('/api/beta', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
   reportBox($('report'), { about: [{ id: 'spark' }], named: !me || !!me.name, game: () => (G && G.moves.length ? { ...G, engine } : null) });
   draw();
-  if (me && !me.spark) { $('say').textContent = 'Spark isn’t here yet. Please come back later.'; $('new').disabled = true; $('acts').hidden = true; return; }
+  if (me && !me.spark) { $('say').textContent = 'Zenorite isn’t here yet. Please come back later.'; $('new').disabled = true; $('acts').hidden = true; return; }
   start();
 });

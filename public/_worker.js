@@ -2856,8 +2856,8 @@ var newAddress = () => {
   while (a.length < 12) for (const b of crypto.getRandomValues(new Uint8Array(24))) if (b < 248 && a.length < 12) a += LETTERS[b % 31];
   return a.match(/.{4}/g).join("-");
 };
-var SPARK_CARD = { id: "spark", name: "\u26A1 CheckBlitz Spark", text: "Play against our own chess engine. These games are unrated and not saved." };
-var NAMES = { spark: "CheckBlitz Spark", page: "The Beta page", ...Object.fromEntries(UPDATES.map((u) => [u.id, u.name])) };
+var SPARK_CARD = { id: "spark", name: "\u26A1 Zenorite", text: "Play against our own chess engine. These games are unrated and not saved." };
+var NAMES = { spark: "Zenorite", page: "The Beta page", ...Object.fromEntries(UPDATES.map((u) => [u.id, u.name])) };
 var ready2 = false;
 var text = (v, most) => String(v == null ? "" : v).trim().slice(0, most);
 function gameText(moves) {
@@ -3068,7 +3068,7 @@ function beta(t) {
     if (!env.BACKUPS) return err2("The store for files is not connected.", 503);
     if (!/^application\/octet-stream/.test(request.headers.get("content-type") || "")) return err2("Bad file.");
     const file = await request.arrayBuffer();
-    if (file.byteLength < 100 || file.byteLength > SPARK_MOST) return err2("That doesn\u2019t look like Spark\u2019s file. It should be engine.js.");
+    if (file.byteLength < 100 || file.byteLength > SPARK_MOST) return err2("That doesn\u2019t look like Zenorite\u2019s file. It should be engine.js.");
     if (new Uint8Array(file, 0, 2).join() === "80,75") return err2("That\u2019s a zip. Please unzip it first, then choose engine.js.");
     await keep(env, file, await hashOf(file));
     return overview(env);

@@ -92,7 +92,7 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
   </section>
 
   <section class="card" id="spark-card">
-    <h2>⚡ Games for Spark</h2>
+    <h2>⚡ Games for Zenorite</h2>
     <p class="muted" style="margin:0 0 10px;font-size:13px">The question is switched off (SPARK_ASK), so no new games come in. Games against the bots from players who said yes to "Help train Spark", played after they said it. The file has one game on each line: the moves, the result and which side the player had. No names. Players of every age are asked, and they can stop at any time: get a new file each time you train, delete the old one, and never publish or sell it.</p>
     <div class="actions"><button class="primary" id="sp-get" disabled>Download the games</button><span class="muted" id="sp-status">Loading…</span></div>
   </section>
@@ -116,7 +116,7 @@ button.small { padding:5px 9px; font-size:13px; } button.danger { color:var(--ba
     <h3 style="font-size:14px;margin:0 0 6px">Updates</h3>
     <p class="muted" style="margin:0 0 8px;font-size:13px">A new update starts with the testers. When it is good, give it to everyone. “Off” hides it from testers too.</p>
     <div id="bt-updates" class="muted" style="margin-bottom:14px">Loading…</div>
-    <h3 style="font-size:14px;margin:0 0 6px">Spark’s file</h3>
+    <h3 style="font-size:14px;margin:0 0 6px">Zenorite’s file</h3>
     <div class="actions" style="align-items:center"><span id="bt-spark" class="muted">Loading…</span><label for="bt-file" class="muted" style="margin:0">Add or replace (engine.js):</label><input id="bt-file" type="file" accept=".js,text/javascript" style="width:auto"><button type="button" class="danger" id="bt-remove" hidden>Remove the file</button><button type="button" id="bt-back" hidden>Put the last file back</button></div>
     <h3 style="font-size:14px;margin:16px 0 6px">Problems testers reported</h3>
     <div id="bt-list" class="muted">Loading…</div>
@@ -519,7 +519,7 @@ function showBeta(d) {
   $('bt-remove').hidden = !d.spark; $('bt-back').hidden = !!d.spark || !d.last;
   btGames = Object.fromEntries(d.reports.filter(r => r.game).map(r => [r.id, r.game]));
   $('bt-list').innerHTML = d.reports.map(r => { const g = r.game; return `<div class="msg ${r.done ? 'done' : ''}"><div class="meta">${ago(r.t)} · ${esc(r.username ? r.username + ' (account)' : r.name || 'Tester')}${r.about ? ` · about <b>${esc(r.about)}</b>` : ''}</div><p>${esc(r.message)}</p>
-    ${g ? `<div class="muted" style="margin-bottom:8px;word-break:break-word">${esc(g.engine || 'Spark')}, ${g.level ? 'level ' + g.level : 'full strength'}, ${esc(g.style)} style, ${g.seconds} s a move. Tester was ${g.side === 'black' ? 'Black' : 'White'}. ${esc(g.result || 'Not finished')}.${g.trouble ? ` <b style="color:var(--bad)">${esc(g.trouble)}.</b>` : ''}${g.bad ? ` <b style="color:var(--bad)">Move that can’t be played: ${esc(g.bad)}.</b>` : ''}<br>${esc(g.text)}</div>` : ''}
+    ${g ? `<div class="muted" style="margin-bottom:8px;word-break:break-word">${esc(g.engine || 'Zenorite')}, ${g.level ? 'level ' + g.level : 'full strength'}, ${esc(g.style)} style, ${g.seconds} s a move. Tester was ${g.side === 'black' ? 'Black' : 'White'}. ${esc(g.result || 'Not finished')}.${g.trouble ? ` <b style="color:var(--bad)">${esc(g.trouble)}.</b>` : ''}${g.bad ? ` <b style="color:var(--bad)">Move that can’t be played: ${esc(g.bad)}.</b>` : ''}<br>${esc(g.text)}</div>` : ''}
     <div class="actions">${g && g.text ? `<button class="small" data-bgo="${r.id}">Look at the game</button>` : ''}${r.done ? '<span class="tag">Done</span>' : `<button class="small" data-bdone="${r.id}">Done</button>`}<button class="small danger" data-bdel="${r.id}">Delete</button></div><details style="margin-top:6px"><summary class="muted">Browser</summary>${esc(r.ua)}</details></div>`; }).join('') || 'No reports yet.';
 }
 const betaDo = body => api('/api/admin/beta', 'POST', body).then(showBeta);
@@ -532,13 +532,13 @@ $('bt-updates').onclick = async e => {
   if (b.dataset.stage === 'everyone' && !confirm('Put this on the public site, for everyone?')) return;
   await betaDo({ action: 'stage', update: b.dataset.update, stage: b.dataset.stage }); flash('Saved');
 };
-$('bt-remove').onclick = async () => { if (!confirm('Remove Spark’s file? Testers can’t play Spark until there is one again.')) return; await betaDo({ action: 'remove' }); flash('Spark’s file is off the page'); };
+$('bt-remove').onclick = async () => { if (!confirm('Remove Zenorite’s file? Testers can’t play Zenorite until there is one again.')) return; await betaDo({ action: 'remove' }); flash('Zenorite’s file is off the page'); };
 $('bt-back').onclick = async () => { await betaDo({ action: 'back' }); flash('The last file is back'); };
 $('bt-file').onchange = async () => {
   const f = $('bt-file').files[0]; if (!f) return;
   try {
     const r = await fetch('/api/admin/beta/spark', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream' }, body: f }), d = await r.json();
-    if (r.ok) { showBeta(d); flash('Spark’s file is saved. Testers get it within a minute or so.'); } else flash(d.error);
+    if (r.ok) { showBeta(d); flash('Zenorite’s file is saved. Testers get it within a minute or so.'); } else flash(d.error);
   } catch (e) { flash('That didn’t work. Please try again.'); }
   $('bt-file').value = '';
 };
@@ -547,7 +547,7 @@ $('bt-list').addEventListener('click', async ev => {
   if (b.dataset.bdone) await betaDo({ action: 'done', id: +b.dataset.bdone });
   if (b.dataset.bdel && confirm('Delete this report?')) await betaDo({ action: 'delete', id: +b.dataset.bdel });
   if (b.dataset.bgo) {
-    const g = btGames[b.dataset.bgo], names = g.side === 'black' ? ['Spark', 'Tester'] : ['Tester', 'Spark'];
+    const g = btGames[b.dataset.bgo], names = g.side === 'black' ? ['Zenorite', 'Tester'] : ['Tester', 'Zenorite'];
     localStorage.setItem('rook-replay-import-pgn', `[Event "Beta test"]\n[White "${names[0]}"]\n[Black "${names[1]}"]\n[Result "*"]\n\n${g.text} *\n`); location.href = '/board?import=review';
   }
 });

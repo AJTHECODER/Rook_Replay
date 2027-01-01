@@ -104,6 +104,7 @@ test('ten wrong addresses or five wrong passcodes, then a wait, also when they c
 test('a game against Spark, a problem report with the game, and what the admin sees', async ({ page }) => {
   await newAccount(page, { admin: true });
   await page.goto('/beta/spark');
+  expect(await page.locator('main').innerText(), 'the old name').not.toContain('Spark');
   await expect(page.locator('#say')).toHaveText('Press New game to start.');
   // On a phone the button is far below the board: pressing it goes back up.
   const size = page.viewportSize();
@@ -126,7 +127,7 @@ test('a game against Spark, a problem report with the game, and what the admin s
   await page.fill('#message', 'Spark <b>stopped</b> after I castled'); await page.click('#send');
   await expect(page.locator('#sent')).toHaveText('Thank you! We got your report.');
   const { reports } = await (await page.request.get('/api/admin/beta')).json();
-  expect(reports[0].game.moves[6], 'as Spark reads it').toBe('e1g1'); expect(reports[0].about).toBe('CheckBlitz Spark');
+  expect(reports[0].game.moves[6], 'as Spark reads it').toBe('e1g1'); expect(reports[0].about).toBe('Zenorite');
   // Nothing of it counts.
   expect((await (await page.request.get('/api/games')).json()).games).toEqual([]);
 
