@@ -9,7 +9,7 @@ import { CLASSES } from './review.js';
 import { rivalOf } from './bot-name.js';
 import { countUse } from './count-use.js';
 import { limitHtml, limitPopup, useQuota } from './plan.js';
-import { readSettings } from './style.js';
+import { glide, readSettings } from './style.js';
 import { pgnLetters } from './pgn-letters.js';
 import { loadArt, makeFilm } from './film.js';
 import { filmToGif } from './film-gif.js';
@@ -222,7 +222,7 @@ function finished(blob, kind, G, film, title) {
   // The top of the card, or a little further down where that is needed for the whole Download button.
   const show = () => {
     const top = $('film-card').getBoundingClientRect().top, end = $('dl').getBoundingClientRect().bottom;
-    if (top < 0 || top > innerHeight * 0.6 || end > innerHeight) scrollBy({ top: Math.max(top - 64, end - innerHeight + 10), behavior: 'smooth' });
+    if (top < 0 || top > innerHeight * 0.6 || end > innerHeight) scrollBy({ top: Math.max(top - 64, end - innerHeight + 10), behavior: glide() });
   };
   $('made').firstElementChild.addEventListener(gif ? 'load' : 'loadedmetadata', () => requestAnimationFrame(show), { once: true });
 }
@@ -264,7 +264,7 @@ async function loadMyGames() {
       $('use-pgn').checked = false; $('flip').checked = reviewed.flip; allMoves();
       $('rv-title').textContent = `${about(reviewed)} · ${reviewed.result} · ${moveCount(reviewed.frames.length - 1)}`;
       $('rv-sub').textContent = 'Without review: no move labels or evaluation bar';
-      await refresh(); $('film-card').scrollIntoView({ behavior: 'smooth' });
+      await refresh(); $('film-card').scrollIntoView({ behavior: glide() });
     } catch (e) {
       $('msg').className = 'msg bad';
       if (e.out) $('msg').innerHTML = 'You are logged out. <a href="/login?login=1&next=/gif">Log in again</a> to use your games.'; else $('msg').textContent = e.message || 'Could not open that game.';

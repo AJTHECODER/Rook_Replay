@@ -52,7 +52,7 @@ function tap(side) {
   if (C.paused) { resume(); return; }
   if (C.running === null) {
     // First tap: the tapper has just moved (normally White), so the other clock starts.
-    C.running = 1 - side; C.last = performance.now(); keepAwake(true); beep(660, 0.05, 0.08); render(); return;
+    C.moves[side]++; C.running = 1 - side; C.last = performance.now(); keepAwake(true); beep(660, 0.05, 0.08); render(); return;
   }
   if (C.running !== side) return; // only the player whose clock is running can stop it
   const now = performance.now();

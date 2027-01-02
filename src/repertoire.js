@@ -3,7 +3,7 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
 import { makeSan, parseSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
-import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop } from './style.js';
+import { glide, pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop } from './style.js';
 import { destsFor } from './moves.js';
 import { loadOpenings, openingsList, openingFor, searchable } from './opening-names.js';
 import { limitPopup, loadPlan } from './plan.js';
@@ -247,7 +247,7 @@ function showErr(e) {
   $('err').textContent = (e || '').replace('PRO:', '');
   if (e && e.startsWith('PRO:')) return limitPopup('lines', { limit: FREE_LINES, colour: side === 'white' ? 'White' : 'Black' });
   // The list of openings is far below the board on a phone.
-  const at = $('err').getBoundingClientRect(); if (e && (at.top < 56 || at.bottom > innerHeight)) $('err').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const at = $('err').getBoundingClientRect(); if (e && (at.top < 56 || at.bottom > innerHeight)) $('err').scrollIntoView({ block: 'center', behavior: glide() });
 }
 
 // ---------------------------------------------------------------- input

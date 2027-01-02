@@ -9,7 +9,7 @@ import { NEED_CHECKED, NEED_OPENING, bookMoves, endgames, howMany, inPeriod, lea
 import { checkGame, replay, turningPoint } from './coach-check.js';
 import { SAID, START, aboutPosition, look, playLine, positionOf, verdict } from './coach-engine.js';
 import { calmAnswer, care, worryingPerson } from './echo-care.js';
-import { offBoard, smallTalk, stuck } from './echo-talk.js';
+import { aboutSite, chessAbroad, offBoard, smallTalk, stuck } from './echo-talk.js';
 import { stage } from './echo-stage.js';
 import { boardImage } from './board-keys.js';
 import { makeFen } from 'chessops/fen';
@@ -20,7 +20,7 @@ import { ratedGoing } from './board-tabs.js';
 import { coachData, keepCheck, setCoach } from './coach-on.js';
 import { loadOpenings, openingFor, openingsList } from './opening-names.js';
 import { CHAMPION_EXAMPLES, aboutChampion } from './coach-champions.js';
-import { champion, endgame, hush, isPlayer, loadChampions, often as oftenPlayed, bar as shares, gameList as dbGames, gameUp, whoWon, going, lastSpot, loadBook as openBook, opening, openForm, player, search, setSpot, show, squares, suggest, tell, whichGame } from './coach-search.js';
+import { champion, endgame, failed, getJson, hush, isPlayer, loadChampions, often as oftenPlayed, bar as shares, gameList as dbGames, gameUp, whoWon, going, lastSpot, loadBook as openBook, opening, openForm, player, search, setSpot, show, squares, suggest, tell, whichGame } from './coach-search.js';
 import { EXAMPLES as BASIC, aboutEndgame, aboutMine, aboutOpening, aboutPlayer, openingWords, plain } from './coach-questions.js';
 import { LABELS, addFacts, all, endings, facts, firstMoves, groups, labelWords, labelled, only, pieceName, speed, streaks } from './coach-moves.js';
 import { CLASSES, CLASS_ORDER } from './review.js';
@@ -83,7 +83,7 @@ const gameList = (rows, first = 5) => `<ul class="games">${rows.slice(0, first).
 const known = new Map(); // game id: what happened in it
 let moveLists = null;
 async function countActs(list) {
-  moveLists = moveLists || fetch('/api/ask-coach/moves', { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(j => new Map(j.games.map(g => [g.id, g])));
+  moveLists = moveLists || getJson('/api/ask-coach/moves').then(j => new Map(j.games.map(g => [g.id, g])));
   let by; try { by = await moveLists; } catch (e) { moveLists = null; throw e; }
   const out = []; let t = performance.now();
   for (const g of list) {
@@ -144,11 +144,10 @@ async function whyLost() {
   const lost = lostList(), g = lost.find(x => x.can), skipped = g && g !== lost[0] ? `<p class="muted">${newerNote(lost[0], 'loss')}</p>` : ''; if (!lost.length) return '<h2>You haven’t lost one</h2><p>There is no lost game here. Keep it up!</p>';
   if (!g) return notYet('Blitz Echo looks at lost games of normal chess with at least 5 moves each, and there is none here.');
   if (!why.has(g.id)) {
-    const n = turn, r = await fetch('/api/games/' + g.id, { credentials: 'same-origin' }); if (!r.ok) throw new Error();
-    const { game } = await r.json(), own = browserEngine(); let extra = {}; try { extra = JSON.parse(game.extra || '{}') || {}; } catch (e) {}
+    const n = turn, { game } = await getJson('/api/games/' + g.id), own = browserEngine(); let extra = {}; try { extra = JSON.parse(game.extra || '{}') || {}; } catch (e) {}
     hold++; engine.stop(); // the other checks wait: one engine at a time
     try {
-      const w = await turningPoint({ start_fen: game.start_fen, moves: Array.isArray(game.moves) ? game.moves : game.moves.split(' '), player_color: game.player_color, from: extra.resumedAt | 0 }, own, { go: p => { if (n === turn) { $('answer').innerHTML = `<p class="wait">Stockfish is looking for the move that decided it…</p><div class="bar" aria-hidden="true"><i class="w" style="width:${Math.round(100 * p)}%"></i></div>`; $('answer').dataset.html = ''; } return n === turn && !document.hidden; } });
+      const w = await turningPoint({ start_fen: game.start_fen, moves: Array.isArray(game.moves) ? game.moves : game.moves.split(' '), player_color: game.player_color, from: extra.resumedAt | 0 }, own, { go: p => { if (n === turn && $('answer').querySelector('#why-bar')) $('why-bar').style.width = Math.round(100 * p) + '%'; else if (n === turn) { $('answer').innerHTML = `<p class="wait">Stockfish is looking for the move that decided it…</p><div class="bar" aria-hidden="true"><i class="w" id="why-bar" style="width:${Math.round(100 * p)}%"></i></div>`; $('answer').dataset.html = ''; } return n === turn && !document.hidden; } });
       if (!w) return '<p>The check stopped. Tap the question again.</p>';
       why.set(g.id, w);
     } finally { own.stop(); hold--; setTimeout(run, 500); }
@@ -157,7 +156,7 @@ async function whyLost() {
 }
 // "How often have I played e4?": { n, of } of the player's own games.
 async function myMove(san) {
-  moveLists = moveLists || fetch('/api/ask-coach/moves', { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(j => new Map(j.games.map(g => [g.id, g])));
+  moveLists = moveLists || getJson('/api/ask-coach/moves').then(j => new Map(j.games.map(g => [g.id, g])));
   let by; try { by = await moveLists; } catch (e) { moveLists = null; throw e; }
   const m = /^([KQRBN]?).*?([a-h][1-8])/.exec(san) || [], castle = /^O-O/.test(san), out = { n: 0, of: 0 }; let t = performance.now();
   for (const g of by.values()) {
@@ -298,7 +297,7 @@ async function answer(byTap) {
   else if (!list.length) html = notYet(games.length ? `You have no saved games ${inTime()}.${longer()}` : 'You have no saved games. Play one, and ask again.') + (games.length ? '' : `<div class="do">${buttons([['/board', 'Play a bot']])}</div>`);
   else {
     const slow = setTimeout(() => { if (n === turn) box.innerHTML = '<p class="muted wait">Looking through your games…</p>'; }, 200);
-    try { html = await ask[2](list) + (asked === 'last' && o && o.last ? '' : onlyText()); } catch (e) { html = '<p>That didn’t load. Check your internet connection and tap the question again.</p>'; }
+    try { html = await ask[2](list) + (asked === 'last' && o && o.last ? '' : onlyText()); } catch (e) { html = failed(e); }
     clearTimeout(slow);
   }
   if (n !== turn) return;
@@ -364,8 +363,7 @@ async function spotOf(q) { // { pos, line?, fen, played?, about } or { html }
   if (q.game) {
     const all = [...games].sort((a, b) => b.t - a.t || b.id - a.id), g = all.find(x => x.can), newer = g && g !== all[0] ? `<p class="muted">${newerNote(all[0], 'game')}</p>` : '';
     if (!g) return { html: notYet('I need a saved game of normal chess with at least 5 moves for that. Go play one, I’ll wait here.') };
-    const r = await fetch('/api/games/' + g.id, { credentials: 'same-origin' }); if (!r.ok) throw new Error();
-    const { game } = await r.json(), R = replay(game.start_fen, Array.isArray(game.moves) ? game.moves : game.moves.split(' ')), own = R.history.map((h, i) => ({ ...h, i })).filter(h => h.color === g.color), h = own.find(x => x.moveNumber === q.game.number);
+    const { game } = await getJson('/api/games/' + g.id), R = replay(game.start_fen, Array.isArray(game.moves) ? game.moves : game.moves.split(' ')), own = R.history.map((h, i) => ({ ...h, i })).filter(h => h.color === g.color), h = own.find(x => x.moveNumber === q.game.number);
     const who = `${newer ? 'your game' : 'your latest game'}${g.against ? ` against ${esc(g.against)}` : ''}, ${date(g.t)}`;
     if (!h) { const some = [...new Set([0.2, 0.4, 0.6, 0.8].map(p => own[Math.floor(own.length * p)].moveNumber))]; return { html: `<h2>Which move?</h2>${newer}<p>${q.game.number ? `You didn’t get to move ${q.game.number} in` : 'I have'} ${who}. Pick a moment:</p><div class="picks">${some.map(n => `<button type="button" data-q="What was the best move at move ${n} in my last game?">Move ${n}</button>`).join('')}</div>` }; }
     return { pos: R.positions[h.i], line: game.start_fen === START ? R.history.slice(0, h.i).map(x => x.san) : null, played: h.san, about: `${newer}<p class="muted">Move ${h.moveNumber} of ${who}. You had ${side(g.color)}.</p>`, link: review(g.id, h.i, 'See it in the review') };
@@ -459,7 +457,7 @@ async function read(text) {
   const mine = await understand('mine', text);
   if (LOST.test(text) && !HABIT.test(text)) { const q = await understand('mine', text.replace(LOST, 'how did i do')); return () => go('mine', () => { asked = 'whylost'; when = (q && q.when) || 'all'; part = { only: q && q.only && !q.only.last ? q.only : undefined }; answer(true); }); }
   const seen = aboutOften(text); if (seen) return () => go('opening', () => oftenPlayed(seen, myMove));
-  if (mine) return () => go('mine', () => follow(mine));
+  if (mine && !(mine.ask === 'practise' && lib && games.filter(g => g.can).length < 3)) return () => go('mine', () => follow(mine)); // nothing to go by yet: the library has an answer for everybody
   if (/\bhow (often|common|popular|rare)\b|\bpercent/i.test(text)) { // "How popular is the Sicilian?"
     const o = await understand('opening', text.replace(/\b(how|often|common|popular|rare|percent(age)?|of|times?)\b/gi, ' ')); if (o) return () => go('opening', () => oftenPlayed({ start: o.line, name: nameOfLine(o.line) }, myMove));
   }
@@ -488,19 +486,21 @@ async function askTyped(text) {
   const n = ++typedAt, no = $('q-no'); no.hidden = true;
   const put = html => { if (n !== typedAt) return; no.innerHTML = html; no.hidden = false; };
   // Something serious goes before every chess answer, also a sure one: "my dad beats me".
-  const serious = care(text); if (serious) { no.hidden = true; $('answer').hidden = true; hush(); return put(`<p class="said">${serious.text}</p>${serious.link ? `<p><a href="https://findahelpline.com" target="_blank" rel="noopener">${serious.link}</a></p>` : ''}`); }
+  const serious = care(text); if (serious) { no.hidden = true; $('answer').hidden = true; hush(); return put(`<p class="said care">${serious.text}</p>${serious.link ? `<p><a href="https://findahelpline.com" target="_blank" rel="noopener">${serious.link}</a></p>` : ''}`); }
+  const ours = aboutSite(text); if (ours) { $('answer').hidden = true; hush(); return put(`<p class="said">${ours.text}</p><div class="do"><a class="go" href="${ours.go[0]}">${ours.go[1]}</a></div>`); }
   const sure = know(text), small = sure && sure.answer && sure.score > 0.9 ? null : smallTalk(text);
-  if (small) { jokes++; return put(`<p class="said">${small.text}</p>${pickList(some(3))}`); }
+  if (small) { jokes++; return put(`<p class="said${small.kind === 'calm' ? ' care' : ''}">${small.text}</p>${pickList(some(3))}`); }
   let act = null;
   const slow = setTimeout(() => put('<p class="muted wait">Let me think…</p>'), 250);
-  try { act = await read(text); } catch (e) { clearTimeout(slow); put('<p>That didn’t load. Check your internet connection and ask again.</p>'); return; }
+  try { act = await read(text); } catch (e) { clearTimeout(slow); put(failed(e)); return; }
   clearTimeout(slow); if (n !== typedAt) return;
   no.hidden = true;
   if (act) return act();
   hush(); // the answer to the question before this one goes away
   jokes++;
-  if (!isChess(text)) return put(`<p class="said">${offBoard(text)}</p>${pickList(some(3))}`);
-  if (worryingPerson(text)) return put(`<p class="said">${calmAnswer(text)}</p>`); // not kept either
+  if (chessAbroad(text) && !isChess(text)) { keepUnanswered(text); return put(`<p class="said">That sounds like chess, but I only understand English so far. Can you ask me in English?</p>${pickList(some(3))}`); }
+  if (!isChess(text)) return put(`<p class="said care">${offBoard(text)}</p>${pickList(some(3))}`);
+  if (worryingPerson(text)) return put(`<p class="said care">${calmAnswer(text)}</p>`); // not kept either
   keepUnanswered(text);
   const k = know(text), maybe = k && k.maybe ? k.maybe : [], close = maybe.length ? `<p>Is it one of these?</p><div class="picks">${maybe.map(e => `<button type="button" data-tell="${e.id}">${esc(e.title)}</button>`).join('')}</div>` : `<p>Try one of these:</p>${pickList(some(3))}`;
   if (chatOn()) {
@@ -563,7 +563,7 @@ async function start() {
   $('l-answer').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) askTyped(b.dataset.q); });
   $('hi-text').textContent = games.length ? 'I’m Blitz Echo. Ask me anything about chess. I’ve seen your last game, so we should probably talk.' : 'I’m Blitz Echo. Ask me anything about chess. You haven’t played a game here yet, so for now you’re undefeated.';
   $('hi').hidden = false;
-  $('q-form').onsubmit = e => { e.preventDefault(); $('q').blur(); askTyped($('q').value); };
+  $('q-form').onsubmit = e => { e.preventDefault(); if (matchMedia('(pointer: coarse)').matches) $('q').blur(); /* puts the phone's keyboard away */ askTyped($('q').value); };
   $('q').oninput = () => { const text = $('q').value; if (at === 'opening' && !/^\s*(how|when|why|what|who)\b/i.test(text)) suggest(text, () => at === 'opening' && $('q').value === text); };
   view(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mine');
   answer(); work(); chatBox();

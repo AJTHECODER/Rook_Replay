@@ -3,7 +3,7 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare } from 'chessops/util';
-import { pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
+import { glide, pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
 import { destsFor } from './moves.js';
 import LESSONS from './lesson-data.json';
 import { LESSONS as ENDGAME_LESSONS } from './endgame-lessons.js';
@@ -294,7 +294,7 @@ function renderMateTable() {
   for (const b of $('mate-table').querySelectorAll('.mt')) b.onclick = () => {
     const r = rows[+b.dataset.i];
     if (r.href) { location.href = r.href; return; }
-    startLesson(LESSONS.find(l => l.id === r.id)); window.scrollTo({ top: 0, behavior: 'smooth' });
+    startLesson(LESSONS.find(l => l.id === r.id)); window.scrollTo({ top: 0, behavior: glide() });
   };
 }
 function renderList() {
@@ -306,7 +306,7 @@ function renderList() {
     html += `<button class="lesson${L && L.id === l.id ? ' on' : ''}${lock ? ' locked' : ''}" data-id="${l.id}"><span class="tick">${done[l.id] ? '✓' : ''}</span>${esc(l.title)}${lock}${weak}<span class="g">${l.exercises.length} ${l.exercises.length === 1 ? 'exercise' : 'exercises'}</span></button>`;
   }
   $('lesson-list').innerHTML = html;
-  for (const b of $('lesson-list').querySelectorAll('.lesson')) b.onclick = () => { startLesson(LESSONS.find(l => l.id === b.dataset.id)); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  for (const b of $('lesson-list').querySelectorAll('.lesson')) b.onclick = () => { startLesson(LESSONS.find(l => l.id === b.dataset.id)); window.scrollTo({ top: 0, behavior: glide() }); };
   const n = LESSONS.filter(l => done[l.id]).length;
   $('done-count').textContent = n; $('total-count').textContent = LESSONS.length;
   $('done-bar').style.width = (100 * n / LESSONS.length) + '%';
@@ -383,7 +383,7 @@ function boot() {
   $('b-next').onclick = () => {
     if (xi + 1 < L.exercises.length) startLesson(L, xi + 1);
     else { const i = LESSONS.indexOf(L); if (i + 1 < LESSONS.length) startLesson(LESSONS[i + 1]); }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: glide() });
   };
   const want = new URLSearchParams(location.search).get('l');
   const first = LESSONS.find(l => l.id === want) || LESSONS.find(l => !done[l.id]) || LESSONS[0];

@@ -2,6 +2,7 @@
 // The answers are worked out in the browser (src/ask-coach-core.js, src/coach-check.js).
 import { FIRST_PLIES, KINDS } from './ask-coach-core.js';
 import { rivalOf } from './bot-name.js';
+import { roomTextProblem } from './text-check.js';
 import { usualStart } from './brilliant-count.js';
 
 const MOST = 3000; // games that are sent, the latest ones
@@ -136,7 +137,7 @@ export async function gameGoing(env, user, t = Date.now()) {
 // ------------------------------------------------------------ when a game was played, and how often a move is (src/coach-facts.js)
 const told = g => ({ ...row(g), date: /^\d{4}(\.\d\d){0,2}$/.test(g.date || '') ? g.date : g.year ? String(g.year) : null, event: g.event || '', site: g.site || '', moves: g.moves });
 const spoken = name => plain(said(name)).split(' ');
-const isIt = (name, words) => { const have = spoken(name); return words.every(w => have.some(h => h === w || (w.length > 3 && h.startsWith(w)) || h === NICK[w])); };
+const isIt = (name, words) => { const have = spoken(name); return words.every(w => have.some(h => h === w || (w.length > 3 && h.startsWith(w)) || (Object.hasOwn(NICK, w) && h === NICK[w]))); };
 const words = q => plain(q).split(' ').filter(Boolean).slice(0, 5);
 // Games between two players: { n, games } with their dates, the oldest first. year: only that year. people: whether the database has them at all.
 // list: who played whom in every public game, which is kept in the cache (publicGameList in src/worker.js), so only the games that fit are read.
@@ -152,7 +153,7 @@ export async function pairGames(env, list, a, b, year) {
   return { n: out.length, games: out.slice(0, 40).map(told) };
 }
 // Whether somebody in the database has exactly this name, or this last one: any word in a question could be a name.
-export const isPlayer = (list, name) => { const w = words(name); return !!w.length && w.join('').length > 2 && list.some(g => [g.white, g.black].some(p => p && isIt(p, w) && spoken(p).some(h => h === w[w.length - 1] || h === NICK[w[w.length - 1]]))); };
+export const isPlayer = (list, name) => { const w = words(name); return !!w.length && w.join('').length > 2 && list.some(g => [g.white, g.black].some(p => p && isIt(p, w) && spoken(p).some(h => h === w[w.length - 1] || (Object.hasOwn(NICK, w[w.length - 1]) && h === NICK[w[w.length - 1]])))); };
 // The games that go exactly like these moves: a whole game that was pasted in, or its beginning.
 export async function gamesWith(env, line) {
   if (!/^[a-hKQRBNOx1-8=+#-]+( [a-hKQRBNOx1-8=+#-]+){5,399}$/.test(line)) return null;
@@ -173,8 +174,8 @@ const NO_ANSWER = 'CREATE TABLE IF NOT EXISTS coach_unanswered (q TEXT PRIMARY K
 const tidy = q => String(q || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/ +/g, ' ').trim();
 export async function keepQuestion(env, q) {
   const text = tidy(q).toLowerCase();
-  // Nothing that could be an address, a phone number or a mail address.
-  if (text.length < 4 || text.length > 120 || /@|https?:|www\.|\d{5}/.test(text)) return false;
+  // Nothing that could be an address, a phone number or a mail address, also not with spaces or in words.
+  if (text.length < 4 || text.length > 120 || /@|https?:|www\.|\d{5}/.test(text) || roomTextProblem(text)) return false;
   await env.DB.prepare(NO_ANSWER).run();
   await env.DB.prepare('INSERT INTO coach_unanswered (q, n, t) VALUES (?1, 1, ?2) ON CONFLICT (q) DO UPDATE SET n = n + 1, t = ?2').bind(text, Date.now()).run();
   if (Math.random() < 0.05) await env.DB.prepare(`DELETE FROM coach_unanswered WHERE q NOT IN (SELECT q FROM coach_unanswered ORDER BY n DESC, t DESC LIMIT ${KEPT})`).run();

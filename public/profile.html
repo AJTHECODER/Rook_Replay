@@ -1082,7 +1082,7 @@ async function showInvite() {
         + (waiting > 0 ? ` ${waiting} more joined but ${waiting === 1 ? 'hasn’t' : 'haven’t'} finished a game yet.` : '');
     $('inv-copy').onclick = () => { $('inv-link').select(); navigator.clipboard.writeText(j.link).then(() => { $('inv-copy').textContent = 'Copied!'; setTimeout(() => $('inv-copy').textContent = 'Copy', 1500); }); };
     if (navigator.share) { $('inv-share').hidden = false; $('inv-share').onclick = () => navigator.share({ title: 'CheckBlitz', text: 'Play chess with me on CheckBlitz! New accounts start with Pro for free.', url: j.link }).catch(() => {}); }
-    if (location.hash === '#invite') $('invite').scrollIntoView({ behavior: 'smooth' });
+    if (location.hash === '#invite') $('invite').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   } catch (e) {}
 }
 (async () => {

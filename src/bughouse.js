@@ -6,7 +6,7 @@ import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { setupPosition, defaultPosition } from 'chessops/variant';
 import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
-import { pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
+import { glide, pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
 import { winPct, classify, moveAccuracy, CLASSES, CLASS_ORDER } from './review.js';
 
 import { loadFairy } from './fairy-loader.js';
@@ -117,6 +117,14 @@ function timeLeft(b, color) {
   return B.clock[color] - (running && B.lastTs ? Date.now() - B.lastTs : 0);
 }
 
+// A phone that sleeps, or a tab far in the background, stops the bots too: what they missed doesn't come off their clocks.
+let beat = Date.now();
+function wokeUp() {
+  const now = Date.now(), gone = now - beat; beat = now;
+  if (gone < 3000 || !G || G.over || R) return;
+  G.boards.forEach((B, b) => { if (B.started && B.lastTs && B.pos.turn !== humanColor(b)) B.lastTs = Math.min(now, B.lastTs + gone); });
+}
+
 // The game going on is kept in this tab after every move, so a refresh or a look at another page doesn't lose it.
 // The clocks stand still while Bughouse isn't open.
 const GAME_KEY = 'cb-bughouse-game';
@@ -147,6 +155,7 @@ function play(b, move) {
   const pos = B.pos;
   const mover = pos.turn;
   if (!pos.isLegal(move)) return false;
+  wokeUp();
   const now = Date.now();
   // Learn how long you take per move, so the bots can match your pace.
   if (mover === humanColor(b)) G.mySamples = G.mySamples.concat(Math.max(800, Math.min(30000, now - (B.turnSince || now)))).slice(-6);
@@ -200,7 +209,7 @@ function finish(winnerTeam, reason) {
   G.selected = null; G.drop = null; G.targets = new Map();
   keepGame();
   render();
-  if ($('b-status').getBoundingClientRect().top < 56 || $('b-status').getBoundingClientRect().bottom > innerHeight) $('b-status').scrollIntoView({ block: 'center', behavior: 'smooth' }); // on a phone the result is far above the boards
+  if ($('b-status').getBoundingClientRect().top < 56 || $('b-status').getBoundingClientRect().bottom > innerHeight) $('b-status').scrollIntoView({ block: 'center', behavior: glide() }); // on a phone the result is far above the boards
   saveToStats();
 }
 // Bughouse results go into your stats (board A moves are stored as the game record).
@@ -719,7 +728,7 @@ function boot() {
   engine.readyPromise = engine.start();
   engine.readyPromise.then(() => { render(); schedule(); }).catch(() => { engine.failed = true; render(); });
   if (rid) openSaved(rid);
-  setInterval(() => { if (G && !G.over && !R) { checkEnd(); updateClocks(); schedule(); } }, 150);
+  setInterval(() => { wokeUp(); if (G && !G.over && !R) { checkEnd(); updateClocks(); schedule(); } }, 150);
   window.__bug = { get R() { return R; }, startReview, get G() { return G; }, play, engine, newGame, onPocket, onSquare, render, myTurn,
     setFen(b, fen) { G.boards[b].pos = setupPosition('crazyhouse', parseFen(fen).unwrap()).unwrap(); G.boards[b].last = null; render(); } };
 }

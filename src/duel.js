@@ -13,7 +13,7 @@ async function api(path, data) {
   try { r = await fetch('/api/duels' + path, { credentials: 'same-origin', ...(data ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) } : {}) }); }
   catch (e) { throw new Error('No connection. Please try again.'); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || 'That didn’t work. Please try again.');
+  if (!r.ok) throw Object.assign(new Error(j.error || 'That didn’t work. Please try again.'), { out: !!j.out });
   return j;
 }
 // Shows a screen. focus: after pressing a button, so a screen reader and the keyboard start at its heading.
@@ -21,11 +21,16 @@ function screen(html, focus) {
   clearInterval(tick); clearTimeout(poll); ctl = null; root.innerHTML = html;
   if (focus) { const h = root.querySelector('h1'); h.tabIndex = -1; h.focus({ preventScroll: true }); scrollTo(0, 0); }
 }
+// What went wrong. The login can run out between two puzzles: then with the way back in.
+function tell(box, e) {
+  box.textContent = e.message;
+  if (e.out) box.insertAdjacentHTML('beforeend', ` <a href="/login?login=1&next=/duel/${V.id}">Log in to go on</a>`);
+}
 // Runs what a button does: once at a time, with the problem written next to it.
 function press(id, run) {
   $(id).onclick = async () => {
     const b = $(id), msg = $('msg'); b.disabled = true; if (msg) msg.textContent = '';
-    try { await run(); } catch (e) { if (msg) msg.textContent = e.message; } finally { b.disabled = false; }
+    try { await run(); } catch (e) { if (msg) tell(msg, e); } finally { b.disabled = false; }
   };
 }
 const RULES = `Everyone gets the same ${PUZZLES} puzzles and has one go, whenever they like. The least time wins. A wrong move costs ${PENALTY} seconds, so look before you move.`;
@@ -70,7 +75,7 @@ function lobby(focus) {
   if (V.own) shareButtons();
 }
 const show = focus => V.puzzle ? puzzle(focus) : V.you && V.you.done ? results(focus) : lobby(focus);
-async function next() { V = await api(`/${V.id}/start`, {}); if (V.answer) V.answer = null; show(true); }
+async function next() { V = await api(`/${V.id}/start`, { going: !!(V.you && V.you.results.length) }); if (V.answer) V.answer = null; show(true); }
 
 // ---------------------------------------------------------------- a puzzle
 const chips = (list, now) => `<ol class="set">${Array.from({ length: PUZZLES }, (_, i) => {
@@ -81,7 +86,7 @@ function puzzle(focus) {
   const n = V.you.results.length;
   screen(`<div class="play"><div id="board"></div><section class="panel"><div class="top"><h1>Puzzle ${n + 1} of ${PUZZLES}</h1><div class="clock" id="clock" role="timer"></div></div>
     <div id="chips">${chips(V.you.results, n)}</div><p id="status" class="status" role="status"></p><div class="row" id="acts"><button type="button" id="b-giveup">Give up</button></div></section></div>`, focus);
-  const status = (t, kind = '') => { $('status').textContent = t; $('status').className = 'status ' + kind; };
+  const status = (t, kind = '') => { $('status').textContent = t; $('status').className = 'status ' + kind; }, wrong = e => { status('', 'bad'); tell($('status'), e); };
   let ver = V.you.ver, from = 0, over = false, asking = false;
   const sync = used => { from = performance.now() - used * 1000; }, used = () => Math.min(LIMIT, (performance.now() - from) / 1000);
   const draw = () => { $('clock').textContent = clockText(used()); if (used() >= LIMIT && !over && !asking) timeUp(); };
@@ -100,9 +105,9 @@ function puzzle(focus) {
   const stale = v => { V = v; show(false); };
   async function timeUp() {
     asking = true;
-    try { const v = await api('/' + V.id); if (v.puzzle) sync(v.puzzle.used); else if (v.you.results.length === n + 1) { const won = !!v.you.results[n][0]; if (won) ctl.stop(); end(v, won, v.answer); } // solved in another tab, or the answer got lost
+    try { const v = await api('/' + V.id); if (v.puzzle) sync(v.puzzle.used); else if (!v.you) throw Object.assign(new Error('You are logged out. Your puzzles so far are kept.'), { out: true }); else if (v.you.results.length === n + 1) { const won = !!v.you.results[n][0]; if (won) ctl.stop(); end(v, won, v.answer); } // solved in another tab, or the answer got lost
        else stale(v); }
-    catch (e) { status(e.message, 'bad'); await new Promise(r => setTimeout(r, 2000)); } finally { asking = false; }
+    catch (e) { wrong(e); await new Promise(r => setTimeout(r, 2000)); } finally { asking = false; }
   }
   ctl = mountPuzzle($('board'), { fen: V.puzzle.fen, moves: [V.puzzle.last] }, {
     drag: true, onStatus: status,
@@ -118,7 +123,7 @@ function puzzle(focus) {
         else if (!r.right && r.answer) { over = true; setTimeout(() => end(r.view, false, r.answer), 750); }
         else if (!r.right) { status(`Not the best move: ${PENALTY} seconds more. Try again.`, 'bad'); $('clock').classList.add('hit'); setTimeout(() => $('clock') && $('clock').classList.remove('hit'), 900); }
         return r;
-      } catch (e) { status(e.message, 'bad'); return null; } finally { asking = false; }
+      } catch (e) { wrong(e); return null; } finally { asking = false; }
     },
   });
   window.__du = { get state() { return ctl.state; } };
@@ -128,7 +133,7 @@ function puzzle(focus) {
     if (asking) return;
     asking = true; b.disabled = true;
     try { const r = await api(`/${V.id}/giveup`, { ver }); if (r.stale) stale(r.view); else end(r.view, false, r.answer); }
-    catch (e) { status(e.message, 'bad'); b.disabled = false; } finally { asking = false; }
+    catch (e) { wrong(e); b.disabled = false; } finally { asking = false; }
   };
   draw(); tick = setInterval(draw, 200);
 }

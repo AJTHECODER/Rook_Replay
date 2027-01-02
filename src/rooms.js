@@ -3,6 +3,7 @@
 // Clubs are rooms that last, with a badge and helpers: /clubs, /club/<code> and /clubs/<id> are this same page.
 import { COLOURS, ICONS, badge } from './clubs.js';
 import { justChanged, secondTap } from './second-tap.js';
+import { glide } from './style.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 86400000;
@@ -411,7 +412,7 @@ function challengeDialog(name) {
   $('d-ch').onsubmit = async e => {
     e.preventDefault();
     const [minutes, increment] = $('d-tc').value.split('+').map(Number), b = $('d-ch').querySelector('[type=submit]'); b.disabled = true;
-    if (await act('challenge', { to: name || null, minutes, increment, variant: $('d-var').value, color: $('d-col').value }, 'd-msg')) { closeDialog(); $('r-calls').scrollIntoView({ block: 'center', behavior: 'smooth' }); } else b.disabled = false; // what was sent stands at the top
+    if (await act('challenge', { to: name || null, minutes, increment, variant: $('d-var').value, color: $('d-col').value }, 'd-msg')) { closeDialog(); $('r-calls').scrollIntoView({ block: 'center', behavior: glide() }); } else b.disabled = false; // what was sent stands at the top
   };
 }
 function messageDialog(id) {

@@ -3,7 +3,7 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, opposite, parseSquare } from 'chessops/util';
-import { pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop } from './style.js';
+import { glide, pieceImg, readSettings, applyBoardTheme, maybeAnimate, markDragDrop } from './style.js';
 import { destsFor } from './moves.js';
 import { moveSound, moveKind, tone } from './move-sounds.js';
 import { PAUSE, REACTIONS, reaction } from './reactions.js';
@@ -234,7 +234,7 @@ function render() {
   $('join-login').hidden = !S.guest; $('join-login-a').href = loginLink('login=1&');
   const offered = $('offer').hidden;
   $('offer').hidden = !(S.status === 'active' && S.drawOffer && S.you && S.drawOffer !== S.you);
-  if (offered && !$('offer').hidden) setTimeout(() => $('offer').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50); // on a small phone it is below the screen
+  if (offered && !$('offer').hidden) setTimeout(() => $('offer').scrollIntoView({ block: 'nearest', behavior: glide() }), 50); // on a small phone it is below the screen
   const over = S.status === 'finished' || S.status === 'aborted';
   $('over').hidden = !over;
   $('tour-link').hidden = !S.tournament;
@@ -272,7 +272,7 @@ function render() {
   else st = 'Game over';
   $('status-text').textContent = st;
   // On a phone the result of a game that just ended would come up below the screen.
-  if (over && wasOn && window.innerWidth < 860) $('over').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (over && wasOn && window.innerWidth < 860) $('over').scrollIntoView({ block: 'nearest', behavior: glide() });
   if (!wasOn && S.status === 'active' && S.you && innerHeight < 480) window.scrollTo(0, $('board').getBoundingClientRect().top + scrollY - 56); // a phone on its side: the board just fits
   if (over) closePromotion();
   wasOn = S.status === 'active';
@@ -456,14 +456,20 @@ async function send(action, body = {}) {
     if (action === 'move' && e.offline && sent && sent.tries < 5) unsent = { ...sent, before: S.moves.slice(0, -1).join(' ') };
     if (e.offline && action === 'resign') { const tries = leaving ? leaving.tries + 1 : 0; leaving = tries < 5 ? { abort: !!body.abort, tries } : null; }
     else if (e.offline && action === 'draw') e.message = e.message.replace('Trying again…', 'Press the button again when it is back.');
+    // Waits longer each time, with the move still on the board, before looking how the game stands and sending it again.
+    const again = action === 'move' ? unsent : leaving, stuck = e.offline && (action === 'move' || action === 'resign');
+    if (again && e.offline) { $('status-text').textContent = e.message; await new Promise(r => setTimeout(r, 500 * 2 ** again.tries)); }
     try { apply(await api(`/api/online/${S.id}`)); } catch (e2) { if (e2.gone) { sending = false; showGone(e2.message); return; } known = false; S.ver = -1; if (!unsent) premoves = []; sent = null; } trouble = !!e.offline;
+    if (stuck && S.status === 'active' && !unsent && !leaving) e.message = action === 'move' ? 'The server isn’t answering, so your move wasn’t played. Please try again.' : 'The server isn’t answering, so you are still in the game. Please try again.';
     if (was !== 'active' || S.status === 'active') $('status-text').textContent = oops = e.message; // over by now: it says how it ended, not that the button came too late
   }
   sending = false;
   if (known && sendAgain()) return;
-  if (action === 'move') { moveAnswered(); if (oops && S.status === 'active') $('status-text').textContent = oops; }
+  if (action === 'move') moveAnswered();
+  if (oops && S.status === 'active') $('status-text').textContent = oops;
   playPremove();
-  poll();
+  // What went wrong stays to be read: the next look at the game would write over it.
+  if (oops && known && S.status === 'active') { clearTimeout(pollT); pollT = setTimeout(poll, 4000); } else poll();
 }
 // The move is still on the board. Once the connection is back it is sent again, if the game stands as it did before it;
 // if it did arrive, or the game is over, there is nothing to send.

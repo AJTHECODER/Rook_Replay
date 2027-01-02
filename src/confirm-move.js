@@ -18,6 +18,7 @@ export function confirmSwitch(box, changed = () => {}) {
 // The board as it looks with this move made on it.
 export function boardWith(pos, move) {
   if (move.role) { const board = pos.board.clone(); board.set(move.to, { role: move.role, color: pos.turn }); return board; } // a piece from the pocket
+  if (pos.rules === 'atomic' && pos.isLegal(move)) { const after = pos.clone(); after.play(move); return after.board; } // with what explodes
   const board = boardAfter(pos, pos.turn, [makePremove(pos, pos.turn, [], move.from, move.to, move.promotion)]);
   if (pos.board.get(move.from).role === 'pawn' && move.to === pos.epSquare && (move.from & 7) !== (move.to & 7)) board.take(move.to + (pos.turn === 'white' ? -8 : 8));
   return board;

@@ -3,7 +3,7 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare, squareFile, squareRank, opposite } from 'chessops/util';
-import { pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
+import { glide, pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
 import { useQuota, limitHtml, limitPopup, proLockHtml, resetTime } from './plan.js';
 import { CARDS_A_DAY, cardQuestion, comesBack, inDays } from './mistake-cards.js';
 import { setupReminder } from './remind.js';
@@ -329,7 +329,7 @@ function solved() {
   if (P.kind === 'daily' && P.day) { dailySeen(P.shown ? ':helped' : ':solved'); if (!P.shown) dailySolved(P.day); }
   setStatus('good', P.failed && (P.kind !== 'daily' || P.shown) ? 'Solved — but it counted as a miss.' : 'Puzzle solved! 🎉');
   render();
-  const next = $('b-next'), at = next.getBoundingClientRect(); if (!next.hidden && at.bottom > innerHeight && innerWidth <= 600) next.scrollIntoView({ block: 'end', behavior: 'smooth' }); // on a phone it is below the board
+  const next = $('b-next'), at = next.getBoundingClientRect(); if (!next.hidden && at.bottom > innerHeight && innerWidth <= 600) next.scrollIntoView({ block: 'end', behavior: glide() }); // on a phone it is below the board
 }
 async function report(ok) {
   if (!P || P.reported || (P.kind !== 'rated' && P.kind !== 'theme')) return;

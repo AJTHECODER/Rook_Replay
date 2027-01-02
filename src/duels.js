@@ -149,9 +149,11 @@ export function duels({ json, err, readJson, newToken, htmlEsc, fillTemplate, pa
   }
 
   // Joins if needed, and starts the clock of the next puzzle. After a reload it gives the puzzle that is already open.
-  async function start(env, d, who) {
+  async function start(env, d, who, going) { // going: the page has puzzles of this duel already, so somebody unknown has been logged out
+
     let cookie = null, row = await mineIn(env, d, who);
     if (!row) {
+      if (going) return loggedOut();
       if (who && who.id > 0) { const apart = await blockedApart(env, who, [d.user_id], 'You can’t join this duel.'); if (apart) return apart; }
       const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM puzzle_duel_players WHERE duel_id = ?').bind(d.id).first();
       if (n >= PLAYERS_MAX) return err('This duel is full.', 409);
@@ -166,9 +168,10 @@ export function duels({ json, err, readJson, newToken, htmlEsc, fillTemplate, pa
     return res;
   }
   // A move, or giving up (no move). The page says which state of the puzzle it is about, so a move that arrives twice counts once.
+  const loggedOut = () => json({ error: 'You are logged out. Your puzzles so far are kept.', out: true }, 409);
   async function answerWith(request, env, d, who, giveUp) {
     const b = await readJson(request), row = await mineIn(env, d, who);
-    if (!row) return err('Please open the duel first.', 409);
+    if (!row) return loggedOut();
     const again = async r => json({ stale: true, view: await view(env, d, who, r) });
     if (!row.opened_at || b.ver !== row.ver) return again(row);
     const puzzle = d.puzzles[row.results.length];
@@ -194,7 +197,7 @@ export function duels({ json, err, readJson, newToken, htmlEsc, fillTemplate, pa
     if (!d) return err('This duel isn’t here any more.', 404);
     if (user && await blockedApart(env, user, [d.user_id], '') && !(what === 'start' && !await mineIn(env, d, user))) return err('This duel isn’t here any more.', 404); // one of them blocked the other
     const who = user || await friendGuest(request, env);
-    if (what === 'start') return start(env, d, who);
+    if (what === 'start') return start(env, d, who, (await readJson(request)).going === true);
     if (what) return answerWith(request, env, d, who, what === 'giveup');
     return json(await view(env, d, who, await mineIn(env, d, who)));
   }

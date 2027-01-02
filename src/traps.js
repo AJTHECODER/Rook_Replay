@@ -10,6 +10,7 @@ import { lockIcon, pax } from './school-art.js';
 import { BOTS } from './bots.js';
 import { lastPlan } from './plan.js';
 import { TRAPS, trapById, trapOpen, trapsOf } from './traps-core.js';
+import { glide } from './style.js';
 
 const $ = id => document.getElementById(id), main = $('main');
 const uci = text => text ? text.split(' ') : [];
@@ -79,8 +80,8 @@ function frame() {
 }
 
 // On a phone the button to go on can be below the screen: it comes into view with the text.
-const inView = () => { if (window.innerWidth <= 760) $('btns').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
-const toBoard = () => { if (window.innerWidth <= 760 && $('board').getBoundingClientRect().top < 54) $('board').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+const inView = () => { if (window.innerWidth <= 760) $('btns').scrollIntoView({ block: 'nearest', behavior: glide() }); };
+const toBoard = () => { if (window.innerWidth <= 760 && $('board').getBoundingClientRect().top < 54) $('board').scrollIntoView({ block: 'start', behavior: glide() }); };
 
 // Learning: page 0 is the idea, then one page for each step, then what to do when it doesn't work.
 let at = 0;

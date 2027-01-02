@@ -68,12 +68,16 @@ function drawBest(b, name) {
   board.set(pos, !b.white); board.S.last = [makeSquare(end.from), makeSquare(end.to)]; board.draw();
   shown = b.id;
 }
+let failed = ''; // how the two stood when a button's answer didn't come
 function draw(d) {
   // They said yes while this page was open: straight to the board. In a hidden tab, when you come back.
   if (d.playing && sent.has(d.playing) && !document.hidden) { sent.delete(d.playing); location.href = '/play/' + d.playing; return; }
   if (d.challenge && d.challenge.mine) sent.add(d.challenge.id);
   $('load').hidden = true; $('all').hidden = false;
-  const now = JSON.stringify(d); if (now === last) return; last = now; quiet = 0;
+  const now = JSON.stringify(d); if (now === last) return;
+  // The answer to a button got lost, but it did work.
+  if (failed && JSON.stringify([d.challenge, d.playing]) !== failed) { failed = ''; $('msg').textContent = ''; }
+  last = now; quiet = 0;
   document.title = `CheckBlitz · You and ${d.name}`;
   $('name').textContent = $('their').textContent = d.name;
   $('won').textContent = d.won; $('lost').textContent = d.lost;
@@ -106,7 +110,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ti
 $('play').addEventListener('click', async e => {
   const b = e.target.closest('button[data-act]'); if (!b || busy) return;
   const { act, game } = b.dataset;
-  busy = true; asked++; b.disabled = true; $('msg').textContent = '';
+  busy = true; asked++; failed = ''; b.disabled = true; $('msg').textContent = '';
   try {
     if (act === 'play') { await api(`/api/online/${game}/join`, {}); location.href = '/play/' + game; return; }
     if (act === 'end') { sent.delete(game); await api('/api/friends/challenge/end', { game }); }
@@ -114,7 +118,7 @@ $('play').addEventListener('click', async e => {
       const j = await api('/api/friends/challenge', { name: who, ...clock(), variant: saved('cb-ch-variant', 'standard') });
       if (j.startFen) { location.href = '/play/' + j.id; return; } // they had just challenged you: that game is on
     }
-  } catch (er) { $('msg').textContent = er.message; b.disabled = false; last = last && last + ' '; }
+  } catch (er) { const was = last ? JSON.parse(last) : {}; failed = JSON.stringify([was.challenge, was.playing]); $('msg').textContent = er.message; b.disabled = false; last = last && last + ' '; }
   busy = false; quiet = 0; look();
 });
 look();

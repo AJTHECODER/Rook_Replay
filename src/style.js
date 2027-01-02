@@ -48,6 +48,8 @@ export const PIECE_SETS = {
 export function readSettings() { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {}; } catch (e) { return {}; } }
 let pieceSet = readSettings().pieces;
 if (!PIECE_SETS[pieceSet]) pieceSet = 'cburnett';
+// How the page moves to something: not in a glide for somebody who has asked their device for less movement.
+export const glide = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 export const currentPieceSet = () => pieceSet;
 export function setPieceSet(name) { pieceSet = PIECE_SETS[name] ? name : 'cburnett'; }
 // The Classic pieces, the ones most players have, come with the page, so they are there as soon as the board is.

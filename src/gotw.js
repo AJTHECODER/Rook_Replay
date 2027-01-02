@@ -3,7 +3,7 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci } from 'chessops/util';
-import { pieceImg, readSettings, applyBoardTheme } from './style.js';
+import { glide, pieceImg, readSettings, applyBoardTheme } from './style.js';
 import { boardImage, spoken } from './board-keys.js';
 
 const $ = id => document.getElementById(id);
@@ -24,7 +24,7 @@ function load(i) {
     .filter(Boolean).map(t => `<span class="tag">${t}</span>`).join('');
   $('analyse').href = `/analysis?fen=${encodeURIComponent(g.startFen)}&moves=${moves.map(makeUci).join(',')}&ply=0`;
   $('arch').innerHTML = W.map((w, k) => `<a href="#" data-k="${k}" class="${k === i ? 'on' : ''}"><span>${esc(fmtWeek(w.start))}</span><span class="muted">${esc(w.game.player)}</span></a>`).join('');
-  for (const a of $('arch').querySelectorAll('a')) a.onclick = e => { e.preventDefault(); load(+a.dataset.k); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  for (const a of $('arch').querySelectorAll('a')) a.onclick = e => { e.preventDefault(); load(+a.dataset.k); window.scrollTo({ top: 0, behavior: glide() }); };
   render();
 }
 function render() {

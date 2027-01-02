@@ -3,7 +3,7 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci, makeSquare, parseSquare, squareFile, squareRank, opposite } from 'chessops/util';
-import { pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
+import { glide, pieceImg, THEME_PAIRS, maybeAnimate, markDragDrop } from './style.js';
 import { LESSONS, CHALLENGES, GOAL_NAME } from './endgame-lessons.js';
 import { moveSound, moveKind, tone } from './move-sounds.js';
 import { boardKeys, promoKeys, spoken, squareName } from './board-keys.js';
@@ -379,7 +379,7 @@ function renderList() {
     html += `<button class="lesson${L && L.id === l.id ? ' on' : ''}" data-id="${l.id}"><span class="tick">${!l.stars && done.has(l.id) ? '✓' : ''}</span>${esc(l.title)}${tag}</button>`;
   }
   $('lesson-list').innerHTML = html;
-  for (const b of $('lesson-list').querySelectorAll('.lesson')) b.onclick = () => { startLesson(ALL.find(l => l.id === b.dataset.id)); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  for (const b of $('lesson-list').querySelectorAll('.lesson')) b.onclick = () => { startLesson(ALL.find(l => l.id === b.dataset.id)); window.scrollTo({ top: 0, behavior: glide() }); };
   const n = LESSONS.filter(l => done.has(l.id)).length;
   $('done-count').textContent = n; $('total-count').textContent = LESSONS.length;
   $('done-bar').style.width = (100 * n / LESSONS.length) + '%';
@@ -451,11 +451,11 @@ async function boot() {
   $('b-hint').onclick = hint;
   $('b-undo').onclick = undo;
   $('b-restart').onclick = () => startLesson(L);
-  $('b-next').onclick = () => { const i = ALL.indexOf(L); startLesson(ALL[(i + 1) % ALL.length]); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  $('b-next').onclick = () => { const i = ALL.indexOf(L); startLesson(ALL[(i + 1) % ALL.length]); window.scrollTo({ top: 0, behavior: glide() }); };
   $('b-flip').onclick = () => { flipped = !flipped; render(); };
   $('b-analyse').onclick = analyse;
-  $('b-explain').onclick = () => { explainOpen = !explainOpen; try { localStorage.setItem('rook-replay-eg-explain', explainOpen ? 'open' : 'closed'); } catch (e) {} renderExplain(); if (explainOpen) $('explain').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
-  $('b-demo').onclick = () => { startDemo(); window.scrollTo({ top: $('status').offsetTop - 10, behavior: 'smooth' }); };
+  $('b-explain').onclick = () => { explainOpen = !explainOpen; try { localStorage.setItem('rook-replay-eg-explain', explainOpen ? 'open' : 'closed'); } catch (e) {} renderExplain(); if (explainOpen) $('explain').scrollIntoView({ block: 'nearest', behavior: glide() }); };
+  $('b-demo').onclick = () => { startDemo(); window.scrollTo({ top: $('status').offsetTop - 10, behavior: glide() }); };
   $('d-first').onclick = () => demoGo(0);
   $('d-prev').onclick = () => D && demoGo(D.idx - 1);
   $('d-next').onclick = () => D && demoGo(D.idx + 1);

@@ -41,6 +41,17 @@ const PLACES = [
   [/\b(russia|moscow)\b/, ['Russia: big, cold, and somebody there is studying a rook endgame right now.']],
   [/\b(country|countries|capital (city )?of|cities|city|continents?|planets?|moon|mars|space|oceans?|mountains?|america|usa|england|germany|spain|china|japan|pakistan|australia|canada|africa|europe|dubai|chennai|mumbai|delhi|bangalore|bengaluru)\b/, ['My map ends at h8. Everything past that is just rumours.', 'I know exactly 64 places, and the best address is g1, right after castling.']],
 ];
+// About the account or the site, for which there is a page: [words, answer, link].
+const SITE = [
+  [/\b(delete|remove|erase|close|cancel)\b.*\baccount\b|\baccount\b.*\b(deleted|removed|erased|closed)\b/, 'To have your account deleted, send a message on the contact page and say your username. Your games and everything else you saved go with it, and that can’t be undone.', ['/contact', 'Contact page']],
+  [/\b(forgot|forgotten|lost|reset|change|new|dont know|dont remember)\b.*\bpassword\b|\bpassword\b.*\b(forgot|forgotten|lost|reset|change)\b/, 'You can change your password in Settings. If you are logged out and have forgotten it, tap “Forgot password?” on the page where you log in.', ['/settings', 'Settings']],
+  [/\bchange\b.*\b(username|user name|my name)\b|\bnew username\b/, 'You can change your username in Settings.', ['/settings', 'Settings']],
+  [/\b(is|are|was) (checkblitz |check blitz )?pro (really |still )?(free|paid)\b|\b(what is|whats|what does|how much is|how much does|how do i get|how can i get|get|buy|price of|cost of) (checkblitz |check blitz )?pro\b(?! (player|chess|level|at))/, 'What Pro has in it, and what it costs right now, is on the Pro page.', ['/pro', 'Pro page']],
+];
+export const aboutSite = typed => { const x = SITE.find(([r]) => r.test(plain(typed))); return x ? { text: x[1], go: x[2] } : null; };
+// Chess words in Hindi, Tamil, German, Italian, French and Spanish, as plain() can't keep other letters.
+const ABROAD = /शतरंज|चेस|प्यादा|घोड़ा|हाथी|वज़ीर|वजीर|शह|மேட்|சதுரங்க|செஸ்|சிப்பாய்|(?<!\p{L})(schach\p{L}*|springer|läufer|bauern?|turm|rochade|gabel|eröffnung\p{L}*|endspiel\p{L}*|scacc\p{L}*|alfiere|pedon[ei]|arrocco|forchetta|apertur[ae]|échecs|ajedrez|alfil|peón|enroque)(?!\p{L})/iu;
+export const chessAbroad = typed => ABROAD.test(String(typed || '').normalize('NFC'));
 const HELLO = [
   [/^(hi+|hey+|hello+|yo|namaste|vanakkam|good (morning|afternoon|evening)|sup|whats up)( (there|blitz|echo|blitz echo|coach|buddy|bro))*$/, ['Hey hey! Pull up a chair. What are we fixing today, your opening or that thing you did to your queen?', 'Hello! I’ve been staring at 64 squares all day, so please ask me something.']],
   [/^(thanks?|thank you|thx|ty|cool|nice|great|awesome|ok|okay|wow|good job|well done)( (so much|a lot|very much|you|blitz|echo|blitz echo|coach|bro))*$/, ['Anytime! That’ll be one pawn, please.', 'Happy to help. Now go and scare somebody’s king.']],
