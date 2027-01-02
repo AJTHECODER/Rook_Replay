@@ -2,6 +2,7 @@
 // ones; /room/<code> is the link people share; /rooms/<id> is the room. Games are ordinary online games (/play/<id>).
 // Clubs are rooms that last, with a badge and helpers: /clubs, /club/<code> and /clubs/<id> are this same page.
 import { COLOURS, ICONS, badge } from './clubs.js';
+import { justChanged, secondTap } from './second-tap.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 86400000;
@@ -306,7 +307,7 @@ async function tourAct(b) {
   if (action === 'join' && battle) team = R.battle.teams[1].member && R.battle.room.id !== R.id ? 1 : 0;
   b.disabled = true;
   try { await api(`/api/tournaments/${id}/${action}`, { team }); } catch (e) { if (e.message !== 'login') alert(e.message); }
-  quiet = 0; await poll(); b.disabled = false;
+  quiet = 0; await poll(); b.disabled = false; justChanged();
 }
 function chat(first) {
   const box = $('log'), atEnd = first || box.scrollHeight - box.scrollTop - box.clientHeight < 60, keep = box.scrollTop;
@@ -457,7 +458,7 @@ async function room() {
   if (navigator.share) $('b-share').onclick = () => navigator.share({ title: R.name, text: `Join my ${word} “${R.name}” on CheckBlitz!`, url: $('r-url').value }).catch(() => {}); else $('b-share').hidden = true;
   $('b-any').onclick = () => challengeDialog(null);
   $('room').addEventListener('click', async e => {
-    const b = e.target.closest('button[data-act], button[data-tour]'); if (!b) return;
+    const b = e.target.closest('button[data-act], button[data-tour]'); if (!b || secondTap(e)) return; // the first tap may have put another person, or "Step out", under the finger
     if (b.dataset.tour) return tourAct(b);
     const { act: a, name, game, id } = b.dataset;
     if (a === 'tournament') return tournamentDialog();
@@ -472,7 +473,7 @@ async function room() {
     if (a === 'leave' && !confirm(`Leave this ${word}?`)) return;
     if (a === 'delete' && !confirm(`Delete this ${word} and its chat for everyone? This can’t be undone.`)) return;
     if (a === 'code' && !confirm('Make a new link and code? The old ones stop working.')) return;
-    b.disabled = true; await act(a === 'accept-in' ? 'accept' : a, { name, game }); b.disabled = false;
+    b.disabled = true; await act(a === 'accept-in' ? 'accept' : a, { name, game }); b.disabled = false; justChanged();
   });
   $('over').addEventListener('click', e => { if (e.target === $('over') || e.target.closest('[data-close]')) closeDialog(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDialog(); });

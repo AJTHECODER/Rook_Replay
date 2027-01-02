@@ -225,8 +225,8 @@ const run = {
     const c = a - 1, l = lessonOf(COURSE[c].topics[b - 1].lessons[n - 1]);
     // An exercise that is also homework is left for the homework.
     const own = l.exercises.filter(x => !EXERCISES.some(e => e.fen.split(' ')[0] === x.fen.split(' ')[0])), items = (own.length ? own : l.exercises).map(fromLesson);
-    return drill({ items, word: 'Exercise', onEnd(marks, status) {
-      did({ kind: 'lesson', id: l.id }); status('Lesson finished', 'good');
+    return drill({ items, word: 'Exercise', onDone: () => did({ kind: 'lesson', id: l.id }), onEnd(marks, status) {
+      status('Lesson finished', 'good');
       say(`<h2>You know ${esc(l.title.replace(/^The /, 'the '))}</h2><p style="margin:0">${COURSE[c].topics[b - 1].kind ? 'The homework will check if it stuck.' : 'On to the next one.'}</p>`);
       finish(nextButton(c) + `<button data-go="topic-${a}-${b}">Back to the topic</button>`);
     } });
@@ -248,9 +248,9 @@ const run = {
     } });
   },
   test(a) {
-    const c = a - 1, T = COURSE[c].test, up = c + 1;
-    return drill({ count: TEST_SIZE, strict: true, pick: n => themed(T[n][0], T[n][1]), onEnd(marks, status) {
-      const wasOpen = S.open >= up, n = sum(marks), ok = n >= TEST_NEED; did({ kind: 'test', land: c, marks });
+    const c = a - 1, T = COURSE[c].test, up = c + 1, wasOpen = S.open >= up;
+    return drill({ count: TEST_SIZE, strict: true, pick: n => themed(T[n][0], T[n][1]), onDone: marks => did({ kind: 'test', land: c, marks: [...marks] }), onEnd(marks, status) {
+      const n = sum(marks), ok = n >= TEST_NEED;
       status(ok ? 'You passed' : 'Not this time', ok ? 'good' : 'bad');
       if (ok) {
         say(`${cert(c)}<p class="mt" style="margin-bottom:0">${up < LANDS ? `${SCENES[up].name} is ${wasOpen ? 'open' : 'open now'}.` : 'That was the last test. You finished the whole map.'}</p>`);
@@ -265,7 +265,7 @@ const run = {
   level() { // each answer moves the guess, by less and less
     const D = [300, 250, 200, 150, 100], guess = m => m.reduce((g, x, i) => g + (x ? D[i] : -D[i]), 800);
     return drill({ count: TEST_SIZE, strict: true, async pick(n, marks) { const p = await pickNear(Math.max(400, guess(marks.slice(0, n))), seen); if (!p) return null; seen.add(p.id); return fromPuzzle(p); },
-      onEnd(marks) { did({ kind: 'start', lvl: Math.max(400, guess(marks)) }); go('placed'); } });
+      onDone(marks) { did({ kind: 'start', lvl: Math.max(400, guess(marks)) }); }, onEnd() { go('placed'); } });
   },
 };
 
