@@ -10,6 +10,7 @@ import { pieceImg } from './style.js';
 import { checkPuzzle, readPosition, taskText } from './puzzle-check.js';
 import { findPuzzle, keyOf, positionsOf } from './puzzle-find.js';
 import { browserEngine } from './puzzle-engine.js';
+import { secondTap } from './second-tap.js';
 
 const $ = id => document.getElementById(id), panel = $('panel'), el = $('board'), KEY = 'cb-puzzle-draft';
 const KINGS = '4k3/8/8/8/8/8/8/4K3 w - - 0 1', LETTER = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
@@ -245,6 +246,7 @@ async function mine() {
 $('mine').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.copy) return copy(b, b.dataset.copy);
+  if (secondTap(e)) return; // a double tap is not a yes
   if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Really delete?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Delete'; } }, 4000); return; }
   b.disabled = true; try { await api('/api/player-puzzles/' + b.dataset.del, null, 'DELETE'); } catch (er) {} mine();
 });

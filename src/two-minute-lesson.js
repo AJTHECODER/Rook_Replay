@@ -5,6 +5,7 @@ import { drill, secondTap } from './school-drill.js';
 import { dayKey, addDays } from './daily.js';
 import { countUse } from './count-use.js';
 import { lessonOf } from './short-lessons-core.js';
+import { glide } from './style.js';
 
 const $ = id => document.getElementById(id);
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], WEEK = 7, LOCAL = 'cb-two-minute';
@@ -34,7 +35,7 @@ document.querySelector('main').onclick = e => {
 // On a phone the line that says what to do stands above the board, and what came of a move is scrolled to.
 if (small) {
   document.querySelector('.mid').before($('st'));
-  new MutationObserver(() => { if ($('st').className.trim() !== 'status') setTimeout(() => $('btns').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50); }).observe($('st'), { attributes: true, childList: true });
+  new MutationObserver(() => { if ($('st').className.trim() !== 'status') setTimeout(() => $('btns').scrollIntoView({ block: 'nearest', behavior: glide() }), 50); }).observe($('st'), { attributes: true, childList: true });
 }
 // Left open overnight: the new day has a new lesson.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && dayKey() !== today) location.reload(); });

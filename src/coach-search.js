@@ -33,17 +33,28 @@ export const gameUp = () => !!lastGame && gameTurn === turn;
 // "Who won?" right after a game.
 export const whoWon = () => show(async () => { gameTurn = turn; const g = lastGame; return `<h2>${g.result === '1-0' ? esc(g.white) + ' won' : g.result === '0-1' ? esc(g.black) + ' won' : g.result === '1/2-1/2' ? 'It was a draw' : 'The result isn’t known'}</h2><p>${title(g)}${g.year ? `, ${g.year}` : ''}.</p>`; }, true);
 let lastGame = null; // the game that was shown last: "When was this game played?" 
+// Why there is no answer, in words.
+export const failed = e => (e && e.message) === 'login' ? '<p>You are logged out.</p><div class="do"><a class="go" href="/login?login=1&next=/coach/ask">Log in again</a></div>' : e.message === 'rest' ? '<h2>That’s enough counting for today</h2><p>I’ve been through the whole games database so often that my rooks are dizzy. Ask me something else, and try this one again tomorrow.</p>' : '<p>That didn’t load. Check your internet connection and try again.</p>';
 // Shows what work() gives, unless something else was asked meanwhile.
 export async function show(work, always, wait = 'Looking it up…') { // always: also during a game, because it is no help in one
   const n = ++turn; say(`<p class="muted wait">${wait}</p>`);
   let html, after;
-  try { [html, after] = [].concat(!always && ratedGoing() ? going('/board') : await work()); } catch (e) { html = e.message === 'login' ? '<p>You are logged out.</p><div class="do"><a class="go" href="/login?login=1&next=/coach/ask">Log in again</a></div>' : e.message === 'rest' ? '<h2>That’s enough counting for today</h2><p>I’ve been through the whole games database so often that my rooks are dizzy. Ask me something else, and try this one again tomorrow.</p>' : '<p>That didn’t load. Check your internet connection and try again.</p>'; }
+  try { [html, after] = [].concat(!always && ratedGoing() ? going('/board') : await work()); } catch (e) { html = failed(e); }
   if (n !== turn || html === null) return;
   say(html); if (after) after();
   if (html && $('l-answer').getBoundingClientRect().top > innerHeight * 0.6) $('l-answer').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 }
 export const going = href => `<h2>Finish your game first</h2><p>Blitz Echo doesn’t look anything up while you are in a game that counts.</p><div class="do"><a class="go" href="${href}">Go to your game</a></div>`;
-export const search = async q => { const r = await fetch('/api/ask-coach/search?' + new URLSearchParams(q), { credentials: 'same-origin' }); if (!r.ok) throw new Error(r.status === 401 ? 'login' : r.status === 429 ? 'rest' : ''); return r.json(); };
+// From the server, and why not: 'login', 'rest' (enough for today) or ''. A connection that has gone silent is given up after a while.
+export async function getJson(url) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20000);
+  try {
+    const r = await fetch(url, { credentials: 'same-origin', signal: stop.signal });
+    if (!r.ok) throw new Error(r.status === 401 ? 'login' : r.status === 429 ? 'rest' : '');
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
+export const search = q => getJson('/api/ask-coach/search?' + new URLSearchParams(q));
 const RESULT = { '1-0': 'White won', '0-1': 'Black won', '1/2-1/2': 'Draw' };
 export const gameList = list => `<ul class="games">${list.map(g => `<li><a href="/board?dbgame=${g.id}">${esc(g.white)} against ${esc(g.black)}${g.year ? `, ${g.year}` : ''} <span>${RESULT[g.result] || ''}</span></a></li>`).join('')}</ul>`;
 export const bar = (a, b, c) => `<div class="bar" aria-hidden="true">${[['w', a], ['d', b], ['l', c]].map(([k, n]) => `<i class="${k}" style="width:${100 * n / Math.max(1, a + b + c)}%"></i>`).join('')}</div>`;
@@ -172,7 +183,7 @@ export function endgame(i) {
 
 // ------------------------------------------------------------ champions
 let known = null;
-export const loadChampions = async () => known || (known = await fetch('/api/ask-coach/events', { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error(r.status === 401 ? 'login' : ''); return r.json(); }).then(j => champions(j.events)));
+export const loadChampions = async () => known || (known = await getJson('/api/ask-coach/events').then(j => champions(j.events)));
 const day = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const half = s => s.replace(/\b0\.5\b/g, '½').replace(/(\d)\.5\b/g, '$1½');
 const from = e => `<p class="muted small">From <a href="${/^https:\/\/lichess\.org\//.test(e.url) ? esc(e.url) : 'https://lichess.org/broadcast'}" target="_blank" rel="noopener">Lichess’s broadcast</a>, read on ${day(e.fetched)}.</p>`;
@@ -215,10 +226,10 @@ const ASK_WHICH = '<h2>Which game do you mean?</h2><p>Type the two players, like
 export async function whichGame(q) {
   if (q.this) { show(async () => (lastGame ? one(lastGame, q.pgn) : ASK_WHICH)); return true; }
   const ask = q.game ? { a: q.game.a, b: q.game.b, year: q.game.year } : q.whole ? { whole: q.whole.map(s => s.replace(/[+#]/g, '')).join(' ') } : { a: q.a, b: q.b, ...(q.year ? { year: q.year } : {}) };
-  let d; try { d = ratedGoing() ? { playing: '/board' } : await search(ask); } catch (e) { d = null; }
+  let d, wrong; try { d = ratedGoing() ? { playing: '/board' } : await search(ask); } catch (e) { d = null; wrong = e; }
   if (d && !d.playing && !d.n && q.a && !d.people) return false; // these two aren’t players at all
   show(async () => {
-    if (!d) throw new Error();
+    if (!d) throw wrong;
     if (d.playing) return going(d.playing);
     if (q.game && d.games.length) { const best = d.games.find(g => /immortal|century|opera|evergreen|zugzwang|gold|blue beats/i.test(g.event)) || d.games[0]; return one(best, q.pgn); }
     if (d.n === 1) return one(d.games[0], q.pgn);
@@ -251,7 +262,7 @@ export function often(q, mine) {
       return `<h2>${exact ? `In ${pc(x.n / BOOK_GAMES)} of games` : 'Quite rare'}</h2><p>${q.name ? `<b>${curl(q.name)}</b>: ` : ''}${esc(lineText(q.start))}</p><p>${exact ? `About ${big(x.n)} of ${big(BOOK_GAMES)} games began like this.` : 'Too few games began like this to give a good number.'}</p>${d.n ? `${bar(d.white, d.draw, d.black)}<p>In the games database it is ${count(d.n, 'game')}: White won ${d.white}, Black won ${d.black}, and ${d.draw} ended in a draw.</p>` : ''}${source}`;
     }
     const pos = Chess.default(); for (const s of q.line) pos.play(parseSan(pos, s));
-    const legal = parseSan(pos, q.move), san = legal ? makeSan(pos, legal) : q.move, here = legal ? moveShare(b, q.line, san) : null, d = await search({ move: q.move.replace(/[+#]/g, '') });
+    const legal = parseSan(pos, q.move), san = legal ? makeSan(pos, legal) : q.move, here = legal ? moveShare(b, q.line, san) : null, d = await search(q.line.length && here ? {} : { move: q.move.replace(/[+#]/g, '') }); // counting reads every game: only where the answer tells it
     if (d.playing) return going(d.playing);
     const after = q.line.length ? `after ${esc(lineText(q.line))}` : 'on move 1', first = q.line.length ? after : 'as the first move';
     const anywhere = d.n ? `In ${pc(d.n / d.all)} of the games` : 'Never, in this database';

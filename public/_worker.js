@@ -3426,6 +3426,108 @@ var rivalOf = (preset, ex) => {
   return /^Stockfish/.test(s) ? s.replace(/[()]/g, "") : s;
 };
 
+// ../src/text-check.js
+var RUDE_START = /^(fuck|motherfuck|shit(?!al|ij|an|ik|iz|es|ha|la|ol|tu)|bullshit|bitch|cunt|nigger|nigga|faggot|whore(?!al|gret|mem)|slut(?!sk)|rapist|porn(?!ima(?!ge)|ch|th|pi|sa|si|na|ti|wa)|penis(?!ola|cola)|vagina|pussy|asshole|arsehole|dickhead|wanker|twat|retard|chutiya|chutiye|madarchod|maderchod|behenchod|bhenchod|benchod|bhosdi|bhosadi|gandu(?!ri)|lavde|lawde(?!n)|arschloch|hurensohn|fotze|wichser|schlampe|vaffanculo|stronz[oaie]|puttan[ae])/;
+var RUDE_LETTERS = new RegExp("\u091A\u0942\u0924\u093F\u092F|\u091A\u0941\u0924\u093F\u092F|\u092E\u093E\u0926\u0930\u091A\u094B|\u092C\u0939\u0928\u091A\u094B|\u092C\u0939\u0947\u0928\u091A\u094B|\u092D\u0947\u0928\u091A\u094B|\u092D\u094B\u0938\u0921|\u092D\u094B\u0938\u0921\u0940|\u0917\u093E\u0902\u0921\u0942|\u0917\u093E\u0923\u094D\u0921\u0942|\u0932\u094C\u0921\u093C|\u0930\u0902\u0921\u0940|\u0BAA\u0BC1\u0BA3\u0BCD\u0B9F\u0BC8|\u0BA4\u0BC7\u0BB5\u0B9F\u0BBF\u0BAF\u0BBE|\u0BA4\u0BC7\u0BB5\u0BBF\u0B9F\u0BBF\u0BAF\u0BBE|\u0B93\u0BA4\u0BCD\u0BA4\u0BBE|\u0B95\u0BC2\u0BA4\u0BBF".normalize("NFKD"));
+var RUDE_WORD = /* @__PURE__ */ new Set(["fuk", "fck", "fuc", "fag", "rape", "raped", "cock", "dick", "ass", "cum", "sex", "sexy", "nude", "nudes", "kys", "stfu", "wtf", "hoe", "randi", "bastard", "nazi", "nazis", "hitler"]);
+var LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", "@": "a", $: "s", "!": "i" };
+var unleet = (w) => w.replace(/[013457@$!]/g, (c) => LEET[c]);
+var ZEROS = [1632, 1776, 2406, 2534, 2662, 2790, 2918, 3046, 3174, 3302, 3430, 3664, 3792, 3872, 4160];
+var plainDigits = (t) => t.replace(/[^\x00-\u065f]/g, (c) => {
+  const n = c.charCodeAt(0), z = ZEROS.find((z2) => n >= z2 && n < z2 + 10);
+  return z ? String(n - z) : c;
+});
+var A_DATE = /(?<![\d.-])(?:(?:0?[1-9]|[12]\d|3[01])([.-])(?:0?[1-9]|1[0-2])\1(?:1[5-9]|20)?\d\d|(?:1[5-9]|20)\d\d([-.])(?:0?[1-9]|1[0-2])\2(?:0?[1-9]|[12]\d|3[01]))(?!\d|[.-]\d)/g;
+var twoRatings = (n) => {
+  const m = n.trim().match(/^([1-9]\d{2,3})[\s-]+([1-9]\d{2,3})\D*$/);
+  return !!m && m[1] <= 3500 && m[2] <= 3500 || /^[12]\d{3}(?:[\s-]+[12]\d{3})+\D*$/.test(n.trim());
+};
+var CHESS_NUMBERS = /(?<![\d-])(?:1-0|0-1|1\/2-1\/2)(?![\d-])|(?<![\d-])0-0(?:-0)?(?![\d-])|(?<![\d.])(?:[+-]\d{1,2}|0)\.\d{1,2}(?![\d.])|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? 20\d\d\b/g;
+var OTHER_NUMBERS = /\bfide(?: id)?(?: is)?[:# ]{1,3}\d{5,8}(?!\d| ?-?\d)|(?<![\d.])(?:(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:,? +|$)){2,}(?!\d)/g;
+var counting = (n) => {
+  const l = (n.match(/\d+/g) || []).map(Number);
+  return l.length > 3 && l.every((x, i) => !i || x === l[i - 1] + 1);
+};
+var DIGIT_WORDS = /(?:\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\b[\s,.-]*){7,}/;
+var DOT = String.raw`\s*[([{]?\s*\bdot\b\s*[)\]}]?\s*`;
+var MAIL = "gmail|yahoo|hotmail|outlook|icloud|rediffmail|protonmail";
+var WORDY_EMAIL = new RegExp(String.raw`\w${DOT}(?:com|net|org|edu|co)\b|[([{]\s*at\s*[)\]}]\s*\w+[.\s]|@\s*(?:${MAIL})\b|\bat\s+(?:gmail|yahoo|hotmail|rediffmail)\b(?!!)|\b(?:gmail|hotmail|rediffmail)\b|डॉट\s*कॉम|जीमेल`);
+var APPS = /\b(?:whats ?app|instagram|snap ?chat|telegram|discord|facebook|tik ?tok|wechat)\b|\b(?:on|my|your|have) we chat\b|\binsta\b(?!\W*(?:win|won|mate|loss|lose|lost|move|resign|draw|kill|queen|premove))|\b(?:me|add|you|u|talk|chat) on snap\b|\bsnap ?id\b|\big\s*[:=@]|व्हाट्सऐप|व्हाट्सएप|वॉट्सऐप|इंस्टाग्राम/;
+var RUDE_SHORT = /^(?:f+k+(?:u|n|in|ing|er|ed)?|fck(?:u|n|in|ing|er|ed)|fcuk\w*|fvck\w*|fuxk|phuck\w*|fuq|sht|shyt|btch|bytch|biatch|cnut|azzhole|mofo|gtfo|bsdk)$/;
+var RUDE_WHOLE = /* @__PURE__ */ new Set(["fuck", "fucks", "fucked", "fucker", "fuckers", "fucking", "fuckyou", "fuckoff", "motherfucker", "shit", "shits", "shitty", "bullshit", "bitch", "bitches", "cunt", "cunts", "nigger", "niggers", "nigga", "niggas", "faggot", "asshole", "assholes", "dickhead", "pussy", "chutiya", "chutiye", "madarchod", "behenchod", "bhenchod", "bhosdike", "gandu"]);
+var LOOKALIKE = { \u0430: "a", \u0435: "e", \u043E: "o", \u0440: "p", \u0441: "c", \u0443: "y", \u0445: "x", \u0456: "i", \u043A: "k", \u0442: "t", \u043D: "h", \u0455: "s", \u03B1: "a", \u03B5: "e", \u03BF: "o", \u03B9: "i", \u03BA: "k", \u03C4: "t", \u03C5: "u" };
+var sameLetters = (t) => t.replace(/[a-z\u0370-\u03ff\u0400-\u04ff]+/g, (w) => /[a-z]/.test(w) ? w.replace(/[^a-z]/g, (c) => LOOKALIKE[c] || c) : w);
+var squeeze = (w) => [w, w.replace(/(.)\1+(?!$)|([^s])\2+$/g, "$1$2")];
+function disguised(plain2) {
+  const parts2 = plain2.split(/\s+/);
+  const pieces = [], said2 = [];
+  for (const p of parts2) {
+    if (/^[a-h][1-8][+#!?.,]*$|\d\.|\d\d/.test(p)) {
+      pieces.push(null);
+      said2.push("");
+      continue;
+    }
+    const w = unleet(p.replace(/^[^a-z0-9@$!]+|[^a-z0-9@$]+$/g, "")).replace(/[^a-z]/g, "");
+    if (w) {
+      pieces.push(w);
+      said2.push(p.replace(/^[^a-z0-9@$!]+|[^a-z0-9@$]+$/g, ""));
+    }
+    if (ENDS2.test(p)) {
+      pieces.push(null);
+      said2.push("");
+    }
+  }
+  for (let i = 0; i < pieces.length; i++) for (let j = i, w = ""; j < pieces.length && pieces[j] && w.length < 24; j++) {
+    w += pieces[j];
+    if (j > i && squeeze(w).some((x) => RUDE_WHOLE.has(x)) && !innocent(said2.slice(i, j + 1))) return true;
+  }
+  if ((plain2.match(/[a-z]+/g) || []).some((w) => RUDE_ANYWHERE.test(w))) return true;
+  return parts2.some((p) => {
+    const w = p.replace(/^[^a-z]+|[^a-z]+$/g, "");
+    if (RUDE_SHORT.test(w.replace(/[^a-z]/g, ""))) return true;
+    if (!/^[a-z]+(?:[*#%&•|]+[a-z]+)+$/.test(w)) return false;
+    const hidden = new RegExp("^" + w.replace(/[*#%&•|]+/g, (m) => `[a-z]{${m.length},${m.length + 1}}`) + "$");
+    return [...RUDE_WHOLE].some((x) => hidden.test(x));
+  });
+}
+var innocent = (run) => run.includes("and") || /^(shh+ its?|bulls hits?|\d+ hits?)$/.test(run.join(" "));
+var ENDS2 = /^(bit|sh+|gg|bulls)[,.;:!?]+$/;
+var rudeWord = (w) => [w, w.replace(/(.)\1+/g, "$1"), w.replace(/(.)\1{2,}/g, "$1$1")].some((x) => RUDE_WORD.has(x) || RUDE_START.test(x));
+function roomTextProblem(text3) {
+  text3 = text3.replace(/(?<![\p{L}\p{N}])FK(?= (?!(?:You|U|Ya|Off|Him|Her|Them|This|That|It|Me|My|All|The|Your|Yourself)(?!\p{L}))\p{Lu}\p{Ll}+)/gu, " ").replace(/(?<![\p{L}\p{N}&*])(?!F&[KUCQ])[A-Z]&[A-Z](?![\p{L}\p{N}&*])/gu, " ").replace(/\b(who)['’]re\b/gi, "$1 are");
+  const plain2 = sameLetters(plainDigits(text3.normalize("NFKD").replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\ufe0f\u20e3]/g, "").toLowerCase())).replace(/(?<=\d{4})[,_/](?=\d{4})/g, " ");
+  if (RUDE_LETTERS.test(plain2) || /\bkill (?:yo)?ur ?self\b/.test(plain2)) return "Please use kind words here.";
+  if (/https?:|www\.|\b[a-z0-9-]+\.(com|net|org|io|gg|tv|app|dev|xyz|link|ly|info|site|online|shop|co\.[a-z]{2})\b|\b(wa|t)\.me\b|\byoutu\.be\b|\b[a-z0-9-]+\.[a-z]{2,}\/\S/.test(plain2.replace(/\b(https?:\/\/)?(www\.)?checkblitz\.com\b/g, ""))) return "Links to other websites can\u2019t be sent here.";
+  if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/.test(plain2) || WORDY_EMAIL.test(plain2) || DIGIT_WORDS.test(plain2) || (plain2.replace(A_DATE, " | ").replace(CHESS_NUMBERS, " | ").replace(OTHER_NUMBERS, " | ").match(/(?:\d[\s().-]*){8,}/g) || []).some((n) => !twoRatings(n) && !counting(n))) return "To keep everyone safe, please don\u2019t share phone numbers or email addresses.";
+  if (APPS.test(plain2) || APPS.test(plain2.replace(/[a-z013457@$!]{6,}/g, unleet))) return "To keep everyone safe, please don\u2019t share accounts on other apps. Chat here instead.";
+  const words2 = plain2.split(/\s+/).flatMap((w) => {
+    const bare = w.replace(/^[^a-z0-9@$]+|[^a-z0-9@$]+$/g, "");
+    return [bare.replace(/[^a-z]/g, ""), /[a-z@$]/.test(bare) ? unleet(bare).replace(/[^a-z]/g, "") : ""];
+  });
+  for (const run of plain2.match(/(?:\b[a-z]\b[^a-z0-9]*){3,}/g) || []) {
+    const w = run.replace(/[^a-z]/g, "");
+    for (let i = 0; i < w.length - 2; i++) words2.push(w.slice(i));
+  }
+  return words2.some(rudeWord) || disguised(plain2) ? "Please use kind words here." : null;
+}
+var RUDE_ANYWHERE = /fuck|(?<!gam|rab|hob|or|\blu)bitch|(?<!s)nigger|(?<!un)nigga|faggot|whore(?!al|gret|mem)|madarchod|maderchod|behenchod|bhenchod|chutiya|chutiye|bhosdi/;
+var ALSO_NAMES = /* @__PURE__ */ new Set(["dick", "randi", "hoe"]);
+var nameWords = (n) => n.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[\s_-]+/).filter(Boolean);
+var STAFF_WORD = /^(admins?|administrators?|moderators?|sysadmin|webmaster)$/;
+var STAFF_NAME = /checkb[li]itz|^admin|^(the|chess|site|help|official)?(support|staff|helpdesk|owner)(team)?$/;
+function nameProblem(name, staff = false) {
+  const all = nameWords(name), words2 = all.flatMap((w) => w.split(/\d+/)).filter(Boolean), leet = all.filter((w) => /[a-z]/.test(w)).map(unleet);
+  const flat = words2.join(""), flatLeet = leet.join("");
+  if ([flat, flatLeet].some((w) => RUDE_ANYWHERE.test(w)) || words2.some((w) => !ALSO_NAMES.has(w) && rudeWord(w)) || leet.some((w) => !ALSO_NAMES.has(w) && rudeWord(w))) return "Please choose a kinder username.";
+  if (/\d{10}/.test(name.replace(/[_-]/g, ""))) return "To keep you safe, please don\u2019t use a phone number as your username.";
+  if (!staff && (words2.some((w) => STAFF_WORD.test(w)) || leet.some((w) => STAFF_WORD.test(w)) || STAFF_NAME.test(flat) || STAFF_NAME.test(flatLeet))) return "That username sounds like the people who run CheckBlitz. Please choose another one.";
+  return null;
+}
+function tourNameProblem(name) {
+  const plain2 = name.toLowerCase();
+  return roomTextProblem(name) || (/check ?blitz/.test(plain2) && /\b(official|admins?|staff|team|support)\b/.test(plain2) ? "That name sounds like CheckBlitz runs this tournament. Please choose another one." : null);
+}
+
 // ../src/brilliant-count.js
 var BACK = "rnbqkbnr";
 var REST = "/pppppppp/8/8/8/8/PPPPPPPP/";
@@ -3632,7 +3734,7 @@ var told = (g) => ({ ...row(g), date: /^\d{4}(\.\d\d){0,2}$/.test(g.date || "") 
 var spoken = (name) => plain(said(name)).split(" ");
 var isIt = (name, words2) => {
   const have = spoken(name);
-  return words2.every((w) => have.some((h) => h === w || w.length > 3 && h.startsWith(w) || h === NICK[w]));
+  return words2.every((w) => have.some((h) => h === w || w.length > 3 && h.startsWith(w) || Object.hasOwn(NICK, w) && h === NICK[w]));
 };
 var words = (q) => plain(q).split(" ").filter(Boolean).slice(0, 5);
 async function pairGames(env, list, a, b, year) {
@@ -3651,7 +3753,7 @@ async function pairGames(env, list, a, b, year) {
 }
 var isPlayer = (list, name) => {
   const w = words(name);
-  return !!w.length && w.join("").length > 2 && list.some((g) => [g.white, g.black].some((p) => p && isIt(p, w) && spoken(p).some((h) => h === w[w.length - 1] || h === NICK[w[w.length - 1]])));
+  return !!w.length && w.join("").length > 2 && list.some((g) => [g.white, g.black].some((p) => p && isIt(p, w) && spoken(p).some((h) => h === w[w.length - 1] || Object.hasOwn(NICK, w[w.length - 1]) && h === NICK[w[w.length - 1]])));
 };
 async function gamesWith(env, line) {
   if (!/^[a-hKQRBNOx1-8=+#-]+( [a-hKQRBNOx1-8=+#-]+){5,399}$/.test(line)) return null;
@@ -3669,7 +3771,7 @@ var KEPT = 1e3;
 var tidy = (q) => String(q || "").replace(/[\u0000-\u001f<>]/g, " ").replace(/ +/g, " ").trim();
 async function keepQuestion(env, q) {
   const text3 = tidy(q).toLowerCase();
-  if (text3.length < 4 || text3.length > 120 || /@|https?:|www\.|\d{5}/.test(text3)) return false;
+  if (text3.length < 4 || text3.length > 120 || /@|https?:|www\.|\d{5}/.test(text3) || roomTextProblem(text3)) return false;
   await env.DB.prepare(NO_ANSWER).run();
   await env.DB.prepare("INSERT INTO coach_unanswered (q, n, t) VALUES (?1, 1, ?2) ON CONFLICT (q) DO UPDATE SET n = n + 1, t = ?2").bind(text3, Date.now()).run();
   if (Math.random() < 0.05) await env.DB.prepare(`DELETE FROM coach_unanswered WHERE q NOT IN (SELECT q FROM coach_unanswered ORDER BY n DESC, t DESC LIMIT ${KEPT})`).run();
@@ -7842,9 +7944,10 @@ function duels({ json: json2, err: err2, readJson: readJson2, newToken: newToken
     if (!made.meta.changes) return err2(`You can make ${A_DAY3} duels a day. Please come back tomorrow.`, 429);
     return json2({ id });
   }
-  async function start(env, d, who) {
+  async function start(env, d, who, going) {
     let cookie = null, row2 = await mineIn(env, d, who);
     if (!row2) {
+      if (going) return loggedOut();
       if (who && who.id > 0) {
         const apart = await blockedApart2(env, who, [d.user_id], "You can\u2019t join this duel.");
         if (apart) return apart;
@@ -7861,9 +7964,10 @@ function duels({ json: json2, err: err2, readJson: readJson2, newToken: newToken
     if (cookie) res.headers.append("set-cookie", cookie);
     return res;
   }
+  const loggedOut = () => json2({ error: "You are logged out. Your puzzles so far are kept.", out: true }, 409);
   async function answerWith(request, env, d, who, giveUp) {
     const b = await readJson2(request), row2 = await mineIn(env, d, who);
-    if (!row2) return err2("Please open the duel first.", 409);
+    if (!row2) return loggedOut();
     const again = async (r) => json2({ stale: true, view: await view2(env, d, who, r) });
     if (!row2.opened_at || b.ver !== row2.ver) return again(row2);
     const puzzle = d.puzzles[row2.results.length];
@@ -7892,7 +7996,7 @@ function duels({ json: json2, err: err2, readJson: readJson2, newToken: newToken
     if (!d) return err2("This duel isn\u2019t here any more.", 404);
     if (user && await blockedApart2(env, user, [d.user_id], "") && !(what === "start" && !await mineIn(env, d, user))) return err2("This duel isn\u2019t here any more.", 404);
     const who = user || await friendGuest2(request, env);
-    if (what === "start") return start(env, d, who);
+    if (what === "start") return start(env, d, who, (await readJson2(request)).going === true);
     if (what) return answerWith(request, env, d, who, what === "giveup");
     return json2(await view2(env, d, who, await mineIn(env, d, who)));
   }
@@ -8385,108 +8489,6 @@ var goodKeys = (p256dh, auth) => {
     return false;
   }
 };
-
-// ../src/text-check.js
-var RUDE_START = /^(fuck|motherfuck|shit(?!al|ij|an|ik|iz|es|ha|la|ol|tu)|bullshit|bitch|cunt|nigger|nigga|faggot|whore(?!al|gret|mem)|slut(?!sk)|rapist|porn(?!ima(?!ge)|ch|th|pi|sa|si|na|ti|wa)|penis(?!ola|cola)|vagina|pussy|asshole|arsehole|dickhead|wanker|twat|retard|chutiya|chutiye|madarchod|maderchod|behenchod|bhenchod|benchod|bhosdi|bhosadi|gandu(?!ri)|lavde|lawde(?!n)|arschloch|hurensohn|fotze|wichser|schlampe|vaffanculo|stronz[oaie]|puttan[ae])/;
-var RUDE_LETTERS = new RegExp("\u091A\u0942\u0924\u093F\u092F|\u091A\u0941\u0924\u093F\u092F|\u092E\u093E\u0926\u0930\u091A\u094B|\u092C\u0939\u0928\u091A\u094B|\u092C\u0939\u0947\u0928\u091A\u094B|\u092D\u0947\u0928\u091A\u094B|\u092D\u094B\u0938\u0921|\u092D\u094B\u0938\u0921\u0940|\u0917\u093E\u0902\u0921\u0942|\u0917\u093E\u0923\u094D\u0921\u0942|\u0932\u094C\u0921\u093C|\u0930\u0902\u0921\u0940|\u0BAA\u0BC1\u0BA3\u0BCD\u0B9F\u0BC8|\u0BA4\u0BC7\u0BB5\u0B9F\u0BBF\u0BAF\u0BBE|\u0BA4\u0BC7\u0BB5\u0BBF\u0B9F\u0BBF\u0BAF\u0BBE|\u0B93\u0BA4\u0BCD\u0BA4\u0BBE|\u0B95\u0BC2\u0BA4\u0BBF".normalize("NFKD"));
-var RUDE_WORD = /* @__PURE__ */ new Set(["fuk", "fck", "fuc", "fag", "rape", "raped", "cock", "dick", "ass", "cum", "sex", "sexy", "nude", "nudes", "kys", "stfu", "wtf", "hoe", "randi", "bastard", "nazi", "nazis", "hitler"]);
-var LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", "@": "a", $: "s", "!": "i" };
-var unleet = (w) => w.replace(/[013457@$!]/g, (c) => LEET[c]);
-var ZEROS = [1632, 1776, 2406, 2534, 2662, 2790, 2918, 3046, 3174, 3302, 3430, 3664, 3792, 3872, 4160];
-var plainDigits = (t) => t.replace(/[^\x00-\u065f]/g, (c) => {
-  const n = c.charCodeAt(0), z = ZEROS.find((z2) => n >= z2 && n < z2 + 10);
-  return z ? String(n - z) : c;
-});
-var A_DATE = /(?<![\d.-])(?:(?:0?[1-9]|[12]\d|3[01])([.-])(?:0?[1-9]|1[0-2])\1(?:1[5-9]|20)?\d\d|(?:1[5-9]|20)\d\d([-.])(?:0?[1-9]|1[0-2])\2(?:0?[1-9]|[12]\d|3[01]))(?!\d|[.-]\d)/g;
-var twoRatings = (n) => {
-  const m = n.trim().match(/^([1-9]\d{2,3})[\s-]+([1-9]\d{2,3})\D*$/);
-  return !!m && m[1] <= 3500 && m[2] <= 3500 || /^[12]\d{3}(?:[\s-]+[12]\d{3})+\D*$/.test(n.trim());
-};
-var CHESS_NUMBERS = /(?<![\d-])(?:1-0|0-1|1\/2-1\/2)(?![\d-])|(?<![\d-])0-0(?:-0)?(?![\d-])|(?<![\d.])(?:[+-]\d{1,2}|0)\.\d{1,2}(?![\d.])|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? 20\d\d\b/g;
-var OTHER_NUMBERS = /\bfide(?: id)?(?: is)?[:# ]{1,3}\d{5,8}(?!\d| ?-?\d)|(?<![\d.])(?:(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:,? +|$)){2,}(?!\d)/g;
-var counting = (n) => {
-  const l = (n.match(/\d+/g) || []).map(Number);
-  return l.length > 3 && l.every((x, i) => !i || x === l[i - 1] + 1);
-};
-var DIGIT_WORDS = /(?:\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\b[\s,.-]*){7,}/;
-var DOT = String.raw`\s*[([{]?\s*\bdot\b\s*[)\]}]?\s*`;
-var MAIL = "gmail|yahoo|hotmail|outlook|icloud|rediffmail|protonmail";
-var WORDY_EMAIL = new RegExp(String.raw`\w${DOT}(?:com|net|org|edu|co)\b|[([{]\s*at\s*[)\]}]\s*\w+[.\s]|@\s*(?:${MAIL})\b|\bat\s+(?:gmail|yahoo|hotmail|rediffmail)\b(?!!)|\b(?:gmail|hotmail|rediffmail)\b|डॉट\s*कॉम|जीमेल`);
-var APPS = /\b(?:whats ?app|instagram|snap ?chat|telegram|discord|facebook|tik ?tok|wechat)\b|\b(?:on|my|your|have) we chat\b|\binsta\b(?!\W*(?:win|won|mate|loss|lose|lost|move|resign|draw|kill|queen|premove))|\b(?:me|add|you|u|talk|chat) on snap\b|\bsnap ?id\b|\big\s*[:=@]|व्हाट्सऐप|व्हाट्सएप|वॉट्सऐप|इंस्टाग्राम/;
-var RUDE_SHORT = /^(?:f+k+(?:u|n|in|ing|er|ed)?|fck(?:u|n|in|ing|er|ed)|fcuk\w*|fvck\w*|fuxk|phuck\w*|fuq|sht|shyt|btch|bytch|biatch|cnut|azzhole|mofo|gtfo|bsdk)$/;
-var RUDE_WHOLE = /* @__PURE__ */ new Set(["fuck", "fucks", "fucked", "fucker", "fuckers", "fucking", "fuckyou", "fuckoff", "motherfucker", "shit", "shits", "shitty", "bullshit", "bitch", "bitches", "cunt", "cunts", "nigger", "niggers", "nigga", "niggas", "faggot", "asshole", "assholes", "dickhead", "pussy", "chutiya", "chutiye", "madarchod", "behenchod", "bhenchod", "bhosdike", "gandu"]);
-var LOOKALIKE = { \u0430: "a", \u0435: "e", \u043E: "o", \u0440: "p", \u0441: "c", \u0443: "y", \u0445: "x", \u0456: "i", \u043A: "k", \u0442: "t", \u043D: "h", \u0455: "s", \u03B1: "a", \u03B5: "e", \u03BF: "o", \u03B9: "i", \u03BA: "k", \u03C4: "t", \u03C5: "u" };
-var sameLetters = (t) => t.replace(/[a-z\u0370-\u03ff\u0400-\u04ff]+/g, (w) => /[a-z]/.test(w) ? w.replace(/[^a-z]/g, (c) => LOOKALIKE[c] || c) : w);
-var squeeze = (w) => [w, w.replace(/(.)\1+(?!$)|([^s])\2+$/g, "$1$2")];
-function disguised(plain2) {
-  const parts2 = plain2.split(/\s+/);
-  const pieces = [], said2 = [];
-  for (const p of parts2) {
-    if (/^[a-h][1-8][+#!?.,]*$|\d\.|\d\d/.test(p)) {
-      pieces.push(null);
-      said2.push("");
-      continue;
-    }
-    const w = unleet(p.replace(/^[^a-z0-9@$!]+|[^a-z0-9@$]+$/g, "")).replace(/[^a-z]/g, "");
-    if (w) {
-      pieces.push(w);
-      said2.push(p.replace(/^[^a-z0-9@$!]+|[^a-z0-9@$]+$/g, ""));
-    }
-    if (ENDS2.test(p)) {
-      pieces.push(null);
-      said2.push("");
-    }
-  }
-  for (let i = 0; i < pieces.length; i++) for (let j = i, w = ""; j < pieces.length && pieces[j] && w.length < 24; j++) {
-    w += pieces[j];
-    if (j > i && squeeze(w).some((x) => RUDE_WHOLE.has(x)) && !innocent(said2.slice(i, j + 1))) return true;
-  }
-  if ((plain2.match(/[a-z]+/g) || []).some((w) => RUDE_ANYWHERE.test(w))) return true;
-  return parts2.some((p) => {
-    const w = p.replace(/^[^a-z]+|[^a-z]+$/g, "");
-    if (RUDE_SHORT.test(w.replace(/[^a-z]/g, ""))) return true;
-    if (!/^[a-z]+(?:[*#%&•|]+[a-z]+)+$/.test(w)) return false;
-    const hidden = new RegExp("^" + w.replace(/[*#%&•|]+/g, (m) => `[a-z]{${m.length},${m.length + 1}}`) + "$");
-    return [...RUDE_WHOLE].some((x) => hidden.test(x));
-  });
-}
-var innocent = (run) => run.includes("and") || /^(shh+ its?|bulls hits?|\d+ hits?)$/.test(run.join(" "));
-var ENDS2 = /^(bit|sh+|gg|bulls)[,.;:!?]+$/;
-var rudeWord = (w) => [w, w.replace(/(.)\1+/g, "$1"), w.replace(/(.)\1{2,}/g, "$1$1")].some((x) => RUDE_WORD.has(x) || RUDE_START.test(x));
-function roomTextProblem(text3) {
-  text3 = text3.replace(/(?<![\p{L}\p{N}])FK(?= (?!(?:You|U|Ya|Off|Him|Her|Them|This|That|It|Me|My|All|The|Your|Yourself)(?!\p{L}))\p{Lu}\p{Ll}+)/gu, " ").replace(/(?<![\p{L}\p{N}&*])(?!F&[KUCQ])[A-Z]&[A-Z](?![\p{L}\p{N}&*])/gu, " ").replace(/\b(who)['’]re\b/gi, "$1 are");
-  const plain2 = sameLetters(plainDigits(text3.normalize("NFKD").replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\ufe0f\u20e3]/g, "").toLowerCase())).replace(/(?<=\d{4})[,_/](?=\d{4})/g, " ");
-  if (RUDE_LETTERS.test(plain2) || /\bkill (?:yo)?ur ?self\b/.test(plain2)) return "Please use kind words here.";
-  if (/https?:|www\.|\b[a-z0-9-]+\.(com|net|org|io|gg|tv|app|dev|xyz|link|ly|info|site|online|shop|co\.[a-z]{2})\b|\b(wa|t)\.me\b|\byoutu\.be\b|\b[a-z0-9-]+\.[a-z]{2,}\/\S/.test(plain2.replace(/\b(https?:\/\/)?(www\.)?checkblitz\.com\b/g, ""))) return "Links to other websites can\u2019t be sent here.";
-  if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/.test(plain2) || WORDY_EMAIL.test(plain2) || DIGIT_WORDS.test(plain2) || (plain2.replace(A_DATE, " | ").replace(CHESS_NUMBERS, " | ").replace(OTHER_NUMBERS, " | ").match(/(?:\d[\s().-]*){8,}/g) || []).some((n) => !twoRatings(n) && !counting(n))) return "To keep everyone safe, please don\u2019t share phone numbers or email addresses.";
-  if (APPS.test(plain2) || APPS.test(plain2.replace(/[a-z013457@$!]{6,}/g, unleet))) return "To keep everyone safe, please don\u2019t share accounts on other apps. Chat here instead.";
-  const words2 = plain2.split(/\s+/).flatMap((w) => {
-    const bare = w.replace(/^[^a-z0-9@$]+|[^a-z0-9@$]+$/g, "");
-    return [bare.replace(/[^a-z]/g, ""), /[a-z@$]/.test(bare) ? unleet(bare).replace(/[^a-z]/g, "") : ""];
-  });
-  for (const run of plain2.match(/(?:\b[a-z]\b[^a-z0-9]*){3,}/g) || []) {
-    const w = run.replace(/[^a-z]/g, "");
-    for (let i = 0; i < w.length - 2; i++) words2.push(w.slice(i));
-  }
-  return words2.some(rudeWord) || disguised(plain2) ? "Please use kind words here." : null;
-}
-var RUDE_ANYWHERE = /fuck|(?<!gam|rab|hob|or|\blu)bitch|(?<!s)nigger|(?<!un)nigga|faggot|whore(?!al|gret|mem)|madarchod|maderchod|behenchod|bhenchod|chutiya|chutiye|bhosdi/;
-var ALSO_NAMES = /* @__PURE__ */ new Set(["dick", "randi", "hoe"]);
-var nameWords = (n) => n.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[\s_-]+/).filter(Boolean);
-var STAFF_WORD = /^(admins?|administrators?|moderators?|sysadmin|webmaster)$/;
-var STAFF_NAME = /checkb[li]itz|^admin|^(the|chess|site|help|official)?(support|staff|helpdesk|owner)(team)?$/;
-function nameProblem(name, staff = false) {
-  const all = nameWords(name), words2 = all.flatMap((w) => w.split(/\d+/)).filter(Boolean), leet = all.filter((w) => /[a-z]/.test(w)).map(unleet);
-  const flat = words2.join(""), flatLeet = leet.join("");
-  if ([flat, flatLeet].some((w) => RUDE_ANYWHERE.test(w)) || words2.some((w) => !ALSO_NAMES.has(w) && rudeWord(w)) || leet.some((w) => !ALSO_NAMES.has(w) && rudeWord(w))) return "Please choose a kinder username.";
-  if (/\d{10}/.test(name.replace(/[_-]/g, ""))) return "To keep you safe, please don\u2019t use a phone number as your username.";
-  if (!staff && (words2.some((w) => STAFF_WORD.test(w)) || leet.some((w) => STAFF_WORD.test(w)) || STAFF_NAME.test(flat) || STAFF_NAME.test(flatLeet))) return "That username sounds like the people who run CheckBlitz. Please choose another one.";
-  return null;
-}
-function tourNameProblem(name) {
-  const plain2 = name.toLowerCase();
-  return roomTextProblem(name) || (/check ?blitz/.test(plain2) && /\b(official|admins?|staff|team|support)\b/.test(plain2) ? "That name sounds like CheckBlitz runs this tournament. Please choose another one." : null);
-}
 
 // ../src/google-token.js
 var CERTS = "https://www.googleapis.com/oauth2/v3/certs";
@@ -9443,6 +9445,8 @@ async function blockPlayer(env, user, other2) {
   await cancelChallenges(env, BETWEEN_SQL, user.id, other2.id);
   return null;
 }
+var TOO_MANY_REQUESTS = "You\u2019ve sent a lot of friend requests today. Please try again tomorrow.";
+var TOO_MANY_REPORTS = "You\u2019ve sent a lot of reports today. Please try again tomorrow.";
 async function sendFriendRequest(env, user, other2) {
   const rel = await relationTo(env, user.id, other2.id), t = now();
   if (rel === "blocked") return err(`You blocked ${other2.username}. Unblock them first.`, 409);
@@ -9451,10 +9455,10 @@ async function sendFriendRequest(env, user, other2) {
   const n = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM friend_requests WHERE from_id = ?1 AND t > ?2) AS today,
     (SELECT COUNT(*) FROM friends WHERE a_id = ?1 OR b_id = ?1) AS friends`).bind(user.id, t - DAY16).first();
   if (n.friends >= FRIENDS_MAX) return err(`You can have up to ${FRIENDS_MAX} friends.`, 409);
-  if (n.today >= REQUESTS_A_DAY) return err("You\u2019ve sent a lot of friend requests today. Please try again tomorrow.", 429);
-  await env.DB.prepare(`INSERT INTO friend_requests (from_id, to_id, t) VALUES (?1, ?2, ?3) ON CONFLICT (from_id, to_id) DO UPDATE SET t = excluded.t, cancelled = 0,
-    declined_at = CASE WHEN declined_at < ?4 THEN NULL ELSE declined_at END`).bind(user.id, other2.id, t, t - REQUEST_AGAIN_DAYS * DAY16).run();
-  return null;
+  if (n.today >= REQUESTS_A_DAY) return err(TOO_MANY_REQUESTS, 429);
+  const r = await env.DB.prepare(`INSERT INTO friend_requests (from_id, to_id, t) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM friend_requests WHERE from_id = ?1 AND t > ?5) < ${REQUESTS_A_DAY} ON CONFLICT (from_id, to_id) DO UPDATE SET t = excluded.t, cancelled = 0,
+    declined_at = CASE WHEN declined_at < ?4 THEN NULL ELSE declined_at END`).bind(user.id, other2.id, t, t - REQUEST_AGAIN_DAYS * DAY16, t - DAY16).run();
+  return r.meta.changes ? null : err(TOO_MANY_REQUESTS, 429);
 }
 async function acceptFriend(env, user, other2) {
   const waiting = `FROM friend_requests r WHERE r.from_id = ?2 AND r.to_id = ?1 AND r.declined_at IS NULL AND r.cancelled = 0
@@ -9609,8 +9613,10 @@ async function reportPlayer(request, env, user) {
   const t = now();
   const n = await env.DB.prepare("SELECT COUNT(*) AS today, COALESCE(SUM(target_id = ?2 AND done = 0 AND reason = ?4), 0) AS same FROM player_reports WHERE reporter_id = ?1 AND (t > ?3 OR (target_id = ?2 AND done = 0 AND reason = ?4))").bind(user.id, other2.id, t - DAY16, b.reason).first();
   if (n.same) return err("You already reported this player for that. It\u2019s waiting to be looked at.", 409);
-  if (n.today >= REPORTS_A_DAY2) return err("You\u2019ve sent a lot of reports today. Please try again tomorrow.", 429);
-  await env.DB.prepare("INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note) VALUES (?, ?, ?, ?, ?, ?)").bind(t, user.id, other2.id, other2.username, b.reason, note || null).run();
+  if (n.today >= REPORTS_A_DAY2) return err(TOO_MANY_REPORTS, 429);
+  const made = await env.DB.prepare(`INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note) SELECT ?1, ?2, ?3, ?4, ?5, ?6
+    WHERE (SELECT COUNT(*) FROM player_reports WHERE reporter_id = ?2 AND t > ?7) < ${REPORTS_A_DAY2}`).bind(t, user.id, other2.id, other2.username, b.reason, note || null, t - DAY16).run();
+  if (!made.meta.changes) return err(TOO_MANY_REPORTS, 429);
   const bad = b.block ? await blockPlayer(env, user, other2) : null;
   const blocked = !!b.block && !bad;
   return json({ ok: true, blocked, reply: reportReply(b.reason, "player", blocked), relation: await relationTo(env, user.id, other2.id) });
@@ -9737,6 +9743,7 @@ async function adminDeleteUser(env, admin, id) {
   if (uid === admin.id) return err("You can't delete your own account.");
   await ensureRoomTables(env);
   await ensureSocialTables(env);
+  await ensureTourTables(env);
   await cancelChallenges(env, "from_id = ?2 OR to_id = ?2", uid);
   const { results } = await env.DB.prepare(`SELECT m.name, EXISTS (SELECT 1 FROM pragma_table_info(m.name) WHERE name = 'user_id') AS theirs
     FROM sqlite_master m WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND m.name NOT LIKE '\\_cf%' ESCAPE '\\'`).all();
@@ -9769,6 +9776,7 @@ async function adminDeleteUser(env, admin, id) {
     ...clear("gotw", `DELETE FROM gotw WHERE game_id IN (${GAMES})`),
     ...clear("puzzle_duel_players", "DELETE FROM puzzle_duel_players WHERE duel_id IN (SELECT id FROM puzzle_duels WHERE user_id = ?1)"),
     // everyone's results in the duels they made
+    ...clear("team_gone", "INSERT OR IGNORE INTO team_gone (t_id, gone_id, team) SELECT p.t_id, p.user_id, p.team FROM tournament_players p JOIN tournaments t ON t.id = p.t_id WHERE p.user_id = ?1 AND p.team IS NOT NULL AND t.status != 'joining'"),
     ...theirs.map((t) => env.DB.prepare(`DELETE FROM "${t}" WHERE user_id = ?`).bind(uid)),
     env.DB.prepare("DELETE FROM friends WHERE a_id = ?1 OR b_id = ?1").bind(uid),
     env.DB.prepare("DELETE FROM friend_challenges WHERE from_id = ?1 OR to_id = ?1").bind(uid),
@@ -11246,7 +11254,7 @@ async function saveShareImage(request, env, user, id) {
 }
 async function shareImage(env, token) {
   await ensureShareImages(env);
-  const row2 = await env.DB.prepare("SELECT i.img FROM share_images i JOIN game_shares s ON s.token = i.token WHERE i.token = ?").bind(token).first();
+  const row2 = await env.DB.prepare("SELECT i.img FROM share_images i JOIN game_shares s ON s.token = i.token JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id AND u.disabled = 0 WHERE i.token = ?").bind(token).first();
   if (!row2) return new Response("Not found", { status: 404 });
   return new Response(new Uint8Array(row2.img), { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } });
 }
@@ -11794,7 +11802,7 @@ async function guestCleanup(env) {
 }
 async function invitePage(res, env, id, origin) {
   if (!res.ok) return res;
-  const g = await env.DB.prepare(`SELECT o.base_ms, o.inc_ms, o.variant, u.username FROM online_games o JOIN users u ON u.id = o.creator_id WHERE o.id = ? AND o.status = 'waiting'`).bind(id).first();
+  const g = await env.DB.prepare(`SELECT o.base_ms, o.inc_ms, o.variant, u.username FROM online_games o JOIN users u ON u.id = o.creator_id AND u.disabled = 0 WHERE o.id = ? AND o.status = 'waiting'`).bind(id).first();
   if (!g) return res;
   const title = `${g.username} wants to play chess with you`;
   const desc = [g.variant === "chess960" ? "Chess960" : "", g.base_ms ? `${g.base_ms / 6e4} minutes each${g.inc_ms ? `, plus ${g.inc_ms / 1e3} seconds a move` : ""}` : "No clock", "Tap to play. You don\u2019t need an account."].filter(Boolean).join(" \xB7 ");
@@ -11965,6 +11973,7 @@ async function onlineAction(request, env, user, id, action) {
   await ensureExtraTables(env);
   let g = await onlineLoad(env, id);
   if (!g) return err("Game not found.", 404);
+  if (g.status === "waiting" && g.creator_id !== user.id && ["view", "join"].includes(action) && await env.DB.prepare("SELECT 1 FROM users WHERE id = ? AND disabled = 1").bind(g.creator_id).first()) return json({ error: "This link doesn\u2019t work any more.", gone: true }, 409);
   if (action === "view") {
     const sp = new URL(request.url).searchParams, v = parseInt(sp.get("ver") || "-1", 10), cn = parseInt(sp.get("chat") || "0", 10);
     const mine = user.id === g.white_id ? "white" : user.id === g.black_id ? "black" : null;
@@ -12152,6 +12161,7 @@ var deleteRooms = (env, where, ...args) => [
   env.DB.prepare(`DELETE FROM tournament_players WHERE ?1 > 0 AND t_id IN (${WAITING_TOURS(where)})`).bind(1, ...args),
   env.DB.prepare(`DELETE FROM tournaments WHERE ?1 > 0 AND id IN (${WAITING_TOURS(where)})`).bind(1, ...args),
   env.DB.prepare("DELETE FROM team_battles WHERE t_id NOT IN (SELECT id FROM tournaments)"),
+  env.DB.prepare("DELETE FROM team_gone WHERE t_id NOT IN (SELECT id FROM tournaments)"),
   cancelRoomGames(env, `room_id IN (SELECT id FROM rooms WHERE ${where})`).bind(now(), ...args),
   ...["room_messages", "room_members", "room_games"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE ?1 > 0 AND room_id IN (SELECT id FROM rooms WHERE ${where})`).bind(1, ...args)),
   env.DB.prepare(`DELETE FROM rooms WHERE ?1 > 0 AND ${where}`).bind(1, ...args)
@@ -12503,6 +12513,8 @@ async function ensureTourTables(env) {
     // Team battles: a tournament row whose players are in two teams. The names are kept for after a room is deleted.
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS team_battles (t_id TEXT PRIMARY KEY, room_b TEXT, name_a TEXT NOT NULL, name_b TEXT, games INTEGER NOT NULL, days INTEGER NOT NULL,
       ready_a INTEGER NOT NULL DEFAULT 0, ready_b INTEGER NOT NULL DEFAULT 0, ends_at INTEGER)`),
+    // Which team somebody played for whose account is gone: only the number of an account that no longer exists, so that the score stays as it was.
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS team_gone (t_id TEXT NOT NULL, gone_id INTEGER NOT NULL, team INTEGER NOT NULL, PRIMARY KEY (t_id, gone_id))"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_team_battles_b ON team_battles(room_b)"),
     // The holiday tournament: a tournament row with a start and an end, and the players looking for their next game.
     env.DB.prepare("CREATE TABLE IF NOT EXISTS arenas (t_id TEXT PRIMARY KEY, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL)"),
@@ -12583,7 +12595,7 @@ var loadTour = (env, id) => env.DB.prepare(`SELECT t.*, b.t_id AS battle, EXISTS
 var touchTour = (env, t) => env.DB.prepare("UPDATE rooms SET ver = ver + 1 WHERE id = ?1 OR id = ?2").bind(t.room_id || "", t.room_b || "").run();
 var cancelUnplayed = (env, id) => env.DB.prepare(`UPDATE online_games SET status = 'aborted', termination = 'Aborted', updated_at = ?, ver = ver + 1
   WHERE id IN (SELECT game_id FROM tournament_games WHERE t_id = ?) AND status = 'active' AND (moves = '' OR moves NOT LIKE '% %')`).bind(now(), id);
-var deleteTour = (env, id) => env.DB.batch(["tournament_players WHERE t_id", "team_battles WHERE t_id", "tournaments WHERE id"].map((x) => env.DB.prepare(`DELETE FROM ${x} = ?`).bind(id)));
+var deleteTour = (env, id) => env.DB.batch(["tournament_players WHERE t_id", "team_gone WHERE t_id", "team_battles WHERE t_id", "tournaments WHERE id"].map((x) => env.DB.prepare(`DELETE FROM ${x} = ?`).bind(id)));
 async function tourState(env, t) {
   const load = () => Promise.all([
     env.DB.prepare("SELECT p.user_id, p.joined_at, p.team, u.username FROM tournament_players p JOIN users u ON u.id = p.user_id WHERE p.t_id = ? ORDER BY p.joined_at").bind(t.id).all(),
@@ -12840,12 +12852,12 @@ async function roomTours(env, r, user) {
   }));
   return { tournament, battle, past };
 }
-function goneScore(players, games2, i) {
-  const teams = new Map(players.map((p) => [p.user_id, p.team]));
+function goneScore(players, games2, i, gone) {
+  const teams = new Map(players.map((p) => [p.user_id, p.team])), left = new Map(gone.map((g) => [g.gone_id, g.team]));
   let n = 0;
   for (const g of games2) {
     if (g.status !== "finished" || !g.result || g.late) continue;
-    for (const [id, other2, won] of [[g.white_id, g.black_id, "1-0"], [g.black_id, g.white_id, "0-1"]]) if (!teams.has(id) && teams.has(other2) && teams.get(other2) !== i) n += g.result === won ? 1 : g.result === "1/2-1/2" ? 0.5 : 0;
+    for (const [id, other2, won] of [[g.white_id, g.black_id, "1-0"], [g.black_id, g.white_id, "0-1"]]) if (!teams.has(id) && (left.has(id) ? left.get(id) === i : teams.has(other2) && teams.get(other2) !== i)) n += g.result === won ? 1 : g.result === "1/2-1/2" ? 0.5 : 0;
   }
   return n;
 }
@@ -12857,6 +12869,7 @@ async function teamView(env, t0, user) {
     t.room_b ? inRoom(env, t.room_b, user.id) : false,
     env.DB.prepare("SELECT (SELECT username FROM users WHERE id = ?1) AS a, (SELECT username FROM users WHERE id = ?2) AS b").bind(t.owner_a || t.creator_id, t.owner_b || 0).first()
   ]);
+  const gone = (await env.DB.prepare("SELECT gone_id, team FROM team_gone WHERE t_id = ?").bind(t.id).all()).results;
   const S = tourStandings(players, games2), me = players.find((p) => p.user_id === user.id), owns = battleOwner(t, user);
   const team = (i) => {
     const ids = new Set(players.filter((p) => p.team === i).map((p) => p.user_id)), list = S.filter((p) => ids.has(p.id));
@@ -12866,7 +12879,7 @@ async function teamView(env, t0, user) {
       yours: owns[i],
       member: i ? inB : inA,
       ready: !!(i ? t.ready_b : t.ready_a),
-      score: list.reduce((n, p) => n + p.pts, 0) + goneScore(players, games2, i),
+      score: list.reduce((n, p) => n + p.pts, 0) + goneScore(players, games2, i, gone),
       players: list.map(({ id, sb, rank, ...p }) => p)
     };
   };

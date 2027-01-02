@@ -134,7 +134,7 @@ test('chess clock: says what is not allowed, and a refresh keeps the game', asyn
   await page.evaluate(() => { __clock.tap(1); __clock.tap(0); });
   await page.reload();
   await expect(page.locator('#b-pause')).toHaveText('▶ Resume');
-  expect(await page.evaluate(() => __clock.C.moves)).toEqual([1, 0]);
+  expect(await page.evaluate(() => __clock.C.moves), 'the first tap is a move too').toEqual([1, 1]);
 });
 
 test('a PGN with side lines or several games says what is left out', async ({ page }) => {

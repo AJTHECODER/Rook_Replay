@@ -43,6 +43,9 @@ function wave(cv, mode) {
   if (still) new ResizeObserver(() => draw(0)).observe(cv); else requestAnimationFrame(draw);
 }
 
+// The chat so far stays in this tab, so that Back from a game or a page finds it again. Not anything serious (.care), and only for the same player.
+const CHAT = 'cb-echo-chat', owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
+
 // boxes: where the answers are written. clear(): the page puts its last answer away.
 export function stage({ boxes, clear }) {
   const $ = id => document.getElementById(id), quiet = matchMedia('(prefers-reduced-motion: reduce)').matches, synth = window.speechSynthesis;
@@ -53,7 +56,8 @@ export function stage({ boxes, clear }) {
   const hush = () => { if (synth) synth.cancel(); };
   const read = box => { if (voice && synth) speak([...box.querySelectorAll('h2, p')].filter(x => !x.closest('details, .do') && !x.matches('.small, .wait')).slice(0, 4).map(x => x.textContent.trim().replace(/([^.!?:])$/, '$1.')).join(' ').slice(0, 500)); };
   const speak = words => {
-    const u = new SpeechSynthesisUtterance(spoken(words)); const v = pickVoice(synth.getVoices(), whose);
+    const all = synth.getVoices(), v = pickVoice(all, whose); if (!v && usable(all).length) return; // only online voices here: one of those only if the player picks it
+    const u = new SpeechSynthesisUtterance(spoken(words));
     u.lang = v ? v.lang : 'en-GB'; if (v) u.voice = v; u.rate = 0.92; u.pitch = v && isGuy(v) ? 0.9 : 0.7; // a calm butler: slow and low. A voice that isn't a man's is made deeper.
     u.onstart = () => set('talk'); u.onend = u.onerror = () => { if (mode === 'talk') set('idle'); };
     hush(); synth.speak(u);
@@ -61,7 +65,7 @@ export function stage({ boxes, clear }) {
   if (synth) {
     const b = $('voice'); b.hidden = false; b.setAttribute('aria-pressed', voice); b.title = 'Read the answers aloud';
     const list = $('voices'), fill = () => { // the voices of this device; the ones of the browser's maker come over the internet
-      const all = usable(synth.getVoices()), now = pickVoice(all, whose); list.hidden = !voice || all.length < 2;
+      const all = usable(synth.getVoices()), now = pickVoice(all, whose); list.hidden = !voice || !all.length || (all.length < 2 && !!now);
       list.replaceChildren(...all.sort((x, y) => rank(x) - rank(y) || x.name.localeCompare(y.name)).map(v => new Option(v.name.replace(/^(Microsoft|Google) /, '').replace(/ - English.*| \(English.*/, '') + ` (${v.lang.slice(3).toUpperCase() || 'EN'}${v.localService ? '' : ', online'})`, v.voiceURI, false, v === now)));
       if (!now) list.selectedIndex = -1;
     };
@@ -81,6 +85,17 @@ export function stage({ boxes, clear }) {
     const turn = document.createElement('div'); turn.append(...part); $('log').append(turn);
     while ($('log').children.length > KEPT) $('log').firstChild.remove();
   }
+  addEventListener('pagehide', () => {
+    try {
+      const open = !!question; keep(); const turns = [...$('log').children].filter(t => !t.querySelector('.care')).map(t => t.innerHTML); if (open) $('log').lastChild.remove(); // the page may come back just as it is
+      if (turns.length) sessionStorage.setItem(CHAT, JSON.stringify({ who: owner(), turns })); else sessionStorage.removeItem(CHAT);
+    } catch (e) {}
+  });
+  try { // a page that is opened anew starts an empty chat
+    const last = JSON.parse(sessionStorage.getItem(CHAT) || 'null'), how = performance.getEntriesByType('navigation')[0];
+    if (last && last.who === owner() && how && how.type === 'back_forward') { for (const html of last.turns) { const t = document.createElement('div'); t.innerHTML = html; $('log').append(t); } document.body.classList.add('chatting'); }
+    else sessionStorage.removeItem(CHAT);
+  } catch (e) {}
   return {
     asked: () => !!question,
     // A new question, or '' when only another subject was opened.

@@ -569,6 +569,7 @@ async function blockPlayer(env, user, other) {
   await cancelChallenges(env, BETWEEN_SQL, user.id, other.id);
   return null;
 }
+const TOO_MANY_REQUESTS = 'You’ve sent a lot of friend requests today. Please try again tomorrow.', TOO_MANY_REPORTS = 'You’ve sent a lot of reports today. Please try again tomorrow.';
 async function sendFriendRequest(env, user, other) {
   const rel = await relationTo(env, user.id, other.id), t = now();
   if (rel === 'blocked') return err(`You blocked ${other.username}. Unblock them first.`, 409);
@@ -577,11 +578,12 @@ async function sendFriendRequest(env, user, other) {
   const n = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM friend_requests WHERE from_id = ?1 AND t > ?2) AS today,
     (SELECT COUNT(*) FROM friends WHERE a_id = ?1 OR b_id = ?1) AS friends`).bind(user.id, t - DAY).first();
   if (n.friends >= FRIENDS_MAX) return err(`You can have up to ${FRIENDS_MAX} friends.`, 409);
-  if (n.today >= REQUESTS_A_DAY) return err('You’ve sent a lot of friend requests today. Please try again tomorrow.', 429);
+  if (n.today >= REQUESTS_A_DAY) return err(TOO_MANY_REQUESTS, 429);
   // Asking again after a "no" only reaches the other player once some time has passed.
-  await env.DB.prepare(`INSERT INTO friend_requests (from_id, to_id, t) VALUES (?1, ?2, ?3) ON CONFLICT (from_id, to_id) DO UPDATE SET t = excluded.t, cancelled = 0,
-    declined_at = CASE WHEN declined_at < ?4 THEN NULL ELSE declined_at END`).bind(user.id, other.id, t, t - REQUEST_AGAIN_DAYS * DAY).run();
-  return null;
+  // Counted again in the same moment, so that many sent at once don't get past the limit.
+  const r = await env.DB.prepare(`INSERT INTO friend_requests (from_id, to_id, t) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM friend_requests WHERE from_id = ?1 AND t > ?5) < ${REQUESTS_A_DAY} ON CONFLICT (from_id, to_id) DO UPDATE SET t = excluded.t, cancelled = 0,
+    declined_at = CASE WHEN declined_at < ?4 THEN NULL ELSE declined_at END`).bind(user.id, other.id, t, t - REQUEST_AGAIN_DAYS * DAY, t - DAY).run();
+  return r.meta.changes ? null : err(TOO_MANY_REQUESTS, 429);
 }
 async function acceptFriend(env, user, other) {
   const waiting = `FROM friend_requests r WHERE r.from_id = ?2 AND r.to_id = ?1 AND r.declined_at IS NULL AND r.cancelled = 0
@@ -752,8 +754,10 @@ async function reportPlayer(request, env, user) {
   const n = await env.DB.prepare('SELECT COUNT(*) AS today, COALESCE(SUM(target_id = ?2 AND done = 0 AND reason = ?4), 0) AS same FROM player_reports WHERE reporter_id = ?1 AND (t > ?3 OR (target_id = ?2 AND done = 0 AND reason = ?4))')
     .bind(user.id, other.id, t - DAY, b.reason).first();
   if (n.same) return err('You already reported this player for that. It’s waiting to be looked at.', 409);
-  if (n.today >= REPORTS_A_DAY) return err('You’ve sent a lot of reports today. Please try again tomorrow.', 429);
-  await env.DB.prepare('INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note) VALUES (?, ?, ?, ?, ?, ?)').bind(t, user.id, other.id, other.username, b.reason, note || null).run();
+  if (n.today >= REPORTS_A_DAY) return err(TOO_MANY_REPORTS, 429);
+  const made = await env.DB.prepare(`INSERT INTO player_reports (t, reporter_id, target_id, target_name, reason, note) SELECT ?1, ?2, ?3, ?4, ?5, ?6
+    WHERE (SELECT COUNT(*) FROM player_reports WHERE reporter_id = ?2 AND t > ?7) < ${REPORTS_A_DAY}`).bind(t, user.id, other.id, other.username, b.reason, note || null, t - DAY).run();
+  if (!made.meta.changes) return err(TOO_MANY_REPORTS, 429);
   const bad = b.block ? await blockPlayer(env, user, other) : null;
   const blocked = !!b.block && !bad;
   return json({ ok: true, blocked, reply: reportReply(b.reason, 'player', blocked), relation: await relationTo(env, user.id, other.id) });
@@ -877,6 +881,7 @@ async function adminDeleteUser(env, admin, id) {
   if (uid === admin.id) return err("You can't delete your own account.");
   await ensureRoomTables(env);
   await ensureSocialTables(env);
+  await ensureTourTables(env);
   await cancelChallenges(env, 'from_id = ?2 OR to_id = ?2', uid);
   // Everything a player saves is in a table with a user_id, so all of those are cleared, also ones added later.
   // Payments stay: they are the record of money received.
@@ -910,6 +915,7 @@ async function adminDeleteUser(env, admin, id) {
     ...clear('share_images', 'DELETE FROM share_images WHERE token IN (SELECT token FROM game_shares WHERE user_id = ?1)'),
     ...clear('gotw', `DELETE FROM gotw WHERE game_id IN (${GAMES})`),
     ...clear('puzzle_duel_players', 'DELETE FROM puzzle_duel_players WHERE duel_id IN (SELECT id FROM puzzle_duels WHERE user_id = ?1)'), // everyone's results in the duels they made
+    ...clear('team_gone', 'INSERT OR IGNORE INTO team_gone (t_id, gone_id, team) SELECT p.t_id, p.user_id, p.team FROM tournament_players p JOIN tournaments t ON t.id = p.t_id WHERE p.user_id = ?1 AND p.team IS NOT NULL AND t.status != \'joining\''),
     ...theirs.map(t => env.DB.prepare(`DELETE FROM "${t}" WHERE user_id = ?`).bind(uid)),
     env.DB.prepare('DELETE FROM friends WHERE a_id = ?1 OR b_id = ?1').bind(uid),
     env.DB.prepare('DELETE FROM friend_challenges WHERE from_id = ?1 OR to_id = ?1').bind(uid),
@@ -2279,7 +2285,7 @@ async function saveShareImage(request, env, user, id) {
 }
 async function shareImage(env, token) {
   await ensureShareImages(env);
-  const row = await env.DB.prepare('SELECT i.img FROM share_images i JOIN game_shares s ON s.token = i.token WHERE i.token = ?').bind(token).first();
+  const row = await env.DB.prepare('SELECT i.img FROM share_images i JOIN game_shares s ON s.token = i.token JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.user_id AND u.disabled = 0 WHERE i.token = ?').bind(token).first();
   if (!row) return new Response('Not found', { status: 404 });
   return new Response(new Uint8Array(row.img), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
 }
@@ -2750,7 +2756,7 @@ async function guestCleanup(env) {
 // The preview WhatsApp and others show for an invite link: who is asking, and that no account is needed.
 async function invitePage(res, env, id, origin) {
   if (!res.ok) return res;
-  const g = await env.DB.prepare(`SELECT o.base_ms, o.inc_ms, o.variant, u.username FROM online_games o JOIN users u ON u.id = o.creator_id WHERE o.id = ? AND o.status = 'waiting'`).bind(id).first();
+  const g = await env.DB.prepare(`SELECT o.base_ms, o.inc_ms, o.variant, u.username FROM online_games o JOIN users u ON u.id = o.creator_id AND u.disabled = 0 WHERE o.id = ? AND o.status = 'waiting'`).bind(id).first();
   if (!g) return res;
   const title = `${g.username} wants to play chess with you`;
   const desc = [g.variant === 'chess960' ? 'Chess960' : '', g.base_ms ? `${g.base_ms / 60000} minutes each${g.inc_ms ? `, plus ${g.inc_ms / 1000} seconds a move` : ''}` : 'No clock', 'Tap to play. You don’t need an account.'].filter(Boolean).join(' · ');
@@ -2896,6 +2902,8 @@ async function onlineAction(request, env, user, id, action) {
   await ensureExtraTables(env);
   let g = await onlineLoad(env, id);
   if (!g) return err('Game not found.', 404);
+  // The open link of somebody who has been banned works no longer.
+  if (g.status === 'waiting' && g.creator_id !== user.id && ['view', 'join'].includes(action) && await env.DB.prepare('SELECT 1 FROM users WHERE id = ? AND disabled = 1').bind(g.creator_id).first()) return json({ error: 'This link doesn’t work any more.', gone: true }, 409);
   if (action === 'view') {
     const sp = new URL(request.url).searchParams, v = parseInt(sp.get('ver') || '-1', 10), cn = parseInt(sp.get('chat') || '0', 10);
     const mine = user.id === g.white_id ? 'white' : user.id === g.black_id ? 'black' : null;
@@ -3077,6 +3085,7 @@ const deleteRooms = (env, where, ...args) => [
   env.DB.prepare(`DELETE FROM tournament_players WHERE ?1 > 0 AND t_id IN (${WAITING_TOURS(where)})`).bind(1, ...args),
   env.DB.prepare(`DELETE FROM tournaments WHERE ?1 > 0 AND id IN (${WAITING_TOURS(where)})`).bind(1, ...args),
   env.DB.prepare('DELETE FROM team_battles WHERE t_id NOT IN (SELECT id FROM tournaments)'),
+  env.DB.prepare('DELETE FROM team_gone WHERE t_id NOT IN (SELECT id FROM tournaments)'),
   cancelRoomGames(env, `room_id IN (SELECT id FROM rooms WHERE ${where})`).bind(now(), ...args),
   ...['room_messages', 'room_members', 'room_games'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE ?1 > 0 AND room_id IN (SELECT id FROM rooms WHERE ${where})`).bind(1, ...args)),
   env.DB.prepare(`DELETE FROM rooms WHERE ?1 > 0 AND ${where}`).bind(1, ...args),
@@ -3414,6 +3423,8 @@ async function ensureTourTables(env) {
     // Team battles: a tournament row whose players are in two teams. The names are kept for after a room is deleted.
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS team_battles (t_id TEXT PRIMARY KEY, room_b TEXT, name_a TEXT NOT NULL, name_b TEXT, games INTEGER NOT NULL, days INTEGER NOT NULL,
       ready_a INTEGER NOT NULL DEFAULT 0, ready_b INTEGER NOT NULL DEFAULT 0, ends_at INTEGER)`),
+    // Which team somebody played for whose account is gone: only the number of an account that no longer exists, so that the score stays as it was.
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS team_gone (t_id TEXT NOT NULL, gone_id INTEGER NOT NULL, team INTEGER NOT NULL, PRIMARY KEY (t_id, gone_id))'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_team_battles_b ON team_battles(room_b)'),
     // The holiday tournament: a tournament row with a start and an end, and the players looking for their next game.
     env.DB.prepare('CREATE TABLE IF NOT EXISTS arenas (t_id TEXT PRIMARY KEY, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL)'),
@@ -3474,7 +3485,7 @@ const touchTour = (env, t) => env.DB.prepare('UPDATE rooms SET ver = ver + 1 WHE
 // Games nobody has started are cancelled.
 const cancelUnplayed = (env, id) => env.DB.prepare(`UPDATE online_games SET status = 'aborted', termination = 'Aborted', updated_at = ?, ver = ver + 1
   WHERE id IN (SELECT game_id FROM tournament_games WHERE t_id = ?) AND status = 'active' AND (moves = '' OR moves NOT LIKE '% %')`).bind(now(), id);
-const deleteTour = (env, id) => env.DB.batch(['tournament_players WHERE t_id', 'team_battles WHERE t_id', 'tournaments WHERE id'].map(x => env.DB.prepare(`DELETE FROM ${x} = ?`).bind(id)));
+const deleteTour = (env, id) => env.DB.batch(['tournament_players WHERE t_id', 'team_gone WHERE t_id', 'team_battles WHERE t_id', 'tournaments WHERE id'].map(x => env.DB.prepare(`DELETE FROM ${x} = ?`).bind(id)));
 // The players and games, after anything time has decided: clocks that ran out while nobody was looking,
 // the end date of a team battle, and the end of the tournament once every game is over.
 async function tourState(env, t) {
@@ -3699,12 +3710,13 @@ async function roomTours(env, r, user) {
     winners: tourStandings(pl.results.filter(p => p.t_id === c.id), gm.results.filter(g => g.t_id === c.id)).filter(p => p.rank === 1 && p.played).map(p => p.name) }));
   return { tournament, battle, past };
 }
-// What players whose accounts are gone had won for their team: its score stays as it was. They played for the team their opponent wasn't in.
-function goneScore(players, games, i) {
-  const teams = new Map(players.map(p => [p.user_id, p.team])); let n = 0;
+// What players whose accounts are gone had won for their team: its score stays as it was. gone: their teams. For accounts deleted before those were
+// written down, it is the team their opponent wasn't in.
+function goneScore(players, games, i, gone) {
+  const teams = new Map(players.map(p => [p.user_id, p.team])), left = new Map(gone.map(g => [g.gone_id, g.team])); let n = 0;
   for (const g of games) {
     if (g.status !== 'finished' || !g.result || g.late) continue;
-    for (const [id, other, won] of [[g.white_id, g.black_id, '1-0'], [g.black_id, g.white_id, '0-1']]) if (!teams.has(id) && teams.has(other) && teams.get(other) !== i) n += g.result === won ? 1 : g.result === '1/2-1/2' ? 0.5 : 0;
+    for (const [id, other, won] of [[g.white_id, g.black_id, '1-0'], [g.black_id, g.white_id, '0-1']]) if (!teams.has(id) && (left.has(id) ? left.get(id) === i : teams.has(other) && teams.get(other) !== i)) n += g.result === won ? 1 : g.result === '1/2-1/2' ? 0.5 : 0;
   }
   return n;
 }
@@ -3713,10 +3725,11 @@ async function teamView(env, t0, user) {
   const { t, players, games } = await tourState(env, t0);
   const [inA, inB, who] = await Promise.all([inRoom(env, t.room_id, user.id), t.room_b ? inRoom(env, t.room_b, user.id) : false,
     env.DB.prepare('SELECT (SELECT username FROM users WHERE id = ?1) AS a, (SELECT username FROM users WHERE id = ?2) AS b').bind(t.owner_a || t.creator_id, t.owner_b || 0).first()]);
+  const gone = (await env.DB.prepare('SELECT gone_id, team FROM team_gone WHERE t_id = ?').bind(t.id).all()).results;
   const S = tourStandings(players, games), me = players.find(p => p.user_id === user.id), owns = battleOwner(t, user);
   const team = i => {
     const ids = new Set(players.filter(p => p.team === i).map(p => p.user_id)), list = S.filter(p => ids.has(p.id));
-    return { name: i ? t.name_b : t.name_a, owner: i ? who.b : who.a, yours: owns[i], member: i ? inB : inA, ready: !!(i ? t.ready_b : t.ready_a), score: list.reduce((n, p) => n + p.pts, 0) + goneScore(players, games, i),
+    return { name: i ? t.name_b : t.name_a, owner: i ? who.b : who.a, yours: owns[i], member: i ? inB : inA, ready: !!(i ? t.ready_b : t.ready_a), score: list.reduce((n, p) => n + p.pts, 0) + goneScore(players, games, i, gone),
       players: list.map(({ id, sb, rank, ...p }) => p) };
   };
   const home = inA && t.room_name ? { id: t.room_id, name: t.name_a, club: !!t.in_club } : inB ? { id: t.room_b, name: t.name_b, club: !!t.in_club } : null;

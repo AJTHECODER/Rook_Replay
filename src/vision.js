@@ -6,7 +6,7 @@
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSquare, opposite } from 'chessops/util';
-import { pieceImg, readSettings, applyBoardTheme } from './style.js';
+import { glide, pieceImg, readSettings, applyBoardTheme } from './style.js';
 import { attacks } from 'chessops/attacks';
 import { pieceValue } from './sacrifice.js';
 import { boardKeys, squareName } from './board-keys.js';
@@ -174,7 +174,7 @@ function finish() {
   if (score > prev) { best[drill] = score; try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch (e) {} }
   if (loggedIn || unsure || !navigator.onLine) saveOrWait('/api/vision/best', { drill, score });
   $('end').hidden = false; $('e-score').textContent = score;
-  setTimeout(() => $('end').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50); // on a phone it is below the board
+  setTimeout(() => $('end').scrollIntoView({ block: 'nearest', behavior: glide() }), 50); // on a phone it is below the board
   $('e-note').textContent = score > prev ? (prev ? `New best! (was ${prev})` : 'Your first score!') : `Your best: ${prev}`;
   $('hud').parentElement.classList.remove('drilling'); $('hud').hidden = true; $('answers').hidden = true; $('b-start').disabled = false; $('b-start').textContent = '▶ Play again';
   $('question').textContent = 'Time’s up!';

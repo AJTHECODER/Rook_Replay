@@ -5,7 +5,7 @@ import { parsePgn, startingPosition } from 'chessops/pgn';
 import { makeSquare, makeUci, parseUci, squareFile, squareRank, opposite } from 'chessops/util';
 import { normalizeMove } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
-import { pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
+import { glide, pieceImg, THEME_PAIRS, volume, maybeAnimate, markDragDrop } from './style.js';
 import { readTextFile } from './text-file.js';
 import { loadOpenings, openingFor, openingsList, searchable, searchMoves } from './opening-names.js';
 import { boardImage, spoken } from './board-keys.js';
@@ -529,7 +529,7 @@ function renderNamed(more) {
     const restTxt = rest.map((s, k) => { const ply = startNo + k; return (ply % 2 === 0 ? `${ply / 2 + 1}.` : k === 0 ? `${(ply + 1) / 2}…` : '') + s; }).join(' ');
     return `<tr data-i="${i}" style="cursor:pointer"><td class="mono small">${eco}</td><td>${rowButton(`<b>${esc(name)}</b>`)}<div class="muted small">${esc(restTxt)}</div></td></tr>`;
   }).join(''));
-  for (const tr of $('ex-named').querySelectorAll('tr[data-i]')) tr.onclick = () => { line = line.concat(list[+tr.dataset.i][2].split(' ').slice(line.length)); renderExplorer(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  for (const tr of $('ex-named').querySelectorAll('tr[data-i]')) tr.onclick = () => { line = line.concat(list[+tr.dataset.i][2].split(' ').slice(line.length)); renderExplorer(); window.scrollTo({ top: 0, behavior: glide() }); };
   $('ex-named-more').hidden = hits.length <= namedShown;
   $('ex-named-more').textContent = `Show more (${(hits.length - namedShown).toLocaleString()} left)`;
 }
@@ -593,7 +593,7 @@ async function openViewer(id) {
   opener = from && from.classList.contains('rowgo') ? id : 0;
   if (opener) $('v-prev').focus({ preventScroll: true });
   $('viewer').style.scrollMarginTop = '64px'; // the menu bar stays on top
-  $('viewer').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('viewer').scrollIntoView({ behavior: glide(), block: 'start' });
 }
 function renderViewer() {
   const v = viewer; if (!v) return;
@@ -757,7 +757,7 @@ async function boot() {
   $('v-last').onclick = () => { viewer.idx = viewer.sans.length; renderViewer(); };
   $('v-close').onclick = () => { $('viewer').hidden = true; viewer = null; renderExplorer();
     const row = opener && [...document.querySelectorAll(`tr[data-id="${opener}"] .rowgo`)].find(b => b.offsetParent); if (row) row.focus(); };
-  $('v-explore').onclick = () => { line = viewer.sans.slice(0, viewer.idx); tab('explorer'); renderExplorer(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  $('v-explore').onclick = () => { line = viewer.sans.slice(0, viewer.idx); tab('explorer'); renderExplorer(); window.scrollTo({ top: 0, behavior: glide() }); };
   document.addEventListener('keydown', e => {
     if (!viewer || /input|select|textarea/i.test(e.target.tagName)) return;
     if (e.key === 'ArrowLeft') $('v-prev').click();

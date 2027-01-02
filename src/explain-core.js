@@ -2,6 +2,7 @@
 // position and Stockfish's lines. Nothing leaves the browser and no AI service is used: every sentence is one of the ones below.
 import { attacks, between } from 'chessops/attacks';
 import { normalizeMove } from 'chessops/chess';
+import { makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { makeSquare, opposite, parseUci, squareFile, squareRank } from 'chessops/util';
 import { hangingMap, pieceValue, see } from './sacrifice.js';
@@ -175,7 +176,10 @@ function reading(c) {
   const last = c.i > 0 ? follow(c.positions[c.i - 1], [c.history[c.i - 1].uci])[0] : null, taken = last && last.took ? last.move.to : null;
   const backs = s => !!(s && s.took && s.took.sq === taken);
   const count = steps => { const o = outcomeOf((backs(steps[0]) ? [last, ...steps] : steps).slice(0, LINE + 1), me); return backs(steps[0]) ? { ...o, n: Math.max(0, o.n - 1) } : o; };
-  return { before, after, h, m, a, b, me, them, played, pv, best, isBest, line, backs, reply: pv[0] || null,
+  const key = p => makeFen(p.toSetup()).split(' ').slice(0, p.remainingChecks ? 5 : 4).join(' '), end = c.positions.length - 1;
+  const third = !c.positions[end].isEnd() && c.positions.filter(p => key(p) === key(c.positions[end])).length >= 3; // the game ended in a draw by repetition
+  const again = third && c.i + 1 === end, lets = third && c.i + 2 === end; // by this move, or by the answer to it
+  return { again, lets, before, after, h, m, a, b, me, them, played, pv, best, isBest, line, backs, reply: pv[0] || null,
     loss: count(line), gain: count(best), W: wording(c.you), pro: !!c.pro };
 }
 
@@ -219,11 +223,16 @@ function whatWentWrong(r) {
   const chance = !forgot && r.gain.value >= 1 && r.gain.value > r.loss.value && sure(r.gain);
   const you = W.name(me), opp = W.name(them);
   let cause, n = 1;
-  if (after.isEnd() && !after.isCheckmate()) {
+  if (r.again || (after.isEnd() && !after.isCheckmate())) {
     cause = 'draw';
-    text.push(after.isStalemate() ? `It is stalemate: ${opp} ${W.verb(them, 'have', 'has')} no legal move and ${W.verb(them, 'are', 'is')} not in check, so the game is a draw.` : 'It ends the game in a draw.');
+    text.push(r.again ? 'The same position comes for the third time here, so the game is a draw.' : after.isStalemate() ? `It is stalemate: ${opp} ${W.verb(them, 'have', 'has')} no legal move and ${W.verb(them, 'are', 'is')} not in check, so the game is a draw.` : 'It ends the game in a draw.');
     if (bestSan) text.push(`${bestSan} would have kept the game going.`);
     return { cause, text, steps: show(line, 1, W) };
+  }
+  if (r.lets && b.sc && b.sc.type === 'cp' && Math.abs(b.sc.value) <= 50) { // it is only the draw that makes it bad
+    text.push(`It lets ${opp} bring the same position for the third time, so the game is a draw.`);
+    if (bestSan) text.push(`${bestSan} would have kept the game going.`);
+    return { cause: 'draw', text, steps: show(line, 1, W) };
   }
   if (oppMate && reply) {
     const already = a.sc && a.sc.type === 'mate' && a.sc.value < 0;

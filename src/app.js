@@ -6,7 +6,7 @@ import { makeSan, parseSan } from 'chessops/san';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { defaultPosition, setupPosition } from 'chessops/variant';
 import { makeSquare, parseSquare, parseUci, makeUci, opposite, squareFile, squareRank } from 'chessops/util';
-import { BOARD_THEMES, PIECE_SETS, ANIM_SPEEDS, pieceImg, currentPieceSet, readSettings, showBoardPattern, maybeAnimate, markDragDrop } from './style.js';
+import { glide, BOARD_THEMES, PIECE_SETS, ANIM_SPEEDS, pieceImg, currentPieceSet, readSettings, showBoardPattern, maybeAnimate, markDragDrop } from './style.js';
 import { OPENINGS, bookNode, cleanSan, openingById, addCustomOpening } from './openings.js';
 import { STAMPS, stampById } from './passport-core.js';
 import STUDY_LINES from './opening-study-lines.json';
@@ -97,7 +97,7 @@ const TIME_CONTROLS = {
   '90+30': { label: '90 min + 30 sec (classical)', base: 5400, inc: 30 },
   custom: { label: 'Custom…', base: 600, inc: 0 },
 };
-const tcName = tc => (tc === 'custom' ? `${TIME_CONTROLS.custom.base / 60}+${TIME_CONTROLS.custom.inc}` : tc);
+const tcName = tc => (tc === 'custom' ? `${Math.round(TIME_CONTROLS.custom.base / 0.6) / 100}+${TIME_CONTROLS.custom.inc}` : tc);
 // Stockfish gives odds: the piece it plays without.
 const ODDS = {
   none: { label: 'No odds' }, pawn: { label: 'Stockfish without its f-pawn', w: 'f2', b: 'f7' },
@@ -1282,7 +1282,9 @@ async function coachCheck(move) {
   const after = before.clone(); after.play(move);
   const mine = coachGame(), C = myCoach, no = gameNo;
   const same = () => gameNo === no && state.moves.length === ply && !derived.outcome; // still the same move to make
-  const over = after.outcome();
+  // The third time the same position comes, or the fiftieth quiet move, is a draw too. The engine doesn't know the moves before.
+  const ends = after.outcome() ? null : rulesOutcome(after, 1 + derived.positions.filter(p => repetitionKey(p) === repetitionKey(after)).length, VARIANTS[state.variant].rules), draw = ends && /^(Threefold|Fifty)/.test(ends.termination) ? ends : null;
+  const over = after.outcome() || draw;
   const rateOn = !mine || C.help.rate;
   if (over && over.winner === me) {
     if (rateOn) state.ratings = { ...state.ratings, [ply]: { cls: 'best', w: 100, best: null } };
@@ -1303,7 +1305,7 @@ async function coachCheck(move) {
     const play = () => { if (rated) state.ratings = { ...state.ratings, [ply]: rated }; applyMove(makeUci(move)); };
     const best = scoreOf(b.lines[0], 1), got = scoreOf(a.lines[0], -1); // both from my side
     const drop = winPct(best) - winPct(got);
-    const reason = coachReason(before, after, move, best, got);
+    const reason = draw ? `This ends the game in a draw: ${draw.termination === 'Threefold repetition' ? 'the same position comes for the third time' : 'fifty moves without a capture or a pawn move'}.` : coachReason(before, after, move, best, got);
     const san = sanOf(before, move);
     const warnOn = !!settings.coach || !mine || C.help.warn;
     if (drop < 22 || !reason || !warnOn) {
@@ -1318,7 +1320,7 @@ async function coachCheck(move) {
       <button class="primary" id="coach-back">↩ Choose another move</button><button id="coach-go">Play ${escHtml(san)} anyway</button><button id="coach-hint">💡 Hint</button></div>`;
     if (mine) { coachThinking(false); coachSay(`<b>${escHtml(coachLine(C.personality, 'warn', {}))}</b> ${escHtml(reason)}${buttons}`, 'warn', true); }
     else el.innerHTML = `<b>🎓 Coach: careful with ${escHtml(san)}!</b> ${escHtml(reason)}${buttons}`;
-    if (!mine && settings.confirmMoves) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // the line for confirming moves pushes it down
+    if (!mine && settings.confirmMoves) el.scrollIntoView({ block: 'nearest', behavior: glide() }); // the line for confirming moves pushes it down
     const close = () => { if (mine) coachSay('', 'you'); else el.hidden = true; };
     $('coach-back').onclick = () => { coachPending = null; state.coachSaves = (state.coachSaves || 0) + 1; save(); close(); render(); };
     $('coach-go').onclick = () => { const m = coachPending; coachPending = null; close(); if (m && same()) play(); };
@@ -1869,8 +1871,8 @@ function startGame(variant, id, color, opts = {}) {
 function showBoard() {
   const nav = $('cb-nav').getBoundingClientRect(), b = $('board').getBoundingClientRect();
   // A phone on its side: the board just fits under the menu bar, so the words above it have to go.
-  if (innerHeight < 480) { window.scrollTo({ top: b.top + scrollY - nav.height - 4, behavior: 'smooth' }); return; }
-  if ($('status').getBoundingClientRect().top < nav.bottom) window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (innerHeight < 480) { window.scrollTo({ top: b.top + scrollY - nav.height - 4, behavior: glide() }); return; }
+  if ($('status').getBoundingClientRect().top < nav.bottom) window.scrollTo({ top: 0, behavior: glide() });
 }
 // "Play a bot" opens the board with ?pick: first the bot's Elo, then a new game against it. Closing it leaves the board as it was.
 const PICK_LEVELS = [['Easy', [200, 400, 600, 800]], ['Medium', [1000, 1200, 1400, 1600]], ['Hard', [1800, 2000, 2300, 2600]]];
@@ -2046,7 +2048,7 @@ async function hint() {
   if (!myTurn() || state.find || coachBusy) return;
   if (hintMove && hintMove !== 'pending' && hintStage === 1) { hintStage = 2; render(); return; }
   if (!human()) { state.hintsUsed = (state.hintsUsed || 0) + 1; save(); }
-  setTimeout(() => { if (!$('coach').hidden && innerHeight > 480) $('coach').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 400); // on a small phone it is below the screen
+  setTimeout(() => { if (!$('coach').hidden && innerHeight > 480) $('coach').scrollIntoView({ block: 'nearest', behavior: glide() }); }, 400); // on a small phone it is below the screen
   if (inPractice()) {
     const san = [...derived.book.children.values()][0].san;
     const m = parseSan(derived.pos, san);
@@ -2458,6 +2460,8 @@ function gamesFromPgn(text) {
   return out;
 }
 function openExplorer(g) {
+  // A game with a clock can't be kept for later: its time goes on running.
+  if (!exploring() && state.moves.length && !derived.outcome && clockOn() && !confirm('Your game with a clock can’t wait, so opening this ends it and it won’t be saved. Open it?')) { ensureEngine(); closeExplorerDialog(); return; }
   if (!exploring() && state.moves.length && !derived.outcome) keepForLater(); // a game that isn't over yet: offered again next to the board
   if (review) exitReview(true);
   stopEngines(); thinking = false;
@@ -2475,7 +2479,7 @@ function openExplorer(g) {
   render();
   ensureEngine(g.variant);
   kick();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: glide() });
 }
 function exploreGo(i) {
   if (!exploring() || review) return;

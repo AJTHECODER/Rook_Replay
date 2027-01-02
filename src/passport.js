@@ -14,14 +14,16 @@ const won = s => (D && D.stamps && D.stamps[s.id]) || null;
 const least = () => (D && D.least) || 0;
 const against = w => (w.friend ? esc(w.friend) : w.bot >= 3200 ? 'Stockfish Max' : `the ${w.bot} bot`);
 function render() {
+  const held = document.activeElement && document.activeElement.closest('#book [data-s]'); // the keyboard stays where it was
   for (const side of ['white', 'black']) $(side).innerHTML = STAMPS.map((s, i) => {
     if (s.side !== side) return '';
     const w = won(s);
-    return `<li${w ? s.id === fresh ? ' class="new"' : '' : ' class="no"'}><button type="button" data-s="${s.id}" aria-label="${esc(s.name)}, ${w ? 'stamp from ' + s.place : 'no stamp yet'}">${w ? stamp(s, i, w.t) : gap(i)}${esc(s.name)}</button></li>`;
+    return `<li${w ? s.id === fresh ? ' class="new"' : '' : ' class="no"'}><button type="button" data-s="${s.id}" aria-label="${esc(s.name)}, ${w ? 'stamp from ' + s.place : D ? 'no stamp yet' : 'not loaded yet'}">${w ? stamp(s, i, w.t) : gap(i)}${esc(s.name)}</button></li>`;
   }).join('');
+  if (held) document.querySelector(`#book [data-s="${held.dataset.s}"]`).focus({ preventScroll: true });
   const n = STAMPS.filter(won).length;
   $('state').innerHTML = error ? error
-    : !D ? '&nbsp;' : D.guest ? '<a class="btn primary" href="/login?signup=1&amp;next=/passport">Make a free account</a> to collect stamps.'
+    : !D ? 'Looking for your stamps…' : D.guest ? '<a class="btn primary" href="/login?signup=1&amp;next=/passport">Make a free account</a> to collect stamps.'
     : n === STAMPS.length ? `<b>Your book is full!</b> All ${n} stamps are yours.` : `<b>${n} of ${STAMPS.length}</b> stamps`;
   $('least').textContent = least() ? `A bot counts if it is at most ${BELOW} points below your rating: for you now, bots from ${least()}.` : `Once you have a settled rating, a bot counts if it is at most ${BELOW} points below it. Until then every bot does.`;
 }

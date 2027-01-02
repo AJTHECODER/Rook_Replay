@@ -21,7 +21,7 @@ A = Object.assign(A, stored());
 // shared: only what was changed here (the position `k`) is changed in the shared copy, so two tabs don't wipe each other's.
 // On a shared computer the next player must not find them, so they say whose they are (cb-owner, src/pwa-head.html).
 const owner = () => { try { return localStorage.getItem('cb-owner') || ''; } catch (e) { return ''; } };
-try { const { who, ...mine } = JSON.parse(sessionStorage.getItem(KEY) || 'null') || {}; if (who === owner()) A = Object.assign(A, mine); } catch (e) {}
+try { const { who, ...mine } = JSON.parse(sessionStorage.getItem(KEY) || 'null') || {}; if (who === owner() || who === '') A = Object.assign(A, mine); /* '': played in this tab just before logging in */ } catch (e) {}
 function save(k) {
   const there = stored();
   for (const kind of ['notes', 'marks']) {

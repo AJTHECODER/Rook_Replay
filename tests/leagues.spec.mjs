@@ -90,7 +90,7 @@ test('a finished game earns points on the leagues page', async ({ page }) => {
   await expect(page.locator('.pts')).toHaveText('5 of 100 points');
   await expect(page.locator('tr.me')).toContainText(name);
   await expect(page.locator('.shelf li')).toHaveText([/Bronze\s*You are here/, /Silver\s*95 points to go/, /Gold\s*After Silver/]);
-  expect(await page.locator('.shelf img').evaluateAll(all => all.every(i => i.naturalWidth > 0)), 'trophy pictures load').toBe(true);
+  await expect.poll(() => page.locator('.shelf img').evaluateAll(all => all.every(i => i.naturalWidth > 0)), { message: 'trophy pictures load' }).toBe(true);
   await page.goto('/profile');
   await expect(page.locator('#pf-tiles')).toContainText('Bronze');
 });

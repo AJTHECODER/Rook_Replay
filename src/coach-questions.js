@@ -3,6 +3,8 @@
 import { Chess } from 'chessops/chess';
 import { makeSan, parseSan } from 'chessops/san';
 
+const plainWords = o => Object.assign(Object.create(null), o); // so that "constructor" is a word like any other
+
 export const plain = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’‘]s\b/g, '').replace(/['’‘]/g, '').replace(/[^a-z0-9]+/g, ' ').replace(/\b(king|queen|bishop)s (?=(?:indian|gambit|fianchetto|opening)\b)/g, '$1 ').trim();
 export const polite = s => String(s).replace(/\b(can|could|would) you\b/i, ' ');
 const set = s => new Set(s.split(' '));
@@ -50,7 +52,7 @@ const COUNTING = 'many much often number count counts times time average per eac
 const LABEL_MAY = set(`${COUNTING} called labelled labeled reviewed review without no zero`);
 const ACT = { castle: 'castle castled castles castling castel', take: 'capture captures captured capturing take took taken takes taking', check: 'check checks', promote: 'promote promoted promotes promotion promotions promoting', passant: 'passant' };
 const ACT_OF = new Map(Object.entries(ACT).flatMap(([k, w]) => w.split(' ').map(x => [x, k])));
-const MAN = { pawn: 'p', pawns: 'p', knight: 'n', knights: 'n', horse: 'n', horses: 'n', bishop: 'b', bishops: 'b', rook: 'r', rooks: 'r', queen: 'q', queens: 'q', king: 'k', kings: 'k' };
+const MAN = plainWords({ pawn: 'p', pawns: 'p', knight: 'n', knights: 'n', horse: 'n', horses: 'n', bishop: 'b', bishops: 'b', rook: 'r', rooks: 'r', queen: 'q', queens: 'q', king: 'k', kings: 'k' });
 const ACT_MAY = set(`${COUNTING} en piece pieces give gave gives given giving kingside queenside side long short lot favourite favorite usually opponent opponents total use used moved moving lose lost losing trade traded`);
 const RESULT_WORDS = 'win wins won winning lose loses lost losing draw draws drew drawn beat beaten result results score scores';
 const MORE = [ // [answer, a word of each group must be there, words that may be there]
@@ -165,10 +167,10 @@ export function aboutMine(typed, now, names = {}) {
 }
 
 // ------------------------------------------------------------ openings
-const NICK = { 'two knights': ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6'], 'two knights defense': ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6'], alapin: ['e4', 'c5', 'c3'], 'london system': ['d4', 'd5', 'Bf4'], london: ['d4', 'd5', 'Bf4'], spanish: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], 'spanish opening': ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], 'spanish game': ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'] };
+const NICK = plainWords({ 'two knights': ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6'], 'two knights defense': ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6'], alapin: ['e4', 'c5', 'c3'], 'london system': ['d4', 'd5', 'Bf4'], london: ['d4', 'd5', 'Bf4'], spanish: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], 'spanish opening': ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], 'spanish game': ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'] });
 const OPENING = set('play played plays playing people players player usually usual most common normal move moves next after opening openings game games master masters famous go goes start starts begin begins against name called database who');
 const VAGUE = set('defense defence gambit attack variation system line lines counterattack');
-const SPELL = { defence: 'defense', centre: 'center', gambits: 'gambit' };
+const SPELL = plainWords({ defence: 'defense', centre: 'center', gambits: 'gambit' });
 // Openings whose name has every one of these words: [[name, moves]], the shortest names first. half: the last word may be unfinished.
 export function openingsNamed(words, list, half) {
   const want = words.map(w => SPELL[w] || w), found = new Map();
@@ -217,7 +219,7 @@ export const ENDINGS = [['King and pawn against king', '4k3/8/4K3/4P3/8/8/8/8 w 
   ['Two bishops against king', '8/8/8/4k3/8/8/8/2B1KB2 w - - 0 1'], ['Bishop and knight against king', '8/8/8/4k3/8/8/8/1N2KB2 w - - 0 1'], ['Two knights against king', '8/8/8/4k3/8/8/8/1N2K1N1 w - - 0 1'],
   ['Queen against rook', '8/2k5/3r4/8/8/8/8/1Q2K3 w - - 0 1'], ['Rook against bishop', '8/8/3k4/3b4/8/3K4/8/4R3 w - - 0 1'], ['Rook against knight', '8/8/3k4/3n4/8/3K4/8/4R3 w - - 0 1'],
   ['Rook and pawn against rook', '1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1']];
-const PIECES = { queen: 'q', queens: 'q', rook: 'r', rooks: 'r', bishop: 'b', bishops: 'b', knight: 'n', knights: 'n', pawn: 'p', pawns: 'p' };
+const PIECES = plainWords({ queen: 'q', queens: 'q', rook: 'r', rooks: 'r', bishop: 'b', bishops: 'b', knight: 'n', knights: 'n', pawn: 'p', pawns: 'p' });
 const ENDGAME = set('who whos wins win winning won draw drawn position endgame ending board move best result how checkmate mate lone only just alone');
 const pieces = side => {
   let n = 1, out = '';
