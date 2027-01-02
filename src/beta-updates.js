@@ -8,5 +8,7 @@
 export const UPDATES = [
   { id: 'past-self', name: 'Play your past self', text: 'A bot made from your own saved games. It opens like you did and plays at about the strength you had.',
     start: '/legends/you', paths: /^\/legends\/you(\.html)?\/?$|^\/api\/past-self$/, on: ['/legends'], account: true },
+  { id: 'ask-coach', name: 'Blitz Echo', text: 'Every game has an echo. Our chess chatbot: ask for the best move, who is winning, about your own games, why you lost, ideas and rules, when a famous game was played, and how often a move is played.',
+    start: '/coach/ask', paths: /^\/coach\/ask(\.html)?\/?$|^\/api\/ask-coach(\/|$)/, on: ['/coach'], account: true },
 ];
 export const STAGES = ['testers', 'everyone', 'off'];

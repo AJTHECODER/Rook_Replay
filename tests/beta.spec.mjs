@@ -217,6 +217,21 @@ test('an update is for testers first, then for everyone', async ({ page, friend 
   await act(page, { action: 'stage', update: 'past-self', stage: 'testers' });
 });
 
+test('Blitz Echo is for testers first', async ({ page, friend }) => {
+  await newAccount(friend); // a player who is no tester
+  for (const path of ['/coach/ask', '/api/ask-coach', '/api/ask-coach/famous?line=e4', '/api/ask-coach/search?line=e4', '/api/ask-coach/events']) expect((await friend.request.get(path)).status(), path).toBe(404);
+  expect((await friend.request.post('/api/ask-coach/check', { data: { id: 1, m: [], tb: null } })).status()).toBe(404);
+  expect(await (await friend.request.get('/coach')).text()).not.toContain('/coach/ask');
+  await newAccount(page, { admin: true });
+  const { address } = await act(page, { action: 'passcode', passcode: PASS });
+  // A tester without an account is told that it needs one.
+  await friend.context().clearCookies();
+  await friend.goto('/beta/' + address); await friend.fill('#pass', PASS); await friend.click('#go');
+  await friend.locator('#list li', { hasText: 'Blitz Echo' }).getByRole('link', { name: 'Try it' }).click();
+  await expect(friend.locator('#note')).toContainText('you need an account first');
+  await expect(friend.getByRole('link', { name: 'Log in', exact: true }).last()).toHaveAttribute('href', /next=\/coach\/ask/);
+});
+
 test('nothing public names the page', async ({ page }) => {
   const root = new URL('../public/', import.meta.url), own = ['admin.html', 'beta.html', 'beta-spark.html', 'beta-lock.html', '_worker.js'];
   for (const f of readdirSync(root)) if (/\.(html|js|xml|webmanifest)$/.test(f) && !own.includes(f)) expect(readFileSync(new URL(f, root), 'utf8').includes('/beta'), f).toBe(false);

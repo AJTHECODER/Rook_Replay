@@ -84,22 +84,15 @@ test('no help while a rated game is going on', async ({ page }) => {
   await ask(page, 'best move after e4 e5'); await expect(page.locator('#l-answer h2')).toHaveText('Finish your game first');
 });
 
-test('everybody finds it by its icon at the top left, and a visitor is told what it is', async ({ page }) => {
-  const api = []; page.on('request', r => { if (r.url().includes('/api/ask-coach')) api.push(r.url()); });
-  for (const path of ['/', '/learning', '/board']) {
-    await page.goto(path); const icon = page.getByRole('link', { name: 'Blitz Echo', exact: true }).first();
-    await expect(icon, path).toBeVisible(); await expect(icon).toHaveAttribute('href', '/coach/ask');
-    const a = await icon.boundingBox(), logo = await page.getByRole('link', { name: 'CheckBlitz' }).first().boundingBox();
-    expect(a.x >= logo.x + logo.width - 1 && a.x < logo.x + logo.width + 40 && a.y < 60, path + ': right after the logo').toBe(true);
+test('nothing on the public pages leads to it', async ({ page }) => {
+  for (const path of ['/', '/learning', '/board', '/coach']) {
+    await page.goto(path); await expect(page.getByRole('link', { name: 'CheckBlitz' }).first(), path).toBeVisible();
+    expect(await page.content(), path).not.toMatch(/coach\/ask"|Blitz Echo/);
   }
-  expect(api, 'a page with the icon asks the server for nothing more').toEqual([]);
-  await page.getByRole('link', { name: 'Blitz Echo', exact: true }).first().click();
-  await expect(page.locator('#note')).toContainText('you need an account first');
-  await expect(page.locator('#note').getByRole('link', { name: 'Log in' })).toHaveAttribute('href', /next=\/coach\/ask/);
-  for (const q of ['', '/search?move=e4', '/events', '/moves']) expect((await page.request.get('/api/ask-coach' + q)).status(), 'no answers from the database without an account').toBe(401);
+  expect((await page.request.get('/coach/ask')).status()).toBe(404);
 });
 test('counting through the whole games database has a daily limit', async ({ page }) => {
-  await newAccount(page);
+  await newAccount(page, { admin: true });
   const ask = q => page.request.get('/api/ask-coach/search?' + q).then(r => r.status()), all = [];
   for (const f of 'abcdefgh') for (const r of '123456') all.push(f + r);
   const got = []; for (const m of all) got.push(await ask('move=' + m));
