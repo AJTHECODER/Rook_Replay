@@ -9,9 +9,11 @@ const D = $('du-data') ? JSON.parse($('du-data').textContent) : { gone: true };
 let V = D, ctl = null, tick = 0, poll = 0;
 
 async function api(path, data) {
+  const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 20000); // a connection can go silent without ending
   let r;
-  try { r = await fetch('/api/duels' + path, { credentials: 'same-origin', ...(data ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) } : {}) }); }
+  try { r = await fetch('/api/duels' + path, { credentials: 'same-origin', signal: stop.signal, ...(data ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) } : {}) }); }
   catch (e) { throw new Error('No connection. Please try again.'); }
+  finally { clearTimeout(limit); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(j.error || 'That didn’t work. Please try again.'), { out: !!j.out });
   return j;
