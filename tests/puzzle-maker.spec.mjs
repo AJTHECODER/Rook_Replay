@@ -188,6 +188,7 @@ test('the server refuses bad puzzles and bad names, and only the maker can delet
   expect((await friend.request.delete('/api/player-puzzles/' + id)).status()).toBe(404);
   await page.goto('/puzzle-maker');
   await page.getByRole('button', { name: 'Delete' }).click();
+  await page.waitForTimeout(500); // a double tap is not a yes
   await page.getByRole('button', { name: 'Really delete?' }).click();
   await expect(page.locator('#mine')).toBeHidden();
   expect((await friend.request.get('/p/' + id)).status()).toBe(404);
