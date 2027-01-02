@@ -58,7 +58,7 @@ let round = 0; // a new round, or stopDrill, ends the one before
 export const stopDrill = () => { round++; };
 
 // o: { items } or { pick(n, marks) } (may be a promise), count, from (start at this exercise), had (the marks of the ones before it), strict (one try and no
-// help), word, onMark(item, ok, n), onEnd(marks), onIdea(ok): the first move of an exercise with a `why` was found,
+// help), word, onMark(item, ok, n), onDone(marks): the last exercise is finished, so the round counts also without Finish, onEnd(marks), onIdea(ok): the first move of an exercise with a `why` was found,
 // near: the task stands right below the status already,
 // closing: the buttons after an exercise, in place of Next or Finish. Returns what the buttons do, by name.
 export function drill(o) {
@@ -109,6 +109,7 @@ export function drill(o) {
     bd.S.live = false; bd.S.hint = bd.S.sel = null; marks[p] = ok ? 1 : 0; dots();
     if (o.onMark) o.onMark(it, marks[p], p);
     p++;
+    if (p >= count && o.onDone) o.onDone(marks);
     if (it.themes) $('say').innerHTML = afterPuzzle(it); else if (it.after) $('say').innerHTML = `<p style="margin:0">${esc(it.after)}</p>`;
     buttons(o.closing || [['next', p < count ? 'Next' : 'Finish', 1]]); bd.draw();
   }

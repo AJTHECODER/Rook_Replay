@@ -865,6 +865,13 @@ async function adminUpdateUser(request, env, admin, id) {
 }
 const TOUR_HEIR = 'SELECT p.user_id FROM tournament_players p JOIN users u ON u.id = p.user_id AND u.disabled = 0 WHERE p.t_id = tournaments.id AND p.user_id != ?1 ORDER BY p.joined_at LIMIT 1';
 const ORDINARY_TOUR = 'id NOT IN (SELECT t_id FROM team_battles) AND id NOT IN (SELECT t_id FROM arenas)';
+const GONE = 'Deleted player';
+// What an admin sees with a report: the lines of a player whose account is gone are taken out, as their chat is.
+function withoutPlayer(context, names) {
+  let c; try { c = JSON.parse(context); } catch (e) { return context; }
+  if (!c || !(names.includes(c.creator) || (c.lines || []).some(l => names.includes(l.who)))) return context;
+  return JSON.stringify({ ...c, creator: names.includes(c.creator) ? GONE : c.creator, lines: (c.lines || []).filter(l => !names.includes(l.who)) });
+}
 async function adminDeleteUser(env, admin, id) {
   const uid = parseInt(id, 10);
   if (uid === admin.id) return err("You can't delete your own account.");
@@ -878,7 +885,14 @@ async function adminDeleteUser(env, admin, id) {
   const tables = new Set(results.map(r => r.name)), theirs = results.filter(r => r.theirs && !['pro_orders', 'errors'].includes(r.name)).map(r => r.name);
   const clear = (table, sql) => (tables.has(table) ? [env.DB.prepare(sql).bind(uid)] : []);
   const GAMES = 'SELECT id FROM games WHERE user_id = ?1';
+  // Their name also stands in what others keep: the games they played together, reports about somebody else, and the name a tournament gets by itself.
+  const named = [await env.DB.prepare('SELECT username AS n FROM users WHERE id = ?').bind(uid).first(), ...(tables.has('username_changes') ? (await env.DB.prepare('SELECT old_name AS n FROM username_changes WHERE user_id = ?').bind(uid).all()).results : [])].filter(Boolean).map(r => r.n);
+  const reports = (await env.DB.prepare('SELECT id, context FROM player_reports WHERE target_id != ? AND context IS NOT NULL').bind(uid).all()).results.map(r => ({ id: r.id, old: r.context, context: withoutPlayer(r.context, named) })).filter(r => r.context !== r.old);
   await env.DB.batch([
+    ...['white', 'black'].map(c => env.DB.prepare(`UPDATE games SET extra = json_set(extra, '$.opponent', ?2, '$.names.${c}', ?2)
+      WHERE user_id IN (SELECT ${c === 'white' ? 'black' : 'white'}_id FROM online_games WHERE ${c}_id = ?1) AND player_color != '${c}' AND json_valid(extra) AND json_extract(extra, '$.online') IN (SELECT id FROM online_games WHERE ${c}_id = ?1)`).bind(uid, GONE)),
+    ...reports.map(r => env.DB.prepare('UPDATE player_reports SET context = ? WHERE id = ?').bind(r.context, r.id)),
+    ...(tables.has('tournaments') ? named.map(n => env.DB.prepare("UPDATE tournaments SET name = 'Tournament' WHERE creator_id = ? AND name = ?").bind(uid, `${n}'s tournament`)) : []),
     // Their games still going are called off, so nobody waits for a move and tournaments can finish.
     env.DB.prepare("UPDATE online_games SET status = 'aborted', termination = 'Cancelled', updated_at = ?1, ver = ver + 1 WHERE status IN ('waiting', 'active') AND (white_id = ?2 OR black_id = ?2)").bind(now(), uid),
     // A tournament they made goes on with whoever joined first, or nobody could start or end it. With nobody in it, it goes.

@@ -52,6 +52,7 @@ input:focus { outline:2px solid var(--accent); outline-offset:-1px; }
   <section class="card" id="c-bl" hidden><h2>Blocked players</h2><p>They can’t send you requests or messages, or join or watch your games, and you don’t see what they write in rooms and clubs. They aren’t told.</p><div id="l-bl"></div></section>
 </div>
 <script>
+/*__SECOND_TAP__*/
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 function say(text, ok) { $('msg').textContent = text; $('msg').classList.toggle('ok', !!ok); }
@@ -122,7 +123,7 @@ $('f-add').onsubmit = async e => {
   btn.disabled = false;
 };
 document.querySelector('.wrap').addEventListener('click', async e => {
-  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const b = e.target.closest('button[data-act]'); if (!b || secondTap(e)) return; // the first tap may have put the next person under the finger
   if (b.dataset.act === 'remove' && !confirm(`Remove ${b.dataset.name} from your friends?`)) return;
   const act = b.dataset.act, game = b.dataset.game, sayCh = text => { $(game ? 'msg-top' : 'msg-ch').textContent = text; };
   b.disabled = true; say(''); $('msg-top').textContent = $('msg-ch').textContent = ''; busy++; asked++;
@@ -135,7 +136,7 @@ document.querySelector('.wrap').addEventListener('click', async e => {
       if (j.startFen) location.href = '/play/' + j.id; else draw(j); // they had just challenged you: that game is on
     } else draw(await api({ action: act, name: b.dataset.name }));
   } catch (er) { (game || act === 'challenge' ? sayCh : say)(er.message); b.disabled = false; last = ''; }
-  busy--; quiet = 0; schedule();
+  busy--; quiet = 0; schedule(); justChanged();
 });
 api().then(draw).catch(e => { $('l-fr').innerHTML = `<p>${esc(e.message)}</p>`; }).then(schedule);
 </script>

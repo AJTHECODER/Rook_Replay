@@ -905,6 +905,19 @@ body:has(.cb-limit) #cb-notice.trial { display:none !important; } /* never next 
   <section class="card" id="c-bl" hidden><h2>Blocked players</h2><p>They can’t send you requests or messages, or join or watch your games, and you don’t see what they write in rooms and clubs. They aren’t told.</p><div id="l-bl"></div></section>
 </div>
 <script>
+// The second tap of a double tap, which lands on the button that has just appeared under the finger. The keyboard has no taps.
+let lastTap = { t: -1e4 }, changed = -1e4;
+// Called when the server's answer has just drawn the buttons anew: an impatient second tap may come only now, and would hit what took the place of the first.
+function justChanged() { changed = performance.now(); }
+function secondTap(e) {
+  if (!e.detail) return false;
+  const t = performance.now();
+  if ((t - lastTap.t < 400 || t - changed < 400) && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) return true;
+  lastTap = { t, x: e.clientX, y: e.clientY };
+  return false;
+}
+// A touch somewhere else in between, such as a move on the board, means that the next tap is meant. After a drag Safari doesn't always send a click.
+if (typeof document !== 'undefined') document.addEventListener('pointerdown', e => { if (Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) >= 40) lastTap = { t: -1e4 }; }, true);
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 function say(text, ok) { $('msg').textContent = text; $('msg').classList.toggle('ok', !!ok); }
@@ -975,7 +988,7 @@ $('f-add').onsubmit = async e => {
   btn.disabled = false;
 };
 document.querySelector('.wrap').addEventListener('click', async e => {
-  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const b = e.target.closest('button[data-act]'); if (!b || secondTap(e)) return; // the first tap may have put the next person under the finger
   if (b.dataset.act === 'remove' && !confirm(`Remove ${b.dataset.name} from your friends?`)) return;
   const act = b.dataset.act, game = b.dataset.game, sayCh = text => { $(game ? 'msg-top' : 'msg-ch').textContent = text; };
   b.disabled = true; say(''); $('msg-top').textContent = $('msg-ch').textContent = ''; busy++; asked++;
@@ -988,7 +1001,7 @@ document.querySelector('.wrap').addEventListener('click', async e => {
       if (j.startFen) location.href = '/play/' + j.id; else draw(j); // they had just challenged you: that game is on
     } else draw(await api({ action: act, name: b.dataset.name }));
   } catch (er) { (game || act === 'challenge' ? sayCh : say)(er.message); b.disabled = false; last = ''; }
-  busy--; quiet = 0; schedule();
+  busy--; quiet = 0; schedule(); justChanged();
 });
 api().then(draw).catch(e => { $('l-fr').innerHTML = `<p>${esc(e.message)}</p>`; }).then(schedule);
 </script>

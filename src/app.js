@@ -2935,7 +2935,7 @@ function renderReport(rv) {
     }).join('');
     if (R.missed.length) html += '<div class="rp-s">Missed chances</div>' + R.missed.map(i => {
       const m = rv.moves[i];
-      return `<button class="rp-row" data-ply="${i}">🎯 After ${escH(moveName(i - 1))}, <b>${escH(m.bestSan || 'a stronger move')}</b> would have punished it <span class="muted">(${own ? 'you' : sideName(R.side)} played ${escH(rv.history[i].san)})</span></button>`;
+      return `<button class="rp-row" data-ply="${i}">🎯 ${i ? `After ${escH(moveName(i - 1))}, <b>${escH(m.bestSan || 'a stronger move')}</b> would have punished it` : `At the start, <b>${escH(m.bestSan || 'another move')}</b> was much stronger`} <span class="muted">(${own ? 'you' : sideName(R.side)} played ${escH(rv.history[i].san)})</span></button>`;
     }).join('');
     if (R.tips.length) html += '<div class="rp-s">What to practise</div>' + R.tips.map(t => `<div class="rp-tip"><span>${t.icon}</span><div>${escH(t.text)}${t.link ? ` <a href="${t.link}">${escH(t.label)} →</a>` : ''}</div></div>`).join('');
   }
