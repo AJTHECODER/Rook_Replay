@@ -148,6 +148,23 @@ test('the GIF’s Download button is on the screen, also when its picture was th
   await expect(page.locator('#dl')).toBeInViewport({ ratio: 0.9 });
 });
 
+test('a GIF made right after pasting stays on the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 660 });
+  await asGuest(page);
+  // The preview of a pasted game comes a quarter of a second later. Here it takes 5 seconds, so the GIF is always ready first.
+  await page.addInitScript(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...rest) => real(f, ms === 250 ? 5000 : ms, ...rest); });
+  await page.goto('/gif');
+  await page.selectOption('#size', '480');
+  await page.locator('#pgn').fill('1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0');
+  const pasted = Date.now();
+  await page.locator('#make').click();
+  await expect(page.locator('#result')).toBeVisible({ timeout: 40000 });
+  await page.waitForTimeout(Math.max(0, pasted + 5500 - Date.now()));
+  await expect(page.locator('#result')).toBeVisible();
+  await page.locator('#again').click();
+  await expect(page.locator('#example')).toBeHidden();
+});
+
 test('the week’s puzzle change leaves out the jump of the level test', async ({ page }) => {
   await newAccount(page);
   const list = await get(page, '/data/puzzles/r0400.json');
