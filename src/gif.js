@@ -168,7 +168,7 @@ function showLeft(q) {
 const checkLeft = async () => showLeft(await useQuota('gif', 'look', true));
 
 // ---------------------------------------------------------------- making the file
-let busy = false, stop = false, lastUrl = null;
+let busy = false, stop = false, lastUrl = null, typing = 0;
 // The game's own name when it is on the picture, else the two players. Letters of every language stay.
 const clean = t => [...String(t).replace(/[^\p{L}\p{M}\p{N} _.-]+/gu, '').trim().replace(/\s+/g, '-').replace(/^[.-]+/, '')].slice(0, 55).join('');
 const fileName = (G, title, ext) => (clean(title || '') || clean(`${G.white}-vs-${G.black}`)) + (G.year ? '-' + G.year : '') + '.' + ext;
@@ -181,6 +181,8 @@ async function make(kind) {
   busy = true; stop = false;
   const ref = fileRef(kind, G, o), room = await useQuota('gif', ref, true);
   if (!room.ok) { busy = false; say(''); showLeft(room); limitPopup('gif', room); return; }
+  // The preview of a game pasted just now is still to come. Made later, it would take the place of the finished file.
+  if (typing) { clearTimeout(typing); typing = 0; await refresh(); }
   say(kind === 'gif' ? 'Making your GIF…' : 'Making your video… keep this page open.');
   for (const id of ['make', 'make-video']) $(id).disabled = true;
   $('bar').hidden = $('stop').hidden = false; $('bar-i').style.width = '0';
@@ -283,7 +285,7 @@ async function boot() {
   $('seek').oninput = () => { if (!show.film) return; play(false); show.at = Math.min(show.film.duration - 1, show.film.duration * $('seek').value / 1000); drawStage(); };
   takePasted(); addEventListener('pagehide', keepPasted);
   $('pgn').onpaste = allMoves;
-  let typing; $('pgn').oninput = () => { clearTimeout(typing); typing = setTimeout(refresh, 250); };
+  $('pgn').oninput = () => { clearTimeout(typing); typing = setTimeout(() => { typing = 0; refresh(); }, 250); };
   $('choices').onchange = refresh; $('use-pgn').onchange = refresh; // the size changes only the file
   addEventListener('resize', () => { sizeStage(); drawStage(); });
   for (const e of ['cb-piece-set', 'cb-board-theme']) addEventListener(e, () => setTimeout(refresh));

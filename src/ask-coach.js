@@ -8,6 +8,7 @@ import { parseUci } from 'chessops/util';
 import { NEED_CHECKED, NEED_OPENING, bookMoves, endgames, howMany, inPeriod, leaves, lineText, openings, period, repeated, results, toCheck } from './ask-coach-core.js';
 import { checkGame, replay, turningPoint } from './coach-check.js';
 import { SAID, START, aboutPosition, look, playLine, positionOf, verdict } from './coach-engine.js';
+import { calmAnswer, care, worryingPerson } from './echo-care.js';
 import { offBoard, smallTalk, stuck } from './echo-talk.js';
 import { stage } from './echo-stage.js';
 import { boardImage } from './board-keys.js';
@@ -486,8 +487,10 @@ async function askTyped(text) {
   talk.say(text); $('q').value = '';
   const n = ++typedAt, no = $('q-no'); no.hidden = true;
   const put = html => { if (n !== typedAt) return; no.innerHTML = html; no.hidden = false; };
+  // Something serious goes before every chess answer, also a sure one: "my dad beats me".
+  const serious = care(text); if (serious) { no.hidden = true; $('answer').hidden = true; hush(); return put(`<p class="said">${serious.text}</p>${serious.link ? `<p><a href="https://findahelpline.com" target="_blank" rel="noopener">${serious.link}</a></p>` : ''}`); }
   const sure = know(text), small = sure && sure.answer && sure.score > 0.9 ? null : smallTalk(text);
-  if (small) { jokes++; return put(small.kind === 'care' ? `<p class="said">${small.text}</p>${small.danger ? '<p><a href="https://findahelpline.com" target="_blank" rel="noopener">Find somebody to talk to, free, in your country</a></p>' : ''}` : `<p class="said">${small.text}</p>${pickList(some(3))}`); }
+  if (small) { jokes++; return put(`<p class="said">${small.text}</p>${pickList(some(3))}`); }
   let act = null;
   const slow = setTimeout(() => put('<p class="muted wait">Let me think…</p>'), 250);
   try { act = await read(text); } catch (e) { clearTimeout(slow); put('<p>That didn’t load. Check your internet connection and ask again.</p>'); return; }
@@ -497,6 +500,7 @@ async function askTyped(text) {
   hush(); // the answer to the question before this one goes away
   jokes++;
   if (!isChess(text)) return put(`<p class="said">${offBoard(text)}</p>${pickList(some(3))}`);
+  if (worryingPerson(text)) return put(`<p class="said">${calmAnswer(text)}</p>`); // not kept either
   keepUnanswered(text);
   const k = know(text), maybe = k && k.maybe ? k.maybe : [], close = maybe.length ? `<p>Is it one of these?</p><div class="picks">${maybe.map(e => `<button type="button" data-tell="${e.id}">${esc(e.title)}</button>`).join('')}</div>` : `<p>Try one of these:</p>${pickList(some(3))}`;
   if (chatOn()) {
