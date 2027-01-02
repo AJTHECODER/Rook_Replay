@@ -27,7 +27,7 @@ test('chess stays chess', () => {
   for (const e of K.LIBRARY) for (const q of e.asks) expect(C.care(q), q).toBeNull();
 });
 test('on the page: the serious answer comes before every other one, with help, and nothing is sent', async ({ page }) => {
-  await newAccount(page); await page.addInitScript(() => localStorage.setItem('cb-coach-paused', '1'));
+  await newAccount(page, { admin: true }); await page.addInitScript(() => localStorage.setItem('cb-coach-paused', '1'));
   const sent = []; page.on('request', r => { if (r.url().includes('/api/ask-coach/unanswered')) sent.push(r.postData()); });
   await page.goto('/coach/ask'); await expect(page.locator('#q-form')).toBeVisible();
   const ask = async q => { await page.getByLabel('Ask me anything about chess').fill(q); await page.keyboard.press('Enter'); };
